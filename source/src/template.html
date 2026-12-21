@@ -114,6 +114,9 @@ body.touch #onBadge{top:calc(54px + env(safe-area-inset-top))}
 .phMsg{font-size:12px;padding:7px 2px;border-bottom:1px solid #ffffff14}.phMsg small{opacity:.6}
 .phChat{display:flex;flex-direction:column;gap:6px;max-height:calc(100% - 120px);min-height:180px;overflow:auto;padding:4px 0 8px}.phChat div{max-width:78%;padding:8px 11px;border-radius:16px;font-size:13px;line-height:1.4;word-break:break-word}.phChat .me{align-self:flex-end;background:#3a7bff;color:#fff;border-bottom-right-radius:4px}.phChat .them{align-self:flex-start;background:#2c3436;border-bottom-left-radius:4px}
 .phInput{display:flex;gap:6px;margin-top:6px}.phInput input{flex:1;min-width:0;padding:10px 12px;border-radius:18px;border:1px solid #ffffff33;background:#0e1514;color:#fff;font-size:16px}.phInput button{border:0;border-radius:18px;padding:0 14px;background:#e7ca79;font-weight:800}
+#pad #gears{position:absolute;right:calc(262px + env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:4px}#pad:not(.driving) #gears{display:none}
+#pad #gears button{width:40px;height:30px;border-radius:8px;font:800 14px system-ui}#pad #gears button.on{background:#e7ca79;color:#1b1b14}
+.gearHud{font-size:26px;margin-right:10px;color:#e7ca79;vertical-align:4px}
 #ver{position:fixed;right:calc(6px + env(safe-area-inset-right));bottom:calc(3px + env(safe-area-inset-bottom));font:600 10px system-ui;color:#ffffff80;text-shadow:0 1px 2px #000;pointer-events:none;z-index:20}
 #mapClose{align-self:center;font-size:16px;padding:10px 28px}
 .bigmap canvas{max-width:calc(94 * var(--vw));max-height:calc(86 * var(--vh));border-radius:10px;box-shadow:0 10px 40px #000}
@@ -192,13 +195,14 @@ body.rotm90{position:fixed;left:0;top:0;width:100vh;height:100vw;transform-origi
 	<div id="scopeOv" hidden><i></i></div>
 	<div class="prompt glass" id="prompt" hidden></div>
 	<div class="toast glass" id="toast"></div>
-	<div class="speedo glass" id="speedo" hidden><strong id="kmh">0</strong><span>KM/H</span><div class="small" id="carname"></div></div>
+	<div class="speedo glass" id="speedo" hidden><b id="gearHud" class="gearHud">P</b><strong id="kmh">0</strong><span>KM/H</span><div class="small" id="carname"></div></div>
 	<div class="controls glass" id="controls">
 		<div><span>이동 / 달리기 / 점프</span><span><kbd>WASD</kbd><kbd>SHIFT</kbd><kbd>SPACE</kbd></span></div>
 		<div><span>탑승·상호작용</span><span><kbd>F</kbd></span></div>
 		<div><span>무기 / 조준 / 사격 / 장전</span><span><kbd>Q/E</kbd><kbd>우클릭</kbd><kbd>좌클릭</kbd><kbd>R</kbd></span></div>
 		<div><span>1인칭 · 3인칭</span><span><kbd>V</kbd></span></div>
 		<div><span>포토 모드(패스 트레이싱)</span><span><kbd>P</kbd></span></div>
+		<div><span>기어 P·R·N·D (브레이크 밟고)</span><span><kbd>S</kbd>+<kbd>Q</kbd><kbd>E</kbd></span></div>
 		<div><span>휴대폰 (보험·드론·자율주행…)</span><span><kbd>T</kbd></span></div>
 		<div><span>지도 / 메뉴</span><span><kbd>M</kbd><kbd>ESC</kbd></span></div>
 	</div>
@@ -215,6 +219,7 @@ body.rotm90{position:fixed;left:0;top:0;width:100vh;height:100vw;transform-origi
 <div id="pad" hidden>
 	<div id="stick" class="foot"><div id="nub"></div></div><button id="runBtn" class="foot">달리기</button>
 	<div id="pedals" class="drive"><button data-key="s" class="pedal brake">브레이크</button><button data-key="n" id="nosBtn" class="pedal nos" hidden>니트로</button><button data-key="w" class="pedal gas">엑셀</button></div>
+	<div id="gears" class="drive"><button data-key="g_p">P</button><button data-key="g_r">R</button><button data-key="g_n">N</button><button data-key="g_d">D</button></div>
 	<div id="steer" class="drive"><button data-key="a">◀</button><button data-key="d">▶</button></div>
 	<div class="top"><button data-key="v">시점</button><button data-key="t">폰</button><button data-key="m">지도</button><button data-key="p">포토</button><button data-key="escape">메뉴</button><button id="chatBtn" hidden>채팅</button><button id="fsBtn" hidden>전체<br>화면</button></div>
 	<div class="right">

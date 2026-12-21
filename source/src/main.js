@@ -40,7 +40,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release
-const GAME_VERSION = 'v1.3.2 「풀브레이크」';
+const GAME_VERSION = 'v1.4.0 「드리프트」';
 $('ver').textContent = GAME_VERSION;
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
 function checkUpdate() {
@@ -463,20 +463,49 @@ class Car {
 		const nl = this.V.nitro || 1, nos = this.nosOn ? 1.25 + nl * .1 : 1;
 		const maxS = V.speed * (this.health <= 0 ? .2 : 1) * (this.nosOn ? 1.1 + nl * .03 : 1);
 		const th = this.throttle;
-		if (th > 0) { if (vf < -.5) vf += 22 * dt * th; else if (vf < maxS) vf += V.acc * nos * th * dt * (1 - Math.max(0, vf) / maxS * .65); }
-		else if (th < 0) { if (vf > .5) { vf += (V.brake || 20) * dt * th; if (V.airbrake && vf > 25) vf -= vf * .12 * V.airbrake * dt; if (V.chute && vf > 42) vf -= vf * .9 * dt; } else if (vf > -10) vf += V.acc * .6 * th * dt; }
-		else vf -= Math.sign(vf) * Math.min(Math.abs(vf), 1.8 * dt);
-		if (this.hand) vf -= Math.sign(vf) * Math.min(Math.abs(vf), 9 * dt);
+		if (this.gear && !this.ap) {
+			// player car with a gear selector: throttle drives in the selected direction, brake only brakes
+			const br = this.brakeIn || 0;
+			if (this.gear === 'D' && th > 0) { if (vf < maxS) vf += V.acc * nos * th * dt * (1 - Math.max(0, vf) / maxS * .65) * (this.drift ? .8 : 1); }
+			else if (this.gear === 'R' && th > 0) { if (vf > -12) vf -= V.acc * .55 * th * dt; }
+			else vf -= Math.sign(vf) * Math.min(Math.abs(vf), 1.8 * dt); // coasting / engine braking
+			if (br > 0) {
+				vf -= Math.sign(vf) * Math.min(Math.abs(vf), (V.brake || 20) * br * dt);
+				if (V.airbrake && vf > 25) vf -= vf * .12 * V.airbrake * dt;
+				if (V.chute && vf > 42) vf -= vf * .9 * dt;
+			}
+			if (this.gear === 'P') vf -= Math.sign(vf) * Math.min(Math.abs(vf), 12 * dt);
+		} else {
+			if (th > 0) { if (vf < -.5) vf += 22 * dt * th; else if (vf < maxS) vf += V.acc * nos * th * dt * (1 - Math.max(0, vf) / maxS * .65); }
+			else if (th < 0) { if (vf > .5) { vf += (V.brake || 20) * dt * th; if (V.airbrake && vf > 25) vf -= vf * .12 * V.airbrake * dt; if (V.chute && vf > 42) vf -= vf * .9 * dt; } else if (vf > -10) vf += V.acc * .6 * th * dt; }
+			else vf -= Math.sign(vf) * Math.min(Math.abs(vf), 1.8 * dt);
+		}
+		// handbrake locks the rear wheels: scrubs speed (less when already sliding)
+		if (this.hand) vf -= Math.sign(vf) * Math.min(Math.abs(vf), (this.drift ? 3.5 : 7) * dt);
 		// aero drag tuned per car so the spec top speed is actually reachable (drive force at maxS ≈ drag)
 		vf -= vf * Math.abs(vf) * (V.acc * .3 / (maxS * maxS)) * dt;
+		// drift: handbrake (or power-oversteer) breaks the rear loose; the body rotates faster than the velocity,
+		// lateral grip drops, throttle holds the angle and counter-steer catches it
+		const spd = Math.hypot(vf, vr), slip = Math.atan2(vr, Math.max(Math.abs(vf), .1));
+		if (!V.bike && !this.drift && spd > 8 && (this.hand && Math.abs(this.steer) > .2 || (this.gear === 'D' && th > .9 && Math.abs(this.steer) > .8 && spd > 14 && V.acc > 18))) this.drift = 1;
+		if (this.drift && ((!this.hand && Math.abs(slip) < .06 && this.driftT > .4) || spd < 4)) { this.drift = 0; this.driftT = 0; }
+		if (this.drift) this.driftT = (this.driftT || 0) + dt;
 		// grip
-		const grip = V.grip * (this.hand ? .12 : 1) * (Math.abs(vf) > 25 ? .8 : 1);
+		const grip = V.grip * (this.drift ? (this.hand ? .14 : .3 - Math.min(.15, th * .15)) : 1) * (Math.abs(vf) > 25 ? .8 : 1);
 		vr *= Math.exp(-grip * dt);
-		// steering
-		const target = this.steer * (V.bike ? .5 : .6) / (1 + Math.abs(vf) * .035);
+		// steering (more lock while drifting so you can counter-steer)
+		const target = this.steer * (V.bike ? .5 : .6) / (1 + Math.abs(vf) * (this.drift ? .012 : .035));
 		this.steerA = lerp(this.steerA, target, 1 - Math.exp(-10 * dt));
-		const yawRate = vf * Math.tan(this.steerA) / V.wb * (this.hand ? 1.35 : 1);
+		let yawRate = vf * Math.tan(this.steerA) / V.wb;
+		if (this.drift) {
+			yawRate *= 1.25;
+			yawRate += this.steer * (this.hand ? 1.1 : .7 * th) * Math.min(1, spd / 15); // rear stepping out
+			yawRate -= slip * .9 * Math.min(1, spd / 10) * (1 - Math.abs(this.steer) * .5); // self-straightening
+			// keep momentum: when the nose turns, part of the speed stays sideways
+			vr += yawRate * vf * .35 * dt;
+		}
 		this.a -= yawRate * dt;
+		this.slip = slip;
 		const nf = this.fwd, nr = new THREE.Vector2(-nf.y, nf.x);
 		this.vel.set(nf.x * vf + nr.x * vr, nf.y * vf + nr.y * vr);
 		this.pos.x += this.vel.x * dt; this.pos.z += this.vel.y * dt;
@@ -528,7 +557,7 @@ class Car {
 		if (u.steerWheel) u.steerWheel.rotation.z = -this.steerA * 4;
 		const n = night.value;
 		u.head.emissiveIntensity = n > .25 || this.police && this.siren ? 6 : 0;
-		u.tail.emissiveIntensity = (this.throttle < 0 && this.vf > .3) || this.hand ? 5 : n > .25 ? 1.6 : .3;
+		u.tail.emissiveIntensity = (this.throttle < 0 && this.vf > .3) || this.brakeIn > 0 || this.hand ? 5 : n > .25 ? 1.6 : .3;
 		if (u.siren) {
 			const on = this.siren && Math.floor(game.time * 6) % 2;
 			u.siren.r.emissiveIntensity = this.siren ? (on ? 12 : .5) : 0;
@@ -1268,7 +1297,7 @@ function enterCar(c) {
 		if (!c.owned) addWanted(c.police ? 2 : 1, 'theft');
 		toast(c.police ? '경찰차를 탈취했습니다!' : '차량을 탈취했습니다');
 	}
-	c.ai = null; c.driver = 'player'; c.siren = false; game.lastCar = c;
+	c.ai = null; c.driver = 'player'; c.siren = false; game.lastCar = c; c.gear = Math.abs(c.vf) > 2 ? 'D' : 'P';
 	player.car = c; player.model.visible = false;
 	player.vm.group.visible = false;
 	sfxTone(220, .1, 'triangle', .06);
@@ -1289,7 +1318,7 @@ function startAutopilot() {
 	const c = player.car; if (!c) return;
 	const n0 = nearestNode(c.pos.x, c.pos.z), f = c.fwd;
 	const nb = neighbors(...n0).reduce((b, o) => { const v = nodeXZ(...o).sub(nodeXZ(...n0)).normalize(), vb = nodeXZ(...b).sub(nodeXZ(...n0)).normalize(); return v.dot(f) > vb.dot(f) ? o : b; });
-	c.ap = { mode: 'auto', from: n0, to: nb, speed: S.apSpeed || 16 };
+	c.ap = { mode: 'auto', from: n0, to: nb, speed: S.apSpeed || 16 }; c.gear = 'D';
 	toast(S.waypoint ? '자율주행 시작 · 목적지로 이동합니다 (조작하면 해제)' : '자율주행 시작 · 도로를 따라 주행합니다 (지도에서 목적지를 찍으면 그리로 가요)');
 }
 function updatePlayerCar(dt) {
@@ -1305,14 +1334,37 @@ function updatePlayerCar(dt) {
 			return;
 		}
 	}
-	c.throttle = (keys.has('w') || keys.has('arrowup') ? 1 : 0) - (keys.has('s') || keys.has('arrowdown') ? 1 : 0);
+	const gas = keys.has('w') || keys.has('arrowup') ? 1 : 0, brk = keys.has('s') || keys.has('arrowdown') ? 1 : 0;
+	c.gear ||= 'D';
+	// gear change only with the brake held and (almost) stopped, like a real automatic
+	const want = pressed.has('g_p') ? 'P' : pressed.has('g_r') ? 'R' : pressed.has('g_n') ? 'N' : pressed.has('g_d') ? 'D' : null;
+	const order = ['P', 'R', 'N', 'D'], gi = order.indexOf(c.gear);
+	const step_ = pressed.has('q') ? -1 : pressed.has('e') ? 1 : 0;
+	const tgt = want || (step_ ? order[clamp(gi + step_, 0, 3)] : null);
+	if (tgt && tgt !== c.gear) {
+		if (!brk) toast('브레이크를 밟은 채로 기어를 바꾸세요');
+		else if (Math.abs(c.vf) > 1.5 && (tgt === 'R' || tgt === 'P' || c.gear === 'R')) toast('완전히 멈춘 뒤 바꾸세요');
+		else { c.gear = tgt; sfxTone(200, .05, 'square', .04); }
+	}
+	if (gas && (c.gear === 'P' || c.gear === 'N') && !c.gearHint) { c.gearHint = 3; toast(`지금 기어 ${c.gear} · 브레이크 밟고 ${isTouch ? 'D 버튼' : 'E 키'}로 주행`); }
+	c.gearHint = Math.max(0, (c.gearHint || 0) - dt);
+	c.throttle = gas; c.brakeIn = brk;
+	document.querySelectorAll('#gears button').forEach(b => b.classList.toggle('on', b.dataset.key === 'g_' + c.gear.toLowerCase()));
+	// drift smoke + score
+	if (c.drift && Math.abs(c.vf) > 6) {
+		if (rand() < dt * 30) { const back = c.pos.clone().add(new V3(-Math.sin(c.a) * c.V.L * .4, .3, -Math.cos(c.a) * c.V.L * .4)); smoke(back, 0xdddddd, 1.4, 1.6); }
+		game.driftPts = (game.driftPts || 0) + Math.abs(c.slip || 0) * Math.abs(c.vf) * dt * 10;
+	} else if (game.driftPts > 0) {
+		if (game.driftPts > 60) { const bonus = Math.round(game.driftPts / 10); S.cash += bonus; toast(`드리프트 ${Math.round(game.driftPts)}점 · 보너스 ${fmt(bonus)}`); }
+		game.driftPts = 0;
+	}
 	const st = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
 	c.steer = lerp(c.steer, st, 1 - Math.exp(-8 * dt));
-	c.hand = keys.has(' ');
+	c.hand = keys.has(' ') || c.gear === 'P';
 	// nitro: tank refills over ~12 s, burns in ~3 s
 	if (c.V.nitro) {
 		c.nos = Math.min(1, (c.nos ?? 1) + dt / 12);
-		c.nosOn = (keys.has('shift') || keys.has('n')) && c.throttle > 0 && c.nos > 0;
+		c.nosOn = (keys.has('shift') || keys.has('n')) && c.throttle > 0 && c.gear === 'D' && c.nos > 0;
 		if (c.nosOn) { c.nos = Math.max(0, c.nos - dt / (2.5 + c.V.nitro * .7)); camState.shake = Math.max(camState.shake || 0, .25); }
 	} else c.nosOn = false;
 	$('nosBtn') && ($('nosBtn').hidden = !c.V.nitro);
@@ -2388,7 +2440,7 @@ function updateHUD(dt) {
 	$('escapeBar').hidden = !game.wanted; $('escape').style.width = game.escape * 100 + '%';
 	$('loc').textContent = districtName(player.pos.x, player.pos.z);
 	$('speedo').hidden = !player.car; $('controls').hidden = !!player.car || tut.on;
-	if (player.car) { $('kmh').textContent = Math.round(Math.abs(player.car.vf) * 3.6); $('carname').textContent = player.car.V.name + (player.car.health < 40 ? ' · 엔진 손상' : '') + (player.car.V.nitro ? ` · 니트로 ${Math.round((player.car.nos ?? 1) * 100)}%` : ''); }
+	if (player.car) { $('kmh').textContent = Math.round(Math.abs(player.car.vf) * 3.6); $('gearHud').textContent = player.car.ap || player.car.taxi ? 'A' : (player.car.gear || 'D'); $('carname').textContent = player.car.V.name + (player.car.health < 40 ? ' · 엔진 손상' : '') + (player.car.V.nitro ? ` · 니트로 ${Math.round((player.car.nos ?? 1) * 100)}%` : ''); }
 	const scoped = S.view === 'first' && mouse.right && weapon().scope && !player.car;
 	const showCross = !player.car && (S.view === 'third' || isMelee(weapon()) || !mouse.right);
 	$('cross').hidden = !showCross || (S.view === 'first' && isMelee(weapon()));
