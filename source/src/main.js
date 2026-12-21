@@ -25,11 +25,15 @@ const fmt = n => '$' + Math.floor(n).toLocaleString('en-US');
 const SAVE_KEY = 'eungae-realistic-v4';
 const S = {
 	cash: 3800, health: 100, clock: 555, day: 4,
-	weapons: [true, false, false, false], ammo: MD.WEAPONS.map(w => ({ mag: w.cap, res: w.reserve })),
+	weapons: MD.WEAPONS.map((w, i) => i === 0), ammo: MD.WEAPONS.map(w => ({ mag: w.cap, res: w.reserve })),
 	cars: [], tutorialDone: false,
 	quality: 'high', sens: 1, fov: 72, view: 'third', timeSpeed: 1,
 };
-function load() { try { Object.assign(S, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch { } }
+function load() {
+	try { Object.assign(S, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch { }
+	// older saves have fewer weapon slots
+	MD.WEAPONS.forEach((w, i) => { if (S.weapons[i] === undefined) S.weapons[i] = false; if (!S.ammo[i]) S.ammo[i] = { mag: w.cap, res: w.reserve }; });
+}
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 
@@ -200,8 +204,8 @@ function sfxShot(kind, distGain = 1) {
 	const ctx = audio.ctx; if (!ctx) return;
 	const t = ctx.currentTime, src = ctx.createBufferSource(); src.buffer = audio.noise;
 	const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(kind === 'shotgun' ? 2200 : 3500, t); f.frequency.exponentialRampToValueAtTime(300, t + .25);
-	const g = ctx.createGain(); const v = (kind === 'shotgun' ? .9 : kind === 'smg' ? .45 : .6) * distGain;
-	g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + (kind === 'shotgun' ? .5 : .28));
+	const g = ctx.createGain(); const v = (kind === 'shotgun' || kind === 'sniper' ? .9 : kind === 'smg' ? .45 : kind === 'rifle' ? .7 : .6) * distGain;
+	g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + (kind === 'shotgun' ? .5 : kind === 'sniper' ? .9 : kind === 'rifle' ? .38 : .28));
 	src.connect(f); f.connect(g); g.connect(audio.master); src.start(t, rand()); src.stop(t + .6);
 	const o = ctx.createOscillator(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(40, t + .12);
 	const og = ctx.createGain(); og.gain.setValueAtTime(v * .8, t); og.gain.exponentialRampToValueAtTime(.001, t + .15);
@@ -496,7 +500,7 @@ function aiDrive(c, dt) {
 		const dist = P2.distanceTo(T2);
 		const dir3 = new V3(tgt.x - c.pos.x, 0, tgt.z - c.pos.z).normalize();
 		const clear = dist < 70 && raySolids(new V3(c.pos.x, 1, c.pos.z), dir3, dist) >= dist - .5;
-		if (clear) { target = T2; tSpeed = dist < 8 ? (player.car ? 30 : 2) : 34; }
+		if (clear) { target = T2; tSpeed = dist < 8 ? (player.car ? 20 : 2) : 22; }
 		else {
 			// navigate grid: go to node nearest us, then hop towards the player
 			let [i, j] = ai.node || nearestNode(c.pos.x, c.pos.z);
@@ -665,9 +669,10 @@ function updateNPC(n, dt) {
 	n.yaw = n.yaw + wrapA(yaw - n.yaw) * Math.min(1, dt * 8);
 	n.k = 1; n.walkT += dt * sp * 3.6;
 	if (n.pos.distanceTo(player.pos) > 180) placeNPC(n, player.pos);
-	const vis = n.pos.distanceTo(camera.position) < 90;
+	const dc = n.pos.distanceTo(camera.position);
+	const vis = dc < (isTouch ? 45 : 75);
 	n.model.visible = vis;
-	if (vis) n.pose();
+	if (vis && (dc < 30 || (n.lod = (n.lod || 0) + 1) % 2 === 0)) n.pose(); // far ones animate at half rate
 }
 function scare(p, r = 30) { for (const n of npcs) if (!n.dead && n.pos.distanceTo(p) < r) { n.flee = 6 + rand() * 4; const away = n.horiz ? Math.sign(n.pos.x - p.x) : Math.sign(n.pos.z - p.z); n.dir = away || 1; } }
 
@@ -676,7 +681,7 @@ function makePlayer() {
 	const pos = new V3(38, CURB, 65.2);
 	player = new Human(LOOK_PLAYER, pos.x, pos.z);
 	player.yaw = Math.PI / 2; player.car = null; player.weapon = 0; player.fireT = 0; player.reload = 0; player.camYaw = Math.PI / 2; player.camPitch = -.12;
-	const gm = {}; for (const t of ['pistol', 'smg', 'shotgun']) { gm[t] = MD.makeGun(t); gm[t].visible = false; player.model.userData.handR.add(gm[t]); gm[t].position.set(0, -.08, .02); gm[t].rotation.set(-Math.PI / 2, 0, 0); }
+	const gm = {}; for (const t of GUN_MODELS) { gm[t] = MD.makeGun(t); gm[t].visible = false; player.model.userData.handR.add(gm[t]); gm[t].position.set(0, -.08, .02); gm[t].rotation.set(-Math.PI / 2, 0, 0); }
 	player.guns = gm;
 	// first-person view model: arms + guns
 	const vm = new THREE.Group(); camera.add(vm); scene.add(camera);
@@ -689,12 +694,14 @@ function makePlayer() {
 		g.position.set(x, -.06, 0); return g;
 	};
 	const vmGuns = {};
-	for (const t of ['pistol', 'smg', 'shotgun']) { const g = MD.makeGun(t); g.visible = false; vm.add(g); vmGuns[t] = g; g.traverse(o => o.castShadow = false); }
+	for (const t of GUN_MODELS) { const g = MD.makeGun(t); g.visible = false; vm.add(g); vmGuns[t] = g; g.traverse(o => o.castShadow = false); }
 	const armR = arm(0), armL = arm(0); vm.add(armR, armL);
 	player.vm = { group: vm, guns: vmGuns, armR, armL, kick: 0, bob: 0 };
 	vm.visible = false;
 }
+const GUN_MODELS = [...new Set(MD.WEAPONS.filter(w => w.type !== 'fist').map(w => w.type))];
 function weapon() { return MD.WEAPONS[player.weapon]; }
+const isMelee = w => w.base === 'fist' || w.base === 'melee';
 function cycleWeapon(dir) {
 	const owned = S.weapons.map((o, i) => o ? i : -1).filter(i => i >= 0);
 	const idx = owned.indexOf(player.weapon);
@@ -713,7 +720,7 @@ function updatePlayerFoot(dt) {
 	const fy = p.camYaw;
 	const f = new V3(Math.sin(fy), 0, Math.cos(fy)), r = new V3(-Math.cos(fy), 0, Math.sin(fy));
 	const wish = f.multiplyScalar(fwdIn).add(r.multiplyScalar(strafe));
-	const aiming = (mouse.right || S.view === 'first' && weapon().type !== 'fist') && !p.dead;
+	const aiming = (mouse.right || S.view === 'first' && !isMelee(weapon())) && !p.dead;
 	const speed = (running && !aiming ? 6.2 : aiming ? 2.2 : 2.6);
 	if (wish.lengthSq() > 0) wish.normalize();
 	const accel = p.onGround ? 14 : 3;
@@ -746,7 +753,7 @@ function updatePlayerFoot(dt) {
 	p.walkT += dt * moving * 2.9;
 	if (aiming || S.view === 'first') p.yaw = p.camYaw;
 	else if (moving > .3) p.yaw += wrapA(Math.atan2(p.vel.x, p.vel.z) - p.yaw) * Math.min(1, dt * 10);
-	p.aim = lerp(p.aim, aiming && weapon().type !== 'fist' ? 1 : 0, 1 - Math.exp(-14 * dt));
+	p.aim = lerp(p.aim, aiming && !isMelee(weapon()) ? 1 : 0, 1 - Math.exp(-14 * dt));
 	p.punch = Math.max(0, p.punch - dt * 2.5);
 	// tutorial counters
 	if (moving > .5) tut.walk += moving * dt;
@@ -754,7 +761,7 @@ function updatePlayerFoot(dt) {
 	// weapons
 	updateWeapon(dt, aiming);
 	for (const t in p.guns) p.guns[t].visible = weapon().type === t && S.view !== 'first';
-	p.pose({ pitch: p.camPitch, twoHand: weapon().type !== 'pistol' });
+	p.pose({ pitch: p.camPitch, twoHand: !['pistol', 'melee'].includes(weapon().base) });
 	p.model.userData.head.visible = S.view !== 'first';
 	p.model.visible = true;
 }
@@ -833,13 +840,16 @@ function updateWeapon(dt, aiming) {
 	const p = player, w = weapon(), am = S.ammo[p.weapon];
 	p.fireT -= dt;
 	if (p.reload > 0) { p.reload -= dt; if (p.reload <= 0) { const need = w.cap - am.mag, take = Math.min(need, am.res); am.mag += take; am.res -= take; } }
-	for (let i = 1; i <= 4; i++) if (pressed.has(String(i))) selectWeapon(i - 1);
+	{ const owned = S.weapons.map((o, i) => o ? i : -1).filter(i => i >= 0);
+	  for (let n = 1; n <= 10; n++) if (pressed.has(String(n % 10)) && owned[n - 1] !== undefined) selectWeapon(owned[n - 1]); }
+	if (pressed.has('q')) cycleWeapon(-1);
+	if (pressed.has('e')) cycleWeapon(1);
 	if (pressed.has('tab')) cycleWeapon(1);
-	if (pressed.has('r') && w.cap && am.mag < w.cap && am.res > 0 && p.reload <= 0) { p.reload = w.type === 'shotgun' ? 1.6 : 1.3; sfxTone(300, .08, 'square', .05); }
+	if (pressed.has('r') && w.cap && am.mag < w.cap && am.res > 0 && p.reload <= 0) { p.reload = w.reloadT || (w.base === 'shotgun' ? 1.6 : 1.3); sfxTone(300, .08, 'square', .05); }
 	const trigger = w.auto ? mouse.left : mouse.clicked;
 	if (!trigger || p.fireT > 0 || p.reload > 0 || !(mouse.locked || mouse.noLock)) return;
-	if (w.type === 'fist') { p.fireT = w.rate; p.punch = 1; melee(); return; }
-	if (am.mag <= 0) { if (am.res > 0) { p.reload = 1.3; } else { toast('탄약이 없습니다 · 사격장에서 구매'); sfxTone(120, .05, 'square', .05); } p.fireT = .3; return; }
+	if (isMelee(w)) { p.fireT = w.rate; p.punch = 1; melee(w); return; }
+	if (am.mag <= 0) { if (am.res > 0) { p.reload = w.reloadT || 1.3; } else { toast('탄약이 없습니다 · 사격장에서 구매'); sfxTone(120, .05, 'square', .05); } p.fireT = .3; return; }
 	if (!(S.admin && S.infAmmo)) am.mag--; p.fireT = w.rate;
 	fire(w, aiming);
 }
@@ -865,7 +875,7 @@ function fire(w, aiming) {
 	}
 	if (anyHit) game.hitMark = .15;
 	muzzleFlash(mz, d);
-	sfxShot(w.type);
+	sfxShot(w.base);
 	player.vm.kick = 1;
 	player.camPitch += w.recoil * (aiming ? .6 : 1);
 	player.camYaw += (rand() - .5) * w.recoil * .5;
@@ -953,17 +963,25 @@ function setTarget(tg, up) {
 	const m = new THREE.Matrix4().compose(new V3(tg.x, CURB, tg.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(up ? 0 : -Math.PI / 2 + .1, 0, 0)), new V3(1, 1, 1));
 	for (const im of ims) { im.setMatrixAt(tg.idx, m); im.instanceMatrix.needsUpdate = true; }
 }
-function melee() {
-	const f = new V3(Math.sin(player.yaw), 0, Math.cos(player.yaw));
-	sfxTone(160, .06, 'triangle', .08);
+function melee(w = MD.WEAPONS[0]) {
+	const yaw = S.view === 'first' ? player.camYaw : player.yaw;
+	const f = new V3(Math.sin(yaw), 0, Math.cos(yaw));
+	sfxTone(w.base === 'fist' ? 160 : 110, .06, 'triangle', .08);
 	for (const n of npcs) {
 		if (n.dead) continue;
 		const d = n.pos.clone().sub(player.pos); d.y = 0;
-		if (d.length() < 1.6 && d.normalize().dot(f) > .5) {
-			n.hp -= 22; sfxThud(.6); n.fall = 1.2; n.fallDir = 1; n.yaw = player.yaw + Math.PI;
+		if (d.length() < w.range && d.normalize().dot(f) > .5) {
+			n.hp -= w.dmg; sfxThud(.6); n.fall = 1.2; n.fallDir = 1; n.yaw = yaw + Math.PI;
+			if (w.blade) bloodPuff(n.pos.clone().add(new V3(0, 1.2, 0)), 6);
 			if (n.hp <= 0) killNPC(n); else n.flee = 8;
 			crime(.8); return;
 		}
+	}
+	// hitting a car dents it
+	if (w.base === 'melee') for (const c of cars) {
+		if (c === player.car || c.wrecked) continue;
+		const d = new V3(c.pos.x - player.pos.x, 0, c.pos.z - player.pos.z);
+		if (d.length() < w.range + c.V.W / 2 && d.normalize().dot(f) > .5) { c.health = Math.max(0, c.health - w.dmg * .15); sfxThud(.5); for (let i = 0; i < 3; i++) spark(player.pos.clone().add(new V3(0, 1, 0)).addScaledVector(f, 1), new V3(rand() - .5, rand(), rand() - .5).multiplyScalar(2), 0xffd080); return; }
 	}
 }
 function killNPC(n) {
@@ -985,17 +1003,19 @@ function addWanted(n, why) {
 	if (why === 'ram' || why === 'shoot-police') { game.heat += .7; n = game.heat > 3 + game.wanted * 3 ? 1 : 0; if (game.wanted === 0) n = 1; }
 	const before = game.wanted;
 	game.wanted = clamp(game.wanted + n, 0, 5);
+	// someone has to call it in and a unit has to drive over: no instant police
+	if (!before && game.wanted) game.dispatchAt = game.time + 30 + rand() * 20;
 	if (game.wanted > before) { game.crimeFlash = 1.5; game.escape = 0; toast('수배 ' + '★'.repeat(game.wanted)); }
 	game.lastSeen = game.time;
 }
 function updatePolice(dt) {
-	const want = game.wanted ? Math.min(1 + game.wanted, 5) : 0;
-	const police = cars.filter(c => c.police && c.ai?.mode === 'chase');
-	if (police.length < want && (game.time - (game.lastCop || 0)) > 4) {
+	const want = game.wanted ? Math.min(game.wanted, 4) : 0;
+	const police = cars.filter(c => c.police && c.ai?.mode === 'chase' && !c.wrecked);
+	if (police.length < want && game.time > (game.dispatchAt || 0) && (game.time - (game.lastCop || 0)) > 20 - game.wanted * 2) {
 		game.lastCop = game.time;
-		// spawn at a node 70-130 m away
+		// units drive in from far away
 		const cand = [];
-		RX.forEach((x, i) => RZ.forEach((z, j) => { const d = Math.hypot(x - player.pos.x, z - player.pos.z); if (d > 70 && d < 140) cand.push([i, j]); }));
+		RX.forEach((x, i) => RZ.forEach((z, j) => { const d = Math.hypot(x - player.pos.x, z - player.pos.z); if (d > 120 && d < 220) cand.push([i, j]); }));
 		if (cand.length) {
 			const [i, j] = cand[(rand() * cand.length) | 0];
 			const c = new Car('police', '#141518', RX[i], RZ[j], 0, { ai: { mode: 'chase', node: [i, j] }, driver: 'npc' });
@@ -1018,24 +1038,22 @@ function updatePolice(dt) {
 			if (raySolids(new V3(c.pos.x, 1.3, c.pos.z), dir, d) >= d - 1) seen = true;
 		}
 		// officers shoot at a player on foot
-		if (!player.car && !player.dead && d < 24 && Math.abs(c.vf) < 3) {
-			c.shootT = (c.shootT || rand()) - dt;
+		if (!player.car && !player.dead && game.wanted >= 2 && d < 24 && Math.abs(c.vf) < 3) {
+			c.shootT = (c.shootT || 1 + rand()) - dt;
 			if (c.shootT <= 0) {
-				c.shootT = .7 + rand() * .6;
+				c.shootT = 1.4 + rand() * 1.2;
 				const from = c.pos.clone().add(new V3(0, 1.4, 0));
 				tracer(from, player.pos.clone().add(new V3((rand() - .5) * .8, 1.2 + rand() * .4, (rand() - .5) * .8)));
 				muzzleFlash(from, player.pos.clone().sub(from).normalize());
 				sfxShot('pistol', clamp(1 - d / 60, .2, 1));
-				if (rand() < .55) hurtPlayer(4 + game.wanted * 1.5);
+				if (rand() < .3) hurtPlayer(2 + game.wanted);
 			}
 		}
-		// arrest: on foot, cop stopped right next to you
-		if (!player.car && d < 3.2 && Math.abs(c.vf) < 1.5) { game.bust = (game.bust || 0) + dt; }
 	}
-	if (game.bust > 2.5) { game.bust = 0; die('체포되었습니다', '벌금이 부과됩니다', true); return; }
 	if (seen) game.lastSeen = game.time;
 	const need = 7 + game.wanted * 3;
-	game.escape = clamp((game.time - game.lastSeen) / need, 0, 1);
+	// police are still on the way: you can't lose a tail that hasn't arrived yet
+	game.escape = game.time < (game.dispatchAt || 0) + 15 ? 0 : clamp((game.time - Math.max(game.lastSeen, game.dispatchAt || 0)) / need, 0, 1);
 	if (game.escape >= 1) {
 		game.wanted--; game.lastSeen = game.time; game.heat = Math.max(0, game.heat - 3);
 		if (!game.wanted) { toast('수배가 해제되었습니다'); game.heat = 0; }
@@ -1179,7 +1197,7 @@ function updateEffects(dt) {
 const camState = { pos: new V3(), carYawOff: 0, shake: 0 };
 function updateCamera(dt) {
 	const p = player;
-	const sens = .0022 * S.sens * (p.aim > .5 ? .6 : 1);
+	const sens = .0022 * S.sens * (p.aim > .5 ? (mouse.right && weapon().zoom ? weapon().zoom * .8 : .6) : 1);
 	if ((mouse.locked || mouse.noLock) && !photo.active) {
 		if (p.car && S.view === 'third') camState.carYawOff -= mouse.dx * sens;
 		else if (p.car) camState.carYawOff = clamp(camState.carYawOff - mouse.dx * sens, -1.9, 1.9);
@@ -1191,7 +1209,7 @@ function updateCamera(dt) {
 	const shake = (game.shake || 0);
 	game.shake = Math.max(0, shake - dt * 2);
 	const sh = new V3((rand() - .5), (rand() - .5), (rand() - .5)).multiplyScalar(shake * .15);
-	const targetFov = S.fov * (p.aim > .5 && !p.car ? .78 : 1) * (p.car ? 1 + Math.min(.12, Math.abs(p.car.vf) / 300) : 1);
+	const targetFov = S.fov * (p.aim > .5 && !p.car ? (mouse.right && weapon().zoom ? weapon().zoom * (S.view === 'first' ? 1 : 1.6) : .78) : 1) * (p.car ? 1 + Math.min(.12, Math.abs(p.car.vf) / 300) : 1);
 	camera.fov = lerp(camera.fov, targetFov, 1 - Math.exp(-10 * dt)); camera.updateProjectionMatrix();
 
 	if (p.car) {
@@ -1243,26 +1261,33 @@ function updateCamera(dt) {
 }
 function updateViewModel(dt) {
 	const vm = player.vm, w = weapon();
-	const show = S.view === 'first' && !player.car && w.type !== 'fist' && !photo.active && !player.dead;
+	const show = S.view === 'first' && !player.car && w.base !== 'fist' && !photo.active && !player.dead;
 	vm.group.visible = show;
 	if (!show) return;
 	for (const t in vm.guns) vm.guns[t].visible = t === w.type;
-	const ads = mouse.right ? 1 : 0;
+	const ads = mouse.right && !isMelee(w) ? 1 : 0;
 	vm.ads = lerp(vm.ads || 0, ads, 1 - Math.exp(-14 * dt));
 	vm.kick = Math.max(0, vm.kick - dt * 9);
 	const bob = player.k * (player.run > .5 ? 1.8 : 1);
 	vm.bob += dt * (6 + player.run * 4) * Math.min(1, player.k + .05);
 	const bx = Math.sin(vm.bob) * .012 * bob * (1 - vm.ads * .8), by = Math.abs(Math.cos(vm.bob)) * .01 * bob * (1 - vm.ads * .8);
 	const g = vm.guns[w.type];
-	const sightY = w.type === 'pistol' ? .066 : w.type === 'smg' ? .1 : .052;
+	const sightY = g.userData.sight;
 	const hip = new V3(.17, -.17, -.42), adsPos = new V3(0, -sightY, -.32);
 	const pos = hip.lerp(adsPos, vm.ads);
 	vm.group.position.set(pos.x + bx, pos.y + by - (player.reload > 0 ? .12 : 0), pos.z + vm.kick * .05);
 	vm.group.rotation.set(vm.kick * .12 + (player.reload > 0 ? .5 : 0), Math.PI, 0);
 	g.position.set(0, 0, 0); g.rotation.set(0, 0, 0);
 	vm.armR.position.set(0, -.06, -.06); vm.armR.rotation.set(-.15, 0, 0);
-	const two = w.type !== 'pistol';
-	vm.armL.position.set(two ? -.02 : -.02, -.05, two ? (w.type === 'shotgun' ? .26 : .17) : -.04); vm.armL.rotation.set(-.1, two ? -.35 : -.25, 0);
+	const two = !['pistol', 'melee'].includes(w.base);
+	vm.armL.visible = w.base !== 'melee';
+	vm.armL.position.set(-.02, -.05, two ? (w.base === 'shotgun' || w.base === 'sniper' ? .26 : .17) : -.04); vm.armL.rotation.set(-.1, two ? -.35 : -.25, 0);
+	if (w.base === 'melee') {
+		// held blade-up, swung down-and-across on attack
+		const sw = Math.sin(player.punch * Math.PI);
+		vm.group.position.set(.24 + bx - sw * .16, -.3 + by + sw * .06, -.42);
+		vm.group.rotation.set(1.05 - sw * 1.7, Math.PI + .35 + sw * .45, .25 - sw * .5);
+	}
 }
 
 // ================================================================ interactions, jobs, shops
@@ -1327,16 +1352,17 @@ function openShop(kind) {
 			list.append(b);
 		}
 	} else {
-		$('shopTitle').textContent = 'HARBOR RANGE'; $('shopSub').textContent = '무기를 구매하면 1~4 번호 키 또는 TAB으로 꺼낼 수 있습니다. 사격장 안에서 쏘는 건 범죄가 아닙니다.';
+		$('shopTitle').textContent = 'HARBOR RANGE'; $('shopSub').textContent = '무기를 사면 번호 키(가진 순서), Q/E, TAB 또는 휠로 바꿀 수 있습니다. 사격장 안에서 쏘는 건 범죄가 아닙니다.';
 		MD.WEAPONS.forEach((w, i) => {
 			if (!i) return;
-			const owned = S.weapons[i];
+			const owned = S.weapons[i], mel = w.base === 'melee';
+			if (owned && mel) return; // nothing to refill
 			const free = tut.on && steps[tut.i]?.id === 'buy' && i === 1;
 			const price = free ? 0 : owned ? Math.round(w.price * .15) : w.price;
 			const b = document.createElement('button'); b.className = 'item';
-			b.innerHTML = `<span class="sw" style="background:#2a2c30"></span><span class="d"><strong>${w.name}${owned ? ' · 탄약 보충' : ''}</strong><small>${owned ? '탄창 ' + w.cap + '발 · 예비탄 ' + w.reserve + '발' : '피해 ' + w.dmg + (w.pellets ? '×' + w.pellets : '') + ' · 연사 ' + Math.round(60 / w.rate) + 'RPM'}</small></span><em>${free ? '무료' : fmt(price)}</em>`;
+			b.innerHTML = `<span class="sw" style="background:#2a2c30"></span><span class="d"><strong>${w.name}${owned ? ' · 탄약 보충' : ''}</strong><small>${mel ? '근접무기 · 피해 ' + w.dmg + (w.blade ? ' · 날붙이' : ' · 둔기') : owned ? '탄창 ' + w.cap + '발 · 예비탄 ' + w.reserve + '발' : '피해 ' + w.dmg + (w.pellets ? '×' + w.pellets : '') + ' · ' + (w.auto ? '자동 ' : '') + Math.round(60 / w.rate) + 'RPM · 사거리 ' + w.range + 'm' + (w.scope ? ' · 조준경' : '')}</small></span><em>${free ? '무료' : fmt(price)}</em>`;
 			b.disabled = S.cash < price;
-			b.onclick = () => { if (S.cash < price) return; S.cash -= price; S.weapons[i] = true; S.ammo[i] = { mag: w.cap, res: w.reserve }; toast(owned ? '탄약 보충 완료' : `${w.name} 구매 · ${i + 1} 키로 장착`); sfxTone(700, .1, 'square', .06); save(); openShop('guns'); };
+			b.onclick = () => { if (S.cash < price) return; S.cash -= price; S.weapons[i] = true; S.ammo[i] = { mag: w.cap, res: w.reserve }; toast(owned ? '탄약 보충 완료' : `${w.name} 구매 · Q/E 또는 TAB으로 장착`); sfxTone(700, .1, 'square', .06); save(); openShop('guns'); };
 			list.append(b);
 		});
 	}
@@ -1537,9 +1563,11 @@ function updateHUD(dt) {
 	$('loc').textContent = districtName(player.pos.x, player.pos.z);
 	$('speedo').hidden = !player.car; $('controls').hidden = !!player.car || tut.on;
 	if (player.car) { $('kmh').textContent = Math.round(Math.abs(player.car.vf) * 3.6); $('carname').textContent = player.car.V.name + (player.car.health < 40 ? ' · 엔진 손상' : ''); }
-	const showCross = !player.car && (S.view === 'third' || weapon().type === 'fist' || !mouse.right);
-	$('cross').hidden = !showCross || (S.view === 'first' && weapon().type === 'fist');
-	$('dot').hidden = !(S.view === 'first' && (weapon().type === 'fist' || player.car == null && false));
+	const scoped = S.view === 'first' && mouse.right && weapon().scope && !player.car;
+	const showCross = !player.car && (S.view === 'third' || isMelee(weapon()) || !mouse.right);
+	$('cross').hidden = !showCross || (S.view === 'first' && isMelee(weapon()));
+	$('dot').hidden = !(S.view === 'first' && isMelee(weapon()));
+	$('scopeOv').hidden = !scoped; player.vm.group.visible &&= !scoped;
 	game.hitMark = Math.max(0, game.hitMark - dt);
 	$('cross').classList.toggle('hit', game.hitMark > 0);
 	const spread = (weapon().spread || 0) * (player.aim > .5 ? .45 : 1) * (player.k > .5 ? 1.6 : 1);
@@ -1964,7 +1992,7 @@ function updateTouchUI() {
 	const pad = $('pad');
 	pad.classList.toggle('driving', !!player?.car);
 	pad.hidden = !!uiOpen || photo.active || !game.started;
-	if (player && weapon().type === 'fist' && mouse.right) { mouse.right = false; $('aimBtn')?.classList.remove('lit'); }
+	if (player && isMelee(weapon()) && mouse.right) { mouse.right = false; $('aimBtn')?.classList.remove('lit'); }
 }
 // ================================================================ start
 function startGame() {
@@ -1981,7 +2009,7 @@ function startGame() {
 		world.pois.tutDrive = new V3(world.pois.gunshop.x, 0, RZ[2] + 2.5);
 		// traffic + parked cars at the dealer
 		const palette = ['#ae4f43', '#496f8c', '#d3b46c', '#dad3bd', '#516956', '#6e576e', '#363e42', '#1d1f22', '#f2f2f0', '#8a1c1c'];
-		const nTraffic = isTouch ? 14 : 26, nPeople = isTouch ? 12 : 26;
+		const nTraffic = isTouch ? 14 : 26, nPeople = isTouch ? 120 : 260;
 		for (let i = 0; i < nTraffic; i++) { const types = ['hatch', 'hatch', 'sedan', 'sedan', 'pickup', 'bike']; const c = new Car(types[i % types.length], palette[(rand() * palette.length) | 0], 0, 0, 0, { ai: { mode: 'traffic' } }); spawnTraffic(c, true); }
 		const L = world.pois.dealerLot;
 		['sedan', 'pickup', 'hatch'].forEach((t, i) => { const c = new Car(t, MD.VEHICLES[t].color, L.x + 22 + i * 2.8 + 1.4, L.z, Math.PI, {}); c.hand = true; c.forSale = true; });

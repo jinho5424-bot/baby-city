@@ -131,6 +131,8 @@ body.touch .photo{flex-wrap:wrap;justify-content:center;width:92vw;font-size:12p
 #rotate .ph{width:54px;height:92px;border:4px solid #e2c77a;border-radius:12px;animation:rot 1.8s ease-in-out infinite}
 @keyframes rot{0%,25%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
 @media (orientation:portrait){body.touch #rotate{display:flex}}
+#scopeOv{position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 50%,transparent 0,transparent 34vmin,#000 34.4vmin)}#scopeOv::before,#scopeOv::after{content:"";position:absolute;background:#000;left:50%;top:50%}#scopeOv::before{width:68vmin;height:1px;transform:translate(-50%,0)}#scopeOv::after{width:1px;height:68vmin;transform:translate(0,-50%)}#scopeOv i{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#d22}
+#shopList{max-height:62vh;overflow:auto}
 </style>
 </head>
 <body>
@@ -152,13 +154,14 @@ body.touch .photo{flex-wrap:wrap;justify-content:center;width:92vw;font-size:12p
 	<div class="mapwrap glass" style="border-radius:50%;padding:6px"><canvas id="minimap" width="400" height="400"></canvas></div>
 	<div class="cross" id="cross"><i></i><i></i><i></i><i></i></div>
 	<div class="dot" id="dot" hidden></div>
+	<div id="scopeOv" hidden><i></i></div>
 	<div class="prompt glass" id="prompt" hidden></div>
 	<div class="toast glass" id="toast"></div>
 	<div class="speedo glass" id="speedo" hidden><strong id="kmh">0</strong><span>KM/H</span><div class="small" id="carname"></div></div>
 	<div class="controls glass" id="controls">
 		<div><span>이동 / 달리기 / 점프</span><span><kbd>WASD</kbd><kbd>SHIFT</kbd><kbd>SPACE</kbd></span></div>
 		<div><span>탑승·상호작용</span><span><kbd>F</kbd></span></div>
-		<div><span>무기 / 조준 / 사격 / 장전</span><span><kbd>1-4</kbd><kbd>우클릭</kbd><kbd>좌클릭</kbd><kbd>R</kbd></span></div>
+		<div><span>무기 / 조준 / 사격 / 장전</span><span><kbd>Q/E</kbd><kbd>우클릭</kbd><kbd>좌클릭</kbd><kbd>R</kbd></span></div>
 		<div><span>1인칭 · 3인칭</span><span><kbd>V</kbd></span></div>
 		<div><span>포토 모드(패스 트레이싱)</span><span><kbd>P</kbd></span></div>
 		<div><span>지도 / 메뉴</span><span><kbd>M</kbd><kbd>ESC</kbd></span></div>
@@ -212,7 +215,7 @@ body.touch .photo{flex-wrap:wrap;justify-content:center;width:92vw;font-size:12p
 			<span>이동 · 달리기 · 점프</span><span><kbd>WASD</kbd><kbd>SHIFT</kbd><kbd>SPACE</kbd></span>
 			<span>차 타기 / 내리기 · 상호작용</span><span><kbd>F</kbd></span>
 			<span>운전: 가속 · 브레이크 · 핸드브레이크 · 경적</span><span><kbd>W</kbd><kbd>S</kbd><kbd>SPACE</kbd><kbd>H</kbd></span>
-			<span>무기 선택 · 조준 · 사격 · 재장전</span><span><kbd>1-4</kbd><kbd>TAB</kbd><kbd>우클릭</kbd><kbd>좌클릭</kbd><kbd>R</kbd></span>
+			<span>무기 선택 · 조준 · 사격 · 재장전</span><span><kbd>1-0</kbd><kbd>Q/E</kbd><kbd>TAB</kbd><kbd>우클릭</kbd><kbd>좌클릭</kbd><kbd>R</kbd></span>
 			<span>1인칭 / 3인칭</span><span><kbd>V</kbd></span>
 			<span>포토 모드 (패스 트레이싱)</span><span><kbd>P</kbd></span>
 			<span>큰 지도</span><span><kbd>M</kbd></span>

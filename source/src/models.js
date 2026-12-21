@@ -63,6 +63,13 @@ export function mats() {
 	const w = T.wood();
 	M.gunWood = new THREE.MeshPhysicalMaterial({ color: 0x8a5a35, map: w.map, normalMap: w.normalMap, roughness: .35, clearcoat: .7, clearcoatRoughness: .2 });
 	M.brass = new THREE.MeshStandardMaterial({ color: 0xc9a14a, metalness: 1, roughness: .25 });
+	M.blade = new THREE.MeshStandardMaterial({ color: 0xc9ced3, metalness: 1, roughness: .22, roughnessMap: scr });
+	M.edge = new THREE.MeshStandardMaterial({ color: 0xeef1f4, metalness: 1, roughness: .08 });
+	M.leather = new THREE.MeshStandardMaterial({ color: 0x2b1d14, roughness: .8, normalMap: fab.normalMap });
+	M.olive = new THREE.MeshStandardMaterial({ color: 0x4a4d36, roughness: .7, normalMap: fab.normalMap, normalScale: new THREE.Vector2(.4, .4) });
+	M.tan = new THREE.MeshStandardMaterial({ color: 0x9c8762, roughness: .7, normalMap: fab.normalMap, normalScale: new THREE.Vector2(.4, .4) });
+	M.redPaint = new THREE.MeshStandardMaterial({ color: 0xa3180f, roughness: .45, metalness: .1 });
+	M.lens = new THREE.MeshPhysicalMaterial({ color: 0x0a1a24, roughness: .02, metalness: .2, clearcoat: 1, envMapIntensity: 2 });
 	M.lampHead = new THREE.MeshStandardMaterial({ color: 0xfff1cc, emissive: 0xffd9a0, emissiveIntensity: 0, roughness: .2 });
 	M.poleMetal = new THREE.MeshStandardMaterial({ color: 0x3b4044, metalness: .8, roughness: .45, roughnessMap: scr });
 	M.plate = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .4, metalness: .3 });
@@ -90,7 +97,7 @@ export const VEHICLES = {
 	pickup: { name: '빈티지 픽업', price: 2400, L: 5.2, W: 1.95, H: 1.82, wb: 3.2, wr: .38, speed: 36, acc: 7.5, grip: 5, color: '#c28d4d' },
 	bike: { name: '스트리트 바이크', price: 850, L: 2.1, W: .8, H: 1.15, wb: 1.42, wr: .31, speed: 52, acc: 12, grip: 7, color: '#b86254', bike: true },
 	sedan: { name: '투어링 세단', price: 3200, L: 4.85, W: 1.86, H: 1.45, wb: 2.85, wr: .33, speed: 48, acc: 10.5, grip: 6.5, color: '#d3d0bd' },
-	police: { name: '경찰 순찰차', price: 0, L: 4.95, W: 1.9, H: 1.5, wb: 2.9, wr: .34, speed: 50, acc: 11.5, grip: 7, color: '#141518', police: true },
+	police: { name: '경찰 순찰차', price: 0, L: 4.95, W: 1.9, H: 1.5, wb: 2.9, wr: .34, speed: 36, acc: 8.5, grip: 6, color: '#141518', police: true },
 };
 
 function wheelGeo(r, w) {
@@ -391,13 +398,58 @@ export function makeVehicle(type, color, opts = {}) {
 }
 
 // ---------------------------------------------------------------- weapons
+// type = model id, base = how it behaves (fist | melee | pistol | smg | shotgun | rifle | sniper)
+// The first four keep their slots so old saves still line up.
 export const WEAPONS = [
-	{ name: '맨손', type: 'fist', cap: 0, reserve: 0, rate: .45, dmg: 22, range: 1.6, price: 0 },
-	{ name: '피스톨', type: 'pistol', cap: 12, reserve: 72, rate: .22, dmg: 34, range: 80, spread: .012, price: 450, recoil: .05 },
-	{ name: 'SMG', type: 'smg', cap: 30, reserve: 150, rate: .075, dmg: 20, range: 60, spread: .03, price: 1250, auto: true, recoil: .025 },
-	{ name: '샷건', type: 'shotgun', cap: 6, reserve: 30, rate: .8, dmg: 16, pellets: 8, range: 30, spread: .09, price: 900, recoil: .14 },
+	{ name: '맨손', type: 'fist', base: 'fist', cap: 0, reserve: 0, rate: .45, dmg: 22, range: 1.6, price: 0 },
+	{ name: '피스톨', type: 'pistol', base: 'pistol', cap: 12, reserve: 72, rate: .22, dmg: 34, range: 80, spread: .012, price: 450, recoil: .05 },
+	{ name: 'SMG', type: 'smg', base: 'smg', cap: 30, reserve: 150, rate: .075, dmg: 20, range: 60, spread: .03, price: 1250, auto: true, recoil: .025 },
+	{ name: '펌프 샷건', type: 'shotgun', base: 'shotgun', cap: 6, reserve: 30, rate: .8, dmg: 16, pellets: 8, range: 30, spread: .09, price: 900, recoil: .14, reloadT: 2.4 },
+	// handguns
+	{ name: '리볼버', type: 'revolver', base: 'pistol', cap: 6, reserve: 36, rate: .45, dmg: 58, range: 90, spread: .01, price: 900, recoil: .11, reloadT: 2.4 },
+	{ name: '매그넘 권총', type: 'heavy', base: 'pistol', cap: 7, reserve: 35, rate: .38, dmg: 64, range: 95, spread: .011, price: 1500, recoil: .13 },
+	{ name: '기관권총', type: 'mp', base: 'pistol', cap: 20, reserve: 120, rate: .055, dmg: 15, range: 45, spread: .05, price: 1100, auto: true, recoil: .03 },
+	// long guns
+	{ name: '더블배럴 샷건', type: 'dbshotgun', base: 'shotgun', cap: 2, reserve: 24, rate: .2, dmg: 18, pellets: 10, range: 25, spread: .1, price: 700, recoil: .18, reloadT: 2.2 },
+	{ name: '자동 샷건', type: 'autoshotgun', base: 'shotgun', cap: 8, reserve: 40, rate: .26, dmg: 14, pellets: 8, range: 30, spread: .085, price: 2800, recoil: .12, reloadT: 2.2 },
+	{ name: '돌격소총', type: 'rifle', base: 'rifle', cap: 30, reserve: 180, rate: .086, dmg: 30, range: 130, spread: .016, price: 2600, auto: true, recoil: .03, zoom: .8 },
+	{ name: '자동소총 (목재)', type: 'ak', base: 'rifle', cap: 30, reserve: 150, rate: .1, dmg: 35, range: 120, spread: .022, price: 2300, auto: true, recoil: .042 },
+	{ name: '지정사수소총', type: 'dmr', base: 'rifle', cap: 10, reserve: 60, rate: .3, dmg: 72, range: 170, spread: .006, price: 3400, recoil: .07, zoom: .45, scope: true },
+	{ name: '저격소총', type: 'sniper', base: 'sniper', cap: 5, reserve: 30, rate: 1.3, dmg: 160, range: 260, spread: .002, price: 4800, recoil: .2, zoom: .25, scope: true, reloadT: 2.8 },
+	{ name: '경기관총', type: 'lmg', base: 'rifle', cap: 100, reserve: 200, rate: .075, dmg: 28, range: 120, spread: .035, price: 5200, auto: true, recoil: .035, reloadT: 4.2 },
+	// melee
+	{ name: '나이프', type: 'knife', base: 'melee', cap: 0, reserve: 0, rate: .38, dmg: 45, range: 1.6, price: 150, blade: true },
+	{ name: '마체테', type: 'machete', base: 'melee', cap: 0, reserve: 0, rate: .6, dmg: 68, range: 2.0, price: 300, blade: true },
+	{ name: '야구방망이', type: 'bat', base: 'melee', cap: 0, reserve: 0, rate: .7, dmg: 52, range: 2.1, price: 200 },
+	{ name: '쇠파이프', type: 'pipe', base: 'melee', cap: 0, reserve: 0, rate: .66, dmg: 46, range: 2.0, price: 80 },
+	{ name: '소방 도끼', type: 'axe', base: 'melee', cap: 0, reserve: 0, rate: .9, dmg: 88, range: 2.0, price: 450, blade: true },
+	{ name: '일본도', type: 'katana', base: 'melee', cap: 0, reserve: 0, rate: .55, dmg: 78, range: 2.3, price: 1400, blade: true },
 ];
+const bar = (p, mat, r, len, z, y = 0, x = 0, seg = 16) => p.add(mat, cyl(r, r, len, seg), [x, y, z], [Math.PI / 2, 0, 0]);
+function magTube(p, z, y) { p.add('gunmetal', rbox(.026, .2, .045, .006), [0, y, z], [.18, 0, 0]); }
+function pistolGrip(p, mat = 'polymer', z = -.05, y = -.06) {
+	p.add(mat, rbox(.034, .12, .05, .01), [0, y, z], [-.25, 0, 0]);
+	p.add('gunBlack', new THREE.TorusGeometry(.02, .004, 6, 16, Math.PI), [0, y + .055, z + .065], [0, Math.PI / 2, Math.PI]);
+	p.add('gunBlack', box(.004, .018, .004), [0, y + .05, z + .058], [.3, 0, 0]);
+}
+function rail(p, z0, z1, y) { const n = Math.round((z1 - z0) / .021); p.add('gunBlack', box(.028, .012, z1 - z0), [0, y, (z0 + z1) / 2]); for (let i = 0; i < n; i++) p.add('gunmetal', box(.032, .007, .008), [0, y + .009, z0 + i * .021]); }
+function scope(p, z, y, len = .3, r = .022) {
+	bar(p, 'gunBlack', r, len, z, y);
+	p.add('gunBlack', cyl(r * 1.45, r, .07, 18), [0, y, z + len / 2 + .02], [Math.PI / 2, 0, 0]);
+	p.add('gunBlack', cyl(r, r * 1.3, .06, 18), [0, y, z - len / 2 - .02], [-Math.PI / 2, 0, 0]);
+	p.add('lens', cyl(r * 1.35, r * 1.35, .004, 18), [0, y, z + len / 2 + .056], [Math.PI / 2, 0, 0]);
+	p.add('gunBlack', cyl(.012, .012, .03, 10), [0, y + r + .012, z]);
+	p.add('gunBlack', cyl(.012, .012, .03, 10), [r + .012, y, z], [0, 0, Math.PI / 2]);
+	for (const dz of [-.08, .08]) p.add('gunBlack', box(.024, .03, .02), [0, y - r - .012, z + dz]);
+}
+function bladeShape(pts) {
+	const s = new THREE.Shape(); s.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) s.lineTo(pts[i][0], pts[i][1]);
+	const g = new THREE.ExtrudeGeometry(s, { depth: .004, bevelEnabled: true, bevelThickness: .0015, bevelSize: .0015, bevelSegments: 1 });
+	g.translate(0, 0, -.002); g.rotateY(-Math.PI / 2); // shape x -> +z (forward), shape y -> +y
+	return g;
+}
 
+const SIGHT = { pistol: .066, smg: .1, shotgun: .052, revolver: .07, heavy: .08, mp: .07, dbshotgun: .062, autoshotgun: .115, rifle: .105, ak: .097, lmg: .105, dmr: .135, sniper: .125 };
 export function makeGun(type) {
 	const m = mats();
 	const p = new Parts();
@@ -446,6 +498,151 @@ export function makeGun(type) {
 		p.add('gunBlack', new THREE.TorusGeometry(.02, .004, 6, 16, Math.PI), [0, -.012, -.02], [0, Math.PI / 2, Math.PI]);
 		p.add('gunBlack', rbox(.052, .09, .02, .006), [0, -.01, -.42]);             // recoil pad
 		muzzle = [0, .045, .64];
+	} else if (type === 'revolver') {
+		bar(p, 'chrome', .011, .17, .13, .05, 0, 14);                                   // barrel
+		p.add('chrome', box(.012, .014, .17), [0, .064, .13]);                         // rib
+		p.add('chrome', cyl(.026, .026, .045, 6), [0, .035, .02], [Math.PI / 2, 0, 0]); // cylinder
+		for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; p.add('gunBlack', cyl(.004, .004, .046, 8), [Math.cos(a) * .026, .035 + Math.sin(a) * .026, .02], [Math.PI / 2, 0, 0]); }
+		p.add('chrome', rbox(.03, .06, .07, .008), [0, .035, -.025]);                  // frame
+		p.add('chrome', box(.008, .014, .02), [0, .072, -.05], [-.5, 0, 0]);            // hammer
+		p.add('chrome', box(.006, .01, .01), [0, .074, .21]);                           // front sight
+		p.add('gunWood', rbox(.034, .12, .046, .014), [0, -.03, -.06], [-.35, 0, 0]);
+		p.add('gunBlack', new THREE.TorusGeometry(.017, .004, 6, 16, Math.PI), [0, .0, .0], [0, Math.PI / 2, Math.PI]);
+		p.add('gunBlack', box(.004, .018, .004), [0, .002, -.004], [.3, 0, 0]);
+		muzzle = [0, .05, .22];
+	} else if (type === 'heavy') {
+		p.add('alu', rbox(.04, .045, .26, .006), [0, .05, .05]);                       // big slide
+		for (let i = 0; i < 6; i++) p.add('gunBlack', box(.042, .036, .004), [0, .05, -.06 + i * .009]);
+		for (let i = 0; i < 3; i++) p.add('gunBlack', box(.042, .01, .03), [0, .05, .12 + i * .04]); // flutes
+		p.add('gunBlack', box(.008, .008, .012), [0, .077, .17]);
+		p.add('gunBlack', box(.03, .01, .014), [0, .078, -.06]);
+		p.add('alu', rbox(.036, .03, .17, .006), [0, .015, .03]);
+		p.add('polymer', rbox(.036, .13, .055, .012), [0, -.04, -.04], [-.22, 0, 0]);
+		p.add('gunBlack', new THREE.TorusGeometry(.02, .004, 6, 16, Math.PI), [0, -.002, .02], [0, Math.PI / 2, Math.PI]);
+		p.add('gunBlack', box(.004, .018, .004), [0, -.004, .012], [.3, 0, 0]);
+		muzzle = [0, .05, .19];
+	} else if (type === 'mp') {
+		p.add('gunBlack', rbox(.036, .045, .2, .006), [0, .045, .04]);
+		for (let i = 0; i < 5; i++) p.add('gunmetal', box(.038, .03, .004), [0, .045, -.04 + i * .008]);
+		bar(p, 'gunmetal', .014, .07, .17, .045);                                       // compensator
+		p.add('polymer', rbox(.034, .03, .16, .006), [0, .012, .03]);
+		p.add('polymer', rbox(.032, .11, .05, .01), [0, -.035, -.03], [-.2, 0, 0]);
+		p.add('gunmetal', rbox(.026, .14, .036, .006), [0, -.11, -.045], [-.2, 0, 0]); // long magazine
+		p.add('polymer', rbox(.03, .06, .025, .008), [0, -.02, .1]);                   // fold-down grip
+		p.add('gunBlack', new THREE.TorusGeometry(.02, .004, 6, 16, Math.PI), [0, -.002, .02], [0, Math.PI / 2, Math.PI]);
+		muzzle = [0, .045, .21];
+	} else if (type === 'dbshotgun') {
+		for (const x of [-.013, .013]) bar(p, 'gunmetal', .013, .66, .32, .045, x);
+		p.add('gunmetal', box(.012, .006, .62), [0, .06, .32]);                         // rib
+		p.add('gunmetal', rbox(.05, .06, .12, .01), [0, .035, -.03]);                  // action
+		p.add('gunWood', rbox(.05, .035, .26, .012), [0, .022, .2]);                   // forend
+		p.add('gunWood', extrudeStock(), [0, 0, 0]);
+		p.add('chrome', box(.006, .012, .03), [0, .075, -.06], [-.4, 0, 0]);            // top lever
+		p.add('gunBlack', new THREE.TorusGeometry(.02, .004, 6, 16, Math.PI), [0, -.008, -.03], [0, Math.PI / 2, Math.PI]);
+		muzzle = [0, .045, .66];
+	} else if (type === 'autoshotgun') {
+		bar(p, 'gunBlack', .015, .5, .3, .05);
+		bar(p, 'gunBlack', .018, .4, .25, .016);
+		p.add('gunBlack', rbox(.052, .08, .3, .01), [0, .035, -.02]);
+		rail(p, -.15, .12, .085);
+		p.add('gunBlack', rbox(.03, .05, .03, .006), [0, .11, .05]);                  // red dot
+		p.add('lens', box(.022, .022, .003), [0, .115, .067]);
+		p.add('polymer', rbox(.056, .06, .22, .012), [0, .03, .25]);
+		pistolGrip(p, 'polymer', -.07, -.045);
+		p.add('polymer', rbox(.045, .09, .26, .015), [0, .01, -.3]);                   // stock
+		p.add('rubber', rbox(.05, .1, .02, .006), [0, .0, -.44]);
+		muzzle = [0, .05, .56];
+	} else if (type === 'rifle' || type === 'lmg' || type === 'dmr') {
+		const lmg = type === 'lmg', dmr = type === 'dmr';
+		const body = dmr ? 'tan' : 'gunBlack';
+		p.add(body, rbox(.05, .07, .32, .008), [0, .035, 0]);                         // receiver
+		rail(p, -.15, dmr ? .14 : .3, .078);
+		p.add(dmr ? 'tan' : 'polymer', rbox(.06, .065, .3, .015), [0, .035, .3]);      // handguard
+		for (let i = 0; i < 6; i++) for (const sx of [-1, 1]) p.add('gunBlack', box(.004, .02, .025), [sx * .031, .035, .19 + i * .045]);
+		bar(p, 'gunBlack', lmg ? .016 : .011, lmg ? .34 : dmr ? .42 : .24, lmg ? .6 : dmr ? .64 : .55, .04);
+		p.add('gunBlack', cyl(.016, .016, .05, 6), [0, .04, lmg ? .78 : dmr ? .86 : .69], [Math.PI / 2, 0, 0]); // flash hider
+		pistolGrip(p, 'polymer', -.07, -.035);
+		p.add(dmr ? 'tan' : 'polymer', rbox(.046, .1, .24, .015), [0, .02, -.3]);      // stock
+		p.add('rubber', rbox(.048, .11, .02, .006), [0, .02, -.43]);
+		bar(p, 'gunBlack', .014, .18, -.18, .045);                                     // buffer tube
+		if (lmg) {
+			p.add('olive', rbox(.12, .1, .1, .02), [-.05, -.06, .04]);                  // ammo box
+			p.add('brass', box(.01, .012, .08), [.035, .05, .05], [0, 0, .3]);         // belt
+			p.add('gunBlack', rbox(.06, .03, .2, .01), [0, .095, .02]);                // feed cover
+			for (const sx of [-1, 1]) p.add('gunBlack', cyl(.006, .006, .22, 8), [sx * .05, -.06, .65], [-.3 * sx, 0, sx * .35]); // bipod
+			p.add('gunBlack', cyl(.012, .012, .1, 10), [0, .085, .3], [0, 0, Math.PI / 2]); // carry handle
+		} else magTube(p, .07, -.07);
+		if (dmr) scope(p, .0, .135, .32, .022);
+		else { p.add('gunBlack', rbox(.03, .045, .04, .006), [0, .105, -.1]); p.add('gunBlack', rbox(.02, .05, .02, .005), [0, .105, .4]); }
+		p.add('gunBlack', box(.008, .02, .05), [.028, .05, -.05]);
+		muzzle = [0, .04, lmg ? .81 : dmr ? .89 : .72];
+	} else if (type === 'ak') {
+		p.add('gunmetal', rbox(.05, .07, .36, .008), [0, .035, .0]);
+		p.add('gunmetal', box(.046, .012, .3), [0, .076, .0]);                         // dust cover
+		p.add('gunWood', rbox(.058, .06, .22, .014), [0, .03, .28]);                  // lower handguard
+		p.add('gunWood', rbox(.04, .03, .16, .01), [0, .075, .26]);                   // upper handguard
+		bar(p, 'gunmetal', .011, .26, .52, .04);
+		bar(p, 'gunmetal', .013, .22, .38, .075);                                       // gas tube
+		p.add('gunBlack', rbox(.02, .05, .02, .004), [0, .095, .6]);                  // front sight
+		p.add('gunBlack', cyl(.015, .015, .05, 8), [0, .04, .66], [Math.PI / 2, 0, 0]);
+		p.add('gunmetal', new THREE.TorusGeometry(.12, .02, 8, 16, .9), [0, -.12, .04], [0, Math.PI / 2, -.15]); // curved mag
+		p.add('gunWood', rbox(.034, .11, .045, .01), [0, -.05, -.11], [-.3, 0, 0]);
+		p.add('gunBlack', new THREE.TorusGeometry(.02, .004, 6, 16, Math.PI), [0, -.005, -.07], [0, Math.PI / 2, Math.PI]);
+		p.add('gunWood', extrudeStock(), [0, -.01, .03]);
+		p.add('gunmetal', box(.012, .02, .05), [.03, .05, .1]);
+		muzzle = [0, .04, .69];
+	} else if (type === 'sniper') {
+		bar(p, 'gunBlack', .013, .62, .5, .05);
+		p.add('gunBlack', cyl(.02, .02, .07, 12), [0, .05, .83], [Math.PI / 2, 0, 0]); // muzzle brake
+		p.add('gunmetal', rbox(.05, .06, .3, .01), [0, .05, .0]);                    // action
+		p.add('chrome', cyl(.008, .008, .06, 8), [.045, .06, -.05], [0, 0, Math.PI / 2]); // bolt handle
+		p.add('chrome', sph(.012), [.075, .06, -.05]);
+		p.add('olive', rbox(.07, .08, .5, .02), [0, .01, .18]);                       // stock fore
+		p.add('olive', rbox(.06, .13, .3, .02), [0, -.01, -.3]);                       // butt
+		p.add('olive', rbox(.04, .12, .06, .012), [0, -.06, -.12], [-.3, 0, 0]);       // grip
+		p.add('rubber', rbox(.062, .14, .02, .006), [0, -.01, -.46]);
+		p.add('gunBlack', new THREE.TorusGeometry(.02, .004, 6, 16, Math.PI), [0, -.035, -.06], [0, Math.PI / 2, Math.PI]);
+		magTube(p, .02, -.05);
+		scope(p, -.02, .125, .36, .025);
+		for (const sx of [-1, 1]) p.add('gunBlack', cyl(.006, .006, .2, 8), [sx * .04, -.07, .48], [-.3 * sx, 0, sx * .35]);
+		muzzle = [0, .05, .87];
+	} else if (type === 'knife') {
+		p.add('blade', bladeShape([[0, .0], [.14, .004], [.17, .02], [.13, .03], [0, .026]]), [0, -.012, .045]);
+		p.add('edge', box(.0015, .003, .13), [0, -.011, .11]);
+		p.add('gunBlack', box(.03, .012, .012), [0, .0, .04]);                          // guard
+		p.add('polymer', rbox(.024, .03, .11, .01), [0, .0, -.02]);
+		muzzle = [0, 0, .2];
+	} else if (type === 'machete') {
+		p.add('blade', bladeShape([[0, -.012], [.36, -.022], [.45, .0], [.44, .04], [.3, .03], [0, .022]]), [0, -.006, .05]);
+		p.add('edge', box(.0015, .003, .4), [0, -.022, .26]);
+		p.add('leather', rbox(.028, .034, .13, .012), [0, .0, -.02]);
+		for (let i = 0; i < 3; i++) p.add('brass', cyl(.004, .004, .03, 8), [0, .0, -.06 + i * .04], [0, 0, Math.PI / 2]);
+		muzzle = [0, 0, .5];
+	} else if (type === 'bat') {
+		p.add('gunWood', cyl(.034, .014, .62, 18), [0, 0, .26], [Math.PI / 2, 0, 0]);
+		p.add('gunWood', sph(.034), [0, 0, .57]);
+		p.add('rubber', cyl(.016, .016, .14, 12), [0, 0, -.06], [Math.PI / 2, 0, 0]);  // grip tape
+		p.add('gunWood', cyl(.024, .024, .014, 14), [0, 0, -.135], [Math.PI / 2, 0, 0]); // knob
+		muzzle = [0, 0, .6];
+	} else if (type === 'pipe') {
+		bar(p, 'poleMetal', .016, .7, .25, 0, 0, 12);
+		p.add('poleMetal', cyl(.022, .022, .05, 12), [0, 0, .58], [Math.PI / 2, 0, 0]); // coupling
+		p.add('rubber', cyl(.019, .019, .1, 12), [0, 0, -.05], [Math.PI / 2, 0, 0]);
+		muzzle = [0, 0, .6];
+	} else if (type === 'axe') {
+		p.add('gunWood', cyl(.017, .02, .72, 12), [0, 0, .24], [Math.PI / 2, 0, 0]);
+		p.add('redPaint', rbox(.03, .07, .06, .008), [0, .0, .56]);
+		p.add('redPaint', bladeShape([[0, -.03], [.0, .03], [.16, .09], [.18, .0], [.16, -.09]]).rotateX(-Math.PI / 2), [0, .02, .56]);
+		p.add('edge', box(.004, .17, .006), [0, .2, .56]);
+		p.add('redPaint', bladeShape([[0, -.02], [0, .02], [.1, .006], [.1, -.006]]).rotateX(Math.PI / 2), [0, -.02, .56]); // pick
+		muzzle = [0, 0, .6];
+	} else if (type === 'katana') {
+		p.add('edge', bladeShape([[0, -.014], [.64, -.012], [.7, .0], [.66, .012], [0, .014]]), [0, .0, .09]);
+		p.add('gunBlack', cyl(.038, .038, .008, 10), [0, 0, .085], [Math.PI / 2, 0, 0]); // tsuba
+		p.add('brass', cyl(.016, .016, .025, 10), [0, 0, .1], [Math.PI / 2, 0, 0]);
+		p.add('leather', rbox(.03, .036, .24, .012), [0, 0, -.04]);
+		for (let i = 0; i < 7; i++) p.add('trim', box(.034, .04, .006), [0, 0, -.14 + i * .03], [0, 0, .7]);
+		muzzle = [0, 0, .8];
 	} else {
 		return null;
 	}
@@ -454,6 +651,7 @@ export function makeGun(type) {
 	for (const k in geos) { const mesh = new THREE.Mesh(geos[k], m[k]); mesh.castShadow = true; g.add(mesh); }
 	const mz = new THREE.Object3D(); mz.position.set(...muzzle); g.add(mz);
 	g.userData.muzzle = mz;
+	g.userData.sight = SIGHT[type] ?? .07;
 	return g;
 }
 
