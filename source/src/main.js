@@ -14,6 +14,7 @@ import { Water } from 'three/examples/jsm/objects/Water.js';
 import { WebGLPathTracer } from 'three-gpu-pathtracer';
 import * as T from './tex.js';
 import * as MD from './models.js';
+import * as LOD from './perf.js';
 import * as AS from './assets.js';
 import { createCraft, CRAFT, craftSpots } from './craft.js';
 import { createLife, addTattoos } from './life.js';
@@ -45,7 +46,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release
-const GAME_VERSION = 'v1.14.0 「진짜 도시」';
+const GAME_VERSION = 'v1.15.0 「가벼운 도시」';
 $('ver').textContent = GAME_VERSION;
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
 function checkUpdate() {
@@ -115,14 +116,32 @@ const night = { value: 0 };
 }
 
 // water
-let water = null, waterSimple = null;
+let water = null, waterSimple = null, waterOn = false;
+// real reflections only near the shore; inland the sea is a distant strip, so the plain material does
+function updateWaterMode() {
+	const I = world.island; if (!I || !water) return;
+	const c = camera.position, inland = Math.min(c.x - I.GX0, I.GX1 - c.x, c.z - I.GZ0, I.GZ1 - c.z);
+	const real = waterOn && inland < (water.visible ? 60 : 45);
+	water.visible = real; waterSimple.visible = !real;
+}
 function makeWater() {
 	const geo = new THREE.PlaneGeometry(9000, 9000);
-	water = new Water(geo, { textureWidth: 1024, textureHeight: 1024, waterNormals: T.waterNormals(), sunDirection: new V3(), sunColor: 0xffffff, waterColor: 0x0b3442, distortionScale: 2.2, fog: true, alpha: 1 });
+	water = new Water(geo, { textureWidth: 512, textureHeight: 512, waterNormals: T.waterNormals(), sunDirection: new V3(), sunColor: 0xffffff, waterColor: 0x0b3442, distortionScale: 2.2, fog: true, alpha: 1 });
 	water.rotation.x = -Math.PI / 2; water.position.set(354, -.45, 226);
 	water.material.uniforms.size.value = 6;
 	water.userData.water = true;
 	scene.add(water);
+	// the mirror image is a second drawing of the city: every other frame is enough, without people and distant cars
+	const mirror = water.onBeforeRender; let tick = 0;
+	water.onBeforeRender = (r, s, c) => {
+		if (photo.active || tick++ % 2) return;
+		const hid = [];
+		const hide = o => { if (o.visible) { o.visible = false; hid.push(o); } };
+		for (const n of npcs) hide(n.model);
+		for (const k of cars) if (k.camD > 60) hide(k.obj);
+		mirror(r, s, c);
+		for (const o of hid) o.visible = true;
+	};
 	waterSimple = new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({ color: 0x0b3442, roughness: .06, metalness: 0, clearcoat: 1, normalMap: T.waterNormals(), normalScale: new THREE.Vector2(.3, .3) }));
 	waterSimple.material.normalMap.repeat.set(450, 450);
 	waterSimple.rotation.x = -Math.PI / 2; waterSimple.position.copy(water.position); waterSimple.userData.water = true;
@@ -151,11 +170,15 @@ const headT = new THREE.Object3D(); scene.add(headL, headT); headL.target = head
 // ================================================================ post processing
 let composer, renderPass, gtao, bloom, grade, smaa, outputPass;
 const QUALITY = {
+	min: { pr: .7, shadow: 0, ao: false, bloom: false, water: false, smaa: false, lamps: 2 },
 	low: { pr: .75, shadow: 1024, ao: false, bloom: false, water: false, smaa: false, lamps: 4 },
-	medium: { pr: 1, shadow: 2048, ao: false, bloom: true, water: true, smaa: true, lamps: 6, waterRes: 512 },
-	high: { pr: Math.min(devicePixelRatio, 1.5), shadow: 4096, ao: true, bloom: true, water: true, smaa: true, lamps: 8, waterRes: 1024 },
-	ultra: { pr: Math.min(devicePixelRatio, 2), shadow: 4096, ao: true, bloom: true, water: true, smaa: true, lamps: 10, waterRes: 1024, soft: true },
+	medium: { pr: 1, shadow: 2048, ao: false, bloom: true, water: true, smaa: true, lamps: 6 },
+	high: { pr: Math.min(devicePixelRatio, 1.5), shadow: 3072, ao: true, bloom: true, water: true, smaa: true, lamps: 8 },
+	ultra: { pr: Math.min(devicePixelRatio, 2), shadow: 4096, ao: true, bloom: true, water: true, smaa: true, lamps: 10, soft: true },
 };
+const isLow = () => S.quality === 'low' || S.quality === 'min';
+// drawing buffer pixels per CSS pixel before dynamic resolution
+const basePR = () => { const p = (QUALITY[S.quality] || QUALITY.low).pr; return isTouch ? (S.quality === 'low' ? 1 : Math.min(p, 2)) : p; };
 const GradeShader = {
 	uniforms: { tDiffuse: { value: null }, time: { value: 0 }, vig: { value: .32 }, hurt: { value: 0 } },
 	vertexShader: 'varying vec2 vUv; void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -173,15 +196,17 @@ const GradeShader = {
 	}`,
 };
 function setupPost() {
+	if (!QUALITY[S.quality]) S.quality = 'low';
 	const q = { ...QUALITY[S.quality] };
-	if (isTouch) { q.shadow = Math.min(q.shadow, 2048); q.water = false; q.soft = false; q.pr = Math.min(q.pr, 2); }
+	if (isTouch) { q.shadow = Math.min(q.shadow, 2048); q.water = false; q.soft = false; }
 	renderer.shadowMap.type = isTouch ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
-	q.pr *= DR.scale;
+	q.pr = basePR() * DR.scale;
 	renderer.setPixelRatio(q.pr);
 	renderer.setSize(innerWidth, innerHeight, false);
 	viewW = viewH = 0;
 	composer?.dispose();
 	const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+	if (q.ao) { rt.depthTexture = new THREE.DepthTexture(1, 1); rt.depthTexture.type = THREE.UnsignedIntType; }
 	composer = new EffectComposer(renderer, rt);
 	composer.setPixelRatio(q.pr);
 	composer.setSize(innerWidth, innerHeight);
@@ -194,6 +219,12 @@ function setupPost() {
 		gtao.updateGtaoMaterial({ radius: .55, distanceExponent: 1.4, thickness: 1.2, scale: 1, samples: S.quality === 'ultra' ? 16 : 10, distanceFallOff: 1, screenSpaceRadius: false });
 		gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, radiusExponent: 1, rings: 2, samples: isTouch ? 8 : 16 });
 		if (isTouch) gtao.updateGtaoMaterial({ samples: 8 });
+		// ambient occlusion reads the depth of the picture that was just drawn instead of drawing the whole city a second time
+		gtao._renderGBuffer = false;
+		for (const m of [gtao.gtaoMaterial, gtao.pdMaterial]) { m.defines.NORMAL_VECTOR_TYPE = 0; m.uniforms.tNormal.value = null; m.needsUpdate = true; }
+		const aoRender = gtao.render, aoSize = gtao.setSize, aoK = S.quality === 'ultra' ? 1 : .75;
+		gtao.render = function (r, w, read, ...a) { this.gtaoMaterial.uniforms.tDepth.value = this.pdMaterial.uniforms.tDepth.value = read.depthTexture; aoRender.call(this, r, w, read, ...a); };
+		gtao.setSize = function (w, h) { aoSize.call(this, Math.max(1, Math.round(w * aoK)), Math.max(1, Math.round(h * aoK))); };
 		composer.addPass(gtao);
 	} else gtao = null;
 	if (q.bloom) { bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .22, .55, .95); composer.addPass(bloom); } else bloom = null;
@@ -202,11 +233,12 @@ function setupPost() {
 	// phones have tiny dense pixels: SMAA buys little there, skip it
 	if (q.smaa && !isTouch) { smaa = new SMAAPass(innerWidth * q.pr, innerHeight * q.pr); composer.addPass(smaa); } else smaa = null;
 	// shadows
-	sun.shadow.mapSize.set(q.shadow, q.shadow);
+	sun.castShadow = q.shadow > 0;
+	sun.shadow.mapSize.set(q.shadow || 512, q.shadow || 512);
 	sun.shadow.radius = q.soft ? 3 : 1.5;
 	sun.shadow.map?.dispose(); sun.shadow.map = null;
 	if (water) {
-		water.visible = q.water; waterSimple.visible = !q.water;
+		waterOn = q.water; water.visible = false; waterSimple.visible = true;
 	}
 	nightLightsOn = null; // re-evaluated in updateLampLights
 }
@@ -413,14 +445,14 @@ const tut = { on: false, i: 0, look: 0, walk: 0, run: 0, jumps: 0, views: 0, hit
 
 // ================================================================ world build (deferred until start so the intro paints first)
 // realistic people/weapons/props are downloaded on demand; low-end machines keep the light procedural models
-const useRealModels = () => (S.real || 'auto') === 'on' || ((S.real || 'auto') === 'auto' && S.quality !== 'low');
+const useRealModels = () => (S.real || 'auto') === 'on' || ((S.real || 'auto') === 'auto' && !isLow());
 let fun = null; // minigames + big heist (fun.js)
 let life = null; // clothes, barber/tattoo, businesses, stocks (life.js)
 let craft = null; // boats, yacht, helicopter, plane (craft.js)
 function buildEverything() {
 	buildWorld(scene, { night });
 	if (useRealModels()) {
-		AS.start({ aniso: Math.min(8, renderer.capabilities.getMaxAnisotropy()), player: S.avatar ?? 0 });
+		AS.start({ aniso: Math.min(isTouch ? 4 : 8, renderer.capabilities.getMaxAnisotropy()), player: S.avatar ?? 0, light: isTouch, people: isTouch ? 8 : S.quality === 'medium' ? 14 : 24 });
 		AS.swapProps(scene, world).then(() => { chunkObjs = null; });
 		AS.swapTextures(world);
 	}
@@ -471,6 +503,7 @@ class Car {
 		this.type = type; this.V = MD.VEHICLES[type]; this.color = color;
 		this.obj = MD.makeVehicle(type, color, { police: type === 'police' });
 		AS.registerCar(this.obj);
+		LOD.lazyModel(this.obj); LOD.lazy(this.obj.userData.body); for (const w of this.obj.userData.wheels) LOD.lazy(w.pivot);
 		scene.add(this.obj);
 		this.pos = new V3(x, 0, z); this.a = a; this.vel = new THREE.Vector2(); this.vf = 0; this.steer = 0; this.steerA = 0;
 		this.throttle = 0; this.brake = false; this.hand = false;
@@ -609,8 +642,9 @@ class Car {
 			u.siren.r.emissiveIntensity = this.siren ? (on ? 12 : .5) : 0;
 			u.siren.b.emissiveIntensity = this.siren ? (on ? .5 : 12) : 0;
 		}
-		const d = this.pos.distanceTo(camera.position);
-		o.visible = d < (S.quality === "low" ? 120 : S.quality === "medium" ? 160 : 220);
+		const d = this.camD = this.pos.distanceTo(camera.position);
+		o.visible = d < (isLow() ? 120 : S.quality === "medium" ? 160 : 220) * DETAIL[DR.level];
+		if (o.visible) LOD.carLod(o, !this.wrecked && this !== player?.car && d > (u.isFar ? 1 : 1.12) * (isTouch || isLow() ? 26 : 42));
 		if (this.occ.length) { const ov = d < (isTouch ? 55 : 90); if (this.occ[0].visible !== ov) for (const p of this.occ) p.visible = ov; }
 	}
 	remove() { scene.remove(this.obj); const i = cars.indexOf(this); if (i >= 0) cars.splice(i, 1); }
@@ -863,7 +897,7 @@ function updateNPC(n, dt) {
 		if (n.horiz) n.pos.x += n.dir * .25 * dt; else n.pos.z += n.dir * .25 * dt;
 		return;
 	}
-	if (n.hostile > 0 && n.armed && npcFight(n, dt)) { const dc = n.pos.distanceTo(camera.position), vis = dc < 90; n.model.visible = vis; AS.wantAvatar(n.model, vis && dc < avDist(), n.avSeed); if (vis) n.pose(); return; }
+	if (n.hostile > 0 && n.armed && npcFight(n, dt)) { const dc = n.pos.distanceTo(camera.position), vis = dc < 90; n.model.visible = vis; AS.wantAvatar(n.model, vis && dc < avDist() && n.avOk, n.avSeed); if (vis) { humanLod(n.model, dc); n.pose(); } return; }
 	let sp = n.speed * (n.legHits ? .45 : 1);
 	if (n.flee > 0) { n.flee -= dt; sp = n.legHits ? 1.2 : 4.6; n.run = n.legHits ? 0 : 1; } else n.run = 0;
 	n.aim = 0;
@@ -886,16 +920,23 @@ function updateNPC(n, dt) {
 	const dc = n.pos.distanceTo(camera.position);
 	const vis = dc < (isTouch ? 45 : 75) && n.near;
 	n.model.visible = vis;
-	AS.wantAvatar(n.model, vis && dc < avDist(), n.avSeed);
+	AS.wantAvatar(n.model, vis && dc < avDist() && n.avOk, n.avSeed);
 	if (vis) humanLod(n.model, dc);
-	if (vis && (dc < 30 || (n.lod = (n.lod || 0) + 1) % 2 === 0)) n.pose(); // far ones animate at half rate
+	if (!vis) return;
+	// far ones animate at half / third rate; people behind the camera only slide along
+	const every = dc < 14 ? 1 : camFwd.x * (n.pos.x - camera.position.x) + camFwd.z * (n.pos.z - camera.position.z) < -4 ? 0 : dc < 28 ? 2 : 3;
+	n.lod = (n.lod || 0) + 1;
+	if (every && n.lod % every === 0) n.pose(); else n.model.position.copy(n.pos);
 }
 // human LOD: tiny face/detail parts only up close, shadows only within mid range
+const camFwd = new V3();
 const avDist = () => isTouch ? 24 : 45; // realistic avatars within this range, low-poly stand-ins beyond
 function humanLod(m, d) {
-	const u = m.userData, wd = d < 16 ? 1 : 0, ws = d < (isTouch ? 18 : 30) ? 1 : 0;
+	const u = m.userData, near = isTouch || isLow() ? 9 : 15, wd = d < near * .7 ? 1 : 0, ws = d < (isTouch ? 18 : 30) ? 1 : 0;
 	if (u.avOn) { u.lodD = wd; AS.avatarShadow(m, !!ws); return; }
-	if (u.lodD !== wd) { u.lodD = wd; for (const o of u.det) o.visible = !!wd; }
+	if (u.lodD !== wd) { u.lodD = wd; if (u.show !== 'far') for (const o of u.det) o.visible = !!wd; }
+	LOD.showHuman(m, d < (u.show === 'far' ? near : near * 1.15) ? 'near' : 'far');
+	if (u.farMesh) u.farMesh.castShadow = !!ws;
 	if (u.lodS !== ws) { u.lodS = ws; for (const o of u.all) o.castShadow = !!ws; for (const o of u.det) o.castShadow = false; }
 }
 function scare(p, r = 30) { for (const n of npcs) if (!n.dead && n.pos.distanceTo(p) < r) { if (n.armed && !n.armHurt) { n.hostile = Math.max(n.hostile || 0, 20); continue; } n.flee = 6 + rand() * 4; const away = n.horiz ? Math.sign(n.pos.x - p.x) : Math.sign(n.pos.z - p.z); n.dir = away || 1; } }
@@ -2410,7 +2451,7 @@ function updateSky(dt) {
 	}
 	// environment map regeneration when the sun moved noticeably
 	envTimer -= dt;
-	if (!envRT || (envTimer < 0 && sunDir.distanceTo(lastEnvSun) > .03)) {
+	if (!envRT || (envTimer < 0 && sunDir.distanceTo(lastEnvSun) > .045)) {
 		envTimer = 2;
 		lastEnvSun.copy(sunDir);
 		const old = envRT;
@@ -2440,7 +2481,7 @@ function updateLampLights() {
 	const on = n > .08;
 	if (on !== nightLightsOn) { // toggled only at dusk / dawn (each toggle recompiles shaders once)
 		nightLightsOn = on;
-		const cap = Math.min(QUALITY[S.quality].lamps, isTouch ? 3 : 99);
+		const cap = Math.min((QUALITY[S.quality] || QUALITY.low).lamps, isTouch ? 3 : 99);
 		lampLights.forEach((l, i) => l.visible = on && i < cap);
 		headL.visible = on;
 	}
@@ -3131,7 +3172,7 @@ function buildDevTools() {
 	showAdmTab();
 }
 updateAdminBadge();
-$('qPause').onchange = e => { S.quality = e.target.value; setupPost(); save(); };
+$('qPause').onchange = e => { S.quality = e.target.value; DR.scale = 1; DR.level = 0; DR.wait = 4; DR.hold = 0; setupPost(); save(); };
 $('avatarSel').innerHTML = AS.PEOPLE_LABELS.map((l, i) => `<option value="${i}">${l}</option>`).join('');
 $('avatarSel').onchange = e => { S.avatar = +e.target.value; save(); };
 $('realPause').onchange = e => { S.real = e.target.value; save(); toast('다음에 게임을 시작할 때 적용됩니다'); };
@@ -3141,7 +3182,7 @@ $('fov').oninput = e => { S.fov = +e.target.value; };
 $('tod').oninput = e => { S.clock = +e.target.value; };
 $('timeSpeed').onchange = e => S.timeSpeed = +e.target.value;
 $('orientSel').onchange = e => { S.orient = e.target.value; $('orientIntro').value = S.orient; applyOrient(); lockOrient(); save(); };
-$('autoResSel').onchange = e => { S.autoRes = e.target.value === 'on'; if (!S.autoRes && DR.scale !== 1) { DR.scale = 1; setupPost(); } save(); };
+$('autoResSel').onchange = e => { S.autoRes = e.target.value === 'on'; if (!S.autoRes) { DR.level = 0; if (DR.scale !== 1) { DR.scale = 1; setupPost(); } } save(); };
 $('wheelSens').oninput = e => { S.wheelSens = +e.target.value; $('wheelSensV').textContent = S.wheelSens.toFixed(1); save(); };
 $('runMode').onchange = e => { S.runMode = e.target.value; $('runBtn').hidden = S.runMode === 'auto'; save(); };
 $('saveNow').onclick = () => { save(); toast('저장했습니다'); };
@@ -3224,6 +3265,7 @@ const photo = { active: false, tracer: null, ptScene: null, samples: 0, drag: fa
 async function enterPhoto() {
 	if (photo.active) return;
 	photo.active = true; tut.photo = true;
+	for (const n of npcs) if (n.model.userData.show === 'far') LOD.showHuman(n.model, 'near'); // the ray tracer can't read skinned meshes
 	$('photoBar').hidden = false; $('hud').hidden = true; $('photoInfo').textContent = '장면 준비 중… (몇 초 걸립니다)';
 	document.exitPointerLock?.();
 	await new Promise(r => setTimeout(r, 50));
@@ -3334,23 +3376,35 @@ $('photoSave').onclick = () => photo.wantSave = true;
 
 // ================================================================ main loop
 let last = performance.now(), acc = 0;
-// dynamic resolution: render fewer pixels when frames take longer than ~60 fps allows, more when there is headroom
-const DR = { scale: 1, acc: 0, n: 0, cool: 0 };
+// dynamic resolution: fewer pixels when frames take too long, more again when there is headroom. When fewer pixels
+// do not help (the device is short on geometry or CPU, or iOS low-power mode holds 30 fps) the sharpness is given
+// back and the amount of detail is reduced instead.
+const DR = { scale: 1, level: 0, buf: [], good: 0, wait: 4, before: 0, useless: 0, hold: 0, need: 8, raised: false };
+const DETAIL = [1, .75, .55]; // share of people / view distance per detail level
+function setScale(v) {
+	DR.scale = v;
+	const pr = basePR() * v;
+	renderer.setPixelRatio(pr); composer.setPixelRatio(pr); fitView(true);
+}
 function dynRes(raw) {
 	if (raw > 250) return; // tab switch / hitch
-	DR.acc += raw; DR.n++;
-	if (DR.n < 45) return;
-	const avg = DR.acc / DR.n; DR.acc = 0; DR.n = 0;
-	if (DR.cool-- > 0) return;
-	const min = isTouch ? .5 : .6;
-	let next = DR.scale;
-	if (avg > 18.2) next = Math.max(min, DR.scale * (avg > 26 ? .8 : .9));
-	else if (avg < 15.2) next = Math.min(1, DR.scale * 1.06);
-	if (Math.abs(next - DR.scale) > .01) {
-		DR.scale = next; DR.cool = 1;
-		const pr = Math.min(QUALITY[S.quality].pr, isTouch ? 2 : 9) * DR.scale;
-		renderer.setPixelRatio(pr); composer.setPixelRatio(pr); fitView(true);
+	DR.buf.push(raw);
+	if (DR.buf.length < 45) return;
+	const ms = DR.buf.sort((a, b) => a - b)[27]; DR.buf = []; // 60th percentile: single hitches don't count
+	if (DR.wait > 0) { DR.wait--; return; }
+	const min = isTouch ? .6 : .55;
+	if (DR.before) { // did the last reduction pay off?
+		DR.useless = ms > DR.before * .94 ? DR.useless + 1 : 0; DR.before = 0;
+		if (DR.useless >= 2) { DR.useless = 0; DR.hold = DR.level < 2 ? 40 : 400; if (DR.level < 2) DR.level++; setScale(Math.max(DR.scale, .85)); DR.wait = 2; return; }
 	}
+	if (DR.hold > 0) DR.hold--;
+	if (ms > 18.5) {
+		DR.good = 0;
+		if (DR.raised) { DR.raised = false; DR.need = Math.min(128, DR.need * 2); } // the last step up was too much: wait longer next time
+		if (DR.hold > 0) return;
+		if (DR.scale > min + .01) { DR.before = ms; setScale(Math.max(min, DR.scale * (ms > 26 ? .8 : .9))); DR.wait = 1; }
+		else if (DR.level < 2) { DR.level++; DR.wait = 2; }
+	} else if (++DR.good >= DR.need && DR.scale < 1) { DR.good = 0; DR.raised = true; setScale(Math.min(1, DR.scale * 1.1)); DR.wait = 1; }
 }
 function frame(now) {
 	requestAnimationFrame(frame);
@@ -3367,6 +3421,28 @@ function frame(now) {
 	pressed.clear(); mouse.clicked = false;
 	devOverlay();
 	render(dt);
+}
+// Turning the street lamps on or off changes every material's shader. Both variants are compiled in the background,
+// so neither the first seconds nor dusk and dawn freeze the picture.
+function warmShaders() {
+	const reps = new Map();
+	scene.traverse(o => {
+		if (!(o.isMesh || o.isPoints || o.isSprite) || !o.material) return;
+		for (const m of [].concat(o.material)) { const k = m.uuid + !!o.isInstancedMesh + !!o.instanceColor + !!o.isSkinnedMesh + !!o.receiveShadow + !!o.geometry.attributes.color; if (!reps.has(k)) reps.set(k, o); }
+	});
+	const list = [...new Set(reps.values())], proxy = { traverse: f => list.forEach(f), traverseVisible() { } };
+	const vis = [...lampLights, headL].map(l => [l, l.visible]), rt = renderer.getRenderTarget();
+	const cap = Math.min(QUALITY[S.quality].lamps, isTouch ? 3 : 99);
+	renderer.setRenderTarget(composer.renderTarget1);
+	for (const on of [night.value > .08, night.value <= .08]) {
+		lampLights.forEach((l, i) => l.visible = on && i < cap); headL.visible = on;
+		renderer.compile(proxy, camera, scene); // the driver compiles in the background
+	}
+	renderer.setRenderTarget(rt);
+	for (const [l, v] of vis) l.visible = v;
+	// (compileAsync throws when a material is thrown away meanwhile, so the waiting is done here)
+	const waiting = [...renderer.info.programs];
+	return new Promise(res => { const poll = () => waiting.every(p => !p.program || p.isReady()) ? res() : setTimeout(poll, 30); poll(); });
 }
 // slow motion (Z / 슬로우 button): world runs at 30% for up to 8 s, gauge refills; offline only
 const slow = { on: false, gauge: 8 };
@@ -3414,6 +3490,7 @@ function step(dt) {
 			if (c.ai.mode === 'idle') { c.throttle = 0; c.hand = true; } else aiDrive(c, dt);
 		} else if (c !== player.car) { c.throttle = 0; c.steer = 0; c.hand = true; }
 		if (c.pos.distanceTo(player.pos) < 300 || c === player.car) c.update(dt);
+		else c.obj.visible = false; // too far to be updated, so nothing would ever hide it
 		if (c.health <= 0 && !c.wrecked) explodeCar(c);
 		if (c.wrecked) { updateWreck(c, dt); continue; }
 		if (c.health < 35 && rand() < dt * 6) smoke(c.pos.clone().add(new V3(0, 1, 0).addScaledVector(new V3(Math.sin(c.a), 0, Math.cos(c.a)), c.V.L * .35)), c.health < 10 ? 0x111111 : 0x777777, 1.2, 2.5);
@@ -3421,10 +3498,11 @@ function step(dt) {
 	carCollisions();
 	// only the closest pedestrians are drawn (the rest keep walking unseen) so a 10x crowd stays smooth
 	if ((game.npcTick = (game.npcTick || 0) + 1) % 12 === 1) {
-		const cp = camera.position, cap = isTouch ? 22 : 48;
+		const cp = camera.position, cap = (isTouch || isLow() ? 22 : 48) * DETAIL[DR.level] * (S.quality === 'min' ? .6 : 1), avCap = (isTouch ? 8 : S.quality === 'medium' ? 14 : 24) * DETAIL[DR.level];
 		const order = npcs.map(n => [n, (n.pos.x - cp.x) ** 2 + (n.pos.z - cp.z) ** 2]).sort((a, b) => a[1] - b[1]);
-		order.forEach(([n], i) => n.near = i < cap);
+		order.forEach(([n], i) => { n.near = i < cap; n.avOk = i < avCap; });
 	}
+	camera.getWorldDirection(camFwd);
 	for (const n of npcs) updateNPC(n, dt);
 	updatePolice(dt);
 	for (const tg of world.targets) if (tg.reset > 0) { tg.reset -= dt; if (tg.reset <= 0) { tg.hp = 3; setTarget(tg, true); } }
@@ -3466,16 +3544,18 @@ function step(dt) {
 }
 // distance culling for the big island: static chunks (120 m) beyond the view range are skipped
 let chunkObjs = null;
-const VIEW_DIST = { low: 260, medium: 380, high: 520, ultra: 700 };
+const VIEW_DIST = { min: 170, low: 260, medium: 380, high: 520, ultra: 700 };
 function cullChunks() {
-	if (!chunkObjs) { chunkObjs = []; scene.traverse(o => { if (o.userData.chunk) chunkObjs.push(o); }); }
-	const R = (VIEW_DIST[S.quality] || 400) + 85, cx = camera.position.x, cz = camera.position.z;
-	for (const o of chunkObjs) { const c = o.userData.chunk; o.visible = photo.active || Math.hypot(c.x - cx, c.z - cz) < R; }
+	if (!chunkObjs) { chunkObjs = []; scene.traverse(o => { if (o.userData.chunk) chunkObjs.push(o); }); for (const o of chunkObjs) LOD.freeze(o); }
+	else if ((cullChunks.n = (cullChunks.n || 0) + 1) % 6 && !photo.active) return;
+	const R = (VIEW_DIST[S.quality] || 400) * DETAIL[DR.level] + 85, far = isTouch || isLow() ? 1 : 2, cx = camera.position.x, cz = camera.position.z;
+	for (const o of chunkObjs) { const c = o.userData.chunk; const d = Math.hypot(c.x - cx, c.z - cz), L = o.userData.lod; o.visible = photo.active || d < R; if (L) { const e = d - 85; if (L.hide && e > L.hide * far * .5) o.visible = false; const g = e > L.at * far ? L.far : L.near; if (o.geometry !== g) o.geometry = g; } }
 }
 function render(dt) {
 	cullChunks();
-	// phones: refresh the shadow map every other frame (sun moves slowly; halves shadow cost)
-	if (isTouch) { renderer.shadowMap.autoUpdate = false; if ((render.f = (render.f || 0) + 1) % 2 === 0) renderer.shadowMap.needsUpdate = true; }
+	updateWaterMode();
+	// shadows are redrawn every other frame (every third when the device struggles); the sun moves slowly
+	renderer.shadowMap.autoUpdate = false; if ((render.f = (render.f || 0) + 1) % (DR.level ? 3 : 2) === 0) renderer.shadowMap.needsUpdate = true;
 	grade.uniforms.time.value = game.time;
 	renderer.info.autoReset = false; renderer.info.reset();
 	composer.render(dt);
@@ -3631,7 +3711,8 @@ function startGame() {
 	S.onlineMode = $('modeIntro').value; $('modeSel').value = S.onlineMode;
 	$('loading').textContent = '마을을 짓는 중… (텍스처와 모델을 생성합니다)';
 	$('start').disabled = true;
-	setTimeout(() => {
+	setTimeout(async () => {
+		await LOD.ready;
 		buildEverything();
 		setupPost();
 		makePlayer(); refreshAtts();
@@ -3644,10 +3725,12 @@ function startGame() {
 		const L = world.pois.dealerLot;
 		['sedan', 'pickup', 'hatch'].forEach((t, i) => { const c = new Car(t, MD.VEHICLES[t].color, L.x + 22 + i * 2.8 + 1.4, L.z, Math.PI, {}); c.hand = true; c.forSale = true; });
 		S.cars.forEach((t, i) => spawnOwned(t, i));
-		for (let i = 0; i < nPeople; i++) { const n = new Human(NPC_LOOKS(), 0, 0); n.avSeed = i * 7 + 3; n.model.traverse(o => { if (o.geometry && o.geometry.parameters?.radius < .03) o.visible = false; }); placeNPC(n); npcs.push(n); }
+		for (let i = 0; i < nPeople; i++) { const n = new Human(NPC_LOOKS(), 0, 0); n.avSeed = i * 7 + 3; LOD.lazyModel(n.model); n.model.traverse(o => { if (o.geometry && o.geometry.parameters?.radius < .03) o.visible = false; }); placeNPC(n); npcs.push(n); }
 		// set initial camera
 		camState.snap = true;
 		updateSky(0);
+		await Promise.race([warmShaders(), new Promise(r => setTimeout(r, 6000))]).catch(e => console.warn('shader warm-up', e));
+		setTimeout(warmShaders, 20000); // again once the downloaded models are in
 		$('intro').hidden = true; $('hud').hidden = false;
 		game.started = true;
 		canvas.focus();
@@ -3775,5 +3858,5 @@ window.eungaeOnline = {
 window.eungaeOnline.subscribe = window.eungaeOnline.on_;
 
 // debug/testing hooks
-window.__game = { AS, shootRay, aimRay, S, game, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, TURFS: () => TURFS, placeNPC, RXZ: [RX, RZ] };
+window.__game = { AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, TURFS: () => TURFS, placeNPC, RXZ: [RX, RZ] };
 window.__craftSpots = craftSpots; window.__life = () => life; window.__fun = () => fun;

@@ -5,13 +5,25 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as skClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import * as TX from './tex.js';
+import { showHuman, slim } from './perf.js';
 
 const BASE = 'assets/';
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const load = url => new Promise((res, rej) => loader.load(BASE + url, res, undefined, rej));
 export const status = { people: 0, peopleTotal: 0, weapons: 0, props: 0, failed: 0 };
-let aniso = 4;
+let aniso = 4, light = false; // light = phones: smaller textures, fewer bodies
+// shrink a texture before it ever reaches the GPU (a 1024 map costs 5.3 MB of video memory, a 512 one 1.3 MB)
+function shrink(t, max) {
+	const i = t?.image, w = i?.width; if (!w || Math.max(w, i.height) <= max) return;
+	const k = max / Math.max(w, i.height), c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(i.height * k);
+	c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); i.close?.(); t.image = c; t.needsUpdate = true;
+}
+function shrinkAll(root, max) {
+	const done = new Set();
+	root.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) for (const k in m) { const t = m[k]; if (t?.isTexture && !done.has(t.source)) { done.add(t.source); shrink(t, max); } } });
+}
 function prepMaterials(root, shadow = true) {
+	if (light) shrinkAll(root, 512);
 	root.traverse(o => {
 		if (!o.isMesh) return;
 		o.castShadow = shadow; o.receiveShadow = true;
@@ -82,7 +94,13 @@ function makeRig(t) {
 	const bones = {};
 	av.traverse(o => {
 		if (/^Bip01/.test(o.name)) bones[o.name.replace(/^Bip01[ _]?/, '').replace(/_/g, ' ')] = o;
-		if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; o.receiveShadow = true; }
+		if (o.isMesh) {
+			o.castShadow = true; o.receiveShadow = true;
+			// fixed bounds round the whole body, so people behind the camera are not drawn
+			const inv = new THREE.Matrix4().copy(o.matrixWorld).invert();
+			o.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .95, 0), 1.5).applyMatrix4(inv);
+			o.boundingBox = new THREE.Box3(new THREE.Vector3(-1.3, -.6, -1.3), new THREE.Vector3(1.3, 2.3, 1.3)).applyMatrix4(inv);
+		}
 	});
 	const inv = new THREE.Matrix4().copy(av.matrixWorld).invert();
 	const rq = o => o.getWorldQuaternion(new THREE.Quaternion()); // av has no parent yet => root-relative
@@ -221,28 +239,26 @@ function handRestore(h, R) {
 	if (R.handM) { for (const c of [...R.handM.children]) u.handR.add(c); h.remove(R.handM); }
 }
 
-function setProcVisible(u, on) {
-	if (!on) { u.procVis = u.all.map(o => o.visible); for (const o of u.all) o.visible = false; for (const o of u.det) o.visible = false; return; }
-	u.all.forEach((o, i) => o.visible = u.procVis ? u.procVis[i] : true);
-	for (const o of u.det) o.visible = !!u.lodD;
-}
+const setProcVisible = (h, on) => showHuman(h, on ? 'near' : 'none');
 // give (or take back) a realistic body; idx is any integer (picked mod the loaded set)
+let lastRig = 0;
 export function wantAvatar(h, on, seed = 0) {
 	const u = h.userData;
 	if (on && !u.rig) {
 		if (!ready.length) return;
 		const idx = ready[Math.abs(seed | 0) % ready.length];
 		const free = pool.get(idx);
+		if (!(free && free.length)) { const now = performance.now(); if (now - lastRig < 60) return; lastRig = now; } // building a body takes a few ms: never several in one frame
 		const rig = free && free.length ? free.pop() : makeRig(tpl[idx]);
 		rig.idx = idx;
 		h.add(rig.av); u.rig = rig; u.avOn = true; handMirror(h, rig);
-		setProcVisible(u, false);
+		setProcVisible(h, false);
 		syncAvatar(h);
 	} else if (!on && u.rig) {
 		const rig = u.rig; h.remove(rig.av); handRestore(h, rig); u.rig = null; u.avOn = false;
 		if (!pool.has(rig.idx)) pool.set(rig.idx, []);
 		pool.get(rig.idx).push(rig);
-		setProcVisible(u, true);
+		setProcVisible(h, true);
 	}
 }
 // fixed body (player): waits until that avatar has loaded
@@ -253,13 +269,13 @@ export function wantAvatarIdx(h, idx) {
 	if (!tpl[idx]) { if (!pending.has(idx)) pending.add(idx); return; }
 	if (u.rig) releaseAvatar(h);
 	const rig = makeRig(tpl[idx]); rig.idx = -1 - idx; // never pooled with NPC bodies
-	h.add(rig.av); u.rig = rig; u.avOn = true; handMirror(h, rig); setProcVisible(u, false); syncAvatar(h);
+	h.add(rig.av); u.rig = rig; u.avOn = true; handMirror(h, rig); setProcVisible(h, false); syncAvatar(h);
 }
 const pending = new Set();
 // drop a body for good (player outfit rebuilds): held items go back to the stand-in hand
 export function releaseAvatar(h) {
 	const u = h.userData, rig = u.rig; if (!rig) return;
-	h.remove(rig.av); handRestore(h, rig); u.rig = null; u.avOn = false; setProcVisible(u, true);
+	h.remove(rig.av); handRestore(h, rig); u.rig = null; u.avOn = false; setProcVisible(h, true);
 	const i = allRigs.indexOf(rig); if (i >= 0) allRigs.splice(i, 1);
 }
 export const PEOPLE_LABELS = PEOPLE.map(n => (/^Female/.test(n) ? '여자 ' : '남자 ') + (+n.slice(-2)));
@@ -348,6 +364,7 @@ export async function swapProps(scene, world) {
 			for (const im of instanceProp(gl, mats, fit)) { im.userData.chunk = a.userData.chunk; scene.add(im); out.push(im); }
 		}
 		for (const im of list) { scene.remove(im); }
+		for (const im of out) im.userData.lod.hide = key === 'bench' ? 90 : 70;
 		world.instanced[key] = out;
 		status.props++;
 	}
@@ -367,7 +384,7 @@ export async function swapProps(scene, world) {
 				mats.push(m);
 			}
 			if (!mats.length) continue;
-			for (const im of instanceProp(gl, mats)) { im.userData.chunk = a.userData.chunk; scene.add(im); }
+			for (const im of instanceProp(gl, mats)) { im.userData.chunk = a.userData.chunk; im.userData.lod.hide = 70; scene.add(im); }
 		}
 		status.props++;
 	}
@@ -383,12 +400,13 @@ export function instanceProp(gl, mats, fitMatrix) {
 	gl.scene.updateMatrixWorld(true);
 	gl.scene.traverse(o => {
 		if (!o.isMesh) return;
-		const geo = o.geometry.clone(); geo.applyMatrix4(o.matrixWorld);
+		const geo = (light ? slim(o.geometry, .35) : o.geometry).clone(); geo.applyMatrix4(o.matrixWorld);
 		if (fitMatrix) geo.applyMatrix4(fitMatrix);
 		const im = new THREE.InstancedMesh(geo, o.material, mats.length);
 		mats.forEach((m, i) => im.setMatrixAt(i, m));
 		im.castShadow = true; im.receiveShadow = true;
 		im.computeBoundingSphere();
+		im.userData.lod = { near: geo, far: slim(geo, .15, .1), at: 10 };
 		out.push(im);
 	});
 	return out;
@@ -477,9 +495,10 @@ export async function swapTextures(world) {
 		try {
 			const set = TX[fn](), k = SURF[fn];
 			const [c, n] = await Promise.all([img(k + '_c'), img(k + '_n')]);
-			set.map.dispose(); set.map.image = c; set.map.needsUpdate = true;
-			if (set.normalMap) { set.normalMap.dispose(); set.normalMap.image = n; set.normalMap.needsUpdate = true; }
-			if (set.roughnessMap) { set.roughnessMap.dispose(); set.roughnessMap.image = await img(k + '_r'); set.roughnessMap.needsUpdate = true; }
+			const ground = k === 'asphalt' || k === 'sidewalk';
+			set.map.dispose(); set.map.image = c; if (light && !ground) shrink(set.map, 512); set.map.needsUpdate = true;
+			if (set.normalMap) { set.normalMap.dispose(); set.normalMap.image = n; if (light) shrink(set.normalMap, 512); set.normalMap.needsUpdate = true; }
+			if (set.roughnessMap) { set.roughnessMap.dispose(); set.roughnessMap.image = await img(k + '_r'); if (light) shrink(set.roughnessMap, 512); set.roughnessMap.needsUpdate = true; }
 			status.tex = (status.tex || 0) + 1;
 		} catch (e) { status.failed++; console.warn('texture', fn, e); }
 	}
@@ -488,15 +507,17 @@ export async function swapTextures(world) {
 // ================================================================ start
 export function start(opts = {}) {
 	if (status.started) return; status.started = true; enabled = true;
-	aniso = opts.aniso || 4;
+	aniso = opts.aniso || 4; light = !!opts.light;
 	status.peopleTotal = PEOPLE.length;
 	const people = async () => {
 		// shuffle so each visit shows a different mix first
 		const order = PEOPLE.map((_, i) => i).sort(() => Math.random() - .5);
 		const first = opts.player ?? 0; order.splice(order.indexOf(first), 1); order.unshift(first);
+		order.length = Math.min(order.length, opts.people || order.length);
 		for (const i of order) {
 			try {
 				const gl = await load('people/' + PEOPLE[i] + '.glb');
+				if (light) shrinkAll(gl.scene, 512);
 				gl.scene.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) { if (m.map) m.map.anisotropy = aniso; m.envMapIntensity = .8; } });
 				tpl[i] = bindTemplate(gl); tpl[i].sex = /^Female/.test(PEOPLE[i]) ? 'f' : 'm'; ready.push(i); status.people++;
 			} catch (e) { status.failed++; console.warn('avatar', PEOPLE[i], e); }
