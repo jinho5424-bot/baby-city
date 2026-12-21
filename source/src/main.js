@@ -40,7 +40,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release
-const GAME_VERSION = 'v1.3.1 「한 서버」';
+const GAME_VERSION = 'v1.3.2 「풀브레이크」';
 $('ver').textContent = GAME_VERSION;
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
 function checkUpdate() {
@@ -464,7 +464,7 @@ class Car {
 		const maxS = V.speed * (this.health <= 0 ? .2 : 1) * (this.nosOn ? 1.1 + nl * .03 : 1);
 		const th = this.throttle;
 		if (th > 0) { if (vf < -.5) vf += 22 * dt * th; else if (vf < maxS) vf += V.acc * nos * th * dt * (1 - Math.max(0, vf) / maxS * .65); }
-		else if (th < 0) { if (vf > .5) vf += (V.brake || 20) * dt * th; else if (vf > -10) vf += V.acc * .6 * th * dt; }
+		else if (th < 0) { if (vf > .5) { vf += (V.brake || 20) * dt * th; if (V.airbrake && vf > 25) vf -= vf * .12 * V.airbrake * dt; if (V.chute && vf > 42) vf -= vf * .9 * dt; } else if (vf > -10) vf += V.acc * .6 * th * dt; }
 		else vf -= Math.sign(vf) * Math.min(Math.abs(vf), 1.8 * dt);
 		if (this.hand) vf -= Math.sign(vf) * Math.min(Math.abs(vf), 9 * dt);
 		// aero drag tuned per car so the spec top speed is actually reachable (drive force at maxS ≈ drag)
@@ -839,7 +839,12 @@ const stages = (names, p0, n = 10) => ({ lv: ['순정', ...Array.from({ length: 
 const TUNE = [
 	{ id: 'engine', name: '엔진', ...stages(['흡배기', '에어필터·인터쿨러', 'ECU 맵핑', '캠샤프트', '터보 키트', '트윈터보', '단조 피스톤', '보어업', '레이스 엔진', '하이퍼 엔진'], 6000), desc: '최고속도 +5%/단계, 가속 +8%/단계' },
 	{ id: 'trans', name: '변속기', ...stages(['스포츠 클러치', '경량 플라이휠', '숏기어', '스포츠 변속기', 'LSD', '듀얼클러치', '레이스 기어비', '시퀀셜', '도그박스', '하이퍼 변속기'], 4000), desc: '가속 +6%/단계' },
-	{ id: 'brakes', name: '브레이크', ...stages(['스포츠 패드', '고성능 오일', '드릴드 디스크', '대구경 디스크', '4피스톤', '6피스톤', '대구경 캘리퍼', '카본 세라믹', '레이스 ABS', '에어 브레이크'], 2500), desc: '제동력 +18%/단계' },
+	{ id: 'brakes', name: '브레이크', lv: stages(['스포츠 패드', '고성능 오일', '스테인리스 호스', '드릴드 디스크', '슬롯 디스크', '대구경 디스크', '2피스 디스크', '4피스톤 캘리퍼', '6피스톤 캘리퍼', '8피스톤 캘리퍼', '레이스 패드', '모노블록 캘리퍼', '카본 세라믹', '카본-카본', '경량 로터', '레이스 마스터실린더', '브레이크 밸런스 조절', '티타늄 피스톤', '르망 사양', 'F1 사양'], 2500, 20).lv, price: stages([], 2500, 20).price.map((p, i) => Math.round(Math.min(p, 2500 * Math.pow(1.35, i - 1)) / 500) * 500), desc: '제동력 +12%/단계 (20단계)' },
+	{ id: 'abs', name: 'ABS·제동 보조', ...stages(['ABS', '고성능 ABS', '브레이크 어시스트', '레이스 ABS', '전자식 제동 분배'], 5000, 5), desc: '제동력 +10%/단계 · 고속에서 바퀴 잠김 방지' },
+	{ id: 'cool', name: '브레이크 냉각', ...stages(['냉각 덕트', '방열 실드', '고온 오일', '수냉 캘리퍼', '레이스 냉각'], 3000, 5), desc: '제동력 +8%/단계 · 연속 제동에도 안 밀림' },
+	{ id: 'aero', name: '다운포스·에어로', ...stages(['프론트 립', '사이드 스커트', '리어 스포일러', '디퓨저', '카나드', '대형 윙', '액티브 에어로', '그라운드 이펙트', '팬 카 시스템', '하이퍼 에어로'], 6000), desc: '고속 접지 +5%, 제동력 +5%/단계' },
+	{ id: 'airbrake', name: '에어 브레이크', ...stages(['플랩', '액티브 리어윙 브레이크', '대형 에어 브레이크'], 30000, 3), desc: '고속 제동 시 윙이 서서 공기로 감속' },
+	{ id: 'chute', name: '제동 낙하산', ...stages(['드래그 슈트'], 80000, 1), desc: '시속 150km 이상에서 브레이크 밟으면 낙하산이 펴짐' },
 	{ id: 'susp', name: '서스펜션', ...stages(['스프링', '로우다운', '스태빌라이저', '코일오버', '강화 부싱', '스트럿바', '레이스 댐퍼', '에어로 키트', '액티브 서스', '레이스 셋업'], 3000), desc: '코너링 접지 +7%/단계' },
 	{ id: 'tires', name: '타이어', ...stages(['스포츠', '광폭', '고성능', '세미 슬릭', '경량 휠', '단조 휠', '레이싱', '슬릭', '하이퍼 슬릭', '월드클래스'], 2000), desc: '접지 +6%/단계' },
 	{ id: 'armor', name: '방탄·보강', ...stages(['보강 8%', '보강 16%', '방탄 24%', '방탄 32%', '방탄 40%', '방탄 48%', '방탄 56%', '방탄 64%', '방탄 72%', '군용 80%'], 8000), desc: '받는 피해 감소 (총격·충돌)' },
@@ -849,7 +854,8 @@ const PAINTS = [['#b3121a', '레이싱 레드'], ['#0e0f12', '미드나잇 블�
 function tunedV(type, mods) {
 	const B = MD.VEHICLES[type]; if (!mods) return B;
 	const e = mods.engine || 0, t = mods.trans || 0, b = mods.brakes || 0, su = mods.susp || 0, ti = mods.tires || 0, a = mods.armor || 0, n = mods.nitro || 0;
-	return { ...B, speed: B.speed * (1 + e * .05), acc: B.acc * (1 + e * .08) * (1 + t * .06), brake: 20 * (1 + b * .18), grip: B.grip * (1 + su * .07) * (1 + ti * .06), armorK: 1 - a * .08, nitro: n, };
+	const ab = mods.abs || 0, co = mods.cool || 0, ae = mods.aero || 0;
+	return { ...B, speed: B.speed * (1 + e * .05), acc: B.acc * (1 + e * .08) * (1 + t * .06), brake: Math.min(90, 20 * (1 + b * .12) * (1 + ab * .1) * (1 + co * .08) * (1 + ae * .05)), grip: B.grip * (1 + su * .07) * (1 + ti * .06) * (1 + ae * .05), armorK: 1 - a * .08, nitro: n, airbrake: mods.airbrake || 0, chute: !!mods.chute };
 }
 function applyTune(c) {
 	if (c.ownIdx == null) return;
