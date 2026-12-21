@@ -412,12 +412,9 @@ let player, tutCar = null;
 const tut = { on: false, i: 0, look: 0, walk: 0, run: 0, jumps: 0, views: 0, hits: 0, photo: false, t: 0 };
 
 // ================================================================ world build (deferred until start so the intro paints first)
-<<<<<<< HEAD
 // realistic people/weapons/props are downloaded on demand; low-end machines keep the light procedural models
 const useRealModels = () => (S.real || 'auto') === 'on' || ((S.real || 'auto') === 'auto' && S.quality !== 'low');
-=======
 let fun = null; // minigames + big heist (fun.js)
->>>>>>> 546cb4ea9a84cdffb8b1050b08dc51a7255cfa63
 let life = null; // clothes, barber/tattoo, businesses, stocks (life.js)
 let craft = null; // boats, yacht, helicopter, plane (craft.js)
 function buildEverything() {
@@ -3776,10 +3773,5 @@ window.eungaeOnline = {
 window.eungaeOnline.subscribe = window.eungaeOnline.on_;
 
 // debug/testing hooks
-<<<<<<< HEAD
 window.__game = { AS, shootRay, aimRay, S, game, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, TURFS: () => TURFS, placeNPC, RXZ: [RX, RZ] };
-window.__craftSpots = craftSpots; window.__life = () => life;
-=======
-window.__game = { shootRay, aimRay, S, game, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, TURFS: () => TURFS, placeNPC, RXZ: [RX, RZ] };
 window.__craftSpots = craftSpots; window.__life = () => life; window.__fun = () => fun;
->>>>>>> 546cb4ea9a84cdffb8b1050b08dc51a7255cfa63
