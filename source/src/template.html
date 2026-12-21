@@ -14,7 +14,7 @@
 <title>응애마을 · REALISTIC</title>
 <style>
 *{box-sizing:border-box}
-html{--vw:1vw;--vh:1vh}body.rot90,body.rotm90{--vw:1vh;--vh:1vw}
+html{--vpw:100vw;--vph:100vh;--vw:calc(var(--vpw) / 100);--vh:calc(var(--vph) / 100);--sat:env(safe-area-inset-top);--sar:env(safe-area-inset-right);--sab:env(safe-area-inset-bottom);--sal:env(safe-area-inset-left)}body{--sat:env(safe-area-inset-top);--sar:env(safe-area-inset-right);--sab:env(safe-area-inset-bottom);--sal:env(safe-area-inset-left)}body.rot90,body.rotm90{--vw:calc(var(--vph) / 100);--vh:calc(var(--vpw) / 100)}body.rot90{--sat:env(safe-area-inset-right);--sar:env(safe-area-inset-bottom);--sab:env(safe-area-inset-left);--sal:env(safe-area-inset-top)}body.rotm90{--sat:env(safe-area-inset-left);--sar:env(safe-area-inset-top);--sab:env(safe-area-inset-right);--sal:env(safe-area-inset-bottom)}
 html,body{margin:0;height:100%;background:#0c1312;color:#f0eee3;font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow:hidden;user-select:none}
 canvas#game{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none}
 button{font:inherit;color:inherit;cursor:pointer}
@@ -68,6 +68,11 @@ button{font:inherit;color:inherit;cursor:pointer}
 .panel p{color:#c3cdbf;font-size:14px;line-height:1.6}
 .eyebrow{font-size:11px;letter-spacing:3px;color:#9fd7c9}
 .btn{display:block;width:100%;padding:13px;margin-top:10px;border-radius:8px;border:1px solid #e7ca7966;background:linear-gradient(180deg,#e7ca79,#c9a650);color:#1a2420;font-weight:800;font-size:16px;letter-spacing:1px}
+.adm{border:1px solid #e7ca7966;border-radius:12px;padding:10px;margin-bottom:10px;background:#e7ca7912}.admHead{font-weight:800;color:#ffd75e}
+.admTabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:8px 0 6px}.admTabs button{padding:11px 2px;border-radius:9px;border:1px solid #ffffff30;background:#0006;font-weight:800;font-size:14px}.admTabs button.on{background:#e7ca79;color:#1a2420;border-color:#e7ca79}
+.admGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:6px;margin:6px 0}.admGrid button{min-height:50px;padding:8px 6px;border-radius:10px;border:1px solid #ffffff30;background:#ffffff12;font-weight:700;font-size:14px;line-height:1.25}.admGrid button:active{transform:scale(.97)}
+.admGrid button.tog{background:#0005;color:#c4cdbd}.admGrid button.tog::before{content:'○ '}.admGrid button.tog.on{background:#245a35;border-color:#7dff9e99;color:#eaffef}.admGrid button.tog.on::before{content:'● '}
+.admSec{font-size:12px;font-weight:700;color:#9fb3a6;margin:12px 0 0;letter-spacing:1px}
 .btn.ghost{background:transparent;color:#e8e2c8;border-color:#ffffff30;font-weight:600}
 .btn:disabled{opacity:.45;cursor:default}
 .row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:11px 0;border-bottom:1px solid #ffffff14;font-size:14px}
@@ -92,16 +97,16 @@ label.chk{display:flex;gap:8px;align-items:center;font-size:14px;margin-top:12px
 .bigmap{flex-direction:column;gap:12px}
 .shopHead{grid-column:1/-1;margin:14px 2px 4px;font-weight:800;color:#e7ca79;font-size:13px;letter-spacing:.5px}
 .xclose{position:sticky;top:0;float:right;margin:-12px -12px 0 8px;width:44px;height:44px;border-radius:50%;border:1px solid #ffffff55;background:rgba(14,24,22,.85);color:#fff;font:800 20px system-ui;z-index:3;cursor:pointer;pointer-events:auto}
-#updBtn{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);z-index:30;padding:10px 18px;border-radius:22px;border:0;background:#e7ca79;color:#1b1b14;font:800 14px system-ui;box-shadow:0 4px 18px #0008;pointer-events:auto}
-#pad #actBtn{position:fixed;left:50%;bottom:calc(120px + env(safe-area-inset-bottom));transform:translateX(-50%);width:auto;height:auto;padding:12px 22px;border-radius:24px;background:#e7ca79;color:#1b1b14;font:800 15px system-ui}
-#onBadge{position:fixed;left:50%;transform:translateX(-50%);top:calc(6px + env(safe-area-inset-top));font:700 12px system-ui;color:#fff;background:#0a3a5acc;border:1px solid #6cc4ff66;border-radius:12px;padding:3px 10px;z-index:21;pointer-events:none}
-#chatLog{position:fixed;left:calc(262px + env(safe-area-inset-left));bottom:calc(14px + env(safe-area-inset-bottom));max-width:min(60vw,460px);font:600 13px system-ui;color:#fff;text-shadow:0 1px 3px #000,0 0 2px #000;z-index:21;pointer-events:none;display:flex;flex-direction:column;gap:2px}
+#updBtn{position:fixed;left:50%;top:calc(10px + var(--sat));transform:translateX(-50%);z-index:30;padding:10px 18px;border-radius:22px;border:0;background:#e7ca79;color:#1b1b14;font:800 14px system-ui;box-shadow:0 4px 18px #0008;pointer-events:auto}
+#pad #actBtn{position:fixed;left:50%;bottom:calc(120px + var(--sab));transform:translateX(-50%);width:auto;height:auto;padding:12px 22px;border-radius:24px;background:#e7ca79;color:#1b1b14;font:800 15px system-ui}
+#onBadge{position:fixed;left:50%;transform:translateX(-50%);top:calc(6px + var(--sat));font:700 12px system-ui;color:#fff;background:#0a3a5acc;border:1px solid #6cc4ff66;border-radius:12px;padding:3px 10px;z-index:21;pointer-events:none}
+#chatLog{position:fixed;left:calc(262px + var(--sal));bottom:calc(14px + var(--sab));max-width:min(60vw,460px);font:600 13px system-ui;color:#fff;text-shadow:0 1px 3px #000,0 0 2px #000;z-index:21;pointer-events:none;display:flex;flex-direction:column;gap:2px}
 #chatLog div{background:#0006;border-radius:6px;padding:2px 8px;width:fit-content;max-width:100%;overflow-wrap:anywhere}
-#chatBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(30% + env(safe-area-inset-bottom));width:min(92vw,520px);display:flex;gap:6px;z-index:40}
+#chatBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(30% + var(--sab));width:min(92vw,520px);display:flex;gap:6px;z-index:40}
 #chatBar input{flex:1;padding:10px 12px;border-radius:10px;border:1px solid #ffffff40;background:#000c;color:#fff;font-size:16px}
 #chatBar button{padding:0 16px;border-radius:10px;border:0;background:#2b8fd6;color:#fff;font:700 15px system-ui}
-body.touch #chatLog{left:50%;transform:translateX(-50%);bottom:auto;top:calc(94px + env(safe-area-inset-top));align-items:center;max-width:70vw}
-body.touch #onBadge{top:calc(54px + env(safe-area-inset-top))}
+body.touch #chatLog{left:50%;transform:translateX(-50%);bottom:auto;top:calc(94px + var(--sat));align-items:center;max-width:70vw}
+body.touch #onBadge{top:calc(54px + var(--sat))}
 #phone{z-index:12}
 .phoneBody{width:min(340px,calc(92 * var(--vw)));height:min(640px,calc(90 * var(--vh)));border-radius:34px;background:#0d1413;border:3px solid #2c3533;box-shadow:0 20px 60px #000c,inset 0 0 0 2px #000;padding:14px 14px 18px;display:flex;flex-direction:column;overflow:hidden}
 .phoneTop{display:flex;justify-content:space-between;align-items:center;font:700 13px system-ui;color:#cfd8d4;padding:0 6px 8px}.phoneTop .xclose{position:static;margin:0;width:34px;height:34px;font-size:16px}
@@ -114,10 +119,17 @@ body.touch #onBadge{top:calc(54px + env(safe-area-inset-top))}
 .phMsg{font-size:12px;padding:7px 2px;border-bottom:1px solid #ffffff14}.phMsg small{opacity:.6}
 .phChat{display:flex;flex-direction:column;gap:6px;max-height:calc(100% - 120px);min-height:180px;overflow:auto;padding:4px 0 8px}.phChat div{max-width:78%;padding:8px 11px;border-radius:16px;font-size:13px;line-height:1.4;word-break:break-word}.phChat .me{align-self:flex-end;background:#3a7bff;color:#fff;border-bottom-right-radius:4px}.phChat .them{align-self:flex-start;background:#2c3436;border-bottom-left-radius:4px}
 .phInput{display:flex;gap:6px;margin-top:6px}.phInput input{flex:1;min-width:0;padding:10px 12px;border-radius:18px;border:1px solid #ffffff33;background:#0e1514;color:#fff;font-size:16px}.phInput button{border:0;border-radius:18px;padding:0 14px;background:#e7ca79;font-weight:800}
-#pad #gears{position:absolute;right:calc(262px + env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:4px}#pad:not(.driving) #gears{display:none}
+#pad #gears{position:absolute;right:calc(262px + var(--sar));bottom:calc(18px + var(--sab));display:flex;flex-direction:column;gap:4px}#pad:not(.driving) #gears{display:none}
 #pad #gears button{width:40px;height:30px;border-radius:8px;font:800 14px system-ui}#pad #gears button.on{background:#e7ca79;color:#1b1b14}
 .gearHud{font-size:26px;margin-right:10px;color:#e7ca79;vertical-align:4px}
-#ver{position:fixed;right:calc(6px + env(safe-area-inset-right));bottom:calc(3px + env(safe-area-inset-bottom));font:600 10px system-ui;color:#ffffff80;text-shadow:0 1px 2px #000;pointer-events:none;z-index:20}
+#flyBtns{position:absolute;left:calc(196px + var(--sal));bottom:calc(30px + var(--sab));display:flex;flex-direction:column;gap:10px}#pad #flyBtns button{width:78px;height:58px;border-radius:14px;font:800 14px system-ui}#pad:not(.flying) #flyBtns{display:none!important}#pad.riding #gears,#pad.riding #nosBtn{display:none!important}
+#askBar{position:fixed;left:50%;transform:translateX(-50%);top:calc(130px + var(--sat));z-index:46;background:#2a1d0bee;border:1px solid #ffb55e99;border-radius:12px;padding:10px 12px;display:flex;gap:8px;align-items:center;font:600 14px system-ui;color:#fff;max-width:calc(94 * var(--vw));pointer-events:auto}#askBar span{flex:1}#askBar button{border:0;border-radius:9px;padding:10px 14px;font:800 14px system-ui;background:#e7ca79;color:#1b1b14;white-space:nowrap}#askBar #askNo{background:#ffffff26;color:#fff}
+#netInvite{position:fixed;left:50%;transform:translateX(-50%);top:calc(90px + var(--sat));z-index:45;background:#0b2a1cee;border:1px solid #5dff9a88;border-radius:12px;padding:8px 10px;display:flex;gap:8px;align-items:center;font:600 14px system-ui;color:#fff}
+#netInvite button{border:0;border-radius:8px;padding:6px 12px;font:700 14px system-ui;background:#2f9e5c;color:#fff}#netInvite #netInviteNo{background:#555}
+.netp{max-height:86vh;overflow:auto;width:min(560px,94vw)}.netp h3{margin:12px 0 6px;font-size:15px}.netp .row{display:flex!important;justify-content:space-between;align-items:center;gap:8px;margin:4px 0;padding:4px 0}.netp .row>span:first-child{flex:1;min-width:0;text-align:left}.netp .row small{display:block}.netp .btn{width:auto;display:inline-block;margin:4px 4px 0 0}
+.netp .dim{opacity:.7;font-size:12px}.netp .btn.sm{padding:4px 10px;font-size:13px;flex:none}.netp input{padding:6px 8px;border-radius:6px;border:1px solid #ffffff30;background:#0008;color:#fff;font-size:16px;flex:1}
+#chatBar #chatMode{background:#3a4b5a;padding:0 10px}
+#ver{position:fixed;right:calc(6px + var(--sar));bottom:calc(3px + var(--sab));font:600 10px system-ui;color:#ffffff80;text-shadow:0 1px 2px #000;pointer-events:none;z-index:20}
 #mapClose{align-self:center;font-size:16px;padding:10px 28px}
 .bigmap canvas{max-width:calc(94 * var(--vw));max-height:calc(86 * var(--vh));border-radius:10px;box-shadow:0 10px 40px #000}
 .loading{margin-top:14px;font-size:13px;color:#e7ca79;min-height:18px}
@@ -128,37 +140,37 @@ canvas#game{touch-action:none}
 #pad button{pointer-events:auto;touch-action:none;border:1px solid #ffffff40;color:#fff;background:rgba(14,24,22,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);font:700 12px system-ui;border-radius:50%;width:56px;height:56px;padding:0;-webkit-tap-highlight-color:transparent}
 #pad button.on{background:rgba(231,202,121,.55)}
 #pad button.lit{background:rgba(255,90,70,.55)}
-#stick{position:absolute;left:calc(24px + env(safe-area-inset-left));bottom:calc(24px + env(safe-area-inset-bottom));width:140px;height:140px;border-radius:50%;pointer-events:auto;touch-action:none;background:radial-gradient(circle,rgba(14,24,22,.25),rgba(14,24,22,.55));border:1px solid #ffffff40;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#stick{position:absolute;left:calc(24px + var(--sal));bottom:calc(24px + var(--sab));width:140px;height:140px;border-radius:50%;pointer-events:auto;touch-action:none;background:radial-gradient(circle,rgba(14,24,22,.25),rgba(14,24,22,.55));border:1px solid #ffffff40;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 #nub{position:absolute;left:40px;top:40px;width:60px;height:60px;border-radius:50%;background:rgba(240,238,227,.75);box-shadow:0 2px 8px #0006;pointer-events:none}
-#pad #runBtn{position:absolute;left:calc(170px + env(safe-area-inset-left));bottom:calc(24px + env(safe-area-inset-bottom));font-size:11px}
-#steer{position:absolute;left:calc(18px + env(safe-area-inset-left));bottom:calc(22px + env(safe-area-inset-bottom));display:flex;gap:14px}
-#pad #steer button{width:86px;height:86px;border-radius:20px;font-size:28px}
+#pad #runBtn{position:absolute;left:calc(170px + var(--sal));bottom:calc(24px + var(--sab));font-size:11px}
+#steer{position:absolute;left:calc(18px + var(--sal));bottom:calc(22px + var(--sab));display:flex;gap:14px}
+#wheel{width:156px;height:156px;border-radius:50%;pointer-events:auto;touch-action:none;background:radial-gradient(circle,rgba(14,24,22,.15) 40%,rgba(14,24,22,.45) 70%,transparent 72%);will-change:transform}#wheel svg{display:block;pointer-events:none}#wheel.held{filter:drop-shadow(0 0 6px #e7ca79aa)}
 #pad .pedal.nos{background:linear-gradient(#2a6cff,#1236a0)!important;color:#fff}
 #pad .pedal{border-radius:16px!important;width:70px!important;height:96px!important;font-size:13px!important}
 #pad .gas{background:rgba(40,140,70,.65)!important}#pad .brake{background:rgba(170,60,50,.65)!important}
-#pedals{position:absolute;right:calc(16px + env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));display:flex;gap:12px;align-items:end}
-#pad.driving .right{bottom:calc(128px + env(safe-area-inset-bottom))}
+#pedals{position:absolute;right:calc(16px + var(--sar));bottom:calc(18px + var(--sab));display:flex;gap:12px;align-items:end}
+#pad.driving .right{bottom:calc(128px + var(--sab))}
 #stick .arm{display:grid;place-items:center;background:rgba(14,24,22,.55);border:1px solid #ffffff40;color:#fff;font-size:18px;pointer-events:none;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 #stick .arm.on{background:rgba(231,202,121,.7)}
 #stick .d-up{grid-area:1/2;border-radius:12px 12px 0 0;border-bottom:0}#stick .d-down{grid-area:3/2;border-radius:0 0 12px 12px;border-top:0}
 #stick .d-left{grid-area:2/1;border-radius:12px 0 0 12px;border-right:0}#stick .d-right{grid-area:2/3;border-radius:0 12px 12px 0;border-left:0}
 #pad #runBtn[hidden]{display:none}
-#pad .right{position:absolute;right:calc(16px + env(safe-area-inset-right));bottom:calc(20px + env(safe-area-inset-bottom));display:grid;grid-template-columns:56px 56px 76px;gap:10px;align-items:end;justify-items:center}
+#pad .right{position:absolute;right:calc(16px + var(--sar));bottom:calc(20px + var(--sab));display:grid;grid-template-columns:56px 56px 76px;gap:10px;align-items:end;justify-items:center}
 #pad #fireBtn{width:76px;height:76px;background:rgba(170,60,50,.7);font-size:14px}
-#pad .top{position:absolute;top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;gap:8px}
+#pad .top{position:absolute;top:calc(10px + var(--sat));left:50%;transform:translateX(-50%);display:flex;gap:8px}
 #pad .top button{border-radius:12px;width:58px;height:38px}
 #pad.driving .foot{display:none}
 #pad:not(.driving) .drive{display:none}
 body.touch .controls,body.touch .objective{display:none!important}
-body.touch .mapwrap{left:calc(8px + env(safe-area-inset-left));top:calc(8px + env(safe-area-inset-top));bottom:auto}
+body.touch .mapwrap{left:calc(8px + var(--sal));top:calc(8px + var(--sat));bottom:auto}
 body.touch #minimap{width:110px;height:110px}
 body.touch .top{display:none}
 body.touch .stats{transform:scale(.62);transform-origin:top right;right:8px;top:8px}
-body.touch .tut{top:calc(56px + env(safe-area-inset-top));left:50%;width:min(420px,calc(calc(100 * var(--vw)) - 280px));min-width:240px;padding:8px 12px;pointer-events:auto;background:rgba(14,24,22,.5)}
+body.touch .tut{top:calc(56px + var(--sat));left:50%;width:min(420px,calc(calc(100 * var(--vw)) - 280px));min-width:240px;padding:8px 12px;pointer-events:auto;background:rgba(14,24,22,.5)}
 body.touch .tut.mini p,body.touch .tut.mini .keys{display:none}body.touch .tut.mini h3{margin:2px 0 0}
 body.touch .tut h3{font-size:14px;margin:4px 0 2px}body.touch .tut p{font-size:12px;line-height:1.45}body.touch .tut .head{font-size:11px}
-body.pui .tut{width:calc(calc(100 * var(--vw)) - 150px);left:auto;right:8px;transform:none;top:calc(56px + env(safe-area-inset-top))}body.pui .stats{right:auto;left:calc(8px + env(safe-area-inset-left));top:calc(128px + env(safe-area-inset-top));transform:scale(.55);transform-origin:top left}body.pui #pad .top{left:auto;right:calc(8px + env(safe-area-inset-right));transform:none}body.pui #pad .top button{width:50px}
-body.touch .speedo{right:auto;left:calc(24px + env(safe-area-inset-left));transform:none;bottom:calc(180px + env(safe-area-inset-bottom));padding:6px 12px}
+body.pui .tut{width:calc(calc(100 * var(--vw)) - 150px);left:auto;right:8px;transform:none;top:calc(56px + var(--sat))}body.pui .stats{right:auto;left:calc(8px + var(--sal));top:calc(128px + var(--sat));transform:scale(.55);transform-origin:top left}body.pui #pad .top{left:auto;right:calc(8px + var(--sar));transform:none}body.pui #pad .top button{width:50px}
+body.touch .speedo{right:auto;left:calc(24px + var(--sal));transform:none;bottom:calc(180px + var(--sab));padding:6px 12px}
 body.touch .speedo strong{font-size:26px}
 body.touch .prompt{bottom:46%;font-size:12px;white-space:normal;max-width:calc(60 * var(--vw));text-align:center}
 body.touch .prompt kbd{display:none}
@@ -167,10 +179,11 @@ body.touch .photo{flex-wrap:wrap;justify-content:center;width:calc(92 * var(--vw
 #rotate{display:none;position:fixed;inset:0;z-index:9999;background:#0c1312;color:#f0eee3;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;font-size:17px;padding:24px}
 #rotate .ph{width:54px;height:92px;border:4px solid #e2c77a;border-radius:12px;animation:rot 1.8s ease-in-out infinite}
 @keyframes rot{0%,25%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
-body.rot90{position:fixed;left:0;top:0;width:100vh;height:100vw;transform-origin:0 0;transform:rotate(90deg) translateY(-100%);overflow:hidden}
-body.rotm90{position:fixed;left:0;top:0;width:100vh;height:100vw;transform-origin:0 0;transform:rotate(-90deg) translateX(-100%);overflow:hidden}
+body.rot90{position:fixed;left:0;top:0;width:var(--vph);height:var(--vpw);transform-origin:0 0;transform:rotate(90deg) translateY(-100%);overflow:hidden}
+body.rotm90{position:fixed;left:0;top:0;width:var(--vph);height:var(--vpw);transform-origin:0 0;transform:rotate(-90deg) translateX(-100%);overflow:hidden}
 #scopeOv{position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 50%,transparent 0,transparent 34vmin,#000 34.4vmin)}#scopeOv::before,#scopeOv::after{content:"";position:absolute;background:#000;left:50%;top:50%}#scopeOv::before{width:68vmin;height:1px;transform:translate(-50%,0)}#scopeOv::after{width:1px;height:68vmin;transform:translate(0,-50%)}#scopeOv i{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#d22}
 #shopList{max-height:calc(62 * var(--vh));overflow:auto}
+body:not(.touch) .touchOnly{display:none}
 </style>
 </head>
 <body>
@@ -218,13 +231,14 @@ body.rotm90{position:fixed;left:0;top:0;width:100vh;height:100vw;transform-origi
 	</div>
 </div>
 <div class="hitflash" id="hitflash"></div>
-<div id="adminBadge" hidden style="position:fixed;left:50%;bottom:calc(6px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:6;font:800 11px system-ui;letter-spacing:2px;color:#ffd75e;background:#000a;padding:3px 10px;border-radius:10px;pointer-events:none">👑 관리자</div>
+<div id="adminBadge" hidden style="position:fixed;left:50%;bottom:calc(6px + var(--sab));transform:translateX(-50%);z-index:6;font:800 11px system-ui;letter-spacing:2px;color:#ffd75e;background:#000a;padding:3px 10px;border-radius:10px;pointer-events:none">👑 관리자</div>
 <div id="pad" hidden>
 	<div id="stick" class="foot"><div id="nub"></div></div><button id="runBtn" class="foot">달리기</button>
+	<div id="flyBtns" class="drive"><button data-key=" " id="flyUp">상승 ▲</button><button data-key="c" id="flyDn">하강 ▼</button></div>
 	<div id="pedals" class="drive"><button data-key="s" class="pedal brake">브레이크</button><button data-key="n" id="nosBtn" class="pedal nos" hidden>니트로</button><button data-key="w" class="pedal gas">엑셀</button></div>
 	<div id="gears" class="drive"><button data-key="g_p">P</button><button data-key="g_r">R</button><button data-key="g_n">N</button><button data-key="g_d">D</button></div>
-	<div id="steer" class="drive"><button data-key="a">◀</button><button data-key="d">▶</button></div>
-	<div class="top"><button data-key="v">시점</button><button data-key="t">폰</button><button data-key="z" id="slowBtn">슬로우</button><button data-key="m">지도</button><button data-key="p">포토</button><button data-key="escape">메뉴</button><button id="chatBtn" hidden>채팅</button><button id="fsBtn" hidden>전체<br>화면</button></div>
+	<div id="steer" class="drive"><div id="wheel"><svg viewBox="-60 -60 120 120" width="100%" height="100%"><circle r="52" fill="none" stroke="#e8e2c8" stroke-opacity=".85" stroke-width="10"/><circle r="52" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="2"/><path d="M-50 4 L-14 10 L0 34 L14 10 L50 4" fill="none" stroke="#e8e2c8" stroke-opacity=".8" stroke-width="9" stroke-linejoin="round"/><circle r="13" fill="#1b2421" stroke="#e8e2c8" stroke-opacity=".8" stroke-width="3"/><rect x="-4" y="-60" width="8" height="14" rx="3" fill="#e7ca79"/></svg></div></div>
+	<div class="top"><button data-key="v">시점</button><button data-key="t">폰</button><button data-key="z" id="slowBtn">슬로우</button><button data-key="m">지도</button><button data-key="p">포토</button><button data-key="escape">메뉴</button><button id="chatBtn" hidden>채팅</button><button data-key="k" id="netBtn" hidden>온라인</button><button id="fsBtn" hidden>전체<br>화면</button></div>
 	<div class="right">
 		<button data-key="tab" class="foot">무기</button><button data-key="r" class="foot">장전</button><button data-key="aim" id="aimBtn" class="foot">조준</button>
 		<button data-key="h" class="drive">경적</button><button data-key="y" class="drive">라디오</button><button data-key="r" id="actBtn" class="act" hidden>정비소</button>
@@ -242,6 +256,7 @@ body.rotm90{position:fixed;left:0;top:0;width:100vh;height:100vw;transform-origi
 		<div class="row"><span>실사 사람·무기 모델</span><select id="realIntro"><option value="auto">자동 (낮음이면 끔)</option><option value="on">켜기</option><option value="off">끄기 (가벼움)</option></select></div>
 		<div class="row"><span>플레이 모드</span><select id="modeIntro"><option value="online">🌐 온라인 (모두 같은 서버)</option><option value="offline">오프라인 (혼자)</option></select></div>
 		<div class="row"><span>🌐 닉네임 (온라인)</span><input id="introName" type="text" maxlength="12" autocomplete="off" placeholder="비우면 자동" style="padding:6px 8px;border-radius:6px;border:1px solid #ffffff30;background:#0008;color:#fff;font-size:16px;width:140px"></div>
+		<div class="row touchOnly"><span>📱 화면 방향</span><select id="orientIntro"><option value="landscape">가로 (게임처럼 항상 가로)</option><option value="portrait">세로</option><option value="auto">자동 (폰 방향 따라)</option></select></div>
 		<label class="chk"><input type="checkbox" id="tutOn" checked> 튜토리얼로 시작하기</label>
 		<button class="btn" id="start">게임 시작</button>
 		<button class="btn ghost" id="resetSave">저장 데이터 초기화</button>
@@ -255,12 +270,14 @@ body.rotm90{position:fixed;left:0;top:0;width:100vh;height:100vw;transform-origi
 		<h2>일시정지</h2>
 		<div class="row"><span>그래픽 품질</span><select id="qPause"><option value="low">낮음</option><option value="medium">중간</option><option value="high">높음</option><option value="ultra">울트라</option></select></div>
 		<div class="row"><span>실사 모델 (다시 시작 시 적용)</span><select id="realPause"><option value="auto">자동 (낮음이면 끔)</option><option value="on">켜기</option><option value="off">끄기 (가벼움)</option></select></div>
+		<div class="row"><span>내 캐릭터 (실사 모델)</span><select id="avatarSel"></select></div>
 		<div class="row"><span>시점</span><select id="viewSel"><option value="third">3인칭</option><option value="first">1인칭</option></select></div>
 		<div class="row"><span>마우스 감도</span><input type="range" id="sens" min="0.3" max="2.5" step="0.05"></div>
 		<div class="row"><span>시야각 (FOV)</span><input type="range" id="fov" min="55" max="100" step="1"></div>
 		<div class="row"><span>시간</span><input type="range" id="tod" min="0" max="1439" step="1"></div>
 		<div class="row"><span>화면 방향 (모바일)</span><select id="orientSel"><option value="landscape">가로</option><option value="portrait">세로</option><option value="auto">자동 (폰 방향 따라)</option></select></div>
 		<div class="row"><span>자동 해상도 (60fps 유지)</span><select id="autoResSel"><option value="on">켜기</option><option value="off">끄기</option></select></div>
+		<div class="row"><span>운전대 감도 (모바일) <b id="wheelSensV"></b></span><input type="range" id="wheelSens" min="0.6" max="3" step="0.1"></div>
 		<div class="row"><span>달리기 (모바일)</span><select id="runMode"><option value="button">버튼으로 켜기</option><option value="auto">항상 자동 달리기</option></select></div>
 		<div class="row"><span>시간 흐름</span><select id="timeSpeed"><option value="0">멈춤</option><option value="1">보통</option><option value="4">빠르게</option></select></div>
 		<div class="ctrl-grid">
@@ -280,15 +297,18 @@ body.rotm90{position:fixed;left:0;top:0;width:100vh;height:100vw;transform-origi
 		</div>
 		<div class="row"><span>코드</span><span style="display:flex;gap:6px"><input id="codeIn" type="text" autocomplete="off" placeholder="보상코드 입력" style="width:140px;padding:6px 8px;border-radius:6px;border:1px solid #ffffff30;background:#0008;color:#fff;font-size:16px"><button class="btn ghost" id="codeGo" style="padding:6px 12px">입력</button></span></div>
 		<div id="codeMsg" style="font-size:12px;color:#e7ca79;min-height:16px;margin:-4px 0 8px"></div>
-		<div id="adminPanel" hidden style="border:1px solid #e7ca7966;border-radius:10px;padding:8px 12px;margin-bottom:10px;background:#e7ca7912">
-			<div style="font-weight:800;color:#ffd75e;margin-bottom:4px">👑 관리자 패널</div>
-			<div class="row"><span>체력 <b id="admHpV"></b></span><input type="range" id="admHp" min="0" max="100" step="1"></div>
-			<div class="row"><span>돈 ($)</span><input type="number" id="admCash" min="0" max="999999999" inputmode="numeric" style="width:130px;padding:5px 8px;border-radius:6px;border:1px solid #ffffff30;background:#0008;color:#fff;font-size:16px"></div>
-			<div class="row"><span>수배 단계 <b id="admWantV"></b></span><input type="range" id="admWant" min="0" max="5" step="1"></div>
-			<label class="chk"><input type="checkbox" id="admGod"> 무적 (체력·차량 안 닳음)</label>
-			<label class="chk"><input type="checkbox" id="admAmmo"> 무한 탄약</label>
-			<label class="chk"><input type="checkbox" id="admNoWant"> 경찰 수배 안 받기</label>
-			<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button class="btn ghost" id="admGuns">모든 무기 받기</button><button class="btn ghost" id="admHeal">완전 회복</button><button class="btn ghost" id="admOff">관리자 끄기</button></div>
+		<div id="adminPanel" hidden class="adm">
+			<div class="admHead">👑 관리자 패널</div>
+			<div class="admTabs" id="admTabs"><button data-t="p" class="on">플레이어</button><button data-t="c">차·무기</button><button data-t="w">세계</button><button data-t="d">디버그</button></div>
+			<div class="admG" data-g="p">
+				<div class="row"><span>체력 <b id="admHpV"></b></span><input type="range" id="admHp" min="0" max="100" step="1"></div>
+				<div class="row"><span>돈 ($)</span><input type="number" id="admCash" min="0" max="999999999" inputmode="numeric" style="width:130px;padding:5px 8px;border-radius:6px;border:1px solid #ffffff30;background:#0008;color:#fff;font-size:16px"></div>
+			</div>
+			<div class="admG" data-g="c" hidden></div>
+			<div class="admG" data-g="w" hidden>
+				<div class="row"><span>수배 단계 <b id="admWantV"></b></span><input type="range" id="admWant" min="0" max="5" step="1"></div>
+			</div>
+			<div class="admG" data-g="d" hidden></div>
 		</div>
 		<button class="btn" id="resume">계속하기</button>
 		<button class="btn ghost" id="respawn">재설정 (캐릭터 리스폰)</button>
@@ -298,8 +318,11 @@ body.rotm90{position:fixed;left:0;top:0;width:100vh;height:100vw;transform-origi
 </div>
 
 <div id="onBadge" hidden></div>
+<div id="askBar" hidden><span id="askText"></span><button id="askYes"></button><button id="askNo">닫기</button></div>
+<div id="netInvite" hidden><span id="netInviteText"></span><button id="netInviteYes">수락</button><button id="netInviteNo">거절</button></div>
+<div class="overlay" id="net" hidden><div class="panel glass netp"><button class="xclose" id="netX" aria-label="닫기">✕</button><h2>🌐 온라인 플레이 <small style="font-size:12px;opacity:.7">[K]</small></h2><div id="netBody"></div></div></div>
 <div id="chatLog"></div>
-<div id="chatBar" hidden><input id="chatIn" type="text" maxlength="120" autocomplete="off" enterkeyhint="send" placeholder="메시지 입력 (Enter 전송, ESC 취소)"><button id="chatSend">전송</button></div>
+<div id="chatBar" hidden><button id="chatMode">전체</button><input id="chatIn" type="text" maxlength="120" autocomplete="off" enterkeyhint="send" placeholder="메시지 입력 (Enter 전송, ESC 취소)"><button id="chatSend">전송</button></div>
 <div id="ver"></div><button id="updBtn" hidden></button>
 <div class="overlay" id="phone" hidden><div class="phoneBody"><div class="phoneTop"><span id="phTime">09:00</span><span>응애폰</span><button class="xclose" id="phoneX" aria-label="닫기">✕</button></div><div id="phScreen"></div></div></div>
 <div class="overlay" id="shop" hidden>

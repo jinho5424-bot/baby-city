@@ -250,11 +250,18 @@ export function wantAvatarIdx(h, idx) {
 	idx = ((idx | 0) % PEOPLE.length + PEOPLE.length) % PEOPLE.length;
 	if (u.rig && u.rig.idx === -1 - idx) return;
 	if (!tpl[idx]) { if (!pending.has(idx)) pending.add(idx); return; }
-	if (u.rig) wantAvatar(h, false);
+	if (u.rig) releaseAvatar(h);
 	const rig = makeRig(tpl[idx]); rig.idx = -1 - idx; // never pooled with NPC bodies
 	h.add(rig.av); u.rig = rig; u.avOn = true; handMirror(h, rig); setProcVisible(u, false); syncAvatar(h);
 }
 const pending = new Set();
+// drop a body for good (player outfit rebuilds): held items go back to the stand-in hand
+export function releaseAvatar(h) {
+	const u = h.userData, rig = u.rig; if (!rig) return;
+	h.remove(rig.av); handRestore(h, rig); u.rig = null; u.avOn = false; setProcVisible(u, true);
+	const i = allRigs.indexOf(rig); if (i >= 0) allRigs.splice(i, 1);
+}
+export const PEOPLE_LABELS = PEOPLE.map(n => (/^Female/.test(n) ? '여자 ' : '남자 ') + (+n.slice(-2)));
 export function avatarShadow(h, on) { const r = h.userData.rig; if (r && r.sh !== on) { r.sh = on; r.av.traverse(o => { if (o.isMesh) o.castShadow = on; }); } }
 export const peopleReady = () => ready.length;
 

@@ -532,8 +532,8 @@ export function buildWorld(scene, env) {
 			}
 			case 'mall': {
 				lotSurface(L, 'lot', 0xcfc2ad);
-				const names = [['극장', '레코드', '오락실'], ['도서관', '미술관', '빵집'], ['수산시장', '분식', '횟집'], ['극장', '레코드', '오락실']][j];
-				for (let m = 0; m < 3; m++) building({ x0: L.x0 + 1 + 13.3 * m, z0: L.z0 + 2, x1: L.x0 + 12.5 + 13.3 * m, z1: L.z0 + 12, floors: 2 + (m === 0 ? 2 : 0), color: ['#ad5469', '#42928a', '#b68548'][m], shop: names[m], front: 0, awning: [0x6a2030, 0x1f4a46, 0x6a4a20][m], lit: .6 });
+				const names = [['극장', '의류', '오락실'], ['도서관', '미술관', '빵집'], ['수산시장', '분식', '횟집'], ['극장', '의류', '오락실']][j];
+				for (let m = 0; m < 3; m++) mallDoor(names[m], building({ x0: L.x0 + 1 + 13.3 * m, z0: L.z0 + 2, x1: L.x0 + 12.5 + 13.3 * m, z1: L.z0 + 12, floors: 2 + (m === 0 ? 2 : 0), color: ['#ad5469', '#42928a', '#b68548'][m], shop: names[m], front: 0, awning: [0x6a2030, 0x1f4a46, 0x6a4a20][m], lit: .6 }));
 				for (let m = 0; m < 4; m++) { tree(L.x0 + 5 + m * 10, L.z1 - 5, .8); bench(L.x0 + 10 + m * 10, L.z1 - 9); }
 				break;
 			}
@@ -883,6 +883,8 @@ export function solidsNear(x, z, r = 2) {
 		}
 	return out;
 }
+
+function mallDoor(name, b) { if (name === '의류' && !world.pois.clothes) world.pois.clothes = b.door; }
 
 export function groundY(x, z) {
 	const onRoad = RX.some(rx => Math.abs(x - rx) < ROAD) || RZ.some(rz => Math.abs(z - rz) < ROAD);
