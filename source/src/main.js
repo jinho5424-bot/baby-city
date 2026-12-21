@@ -40,7 +40,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release
-const GAME_VERSION = 'v1.5.0 「슬로우」';
+const GAME_VERSION = 'v1.6.0 「개발자」';
 $('ver').textContent = GAME_VERSION;
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
 function checkUpdate() {
@@ -1227,12 +1227,12 @@ function updatePlayerFoot(dt) {
 	const wish = f.multiplyScalar(fwdIn).add(r.multiplyScalar(strafe));
 	const aiming = (mouse.right || S.view === 'first' && !isMelee(weapon())) && !p.dead;
 	game.legHurtT = Math.max(0, (game.legHurtT || 0) - dt); game.armHurtT = Math.max(0, (game.armHurtT || 0) - dt);
-	const speed = (running && !aiming && !game.legHurtT ? 6.2 : aiming ? 2.2 : 2.6) * buffM('spd') * (game.legHurtT ? .55 : 1);
+	const speed = (running && !aiming && !game.legHurtT ? 6.2 : aiming ? 2.2 : 2.6) * buffM('spd') * (game.legHurtT ? .55 : 1) * (S.admin && S.devRun ? 3 : 1);
 	if (wish.lengthSq() > 0) wish.normalize().multiplyScalar(stickOn && !running ? Math.max(.35, stickMag) : 1);
 	const accel = p.onGround ? 14 : 3;
 	p.vel.x = lerp(p.vel.x, wish.x * speed, 1 - Math.exp(-accel * dt));
 	p.vel.z = lerp(p.vel.z, wish.z * speed, 1 - Math.exp(-accel * dt));
-	if (pressed.has(' ') && p.onGround) { p.vel.y = 5.2; p.onGround = false; tut.jumps++; }
+	if (pressed.has(' ') && p.onGround) { p.vel.y = S.admin && S.devJump ? 16 : 5.2; p.onGround = false; tut.jumps++; }
 	p.vel.y -= 16 * dt;
 	p.pos.addScaledVector(p.vel, dt);
 	const gy = groundY(p.pos.x, p.pos.z);
@@ -1784,15 +1784,20 @@ function updateDrone(dt) {
 	let mx = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0), mz = (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0);
 	if (touchState.stickId != null) { mx = touchState.mx; mz = -touchState.my; }
 	const up = (keys.has(' ') ? 1 : 0) - (keys.has('c') || mouse.right || keys.has('aim') ? 1 : 0);
-	const sp = 18, f = new V3(Math.sin(d.yaw), 0, Math.cos(d.yaw)), r = new V3(-Math.cos(d.yaw), 0, Math.sin(d.yaw));
+	const sp = d.dev ? (keys.has('shift') ? 90 : 35) : 18, f = new V3(Math.sin(d.yaw), 0, Math.cos(d.yaw)), r = new V3(-Math.cos(d.yaw), 0, Math.sin(d.yaw));
 	d.pos.addScaledVector(f, mz * sp * dt).addScaledVector(r, mx * sp * dt); d.pos.y += up * 10 * dt;
-	d.pos.y = clamp(d.pos.y, groundY(d.pos.x, d.pos.z) + 1.5, 160);
+	d.pos.y = clamp(d.pos.y, groundY(d.pos.x, d.pos.z) + (d.dev ? .3 : 1.5), d.dev ? 900 : 160);
 	const off = new V3(d.pos.x - d.home.x, 0, d.pos.z - d.home.z);
-	if (off.length() > 300) { off.setLength(300); d.pos.x = d.home.x + off.x; d.pos.z = d.home.z + off.z; }
-	d.bat -= dt;
-	if (d.bat <= 0 || pressed.has('f') || pressed.has('t')) { pressed.delete('t'); pressed.delete('f'); endDrone(); return; }
+	if (!d.dev && off.length() > 300) { off.setLength(300); d.pos.x = d.home.x + off.x; d.pos.z = d.home.z + off.z; }
+	if (!d.dev) d.bat -= dt;
+	if (d.bat <= 0 || pressed.has('f') || pressed.has('t')) {
+		pressed.delete('t'); pressed.delete('f');
+		if (d.dev && !player.car) { player.pos.set(d.pos.x, groundY(d.pos.x, d.pos.z) + .1, d.pos.z); player.vel?.set(0, 0, 0); toast('자유 비행 종료 · 그 자리로 이동'); }
+		endDrone(); return;
+	}
 	camera.position.copy(d.pos);
 	camera.quaternion.setFromEuler(new THREE.Euler(d.pitch, d.yaw + Math.PI, 0, 'YXZ'));
+	if (d.dev) { game.objOverride = `<b>자유 비행 (개발자)</b>F로 그 위치에 내리기 · 고도 ${Math.round(d.pos.y)}m`; return; }
 	game.objOverride = `<b>드론</b>배터리 ${Math.ceil(d.bat)}초 · 고도 ${Math.round(d.pos.y)}m · 거리 ${Math.round(off.length())}m`;
 }
 function updateCamera(dt) {
@@ -2482,6 +2487,7 @@ const CODES = {
 function updateAdminBadge() {
 	$('adminBadge').hidden = !S.admin; $('adminPanel').hidden = !S.admin;
 	if (!S.admin) return;
+	buildDevTools();
 	$('admHp').value = S.health; $('admHpV').textContent = Math.round(S.health);
 	$('admCash').value = Math.round(S.cash); $('admWant').value = game.wanted; $('admWantV').textContent = game.wanted;
 	$('admGod').checked = !!S.god; $('admAmmo').checked = !!S.infAmmo; $('admNoWant').checked = !!S.noWanted;
@@ -2504,7 +2510,60 @@ $('admAmmo').onchange = () => { S.infAmmo = $('admAmmo').checked; save(); };
 $('admNoWant').onchange = () => { S.noWanted = $('admNoWant').checked; save(); };
 $('admGuns').onclick = () => { S.weapons = S.weapons.map(() => true); S.ammo = MD.WEAPONS.map(w => ({ mag: w.cap, res: w.reserve })); save(); toast('모든 무기 지급 · 탄약 가득'); };
 $('admHeal').onclick = () => { S.health = 100; if (player?.car) { player.car.health = 100; player.car.damage = 0; } updateAdminBadge(); toast('체력 · 차량 완전 회복'); };
-$('admOff').onclick = () => { S.admin = false; save(); updateAdminBadge(); $('codeMsg').textContent = '관리자 모드를 껐어요'; };
+// ---------------------------------------------------------------- developer tools (admin only)
+function devTeleport(x, z) {
+	const y = groundY(x, z) + .1;
+	if (player.car) { const c = player.car; c.pos.set(x, 0, z); c.vel.set(0, 0); c.vf = 0; c.sync(); }
+	else { player.pos.set(x, y, z); player.vel?.set(0, 0, 0); }
+	camState.snap = true; toast(`순간이동 (${Math.round(x)}, ${Math.round(z)})`);
+}
+let devHud = null;
+function devOverlay() {
+	if (!(S.admin && S.devFps)) { if (devHud) devHud.hidden = true; return; }
+	if (!devHud) { devHud = document.createElement('div'); devHud.style.cssText = 'position:fixed;left:8px;bottom:40%;z-index:25;font:600 11px ui-monospace,monospace;color:#9fffa0;background:#000a;padding:6px 8px;border-radius:6px;pointer-events:none;white-space:pre'; document.body.append(devHud); }
+	devHud.hidden = false;
+	const now = performance.now(); devOverlay.f = (devOverlay.f || 0) + 1;
+	if (now - (devOverlay.t || 0) > 500) {
+		const fps = devOverlay.f * 1000 / (now - (devOverlay.t || now - 500)); devOverlay.f = 0; devOverlay.t = now;
+		const i = renderer.info, p = player.car ? player.car.pos : player.pos;
+		devHud.textContent = `FPS ${fps.toFixed(0)} · 해상도 ${(DR.scale * 100) | 0}%\n드로우콜 ${i.render.calls} · 삼각형 ${(i.render.triangles / 1e6).toFixed(2)}M\n위치 ${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)}\n차량 ${cars.length} · 시민 ${npcs.filter(n => !n.dead).length}/${npcs.length}\n시각 ${phoneClock()} · 게임속도 x${S.devSpeed || 1}`;
+	}
+}
+function buildDevTools() {
+	const host = $('adminPanel'); if (!host || $('devTools')) return;
+	const box = document.createElement('div'); box.id = 'devTools'; box.style.cssText = 'margin-top:10px;border-top:1px solid #ffffff22;padding-top:8px';
+	box.innerHTML = '<div style="font-weight:800;color:#9fd7ff;margin-bottom:4px">🛠 개발자 도구</div>';
+	const chk = (key, label, on) => { const l = document.createElement('label'); l.className = 'chk'; const i = document.createElement('input'); i.type = 'checkbox'; i.checked = !!S[key]; i.onchange = () => { S[key] = i.checked; on?.(i.checked); save(); }; l.append(i, ' ' + label); box.append(l); };
+	const row = (label, el) => { const d = document.createElement('div'); d.className = 'row'; const sp = document.createElement('span'); sp.textContent = label; d.append(sp, el); box.append(d); return sp; };
+	const btns = document.createElement('div'); btns.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin-top:6px';
+	const btn = (label, fn) => { const b = document.createElement('button'); b.className = 'btn ghost'; b.textContent = label; b.onclick = fn; btns.append(b); };
+	chk('devTp', '지도 누르면 그 위치로 순간이동');
+	chk('devFps', 'FPS·디버그 정보 표시');
+	chk('devRun', '초고속 달리기 (3배)');
+	chk('devJump', '슈퍼 점프');
+	chk('devSlowInf', '슬로우 무제한');
+	chk('devFreeze', '시간 멈춤 (해·하늘 고정)', on => { S.timeSpeed = on ? 0 : 1; });
+	const gs = document.createElement('input'); gs.type = 'range'; gs.min = .1; gs.max = 3; gs.step = .1; gs.value = S.devSpeed || 1;
+	const gl = row(`게임 속도 x${S.devSpeed || 1} (오프라인)`, gs); gs.oninput = () => { S.devSpeed = +gs.value; gl.textContent = `게임 속도 x${S.devSpeed} (오프라인)`; };
+	const tod = document.createElement('input'); tod.type = 'range'; tod.min = 0; tod.max = 1439; tod.step = 10; tod.value = S.clock; row('시각', tod); tod.oninput = () => { S.clock = +tod.value; };
+	const sel = document.createElement('select'); for (const t of Object.keys(MD.VEHICLES)) { const o = document.createElement('option'); o.value = t; o.textContent = MD.VEHICLES[t].name; sel.append(o); }
+	sel.addEventListener('keydown', e => e.stopPropagation()); row('차 소환', sel);
+	box.append(btns);
+	btn('차 소환 (앞에)', () => { const t = sel.value, a = player.camYaw; const c = new Car(t, MD.VEHICLES[t].color, player.pos.x + Math.sin(a) * 6, player.pos.z + Math.cos(a) * 6, a, { owned: true }); c.hand = true; toast(`${MD.VEHICLES[t].name} 소환`); closePause(); });
+	btn('내 차로 등록', () => { const t = sel.value; S.cars.push(t); spawnOwned(t, S.cars.length - 1); save(); toast(`${MD.VEHICLES[t].name} 보유 차량에 추가`); });
+	btn('자유 비행 (노클립)', () => { closePause(); startDrone(); game.drone.dev = true; game.drone.bat = Infinity; toast('자유 비행 · Shift 고속 · F로 내리기'); });
+	btn('목적지로 순간이동', () => { if (!S.waypoint) { toast('지도에서 목적지를 먼저 찍으세요'); return; } devTeleport(S.waypoint.x, S.waypoint.z); setWaypoint(null); closePause(); });
+	btn('주요 장소 순환 이동', () => { const L = mapPlaces(); devTeleport.i = ((devTeleport.i ?? -1) + 1) % L.length; const q = L[devTeleport.i]; devTeleport(q.x, q.z + 3); toast(`→ ${q.label}`); });
+	btn('모든 차·집·차고 소유', () => { for (const t of Object.keys(MD.VEHICLES)) if (t !== 'police' && !S.cars.includes(t)) { S.cars.push(t); spawnOwned(t, S.cars.length - 1); } S.houses = HOUSES.map(h => h.id); S.garages = GARAGES.map(g => g.id); HOUSES.forEach(h => h.marker.group.visible = true); GARAGES.forEach(g => g.marker.group.visible = true); save(); toast('전부 소유했습니다'); });
+	btn('타고 있는 차 풀튠', () => { const c = player.car; if (c?.ownIdx == null) { toast('내 차를 타고 있어야 해요'); return; } const m = (S.carMods ||= {})[c.ownIdx] ||= {}; for (const T of TUNE) m[T.id] = T.lv.length - 1; applyTune(c); save(); toast('풀튠 완료'); });
+	btn('모든 총 파츠', () => { S.att = {}; MD.WEAPONS.forEach((w, i) => { if (w.cap) S.att[i] = ATTS.filter(A => A.ok(w)).map(A => A.id).filter(id => !(id === 'red' && ATTS.find(A => A.id === 'scope').ok(w))); }); wCache.clear(); refreshAtts(); save(); toast('모든 총에 파츠 장착'); });
+	btn('주변 시민 모으기', () => { npcs.filter(n => !n.dead).slice(0, 15).forEach((n, k) => { n.pos.set(player.pos.x + Math.cos(k) * (4 + k * .4), CURB, player.pos.z + Math.sin(k) * (4 + k * .4)); }); toast('시민 15명을 불렀어요'); closePause(); });
+	btn('주변 차 전부 폭파', () => { for (const c of [...cars]) if (c !== player.car && !c.owned && c.pos.distanceTo(player.pos) < 60) c.health = 0; closePause(); });
+	btn('수배·경찰 전부 제거', () => { game.wanted = 0; game.heat = 0; for (const c of [...cars]) if (c.police && c !== player.car) c.remove(); toast('경찰 철수'); });
+	btn('하루 건너뛰기', () => { S.clock = 7 * 60; S.day = ((S.day || 0) + 1) % 7; toast('다음날 아침 7시'); });
+	btn('저장 내보내기(복사)', () => { const t = JSON.stringify(S); navigator.clipboard?.writeText(t).then(() => toast('저장 데이터 복사됨'), () => toast('복사 실패')); });
+	host.append(box);
+}() => { S.admin = false; save(); updateAdminBadge(); $('codeMsg').textContent = '관리자 모드를 껐어요'; };
 updateAdminBadge();
 $('qPause').onchange = e => { S.quality = e.target.value; setupPost(); save(); };
 $('viewSel').onchange = e => { S.view = e.target.value; };
@@ -2530,6 +2589,7 @@ $('bigmap').addEventListener('click', e => {
 		if (touchRot === 90) [u, v] = [v, 1 - u]; else if (touchRot === -90) [u, v] = [1 - v, u];
 		const { ox, oy, sc } = bigMapView, cw = parseFloat(c.style.width), chh = parseFloat(c.style.height);
 		const x = (u * cw - ox) / (MAPS * sc) - MAP_OX, z = (v * chh - oy) / (MAPS * sc) - MAP_OZ;
+		if (S.admin && S.devTp) { devTeleport(x, z); closeBigMap(); return; }
 		setWaypoint(x, z); toast(S.waypoint ? '목적지를 찍었습니다 · 미니맵 분홍 점' : '목적지를 지웠습니다'); drawBigMap(); return;
 	}
 	closeBigMap();
@@ -2734,6 +2794,7 @@ function frame(now) {
 	if (photo.active) { updateTouchUI(); if (pressed.has('p')) exitPhoto(); pressed.clear(); mouse.clicked = false; renderPhoto(); return; }
 	if (!uiOpen) step(slowMo(dt)); else updateTouchUI();
 	pressed.clear(); mouse.clicked = false;
+	devOverlay();
 	render(dt);
 }
 // slow motion (Z / 슬로우 button): world runs at 30% for up to 8 s, gauge refills; offline only
@@ -2749,7 +2810,9 @@ function slowMo(dt) {
 	else slow.gauge = Math.min(8, slow.gauge + dt * .5);
 	$('slowBtn')?.classList.toggle('lit', slow.on);
 	if (grade) grade.uniforms.hurt.value = Math.max(grade.uniforms.hurt.value, slow.on ? .18 : 0);
-	return slow.on ? dt * .3 : dt;
+	const dev = S.admin && !window.eungaeOnline?.on ? (S.devSpeed || 1) : 1;
+	if (S.admin && S.devSlowInf && slow.on) slow.gauge = 8;
+	return (slow.on ? dt * .3 : dt) * dev;
 }
 function step(dt) {
 	game.time += dt;
@@ -2832,6 +2895,7 @@ function render(dt) {
 	// phones: refresh the shadow map every other frame (sun moves slowly; halves shadow cost)
 	if (isTouch) { renderer.shadowMap.autoUpdate = false; if ((render.f = (render.f || 0) + 1) % 2 === 0) renderer.shadowMap.needsUpdate = true; }
 	grade.uniforms.time.value = game.time;
+	renderer.info.autoReset = false; renderer.info.reset();
 	composer.render(dt);
 }
 
