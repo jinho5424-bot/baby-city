@@ -39,7 +39,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release
-const GAME_VERSION = 'v1.0.1 「하버 튠」';
+const GAME_VERSION = 'v1.0.2 「하버 튠」';
 $('ver').textContent = GAME_VERSION;
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
 function checkUpdate() {
@@ -1553,6 +1553,12 @@ function interactions(dt) {
 	if (game.heist) { const hp = updateHeist(dt); if (hp) prompt = hp; }
 	const el = $('prompt');
 	if (prompt) { el.innerHTML = prompt; el.hidden = false; } else el.hidden = true;
+	// phones: an R-action in the prompt (정비소, 수리 ...) gets its own big on-screen button, also while driving
+	const ab = $('actBtn');
+	if (ab) {
+		const m = prompt && prompt.match(/<kbd>R<\/kbd>\s*([^·<]+)/);
+		ab.hidden = !m; if (m) ab.textContent = m[1].split('(')[0].trim();
+	}
 }
 function startJob() {
 	const options = world.deliveries.filter(d => Math.hypot(d.x - player.pos.x, d.z - player.pos.z) > 90);
@@ -2020,7 +2026,7 @@ function drawBigMap() {
 		g.beginPath(); g.moveTo(0, -11); g.lineTo(8, 8); g.lineTo(0, 4); g.lineTo(-8, 8); g.closePath(); g.stroke(); g.fill(); g.restore();
 	}
 	// legend
-	const leg = [['#ffd23a', '자동차 매장·내 차고'], ['#ff7a3a', '총포사'], ['#9fd7ff', '부동산·내 집'], ['#d23cff', '뒷골목 브로커'], ['#3ad07a', '편의점 응애24'], ['#7fe0a0', '배달 일'], ['#ff8a8a', '병원'], ['#8a8a8a', '차고 (매물)'], ['#ff4fd8', '목적지']];
+	const leg = [['#ffd23a', '자동차 매장·내 차고'], ['#e7ca79', '정비소 (차 타고 가기)'], ['#ff7a3a', '총포사'], ['#9fd7ff', '부동산·내 집'], ['#d23cff', '뒷골목 브로커'], ['#3ad07a', '편의점 응애24'], ['#7fe0a0', '배달 일'], ['#ff8a8a', '병원'], ['#8a8a8a', '차고 (매물)'], ['#ff4fd8', '목적지']];
 	const lw = 150, lh = 16 * leg.length + 30;
 	g.fillStyle = 'rgba(10,18,17,.82)'; g.beginPath(); g.roundRect?.(8, 8, lw, lh, 8); g.fill();
 	txt('범례 · 지도를 눌러 목적지', 16, 20, '#e7ca79', 10, 800);
