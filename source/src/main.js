@@ -95,6 +95,7 @@ makeWater();
 const lampLights = [];
 for (let i = 0; i < 10; i++) { const l = new THREE.PointLight(0xffc886, 0, 26, 1.6); scene.add(l); lampLights.push(l); }
 const flashLight = new THREE.PointLight(0xffc070, 0, 14, 2); scene.add(flashLight);
+const boomLight = new THREE.PointLight(0xff8a3a, 0, 45, 2); scene.add(boomLight);
 const sirenLight = new THREE.PointLight(0xff2020, 0, 30, 2); scene.add(sirenLight);
 const headL = new THREE.SpotLight(0xfff1d8, 0, 70, .45, .6, 1.4); headL.castShadow = false;
 const headT = new THREE.Object3D(); scene.add(headL, headT); headL.target = headT;
@@ -200,6 +201,17 @@ function sfxTone(freq, dur = .12, type = 'sine', vol = .15) {
 	const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
 	o.type = type; o.frequency.value = freq; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
 	o.connect(g); g.connect(audio.master); o.start(t); o.stop(t + dur + .02);
+}
+function sfxBoom(vol = 1) {
+	const ctx = audio.ctx; if (!ctx) return;
+	const t = ctx.currentTime, src = ctx.createBufferSource(); src.buffer = audio.noise;
+	const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(1800, t); f.frequency.exponentialRampToValueAtTime(120, t + 1.2);
+	const g = ctx.createGain(); g.gain.setValueAtTime(vol * 1.2, t); g.gain.exponentialRampToValueAtTime(.001, t + 1.6);
+	src.connect(f); f.connect(g); g.connect(audio.master); src.start(t, rand() * .2); src.stop(t + 1.7);
+	const o = ctx.createOscillator(), og = ctx.createGain(); o.type = 'sine';
+	o.frequency.setValueAtTime(70, t); o.frequency.exponentialRampToValueAtTime(28, t + .8);
+	og.gain.setValueAtTime(vol * .9, t); og.gain.exponentialRampToValueAtTime(.001, t + .9);
+	o.connect(og); og.connect(audio.master); o.start(t); o.stop(t + 1);
 }
 function sfxThud(vol = .4) {
 	const ctx = audio.ctx; if (!ctx) return;
@@ -403,7 +415,8 @@ class Car {
 		if (hit > 4) this.crash(hit);
 	}
 	crash(v) {
-		this.health = Math.max(0, this.health - v * 1.4);
+		if (this.wrecked) return;
+		this.health = Math.max(0, this.health - v * 2.4);
 		this.damage = 100 - this.health;
 		if (this === player.car) { game.shake = Math.min(1, v / 20); sfxThud(Math.min(1, v / 18)); }
 		if (v > 8) for (let i = 0; i < 6; i++) spark(this.pos.clone().add(new V3(rand() - .5, .6, rand() - .5)), new V3(rand() - .5, rand(), rand() - .5).multiplyScalar(4), 0xffc070);
@@ -761,9 +774,9 @@ function enterCar(c) {
 	player.vm.group.visible = false;
 	sfxTone(220, .1, 'triangle', .06);
 }
-function exitCar() {
+function exitCar(force = false) {
 	const c = player.car; if (!c) return;
-	if (Math.abs(c.vf) > 6) { toast('속도를 줄인 뒤 내리세요'); return; }
+	if (!force && Math.abs(c.vf) > 6) { toast('속도를 줄인 뒤 내리세요'); return; }
 	const f = c.fwd, r = new THREE.Vector2(-f.y, f.x);
 	const side = c.V.bike ? -1.2 : -(c.V.W / 2 + .7);
 	player.pos.set(c.pos.x + r.x * side, groundY(c.pos.x, c.pos.z), c.pos.z + r.y * side);
@@ -895,7 +908,7 @@ function impact(h, dir, dmg) {
 		crime(1);
 	} else if (h.kind === 'car') {
 		const c = h.car;
-		c.health = Math.max(0, c.health - dmg * .35);
+		c.health = Math.max(0, c.health - dmg * .9); c.shotByPlayer = true;
 		for (let i = 0; i < 4; i++) spark(h.point, dir.clone().multiplyScalar(-2).add(new V3(rand() - .5, rand(), rand() - .5).multiplyScalar(3)), 0xffd080);
 		if (c.police) addWanted(0, 'shoot-police'); else crime(.4);
 		if (c.ai && c.driver === 'npc' && !c.police) { c.ai.panic = 3; }
@@ -1053,6 +1066,66 @@ function muzzleFlash(p, d) {
 	effects.push({ obj: s, vel: new V3(), life: .05, kind: 'flash' });
 	flashLight.position.copy(p); flashLight.intensity = 30; game.flashT = .05;
 }
+// ---------------------------------------------------------------- car explosions
+function fireBlob(p, size, life, vel, col = 0xff8a30) {
+	const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, color: col, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+	s.position.copy(p); s.scale.setScalar(size * .6); s.material.rotation = rand() * 6; scene.add(s);
+	effects.push({ obj: s, vel, life, max: life, size, kind: 'fire', g: 0 });
+}
+function explodeCar(c) {
+	if (c.wrecked) return;
+	c.wrecked = true; c.health = 0; c.burn = 14; c.wreckT = 0;
+	const p = c.pos.clone().add(new V3(0, .9, 0)), L = c.V.L || 4;
+	// fireball, debris, smoke
+	for (let i = 0; i < 18; i++) fireBlob(p.clone().add(new V3((rand() - .5) * L * .7, rand() * 1.2, (rand() - .5) * L * .7)), 2.5 + rand() * 3.5, .6 + rand() * .5, new V3((rand() - .5) * 4, 2 + rand() * 4, (rand() - .5) * 4), i < 7 ? 0xffd590 : 0xff6a1e);
+	for (let i = 0; i < 40; i++) spark(p, new V3(rand() - .5, .3 + rand(), rand() - .5).multiplyScalar(10 + rand() * 10), i % 2 ? 0xffc070 : 0xffd080);
+	for (let i = 0; i < 12; i++) smoke(p.clone().add(new V3((rand() - .5) * 2, .5 + rand() * 1.5, (rand() - .5) * 2)), 0x161412, 4 + rand() * 3, 3 + rand() * 3);
+	boomLight.position.set(p.x, p.y + 2, p.z); boomLight.intensity = 600; game.boomT = .7;
+	// charred body (keep the originals so it can be repaired / respawned)
+	c.obj.traverse(o => {
+		if (!o.isMesh || o.userData.origMat) return;
+		o.userData.origMat = o.material;
+		const char = m => { m = m.clone(); if (m.color) m.color.multiplyScalar(.1); if (m.emissive) m.emissive.set(0); if ('emissiveIntensity' in m) m.emissiveIntensity = 0; if ('roughness' in m) m.roughness = .95; if ('metalness' in m) m.metalness = .2; if ('clearcoat' in m) m.clearcoat = 0; if ('sheen' in m) m.sheen = 0; if ('envMapIntensity' in m) m.envMapIntensity = .15; if (m.map && m.color) m.color.setScalar(.08); return m; };
+		o.material = Array.isArray(o.material) ? o.material.map(char) : char(o.material);
+	});
+	c.throttle = 0; c.hand = true; c.siren = false; c.steer = 0;
+	if (c.ai) c.ai.mode = 'idle';
+	c.vel.multiplyScalar(.3);
+	// blast: player, pedestrians, other cars (they can chain-explode)
+	const dP = Math.hypot(player.pos.x - c.pos.x, player.pos.z - c.pos.z);
+	if (player.car === c) { exitCar(true); player.vel.set((rand() - .5) * 6, 6, (rand() - .5) * 6); hurtPlayer(55); }
+	else if (!player.car && dP < 9) hurtPlayer(80 * (1 - dP / 9));
+	for (const n of npcs) {
+		if (n.dead) continue;
+		const d = Math.hypot(n.pos.x - c.pos.x, n.pos.z - c.pos.z);
+		if (d < 8) { n.hp -= 140 * (1 - d / 8); if (n.hp <= 0) { n.fallDir = 1; killNPC(n); } else n.flee = 8; }
+		else if (d < 40) n.flee = 8;
+	}
+	for (const o of cars) {
+		if (o === c || o.wrecked) continue;
+		const d = Math.hypot(o.pos.x - c.pos.x, o.pos.z - c.pos.z);
+		if (d < 7) { o.health = Math.max(0, o.health - 75 * (1 - d / 7)); const k = (7 - d) * 1.5 / Math.max(d, .5); o.vel.x += (o.pos.x - c.pos.x) * k; o.vel.y += (o.pos.z - c.pos.z) * k; if (o === player.car && o.health <= 0) o.shotByPlayer = true; }
+	}
+	game.shake = Math.max(game.shake || 0, clamp(1.3 - dP / 35, 0, 1));
+	sfxBoom(clamp(1 - dP / 150, .12, 1));
+	if (c.shotByPlayer || c === player.car) { if (c.police) addWanted(1, 'shoot-police'); else if (!c.owned) crime(2); }
+}
+function updateWreck(c, dt) {
+	c.wreckT += dt;
+	if (c.burn > 0) {
+		c.burn -= dt;
+		const near = c.pos.distanceTo(camera.position) < 150;
+		if (near && rand() < dt * 16) fireBlob(c.pos.clone().add(new V3((rand() - .5) * (c.V.L || 4) * .5, .8 + rand() * .5, (rand() - .5) * 1.2)), .8 + rand() * 1.2, .5 + rand() * .4, new V3(0, 1.5 + rand(), 0));
+		if (near && rand() < dt * 5) smoke(c.pos.clone().add(new V3(0, 1.6, 0)), 0x1b1917, 2.5, 4);
+	}
+	// once the player is far away, clear the wreck: traffic respawns elsewhere, parked/owned cars come back repaired
+	if (c.wreckT > 40 && c.pos.distanceTo(player.pos) > 90 && c !== player.car) {
+		if (c.police) { c.remove(); return; }
+		c.obj.traverse(o => { if (o.userData.origMat) { o.material = o.userData.origMat; delete o.userData.origMat; } });
+		c.wrecked = false; c.health = 100; c.damage = 0; c.shotByPlayer = false; c.vel.set(0, 0);
+		if (c.ai) spawnTraffic(c, true);
+	}
+}
 const tracerMat = new THREE.MeshBasicMaterial({ color: 0xffe6a0, transparent: true, opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
 function tracer(a, b) {
 	const len = a.distanceTo(b); if (len < .5) return;
@@ -1083,10 +1156,12 @@ function updateEffects(dt) {
 		if (e.life <= 0) { scene.remove(e.obj); if (e.kind === 'tracer') e.obj.geometry.dispose(); if (e.obj.material !== sparkMat && e.obj.material !== tracerMat) e.obj.material.dispose?.(); effects.splice(i, 1); continue; }
 		e.vel.y -= (e.g || 0) * dt;
 		e.obj.position.addScaledVector(e.vel, dt);
+		if (e.kind === 'fire') { const k = 1 - e.life / e.max; e.obj.scale.setScalar(e.size * (.6 + k * .8)); e.obj.material.opacity = 1 - k; }
 		if (e.kind === 'smoke') { const k = 1 - e.life / e.max; e.obj.scale.setScalar(.3 + k * e.grow * 2); e.obj.material.opacity = (1 - k) * .45; }
 		if (e.kind === 'tracer') e.obj.material.opacity = e.life / .06 * .8;
 	}
 	if (game.flashT > 0) { game.flashT -= dt; if (game.flashT <= 0) flashLight.intensity = 0; }
+	if (game.boomT > 0) { game.boomT -= dt; boomLight.intensity = Math.max(0, game.boomT / .7) ** 2 * 600; }
 }
 
 // ================================================================ camera
@@ -1194,6 +1269,7 @@ function interactions(dt) {
 		else if (near(world.pois.gunshop)) { prompt = '<kbd>F</kbd> HARBOR RANGE · 무기와 탄약'; if (pressed.has('f')) openShop('guns'); }
 		else if (near(world.pois.work)) { prompt = game.job ? '배달 중 · 주황색 표시로 이동' : '<kbd>F</kbd> 배달 일 받기'; if (pressed.has('f') && !game.job) startJob(); }
 		else if (near(world.pois.home)) { prompt = '<kbd>F</kbd> 집 · 휴식하고 저장'; if (pressed.has('f')) sleep(); }
+		else if (c && c.wrecked) prompt = `${c.V.name} · 완전히 부서졌습니다`;
 		else if (c) {
 			prompt = `<kbd>F</kbd> ${c.police ? '경찰차 탈취' : c.owned || !c.driver ? '탑승' : '차량 탈취'} · ${c.V.name}`;
 			if (pressed.has('f')) enterCar(c);
@@ -1717,6 +1793,8 @@ function step(dt) {
 			if (c.ai.mode === 'idle') { c.throttle = 0; c.hand = true; } else aiDrive(c, dt);
 		} else if (c !== player.car) { c.throttle = 0; c.steer = 0; c.hand = true; }
 		if (c.pos.distanceTo(player.pos) < 300 || c === player.car) c.update(dt);
+		if (c.health <= 0 && !c.wrecked) explodeCar(c);
+		if (c.wrecked) { updateWreck(c, dt); continue; }
 		if (c.health < 35 && rand() < dt * 6) smoke(c.pos.clone().add(new V3(0, 1, 0).addScaledVector(new V3(Math.sin(c.a), 0, Math.cos(c.a)), c.V.L * .35)), c.health < 10 ? 0x111111 : 0x777777, 1.2, 2.5);
 	}
 	carCollisions();
