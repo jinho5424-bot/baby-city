@@ -128,6 +128,7 @@ function setupPost() {
 	const q = QUALITY[S.quality];
 	renderer.setPixelRatio(q.pr);
 	renderer.setSize(innerWidth, innerHeight, false);
+	viewW = viewH = 0;
 	composer?.dispose();
 	const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
 	composer = new EffectComposer(renderer, rt);
@@ -156,13 +157,23 @@ function setupPost() {
 	}
 	lampLights.forEach((l, i) => l.visible = i < q.lamps);
 }
-addEventListener('resize', () => {
-	camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-	renderer.setSize(innerWidth, innerHeight, false);
-	composer?.setSize(innerWidth, innerHeight);
-	gtao?.setSize(innerWidth, innerHeight);
+// Keep the drawing buffer and camera aspect in sync with the canvas' real on-screen size.
+// iOS Safari fires 'resize' before innerWidth/innerHeight are updated on rotation, which left the
+// picture squashed; so we measure the canvas itself and re-check every frame.
+let viewW = 0, viewH = 0;
+function fitView(force = false) {
+	const w = Math.round(canvas.clientWidth || innerWidth), h = Math.round(canvas.clientHeight || innerHeight);
+	if (!w || !h || (!force && w === viewW && h === viewH)) return;
+	viewW = w; viewH = h;
+	camera.aspect = w / h; camera.updateProjectionMatrix();
+	renderer.setSize(w, h, false);
+	composer?.setSize(w, h);
+	gtao?.setSize(w, h);
 	if (photo.active) photo.tracer?.reset();
-});
+}
+addEventListener('resize', () => fitView());
+addEventListener('orientationchange', () => { for (const t of [50, 250, 600, 1000]) setTimeout(() => fitView(), t); });
+visualViewport?.addEventListener('resize', () => fitView());
 
 // ================================================================ audio (synthesised)
 const audio = { ctx: null };
@@ -1771,6 +1782,9 @@ function frame(now) {
 	requestAnimationFrame(frame);
 	const dt = Math.min(.05, (now - last) / 1000); last = now;
 	if (!game.started) return;
+	fitView();
+	// mobile is landscape-only: while held upright, show the rotate overlay and freeze the game
+	if (isTouch && innerHeight > innerWidth) { pressed.clear(); mouse.clicked = false; return; }
 	if (photo.active) { updateTouchUI(); if (pressed.has('p')) exitPhoto(); pressed.clear(); mouse.clicked = false; renderPhoto(); return; }
 	if (!uiOpen) step(dt); else updateTouchUI();
 	pressed.clear(); mouse.clicked = false;
@@ -1986,6 +2000,7 @@ function startGame() {
 	}, 30);
 }
 $('start').onclick = startGame;
+if (isTouch) document.body.classList.add('touch');
 if (isTouch && !localStorage.getItem(SAVE_KEY)) S.quality = 'low';
 // Retina Macs render a lot of pixels; start them one step lower (still changeable on the start screen / menu)
 else if (!localStorage.getItem(SAVE_KEY) && /Mac/.test(navigator.platform || navigator.userAgent) && devicePixelRatio > 1 && S.quality === 'high') S.quality = 'medium';
