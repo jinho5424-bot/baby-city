@@ -721,7 +721,7 @@ function exitCar() {
 	player.collide();
 	player.vel.set(0, 0, 0);
 	c.driver = null; c.throttle = 0; c.hand = true; c.steer = 0;
-	player.car = null; player.model.visible = true; player.yaw = c.a; player.camYaw = c.a + player.camYawOff * 0;
+	player.car = null; player.model.visible = true; player.yaw = c.a; player.camYaw = c.a; camState.carYawOff = 0; camState.snap = true;
 }
 
 function updatePlayerCar(dt) {
@@ -1420,7 +1420,7 @@ function updateHUD(dt) {
 // ================================================================ pause menu & settings
 function openPause() {
 	uiOpen = 'pause'; $('pause').hidden = false;
-	$('qPause').value = S.quality; $('viewSel').value = S.view; $('sens').value = S.sens; $('fov').value = S.fov; $('tod').value = Math.floor(S.clock); $('timeSpeed').value = S.timeSpeed;
+	$('qPause').value = S.quality; $('viewSel').value = S.view; $('sens').value = S.sens; $('fov').value = S.fov; $('tod').value = Math.floor(S.clock); $('timeSpeed').value = S.timeSpeed; $('runMode').value = S.runMode || 'button';
 	updateAdminBadge();
 }
 function closePause() { $('pause').hidden = true; uiOpen = null; canvas.requestPointerLock?.(); save(); }
@@ -1466,6 +1466,7 @@ $('sens').oninput = e => S.sens = +e.target.value;
 $('fov').oninput = e => { S.fov = +e.target.value; };
 $('tod').oninput = e => { S.clock = +e.target.value; };
 $('timeSpeed').onchange = e => S.timeSpeed = +e.target.value;
+$('runMode').onchange = e => { S.runMode = e.target.value; $('runBtn').hidden = S.runMode === 'auto'; save(); };
 $('saveNow').onclick = () => { save(); toast('저장했습니다'); };
 $('respawn').onclick = () => { closePause(); if (player && !player.dead) die('재설정', '병원에서 다시 시작합니다'); };
 $('tutRestart').onclick = () => { startTutorial(); closePause(); };
@@ -1720,12 +1721,12 @@ const isTouch = /[?&]touch=1/.test(location.search) || (!/[?&]touch=0/.test(loca
 const touchState = { stickId: null, lookId: null, sx: 0, sy: 0, lx: 0, ly: 0, mx: 0, my: 0 };
 const TOUCH_TEXT = {
 	look: '화면 오른쪽을 손가락으로 드래그해 주변을 둘러보세요.',
-	walk: '왼쪽 아래 조이스틱으로 걸어 보세요.',
-	run: '조이스틱을 끝까지 밀면 달립니다.',
+	walk: '왼쪽 아래 십자 방향키로 걸어 보세요.',
+	run: '방향키 가운데 달리기 버튼을 켜고 움직이면 달립니다.',
 	jump: '점프 버튼을 눌러 보세요.',
 	view: '시점 버튼을 두 번 눌러 1인칭과 3인칭을 바꿔 보세요.',
 	car: '파란 표시가 있는 연습용 해치백까지 걸어가 탑승 버튼을 누르세요.',
-	drive: '조이스틱 위로 가속, 아래로 브레이크·후진, 좌우로 조향합니다. 점프 버튼은 핸드브레이크. 파란 표시가 있는 사격장 앞까지 운전하세요.',
+	drive: '방향키 ▲ 가속, ▼ 브레이크·후진, ◀▶ 조향입니다. 점프 버튼은 핸드브레이크. 파란 표시가 있는 사격장 앞까지 운전하세요.',
 	exit: '멈춘 뒤 탑승 버튼으로 내리세요.',
 	buy: 'HARBOR RANGE 입구(파란 표시)에서 탑승 버튼(상호작용)을 눌러 피스톨을 받으세요. 튜토리얼 중엔 무료입니다.',
 	shoot: '사격선(파란 표시)으로 가서 무기 버튼으로 피스톨을 꺼내고, 조준 버튼을 켠 뒤 사격 버튼으로 표적을 3번 맞히세요.',
@@ -1737,18 +1738,26 @@ function setupTouch() {
 	mouse.locked = true;
 	const pad = $('pad'); pad.hidden = false;
 	const stick = $('stick'), nub = $('nub');
-	const R = 55;
+	const R = 75;
+	let run = false;
+	const arms = { up: stick.querySelector('.d-up'), down: stick.querySelector('.d-down'), left: stick.querySelector('.d-left'), right: stick.querySelector('.d-right') };
 	const setMove = (x, y) => {
 		touchState.mx = x; touchState.my = y;
-		const t = .3;
 		for (const k of ['w', 'a', 's', 'd', 'shift']) keys.delete(k);
-		if (y < -t) keys.add('w'); if (y > t) keys.add('s'); if (x < -t) keys.add('a'); if (x > t) keys.add('d');
-		if (Math.hypot(x, y) > .92 && !player?.car) keys.add('shift');
-		nub.style.transform = `translate(${x * R}px, ${y * R}px)`;
+		if (y < 0) keys.add('w'); if (y > 0) keys.add('s'); if (x < 0) keys.add('a'); if (x > 0) keys.add('d');
+		if ((S.runMode === 'auto' || run) && (x || y) && !player?.car) keys.add('shift');
+		arms.up.classList.toggle('on', y < 0); arms.down.classList.toggle('on', y > 0); arms.left.classList.toggle('on', x < 0); arms.right.classList.toggle('on', x > 0);
 	};
-	// Touch Events (not Pointer Events): most reliable multi-touch on iOS Safari and Android Chrome
+	// D-pad: finger position relative to the centre picks up to two directions (diagonals allowed); slide between arms freely
+	const moveStick = t => {
+		const x = (t.clientX - touchState.sx) / R, y = (t.clientY - touchState.sy) / R;
+		const dz = .28;
+		setMove(Math.abs(x) > dz && Math.abs(x) > Math.abs(y) * .45 ? Math.sign(x) : 0, Math.abs(y) > dz && Math.abs(y) > Math.abs(x) * .45 ? Math.sign(y) : 0);
+	};
 	const findT = (e, id) => { for (const t of e.changedTouches) if (t.identifier === id) return t; return null; };
-	const moveStick = t => { let x = (t.clientX - touchState.sx) / R, y = (t.clientY - touchState.sy) / R; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } setMove(x, y); };
+	const runBtn = $('runBtn');
+	runBtn.hidden = S.runMode === 'auto';
+	runBtn.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); run = !run; runBtn.classList.toggle('lit', run); navigator.vibrate?.(8); setMove(touchState.mx, touchState.my); }, { passive: false });
 	stick.addEventListener('touchstart', e => {
 		e.preventDefault(); audioInit();
 		if (touchState.stickId !== null) return;
