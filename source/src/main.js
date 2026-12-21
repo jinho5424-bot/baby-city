@@ -40,7 +40,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release
-const GAME_VERSION = 'v1.6.0 「개발자」';
+const GAME_VERSION = 'v1.7.0 「비 오는 날」';
 $('ver').textContent = GAME_VERSION;
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
 function checkUpdate() {
@@ -491,7 +491,7 @@ class Car {
 		if (this.drift && ((!this.hand && Math.abs(slip) < .06 && this.driftT > .4) || spd < 4)) { this.drift = 0; this.driftT = 0; }
 		if (this.drift) this.driftT = (this.driftT || 0) + dt;
 		// grip
-		const grip = V.grip * (this.drift ? (this.hand ? .14 : .3 - Math.min(.15, th * .15)) : 1) * (Math.abs(vf) > 25 ? .8 : 1);
+		const grip = (this.wet || 1) * V.grip * (this.drift ? (this.hand ? .14 : .3 - Math.min(.15, th * .15)) : 1) * (Math.abs(vf) > 25 ? .8 : 1);
 		vr *= Math.exp(-grip * dt);
 		// steering (more lock while drifting so you can counter-steer)
 		const target = this.steer * (V.bike ? .5 : .6) / (1 + Math.abs(vf) * (this.drift ? .012 : .035));
@@ -876,6 +876,7 @@ const TUNE = [
 	{ id: 'chute', name: '제동 낙하산', ...stages(['드래그 슈트'], 80000, 1), desc: '시속 150km 이상에서 브레이크 밟으면 낙하산이 펴짐' },
 	{ id: 'susp', name: '서스펜션', ...stages(['스프링', '로우다운', '스태빌라이저', '코일오버', '강화 부싱', '스트럿바', '레이스 댐퍼', '에어로 키트', '액티브 서스', '레이스 셋업'], 3000), desc: '코너링 접지 +7%/단계' },
 	{ id: 'tires', name: '타이어', ...stages(['스포츠', '광폭', '고성능', '세미 슬릭', '경량 휠', '단조 휠', '레이싱', '슬릭', '하이퍼 슬릭', '월드클래스'], 2000), desc: '접지 +6%/단계' },
+	{ id: 'tank', name: '연료통', ...stages(['대용량 연료통 (2배)', '보조 탱크 (3배)', '레이스 셀 (4배)', '장거리 탱크 (5배)'], 3000, 4), desc: '연료통 용량 배로 증가' },
 	{ id: 'armor', name: '방탄·보강', ...stages(['보강 8%', '보강 16%', '방탄 24%', '방탄 32%', '방탄 40%', '방탄 48%', '방탄 56%', '방탄 64%', '방탄 72%', '군용 80%'], 8000), desc: '받는 피해 감소 (총격·충돌)' },
 	{ id: 'nitro', name: '니트로', ...stages(['니트로 키트', '대용량 탱크', '듀얼 노즐', '레이스 니트로', '하이퍼 니트로'], 25000, 5), desc: '운전 중 SHIFT(모바일: 니트로 버튼)로 순간 가속 · 단계마다 더 세고 오래' },
 ];
@@ -1109,6 +1110,7 @@ function phoneApp(id) {
 		const c = lastCar();
 		phoneBtn(sc, '긴급 출동 수리', c ? `${c.V.name} · 차체 ${Math.round(c.health)}%` : '타고 있거나 최근 탄 차가 없습니다', 500, c && c.health < 100 && !c.wrecked, () => { c.health = 100; c.damage = 0; toast('보험 출동 · 수리 완료'); phoneApp('ins'); });
 		phoneBtn(sc, '폐차 복구 + 배달', '부서지거나 불탄 내 차를 새것처럼 고쳐서 내 옆으로', 3000, ownedCars().some(c => c.wrecked) && !player.car, () => { const w = ownedCars().find(c => c.wrecked); bringCar(w); toast(`${w.V.name} 복구해서 가져왔습니다`); closePhone(); });
+		phoneBtn(sc, '긴급 주유 배달 (20L)', c ? `${c.V.name} · 연료 ${Math.round(carFuel(c))}L` : '타고 있거나 최근 탄 차가 없습니다', 60, !!c, () => { c.fuel = Math.min(tankSize(c), carFuel(c) + 20); c.dryWarn = false; if (c.ownIdx != null) (S.carFuel ||= {})[c.ownIdx] = c.fuel; toast('긴급 주유 완료 +20L'); phoneApp('ins'); });
 		phoneBtn(sc, '견인 (막힌 차 빼기)', '타고 있는 차를 근처 도로 위로 옮깁니다', 200, !!player.car, () => { const c = player.car, [i, j] = nearestNode(c.pos.x, c.pos.z), N = nodeXZ(i, j); c.pos.set(N.x + 8, 0, N.y + 2.5); c.a = Math.PI / 2; c.vel.set(0, 0); c.sync(); toast('견인 완료'); closePhone(); });
 	} else if (id === 'valet') {
 		const sc = phonePage('차 호출', player.car ? '차에서 내린 뒤 호출하세요.' : '내 차를 지금 있는 곳으로 가져다 드립니다.');
@@ -1227,7 +1229,7 @@ function updatePlayerFoot(dt) {
 	const wish = f.multiplyScalar(fwdIn).add(r.multiplyScalar(strafe));
 	const aiming = (mouse.right || S.view === 'first' && !isMelee(weapon())) && !p.dead;
 	game.legHurtT = Math.max(0, (game.legHurtT || 0) - dt); game.armHurtT = Math.max(0, (game.armHurtT || 0) - dt);
-	const speed = (running && !aiming && !game.legHurtT ? 6.2 : aiming ? 2.2 : 2.6) * buffM('spd') * (game.legHurtT ? .55 : 1) * (S.admin && S.devRun ? 3 : 1);
+	const speed = (running && !aiming && !game.legHurtT ? 6.2 : aiming ? 2.2 : 2.6) * buffM('spd') * (game.legHurtT ? .55 : 1) * (S.admin && S.devRun ? 3 : 1) * needSpeed();
 	if (wish.lengthSq() > 0) wish.normalize().multiplyScalar(stickOn && !running ? Math.max(.35, stickMag) : 1);
 	const accel = p.onGround ? 14 : 3;
 	p.vel.x = lerp(p.vel.x, wish.x * speed, 1 - Math.exp(-accel * dt));
@@ -1348,6 +1350,8 @@ function updatePlayerCar(dt) {
 	if (gas && (c.gear === 'P' || c.gear === 'N') && !c.gearHint) { c.gearHint = 3; toast(`지금 기어 ${c.gear} · ${isTouch ? 'D 버튼' : 'E 키'}을 눌러 주행`); }
 	c.gearHint = Math.max(0, (c.gearHint || 0) - dt);
 	c.throttle = gas; c.brakeIn = brk;
+	burnFuel(c, dt);
+	if (pressed.has('y') || pressed.has('radio')) radioNext();
 	document.querySelectorAll('#gears button').forEach(b => b.classList.toggle('on', b.dataset.key === 'g_' + c.gear.toLowerCase()));
 	// drift smoke + score
 	if (c.drift && Math.abs(c.vf) > 6) {
@@ -1360,6 +1364,7 @@ function updatePlayerCar(dt) {
 	const st = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
 	c.steer = lerp(c.steer, st, 1 - Math.exp(-8 * dt));
 	c.hand = keys.has(' ') || c.gear === 'P';
+	c.wet = wetGrip();
 	// nitro: tank refills over ~12 s, burns in ~3 s
 	if (c.V.nitro) {
 		c.nos = Math.min(1, (c.nos ?? 1) + dt / 12);
@@ -1934,6 +1939,14 @@ function interactions(dt) {
 	}
 	if (game.heist) { const hp = updateHeist(dt); if (hp) prompt = hp; }
 	if (game.gig) { const gp = updateGig(dt); if (gp) prompt = gp; }
+	{ const ep = updateEvents(dt); if (ep) prompt = ep; }
+	// gas station: refuel while stopped under the canopy
+	if (p.car && Math.abs(p.car.vf) < 1) for (const g of gasStations()) if (Math.hypot(g.x - p.car.pos.x, g.z - p.car.pos.z) < 14) {
+		const c = p.car, need = tankSize(c) - carFuel(c), cost = Math.ceil(need * FUEL_PRICE);
+		if (need > .5) { prompt = `<kbd>R</kbd> 주유 ${need.toFixed(0)}L · ${fmt(cost)}`; if (pressed.has('r')) { if (S.cash >= cost) { S.cash -= cost; c.fuel = tankSize(c); c.dryWarn = c.lowWarn = false; if (c.ownIdx != null) S.carFuel[c.ownIdx] = c.fuel; toast(`주유 완료 · ${fmt(cost)}`); sfxTone(500, .2, 'sine', .06); } else toast('현금이 부족합니다'); } }
+		else prompt = '연료 가득';
+		break;
+	}
 	const el = $('prompt');
 	if (prompt) { el.innerHTML = prompt; el.hidden = false; } else el.hidden = true;
 	// phones: an R-action in the prompt (정비소, 수리 ...) gets its own big on-screen button, also while driving
@@ -1953,11 +1966,13 @@ function startJob() {
 }
 // ================================================================ convenience stores & buffs
 const STORE_ITEMS = [
-	{ name: '삼각김밥', price: 5, d: '체력 +25', use: () => heal(25) },
-	{ name: '컵라면', price: 8, d: '체력 +40', use: () => heal(40) },
+	{ name: '삼각김밥', price: 5, d: '체력 +25 · 배고픔 +30', use: () => { heal(25); eat(30); } },
+	{ name: '컵라면', price: 8, d: '체력 +40 · 배고픔 +45', use: () => { heal(40); eat(45); } },
+	{ name: '도시락', price: 12, d: '배고픔 가득', use: () => eat(100) },
+	{ name: '아메리카노', price: 4, d: '피로 회복 +40', use: () => { S.energy = Math.min(100, (S.energy ?? 100) + 40); } },
 	{ name: '핫바', price: 6, d: '공격력 +25% · 90초', use: () => buff('dmg', 1.25, 90) },
 	{ name: '단백질 바', price: 15, d: '공격력 +50% · 60초', use: () => buff('dmg', 1.5, 60) },
-	{ name: '에너지 드링크', price: 12, d: '이동 속도 +35% · 90초', use: () => buff('spd', 1.35, 90) },
+	{ name: '에너지 드링크', price: 12, d: '이동 속도 +35% · 90초 · 피로 +20', use: () => { buff('spd', 1.35, 90); S.energy = Math.min(100, (S.energy ?? 100) + 20); } },
 	{ name: '아이스 커피', price: 7, d: '사격 정확도 2배 · 120초', use: () => buff('acc', .5, 120) },
 	{ name: '진통제', price: 40, d: '받는 피해 -30% · 60초', use: () => buff('tough', .7, 60) },
 	{ name: '구급상자', price: 60, d: '체력 완전 회복', use: () => heal(100) },
@@ -1965,6 +1980,7 @@ const STORE_ITEMS = [
 ];
 const BUFF_NAME = { dmg: '공격력', spd: '속도', acc: '정확도', tough: '맷집' };
 function heal(n) { S.health = Math.min(100, S.health + n); }
+function eat(n) { S.hunger = Math.min(100, (S.hunger ?? 100) + n); }
 function buff(k, m, sec) { game.buffs ||= {}; const b = game.buffs[k]; game.buffs[k] = { m: b && b.t > game.time ? (k === 'acc' || k === 'tough' ? Math.min(b.m, m) : Math.max(b.m, m)) : m, t: game.time + sec }; }
 function buffM(k) { const b = game.buffs?.[k]; return b && b.t > game.time ? b.m : 1; }
 function buffText() {
@@ -2099,7 +2115,7 @@ function updateHeist(dt) {
 }
 function sleep() {
 	const h = S.clock / 60;
-	if (h >= 19 || h < 5) { S.clock = 7 * 60; S.day = (S.day + 1) % 7; toast('푹 잤습니다 · 아침 7시'); } else toast('저장했습니다');
+	if (h >= 19 || h < 5 || (S.energy ?? 100) < 40) { S.clock = 7 * 60; S.day = (S.day + 1) % 7; S.energy = 100; S.hunger = Math.max(30, (S.hunger ?? 100) - 20); toast('푹 잤습니다 · 아침 7시 · 피로 회복'); } else toast('저장했습니다');
 	S.health = 100; save();
 }
 function openShop(kind) {
@@ -2211,7 +2227,9 @@ function updateSky(dt) {
 	const ld = el > -.02 ? sunDir : moonDir;
 	const warm = clamp(el * 3, 0, 1);
 	sun.color.setRGB(1, lerp(.62, .96, warm), lerp(.38, .9, warm));
-	sun.intensity = el > -.02 ? 3.6 * clamp(el * 6, 0, 1) : .35;
+	updateWeather(dt);
+	const wx = WX[S.weather || 'clear'];
+	sun.intensity = (el > -.02 ? 3.6 * clamp(el * 6, 0, 1) : .35) * wx.sun * (weather.flash > 0 ? 1 : 1);
 	if (el <= -.02) sun.color.setRGB(.55, .65, 1);
 	// shadow frustum follows the camera target, snapped to texels to avoid shimmering
 	const focus = player ? (player.car ? player.car.pos : player.pos) : new V3();
@@ -2226,7 +2244,11 @@ function updateSky(dt) {
 	// fog colour follows sky
 	const fogDay = new THREE.Color(0xb4c8dc), fogDusk = new THREE.Color(0xd8a27a), fogNight = new THREE.Color(0x0a0f1a);
 	const fc = fogDay.clone().lerp(fogDusk, clamp(1 - Math.abs(el - .03) * 9, 0, 1) * .7).lerp(fogNight, night.value);
+	fc.lerp(new THREE.Color(0x8a939c).multiplyScalar(day * .9 + .1), wx.grey);
 	scene.fog.color.copy(fc);
+	scene.fog.density = .0009 * wx.fog;
+	skyU.turbidity.value = 5 + wx.grey * 12; skyU.rayleigh.value = 1.4 * (1 - wx.grey * .6);
+	hemi.intensity += weather.flash * 6;
 	stars.material.opacity = clamp(night.value * 1.2 - .2, 0, 1);
 	stars.position.copy(camera.position);
 	sky.position.copy(camera.position);
@@ -2312,6 +2334,7 @@ function mapPlaces() {
 	add(P.barber, '#e7a0d0', '미용실', 'barber');
 	add(P.home, '#9fd7ff', '내 집 (기본)', 'home');
 	for (const st of world.stores) add(st, '#3ad07a', '응애24', 'store');
+	for (const g of gasStations()) add(g, '#ff5a5a', '주유소 OIL 24', 'gas');
 	for (const h of HOUSES) if (S.houses?.includes(h.id)) add(h, '#9fd7ff', h.name, 'home');
 	for (const gr of GARAGES) add(gr, S.garages?.includes(gr.id) ? '#ffd23a' : '#8a8a8a', S.garages?.includes(gr.id) ? gr.name + ' (보유)' : gr.name, 'garage');
 	return out;
@@ -2349,6 +2372,7 @@ function drawMinimap() {
 	for (const q of mapPlaces()) icon(q.x, q.z, q.col, q.k === 'store' ? 4 : 6, false);
 	if (S.waypoint) icon(S.waypoint.x, S.waypoint.z, '#ff4fd8', 9);
 	if (game.gig) { const st = game.gig.stops[game.gig.i]; icon(st.x, st.z, '#4adfff', 9); }
+	{ const ev = eventPos(); if (ev) icon(ev.x, ev.z, ev.col, 8); }
 	for (const c of cars) if (c.police && c.ai?.mode === 'chase') icon(c.pos.x, c.pos.z, Math.floor(game.time * 4) % 2 ? '#ff3030' : '#3060ff', 6);
 	if (game.job) icon(game.job.target.x, game.job.target.z, '#ff9a3a', 9);
 	if (game.heist) icon(game.heist.target.x, game.heist.target.z, '#d23cff', 9);
@@ -2401,7 +2425,7 @@ function drawBigMap() {
 	};
 	const places = mapPlaces();
 	// important ones first so their labels win
-	const prio = { car: 0, gun: 1, realty: 2, crime: 3, garage: 4, home: 5, hosp: 6, work: 7, fix: 8, barber: 9, store: 10 };
+	const prio = { car: 0, gun: 1, realty: 2, crime: 3, garage: 4, home: 5, hosp: 6, work: 7, fix: 8, gas: 9, barber: 10, store: 11 };
 	places.sort((a, b) => prio[a.k] - prio[b.k]);
 	for (const q of places) icon(q.x, q.z, q.col, q.label, q.k === 'store' ? 4.5 : 6.5);
 	if (game.job) icon(game.job.target.x, game.job.target.z, '#ff9a3a', '배달지', 7);
@@ -2416,7 +2440,7 @@ function drawBigMap() {
 		g.beginPath(); g.moveTo(0, -11); g.lineTo(8, 8); g.lineTo(0, 4); g.lineTo(-8, 8); g.closePath(); g.stroke(); g.fill(); g.restore();
 	}
 	// legend
-	const leg = [['#ffd23a', '자동차 매장·내 차고'], ['#e7ca79', '정비소 (차 타고 가기)'], ['#ff7a3a', '총포사'], ['#9fd7ff', '부동산·내 집'], ['#d23cff', '뒷골목 브로커'], ['#3ad07a', '편의점 응애24'], ['#7fe0a0', '배달 일'], ['#ff8a8a', '병원'], ['#8a8a8a', '차고 (매물)'], ['#ff4fd8', '목적지']];
+	const leg = [['#ffd23a', '자동차 매장·내 차고'], ['#e7ca79', '정비소 (차 타고 가기)'], ['#ff7a3a', '총포사'], ['#9fd7ff', '부동산·내 집'], ['#d23cff', '뒷골목 브로커'], ['#3ad07a', '편의점 응애24'], ['#7fe0a0', '배달 일'], ['#ff8a8a', '병원'], ['#ff5a5a', '주유소'], ['#8a8a8a', '차고 (매물)'], ['#ff4fd8', '목적지']];
 	const lw = 150, lh = 16 * leg.length + 30;
 	g.fillStyle = 'rgba(10,18,17,.82)'; g.beginPath(); g.roundRect?.(8, 8, lw, lh, 8); g.fill();
 	txt('범례 · 지도를 눌러 목적지', 16, 20, '#e7ca79', 10, 800);
@@ -2436,6 +2460,7 @@ function updateHUD(dt) {
 	$('wname').textContent = player.car ? player.car.V.name : w.name;
 	$('ammo').textContent = player.car ? `차체 ${Math.round(player.car.health)}%` : w.cap ? (player.reload > 0 ? '재장전…' : `${am.mag} / ${am.res}`) : '—';
 	$('hp').style.width = S.health + '%'; $('hpv').textContent = Math.round(S.health);
+	if ($('needs')) $('needs').textContent = `🍙 ${Math.round(S.hunger ?? 100)} · ⚡ ${Math.round(S.energy ?? 100)} · ${WX[S.weather || 'clear'].name}`;
 	$('hp').style.background = S.health < 30 ? 'linear-gradient(90deg,#d0533f,#e88a5a)' : '';
 	game.crimeFlash = Math.max(0, game.crimeFlash - dt);
 	$('stars').textContent = '★'.repeat(game.wanted) + '☆'.repeat(5 - game.wanted);
@@ -2444,7 +2469,7 @@ function updateHUD(dt) {
 	$('escapeBar').hidden = !game.wanted; $('escape').style.width = game.escape * 100 + '%';
 	$('loc').textContent = districtName(player.pos.x, player.pos.z);
 	$('speedo').hidden = !player.car; $('controls').hidden = !!player.car || tut.on;
-	if (player.car) { $('kmh').textContent = Math.round(Math.abs(player.car.vf) * 3.6); $('gearHud').textContent = player.car.ap || player.car.taxi ? 'A' : (player.car.gear || 'D'); $('carname').textContent = player.car.V.name + (player.car.health < 40 ? ' · 엔진 손상' : '') + (player.car.V.nitro ? ` · 니트로 ${Math.round((player.car.nos ?? 1) * 100)}%` : ''); }
+	if (player.car) { $('kmh').textContent = Math.round(Math.abs(player.car.vf) * 3.6); $('gearHud').textContent = player.car.ap || player.car.taxi ? 'A' : (player.car.gear || 'D'); $('carname').textContent = player.car.V.name + (player.car.health < 40 ? ' · 엔진 손상' : '') + (player.car.V.nitro ? ` · 니트로 ${Math.round((player.car.nos ?? 1) * 100)}%` : '') + ` · 연료 ${Math.round(carFuel(player.car) / tankSize(player.car) * 100)}%` + (radio.st >= 0 ? ` · 📻 ${RADIO[radio.st].name}` : ''); }
 	const scoped = S.view === 'first' && mouse.right && weapon().scope && !player.car;
 	const showCross = !player.car && (S.view === 'third' || isMelee(weapon()) || !mouse.right);
 	$('cross').hidden = !showCross || (S.view === 'first' && isMelee(weapon()));
@@ -2510,6 +2535,168 @@ $('admAmmo').onchange = () => { S.infAmmo = $('admAmmo').checked; save(); };
 $('admNoWant').onchange = () => { S.noWanted = $('admNoWant').checked; save(); };
 $('admGuns').onclick = () => { S.weapons = S.weapons.map(() => true); S.ammo = MD.WEAPONS.map(w => ({ mag: w.cap, res: w.reserve })); save(); toast('모든 무기 지급 · 탄약 가득'); };
 $('admHeal').onclick = () => { S.health = 100; if (player?.car) { player.car.health = 100; player.car.damage = 0; } updateAdminBadge(); toast('체력 · 차량 완전 회복'); };
+
+// ================================================================ weather (clear/cloudy/rain/fog/storm)
+const WX = {
+	clear: { name: '맑음', sun: 1, fog: 1, grey: 0, rain: 0 },
+	cloudy: { name: '흐림', sun: .55, fog: 1.6, grey: .45, rain: 0 },
+	rain: { name: '비', sun: .35, fog: 2.6, grey: .7, rain: 1 },
+	fog: { name: '안개', sun: .45, fog: 9, grey: .8, rain: 0 },
+	storm: { name: '폭풍', sun: .2, fog: 3.5, grey: .9, rain: 2 },
+};
+const weather = { t: 0, flash: 0, drops: null };
+function setWeather(k) { S.weather = k; weather.t = 600 + rand() * 900; toast(`날씨: ${WX[k].name}`); }
+function updateWeather(dt) {
+	S.weather ||= 'clear';
+	weather.t -= dt * (S.timeSpeed || 1);
+	if (weather.t <= 0) { const r = rand(), k = r < .45 ? 'clear' : r < .65 ? 'cloudy' : r < .82 ? 'rain' : r < .92 ? 'fog' : 'storm'; if (k !== S.weather) setWeather(k); else weather.t = 600 + rand() * 900; }
+	const wx = WX[S.weather];
+	// rain: a box of streaks that follows the camera
+	if (wx.rain && !weather.drops) {
+		const N = isTouch ? 1500 : 4000, pos = new Float32Array(N * 6);
+		for (let i = 0; i < N; i++) { const x = (rand() - .5) * 60, y = rand() * 30, z = (rand() - .5) * 60; pos.set([x, y, z, x + .05, y - .6, z], i * 6); }
+		const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+		weather.drops = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xaebfd0, transparent: true, opacity: .35, depthWrite: false }));
+		weather.drops.frustumCulled = false; weather.drops.userData.skip = true; scene.add(weather.drops);
+	}
+	if (weather.drops) {
+		weather.drops.visible = !!wx.rain && !photo.active;
+		const a = weather.drops.geometry.attributes.position, arr = a.array, fall = 22 * dt * (wx.rain > 1 ? 1.4 : 1);
+		for (let i = 1; i < arr.length; i += 6) { arr[i] -= fall; arr[i + 3] -= fall; if (arr[i] < 0) { arr[i] += 30; arr[i + 3] += 30; } }
+		a.needsUpdate = true; weather.drops.position.set(camera.position.x, camera.position.y - 12, camera.position.z);
+	}
+	// storm lightning + thunder
+	weather.flash = Math.max(0, weather.flash - dt * 4);
+	if (wx.rain > 1 && rand() < dt * .08) { weather.flash = 1; setTimeout(() => sfxBoom?.(.35), 400 + rand() * 1800); }
+}
+const wetGrip = () => (WX[S.weather || 'clear'].rain ? .78 : 1);
+
+// ================================================================ fuel & gas stations
+const TANK_BASE = { bike: 15, superbike: 18, hyper: 80, hyperEV: 90, hyperTrack: 75, pickup: 90, offroad: 110, police: 70 };
+function tankSize(c) { const lv = S.carMods?.[c.ownIdx]?.tank || 0; return (TANK_BASE[c.type] || 55) * (1 + lv); }
+function carFuel(c) { if (c.fuel == null) c.fuel = c.ownIdx != null && S.carFuel?.[c.ownIdx] != null ? S.carFuel[c.ownIdx] : tankSize(c) * (.5 + rand() * .5); return c.fuel; }
+function burnFuel(c, dt) {
+	carFuel(c);
+	// game-scaled: about 2.5 L per km, more for fast cars and hard throttle
+	const use = Math.abs(c.vf) * dt / 1000 * 2.5 * (c.V.speed / 50) * (.4 + .6 * c.throttle) * (c.nosOn ? 2 : 1) + (c.throttle > 0 ? dt * .004 : 0);
+	c.fuel = Math.max(0, c.fuel - use);
+	if (c.ownIdx != null) { (S.carFuel ||= {})[c.ownIdx] = c.fuel; }
+	if (c.fuel <= 0) { c.throttle = 0; if (!c.dryWarn) { c.dryWarn = true; toast('연료가 떨어졌습니다 · 주유소로 견인하거나 폰 보험에서 긴급 주유'); } }
+	else if (c.fuel / tankSize(c) < .12 && !c.lowWarn) { c.lowWarn = true; toast('연료 부족 · 지도의 주유소(OIL 24)를 찾으세요'); }
+}
+function gasStations() { return world.lots.filter(L => L.special === 'gas').map(L => ({ x: L.x0 + 15, z: L.z0 + 20 })); }
+const FUEL_PRICE = 1.05; // $ per litre (~$4/gal)
+
+// ================================================================ hunger & fatigue
+function updateNeeds(dt) {
+	const gm = dt * (S.timeSpeed || 1); // game minutes
+	S.hunger = clamp((S.hunger ?? 100) - gm * 100 / 720, 0, 100);   // empty after 12 game hours
+	S.energy = clamp((S.energy ?? 100) - gm * 100 / 1200, 0, 100);  // tired after 20 game hours
+	if (S.hunger <= 0 && !(S.admin && S.god)) S.health = Math.max(1, S.health - dt * .4);
+	if (S.hunger < 20 && !game.hungerWarn) { game.hungerWarn = true; toast('배고파요 · 편의점에서 뭐라도 먹으세요'); }
+	if (S.hunger > 30) game.hungerWarn = false;
+	if (S.energy < 15 && !game.sleepWarn) { game.sleepWarn = true; toast('너무 피곤해요 · 집에서 자거나 커피를 드세요'); }
+	if (S.energy > 25) game.sleepWarn = false;
+	if (grade && S.energy < 15) grade.uniforms.hurt.value = Math.max(grade.uniforms.hurt.value, .12 + Math.sin(game.time * 1.3) * .06);
+}
+const needSpeed = () => (S.hunger < 10 ? .8 : 1) * (S.energy < 10 ? .85 : 1);
+
+// ================================================================ car radio (procedural stations)
+const RADIO = [
+	{ name: '응애 FM 팝', bpm: 112, prog: [[0, 4, 7], [-3, 0, 4], [5, 9, 12], [7, 11, 14]], kick: [0, 2], snare: [1, 3], hat: 2, lead: 'triangle', bass: 'sawtooth' },
+	{ name: '하버 테크노', bpm: 128, prog: [[0, 3, 7], [0, 3, 7], [-2, 2, 5], [-4, 0, 3]], kick: [0, 1, 2, 3], snare: [1, 3], hat: 4, lead: 'square', bass: 'square' },
+	{ name: '로파이 라디오', bpm: 78, prog: [[0, 4, 7, 11], [-3, 0, 4, 7], [2, 5, 9, 12], [-5, -1, 2, 5]], kick: [0, 2.5], snare: [1, 3], hat: 2, lead: 'sine', bass: 'triangle' },
+	{ name: '재즈 바 라운지', bpm: 96, prog: [[2, 5, 9, 12], [7, 11, 14, 17], [0, 4, 7, 11], [0, 4, 7, 11]], kick: [0], snare: [], hat: 3, lead: 'sine', bass: 'sine', swing: true },
+];
+const radio = { st: -1, next: 0, beat: 0, gain: null };
+function radioNote(t, f, len, type, vol) {
+	const ctx = audio.ctx, o = ctx.createOscillator(), g = ctx.createGain();
+	o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + len);
+	o.connect(g); g.connect(radio.gain); o.start(t); o.stop(t + len + .05);
+}
+function radioDrum(t, kind) {
+	const ctx = audio.ctx;
+	if (kind === 'k') { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(40, t + .15); g.gain.setValueAtTime(.5, t); g.gain.exponentialRampToValueAtTime(.001, t + .2); o.connect(g); g.connect(radio.gain); o.start(t); o.stop(t + .25); return; }
+	const src = ctx.createBufferSource(); src.buffer = audio.noise; const f = ctx.createBiquadFilter(), g = ctx.createGain();
+	f.type = kind === 'h' ? 'highpass' : 'bandpass'; f.frequency.value = kind === 'h' ? 7000 : 1800;
+	g.gain.setValueAtTime(kind === 'h' ? .06 : .18, t); g.gain.exponentialRampToValueAtTime(.001, t + (kind === 'h' ? .04 : .12));
+	src.connect(f); f.connect(g); g.connect(radio.gain); src.start(t, rand()); src.stop(t + .15);
+}
+function updateRadio() {
+	const on = player?.car && radio.st >= 0 && audio.ctx && !player.dead;
+	if (!on) return;
+	const ctx = audio.ctx;
+	if (!radio.gain) { radio.gain = ctx.createGain(); radio.gain.gain.value = .22; radio.gain.connect(ctx.destination); }
+	const R = RADIO[radio.st], spb = 60 / R.bpm;
+	if (radio.next < ctx.currentTime) radio.next = ctx.currentTime + .05;
+	while (radio.next < ctx.currentTime + .3) {
+		const t = radio.next, b = radio.beat, bar = Math.floor(b / 4) % R.prog.length, inBar = b % 4, ch = R.prog[bar], root = 220 * Math.pow(2, -12 / 12);
+		const hz = n => root * Math.pow(2, n / 12);
+		if (R.kick.some(k => Math.floor(k) === inBar)) radioDrum(t + (R.kick.find(k => Math.floor(k) === inBar) % 1) * spb, 'k');
+		if (R.snare.includes(inBar)) radioDrum(t, 's');
+		for (let h = 0; h < R.hat; h++) radioDrum(t + h * spb / R.hat + (R.swing && h % 2 ? spb * .12 : 0), 'h');
+		if (inBar === 0) for (const n of ch) radioNote(t, hz(n), spb * 3.6, R.lead, .045);
+		radioNote(t, hz(ch[0] - 12), spb * .9, R.bass, .09);
+		if (rand() < .55) radioNote(t + spb / 2, hz(ch[(rand() * ch.length) | 0] + 12), spb * .45, R.lead, .05);
+		radio.beat++; radio.next += spb;
+	}
+}
+function radioNext() {
+	radio.st = radio.st + 1 >= RADIO.length ? -1 : radio.st + 1;
+	if (radio.gain) { radio.gain.disconnect(); radio.gain = null; }
+	toast(radio.st < 0 ? '📻 라디오 끔' : `📻 ${RADIO[radio.st].name}`);
+}
+
+// ================================================================ random street events
+const events = { t: 90, cur: null };
+function startEvent() {
+	const free = npcs.filter(n => !n.dead && !n.hostile && n.pos.distanceTo(player.pos) > 25 && n.pos.distanceTo(player.pos) < 70);
+	if (!free.length) return;
+	let kind = ['snatch', 'crash', 'robbery', 'help'][(rand() * 4) | 0], n = free[(rand() * free.length) | 0];
+	if (kind === 'robbery') { const a = free.find(q => q.armed); if (a) n = a; else kind = 'snatch'; }
+	if (kind === 'snatch') { n.flee = 30; n.thief = true; events.cur = { kind, n, t: 45 }; toast('🚨 날치기! 가방을 훔쳐 달아나는 사람을 붙잡으세요 (빨간 점)'); }
+	else if (kind === 'robbery') { n.hostile = 40; n.robber = true; events.cur = { kind, n, t: 50 }; toast('🚨 강도 발생! 무장 강도를 제압하세요 (빨간 점)'); }
+	else if (kind === 'crash') {
+		const [i, j] = nearestNode(player.pos.x + (rand() - .5) * 120, player.pos.z + (rand() - .5) * 120), N = nodeXZ(i, j);
+		const c = cars.find(c => c.ai && !c.police && !c.wrecked && c.pos.distanceTo(player.pos) > 60);
+		if (!c) return;
+		c.ai = { mode: 'idle' }; c.pos.set(N.x + 7, 0, N.y + 2.5); c.a = rand() * 6; c.health = 25; c.sync(); smoke(c.pos.clone().add(new V3(0, 1.2, 0)), 0x777777, 2, 4);
+		events.cur = { kind, c, x: c.pos.x, z: c.pos.z, t: 90, hold: 0 }; toast('🚑 교통사고 발생! 현장에 가서 부상자를 도와주세요 (주황 점)');
+	} else { events.cur = { kind, n, t: 60, hold: 0 }; n.flee = 0; n.waitHelp = true; toast('🙋 도움 요청! 길 잃은 시민에게 가서 말을 걸어 주세요 (주황 점)'); }
+}
+function endEvent(ok, msg, pay = 0) {
+	const e = events.cur; if (!e) return;
+	if (e.n) { e.n.thief = e.n.robber = e.n.waitHelp = false; }
+	if (ok) { S.cash += pay; toast(`${msg} · 보상 ${fmt(pay)}`); sfxTone(880, .15, 'sine', .1); } else if (msg) toast(msg);
+	events.cur = null; events.t = 120 + rand() * 180;
+}
+function updateEvents(dt) {
+	if (window.eungaeOnline?.on && false) return;
+	const e = events.cur;
+	if (!e) { if (!game.heist && !game.wanted && (events.t -= dt) <= 0) startEvent(); return ''; }
+	e.t -= dt;
+	if (e.kind === 'snatch') {
+		if (e.n.dead || e.n.down || e.n.pos.distanceTo(player.pos) < 1.6) return endEvent(true, '가방을 되찾았습니다', 150 + ((rand() * 250) | 0)), '';
+		if (e.t <= 0 || e.n.pos.distanceTo(player.pos) > 140) endEvent(false, '도둑을 놓쳤습니다');
+	} else if (e.kind === 'robbery') {
+		if (e.n.dead || e.n.armHurt || e.n.down) return endEvent(true, '강도를 제압했습니다', 400 + ((rand() * 400) | 0)), '';
+		if (e.t <= 0) endEvent(false, '강도가 달아났습니다');
+	} else {
+		const tx = e.kind === 'crash' ? e.x : e.n.pos.x, tz = e.kind === 'crash' ? e.z : e.n.pos.z;
+		if (e.kind === 'help' && e.n.dead) return endEvent(false, '도움 요청이 끝났습니다'), '';
+		const d = Math.hypot(tx - player.pos.x, tz - player.pos.z);
+		if (d < 4 && !player.car) {
+			e.hold += dt; const need = e.kind === 'crash' ? 5 : 2;
+			if (e.hold >= need) { if (e.c) { e.c.health = 100; e.c.ai = { mode: 'traffic', from: nearestNode(e.c.pos.x, e.c.pos.z), to: nearestNode(e.c.pos.x, e.c.pos.z) }; spawnTraffic(e.c, true); } return endEvent(true, e.kind === 'crash' ? '부상자를 구조했습니다' : '길을 안내해 줬습니다', e.kind === 'crash' ? 250 : 80), ''; }
+			return `${e.kind === 'crash' ? '응급 처치' : '길 안내'} 중… ${Math.round(e.hold / need * 100)}%`;
+		}
+		e.hold = 0;
+		if (e.t <= 0) endEvent(false, e.kind === 'crash' ? '구급차가 먼저 도착했습니다' : '시민이 떠났습니다');
+	}
+	return '';
+}
+function eventPos() { const e = events.cur; if (!e) return null; return e.kind === 'crash' ? { x: e.x, z: e.z, col: '#ff9a3a' } : { x: e.n.pos.x, z: e.n.pos.z, col: e.kind === 'help' ? '#ff9a3a' : '#ff3030' }; }
+
 // ---------------------------------------------------------------- developer tools (admin only)
 function devTeleport(x, z) {
 	const y = groundY(x, z) + .1;
@@ -2546,6 +2733,8 @@ function buildDevTools() {
 	const gs = document.createElement('input'); gs.type = 'range'; gs.min = .1; gs.max = 3; gs.step = .1; gs.value = S.devSpeed || 1;
 	const gl = row(`게임 속도 x${S.devSpeed || 1} (오프라인)`, gs); gs.oninput = () => { S.devSpeed = +gs.value; gl.textContent = `게임 속도 x${S.devSpeed} (오프라인)`; };
 	const tod = document.createElement('input'); tod.type = 'range'; tod.min = 0; tod.max = 1439; tod.step = 10; tod.value = S.clock; row('시각', tod); tod.oninput = () => { S.clock = +tod.value; };
+	const ws = document.createElement('select'); for (const k in WX) { const o = document.createElement('option'); o.value = k; o.textContent = WX[k].name; ws.append(o); } ws.value = S.weather || 'clear';
+	ws.onchange = () => setWeather(ws.value); row('날씨', ws);
 	const sel = document.createElement('select'); for (const t of Object.keys(MD.VEHICLES)) { const o = document.createElement('option'); o.value = t; o.textContent = MD.VEHICLES[t].name; sel.append(o); }
 	sel.addEventListener('keydown', e => e.stopPropagation()); row('차 소환', sel);
 	box.append(btns);
@@ -2560,6 +2749,8 @@ function buildDevTools() {
 	btn('주변 시민 모으기', () => { npcs.filter(n => !n.dead).slice(0, 15).forEach((n, k) => { n.pos.set(player.pos.x + Math.cos(k) * (4 + k * .4), CURB, player.pos.z + Math.sin(k) * (4 + k * .4)); }); toast('시민 15명을 불렀어요'); closePause(); });
 	btn('주변 차 전부 폭파', () => { for (const c of [...cars]) if (c !== player.car && !c.owned && c.pos.distanceTo(player.pos) < 60) c.health = 0; closePause(); });
 	btn('수배·경찰 전부 제거', () => { game.wanted = 0; game.heat = 0; for (const c of [...cars]) if (c.police && c !== player.car) c.remove(); toast('경찰 철수'); });
+	btn('길거리 이벤트 발생', () => { events.cur = null; startEvent(); closePause(); });
+	btn('배고픔·피로 회복', () => { S.hunger = 100; S.energy = 100; toast('배부르고 개운해요'); });
 	btn('하루 건너뛰기', () => { S.clock = 7 * 60; S.day = ((S.day || 0) + 1) % 7; toast('다음날 아침 7시'); });
 	btn('저장 내보내기(복사)', () => { const t = JSON.stringify(S); navigator.clipboard?.writeText(t).then(() => toast('저장 데이터 복사됨'), () => toast('복사 실패')); });
 	host.append(box);
@@ -2822,6 +3013,8 @@ function step(dt) {
 	if (pressed.has('m')) { uiOpen = 'map'; $('bigmap').hidden = false; drawBigMap(); document.exitPointerLock?.(); return; }
 	updateSky(dt);
 	updateSignals();
+	updateNeeds(dt);
+	updateRadio();
 	if (!player.dead) {
 		if (game.drone) { updateDrone(dt); if (player.car) { player.car.throttle = 0; player.car.hand = true; } }
 		else { if (player.car) updatePlayerCar(dt); else updatePlayerFoot(dt); interactions(dt); }
