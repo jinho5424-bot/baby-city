@@ -2109,7 +2109,7 @@ $('runMode').onchange = e => { S.runMode = e.target.value; $('runBtn').hidden = 
 $('saveNow').onclick = () => { save(); toast('저장했습니다'); };
 $('respawn').onclick = () => { closePause(); if (player && !player.dead) die('재설정', '병원에서 다시 시작합니다'); };
 $('tutRestart').onclick = () => { startTutorial(); closePause(); };
-$('shopClose').onclick = closeShop;
+$('shopClose').onclick = closeShop; $('shopX').onclick = closeShop;
 function closeBigMap() { if (uiOpen === 'map') { $('bigmap').hidden = true; uiOpen = null; lockPointer(); } }
 $('bigmap').addEventListener('click', e => {
 	if (uiOpen !== 'map') return;

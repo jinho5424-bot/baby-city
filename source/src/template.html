@@ -90,6 +90,7 @@ label.chk{display:flex;gap:8px;align-items:center;font-size:14px;margin-top:12px
 .bigmap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.6);z-index:7;pointer-events:auto}
 .bigmap{flex-direction:column;gap:12px}
 .shopHead{grid-column:1/-1;margin:14px 2px 4px;font-weight:800;color:#e7ca79;font-size:13px;letter-spacing:.5px}
+.xclose{position:sticky;top:0;float:right;margin:-12px -12px 0 8px;width:44px;height:44px;border-radius:50%;border:1px solid #ffffff55;background:rgba(14,24,22,.85);color:#fff;font:800 20px system-ui;z-index:3;cursor:pointer;pointer-events:auto}
 #mapClose{align-self:center;font-size:16px;padding:10px 28px}
 .bigmap canvas{max-width:calc(94 * var(--vw));max-height:calc(86 * var(--vh));border-radius:10px;box-shadow:0 10px 40px #000}
 .loading{margin-top:14px;font-size:13px;color:#e7ca79;min-height:18px}
@@ -255,6 +256,7 @@ body.rotm90{position:fixed;left:0;top:0;width:100vh;height:100vw;transform-origi
 
 <div class="overlay" id="shop" hidden>
 	<div class="panel glass">
+		<button class="xclose" id="shopX" aria-label="닫기">✕</button>
 		<h2 id="shopTitle">HARBOR MOTORS</h2>
 		<p id="shopSub"></p>
 		<div class="list" id="shopList"></div>
