@@ -39,7 +39,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release
-const GAME_VERSION = 'v1.0.2 「하버 튠」';
+const GAME_VERSION = 'v1.0.3 「하버 튠」';
 $('ver').textContent = GAME_VERSION;
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
 function checkUpdate() {
@@ -465,7 +465,8 @@ class Car {
 		else if (th < 0) { if (vf > .5) vf += (V.brake || 20) * dt * th; else if (vf > -10) vf += V.acc * .6 * th * dt; }
 		else vf -= Math.sign(vf) * Math.min(Math.abs(vf), 1.8 * dt);
 		if (this.hand) vf -= Math.sign(vf) * Math.min(Math.abs(vf), 9 * dt);
-		vf -= vf * Math.abs(vf) * .0012 * dt * 10;
+		// aero drag tuned per car so the spec top speed is actually reachable (drive force at maxS ≈ drag)
+		vf -= vf * Math.abs(vf) * (V.acc * .3 / (maxS * maxS)) * dt;
 		// grip
 		const grip = V.grip * (this.hand ? .12 : 1) * (Math.abs(vf) > 25 ? .8 : 1);
 		vr *= Math.exp(-grip * dt);
