@@ -5,8 +5,9 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import * as T from './tex.js';
 import * as MD from './models.js';
 
-export const RX = [18, 74, 130, 186, 242, 298, 354, 410, 466];
-export const RZ = [18, 70, 122, 174, 226];
+// the original town is the north-west corner; the grid continues east and south to an island ringed by sea
+export const RX = Array.from({ length: 13 }, (_, k) => 18 + 56 * k);
+export const RZ = Array.from({ length: 9 }, (_, k) => 18 + 52 * k);
 export const ROAD = 5;      // asphalt half width
 export const WALK = 8;      // sidewalk outer edge from road centre
 export const CURB = .15;
@@ -27,6 +28,17 @@ export const world = {
 THREE.BufferGeometry.prototype.ni = function () { return this.index ? this.toNonIndexed() : this; };
 const DISTRICTS = ['솔바람 숲', '별빛 상가', '푸른 농장', '해오름 광장', '달빛 경기장', '꽃길 공원', '바다 시장', '소나무 야영장', '모래 해변', '물류 부두', '해변 코트', '등대 해변'];
 const DTYPE = ['woods', 'mall', 'farm', 'mall', 'pitch', 'woods', 'mall', 'woods', 'beach', 'port', 'pitch', 'beach'];
+// expansion: downtown core, mixed avenues, industry on the east coast, beaches on the south coast
+const NEW_DISTRICTS = { downtown: '하버 시티 도심', commercial: '먹자골목', gas: '주유소', civic: '관공서 거리', industrial: '공업 단지', church: '언덕 성당', school: '응애 고등학교', apartments: '아파트 단지', hotel: '호텔 거리', beach: '남쪽 해변', park: '시민 공원', homes: '주택가', port: '동쪽 부두', stadium: '하버 경기장' };
+function newLotType(i, j) {
+	const h = ((i * 73856093) ^ (j * 19349663)) >>> 0;
+	let t;
+	if (j === 7) t = i % 3 === 1 ? 'homes' : 'beach';
+	else if (i === 11) t = j % 2 ? 'port' : 'industrial';
+	else if (i >= 8 && i <= 10 && j >= 1 && j <= 4) t = (i === 9 && j === 2) ? 'stadium' : 'downtown';
+	else t = ['commercial', 'commercial', 'apartments', 'civic', 'gas', 'homes', 'park', 'church', 'school', 'hotel', 'commercial', 'apartments', 'industrial', 'homes'][h % 14];
+	return [t, NEW_DISTRICTS[t]];
+}
 
 // ---------------------------------------------------------------- geometry batching
 const col = new THREE.Color();
@@ -54,6 +66,7 @@ class Batch {
 			for (const ck in chunks) {
 				const merged = mergeGeometries(chunks[ck], false);
 				const mesh = new THREE.Mesh(merged, materials[k]);
+				const [ix, iz] = ck.split(',').map(Number); mesh.userData.chunk = new THREE.Vector3(ix * 120 + 60, 0, iz * 120 + 60);
 				mesh.castShadow = shadows && !['road', 'mark', 'grass', 'water', 'sand', 'glassFront', 'sign', 'lot'].includes(k);
 				mesh.receiveShadow = true;
 				mesh.userData.static = true;
@@ -145,13 +158,19 @@ export function buildWorld(scene, env) {
 	};
 	const solid = (x0, z0, x1, z1, h, kind = 'building') => { world.solids.push({ x0: Math.min(x0, x1), z0: Math.min(z0, z1), x1: Math.max(x0, x1), z1: Math.max(z0, z1), h, kind }); };
 
-	// ----- ground: grass everywhere + sand south + ocean
-	B.add('grass', planeAt(-700, -700, 1200, 236, -.1, 6), 0xffffff);
-	B.add('sand', planeAt(-700, 234, 1200, 256, -.03, 6), 0xffffff);
-	{ const sl = new THREE.PlaneGeometry(1900, 10, 1, 1); sl.rotateX(-Math.PI / 2 + Math.atan2(1.6, 10)); sl.translate(250, -.83, 260.95); B.add('sand', worldUV(sl.ni(), 6), 0xd8c8a8); }
-
 	// ----- roads
-	const X0 = RX[0] - ROAD - 30, X1 = RX.at(-1) + ROAD + 30, Z0 = RZ[0] - ROAD - 30, Z1 = RZ.at(-1) + ROAD + 6;
+	const X0 = RX[0] - ROAD - 30, X1 = RX.at(-1) + ROAD + 30, Z0 = RZ[0] - ROAD - 30, Z1 = RZ.at(-1) + ROAD + 30;
+	// ----- ground: grass island, sand beach all round, sloping into the sea
+	const GX0 = X0 - 70, GX1 = X1 + 70, GZ0 = Z0 - 70, GZ1 = Z1 + 18, BEACH = 26;
+	world.island = { GX0, GX1, GZ0, GZ1, BEACH };
+	B.add('grass', planeAt(GX0, GZ0, GX1, GZ1, -.1, 6), 0xffffff);
+	B.add('sand', planeAt(GX0 - BEACH, GZ0 - BEACH, GX1 + BEACH, GZ1 + BEACH, -.13, 6), 0xffffff);
+	{
+		const ex0 = GX0 - BEACH, ex1 = GX1 + BEACH, ez0 = GZ0 - BEACH, ez1 = GZ1 + BEACH, run = 14, drop = 2.2, a = Math.atan2(drop, run);
+		const slope = (len, cx, cz, ry) => { const g = new THREE.PlaneGeometry(len, Math.hypot(run, drop)); g.rotateX(-Math.PI / 2 + a); g.translate(0, -drop / 2 - .13, run / 2); g.rotateY(ry); g.translate(cx, 0, cz); B.add('sand', worldUV(g.ni(), 6), 0xd8c8a8); };
+		slope(ex1 - ex0 + 2 * run, (ex0 + ex1) / 2, ez1, 0); slope(ex1 - ex0 + 2 * run, (ex0 + ex1) / 2, ez0, Math.PI);
+		slope(ez1 - ez0, ex1, (ez0 + ez1) / 2, Math.PI / 2); slope(ez1 - ez0, ex0, (ez0 + ez1) / 2, -Math.PI / 2);
+	}
 	for (const x of RX) B.add('road', planeAt(x - ROAD, Z0, x + ROAD, Z1, 0, 8));
 	for (const z of RZ) B.add('road', planeAt(X0, z - ROAD, X1, z + ROAD, 0, 8));
 	// markings
@@ -231,8 +250,8 @@ export function buildWorld(scene, env) {
 			sig[dx ? 'x' : 'z'].push([p, i, ry]);
 		});
 	}
-	for (let i = 0; i < 40; i++) { const x = pick(RX) + (rnd() > .5 ? 1 : -1) * (ROAD + 1), z = 30 + rnd() * 190; if (RZ.some(q => Math.abs(q - z) < 12)) continue; addInst('hydrant', x, CURB, z, rnd() * 6); }
-	for (let i = 0; i < 28; i++) { const z = pick(RZ) + (rnd() > .5 ? 1 : -1) * (ROAD + 1.1), x = 30 + rnd() * 420; if (RX.some(q => Math.abs(q - x) < 12)) continue; addInst('bin', x, CURB, z); solid(x - .3, z - .3, x + .3, z + .3, 1, 'prop'); }
+	for (let i = 0; i < 120; i++) { const x = pick(RX) + (rnd() > .5 ? 1 : -1) * (ROAD + 1), z = 30 + rnd() * (RZ.at(-1) - 40); if (RZ.some(q => Math.abs(q - z) < 12)) continue; addInst('hydrant', x, CURB, z, rnd() * 6); }
+	for (let i = 0; i < 90; i++) { const z = pick(RZ) + (rnd() > .5 ? 1 : -1) * (ROAD + 1.1), x = 30 + rnd() * (RX.at(-1) - 40); if (RX.some(q => Math.abs(q - x) < 12)) continue; addInst('bin', x, CURB, z); solid(x - .3, z - .3, x + .3, z + .3, 1, 'prop'); }
 
 	// ----- buildings
 	const facadeColors = ['#c98a72', '#9aaba6', '#b4b493', '#d6c7a5', '#a7929e', '#cfc4b6', '#8fa3b5', '#d9b28c'];
@@ -354,7 +373,7 @@ export function buildWorld(scene, env) {
 			}
 			sign(shop, fr[0] + nx * .25, y0 + 3.9, fr[1] + nz * .25, fr[2], Math.min(len - 2, 9));
 		} else door(fr[0] + nx * .01, fr[1] + nz * .01, fr[2]);
-		return { door: new THREE.Vector3(fr[0] + nx * 2.2, 0, fr[1] + nz * 2.2), h };
+		return { door: new THREE.Vector3(fr[0] + nx * 2.2, 0, fr[1] + nz * 2.2), h, shopName: shop };
 	}
 	function lotSurface(L, type, c) {
 		const key = type === 'grass' ? 'grass' : type === 'sand' ? 'sand' : 'lot';
@@ -370,12 +389,25 @@ export function buildWorld(scene, env) {
 	function bench(x, z, ry = 0) { addInst('bench', x, CURB, z, ry); solid(x - .9, z - .3, x + .9, z + .3, .8, 'prop'); }
 	function crate(x, z, ry = 0, s = 1) { addInst('crate', x, CURB, z, ry, s); solid(x - .6 * s, z - .6 * s, x + .6 * s, z + .6 * s, 1.1 * s, 'prop'); }
 
+	const SHOPS = ['편의점', '편의점', '카페', '치킨집', '피자', '버거', '국밥집', '중국집', '분식', '노래방', 'PC방', '헬스장', '은행', '약국', '세탁소', '꽃집', '서점', '안경점', '미용실', '휴대폰', '전자상가', '가구점', '빵집', '모텔', '마트', '횟집', '고깃집', '당구장', '볼링장', '사진관'];
+	const DOWNTOWN_SHOPS = ['은행', '백화점', '영화관', '편의점', '카페', '증권사', '보석상', '호텔 로비'];
+	const pickN = (a, n) => Array.from({ length: n }, () => pick(a));
+	function shopRow(L, z0, names, front, back = false, xStart = null) {
+		const xs = xStart ?? L.x0 + 1, n = names.length, span = (L.x1 - 1 - xs) / n;
+		names.forEach((nm, m) => {
+			const x0 = xs + m * span, x1 = x0 + span - 1.2;
+			const b = building({ x0, z0, x1, z1: z0 + 11, floors: 1 + (rnd() * 4 | 0), color: pick(facadeColors), mat: rnd() > .6 ? 'brick' : 'plaster', shop: nm, front: back ? 0 : front, awning: pick([0x2f5d62, 0x8a3b2e, 0x3b4f8a, 0x1d7a46, 0x6a4a20, 0x6a2030]), lit: .6 });
+			if (nm === '편의점') world.stores.push(b.door);
+		});
+	}
+	world.stores = [];
 	for (let i = 0; i < RX.length - 1; i++) for (let j = 0; j < RZ.length - 1; j++) {
 		const L = { x0: RX[i] + WALK, x1: RX[i + 1] - WALK, z0: RZ[j] + WALK, z1: RZ[j + 1] - WALK, i, j };
 		const w = L.x1 - L.x0, d = L.z1 - L.z0, cx = (L.x0 + L.x1) / 2, cz = (L.z0 + L.z1) / 2;
 		let special = i === 0 && j === 0 ? 'dealer' : i === 1 && j === 0 ? 'market' : i === 2 && j === 1 ? 'park' : i === 0 && j === 1 ? 'garage' : i === 3 && j === 1 ? 'hospital' : i === 3 && j === 2 ? 'range' : i === 4 && j === 3 ? 'harbor' : i === 2 && j === 0 ? 'home' : (i + j) % 4 === 0 ? 'park' : 'homes';
 		let name = '';
-		if (i >= 5) { const k = j * 3 + i - 5; special = DTYPE[k]; name = DISTRICTS[k]; }
+		if (i >= 5 && i <= 7 && j <= 3) { const k = j * 3 + i - 5; special = DTYPE[k]; name = DISTRICTS[k]; if (special === 'beach') special = 'plaza'; }
+		else if (i >= 8 || j >= 4) [special, name] = newLotType(i, j);
 		L.special = special; L.name = name; world.lots.push(L);
 		world.deliveries.push({ x: cx, z: L.z1 + 1.5, name: name || ({ dealer: 'HARBOR MOTORS', market: '시장', park: '공원', garage: '정비소', hospital: '병원', range: '사격장', harbor: '항구', home: '우리 집', homes: '주택가' })[special] });
 		switch (special) {
@@ -476,7 +508,8 @@ export function buildWorld(scene, env) {
 				if (rnd() < .4) {
 					// apartment towers
 					building({ x0: L.x0 + 3, z0: L.z0 + 3, x1: L.x0 + 17, z1: L.z1 - 4, floors: 5 + (rnd() * 4 | 0), color: pick(facadeColors), front: 0, lit: .45 });
-					building({ x0: L.x0 + 22, z0: L.z0 + 3, x1: L.x1 - 3, z1: L.z0 + 17, floors: 4 + (rnd() * 4 | 0), mat: rnd() > .5 ? 'brick' : 'plaster', front: 0, lit: .45, shop: rnd() > .5 ? pick(['편의점', '카페', '약국', '세탁소', '꽃집']) : null, awning: pick([0x2f5d62, 0x8a3b2e, 0x3b4f8a]) });
+					const sb = building({ x0: L.x0 + 22, z0: L.z0 + 3, x1: L.x1 - 3, z1: L.z0 + 17, floors: 4 + (rnd() * 4 | 0), mat: rnd() > .5 ? 'brick' : 'plaster', front: 0, lit: .45, shop: rnd() > .5 ? pick(['편의점', '카페', '약국', '세탁소', '꽃집']) : null, awning: pick([0x2f5d62, 0x8a3b2e, 0x3b4f8a]) });
+					if (sb.shopName === '편의점') world.stores.push(sb.door);
 					B.add('lot', planeAt(L.x0 + 20, L.z0 + 20, L.x1 - 2, L.z1 - 2, CURB + .02, 3), 0xa9a59d);
 					parking(L.x0 + 30, L.z1 - 8, 5);
 				} else {
@@ -542,6 +575,121 @@ export function buildWorld(scene, env) {
 				}
 				break;
 			}
+			case 'plaza': {
+				lotSurface(L, 'lot', 0xd0c6b0);
+				const st = new THREE.CylinderGeometry(.6, .9, 5, 12); st.translate(cx, CURB + 2.5, cz); B.add('concrete', worldUV(st.ni(), 2), 0xd8d4ca); solid(cx - 1, cz - 1, cx + 1, cz + 1, 5, 'prop');
+				for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; tree(cx + Math.cos(a) * 12, cz + Math.sin(a) * 11, .9); }
+				for (let k = 0; k < 4; k++) bench(cx + Math.cos(k * 1.57) * 6, cz + Math.sin(k * 1.57) * 6, k * 1.57 + Math.PI / 2);
+				shopRow(L, L.z1 - 13, ['카페', '빵집', '편의점'], 1);
+				break;
+			}
+			case 'downtown': {
+				lotSurface(L, 'lot', 0xb8b6b0);
+				// two or three towers with set-backs and rooftop masts
+				const n = 2 + (rnd() * 2 | 0), tw = (w - 4) / n;
+				for (let k = 0; k < n; k++) {
+					const x0 = L.x0 + 2 + k * tw, x1 = x0 + tw - 3, floors = 10 + (rnd() * 22 | 0);
+					const glassy = rnd() > .45;
+					const b = building({ x0, z0: L.z0 + 3, x1, z1: L.z1 - 6, floors, fh: 3.5, mat: glassy ? 'concrete' : pick(['plaster', 'brick']), color: glassy ? pick(['#7d8d99', '#5f6f7a', '#8a96a0', '#a0a8ae']) : pick(facadeColors), front: 0, lit: .55, shop: k === 0 ? pick(DOWNTOWN_SHOPS) : null, awning: 0x222a30 });
+					if (floors > 14) {
+						const inset = 2.2, y = CURB + floors * 3.5, top = 3 + (rnd() * 8 | 0);
+						const xb0 = x0 + inset, xb1 = x1 - inset, zb0 = L.z0 + 3 + inset, zb1 = L.z1 - 6 - inset;
+						B.add(glassy ? 'concrete' : 'plaster', boxAt(xb0, y, zb0, xb1, y + top * 3.5, zb1, 6), glassy ? '#6d7c88' : '#cfc4b6');
+						windowsOn(xb0, zb0, xb1, zb1, y, top, 3.5, null, .5);
+						flatRoof(xb0, zb0, xb1, zb1, y + top * 3.5);
+						const mast = new THREE.CylinderGeometry(.12, .25, 10, 6); mast.translate((xb0 + xb1) / 2, y + top * 3.5 + 5, (zb0 + zb1) / 2); B.add('metal', mast.ni(), 0xb0b4b8);
+						solid(xb0, zb0, xb1, zb1, (floors + top) * 3.5);
+					}
+					if (k === 0 && b.shopName === '편의점') world.stores.push(b.door);
+				}
+				for (let k = 0; k < 5; k++) tree(L.x0 + 4 + k * 10, L.z1 - 2.5, .8);
+				break;
+			}
+			case 'commercial': {
+				lotSurface(L, 'lot', 0xc7bfae);
+				shopRow(L, L.z0 + 2, pickN(SHOPS, 3), 0);
+				shopRow(L, L.z1 - 14, pickN(SHOPS, 3), 0, true);
+				break;
+			}
+			case 'gas': {
+				lotSurface(L, 'lot', 0xa8a6a2);
+				const gx0 = L.x0 + 4, gx1 = L.x0 + 26, gz0 = L.z0 + 14, gz1 = L.z0 + 26;
+				B.add('metal', boxAt(gx0, CURB + 5, gz0, gx1, CURB + 5.8, gz1, 3), 0xe6e2da);           // canopy
+				B.add('sign', boxAt(gx0 - .05, CURB + 5.15, gz0 - .05, gx1 + .05, CURB + 5.45, gz1 + .05), 0xc8202a); // band
+				for (const [px, pz] of [[gx0 + 2, gz0 + 2], [gx1 - 2, gz0 + 2], [gx0 + 2, gz1 - 2], [gx1 - 2, gz1 - 2]]) { B.add('metal', boxAt(px - .25, CURB, pz - .25, px + .25, CURB + 5, pz + .25), 0xd0ccc4); solid(px - .25, pz - .25, px + .25, pz + .25, 5, 'pole'); }
+				for (let k = 0; k < 3; k++) { const px = gx0 + 5 + k * 6; B.add('dark', boxAt(px - .4, CURB, (gz0 + gz1) / 2 - .6, px + .4, CURB + 1.8, (gz0 + gz1) / 2 + .6), 0x2a2e33); B.add('sign', boxAt(px - .42, CURB + 1.3, (gz0 + gz1) / 2 - .62, px + .42, CURB + 1.7, (gz0 + gz1) / 2 + .62), 0xc8202a); solid(px - .4, (gz0 + gz1) / 2 - .6, px + .4, (gz0 + gz1) / 2 + .6, 1.8, 'prop'); }
+				sign('OIL 24', gx1 + 4, CURB + 6, gz1, 0, 4, '#c8202a', '#ffffff');
+				const b = building({ x0: L.x0 + 30, z0: L.z0 + 3, x1: L.x1 - 2, z1: L.z0 + 13, floors: 1, color: '#e8e4dc', shop: '편의점', front: 0, awning: 0x1d7a46, lit: .8 });
+				world.stores.push(b.door);
+				break;
+			}
+			case 'civic': {
+				lotSurface(L, 'lot', 0xc9c4b8);
+				const kind = pick([['경찰서', '#3d5a80', 0x1d3557], ['소방서', '#b23a32', 0x7a1f1a], ['우체국', '#d96d2a', 0x8a3a10], ['구청', '#d8d2c4', 0x4a4a4a], ['도서관', '#8a6a4a', 0x3a2a1a]]);
+				building({ x0: L.x0 + 2, z0: L.z0 + 2, x1: L.x0 + 26, z1: L.z0 + 15, floors: 3, color: kind[1], shop: kind[0], front: 0, awning: kind[2], lit: .6 });
+				if (kind[0] === '소방서') for (let k = 0; k < 3; k++) B.add('metal', boxAt(L.x0 + 4 + k * 7, CURB, L.z0 + 15, L.x0 + 9 + k * 7, CURB + 4, L.z0 + 15.1), 0xd8d8d8);
+				const pole = new THREE.CylinderGeometry(.06, .08, 10, 8); pole.translate(L.x0 + 30, CURB + 5, L.z0 + 20); B.add('metal', pole.ni(), 0xdddddd);
+				B.add('awning', boxAt(L.x0 + 30.1, CURB + 8.4, L.z0 + 20, L.x0 + 32.6, CURB + 9.9, L.z0 + 20.05), 0xf4f4f4);
+				shopRow(L, L.z1 - 13, pickN(SHOPS, 2), 0, true, L.x0 + 20);
+				break;
+			}
+			case 'industrial': {
+				lotSurface(L, 'lot', 0x8e8c88);
+				building({ x0: L.x0 + 2, z0: L.z0 + 2, x1: L.x0 + 30, z1: L.z0 + 22, floors: 1, fh: 9, color: pick(['#7b8a8f', '#8f7b6a', '#6d7a6a']), mat: 'concrete', shop: pick(['공장', '물류센터', '제철소', '정비창']), front: 0, lit: .2 });
+				for (let k = 0; k < 2; k++) { const ch = new THREE.CylinderGeometry(.9, 1.2, 26, 16); ch.translate(L.x0 + 34 + k * 5, CURB + 13, L.z0 + 6); B.add('brick', worldUV(ch.ni(), 2), 0xffffff); solid(L.x0 + 33 + k * 5, L.z0 + 5, L.x0 + 35 + k * 5, L.z0 + 7, 26); }
+				for (let k = 0; k < 2; k++) { const tk = new THREE.CylinderGeometry(3, 3, 7, 20); tk.translate(L.x0 + 36, CURB + 3.5, L.z0 + 16 + k * 8); B.add('metal', tk.ni(), 0xcfd2d4); solid(L.x0 + 33, L.z0 + 13 + k * 8, L.x0 + 39, L.z0 + 19 + k * 8, 7); }
+				for (let m = 0; m < 6; m++) crate(L.x0 + 4 + m * 4.5, L.z0 + 27, 0, 1.2);
+				break;
+			}
+			case 'church': {
+				lotSurface(L, 'grass');
+				building({ x0: L.x0 + 10, z0: L.z0 + 4, x1: L.x0 + 26, z1: L.z0 + 26, floors: 2, fh: 5, color: '#e9e3d6', roof: 'gable', roofColor: 0x5a3a2a, front: 0, lit: .5 });
+				const tx = L.x0 + 18, tz = L.z0 + 27.5;
+				B.add('plaster', boxAt(tx - 2.2, CURB, tz - 2.2, tx + 2.2, CURB + 20, tz + 2.2, 4), 0xe9e3d6); solid(tx - 2.2, tz - 2.2, tx + 2.2, tz + 2.2, 20);
+				const sp = new THREE.ConeGeometry(2.9, 9, 4); sp.rotateY(Math.PI / 4); sp.translate(tx, CURB + 24.5, tz); B.add('roof', worldUV(sp.ni(), 2), 0x5a3a2a);
+				B.add('metal', boxAt(tx - .08, CURB + 29, tz - .08, tx + .08, CURB + 31.5, tz + .08), 0xd4b56a); B.add('metal', boxAt(tx - .7, CURB + 30.4, tz - .08, tx + .7, CURB + 30.6, tz + .08), 0xd4b56a);
+				for (let k = 0; k < 6; k++) tree(L.x0 + 3 + (k % 2) * 34, L.z0 + 6 + (k >> 1) * 9, .9);
+				sign('성당', tx, CURB + 3.5, tz + 2.3, 0, 3.4);
+				break;
+			}
+			case 'school': {
+				lotSurface(L, 'grass', 0xb8c49a);
+				building({ x0: L.x0 + 2, z0: L.z0 + 2, x1: L.x1 - 2, z1: L.z0 + 12, floors: 4, color: '#d8c8a8', shop: '응애 고등학교', front: 0, awning: 0x2a4a7a, lit: .4 });
+				B.add('lot', planeAt(L.x0 + 3, L.z0 + 16, L.x1 - 3, L.z1 - 2, CURB + .02, 4), 0xb07a52); // running track
+				B.add('grass', planeAt(L.x0 + 7, L.z0 + 19, L.x1 - 7, L.z1 - 5, CURB + .03, 6), 0x8ab070);
+				break;
+			}
+			case 'apartments': {
+				lotSurface(L, 'grass');
+				const c = pick(['#e6e0d2', '#d8d2c8', '#c9d2d6', '#e2d4c4']);
+				for (let k = 0; k < 2; k++) {
+					const x0 = L.x0 + 3 + k * 22, b = building({ x0, z0: L.z0 + 4, x1: x0 + 17, z1: L.z0 + 14, floors: 12 + (rnd() * 8 | 0), color: c, front: 0, lit: .5 });
+					sign(`${101 + k + (i * 7 + j) % 9 * 2}동`, x0 + 13, b.h - 1.5, L.z0 + 14.2, 0, 3, '#e6e0d2', '#3a4a5a');
+				}
+				B.add('lot', planeAt(L.x0 + 2, L.z0 + 18, L.x1 - 2, L.z1 - 2, CURB + .02, 3), 0xa9a59d);
+				parking(cx, L.z0 + 24, 12);
+				break;
+			}
+			case 'hotel': {
+				lotSurface(L, 'lot', 0xd0c8b8);
+				building({ x0: L.x0 + 4, z0: L.z0 + 3, x1: L.x0 + 24, z1: L.z0 + 17, floors: 14, fh: 3.4, color: pick(['#c9b28f', '#b8c4c8', '#d8c0a8']), shop: pick(['그랜드 호텔', '하버 호텔', '오션 호텔']), front: 0, awning: 0x6a1a1a, lit: .6 });
+				const b = building({ x0: L.x0 + 28, z0: L.z0 + 3, x1: L.x1 - 2, z1: L.z0 + 13, floors: 2, color: '#3a2a3a', shop: pick(['카지노', '클럽', '노래방', '모텔']), front: 0, awning: 0xaa2266, lit: .9 });
+				B.add('glassFront', boxAt(L.x0 + 8, CURB, L.z0 + 22, L.x0 + 22, CURB + .3, L.z0 + 30), 0x3aa0c0); // pool
+				for (let k = 0; k < 4; k++) tree(L.x0 + 26 + k * 4, L.z1 - 3, .8, 'pine');
+				break;
+			}
+			case 'stadium': {
+				lotSurface(L, 'grass', 0x9ac090);
+				const sx0 = L.x0 + 2, sx1 = L.x1 - 2, sz0 = L.z0 + 2, sz1 = L.z1 - 2;
+				for (let r = 0; r < 5; r++) {
+					const y = CURB + r * 1.4, t = 2 + r * 1.2;
+					B.add('concrete', boxAt(sx0, CURB, sz0, sx1, y + 1.4, sz0 + t, 3), 0xb8b4ac); B.add('concrete', boxAt(sx0, CURB, sz1 - t, sx1, y + 1.4, sz1, 3), 0xb8b4ac);
+				}
+				solid(sx0, sz0, sx1, sz0 + 8, 7); solid(sx0, sz1 - 8, sx1, sz1, 7);
+				for (const lx of [sx0 + 2, sx1 - 2]) { const lp = new THREE.CylinderGeometry(.2, .3, 24, 8); lp.translate(lx, CURB + 12, cz); B.add('metal', lp.ni(), 0xbbbbbb); B.add('lampHead' in M ? 'metal' : 'metal', boxAt(lx - 1.5, CURB + 23, cz - .3, lx + 1.5, CURB + 25, cz + .3), 0xffffee); solid(lx - .3, cz - .3, lx + .3, cz + .3, 24, 'pole'); }
+				sign('하버 경기장', cx, CURB + 9, sz1 + .2, 0, 8);
+				break;
+			}
 			case 'port': {
 				lotSurface(L, 'lot', 0x8d9294);
 				building({ x0: L.x0 + 2, z0: L.z0 + 2, x1: L.x1 - 2, z1: L.z0 + 12, floors: 2, fh: 4.5, color: '#517189', shop: '선박 정비소', front: 0 });
@@ -549,29 +697,50 @@ export function buildWorld(scene, env) {
 				break;
 			}
 		}
-		world.labels.push({ x: cx, z: cz, name: name || '' });
+		world.labels.push({ x: cx, z: cz, name: ['homes', 'commercial', 'apartments', 'downtown', 'park', 'gas', 'beach'].includes(special) && (i >= 8 || j >= 4) ? '' : name || '' });
 	}
-	// outer ring: forests in the north & west
-	for (let k = 0; k < 200; k++) {
+	// green belt between town and beach: forest on north/west/east, open south
+	for (let k = 0; k < 420; k++) {
 		const side = rnd();
 		let x, z;
-		if (side < .5) { x = -40 + rnd() * 560; z = -8 - rnd() * 60; } else if (side < .75) { x = -8 - rnd() * 60; z = rnd() * 230; } else { x = 492 + rnd() * 60; z = rnd() * 230; }
+		if (side < .4) { x = GX0 + rnd() * (GX1 - GX0); z = GZ0 + 4 + rnd() * (Z0 - GZ0 - 10); }
+		else if (side < .7) { x = GX0 + 4 + rnd() * (X0 - GX0 - 10); z = GZ0 + rnd() * (GZ1 - GZ0); }
+		else { x = X1 + 6 + rnd() * (GX1 - X1 - 10); z = GZ0 + rnd() * (GZ1 - GZ0); }
 		addInst(rnd() > .4 ? 'pine' : 'tree', x, 0, z, rnd() * 6, 1 + rnd() * .6);
 	}
-	// beach strip south of the last road, pier
-	for (let x = 6; x < 480; x += 24) { addInst('umbrella', x + rnd() * 8, 0, 242 + rnd() * 5, rnd()); }
-	for (let k = 0; k < 30; k++) B.add('woodProp', boxAt(290 + k * .0, .1, 240 + k * 1.2, 294, .3, 241 + k * 1.2, 2), 0xffffff); // pier planks
-	for (let k = 0; k < 8; k++) for (const s of [0, 1]) { const g = new THREE.CylinderGeometry(.15, .15, 3, 8); g.translate(290 + s * 4, -1.2, 242 + k * 4.5); B.add('woodProp', g.ni(), 0x6a5038); }
+	// beach umbrellas along the south shore, a pier and a lighthouse
+	for (let x = GX0; x < GX1; x += 22) addInst('umbrella', x + rnd() * 8, -.13, GZ1 + 6 + rnd() * 8, rnd());
+	const PX = (X0 + X1) / 2, PZ = GZ1 + BEACH - 4;
+	for (let k = 0; k < 50; k++) B.add('woodProp', boxAt(PX, .1, PZ + k * 1.2, PX + 4, .3, PZ + .9 + k * 1.2, 2), 0xffffff);
+	for (let k = 0; k < 14; k++) for (const s of [0, 1]) { const g = new THREE.CylinderGeometry(.15, .15, 3.4, 8); g.translate(PX + s * 4, -1.4, PZ + 1 + k * 4.4); B.add('woodProp', g.ni(), 0x6a5038); }
+	{
+		const lx = GX1 + BEACH - 10, lz = GZ1 + BEACH - 10;
+		const lh = new THREE.CylinderGeometry(1.6, 2.4, 18, 24); lh.translate(lx, 9, lz); B.add('plaster', worldUV(lh.ni(), 3), 0xf3efe8);
+		for (let k = 0; k < 3; k++) { const r = new THREE.CylinderGeometry(1.95 - k * .2, 2.05 - k * .2, 1.6, 24); r.translate(lx, 3 + k * 5, lz); B.add('plaster', r.ni(), 0xc23a2e); }
+		const top = new THREE.CylinderGeometry(1.2, 1.2, 2, 16); top.translate(lx, 19, lz); B.add('glassFront', top.ni(), 0xfff2b0);
+		const cap = new THREE.ConeGeometry(1.6, 1.6, 16); cap.translate(lx, 20.8, lz); B.add('metal', cap.ni(), 0xc23a2e);
+		solid(lx - 2, lz - 2, lx + 2, lz + 2, 20);
+		world.lighthouse = new THREE.Vector3(lx, 19, lz);
+	}
 
-	B.build(scene, M);
-
-	// ----- signs (each needs its own texture)
+	// ----- signs: dark backing batched with the city, faces merged per unique text (one draw call each)
+	const faceGroups = {};
 	for (const s of signs) {
+		const h = s.w / 4 * .8;
+		const back = new THREE.BoxGeometry(s.w, h, .12); back.rotateY(s.ry); back.translate(s.x, s.y, s.z);
+		B.add('dark', back.ni(), 0x1d2424);
+		const face = new THREE.PlaneGeometry(s.w - .08, h - .08); face.translate(0, 0, .065); face.rotateY(s.ry); face.translate(s.x, s.y, s.z);
+		const key = s.text + '|' + s.bg + '|' + s.fg;
+		(faceGroups[key] ||= { s, geos: [] }).geos.push(face);
+	}
+	B.build(scene, M);
+	for (const key in faceGroups) {
+		const { s, geos } = faceGroups[key];
 		const tex = T.signTexture(s.text, s.bg, s.fg);
 		const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: .25, roughness: .5 });
 		mat.userData.sign = true;
-		const mesh = new THREE.Mesh(new RoundedBoxGeometry(s.w, s.w / 4 * .8, .12, 2, .03), [mat, mat, mat, mat, mat, mat].map((m, i) => i === 4 ? m : new THREE.MeshStandardMaterial({ color: 0x1d2424, roughness: .5 })));
-		mesh.position.set(s.x, s.y, s.z); mesh.rotation.y = s.ry; mesh.castShadow = true;
+		const mesh = new THREE.Mesh(mergeGeometries(geos, false), mat);
+		mesh.userData.static = true;
 		scene.add(mesh);
 		world.signMats ??= []; world.signMats.push(mat);
 	}
@@ -585,13 +754,20 @@ export function buildWorld(scene, env) {
 		MD.xf(new THREE.BoxGeometry(.06, 1.5, .08), [0, 0, 0]),
 		MD.xf(new THREE.BoxGeometry(1.7, .08, .32), [0, -.86, .1]),
 	]);
-	const frameMesh = new THREE.InstancedMesh(frameGeo, new THREE.MeshStandardMaterial({ color: 0xe6e2da, roughness: .6 }), winFrames.length);
+	const frameMat = new THREE.MeshStandardMaterial({ color: 0xe6e2da, roughness: .6 }), glassMat = makeWindowGlass(night);
 	const glassGeo = new THREE.PlaneGeometry(1.36, 1.5); glassGeo.translate(0, 0, .01);
-	const glassMesh = new THREE.InstancedMesh(glassGeo, makeWindowGlass(night), winGlass.length);
-	winFrames.forEach((m, i) => { frameMesh.setMatrixAt(i, m); glassMesh.setMatrixAt(i, m); glassMesh.setColorAt(i, winLit[i]); });
-	frameMesh.castShadow = true; frameMesh.receiveShadow = true; glassMesh.receiveShadow = true;
-	frameMesh.computeBoundingSphere(); glassMesh.computeBoundingSphere();
-	scene.add(frameMesh, glassMesh);
+	const _p = new THREE.Vector3();
+	const winChunks = {};
+	winFrames.forEach((m, i) => { _p.setFromMatrixPosition(m); const k = Math.floor(_p.x / 120) + ',' + Math.floor(_p.z / 120); (winChunks[k] ||= []).push(i); });
+	for (const k in winChunks) {
+		const idx = winChunks[k];
+		const frameMesh = new THREE.InstancedMesh(frameGeo, frameMat, idx.length), glassMesh = new THREE.InstancedMesh(glassGeo, glassMat, idx.length);
+		idx.forEach((wi, n) => { frameMesh.setMatrixAt(n, winFrames[wi]); glassMesh.setMatrixAt(n, winFrames[wi]); glassMesh.setColorAt(n, winLit[wi]); });
+		frameMesh.castShadow = true; frameMesh.receiveShadow = true; glassMesh.receiveShadow = true;
+		frameMesh.computeBoundingSphere(); glassMesh.computeBoundingSphere();
+		const [ix, iz] = k.split(',').map(Number); frameMesh.userData.chunk = glassMesh.userData.chunk = new THREE.Vector3(ix * 120 + 60, 0, iz * 120 + 60);
+		scene.add(frameMesh, glassMesh);
+	}
 
 	// ----- instanced props
 	const m = MD.mats();
@@ -621,13 +797,18 @@ export function buildWorld(scene, env) {
 		const geos = kinds[key];
 		if (!geos) continue;
 		world.instanced[key] = [];
-		for (const part in geos) {
+		// chunk instanced props too, so far-away parts of the island can be skipped
+		const chunks = {}; const _q = new THREE.Vector3();
+		for (const mm of inst[key]) { _q.setFromMatrixPosition(mm); const k = key === 'target' ? 'all' : Math.floor(_q.x / 120) + ',' + Math.floor(_q.z / 120); (chunks[k] ||= []).push(mm); }
+		for (const ck in chunks) for (const part in geos) {
 			let mat = propMats[part] || m[part];
 			if (key === 'pine' && part === 'leaves') mat = propMats.pineLeaves;
-			const im = new THREE.InstancedMesh(geos[part], mat, inst[key].length);
-			inst[key].forEach((mm, i) => im.setMatrixAt(i, mm));
+			const list = chunks[ck];
+			const im = new THREE.InstancedMesh(geos[part], mat, list.length);
+			list.forEach((mm, i) => im.setMatrixAt(i, mm));
 			im.castShadow = true; im.receiveShadow = true;
 			im.computeBoundingSphere();
+			if (ck !== 'all') { const [ix, iz] = ck.split(',').map(Number); im.userData.chunk = new THREE.Vector3(ix * 120 + 60, 0, iz * 120 + 60); }
 			scene.add(im);
 			world.instanced[key].push(im);
 		}
@@ -673,7 +854,7 @@ export function districtName(x, z) {
 		if (L.name) return L.name;
 		return ({ dealer: '항구 모터스', market: '중앙 시장', park: '꽃길 공원', garage: '정비 골목', hospital: '하버 병원', range: '하버 사격장', harbor: '항구 창고', home: '우리 집', homes: '주택가' })[L.special] || '응애마을';
 	}
-	if (z > 232) return '바닷가';
+	if (world.island && (z > world.island.GZ1 || x < world.island.GX0 || x > world.island.GX1 || z < world.island.GZ0)) return '바닷가';
 	return '응애마을 외곽';
 }
 

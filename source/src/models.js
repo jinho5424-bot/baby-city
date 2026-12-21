@@ -672,7 +672,8 @@ function extrudeStock() {
 }
 
 // ---------------------------------------------------------------- humans
-const skinCache = new Map();
+const skinCache = new Map(), lipCache = new Map();
+function lipMat(hex) { if (!lipCache.has(hex)) lipCache.set(hex, new THREE.MeshStandardMaterial({ color: new THREE.Color(hex).multiplyScalar(.72).lerp(new THREE.Color(0x9a4a48), .35), roughness: .35 })); return lipCache.get(hex); }
 function skinMat(hex) {
 	if (!skinCache.has(hex)) skinCache.set(hex, new THREE.MeshPhysicalMaterial({ color: hex, roughness: .55, sheen: .4, sheenColor: new THREE.Color(0xff9a80), sheenRoughness: .6 }));
 	return skinCache.get(hex);
@@ -692,32 +693,71 @@ function hairMat(hex) {
 const HG = {};
 function humanGeos() {
 	if (HG.ready) return HG;
-	HG.torso = new THREE.CapsuleGeometry(.17, .32, 6, 16); HG.torso.scale(1.05, 1, .62);
-	HG.chest = new THREE.CapsuleGeometry(.16, .12, 6, 16); HG.chest.rotateZ(Math.PI / 2); HG.chest.scale(1.2, 1, .72);
-	HG.hips = new THREE.CapsuleGeometry(.15, .12, 6, 16); HG.hips.rotateZ(Math.PI / 2); HG.hips.scale(1, 1, .72);
-	HG.neck = cyl(.05, .055, .1, 12);
-	HG.head = sph(.112, 28, 20); HG.head.scale(.92, 1.12, 1);
-	HG.jaw = sph(.09, 20, 12); HG.jaw.scale(.95, .7, 1);
-	HG.hairTop = new THREE.SphereGeometry(.122, 24, 14, 0, Math.PI * 2, 0, Math.PI * .55); HG.hairTop.scale(.95, 1.12, 1.05);
-	HG.hairLong = new THREE.CapsuleGeometry(.11, .16, 6, 14); HG.hairLong.scale(1.05, 1, .7);
-	HG.eye = sph(.016, 10, 8); HG.pupil = sph(.008, 8, 6);
-	HG.brow = rbox(.04, .008, .012, .003);
-	HG.nose = new THREE.ConeGeometry(.018, .045, 8); HG.nose.rotateX(-Math.PI / 2 - .4);
-	HG.ear = sph(.025, 10, 8); HG.ear.scale(.45, 1, .7);
-	HG.mouth = rbox(.04, .006, .01, .003);
-	HG.upperArm = new THREE.CapsuleGeometry(.05, .22, 4, 12); HG.upperArm.translate(0, -.15, 0);
-	HG.foreArm = new THREE.CapsuleGeometry(.042, .22, 4, 12); HG.foreArm.translate(0, -.14, 0);
-	HG.hand = new RoundedBoxGeometry(.065, .1, .035, 2, .015); HG.hand.translate(0, -.05, 0);
-	HG.thumb = new THREE.CapsuleGeometry(.014, .03, 3, 6);
-	HG.thigh = new THREE.CapsuleGeometry(.075, .34, 4, 12); HG.thigh.translate(0, -.22, 0);
-	HG.shin = new THREE.CapsuleGeometry(.058, .34, 4, 12); HG.shin.translate(0, -.21, 0);
-	HG.shoe = new RoundedBoxGeometry(.1, .08, .26, 2, .035); HG.shoe.translate(0, -.03, .05);
-	HG.sole = box(.105, .02, .265); HG.sole.translate(0, -.07, .05);
-	HG.collar = new THREE.TorusGeometry(.075, .018, 6, 16); HG.collar.rotateX(Math.PI / 2);
-	HG.belt = cyl(.165, .165, .04, 20, true); HG.belt.scale(1.1, 1, .74);
+	const M = (list) => merge(list.map(([g, pos, rot, scl]) => xf(g, pos, rot, scl)));
+	const caps = (r, l, cs = 8, rs = 20) => new THREE.CapsuleGeometry(r, l, cs, rs);
+	const ell = (rx, ry, rz, w = 20, h = 14) => { const g = sph(1, w, h); g.scale(rx, ry, rz); return g; };
+	// ---- torso (shirt): ribcage, pecs, shoulder blades, collar, placket, buttons, chest pocket
+	const torso = caps(.17, .32); torso.scale(1.05, 1, .62);
+	const chest = caps(.16, .12); chest.rotateZ(Math.PI / 2); chest.scale(1.2, 1, .72);
+	HG.torso = M([
+		[torso, [0, .2, 0]], [chest, [0, .36, 0]],
+		[ell(.075, .06, .04), [-.075, .36, .085]], [ell(.075, .06, .04), [.075, .36, .085]],           // pecs
+		[ell(.07, .09, .035), [-.08, .34, -.085]], [ell(.07, .09, .035), [.08, .34, -.085]],          // shoulder blades
+		[ell(.085, .05, .07), [-.17, .44, 0]], [ell(.085, .05, .07), [.17, .44, 0]],                  // shoulders
+		[new THREE.TorusGeometry(.075, .02, 8, 24), [0, .52, 0], [Math.PI / 2 + .25, 0, 0]],            // collar
+		[box(.03, .3, .012), [0, .3, .108]],                                                           // placket
+		...[0, 1, 2, 3, 4].map(i => [cyl(.007, .007, .006, 10), [0, .43 - i * .065, .116], [Math.PI / 2, 0, 0]]),
+		[box(.07, .075, .008), [.075, .38, .118]], [box(.074, .014, .01), [.075, .415, .12]],            // pocket + flap
+	]);
+	// ---- hips (pants): pelvis, glutes, fly, back pockets
+	const hips = caps(.15, .12); hips.rotateZ(Math.PI / 2); hips.scale(1, 1, .72);
+	HG.hips = M([[hips, [0, 0, 0]], [ell(.085, .09, .06), [-.07, -.04, -.075]], [ell(.085, .09, .06), [.07, -.04, -.075]], [box(.012, .1, .01), [0, -.02, .108]], [box(.06, .065, .008), [-.07, -.0, -.115], [-.25, 0, 0]], [box(.06, .065, .008), [.07, -.0, -.115], [-.25, 0, 0]]]);
+	HG.belt = cyl(.165, .165, .04, 24, true); HG.belt.scale(1.1, 1, .74);
 	HG.buckle = rbox(.05, .035, .01, .004);
-	HG.cap = new THREE.SphereGeometry(.125, 20, 10, 0, Math.PI * 2, 0, Math.PI * .5); HG.cap.scale(.98, .8, 1.05);
-	HG.brim = cyl(.12, .12, .012, 20); HG.brim.scale(.8, 1, 1.1);
+	// ---- neck (skin) with trapezius and adam's apple
+	HG.neck = M([[cyl(.05, .058, .12, 16), [0, .04, 0]], [ell(.09, .035, .05), [0, -.01, -.02]], [ell(.012, .016, .012), [0, .05, .045]]]);
+	// ---- head (skin): skull, jaw, cheekbones, chin, nose, nostrils, ears, eyelids, lips
+	const skull = sph(.112, 36, 26); skull.scale(.92, 1.12, 1);
+	const ear = (s) => [[ell(.012, .03, .022), [s * .104, 0, 0]], [new THREE.TorusGeometry(.02, .006, 6, 14, Math.PI * 1.4), [s * .108, .002, 0], [0, s * Math.PI / 2, 0]]];
+	HG.head = M([
+		[skull, [0, 0, 0]], [ell(.086, .062, .09, 24, 14), [0, -.05, .015]], [ell(.03, .026, .026), [0, -.088, .072]],        // jaw, chin
+		[ell(.028, .02, .022), [-.055, -.012, .078]], [ell(.028, .02, .022), [.055, -.012, .078]],                             // cheekbones
+		[box(.018, .05, .03), [0, .005, .1], [-.25, 0, 0]], [ell(.02, .016, .02), [0, -.022, .118]],                          // nose bridge + tip
+		[ell(.011, .009, .011), [-.013, -.028, .11]], [ell(.011, .009, .011), [.013, -.028, .11]],                             // nostrils
+		...ear(-1), ...ear(1),
+		[ell(.021, .006, .01), [-.038, .039, .097]], [ell(.021, .006, .01), [.038, .039, .097]],                                 // upper lids
+		[ell(.042, .02, .03), [0, .062, .085]],                                                                                 // brow ridge
+	]);
+	HG.eyes = M([[sph(.016, 14, 10), [-.038, .02, .093]], [sph(.016, 14, 10), [.038, .02, .093]]]);
+	HG.iris = M([[cyl(.008, .008, .003, 14), [-.038, .02, .1095], [Math.PI / 2, 0, 0]], [cyl(.008, .008, .003, 14), [.038, .02, .1095], [Math.PI / 2, 0, 0]]]);
+	HG.brows = M([[rbox(.042, .009, .012, .003), [-.04, .052, .102], [0, 0, .1]], [rbox(.042, .009, .012, .003), [.04, .052, .102], [0, 0, -.1]]]);
+	HG.lips = M([[ell(.026, .007, .012), [0, -.05, .1]], [ell(.024, .008, .011), [0, -.062, .098]]]);
+	HG.hairTop = new THREE.SphereGeometry(.122, 28, 16, 0, Math.PI * 2, 0, Math.PI * .55); HG.hairTop.scale(.95, 1.12, 1.05);
+	HG.hairLong = caps(.11, .16, 6, 16); HG.hairLong.scale(1.05, 1, .7);
+	// ---- arms: deltoid/bicep bulge, sleeve hem, tapered forearm, detailed hand with fingers
+	const ua = caps(.05, .22); ua.translate(0, -.15, 0);
+	HG.upperArm = M([[ua], [ell(.058, .075, .055), [0, -.06, 0]], [ell(.045, .06, .045), [0, -.16, .015]], [new THREE.TorusGeometry(.053, .008, 6, 18), [0, -.2, 0], [Math.PI / 2, 0, 0]]]);
+	const fa = new THREE.CylinderGeometry(.046, .034, .24, 16); fa.translate(0, -.12, 0);
+	HG.foreArm = M([[fa], [sph(.046, 14, 10), [0, 0, 0]], [ell(.05, .07, .045), [0, -.06, .005]], [sph(.034, 12, 8), [0, -.24, 0]]]);
+	const fingers = [];
+	for (let f = 0; f < 4; f++) {
+		const x = -.024 + f * .016, len = [.022, .026, .024, .019][f];
+		for (let k = 0; k < 3; k++) fingers.push([caps(.0075, len * (1 - k * .2), 3, 8), [x, -.105 - k * len * 1.05, .002]]);
+		fingers.push([sph(.009, 8, 6), [x, -.098, .006]]); // knuckle
+	}
+	HG.hand = M([[new RoundedBoxGeometry(.065, .09, .03, 2, .012), [0, -.05, 0]], ...fingers]);
+	HG.thumb = M([[caps(.01, .025, 3, 8), [0, 0, 0]], [caps(.009, .02, 3, 8), [0, -.03, .008], [.3, 0, 0]]]);
+	// ---- legs: thigh with quad and knee, shin with calf, cuffs
+	const th = caps(.075, .34); th.translate(0, -.22, 0);
+	HG.thigh = M([[th], [ell(.075, .14, .065), [0, -.2, .02]], [ell(.05, .04, .04), [0, -.42, .045]]]);
+	const sh = caps(.058, .34); sh.translate(0, -.21, 0);
+	HG.shin = M([[sh], [ell(.06, .11, .06), [0, -.12, -.025]], [new THREE.TorusGeometry(.062, .01, 6, 18), [0, -.4, 0], [Math.PI / 2, 0, 0]]]);
+	// ---- shoes: upper, toe cap, heel counter, tongue, laces
+	HG.shoe = M([[new RoundedBoxGeometry(.1, .08, .26, 2, .035), [0, -.03, .05]], [ell(.05, .035, .05), [0, -.035, .16]], [rbox(.095, .06, .05, .015), [0, -.03, -.065]], [rbox(.05, .03, .09, .01), [0, .015, .09], [-.3, 0, 0]], ...[0, 1, 2, 3].map(i => [box(.055, .006, .006), [0, .02 - i * .008, .06 + i * .022], [-.3, 0, 0]])]);
+	HG.sole = M([[box(.105, .02, .265), [0, -.07, .05]], [box(.1, .028, .06), [0, -.064, -.06]]]);
+	HG.collar = new THREE.TorusGeometry(.075, .018, 6, 16); HG.collar.rotateX(Math.PI / 2);
+	HG.cap = new THREE.SphereGeometry(.125, 24, 12, 0, Math.PI * 2, 0, Math.PI * .5); HG.cap.scale(.98, .8, 1.05);
+	HG.brim = cyl(.12, .12, .012, 24); HG.brim.scale(.8, 1, 1.1);
 	HG.ready = true;
 	return HG;
 }
@@ -746,24 +786,18 @@ export function makeHuman(look = {}) {
 	mk(G.belt, m.trim, hips, [0, .07, 0]);
 	mk(G.buckle, m.chrome, hips, [0, .07, .115]);
 	const spine = new THREE.Group(); spine.position.y = .08; hips.add(spine);
-	mk(G.torso, shirt, spine, [0, .2, 0]);
-	mk(G.chest, shirt, spine, [0, .36, 0]);
+	mk(G.torso, shirt, spine);
 	if (look.jacket) mk(G.collar, clothMat(look.jacket), spine, [0, .52, 0]);
 	const neck = new THREE.Group(); neck.position.y = .52; spine.add(neck);
-	mk(G.neck, skin, neck, [0, .04, 0]);
+	mk(G.neck, skin, neck, [0, 0, 0]);
 	const head = new THREE.Group(); head.position.y = .17; neck.add(head);
 	mk(G.head, skin, head);
-	mk(G.jaw, skin, head, [0, -.05, .015]);
-	for (const s of [-1, 1]) {
-		mk(G.eye, eyeW, head, [s * .038, .02, .093]);
-		mk(G.pupil, eyeD, head, [s * .038, .02, .107]);
-		mk(G.brow, hair, head, [s * .04, .05, .1], [0, 0, s * -.1]);
-		mk(G.ear, skin, head, [s * .104, .0, 0]);
-	}
-	mk(G.nose, skin, head, [0, -.01, .11]);
-	mk(G.mouth, new THREE.MeshStandardMaterial({ color: 0x8a4a42, roughness: .5 }), head, [0, -.055, .098]);
+	mk(G.eyes, eyeW, head);
+	mk(G.iris, eyeD, head);
+	mk(G.brows, hair, head);
+	mk(G.lips, lipMat(look.skin || SKINS[1]), head);
 	if (look.hat === 'cap') { mk(G.cap, clothMat(look.hatColor || '#b03030'), head, [0, .03, 0]); mk(G.brim, clothMat(look.hatColor || '#b03030'), head, [0, .035, .09], [-.12, 0, 0]); }
-	else mk(G.hairTop, hair, head, [0, .012, -.008]);
+	else mk(G.hairTop, hair, head, [0, .02, -.018], [-.5, 0, 0]);
 	if (look.longHair) mk(G.hairLong, hair, head, [0, -.08, -.06]);
 	const limbs = {};
 	for (const s of [-1, 1]) {
