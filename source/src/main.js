@@ -98,9 +98,18 @@ makeWater();
 // lamp light pool (nearest street lamps get real lights at night)
 const lampLights = [];
 for (let i = 0; i < 10; i++) { const l = new THREE.PointLight(0xffc886, 0, 26, 1.6); scene.add(l); lampLights.push(l); }
-const flashLight = new THREE.PointLight(0xffc070, 0, 14, 2); scene.add(flashLight);
-const boomLight = new THREE.PointLight(0xff8a3a, 0, 45, 2); scene.add(boomLight);
-const sirenLight = new THREE.PointLight(0xff2020, 0, 30, 2); scene.add(sirenLight);
+// Every light in the scene costs every pixel, so muzzle flash / explosion / siren share ONE real light
+// (the others are just data holders) and street lamps exist only at night.
+const fxLight = new THREE.PointLight(0xffc070, 0, 14, 2); scene.add(fxLight);
+const flashLight = new THREE.PointLight(0xffc070, 0, 14, 2);
+const boomLight = new THREE.PointLight(0xff8a3a, 0, 45, 2);
+const sirenLight = new THREE.PointLight(0xff2020, 0, 30, 2);
+function resolveFxLight() {
+	const src = boomLight.intensity > 0 ? boomLight : flashLight.intensity > 0 ? flashLight : sirenLight.intensity > 0 ? sirenLight : null;
+	if (!src) { fxLight.intensity = 0; return; }
+	fxLight.position.copy(src.position); fxLight.color.copy(src.color); fxLight.intensity = src.intensity; fxLight.distance = src.distance;
+}
+let nightLightsOn = null;
 const headL = new THREE.SpotLight(0xfff1d8, 0, 70, .45, .6, 1.4); headL.castShadow = false;
 const headT = new THREE.Object3D(); scene.add(headL, headT); headL.target = headT;
 
@@ -129,7 +138,10 @@ const GradeShader = {
 	}`,
 };
 function setupPost() {
-	const q = QUALITY[S.quality];
+	const q = { ...QUALITY[S.quality] };
+	if (isTouch) { q.shadow = Math.min(q.shadow, 2048); q.water = false; q.soft = false; q.pr = Math.min(q.pr, 2); }
+	renderer.shadowMap.type = isTouch ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+	q.pr *= DR.scale;
 	renderer.setPixelRatio(q.pr);
 	renderer.setSize(innerWidth, innerHeight, false);
 	viewW = viewH = 0;
@@ -145,13 +157,15 @@ function setupPost() {
 		gtao.output = GTAOPass.OUTPUT.Default;
 		gtao.blendIntensity = .9;
 		gtao.updateGtaoMaterial({ radius: .55, distanceExponent: 1.4, thickness: 1.2, scale: 1, samples: S.quality === 'ultra' ? 16 : 10, distanceFallOff: 1, screenSpaceRadius: false });
-		gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, radiusExponent: 1, rings: 2, samples: 16 });
+		gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, radiusExponent: 1, rings: 2, samples: isTouch ? 8 : 16 });
+		if (isTouch) gtao.updateGtaoMaterial({ samples: 8 });
 		composer.addPass(gtao);
 	} else gtao = null;
 	if (q.bloom) { bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .22, .55, .95); composer.addPass(bloom); } else bloom = null;
 	outputPass = new OutputPass(); composer.addPass(outputPass);
 	grade = new ShaderPass(GradeShader); composer.addPass(grade);
-	if (q.smaa) { smaa = new SMAAPass(innerWidth * q.pr, innerHeight * q.pr); composer.addPass(smaa); } else smaa = null;
+	// phones have tiny dense pixels: SMAA buys little there, skip it
+	if (q.smaa && !isTouch) { smaa = new SMAAPass(innerWidth * q.pr, innerHeight * q.pr); composer.addPass(smaa); } else smaa = null;
 	// shadows
 	sun.shadow.mapSize.set(q.shadow, q.shadow);
 	sun.shadow.radius = q.soft ? 3 : 1.5;
@@ -159,7 +173,7 @@ function setupPost() {
 	if (water) {
 		water.visible = q.water; waterSimple.visible = !q.water;
 	}
-	lampLights.forEach((l, i) => l.visible = i < q.lamps);
+	nightLightsOn = null; // re-evaluated in updateLampLights
 }
 // Keep the drawing buffer and camera aspect in sync with the canvas' real on-screen size.
 // iOS Safari fires 'resize' before innerWidth/innerHeight are updated on rotation, which left the
@@ -176,6 +190,21 @@ function fitView(force = false) {
 	if (photo.active) photo.tracer?.reset();
 }
 addEventListener('resize', () => fitView());
+// mobile screen orientation: chosen in settings; if the phone is held the other way (e.g. rotation lock),
+// the whole game view is rotated with CSS and touch input is rotated back
+let touchRot = 0;
+function applyOrient() {
+	if (!isTouch) return;
+	const devPortrait = innerHeight > innerWidth, want = S.orient || 'landscape';
+	const rot = want === 'landscape' && devPortrait ? 90 : want === 'portrait' && !devPortrait ? -90 : 0;
+	if (rot === touchRot && document.body.dataset.o === want) return;
+	touchRot = rot; document.body.dataset.o = want;
+	const b = document.body.classList;
+	b.toggle('rot90', rot === 90); b.toggle('rotm90', rot === -90);
+	b.toggle('pui', want === 'portrait' || (want === 'auto' && devPortrait));
+	fitView(true);
+}
+const tdelta = (dx, dy) => touchRot === 90 ? [dy, -dx] : touchRot === -90 ? [-dy, dx] : [dx, dy];
 addEventListener('orientationchange', () => { for (const t of [50, 250, 600, 1000]) setTimeout(() => fitView(), t); });
 visualViewport?.addEventListener('resize', () => fitView());
 
@@ -717,7 +746,14 @@ function updateNPC(n, dt) {
 	const dc = n.pos.distanceTo(camera.position);
 	const vis = dc < (isTouch ? 45 : 75) && n.near;
 	n.model.visible = vis;
+	if (vis) humanLod(n.model, dc);
 	if (vis && (dc < 30 || (n.lod = (n.lod || 0) + 1) % 2 === 0)) n.pose(); // far ones animate at half rate
+}
+// human LOD: tiny face/detail parts only up close, shadows only within mid range
+function humanLod(m, d) {
+	const u = m.userData, wd = d < 16 ? 1 : 0, ws = d < (isTouch ? 18 : 30) ? 1 : 0;
+	if (u.lodD !== wd) { u.lodD = wd; for (const o of u.det) o.visible = !!wd; }
+	if (u.lodS !== ws) { u.lodS = ws; for (const o of u.all) o.castShadow = !!ws; for (const o of u.det) o.castShadow = false; }
 }
 function scare(p, r = 30) { for (const n of npcs) if (!n.dead && n.pos.distanceTo(p) < r) { if (n.armed && !n.armHurt) { n.hostile = Math.max(n.hostile || 0, 20); continue; } n.flee = 6 + rand() * 4; const away = n.horiz ? Math.sign(n.pos.x - p.x) : Math.sign(n.pos.z - p.z); n.dir = away || 1; } }
 
@@ -1248,6 +1284,7 @@ function updateEffects(dt) {
 	}
 	if (game.flashT > 0) { game.flashT -= dt; if (game.flashT <= 0) flashLight.intensity = 0; }
 	if (game.boomT > 0) { game.boomT -= dt; boomLight.intensity = Math.max(0, game.boomT / .7) ** 2 * 600; }
+	resolveFxLight();
 }
 
 // ================================================================ camera
@@ -1663,6 +1700,13 @@ function updateLampLights() {
 		lampLights.forEach((L, i) => { if (_lampSort[i]) L.position.copy(_lampSort[i][1]).add(new V3(0, -.3, 0)); });
 	}
 	lampLights.forEach(L => L.intensity = n * 90);
+	const on = n > .08;
+	if (on !== nightLightsOn) { // toggled only at dusk / dawn (each toggle recompiles shaders once)
+		nightLightsOn = on;
+		const cap = Math.min(QUALITY[S.quality].lamps, isTouch ? 3 : 99);
+		lampLights.forEach((l, i) => l.visible = on && i < cap);
+		headL.visible = on;
+	}
 }
 
 // ================================================================ minimap
@@ -1792,7 +1836,7 @@ function updateHUD(dt) {
 // ================================================================ pause menu & settings
 function openPause() {
 	uiOpen = 'pause'; $('pause').hidden = false;
-	$('qPause').value = S.quality; $('viewSel').value = S.view; $('sens').value = S.sens; $('fov').value = S.fov; $('tod').value = Math.floor(S.clock); $('timeSpeed').value = S.timeSpeed; $('runMode').value = S.runMode || 'button';
+	$('qPause').value = S.quality; $('viewSel').value = S.view; $('sens').value = S.sens; $('fov').value = S.fov; $('tod').value = Math.floor(S.clock); $('timeSpeed').value = S.timeSpeed; $('runMode').value = S.runMode || 'button'; $('orientSel').value = S.orient || 'landscape'; $('autoResSel').value = S.autoRes === false ? 'off' : 'on';
 	updateAdminBadge();
 }
 function closePause() { $('pause').hidden = true; uiOpen = null; lockPointer(); save(); }
@@ -1838,6 +1882,8 @@ $('sens').oninput = e => S.sens = +e.target.value;
 $('fov').oninput = e => { S.fov = +e.target.value; };
 $('tod').oninput = e => { S.clock = +e.target.value; };
 $('timeSpeed').onchange = e => S.timeSpeed = +e.target.value;
+$('orientSel').onchange = e => { S.orient = e.target.value; applyOrient(); save(); };
+$('autoResSel').onchange = e => { S.autoRes = e.target.value === 'on'; if (!S.autoRes && DR.scale !== 1) { DR.scale = 1; setupPost(); } save(); };
 $('runMode').onchange = e => { S.runMode = e.target.value; $('runBtn').hidden = S.runMode === 'auto'; save(); };
 $('saveNow').onclick = () => { save(); toast('저장했습니다'); };
 $('respawn').onclick = () => { closePause(); if (player && !player.dead) die('재설정', '병원에서 다시 시작합니다'); };
@@ -1976,7 +2022,7 @@ function buildPTScene() {
 	s.position.copy(sun.position); s.target.position.copy(sun.target.position);
 	pt.add(s, s.target);
 	if (night.value > .2) for (const L of lampLights) if (L.visible && L.intensity > 0) { const l = new THREE.PointLight(L.color, L.intensity, L.distance, L.decay); l.position.copy(L.position); pt.add(l); }
-	if (headL.intensity > 0) { const l = headL.clone(); const t = new THREE.Object3D(); t.position.copy(headT.position); l.target = t; pt.add(l, t); }
+	if (headL.visible && headL.intensity > 0) { const l = headL.clone(); const t = new THREE.Object3D(); t.position.copy(headT.position); l.target = t; pt.add(l, t); }
 	// environment: equirect render of the current sky
 	const cubeRT = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType });
 	const cc = new THREE.CubeCamera(1, 3000, cubeRT);
@@ -2014,13 +2060,32 @@ $('photoSave').onclick = () => photo.wantSave = true;
 
 // ================================================================ main loop
 let last = performance.now(), acc = 0;
+// dynamic resolution: render fewer pixels when frames take longer than ~60 fps allows, more when there is headroom
+const DR = { scale: 1, acc: 0, n: 0, cool: 0 };
+function dynRes(raw) {
+	if (raw > 250) return; // tab switch / hitch
+	DR.acc += raw; DR.n++;
+	if (DR.n < 45) return;
+	const avg = DR.acc / DR.n; DR.acc = 0; DR.n = 0;
+	if (DR.cool-- > 0) return;
+	const min = isTouch ? .5 : .6;
+	let next = DR.scale;
+	if (avg > 18.2) next = Math.max(min, DR.scale * (avg > 26 ? .8 : .9));
+	else if (avg < 15.2) next = Math.min(1, DR.scale * 1.06);
+	if (Math.abs(next - DR.scale) > .01) {
+		DR.scale = next; DR.cool = 1;
+		const pr = Math.min(QUALITY[S.quality].pr, isTouch ? 2 : 9) * DR.scale;
+		renderer.setPixelRatio(pr); composer.setPixelRatio(pr); fitView(true);
+	}
+}
 function frame(now) {
 	requestAnimationFrame(frame);
-	const dt = Math.min(.05, (now - last) / 1000); last = now;
+	const raw = now - last;
+	const dt = Math.min(.05, raw / 1000); last = now;
 	if (!game.started) return;
+	if (S.autoRes !== false) dynRes(raw);
+	applyOrient();
 	fitView();
-	// mobile is landscape-only: while held upright, show the rotate overlay and freeze the game
-	if (isTouch && innerHeight > innerWidth) { pressed.clear(); mouse.clicked = false; return; }
 	if (photo.active) { updateTouchUI(); if (pressed.has('p')) exitPhoto(); pressed.clear(); mouse.clicked = false; renderPhoto(); return; }
 	if (!uiOpen) step(dt); else updateTouchUI();
 	pressed.clear(); mouse.clicked = false;
@@ -2103,6 +2168,8 @@ function cullChunks() {
 }
 function render(dt) {
 	cullChunks();
+	// phones: refresh the shadow map every other frame (sun moves slowly; halves shadow cost)
+	if (isTouch) { renderer.shadowMap.autoUpdate = false; if ((render.f = (render.f || 0) + 1) % 2 === 0) renderer.shadowMap.needsUpdate = true; }
 	grade.uniforms.time.value = game.time;
 	composer.render(dt);
 }
@@ -2113,8 +2180,8 @@ const isTouch = /[?&]touch=1/.test(location.search) || (!/[?&]touch=0/.test(loca
 const touchState = { stickId: null, lookId: null, sx: 0, sy: 0, lx: 0, ly: 0, mx: 0, my: 0 };
 const TOUCH_TEXT = {
 	look: '화면 오른쪽을 손가락으로 드래그해 주변을 둘러보세요.',
-	walk: '왼쪽 아래 십자 방향키로 걸어 보세요.',
-	run: '방향키 가운데 달리기 버튼을 켜고 움직이면 달립니다.',
+	walk: '왼쪽 아래 조이스틱으로 걸어 보세요.',
+	run: '달리기 버튼을 켜고 움직이면 달립니다.',
 	jump: '점프 버튼을 눌러 보세요.',
 	view: '시점 버튼을 두 번 눌러 1인칭과 3인칭을 바꿔 보세요.',
 	car: '파란 표시가 있는 연습용 해치백까지 걸어가 탑승 버튼을 누르세요.',
@@ -2139,7 +2206,7 @@ function setupTouch() {
 		nub.style.transform = `translate(${x * R}px, ${y * R}px)`;
 	};
 	const moveStick = t => {
-		let x = (t.clientX - touchState.sx) / R, y = (t.clientY - touchState.sy) / R;
+		let [x, y] = tdelta(t.clientX - touchState.sx, t.clientY - touchState.sy); x /= R; y /= R;
 		const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
 		if (m < .12) { x = 0; y = 0; }
 		setMove(x, y);
@@ -2167,7 +2234,8 @@ function setupTouch() {
 		t = touchState.lookId !== null && findT(e, touchState.lookId);
 		if (t) {
 			const k = photo.active ? 1 : S.touchSens || 1.6;
-			mouse.dx += (t.clientX - touchState.lx) * k; mouse.dy += (t.clientY - touchState.ly) * k;
+			const [ddx, ddy] = tdelta(t.clientX - touchState.lx, t.clientY - touchState.ly);
+			mouse.dx += ddx * k; mouse.dy += ddy * k;
 			touchState.lx = t.clientX; touchState.ly = t.clientY; mouse.lastMove = performance.now();
 		}
 		if (game.started && !uiOpen) e.preventDefault();
@@ -2206,7 +2274,7 @@ function setupTouch() {
 }
 function goFullscreen() {
 	const de = document.documentElement;
-	try { const r = (de.requestFullscreen || de.webkitRequestFullscreen).call(de, { navigationUI: 'hide' }); r?.then?.(() => screen.orientation?.lock?.('landscape').catch(() => { })).catch(() => { }); } catch { }
+	try { const r = (de.requestFullscreen || de.webkitRequestFullscreen).call(de, { navigationUI: 'hide' }); r?.then?.(() => S.orient !== 'auto' && screen.orientation?.lock?.(S.orient || 'landscape').catch(() => { })).catch(() => { }); } catch { }
 }
 function updateTouchUI() {
 	if (!isTouch) return;

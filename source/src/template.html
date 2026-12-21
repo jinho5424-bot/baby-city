@@ -13,6 +13,7 @@
 <title>응애마을 · REALISTIC</title>
 <style>
 *{box-sizing:border-box}
+html{--vw:1vw;--vh:1vh}body.rot90,body.rotm90{--vw:1vh;--vh:1vw}
 html,body{margin:0;height:100%;background:#0c1312;color:#f0eee3;font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow:hidden;user-select:none}
 canvas#game{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none}
 button{font:inherit;color:inherit;cursor:pointer}
@@ -50,7 +51,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .speedo span{font-size:12px;letter-spacing:2px;margin-left:4px;color:#c7cdbd}
 .controls{position:absolute;right:20px;bottom:20px;padding:12px 14px;font-size:12px;display:grid;gap:6px;color:#d5dccd}
 .controls div{display:flex;justify-content:space-between;gap:16px}
-.tut{position:absolute;left:50%;top:18px;transform:translateX(-50%);width:min(560px,92vw);padding:14px 18px;pointer-events:none}
+.tut{position:absolute;left:50%;top:18px;transform:translateX(-50%);width:min(560px,calc(92 * var(--vw)));padding:14px 18px;pointer-events:none}
 .tut button{pointer-events:auto}
 .tut .head{display:flex;justify-content:space-between;align-items:center;font-size:12px;letter-spacing:1.5px;color:#9fd7c9}
 .tut h3{margin:6px 0 4px;font-size:19px;color:#f5e3a8}
@@ -60,7 +61,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .tut .prog div{height:100%;background:#e7ca79;transition:width .3s}
 .tut button{background:none;border:1px solid #ffffff30;border-radius:6px;padding:3px 10px;font-size:12px;color:#cfd8cc}
 .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(6,12,11,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);pointer-events:auto;z-index:10}
-.panel{width:min(620px,92vw);max-height:90vh;overflow:auto;padding:26px}
+.panel{width:min(620px,calc(92 * var(--vw)));max-height:calc(90 * var(--vh));overflow:auto;padding:26px}
 .panel h1{margin:0;font-size:46px;letter-spacing:6px;font-weight:900;color:#f4ecd0}
 .panel h2{margin:0 0 6px;font-size:24px;letter-spacing:2px}
 .panel p{color:#c3cdbf;font-size:14px;line-height:1.6}
@@ -84,12 +85,12 @@ label.chk{display:flex;gap:8px;align-items:center;font-size:14px;margin-top:12px
 .photo button{background:#ffffff14;border:1px solid #ffffff30;border-radius:6px;padding:6px 12px}
 .fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .6s;z-index:8;display:flex;align-items:center;justify-content:center;flex-direction:column}
 .fade.on{opacity:1}
-.fade h2{font-size:clamp(30px,6vw,70px);letter-spacing:10px;color:#d99d88;margin:0}
+.fade h2{font-size:clamp(30px,calc(6 * var(--vw)),70px);letter-spacing:10px;color:#d99d88;margin:0}
 .fade p{color:#ccc}
 .bigmap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.6);z-index:7;pointer-events:auto}
 .bigmap{flex-direction:column;gap:12px}
 #mapClose{font-size:16px;padding:10px 28px}
-.bigmap canvas{max-width:94vw;max-height:86vh;border-radius:10px;box-shadow:0 10px 40px #000}
+.bigmap canvas{max-width:calc(94 * var(--vw));max-height:calc(86 * var(--vh));border-radius:10px;box-shadow:0 10px 40px #000}
 .loading{margin-top:14px;font-size:13px;color:#e7ca79;min-height:18px}
 .hitflash{position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 160px rgba(200,20,10,.0);transition:box-shadow .25s}
 
@@ -123,22 +124,23 @@ body.touch .mapwrap{left:calc(8px + env(safe-area-inset-left));top:calc(8px + en
 body.touch #minimap{width:110px;height:110px}
 body.touch .top{display:none}
 body.touch .stats{transform:scale(.62);transform-origin:top right;right:8px;top:8px}
-body.touch .tut{top:calc(56px + env(safe-area-inset-top));left:50%;width:min(420px,calc(100vw - 280px));min-width:240px;padding:8px 12px;pointer-events:auto;background:rgba(14,24,22,.5)}
+body.touch .tut{top:calc(56px + env(safe-area-inset-top));left:50%;width:min(420px,calc(calc(100 * var(--vw)) - 280px));min-width:240px;padding:8px 12px;pointer-events:auto;background:rgba(14,24,22,.5)}
 body.touch .tut.mini p,body.touch .tut.mini .keys{display:none}body.touch .tut.mini h3{margin:2px 0 0}
 body.touch .tut h3{font-size:14px;margin:4px 0 2px}body.touch .tut p{font-size:12px;line-height:1.45}body.touch .tut .head{font-size:11px}
-@media (orientation:portrait){body.touch .tut{width:calc(100vw - 150px);left:auto;right:8px;transform:none;top:calc(56px + env(safe-area-inset-top))}body.touch .stats{right:auto;left:calc(8px + env(safe-area-inset-left));top:calc(128px + env(safe-area-inset-top));transform:scale(.55);transform-origin:top left}#pad .top{left:auto;right:calc(8px + env(safe-area-inset-right));transform:none}#pad .top button{width:50px}}
+body.pui .tut{width:calc(calc(100 * var(--vw)) - 150px);left:auto;right:8px;transform:none;top:calc(56px + env(safe-area-inset-top))}body.pui .stats{right:auto;left:calc(8px + env(safe-area-inset-left));top:calc(128px + env(safe-area-inset-top));transform:scale(.55);transform-origin:top left}body.pui #pad .top{left:auto;right:calc(8px + env(safe-area-inset-right));transform:none}body.pui #pad .top button{width:50px}
 body.touch .speedo{right:auto;left:calc(24px + env(safe-area-inset-left));transform:none;bottom:calc(180px + env(safe-area-inset-bottom));padding:6px 12px}
 body.touch .speedo strong{font-size:26px}
-body.touch .prompt{bottom:46%;font-size:12px;white-space:normal;max-width:60vw;text-align:center}
+body.touch .prompt{bottom:46%;font-size:12px;white-space:normal;max-width:calc(60 * var(--vw));text-align:center}
 body.touch .prompt kbd{display:none}
-body.touch .photo{flex-wrap:wrap;justify-content:center;width:92vw;font-size:12px}
+body.touch .photo{flex-wrap:wrap;justify-content:center;width:calc(92 * var(--vw));font-size:12px}
 @media (max-width:760px){.controls,.objective{display:none}.stats{transform:scale(.8);transform-origin:top right}#minimap{width:140px;height:140px}}
 #rotate{display:none;position:fixed;inset:0;z-index:9999;background:#0c1312;color:#f0eee3;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;font-size:17px;padding:24px}
 #rotate .ph{width:54px;height:92px;border:4px solid #e2c77a;border-radius:12px;animation:rot 1.8s ease-in-out infinite}
 @keyframes rot{0%,25%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
-@media (orientation:portrait){body.touch #rotate{display:flex}}
+body.rot90{position:fixed;left:0;top:0;width:100vh;height:100vw;transform-origin:0 0;transform:rotate(90deg) translateY(-100%);overflow:hidden}
+body.rotm90{position:fixed;left:0;top:0;width:100vh;height:100vw;transform-origin:0 0;transform:rotate(-90deg) translateX(-100%);overflow:hidden}
 #scopeOv{position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 50%,transparent 0,transparent 34vmin,#000 34.4vmin)}#scopeOv::before,#scopeOv::after{content:"";position:absolute;background:#000;left:50%;top:50%}#scopeOv::before{width:68vmin;height:1px;transform:translate(-50%,0)}#scopeOv::after{width:1px;height:68vmin;transform:translate(0,-50%)}#scopeOv i{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#d22}
-#shopList{max-height:62vh;overflow:auto}
+#shopList{max-height:calc(62 * var(--vh));overflow:auto}
 </style>
 </head>
 <body>
@@ -217,6 +219,8 @@ body.touch .photo{flex-wrap:wrap;justify-content:center;width:92vw;font-size:12p
 		<div class="row"><span>마우스 감도</span><input type="range" id="sens" min="0.3" max="2.5" step="0.05"></div>
 		<div class="row"><span>시야각 (FOV)</span><input type="range" id="fov" min="55" max="100" step="1"></div>
 		<div class="row"><span>시간</span><input type="range" id="tod" min="0" max="1439" step="1"></div>
+		<div class="row"><span>화면 방향 (모바일)</span><select id="orientSel"><option value="landscape">가로</option><option value="portrait">세로</option><option value="auto">자동 (폰 방향 따라)</option></select></div>
+		<div class="row"><span>자동 해상도 (60fps 유지)</span><select id="autoResSel"><option value="on">켜기</option><option value="off">끄기</option></select></div>
 		<div class="row"><span>달리기 (모바일)</span><select id="runMode"><option value="button">버튼으로 켜기</option><option value="auto">항상 자동 달리기</option></select></div>
 		<div class="row"><span>시간 흐름</span><select id="timeSpeed"><option value="0">멈춤</option><option value="1">보통</option><option value="4">빠르게</option></select></div>
 		<div class="ctrl-grid">
