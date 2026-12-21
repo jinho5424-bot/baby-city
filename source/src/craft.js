@@ -14,6 +14,8 @@ export const CRAFT = {
 	yacht: { name: '럭셔리 요트', kind: 'boat', price: 280000, max: 15, acc: 3, turn: .45, L: 20, cam: [24, 8] },
 	heli: { name: '헬리콥터', kind: 'heli', price: 450000, max: 42, L: 11, cam: [15, 5] },
 	plane: { name: '경비행기', kind: 'plane', price: 650000, max: 75, L: 9, cam: [17, 4.5] },
+	jet: { name: 'F-22 랩터', kind: 'plane', price: 3500000, max: 175, acc: .35, vto: 48, turnK: 1.9, L: 19, cam: [24, 6], weapon: 'jet' },
+	bomber: { name: 'B-2 폭격기', kind: 'plane', price: 8000000, max: 110, acc: .22, vto: 40, turnK: .9, L: 21, cam: [52, 15], weapon: 'bomb' },
 };
 
 // ---------------------------------------------------------------- models
@@ -74,7 +76,36 @@ function makePlane() {
 	g.add(mesh(new THREE.CylinderGeometry(.04, .04, .9, 6), dark, 0, .75, 3.2)); g.add(mesh(new THREE.CylinderGeometry(.22, .22, .16, 12).rotateZ(Math.PI / 2), dark, 0, .25, 3.2));
 	g.userData.prop = prop; return g;
 }
-const MAKERS = { speedboat: makeSpeedboat, yacht: makeYacht, heli: makeHeli, plane: makePlane };
+function flat(pts, th, mat, y = 0) {
+	const sh = new THREE.Shape(); sh.moveTo(pts[0][0], pts[0][1]); for (const q of pts.slice(1)) sh.lineTo(q[0], q[1]); sh.closePath();
+	const g = new THREE.ExtrudeGeometry(sh, { depth: th, bevelEnabled: true, bevelThickness: th * .3, bevelSize: th * .3, bevelSegments: 1 });
+	g.rotateX(Math.PI / 2); g.translate(0, y + th, 0); g.computeVertexNormals(); const k = mesh(g, mat); return k;
+}
+function makeJet() {
+	const g = new THREE.Group(), grey = M(0x8a929a, { r: .55, m: .35 }), dark = M(0x4b5259, { r: .6, m: .3 }), glass = M(0xc8a24a, { r: .05, m: .8, t: .75 }), glow = new THREE.MeshBasicMaterial({ color: 0xff9a40 });
+	// angular fuselage + chined nose
+	const body = mesh(new THREE.CylinderGeometry(.9, 1.3, 13, 6), grey, 0, 1.8, -.5); body.rotation.x = Math.PI / 2; body.rotation.y = Math.PI / 6; body.scale.set(1.5, 1, .7); g.add(body);
+	const nose = mesh(new THREE.ConeGeometry(.92, 5, 6), grey, 0, 1.8, 8.5); nose.rotation.x = Math.PI / 2; nose.rotation.y = Math.PI / 6; nose.scale.set(1.3, 1, .6); g.add(nose);
+	const can = mesh(new THREE.SphereGeometry(.75, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), glass, 0, 2.35, 5.2); can.scale.set(.9, .75, 2.6); g.add(can);
+	// diamond wings, stabilators, canted twin tails
+	g.add(flat([[1.2, 3.5], [7.2, -2.2], [7.2, -4.2], [1.2, -3.2]], .18, grey, 1.55)); g.add(flat([[-1.2, 3.5], [-7.2, -2.2], [-7.2, -4.2], [-1.2, -3.2]], .18, grey, 1.55));
+	g.add(flat([[1.4, -4.4], [4.6, -6.6], [4.6, -7.6], [1.4, -7.2]], .14, dark, 1.6)); g.add(flat([[-1.4, -4.4], [-4.6, -6.6], [-4.6, -7.6], [-1.4, -7.2]], .14, dark, 1.6));
+	for (const sd of [-1, 1]) { const t = flat([[0, -3.2], [0, -6.8], [3.2, -7.6], [3.4, -5.6]], .12, grey); t.rotation.z = sd * (Math.PI / 2 - .5); t.position.set(sd * 1.6, 2.1, 0); g.add(t); }
+	for (const sd of [-1, 1]) { const n = mesh(new THREE.CylinderGeometry(.55, .6, .5, 10), glow, sd * .7, 1.7, -7.2); n.rotation.x = Math.PI / 2; g.add(n); }
+	for (const z of [5.5, -1.5]) for (const sd of z > 0 ? [0] : [-1, 1]) { g.add(mesh(new THREE.CylinderGeometry(.06, .06, 1.1, 6), dark, sd * 1.4, .7, z)); g.add(mesh(new THREE.CylinderGeometry(.28, .28, .18, 10).rotateZ(Math.PI / 2), dark, sd * 1.4, .25, z)); }
+	g.userData.glow = glow; return g;
+}
+function makeBomber() {
+	const g = new THREE.Group(), skin = M(0x3a3f47, { r: .7, m: .25 }), dark = M(0x22262b, { r: .6, m: .3 }), glass = M(0x1a2228, { r: .05, m: .6 });
+	// flying wing with the sawtooth trailing edge
+	g.add(flat([[0, 11], [26, -3], [26, -5], [18, -8.5], [12, -5], [6, -8.5], [0, -5.5], [-6, -8.5], [-12, -5], [-18, -8.5], [-26, -5], [-26, -3]], .5, skin, 1.4));
+	const hump = mesh(new THREE.SphereGeometry(3, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), skin, 0, 1.9, 2.5); hump.scale.set(1.3, .55, 2.6); g.add(hump);
+	const win = mesh(new THREE.BoxGeometry(2.2, .35, .9), glass, 0, 3.4, 6.2); win.rotation.x = -.5; g.add(win);
+	for (const sd of [-1, 1]) { const e = mesh(new THREE.SphereGeometry(1.4, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), dark, sd * 4.5, 1.9, -1); e.scale.set(1, .4, 2.4); g.add(e); }
+	for (const x of [-5, 0, 5]) { g.add(mesh(new THREE.CylinderGeometry(.08, .08, 1.4, 6), dark, x, .7, x ? -1 : 6)); g.add(mesh(new THREE.CylinderGeometry(.35, .35, .25, 10).rotateZ(Math.PI / 2), dark, x, .3, x ? -1 : 6)); }
+	return g;
+}
+const MAKERS = { speedboat: makeSpeedboat, yacht: makeYacht, heli: makeHeli, plane: makePlane, jet: makeJet, bomber: makeBomber };
 
 // ---------------------------------------------------------------- world spots
 export function craftSpots() {
@@ -84,6 +115,8 @@ export function craftSpots() {
 		yacht: { x: px - 12, z: pz + 46, a: 0, board: { x: px + .5, z: pz + 46 } },
 		heli: { x: px + 46, z: I.GZ1 + 12, a: Math.PI, board: { x: px + 46, z: I.GZ1 + 6 } },
 		plane: { x: 6, z: RZ.at(-1), a: Math.PI / 2, board: { x: 6, z: RZ.at(-1) - 7 } },
+		jet: { x: 6, z: RZ.at(-2), a: Math.PI / 2, board: { x: 6, z: RZ.at(-2) - 8 } },
+		bomber: { x: world.bounds.X1 - 20, z: RZ.at(-1), a: -Math.PI / 2, board: { x: world.bounds.X1 - 20, z: RZ.at(-1) - 12 } },
 	};
 }
 const pierBox = () => { const { X0, X1 } = world.bounds, I = world.island, px = (X0 + X1) / 2, pz = I.GZ1 + I.BEACH - 4; return [px - .5, pz - 2, px + 4.5, pz + 62]; };
@@ -136,11 +169,13 @@ export function createCraft(ctx) {
 		boat: '보트 · 가속/후진: W·S (엑셀·브레이크) · 방향: A·D (운전대) · 부두·해변에서 F로 내리기',
 		heli: '헬기 · 상승: SPACE · 하강: C · 앞뒤: W·S · 회전: A·D (운전대) · 땅에 내려서 F',
 		plane: '비행기 · 출력: W·S (엑셀·브레이크) · 기수 올림/내림: SPACE·C · 선회: A·D (운전대) · 활주로에서 이륙',
+		jet: 'F-22 랩터 · 출력: W·S · 기수: SPACE·C · 선회: A·D · 기관포: 좌클릭/사격 · 미사일: X',
+		bomb: 'B-2 폭격기 · 출력: W·S · 기수: SPACE·C · 선회: A·D · 폭탄 투하: X (누르고 있으면 연속)',
 	};
 	function board_(u) {
 		const g = ctx.game;
 		g.ride = u; u.thr = 0; ctx.player().model.visible = false; ctx.player().vm.group.visible = false; ctx.camState.snap = true;
-		ctx.toast(HELP[u.D.kind]);
+		ctx.toast(HELP[u.D.weapon] || HELP[u.D.kind]);
 	}
 	function leave(force = false) {
 		const u = ctx.game.ride; if (!u) return;
@@ -201,39 +236,83 @@ export function createCraft(ctx) {
 		u.obj.userData.rotor.rotation.y += u.rpm * 32 * dt; u.obj.userData.tail.rotation.x += u.rpm * 40 * dt;
 		ctx.setSpeedInfo(`<b>${u.D.name}</b>${u.rpm < .85 ? `시동 ${Math.round(u.rpm * 100)}% · SPACE로 상승` : `고도 ${Math.round(u.pos.y - ground)}m · ${Math.round(Math.hypot(u.vel.x, u.vel.z) * 3.6)} km/h`}`);
 	}
+	function crash(u) {
+		ctx.blast?.(u.pos.clone(), u.D.weapon ? 18 : 10, u.D.weapon ? 400 : 200);
+		ctx.shake(1); ctx.toast(`💥 추락! ${u.D.name}이(가) 격납고로 돌아갔어요`); ctx.hurt?.(40);
+		leave(true); respawn(u.type); ctx.placePlayer?.(craftSpots()[u.type].board);
+	}
+	// ---- weapons: F-22 cannon + missiles, B-2 bombs (very strong on purpose)
+	const shells = [];
+	const shellGeo = { missile: new THREE.CylinderGeometry(.18, .18, 2.2, 8).rotateX(Math.PI / 2), bomb: new THREE.CapsuleGeometry(.45, 1.6, 4, 8).rotateX(Math.PI / 2) };
+	const shellMat = new THREE.MeshStandardMaterial({ color: 0x9aa0a6, roughness: .4, metalness: .6, emissive: 0x331100 });
+	function weapons(u, dt, f) {
+		const D = u.D; if (!D.weapon) return;
+		u.gunT = (u.gunT || 0) - dt; u.shotT = (u.shotT || 0) - dt;
+		u.reloadT = (u.reloadT || 0) + dt; if (u.reloadT > (D.weapon === 'bomb' ? 1.5 : 4)) { u.reloadT = 0; u.ammo = Math.min(D.weapon === 'bomb' ? 40 : 8, (u.ammo ?? (D.weapon === 'bomb' ? 40 : 8)) + 1); }
+		u.ammo ??= D.weapon === 'bomb' ? 40 : 8;
+		const nose = u.pos.clone().addScaledVector(f, D.L * .55).add(new V3(0, 1.8, 0));
+		if (D.weapon === 'jet' && ctx.mouse?.left && u.gunT <= 0) {
+			u.gunT = .045;
+			for (const sd of [-1, 1]) { const d = f.clone().add(new V3((Math.random() - .5) * .012, (Math.random() - .5) * .012, (Math.random() - .5) * .012)).normalize(); ctx.gunRay?.(nose.clone().add(new V3(Math.cos(u.a) * sd * .6, 0, -Math.sin(u.a) * sd * .6)), d, 160, 700); }
+		}
+		const want = ctx.pressed.has('x') || (D.weapon === 'bomb' && ctx.keys.has('x'));
+		if (want && u.shotT <= 0 && u.ammo > 0) {
+			u.ammo--;
+			if (D.weapon === 'jet') { u.shotT = .35; fireShell('missile', nose, f.clone().multiplyScalar(u.v + 190)); }
+			else { u.shotT = .18; const v = f.clone().multiplyScalar(u.v * .9); v.y = Math.min(v.y, 0); fireShell('bomb', u.pos.clone().add(new V3(0, .5, 0)), v); }
+		}
+	}
+	function fireShell(kind, p, v) {
+		const m = new THREE.Mesh(shellGeo[kind], shellMat); m.position.copy(p); m.castShadow = true; scene.add(m);
+		shells.push({ kind, m, p: p.clone(), v, t: 0 });
+	}
+	function updateShells(dt) {
+		for (let i = shells.length - 1; i >= 0; i--) {
+			const s = shells[i]; s.t += dt;
+			if (s.kind === 'bomb') s.v.y -= 22 * dt; else s.v.multiplyScalar(1 + dt * .4);
+			s.p.addScaledVector(s.v, dt); s.m.position.copy(s.p); s.m.lookAt(s.p.clone().add(s.v));
+			const ground = Math.max(groundY(s.p.x, s.p.z), isLand(s.p.x, s.p.z) ? 0 : WATER_Y);
+			const boom = s.p.y <= ground + .3 || hitsSolid(s.p, .5) || (s.t > .15 && ctx.hitTest?.(s.p, s.kind === 'bomb' ? 3 : 4)) || s.t > (s.kind === 'bomb' ? 20 : 6);
+			if (boom) { if (s.p.y <= ground + .3) s.p.y = ground + .3; ctx.blast?.(s.p.clone(), s.kind === 'bomb' ? 28 : 16, s.kind === 'bomb' ? 900 : 450); scene.remove(s.m); shells.splice(i, 1); }
+		}
+	}
 	function updatePlane(u, dt, inp) {
 		const D = u.D, ground = Math.max(groundY(u.pos.x, u.pos.z), isLand(u.pos.x, u.pos.z) ? 0 : WATER_Y);
 		u.thr = clamp(u.thr + inp.fwd * dt * .6, 0, 1);
-		u.v += ((u.thr * D.max - u.v) * .18 - (u.air ? Math.sin(u.pitch) * 9.8 : 0) - (!u.air && inp.fwd < 0 ? 12 : 0)) * dt;
+		u.v += ((u.thr * D.max - u.v) * (D.acc || .18) - (u.air ? Math.sin(u.pitch) * 9.8 : 0) - (!u.air && inp.fwd < 0 ? 12 : 0)) * dt;
 		u.v = Math.max(0, u.v);
 		const pitchIn = clamp(inp.up + inp.sy, -1, 1), rollIn = clamp(inp.steer + inp.sx, -1, 1);
 		if (!u.air) {
 			u.a -= rollIn * clamp(u.v / 8, 0, 1) * .6 * dt; u.roll = lerp(u.roll, 0, 1 - Math.exp(-5 * dt));
-			u.pitch = lerp(u.pitch, u.v > 28 ? Math.max(0, pitchIn) * .3 : 0, 1 - Math.exp(-3 * dt));
-			if (u.v > 30 && pitchIn > 0) u.air = true;
+			const vto = D.vto || 30;
+			u.pitch = lerp(u.pitch, u.v > vto - 2 ? Math.max(0, pitchIn) * .3 : 0, 1 - Math.exp(-3 * dt));
+			if (u.v > vto && pitchIn > 0) u.air = true;
 		} else {
 			u.roll = lerp(u.roll, rollIn * .9, 1 - Math.exp(-2 * dt));
-			u.pitch = clamp(u.pitch + pitchIn * .5 * dt * clamp(u.v / 35, .3, 1), -.75, .7);
-			if (u.v < 24) u.pitch = lerp(u.pitch, -.5, 1 - Math.exp(-.8 * dt)); // stall: nose drops
-			u.a -= Math.tan(u.roll) * 9.8 / Math.max(u.v, 20) * dt;
+			u.pitch = clamp(u.pitch + pitchIn * .5 * (D.turnK || 1) * dt * clamp(u.v / 35, .3, 1), -.75, .7);
+			if (u.v < (D.vto || 30) * .8) u.pitch = lerp(u.pitch, -.5, 1 - Math.exp(-.8 * dt)); // stall: nose drops
+			u.a -= Math.tan(u.roll) * 9.8 * (D.turnK || 1) / Math.max(u.v, 20) * dt * (D.turnK > 1 ? 2.2 : 1);
 		}
 		const f = new V3(Math.sin(u.a) * Math.cos(u.pitch), Math.sin(u.pitch), Math.cos(u.a) * Math.cos(u.pitch));
-		const sink = u.air && u.v < 24 ? (24 - u.v) * .4 : 0;
+		const stall = (D.vto || 30) * .8, sink = u.air && u.v < stall ? (stall - u.v) * .4 : 0;
 		const next = u.pos.clone().addScaledVector(f, u.v * dt); next.y -= sink * dt;
-		if (hitsSolid(next, 2.5)) { ctx.shake(1); ctx.toast('💥 추락! 비행기가 격납고로 돌아갔어요'); ctx.hurt?.(40); leave(true); respawn(u.type); ctx.placePlayer?.(craftSpots().plane.board); return; }
+		if (hitsSolid(next, 2.5)) { crash(u); return; }
 		u.pos.copy(next);
 		if (u.pos.y <= ground) {
 			const vy = u.v * Math.sin(u.pitch) - sink;
-			if (u.air && (vy < -9 || Math.abs(u.roll) > .6)) { ctx.shake(1); ctx.toast('💥 추락! 비행기가 격납고로 돌아갔어요'); ctx.hurt?.(40); leave(true); respawn(u.type); ctx.placePlayer?.(craftSpots().plane.board); return; }
+			if (u.air && (vy < -9 || Math.abs(u.roll) > .6)) { crash(u); return; }
 			if (u.air) ctx.toast('착륙!');
 			u.pos.y = ground; u.air = false; u.pitch = Math.max(0, u.pitch) * .5;
 			if (!isLand(u.pos.x, u.pos.z)) { u.v *= Math.exp(-3 * dt); }
 		}
 		u.pos.y = Math.min(u.pos.y, 900);
-		u.obj.userData.prop.rotation.z += (u.thr * 40 + 3) * dt;
-		ctx.setSpeedInfo(`<b>${D.name}</b>출력 ${Math.round(u.thr * 100)}% · ${Math.round(u.v * 3.6)} km/h${u.air ? ` · 고도 ${Math.round(u.pos.y - ground)}m` : u.v > 20 ? ' · SPACE로 이륙' : ''}`);
+		if (u.obj.userData.prop) u.obj.userData.prop.rotation.z += (u.thr * 40 + 3) * dt;
+		if (u.obj.userData.glow) u.obj.userData.glow.color.setHSL(.07, 1, .3 + u.thr * .35);
+		weapons(u, dt, f);
+		ctx.setSpeedInfo(`<b>${D.name}</b>출력 ${Math.round(u.thr * 100)}% · ${Math.round(u.v * 3.6)} km/h${u.air ? ` · 고도 ${Math.round(u.pos.y - ground)}m` : u.v > (D.vto || 30) - 10 ? ' · SPACE로 이륙' : ''}${D.weapon === 'jet' ? ` · 미사일 ${u.ammo ?? 8}` : D.weapon === 'bomb' ? ` · 폭탄 ${u.ammo ?? 40}` : ''}`);
 	}
 	function update(dt) {
+		updateShells(dt);
 		for (const t in units) { const u = units[t]; u.t += dt; if (u !== ctx.game.ride) { if (u.D.kind === 'heli') { u.rpm = Math.max(0, u.rpm - dt * .3); u.obj.userData.rotor.rotation.y += u.rpm * 32 * dt; } place(u); } }
 		const u = ctx.game.ride; if (!u) return;
 		if (ctx.pressed.has('f')) { ctx.pressed.delete('f'); leave(); if (!ctx.game.ride) return; }
