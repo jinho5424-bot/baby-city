@@ -14,6 +14,7 @@ import { Water } from 'three/examples/jsm/objects/Water.js';
 import { WebGLPathTracer } from 'three-gpu-pathtracer';
 import * as T from './tex.js';
 import * as MD from './models.js';
+import { createCraft, CRAFT, craftSpots } from './craft.js';
 import { createOnline } from './online.js';
 import { createNetPlay } from './netplay.js';
 import { world, buildWorld, buildGrid, solidsNear, groundY, raySolids, rayBox, districtName, RX, RZ, ROAD, WALK, CURB } from './world.js';
@@ -41,7 +42,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release
-const GAME_VERSION = 'v1.8.5 「방독면」';
+const GAME_VERSION = 'v1.9.0 「하늘과 바다」';
 $('ver').textContent = GAME_VERSION;
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
 function checkUpdate() {
@@ -407,9 +408,18 @@ let player, tutCar = null;
 const tut = { on: false, i: 0, look: 0, walk: 0, run: 0, jumps: 0, views: 0, hits: 0, photo: false, t: 0 };
 
 // ================================================================ world build (deferred until start so the intro paints first)
+let craft = null; // boats, yacht, helicopter, plane (craft.js)
 function buildEverything() {
 	buildWorld(scene, { night });
 	buildGrid();
+	craft = createCraft({
+		scene, camera, get S() { return S; }, game, player: () => player, keys, pressed, touchState, get isTouch() { return isTouch; }, wheelSteer, toast, fmt, save, camState,
+		shake: v => { game.shake = Math.max(game.shake || 0, v); },
+		hurt: n => { if (!(S.admin && S.god)) S.health = Math.max(1, S.health - n); },
+		placePlayer: q => { player.pos.set(q.x, groundY(q.x, q.z), q.z); player.vel?.set(0, 0, 0); },
+		setSpeedInfo: h => { game.objOverride = h; },
+	});
+	craft.init();
 	drawStaticMap();
 	// markers
 	setupUnderworld();
@@ -1847,6 +1857,12 @@ function updateDrone(dt) {
 function updateCamera(dt) {
 	const p = player;
 	if (game.drone) return;
+	if (game.ride) {
+		if ((mouse.locked || mouse.noLock) && !photo.active) camState.carYawOff -= mouse.dx * .0022 * S.sens;
+		mouse.dx = mouse.dy = 0;
+		if (performance.now() - mouse.lastMove > 1500) camState.carYawOff *= Math.exp(-2 * dt);
+		craft.camera(dt, camState.carYawOff, camState.snap); camState.snap = false; return;
+	}
 	const sens = .0022 * S.sens * (p.aim > .5 ? (mouse.right && weapon().zoom ? weapon().zoom * .8 : .6) : 1);
 	if ((mouse.locked || mouse.noLock) && !photo.active) {
 		if (p.car && S.view === 'third') camState.carYawOff -= mouse.dx * sens;
@@ -1942,7 +1958,7 @@ function updateViewModel(dt) {
 
 // ================================================================ interactions, jobs, shops
 function interactions(dt) {
-	let prompt = '';
+	let prompt = '', cp;
 	const p = player;
 	const near = (poi, r = 3.2) => poi && Math.hypot(poi.x - p.pos.x, poi.z - p.pos.z) < r;
 	if (p.car) {
@@ -1962,6 +1978,7 @@ function interactions(dt) {
 		else if (world.stores.some(st => near(st))) { prompt = '<kbd>F</kbd> 편의점 · 응애24'; if (pressed.has('f')) openShop('store'); }
 		else if (near(world.pois.realty)) { prompt = '<kbd>F</kbd> 하버 부동산 · 집·차고 구매'; if (pressed.has('f')) openShop('homes'); }
 		else if (HOUSES.some(h => S.houses?.includes(h.id) && near(h))) { prompt = '<kbd>F</kbd> 내 집 · 휴식하고 저장'; if (pressed.has('f')) sleep(); }
+		else if (craft && (cp = craft.prompt())) prompt = cp;
 		else if (c && c.wrecked) prompt = `${c.V.name} · 완전히 부서졌습니다`;
 		else if (c) {
 			prompt = `<kbd>F</kbd> ${c.police ? '경찰차 탈취' : c.owned || !c.driver ? '탑승' : '차량 탈취'} · ${c.V.name}`;
@@ -2376,6 +2393,7 @@ function mapPlaces() {
 	add(P.home, '#9fd7ff', '내 집 (기본)', 'home');
 	for (const st of world.stores) add(st, '#3ad07a', '응애24', 'store');
 	for (const g of gasStations()) add(g, '#ff5a5a', '주유소 OIL 24', 'gas');
+	if (world.island) { const cs = craftSpots(); add(cs.speedboat.board, '#5ad0ff', '마리나 · 보트·요트', 'boat'); add(cs.heli.board, '#5ad0ff', '헬기장', 'heli'); add(cs.plane.board, '#5ad0ff', '비행장 (활주로)', 'plane'); }
 	for (const h of HOUSES) if (S.houses?.includes(h.id)) add(h, '#9fd7ff', h.name, 'home');
 	for (const gr of GARAGES) add(gr, S.garages?.includes(gr.id) ? '#ffd23a' : '#8a8a8a', S.garages?.includes(gr.id) ? gr.name + ' (보유)' : gr.name, 'garage');
 	return out;
@@ -2531,7 +2549,7 @@ function updateHUD(dt) {
 	else obj = `<b>자유 탐험</b>시장(초록 표시)에서 배달 일을 받거나 차량 상점에서 차를 사 보세요.`;
 	if (game.gig) { const st = game.gig.stops[game.gig.i]; obj = `<b>${game.gig.T.title}</b>${st.label}${st.name ? ' · ' + st.name : ''} (${game.gig.i + 1}/${game.gig.stops.length}) · 파란 표시`; }
 	if (player.car?.taxi) obj = `<b>택시 이동 중</b>요금 약 ${fmt(Math.max(3, Math.round(3 + (player.car.dist || 0) / 1609 * 2.5)))} · F로 하차`;
-	if (game.drone) obj = game.objOverride || obj;
+	if (game.drone || game.ride) obj = game.objOverride || obj;
 	const bt = buffText(); if (bt) obj += `<br><small style="color:#9fe0b0">${bt}</small>`;
 	$('objective').innerHTML = obj;
 }
@@ -2970,7 +2988,7 @@ function buildDevTools() {
 	btn(q, '⛽ 지금 차 가득 주유', () => { const c = player.car; if (!c) { toast('차에 타고 있어야 해요'); return; } c.fuel = tankSize(c); c.dryWarn = c.lowWarn = false; if (c.ownIdx != null) (S.carFuel ||= {})[c.ownIdx] = c.fuel; c.nos = 1; toast('연료 · 니트로 가득'); });
 	btn(q, '🔧 타고 있는 차 풀튠', () => { const c = player.car; if (c?.ownIdx == null) { toast('내 차를 타고 있어야 해요'); return; } const m = (S.carMods ||= {})[c.ownIdx] ||= {}; for (const T of TUNE) m[T.id] = T.lv.length - 1; applyTune(c); save(); toast('풀튠 완료'); });
 	btn(q, '🧩 모든 총 파츠', () => { S.att = {}; MD.WEAPONS.forEach((w, i) => { if (w.cap) S.att[i] = ATTS.filter(A => A.ok(w)).map(A => A.id).filter(id => !(id === 'red' && ATTS.find(A => A.id === 'scope').ok(w))); }); wCache.clear(); refreshAtts(); save(); toast('모든 총에 파츠 장착'); });
-	btn(q, '🏠 모든 차·집·차고 소유', () => { for (const t of Object.keys(MD.VEHICLES)) if (t !== 'police' && !S.cars.includes(t)) { S.cars.push(t); spawnOwned(t, S.cars.length - 1); } S.houses = HOUSES.map(h => h.id); S.garages = GARAGES.map(g => g.id); HOUSES.forEach(h => h.marker.group.visible = true); GARAGES.forEach(g => g.marker.group.visible = true); save(); toast('전부 소유했습니다'); });
+	btn(q, '🏠 전부 소유 (차·집·보트·비행기)', () => { for (const t of Object.keys(MD.VEHICLES)) if (t !== 'police' && !S.cars.includes(t)) { S.cars.push(t); spawnOwned(t, S.cars.length - 1); } S.houses = HOUSES.map(h => h.id); S.garages = GARAGES.map(g => g.id); craft?.giveAll(); HOUSES.forEach(h => h.marker.group.visible = true); GARAGES.forEach(g => g.marker.group.visible = true); save(); toast('전부 소유했습니다'); });
 	sec('c', '켜고 끄기');
 	q = grid('c');
 	tog(q, 'infAmmo', '무한 탄약');
@@ -3282,12 +3300,15 @@ function step(dt) {
 	updateSignals();
 	updateNeeds(dt);
 	updateFuelRun(dt);
+	if (game.ride && player.dead) craft.leave(true);
+	if (craft && !game.ride) craft.update(dt);
 	updateRadio();
 	if (TURFS.length) updateTurf(dt);
 	if (!player.dead) {
 		if (game.drone) { updateDrone(dt); if (player.car) { player.car.throttle = 0; player.car.hand = true; } }
+		else if (game.ride) { craft.update(dt); $('prompt').hidden = true; if ($('actBtn')) $('actBtn').hidden = true; }
 		else { if (player.car) updatePlayerCar(dt); else updatePlayerFoot(dt); interactions(dt); }
-		if (pressed.has('t') && !game.drone) openPhone();
+		if (pressed.has('t') && !game.drone && !game.ride) openPhone();
 	} else { player.deadT += dt; player.k = 0; player.pose(); }
 	for (const c of cars) {
 		if (c.ai) {
@@ -3492,7 +3513,11 @@ function goFullscreen() {
 function updateTouchUI() {
 	if (!isTouch) return;
 	const pad = $('pad');
-	pad.classList.toggle('driving', !!player?.car && !game.drone);
+	const rk = game.ride?.D.kind;
+	pad.classList.toggle('driving', (!!player?.car || !!rk) && !game.drone);
+	pad.classList.toggle('riding', !!rk); pad.classList.toggle('flying', rk === 'heli' || rk === 'plane');
+	if (rk && pad.dataset.rk !== rk) { pad.dataset.rk = rk; $('flyUp').textContent = rk === 'plane' ? '기수 ▲' : '상승 ▲'; $('flyDn').textContent = rk === 'plane' ? '기수 ▼' : '하강 ▼'; }
+	if (rk && isTouch) wheelUpdate(1 / 60);
 	pad.hidden = !!uiOpen || photo.active || !game.started;
 	if (player && isMelee(weapon()) && mouse.right) { mouse.right = false; $('aimBtn')?.classList.remove('lit'); }
 }
@@ -3651,3 +3676,4 @@ window.eungaeOnline.subscribe = window.eungaeOnline.on_;
 
 // debug/testing hooks
 window.__game = { shootRay, aimRay, S, game, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, TURFS: () => TURFS, placeNPC, RXZ: [RX, RZ] };
+window.__craftSpots = craftSpots;
