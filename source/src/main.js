@@ -15,6 +15,7 @@ import { WebGLPathTracer } from 'three-gpu-pathtracer';
 import * as T from './tex.js';
 import * as MD from './models.js';
 import { createOnline } from './online.js';
+import { createNetPlay } from './netplay.js';
 import { world, buildWorld, buildGrid, solidsNear, groundY, raySolids, rayBox, districtName, RX, RZ, ROAD, WALK, CURB } from './world.js';
 
 const $ = id => document.getElementById(id);
@@ -40,7 +41,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release
-const GAME_VERSION = 'v1.6.0 「개발자」';
+const GAME_VERSION = 'v1.7.0 「크루」';
 $('ver').textContent = GAME_VERSION;
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
 function checkUpdate() {
@@ -383,6 +384,7 @@ function onEscape() {
 	if (uiOpen === 'shop') { closeShop(); return; }
 	if (uiOpen === 'phone') { closePhone(); return; }
 	if (uiOpen === 'map') { $('bigmap').hidden = true; uiOpen = null; return; }
+	if (uiOpen === 'net') { closeNet(); return; }
 	if (uiOpen === 'pause') { closePause(); return; }
 	openPause();
 }
@@ -1499,6 +1501,7 @@ function impact(h, dir, dmg) {
 		if (c.police) addWanted(0, 'shoot-police'); else crime(.4);
 		if (c.ai && c.driver === 'npc' && !c.police) { c.ai.panic = 3; }
 	} else if (h.kind === 'remote') {
+		if (netplay.sameCrew(h.remote)) return; // no friendly fire inside a crew
 		online.hit(h.remote, dmg * (h.head ? 2.5 : 1), h.rcar);
 		if (h.rcar) for (let i = 0; i < 4; i++) spark(h.point, dir.clone().multiplyScalar(-2).add(new V3(rand() - .5, rand(), rand() - .5).multiplyScalar(3)), 0xffd080);
 		else bloodPuff(h.point, 5);
@@ -1547,7 +1550,7 @@ function melee(w = MD.WEAPONS[0]) {
 			crime(.8); return;
 		}
 	}
-	if (online.on) { const rh = online.rayHit(player.pos.clone().add(new V3(0, 1.2, 0)).addScaledVector(f, -.3), f, w.range + .4); if (rh && !rh.car) { online.hit(rh.remote, w.dmg * buffM('dmg')); sfxThud(.6); game.hitMark = .15; return; } }
+	if (online.on) { const rh = online.rayHit(player.pos.clone().add(new V3(0, 1.2, 0)).addScaledVector(f, -.3), f, w.range + .4); if (rh && !rh.car && !netplay.sameCrew(rh.remote)) { online.hit(rh.remote, w.dmg * buffM('dmg')); sfxThud(.6); game.hitMark = .15; return; } }
 	// hitting a car dents it
 	if (w.base === 'melee') for (const c of cars) {
 		if (c === player.car || c.wrecked) continue;
@@ -1558,7 +1561,7 @@ function melee(w = MD.WEAPONS[0]) {
 function killNPC(n) {
 	n.dead = true; n.deadT = 0; n.k = 0;
 	bloodPool(n.pos);
-	crime(1.5);
+	if (!n.gang) crime(1.5);
 }
 
 // ---------------------------------------------------------------- wanted system
@@ -2353,7 +2356,7 @@ function drawMinimap() {
 	if (game.job) icon(game.job.target.x, game.job.target.z, '#ff9a3a', 9);
 	if (game.heist) icon(game.heist.target.x, game.heist.target.z, '#d23cff', 9);
 	if (tutMarker?.group.visible) icon(tutMarker.pos.x, tutMarker.pos.z, '#4ad0ff', 9);
-	if (online.on) for (const q of online.positions()) icon(q.x, q.z, '#38e8ff', 6);
+	if (online.on) for (const r of online.remotes()) icon(r.pos.x, r.pos.z, netplay.sameCrew(r) ? '#5dff9a' : '#38e8ff', 6);
 	// player arrow
 	mg.save(); mg.translate(W / 2, Hh / 2);
 	const pa = player.car ? player.car.a : player.yaw;
@@ -2788,6 +2791,7 @@ function frame(now) {
 	const dt = Math.min(.05, raw / 1000); last = now;
 	if (!game.started) return;
 	online.update(dt);
+	if (!uiOpen && !player.dead) netplay.update(dt);
 	if (S.autoRes !== false) dynRes(raw);
 	applyOrient();
 	fitView();
@@ -2819,6 +2823,7 @@ function step(dt) {
 	if (S.admin) { if (S.god) { S.health = 100; if (player?.car) { player.car.health = 100; player.car.damage = 0; } } if (S.noWanted) { game.wanted = 0; game.heat = 0; } }
 	if (pressed.has('v')) { S.view = S.view === 'first' ? 'third' : 'first'; tut.views++; camState.snap = true; toast(S.view === 'first' ? '1인칭 시점' : '3인칭 시점'); }
 	if (pressed.has('p')) { enterPhoto(); return; }
+	if (pressed.has('k')) { openNet(); return; }
 	if (pressed.has('m')) { uiOpen = 'map'; $('bigmap').hidden = false; drawBigMap(); document.exitPointerLock?.(); return; }
 	updateSky(dt);
 	updateSignals();
@@ -3069,7 +3074,7 @@ function drawChat() {
 setInterval(drawChat, 1000);
 const online = createOnline({
 	scene, camera,
-	getLocal: () => { const p = player, c = p?.car; return p ? { p: [(c || p).pos.x, (c ? c.pos.y : p.pos.y), (c || p).pos.z], yaw: p.yaw, k: p.k, run: p.run, aim: p.aim, ground: p.onGround, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, car: c ? { type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, a: c.a, vf: c.vf, steer: c.steerA } : null } : { p: [0, 0, 0] }; },
+	getLocal: () => { const p = player, c = p?.car; return p ? { p: [(c || p).pos.x, (c ? c.pos.y : p.pos.y), (c || p).pos.z], yaw: p.yaw, k: p.k, run: p.run, aim: p.aim, ground: p.onGround, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, x: netplay.stateExtra(), car: c ? { type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, a: c.a, vf: c.vf, steer: c.steerA } : null } : { p: [0, 0, 0] }; },
 	onHit: (dmg, from, inCar, fromId) => {
 		if (player.dead) return;
 		game.pvp = { id: fromId, name: from, t: game.time };
@@ -3080,8 +3085,21 @@ const online = createOnline({
 	onDM: (from, text, fromId) => { chatLine(`✉️ ${from}: ${text}`); fire_('dm', from, text, fromId); },
 	onPay: (amt, from, fromId, memo) => { if (!amt) return; S.cash += amt; save(); chatLine(`💸 ${from}님이 ${fmt(amt)}을 보냈습니다${memo ? ' · ' + memo : ''}`); toast(`💸 ${from}님에게서 ${fmt(amt)} 입금`); sfxTone(1320, .12, 'sine', .08); fire_('pay', amt, from, fromId, memo); },
 	onStatus: () => { updateOnlineUI(); fire_('status', online.status); },
+	tagStyle: r => netplay.tagStyle(r),
+	onEvent: m => netplay.onEvent(m),
 	shotFx: (a, b, base, d) => { if (d > 220) return; tracer(a, b); muzzleFlash(a, b.clone().sub(a).normalize()); sfxShot(base === 'fist' || base === 'melee' ? 'pistol' : base, clamp(1 - d / 150, .08, .8)); },
 });
+const netplay = createNetPlay({
+	online, S, save, toast, chatLine, fmt, V3, player: () => player, npcs, makeMarker, markers, setWaypoint, RX, RZ, CURB, groundY, npcGun, game,
+	sfx: f => sfxTone(f, .1, 'sine', .07), close: () => closeNet(),
+});
+onlineBus.status.push(st => { if (st !== 'on') netplay.onOffline(); });
+function openNet() { uiOpen = 'net'; $('net').hidden = false; document.exitPointerLock?.(); keys.clear(); netplay.render(); }
+function closeNet() { $('net').hidden = true; if (uiOpen === 'net') uiOpen = null; lockPointer(); }
+$('netX').onclick = () => closeNet();
+let chatCrew = false;
+$('chatMode').onclick = e => { e.stopPropagation(); chatCrew = !chatCrew && !!S.crew; $('chatMode').textContent = chatCrew ? '크루' : '전체'; $('chatIn').focus(); };
+function sendChat(t) { if (chatCrew && S.crew) netplay.crewChat(t); else online.chat(t); }
 function updateOnlineUI() {
 	const st = online.status, on = online.on;
 	const label = { off: '오프라인', connecting: '접속 중…', on: `접속됨 · 온라인 ${online.players().length + 1}명`, fail: '접속 실패 (인터넷 확인 후 다시 시도)', lost: '연결 끊김' }[st] || st;
@@ -3089,6 +3107,7 @@ function updateOnlineUI() {
 	if ($('onList')) $('onList').textContent = on ? '접속자: ' + [online.name + ' (나)', ...online.players()].join(', ') : '';
 	const b = $('onBadge'); if (b) { b.hidden = !on; b.textContent = `🌐 온라인 ${online.players().length + 1}명`; }
 	const cb = $('chatBtn'); if (cb) cb.hidden = !on;
+	const nb = $('netBtn'); if (nb) nb.hidden = !on;
 }
 function openChat() {
 	if (!online.on) return;
@@ -3099,11 +3118,11 @@ function closeChat() { $('chatBar').hidden = true; $('chatIn').blur(); keys.clea
 $('chatIn').addEventListener('keydown', e => {
 	e.stopPropagation();
 	if (e.isComposing) return;
-	if (e.key === 'Enter') { online.chat($('chatIn').value); closeChat(); }
+	if (e.key === 'Enter') { sendChat($('chatIn').value); closeChat(); }
 	else if (e.key === 'Escape') closeChat();
 });
 $('chatIn').addEventListener('keyup', e => e.stopPropagation());
-$('chatSend').onclick = () => { online.chat($('chatIn').value); closeChat(); };
+$('chatSend').onclick = () => { sendChat($('chatIn').value); closeChat(); };
 $('chatBtn').addEventListener('click', e => { e.stopPropagation(); openChat(); });
 $('chatBtn').addEventListener('touchend', e => { e.preventDefault(); e.stopPropagation(); openChat(); }, { passive: false });
 addEventListener('keydown', e => { if (keyOf(e) === 'enter' && game.started && !uiOpen && online.on && $('chatBar').hidden && document.activeElement?.tagName !== 'INPUT') { e.preventDefault(); openChat(); } });
@@ -3144,4 +3163,4 @@ window.eungaeOnline = {
 window.eungaeOnline.subscribe = window.eungaeOnline.on_;
 
 // debug/testing hooks
-window.__game = { shootRay, aimRay, S, game, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar };
+window.__game = { shootRay, aimRay, S, game, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar };

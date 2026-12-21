@@ -117,6 +117,11 @@ body.touch #onBadge{top:calc(54px + env(safe-area-inset-top))}
 #pad #gears{position:absolute;right:calc(262px + env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:4px}#pad:not(.driving) #gears{display:none}
 #pad #gears button{width:40px;height:30px;border-radius:8px;font:800 14px system-ui}#pad #gears button.on{background:#e7ca79;color:#1b1b14}
 .gearHud{font-size:26px;margin-right:10px;color:#e7ca79;vertical-align:4px}
+#netInvite{position:fixed;left:50%;transform:translateX(-50%);top:calc(90px + env(safe-area-inset-top));z-index:45;background:#0b2a1cee;border:1px solid #5dff9a88;border-radius:12px;padding:8px 10px;display:flex;gap:8px;align-items:center;font:600 14px system-ui;color:#fff}
+#netInvite button{border:0;border-radius:8px;padding:6px 12px;font:700 14px system-ui;background:#2f9e5c;color:#fff}#netInvite #netInviteNo{background:#555}
+.netp{max-height:86vh;overflow:auto;width:min(560px,94vw)}.netp h3{margin:12px 0 6px;font-size:15px}.netp .row{display:flex!important;justify-content:space-between;align-items:center;gap:8px;margin:4px 0;padding:4px 0}.netp .row>span:first-child{flex:1;min-width:0;text-align:left}.netp .row small{display:block}.netp .btn{width:auto;display:inline-block;margin:4px 4px 0 0}
+.netp .dim{opacity:.7;font-size:12px}.netp .btn.sm{padding:4px 10px;font-size:13px;flex:none}.netp input{padding:6px 8px;border-radius:6px;border:1px solid #ffffff30;background:#0008;color:#fff;font-size:16px;flex:1}
+#chatBar #chatMode{background:#3a4b5a;padding:0 10px}
 #ver{position:fixed;right:calc(6px + env(safe-area-inset-right));bottom:calc(3px + env(safe-area-inset-bottom));font:600 10px system-ui;color:#ffffff80;text-shadow:0 1px 2px #000;pointer-events:none;z-index:20}
 #mapClose{align-self:center;font-size:16px;padding:10px 28px}
 .bigmap canvas{max-width:calc(94 * var(--vw));max-height:calc(86 * var(--vh));border-radius:10px;box-shadow:0 10px 40px #000}
@@ -222,7 +227,7 @@ body.rotm90{position:fixed;left:0;top:0;width:100vh;height:100vw;transform-origi
 	<div id="pedals" class="drive"><button data-key="s" class="pedal brake">브레이크</button><button data-key="n" id="nosBtn" class="pedal nos" hidden>니트로</button><button data-key="w" class="pedal gas">엑셀</button></div>
 	<div id="gears" class="drive"><button data-key="g_p">P</button><button data-key="g_r">R</button><button data-key="g_n">N</button><button data-key="g_d">D</button></div>
 	<div id="steer" class="drive"><button data-key="a">◀</button><button data-key="d">▶</button></div>
-	<div class="top"><button data-key="v">시점</button><button data-key="t">폰</button><button data-key="z" id="slowBtn">슬로우</button><button data-key="m">지도</button><button data-key="p">포토</button><button data-key="escape">메뉴</button><button id="chatBtn" hidden>채팅</button><button id="fsBtn" hidden>전체<br>화면</button></div>
+	<div class="top"><button data-key="v">시점</button><button data-key="t">폰</button><button data-key="z" id="slowBtn">슬로우</button><button data-key="m">지도</button><button data-key="p">포토</button><button data-key="escape">메뉴</button><button id="chatBtn" hidden>채팅</button><button data-key="k" id="netBtn" hidden>온라인</button><button id="fsBtn" hidden>전체<br>화면</button></div>
 	<div class="right">
 		<button data-key="tab" class="foot">무기</button><button data-key="r" class="foot">장전</button><button data-key="aim" id="aimBtn" class="foot">조준</button>
 		<button data-key="h" class="drive">경적</button><button data-key="r" id="actBtn" class="act" hidden>정비소</button>
@@ -294,8 +299,10 @@ body.rotm90{position:fixed;left:0;top:0;width:100vh;height:100vw;transform-origi
 </div>
 
 <div id="onBadge" hidden></div>
+<div id="netInvite" hidden><span id="netInviteText"></span><button id="netInviteYes">수락</button><button id="netInviteNo">거절</button></div>
+<div class="overlay" id="net" hidden><div class="panel glass netp"><button class="xclose" id="netX" aria-label="닫기">✕</button><h2>🌐 온라인 플레이 <small style="font-size:12px;opacity:.7">[K]</small></h2><div id="netBody"></div></div></div>
 <div id="chatLog"></div>
-<div id="chatBar" hidden><input id="chatIn" type="text" maxlength="120" autocomplete="off" enterkeyhint="send" placeholder="메시지 입력 (Enter 전송, ESC 취소)"><button id="chatSend">전송</button></div>
+<div id="chatBar" hidden><button id="chatMode">전체</button><input id="chatIn" type="text" maxlength="120" autocomplete="off" enterkeyhint="send" placeholder="메시지 입력 (Enter 전송, ESC 취소)"><button id="chatSend">전송</button></div>
 <div id="ver"></div><button id="updBtn" hidden></button>
 <div class="overlay" id="phone" hidden><div class="phoneBody"><div class="phoneTop"><span id="phTime">09:00</span><span>응애폰</span><button class="xclose" id="phoneX" aria-label="닫기">✕</button></div><div id="phScreen"></div></div></div>
 <div class="overlay" id="shop" hidden>

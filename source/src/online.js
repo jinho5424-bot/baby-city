@@ -23,13 +23,13 @@ export function createOnline(ctx) {
 	let cli = null, room = '', name = '', sendT = 0, status = 'off', lastErr = '';
 	const myLook = () => ({ shirt: SHIRTS[hash(name) % SHIRTS.length] });
 
-	function nameTag(text) {
+	function nameTag(text, color = '#fff') {
 		const c = document.createElement('canvas'); c.width = 256; c.height = 64;
 		const g = c.getContext('2d');
 		g.font = 'bold 34px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
 		const w = Math.min(250, g.measureText(text).width + 28);
 		g.fillStyle = '#000a'; g.beginPath(); g.roundRect?.(128 - w / 2, 8, w, 48, 18); g.fill();
-		g.fillStyle = '#fff'; g.fillText(text, 128, 33);
+		g.fillStyle = color; g.fillText(text, 128, 33);
 		const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
 		const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true, toneMapped: false, fog: false }));
 		s.scale.set(2.2, .55, 1); s.renderOrder = 10;
@@ -73,6 +73,9 @@ export function createOnline(ctx) {
 		if (np.distanceTo(r.pos) > 40) r.pos.copy(np);
 		r.tgt.copy(np); r.last = now;
 		r.s = m; r.hp = m.h ?? 100;
+		// name tag text/colour can depend on crew etc. (ctx.tagStyle) — rebuild when it changes
+		const ts = ctx.tagStyle?.(r) || { text: r.name, color: '#fff' }, tk = ts.text + ts.color;
+		if (tk !== r.tagKey) { { const v = r.tag.visible, pos = r.tag.position.clone(); ctx.scene.remove(r.tag); r.tag.material.map.dispose(); r.tag = nameTag(ts.text, ts.color); r.tag.position.copy(pos); r.tag.visible = v; ctx.scene.add(r.tag); } r.tagKey = tk; }
 		setCar(r, m.c);
 	}
 	function onEvent(m) {
@@ -82,6 +85,7 @@ export function createOnline(ctx) {
 		else if (m.t === 'pay' && m.to === id) ctx.onPay?.(Math.max(0, Math.floor(+m.amt || 0)), m.n, m.i, String(m.memo || '').slice(0, 60));
 		else if (m.t === 'dm' && m.to === id) ctx.onDM?.(m.n, String(m.x).slice(0, 200), m.i);
 		else if (m.t === 'kill') ctx.onChat?.(m.by === id ? `💀 ${m.n}님을 쓰러뜨렸습니다!` : `💀 ${m.byn || '누군가'} → ${m.n}`);
+		else if (ctx.onEvent?.(m)) { /* handled by game systems (crews, co-op, races) */ }
 		else if (m.t === 'shot') { const a = new V3(...m.a), b = new V3(...m.b); ctx.shotFx?.(a, b, m.w, a.distanceTo(ctx.camera.position)); }
 	}
 
@@ -127,6 +131,7 @@ export function createOnline(ctx) {
 			sendT = 1 / SEND_HZ;
 			const L = ctx.getLocal();
 			const m = { i: id, n: name, p: L.p.map(r2), y: r2(L.yaw), k: r2(L.k), r: r2(L.run), a: r2(L.aim), g: L.ground ? 1 : 0, w: L.weapon, wb: L.weaponBase, pc: r2(L.pitch), d: L.dead ? 1 : 0, h: Math.round(L.health), l: myLook() };
+			if (L.x) Object.assign(m, L.x);
 			if (L.car) m.c = { t: L.car.type, col: L.car.color, a: r2(L.car.a), vf: r2(L.car.vf), st: r2(L.car.steer || 0) };
 			cli.publish(base() + 's', JSON.stringify(m));
 		}
@@ -195,6 +200,8 @@ export function createOnline(ctx) {
 	return {
 		id, connect, leave, update, rayHit,
 		get on() { return !!cli; }, get status() { return status; }, get room() { return room; }, get name() { return name; }, get error() { return lastErr; },
+		emit: ev => { if (!cli) return false; emit(ev); return true; },
+		remotes: () => [...remotes.values()],
 		positions: () => [...remotes.values()].map(r => r.pos),
 		players: () => [...remotes.values()].map(r => r.name),
 		chat: text => { text = String(text).trim().slice(0, 120); if (!text || !cli) return false; emit({ t: 'chat', x: text }); ctx.onChat?.(`${name}: ${text}`, true); return true; },
