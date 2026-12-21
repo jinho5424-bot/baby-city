@@ -122,7 +122,7 @@ body.touch #onBadge{top:calc(54px + var(--sat))}
 #pad #gears{position:absolute;right:calc(262px + var(--sar));bottom:calc(18px + var(--sab));display:flex;flex-direction:column;gap:4px}#pad:not(.driving) #gears{display:none}
 #pad #gears button{width:40px;height:30px;border-radius:8px;font:800 14px system-ui}#pad #gears button.on{background:#e7ca79;color:#1b1b14}
 .gearHud{font-size:26px;margin-right:10px;color:#e7ca79;vertical-align:4px}
-#flyBtns{position:absolute;left:calc(196px + var(--sal));bottom:calc(30px + var(--sab));display:flex;flex-direction:column;gap:10px}#pad #flyBtns button{width:78px;height:58px;border-radius:14px;font:800 14px system-ui}#pad:not(.flying) #flyBtns{display:none!important}#pad.riding #gears,#pad.riding #nosBtn{display:none!important}
+#flyBtns{position:absolute;left:calc(196px + var(--sal));bottom:calc(20px + var(--sab));display:flex;flex-direction:column;gap:10px}#pad #flyBtns button{width:78px;height:58px;border-radius:14px;font:800 14px system-ui}#pad:not(.flying) #flyBtns{display:none!important}#pad.riding #gears,#pad.riding #nosBtn{display:none!important}
 #askBar{position:fixed;left:50%;transform:translateX(-50%);top:calc(130px + var(--sat));z-index:46;background:#2a1d0bee;border:1px solid #ffb55e99;border-radius:12px;padding:10px 12px;display:flex;gap:8px;align-items:center;font:600 14px system-ui;color:#fff;max-width:calc(94 * var(--vw));pointer-events:auto}#askBar span{flex:1}#askBar button{border:0;border-radius:9px;padding:10px 14px;font:800 14px system-ui;background:#e7ca79;color:#1b1b14;white-space:nowrap}#askBar #askNo{background:#ffffff26;color:#fff}
 #netInvite{position:fixed;left:50%;transform:translateX(-50%);top:calc(90px + var(--sat));z-index:45;background:#0b2a1cee;border:1px solid #5dff9a88;border-radius:12px;padding:8px 10px;display:flex;gap:8px;align-items:center;font:600 14px system-ui;color:#fff}
 #netInvite button{border:0;border-radius:8px;padding:6px 12px;font:700 14px system-ui;background:#2f9e5c;color:#fff}#netInvite #netInviteNo{background:#555}
@@ -234,15 +234,15 @@ body:not(.touch) .touchOnly{display:none}
 <div id="adminBadge" hidden style="position:fixed;left:50%;bottom:calc(6px + var(--sab));transform:translateX(-50%);z-index:6;font:800 11px system-ui;letter-spacing:2px;color:#ffd75e;background:#000a;padding:3px 10px;border-radius:10px;pointer-events:none">👑 관리자</div>
 <div id="pad" hidden>
 	<div id="stick" class="foot"><div id="nub"></div></div><button id="runBtn" class="foot">달리기</button>
-	<div id="flyBtns" class="drive"><button data-key=" " id="flyUp">상승 ▲</button><button data-key="c" id="flyDn">하강 ▼</button></div>
+	<div id="flyBtns" class="drive"><button data-key=" " id="flyUp">상승 ▲</button><button data-key="c" id="flyDn">하강 ▼</button><button data-key="x" id="flyFire" hidden>🚀 미사일</button></div>
 	<div id="pedals" class="drive"><button data-key="s" class="pedal brake">브레이크</button><button data-key="n" id="nosBtn" class="pedal nos" hidden>니트로</button><button data-key="w" class="pedal gas">엑셀</button></div>
 	<div id="gears" class="drive"><button data-key="g_p">P</button><button data-key="g_r">R</button><button data-key="g_n">N</button><button data-key="g_d">D</button></div>
 	<div id="steer" class="drive"><div id="wheel"><svg viewBox="-60 -60 120 120" width="100%" height="100%"><circle r="52" fill="none" stroke="#e8e2c8" stroke-opacity=".85" stroke-width="10"/><circle r="52" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="2"/><path d="M-50 4 L-14 10 L0 34 L14 10 L50 4" fill="none" stroke="#e8e2c8" stroke-opacity=".8" stroke-width="9" stroke-linejoin="round"/><circle r="13" fill="#1b2421" stroke="#e8e2c8" stroke-opacity=".8" stroke-width="3"/><rect x="-4" y="-60" width="8" height="14" rx="3" fill="#e7ca79"/></svg></div></div>
 	<div class="top"><button data-key="v">시점</button><button data-key="t">폰</button><button data-key="z" id="slowBtn">슬로우</button><button data-key="m">지도</button><button data-key="p">포토</button><button data-key="escape">메뉴</button><button id="chatBtn" hidden>채팅</button><button data-key="k" id="netBtn" hidden>온라인</button><button id="fsBtn" hidden>전체<br>화면</button></div>
 	<div class="right">
-		<button data-key="tab" class="foot">무기</button><button data-key="r" class="foot">장전</button><button data-key="aim" id="aimBtn" class="foot">조준</button>
+		<button data-key="tab">무기</button><button data-key="r" class="foot">장전</button><button data-key="aim" id="aimBtn" class="foot">조준</button>
 		<button data-key="h" class="drive">경적</button><button data-key="y" class="drive">라디오</button><button data-key="r" id="actBtn" class="act" hidden>정비소</button>
-		<button data-key="f">탑승</button><button data-key=" "><span class="foot">점프</span><span class="drive">핸드<br>브레이크</span></button><button data-key="fire" id="fireBtn" class="foot">사격</button>
+		<button data-key="f">탑승</button><button data-key=" "><span class="foot">점프</span><span class="drive">핸드<br>브레이크</span></button><button data-key="fire" id="fireBtn">사격</button>
 	</div>
 </div>
 
