@@ -39,7 +39,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release
-const GAME_VERSION = 'v1.0.3 「하버 튠」';
+const GAME_VERSION = 'v1.1.0 「풀튠」';
 $('ver').textContent = GAME_VERSION;
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
 function checkUpdate() {
@@ -458,8 +458,8 @@ class Car {
 	update(dt) {
 		const V = this.V, f = this.fwd, r = new THREE.Vector2(-f.y, f.x);
 		let vf = this.vel.dot(f), vr = this.vel.dot(r);
-		const nos = this.nosOn ? 1.35 : 1;
-		const maxS = V.speed * (this.health <= 0 ? .2 : 1) * (this.nosOn ? 1.15 : 1);
+		const nl = this.V.nitro || 1, nos = this.nosOn ? 1.25 + nl * .1 : 1;
+		const maxS = V.speed * (this.health <= 0 ? .2 : 1) * (this.nosOn ? 1.1 + nl * .03 : 1);
 		const th = this.throttle;
 		if (th > 0) { if (vf < -.5) vf += 22 * dt * th; else if (vf < maxS) vf += V.acc * nos * th * dt * (1 - Math.max(0, vf) / maxS * .65); }
 		else if (th < 0) { if (vf > .5) vf += (V.brake || 20) * dt * th; else if (vf > -10) vf += V.acc * .6 * th * dt; }
@@ -830,20 +830,22 @@ function makePlayer() {
 }
 const GUN_MODELS = [...new Set(MD.WEAPONS.filter(w => w.type !== 'fist').map(w => w.type))];
 // ---------------------------------------------------------------- car tuning (owned cars, at the 정비소)
+// 10 stages each (nitro: 5); prices climb ~1.6x per stage
+const stages = (names, p0, n = 10) => ({ lv: ['순정', ...Array.from({ length: n }, (_, k) => names[k] || `${k + 1}단계`)], price: [0, ...Array.from({ length: n }, (_, k) => Math.round(p0 * Math.pow(1.6, k) / 500) * 500)] });
 const TUNE = [
-	{ id: 'engine', name: '엔진', lv: ['순정', '흡배기 튜닝', 'ECU 맵핑', '터보 키트', '레이스 엔진'], price: [0, 8000, 20000, 45000, 90000], desc: '최고속도 +6%/단계, 가속 +10%/단계' },
-	{ id: 'trans', name: '변속기', lv: ['순정', '스포츠', '레이스', '시퀀셜'], price: [0, 6000, 16000, 38000], desc: '가속 +8%/단계' },
-	{ id: 'brakes', name: '브레이크', lv: ['순정', '스포츠 패드', '대구경 캘리퍼', '카본 세라믹'], price: [0, 3000, 9000, 26000], desc: '제동력 +25%/단계' },
-	{ id: 'susp', name: '서스펜션', lv: ['순정', '로우다운', '코일오버', '레이스 셋업'], price: [0, 4000, 11000, 24000], desc: '코너링 접지 +10%/단계' },
-	{ id: 'tires', name: '타이어', lv: ['순정', '스포츠', '세미 슬릭', '레이싱 슬릭'], price: [0, 2500, 7000, 18000], desc: '접지 +8%/단계' },
-	{ id: 'armor', name: '방탄·보강', lv: ['순정', '보강 20%', '방탄 40%', '방탄 60%', '군용 80%'], price: [0, 10000, 30000, 70000, 150000], desc: '받는 피해 감소 (총격·충돌)' },
-	{ id: 'nitro', name: '니트로', lv: ['없음', '니트로 키트'], price: [0, 25000], desc: '운전 중 SHIFT(모바일: 니트로 버튼)로 순간 가속' },
+	{ id: 'engine', name: '엔진', ...stages(['흡배기', '에어필터·인터쿨러', 'ECU 맵핑', '캠샤프트', '터보 키트', '트윈터보', '단조 피스톤', '보어업', '레이스 엔진', '하이퍼 엔진'], 6000), desc: '최고속도 +5%/단계, 가속 +8%/단계' },
+	{ id: 'trans', name: '변속기', ...stages(['스포츠 클러치', '경량 플라이휠', '숏기어', '스포츠 변속기', 'LSD', '듀얼클러치', '레이스 기어비', '시퀀셜', '도그박스', '하이퍼 변속기'], 4000), desc: '가속 +6%/단계' },
+	{ id: 'brakes', name: '브레이크', ...stages(['스포츠 패드', '고성능 오일', '드릴드 디스크', '대구경 디스크', '4피스톤', '6피스톤', '대구경 캘리퍼', '카본 세라믹', '레이스 ABS', '에어 브레이크'], 2500), desc: '제동력 +18%/단계' },
+	{ id: 'susp', name: '서스펜션', ...stages(['스프링', '로우다운', '스태빌라이저', '코일오버', '강화 부싱', '스트럿바', '레이스 댐퍼', '에어로 키트', '액티브 서스', '레이스 셋업'], 3000), desc: '코너링 접지 +7%/단계' },
+	{ id: 'tires', name: '타이어', ...stages(['스포츠', '광폭', '고성능', '세미 슬릭', '경량 휠', '단조 휠', '레이싱', '슬릭', '하이퍼 슬릭', '월드클래스'], 2000), desc: '접지 +6%/단계' },
+	{ id: 'armor', name: '방탄·보강', ...stages(['보강 8%', '보강 16%', '방탄 24%', '방탄 32%', '방탄 40%', '방탄 48%', '방탄 56%', '방탄 64%', '방탄 72%', '군용 80%'], 8000), desc: '받는 피해 감소 (총격·충돌)' },
+	{ id: 'nitro', name: '니트로', ...stages(['니트로 키트', '대용량 탱크', '듀얼 노즐', '레이스 니트로', '하이퍼 니트로'], 25000, 5), desc: '운전 중 SHIFT(모바일: 니트로 버튼)로 순간 가속 · 단계마다 더 세고 오래' },
 ];
 const PAINTS = [['#b3121a', '레이싱 레드'], ['#0e0f12', '미드나잇 블랙'], ['#e8e8e8', '펄 화이트'], ['#1f4fa8', '랠리 블루'], ['#ffb000', '선셋 옐로'], ['#2f6b3a', '브리티시 그린'], ['#7a2fd0', '네온 퍼플'], ['#ff6a00', '하이퍼 오렌지'], ['#9aa3ad', '건메탈 실버'], ['#e83e8c', '핫 핑크']];
 function tunedV(type, mods) {
 	const B = MD.VEHICLES[type]; if (!mods) return B;
-	const e = mods.engine || 0, t = mods.trans || 0, b = mods.brakes || 0, su = mods.susp || 0, ti = mods.tires || 0, a = mods.armor || 0;
-	return { ...B, speed: B.speed * (1 + e * .06), acc: B.acc * (1 + e * .1) * (1 + t * .08), brake: 20 * (1 + b * .25), grip: B.grip * (1 + su * .1) * (1 + ti * .08), armorK: 1 - [0, .2, .4, .6, .8][a], nitro: !!mods.nitro };
+	const e = mods.engine || 0, t = mods.trans || 0, b = mods.brakes || 0, su = mods.susp || 0, ti = mods.tires || 0, a = mods.armor || 0, n = mods.nitro || 0;
+	return { ...B, speed: B.speed * (1 + e * .05), acc: B.acc * (1 + e * .08) * (1 + t * .06), brake: 20 * (1 + b * .18), grip: B.grip * (1 + su * .07) * (1 + ti * .06), armorK: 1 - a * .08, nitro: n, };
 }
 function applyTune(c) {
 	if (c.ownIdx == null) return;
@@ -1025,7 +1027,7 @@ function updatePlayerCar(dt) {
 	if (c.V.nitro) {
 		c.nos = Math.min(1, (c.nos ?? 1) + dt / 12);
 		c.nosOn = (keys.has('shift') || keys.has('n')) && c.throttle > 0 && c.nos > 0;
-		if (c.nosOn) { c.nos = Math.max(0, c.nos - dt / 3); camState.shake = Math.max(camState.shake || 0, .25); }
+		if (c.nosOn) { c.nos = Math.max(0, c.nos - dt / (2.5 + c.V.nitro * .7)); camState.shake = Math.max(camState.shake || 0, .25); }
 	} else c.nosOn = false;
 	$('nosBtn') && ($('nosBtn').hidden = !c.V.nitro);
 	if (pressed.has('h')) { sfxTone(330, .35, 'square', .12); sfxTone(415, .35, 'square', .1); scare(c.pos, 15); }
