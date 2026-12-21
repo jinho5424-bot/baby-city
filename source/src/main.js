@@ -38,6 +38,9 @@ function load() {
 }
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
+// shown small in the bottom-right corner; bump with every release
+const GAME_VERSION = 'v1.0.0 「하버 튠」';
+$('ver').textContent = GAME_VERSION;
 
 // ================================================================ renderer & scene
 const canvas = $('game');
