@@ -41,7 +41,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release
-const GAME_VERSION = 'v1.8.3 「관리자 패널」';
+const GAME_VERSION = 'v1.8.4 「운전대·주유 배달」';
 $('ver').textContent = GAME_VERSION;
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
 function checkUpdate() {
@@ -618,13 +618,13 @@ function aiDrive(c, dt) {
 	const ai = c.ai;
 	let target, tSpeed = 11;
 	const P2 = new THREE.Vector2(c.pos.x, c.pos.z);
-	if (ai.mode === 'chase') {
-		const tgt = player.car ? player.car.pos : player.pos;
+	if (ai.mode === 'chase' || ai.mode === 'deliver') {
+		const dl = ai.mode === 'deliver', tgt = dl ? ai.dest.pos : player.car ? player.car.pos : player.pos;
 		const T2 = new THREE.Vector2(tgt.x, tgt.z);
 		const dist = P2.distanceTo(T2);
 		const dir3 = new V3(tgt.x - c.pos.x, 0, tgt.z - c.pos.z).normalize();
 		const clear = dist < 70 && raySolids(new V3(c.pos.x, 1, c.pos.z), dir3, dist) >= dist - .5;
-		if (clear) { target = T2; tSpeed = dist < 8 ? (player.car ? 20 : 2) : 22; }
+		if (clear) { target = T2; tSpeed = dl ? (dist < 11 ? 0 : Math.min(16, (dist - 9) * .8)) : dist < 8 ? (player.car ? 20 : 2) : 22; }
 		else {
 			// navigate grid: go to node nearest us, then hop towards the player
 			let [i, j] = ai.node || nearestNode(c.pos.x, c.pos.z);
@@ -634,9 +634,9 @@ function aiDrive(c, dt) {
 				for (const nb of neighbors(i, j)) { const dd = nodeXZ(...nb).distanceTo(T2); if (dd < bd) { bd = dd; best = nb; } }
 				ai.node = best; [i, j] = best;
 			} else ai.node = [i, j];
-			target = nodeXZ(i, j); tSpeed = 26;
+			target = nodeXZ(i, j); tSpeed = dl ? 17 : 26;
 		}
-		c.siren = true;
+		if (!dl) c.siren = true;
 	} else {
 		const A = nodeXZ(...ai.from), Bn = nodeXZ(...ai.to), seg = Bn.clone().sub(A), len = seg.length(), d = seg.clone().normalize(), r = new THREE.Vector2(-d.y, d.x);
 		const along = P2.clone().sub(A).dot(d);
@@ -665,7 +665,7 @@ function aiDrive(c, dt) {
 		if (dd > 16) continue;
 		const ahead = (dx * f.x + dz * f.y) / dd;
 		const lateral = Math.abs(-dx * f.y + dz * f.x);
-		if (ahead > .5 && lateral < 2.2 && ai.mode !== 'chase') tSpeed = Math.min(tSpeed, Math.max(0, (dd - 6.5) * 1.1));
+		if (ahead > .5 && lateral < 2.2 && ai.mode !== 'chase' && !(ai.mode === 'deliver' && o === ai.dest)) tSpeed = Math.min(tSpeed, Math.max(0, (dd - 6.5) * 1.1));
 	}
 	if (ai.mode !== 'chase') {
 		for (const h of [player.car ? null : player, ...npcs]) {
@@ -682,11 +682,11 @@ function aiDrive(c, dt) {
 	const err = tSpeed - c.vf;
 	c.throttle = clamp(err * .35, -1, 1);
 	c.hand = false;
-	if (ai.mode === 'chase' && Math.abs(diff) > 2 && c.vf < 4) { c.throttle = -1; c.steer = -c.steer; }
+	if ((ai.mode === 'chase' || ai.mode === 'deliver') && Math.abs(diff) > 2 && c.vf < 4 && tSpeed > 1) { c.throttle = -1; c.steer = -c.steer; }
 	// stuck detection
 	if (Math.abs(c.vf) < .4 && tSpeed > 2) c.stuck += dt; else c.stuck = Math.max(0, c.stuck - dt);
 	if (c.stuck > 5) {
-		if (ai.mode === 'chase') { c.stuck = 0; c.vel.set(-f.x * 5, -f.y * 5); c.a += .6; ai.node = null; }
+		if (ai.mode === 'chase' || ai.mode === 'deliver') { c.stuck = 0; c.vel.set(-f.x * 5, -f.y * 5); c.a += .6; ai.node = null; }
 		else if (c.pos.distanceTo(camera.position) > 60) spawnTraffic(c);
 		else c.stuck = 3;
 	}
@@ -1125,7 +1125,7 @@ function phoneApp(id) {
 		const c = lastCar();
 		phoneBtn(sc, '긴급 출동 수리', c ? `${c.V.name} · 차체 ${Math.round(c.health)}%` : '타고 있거나 최근 탄 차가 없습니다', 500, c && c.health < 100 && !c.wrecked, () => { c.health = 100; c.damage = 0; toast('보험 출동 · 수리 완료'); phoneApp('ins'); });
 		phoneBtn(sc, '폐차 복구 + 배달', '부서지거나 불탄 내 차를 새것처럼 고쳐서 내 옆으로', 3000, ownedCars().some(c => c.wrecked) && !player.car, () => { const w = ownedCars().find(c => c.wrecked); bringCar(w); toast(`${w.V.name} 복구해서 가져왔습니다`); closePhone(); });
-		phoneBtn(sc, '긴급 주유 배달 (20L)', c ? `${c.V.name} · 연료 ${Math.round(carFuel(c))}L` : '타고 있거나 최근 탄 차가 없습니다', 60, !!c, () => { c.fuel = Math.min(tankSize(c), carFuel(c) + 20); c.dryWarn = false; if (c.ownIdx != null) (S.carFuel ||= {})[c.ownIdx] = c.fuel; toast('긴급 주유 완료 +20L'); phoneApp('ins'); });
+		phoneBtn(sc, '주유 배달 트럭 부르기', c ? (game.fuelRun ? '트럭이 오고 있어요' : `${c.V.name} · 연료 ${Math.round(carFuel(c))}L · 트럭이 와서 가득 채워요 · 도착 시 ${fmt(deliveryPrice(c))}`) : '타고 있거나 최근 탄 차가 없습니다', null, !!c && !game.fuelRun && S.cash >= deliveryPrice(c), () => { if (callFuelDelivery(c)) phoneApp('ins'); });
 		phoneBtn(sc, '견인 (막힌 차 빼기)', '타고 있는 차를 근처 도로 위로 옮깁니다', 200, !!player.car, () => { const c = player.car, [i, j] = nearestNode(c.pos.x, c.pos.z), N = nodeXZ(i, j); c.pos.set(N.x + 8, 0, N.y + 2.5); c.a = Math.PI / 2; c.vel.set(0, 0); c.sync(); toast('견인 완료'); closePhone(); });
 	} else if (id === 'valet') {
 		const sc = phonePage('차 호출', player.car ? '차에서 내린 뒤 호출하세요.' : '내 차를 지금 있는 곳으로 가져다 드립니다.');
@@ -1390,8 +1390,9 @@ function updatePlayerCar(dt) {
 		if (game.driftPts > 60) { const bonus = Math.round(game.driftPts / 10); S.cash += bonus; toast(`드리프트 ${Math.round(game.driftPts)}점 · 보너스 ${fmt(bonus)}`); }
 		game.driftPts = 0;
 	}
-	const st = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
-	c.steer = lerp(c.steer, st, 1 - Math.exp(-8 * dt));
+	if (isTouch) wheelUpdate(dt);
+	const st = clamp((keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0) + (isTouch ? wheelSteer() : 0), -1, 1);
+	c.steer = lerp(c.steer, st, 1 - Math.exp(-(isTouch ? 14 : 8) * dt));
 	c.hand = keys.has(' ') || c.gear === 'P';
 	c.wet = wetGrip();
 	// nitro: tank refills over ~12 s, burns in ~3 s
@@ -2538,7 +2539,7 @@ function updateHUD(dt) {
 // ================================================================ pause menu & settings
 function openPause() {
 	uiOpen = 'pause'; $('pause').hidden = false;
-	$('qPause').value = S.quality; $('viewSel').value = S.view; $('sens').value = S.sens; $('fov').value = S.fov; $('tod').value = Math.floor(S.clock); $('timeSpeed').value = S.timeSpeed; $('runMode').value = S.runMode || 'button'; $('orientSel').value = S.orient || 'landscape'; $('autoResSel').value = S.autoRes === false ? 'off' : 'on';
+	$('qPause').value = S.quality; $('viewSel').value = S.view; $('sens').value = S.sens; $('fov').value = S.fov; $('tod').value = Math.floor(S.clock); $('timeSpeed').value = S.timeSpeed; $('runMode').value = S.runMode || 'button'; $('wheelSens').value = S.wheelSens || 1.6; $('wheelSensV').textContent = (S.wheelSens || 1.6).toFixed(1); $('orientSel').value = S.orient || 'landscape'; $('autoResSel').value = S.autoRes === false ? 'off' : 'on';
 	updateAdminBadge();
 }
 function closePause() { $('pause').hidden = true; uiOpen = null; lockPointer(); save(); }
@@ -2620,8 +2621,61 @@ function burnFuel(c, dt) {
 	const use = Math.abs(c.vf) * dt / 1000 * 2.5 * (c.V.speed / 50) * (.4 + .6 * c.throttle) * (c.nosOn ? 2 : 1) + (c.throttle > 0 ? dt * .004 : 0);
 	c.fuel = Math.max(0, c.fuel - use);
 	if (c.ownIdx != null) { (S.carFuel ||= {})[c.ownIdx] = c.fuel; }
-	if (c.fuel <= 0) { c.throttle = 0; if (!c.dryWarn) { c.dryWarn = true; toast('연료가 떨어졌습니다 · 주유소로 견인하거나 폰 보험에서 긴급 주유'); } }
+	if (c.fuel <= 0) { c.throttle = 0; if (!c.dryWarn) { c.dryWarn = true; toast('연료가 떨어졌습니다'); if (c === player.car) offerFuelDelivery(c); } }
 	else if (c.fuel / tankSize(c) < .12 && !c.lowWarn) { c.lowWarn = true; toast('연료 부족 · 지도의 주유소(OIL 24)를 찾으세요'); }
+}
+// small yes/no bar (works on touch: plain buttons)
+function askBar(text, yes, onYes) {
+	$('askText').textContent = text; $('askYes').textContent = yes; $('askBar').hidden = false;
+	const close = () => { $('askBar').hidden = true; $('askYes').onclick = $('askNo').onclick = null; };
+	$('askYes').onclick = () => { close(); onYes(); }; $('askNo').onclick = close;
+	clearTimeout(askBar.t); askBar.t = setTimeout(close, 15000);
+}
+// fuel delivery: a tanker pickup drives to the car through the streets and fills it, at a steep price
+const DELIVERY_FEE = 900, DELIVERY_FUEL_X = 3;
+const deliveryPrice = c => Math.round(DELIVERY_FEE + (tankSize(c) - carFuel(c)) * FUEL_PRICE * DELIVERY_FUEL_X);
+function offerFuelDelivery(c) {
+	if (game.fuelRun) return;
+	askBar(`⛽ 연료가 떨어졌어요. 주유 배달을 부를까요? (${fmt(deliveryPrice(c))})`, '부르기', () => callFuelDelivery(c));
+}
+function callFuelDelivery(c) {
+	if (!c) { toast('타고 있거나 최근 탄 차가 없습니다'); return false; }
+	if (game.fuelRun) { toast('주유 배달 트럭이 이미 오고 있어요'); return false; }
+	const price = deliveryPrice(c);
+	if (S.cash < price) { toast(`현금이 부족합니다 · 배달비 ${fmt(price)}`); return false; }
+	// start on a street 90-170 m away so it visibly drives in
+	let best = null;
+	for (let k = 0; k < 60 && !best; k++) {
+		const i = (rand() * RX.length) | 0, j = (rand() * RZ.length) | 0, N = nodeXZ(i, j), d = Math.hypot(N.x - c.pos.x, N.y - c.pos.z);
+		if (d > 90 && d < 170 && !cars.some(o => Math.hypot(o.pos.x - N.x, o.pos.z - N.y) < 10)) best = [i, j, N];
+	}
+	if (!best) { const [i, j] = nearestNode(c.pos.x + 120, c.pos.z); best = [i, j, nodeXZ(i, j)]; }
+	const [i, j, N] = best;
+	const truck = new Car('pickup', '#e0761e', N.x, N.y, Math.atan2(c.pos.x - N.x, c.pos.z - N.y), { ai: { mode: 'deliver', dest: c, node: [i, j] } });
+	truck.fuelTruck = true; truck.driver = 'npc';
+	game.fuelRun = { truck, car: c, t: 0, fillT: 0, price };
+	toast(`⛽ 주유 배달 트럭 출발 · 약 ${Math.round(Math.hypot(N.x - c.pos.x, N.y - c.pos.z))}m · 도착하면 ${fmt(price)}`);
+	return true;
+}
+function updateFuelRun(dt) {
+	const r = game.fuelRun; if (!r) return;
+	const { truck, car } = r; r.t += dt;
+	if (r.leaving) { if (!cars.includes(truck) || truck.pos.distanceTo(player.pos) > 160 || r.t > 60) { truck.remove(); game.fuelRun = null; } return; }
+	if (!cars.includes(truck) || truck.wrecked || truck.health <= 0 || !cars.includes(car)) { game.fuelRun = null; toast('주유 배달이 취소됐어요'); return; }
+	const d = Math.hypot(truck.pos.x - car.pos.x, truck.pos.z - car.pos.z);
+	// stuck far away for too long: the driver finds a closer street
+	if (r.t > 75 && d > 40) { const a = car.a + Math.PI, x = car.pos.x + Math.sin(a) * 22, z = car.pos.z + Math.cos(a) * 22; truck.pos.set(x, 0, z); truck.vel.set(0, 0); truck.vf = 0; truck.a = car.a; r.t = 40; }
+	if (d < 16 && Math.abs(truck.vf) < 1.5) {
+		if (!r.fillT) toast('⛽ 배달 트럭 도착 · 주유 중…');
+		r.fillT += dt;
+		if (r.fillT > 3) {
+			const pay = Math.min(S.cash, deliveryPrice(car));
+			S.cash -= pay; car.fuel = tankSize(car); car.dryWarn = car.lowWarn = false; if (car.ownIdx != null) (S.carFuel ||= {})[car.ownIdx] = car.fuel;
+			toast(`⛽ 가득 주유 완료 · ${fmt(pay)}`); sfxTone(500, .2, 'sine', .06); save();
+			const [i, j] = nearestNode(truck.pos.x, truck.pos.z), nb = neighbors(i, j);
+			truck.ai = { from: [i, j], to: nb[(rand() * nb.length) | 0], mode: 'traffic' }; r.leaving = true; r.t = 0;
+		}
+	} else r.fillT = 0;
 }
 function gasStations() { return world.lots.filter(L => L.special === 'gas').map(L => ({ x: L.x0 + 15, z: L.z0 + 20 })); }
 const FUEL_PRICE = 1.05; // $ per litre (~$4/gal)
@@ -2967,6 +3021,7 @@ $('tod').oninput = e => { S.clock = +e.target.value; };
 $('timeSpeed').onchange = e => S.timeSpeed = +e.target.value;
 $('orientSel').onchange = e => { S.orient = e.target.value; $('orientIntro').value = S.orient; applyOrient(); lockOrient(); save(); };
 $('autoResSel').onchange = e => { S.autoRes = e.target.value === 'on'; if (!S.autoRes && DR.scale !== 1) { DR.scale = 1; setupPost(); } save(); };
+$('wheelSens').oninput = e => { S.wheelSens = +e.target.value; $('wheelSensV').textContent = S.wheelSens.toFixed(1); save(); };
 $('runMode').onchange = e => { S.runMode = e.target.value; $('runBtn').hidden = S.runMode === 'auto'; save(); };
 $('saveNow').onclick = () => { save(); toast('저장했습니다'); };
 $('respawn').onclick = () => { closePause(); if (player && !player.dead) die('재설정', '병원에서 다시 시작합니다'); };
@@ -3220,6 +3275,7 @@ function step(dt) {
 	updateSky(dt);
 	updateSignals();
 	updateNeeds(dt);
+	updateFuelRun(dt);
 	updateRadio();
 	if (TURFS.length) updateTurf(dt);
 	if (!player.dead) {
@@ -3303,6 +3359,14 @@ function render(dt) {
 // ================================================================ touch / mobile controls
 const isTouch = /[?&]touch=1/.test(location.search) || (!/[?&]touch=0/.test(location.search) && 'ontouchstart' in window && matchMedia('(pointer: coarse)').matches);
 const touchState = { stickId: null, lookId: null, sx: 0, sy: 0, lx: 0, ly: 0, mx: 0, my: 0 };
+// on-screen steering wheel: turned with one finger around its centre, up to ±540°, springs back to centre
+const wheel = { id: null, ang: 0, last: 0, cx: 0, cy: 0, shown: null };
+const WHEEL_MAX = 540;
+const wheelSteer = () => clamp(wheel.ang / WHEEL_MAX * (S.wheelSens || 1.6), -1, 1);
+function wheelUpdate(dt) {
+	if (wheel.id === null && wheel.ang) { wheel.ang *= Math.exp(-dt * 10); wheel.ang -= Math.sign(wheel.ang) * Math.min(Math.abs(wheel.ang), 240 * dt); if (Math.abs(wheel.ang) < .5) wheel.ang = 0; }
+	const el = $('wheel'); if (el && wheel.shown !== wheel.ang) { el.style.transform = `rotate(${wheel.ang.toFixed(1)}deg)`; wheel.shown = wheel.ang; }
+}
 const TOUCH_TEXT = {
 	look: '화면 오른쪽을 손가락으로 드래그해 주변을 둘러보세요.',
 	walk: '왼쪽 아래 조이스틱으로 걸어 보세요.',
@@ -3389,6 +3453,24 @@ function setupTouch() {
 		};
 		b.addEventListener('touchstart', down, { passive: false }); b.addEventListener('touchend', up); b.addEventListener('touchcancel', up);
 	}
+	// steering wheel
+	const wheelEl = $('wheel');
+	wheelEl?.addEventListener('touchstart', e => {
+		e.preventDefault(); e.stopPropagation(); audioInit();
+		if (wheel.id !== null) return;
+		const t = e.changedTouches[0], r = wheelEl.getBoundingClientRect(); wheel.id = t.identifier;
+		wheel.cx = r.left + r.width / 2; wheel.cy = r.top + r.height / 2; wheel.last = Math.atan2(t.clientY - wheel.cy, t.clientX - wheel.cx);
+		wheelEl.classList.add('held'); navigator.vibrate?.(6);
+	}, { passive: false });
+	addEventListener('touchmove', e => {
+		if (wheel.id === null) return; const t = findT(e, wheel.id); if (!t) return;
+		const dx = t.clientX - wheel.cx, dy = t.clientY - wheel.cy, a = Math.atan2(dy, dx);
+		let d = a - wheel.last; d = Math.atan2(Math.sin(d), Math.cos(d)); wheel.last = a;
+		if (Math.hypot(dx, dy) < 14) return; // too close to the hub to read an angle
+		wheel.ang = clamp(wheel.ang + d * 180 / Math.PI, -WHEEL_MAX, WHEEL_MAX);
+	}, { passive: false });
+	const wheelEnd = e => { if (wheel.id !== null && findT(e, wheel.id)) { wheel.id = null; wheelEl?.classList.remove('held'); } };
+	addEventListener('touchend', wheelEnd); addEventListener('touchcancel', wheelEnd);
 	// fullscreen (Android Chrome etc.; iPhone browsers don't allow it, use Add to Home Screen instead)
 	const fsBtn = $('fsBtn'), de = document.documentElement;
 	if ((de.requestFullscreen || de.webkitRequestFullscreen) && !document.fullscreenElement) fsBtn.hidden = false;
