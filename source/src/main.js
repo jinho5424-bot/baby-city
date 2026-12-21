@@ -1219,8 +1219,8 @@ function die(title, sub, arrested = false) {
 	if (player.dead) return;
 	player.dead = true; game.fading = true;
 	if (player.car) { const c = player.car; player.car = null; c.driver = null; player.model.visible = true; }
-	const fee = Math.min(S.cash, arrested ? 500 + game.wanted * 200 : 300 + game.wanted * 100);
-	$('fadeTitle').textContent = title; $('fadeSub').textContent = `${sub} · -${fmt(fee)}`;
+	const fee = arrested ? Math.min(S.cash, 500 + game.wanted * 200) : 0; // no hospital bill
+	$('fadeTitle').textContent = title; $('fadeSub').textContent = fee ? `${sub} · -${fmt(fee)}` : sub;
 	player.fallDir = 1; player.deadT = 0;
 	setTimeout(() => $('fade').classList.add('on'), 600);
 	setTimeout(() => {
@@ -1467,6 +1467,7 @@ $('fov').oninput = e => { S.fov = +e.target.value; };
 $('tod').oninput = e => { S.clock = +e.target.value; };
 $('timeSpeed').onchange = e => S.timeSpeed = +e.target.value;
 $('saveNow').onclick = () => { save(); toast('저장했습니다'); };
+$('respawn').onclick = () => { closePause(); if (player && !player.dead) die('재설정', '병원에서 다시 시작합니다'); };
 $('tutRestart').onclick = () => { startTutorial(); closePause(); };
 $('shopClose').onclick = closeShop;
 $('bigmap').addEventListener('click', () => { if (uiOpen === 'map') { $('bigmap').hidden = true; uiOpen = null; if (!isTouch) canvas.requestPointerLock?.(); } });
