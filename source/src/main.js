@@ -39,8 +39,19 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release
-const GAME_VERSION = 'v1.0.0 「하버 튠」';
+const GAME_VERSION = 'v1.0.1 「하버 튠」';
 $('ver').textContent = GAME_VERSION;
+// home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
+function checkUpdate() {
+	if (!/^https?:/.test(location.protocol)) return;
+	fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
+		if (!j?.version || j.version === GAME_VERSION) return;
+		const b = $('updBtn'); b.textContent = `새 버전 ${j.version} · 눌러서 업데이트`; b.hidden = false;
+	}).catch(() => { });
+}
+$('updBtn').onclick = () => { save(); location.replace(location.pathname + '?v=' + Date.now()); };
+checkUpdate(); setInterval(checkUpdate, 5 * 60e3);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
 
 // ================================================================ renderer & scene
 const canvas = $('game');

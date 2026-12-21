@@ -5,4 +5,6 @@ const js = r.outputFiles[0].text.replace(/<\/script/g, '<\\/script');
 const html = fs.readFileSync('src/template.html', 'utf8').replace('/*BUNDLE*/', () => js);
 fs.mkdirSync('dist', { recursive: true });
 fs.writeFileSync('dist/index.html', html);
+const ver = fs.readFileSync('src/main.js', 'utf8').match(/const GAME_VERSION = '([^']+)'/)[1];
+fs.writeFileSync('dist/version.json', JSON.stringify({ version: ver }) + '\n');
 console.log('ok', (html.length / 1024).toFixed(0) + 'KB');
