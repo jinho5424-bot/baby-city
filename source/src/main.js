@@ -40,7 +40,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release
-const GAME_VERSION = 'v1.4.1 「드리프트」';
+const GAME_VERSION = 'v1.4.2 「드리프트」';
 $('ver').textContent = GAME_VERSION;
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
 function checkUpdate() {
@@ -466,8 +466,8 @@ class Car {
 		if (this.gear && !this.ap) {
 			// player car with a gear selector: throttle drives in the selected direction, brake only brakes
 			const br = this.brakeIn || 0;
-			if (this.gear === 'D' && th > 0) { if (vf < maxS) vf += V.acc * nos * th * dt * (1 - Math.max(0, vf) / maxS * .65) * (this.drift ? .8 : 1); }
-			else if (this.gear === 'R' && th > 0) { if (vf > -12) vf -= V.acc * .55 * th * dt; }
+			if (this.gear === 'D' && th > 0) { if (vf < -.5) vf += 15 * th * dt; else if (vf < maxS) vf += V.acc * nos * th * dt * (1 - Math.max(0, vf) / maxS * .65) * (this.drift ? .8 : 1); }
+			else if (this.gear === 'R' && th > 0) { if (vf > -12) vf -= (vf > 0 ? Math.max(V.acc * .55, 15) : V.acc * .55) * th * dt; }
 			else vf -= Math.sign(vf) * Math.min(Math.abs(vf), 1.8 * dt); // coasting / engine braking
 			if (br > 0) {
 				vf -= Math.sign(vf) * Math.min(Math.abs(vf), (V.brake || 20) * br * dt);
@@ -1342,7 +1342,7 @@ function updatePlayerCar(dt) {
 	const step_ = pressed.has('q') ? -1 : pressed.has('e') ? 1 : 0;
 	const tgt = want || (step_ ? order[clamp(gi + step_, 0, 3)] : null);
 	if (tgt && tgt !== c.gear) {
-		if (Math.abs(c.vf) > 1.5 && (tgt === 'R' || tgt === 'P' || c.gear === 'R')) toast('완전히 멈춘 뒤 바꾸세요');
+		if (Math.abs(c.vf) > 1.5 && tgt === 'P') toast('완전히 멈춘 뒤 바꾸세요');
 		else { c.gear = tgt; sfxTone(200, .05, 'square', .04); }
 	}
 	if (gas && (c.gear === 'P' || c.gear === 'N') && !c.gearHint) { c.gearHint = 3; toast(`지금 기어 ${c.gear} · ${isTouch ? 'D 버튼' : 'E 키'}을 눌러 주행`); }
