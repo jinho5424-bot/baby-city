@@ -211,35 +211,76 @@ function sfxThud(vol = .4) {
 
 // ================================================================ input
 const keys = new Set(), pressed = new Set();
-const mouse = { dx: 0, dy: 0, left: false, right: false, clicked: false, locked: false, lastMove: 0 };
+const mouse = { dx: 0, dy: 0, left: false, right: false, clicked: false, locked: false, lastMove: 0, noLock: false, drag: false };
 let uiOpen = null; // 'pause'|'shop'|'map'|null
+// Use the physical key (e.code) so WASD etc. still work when a Korean (or other) input source is active on macOS,
+// where e.key would be 'ㅈ' instead of 'w'.
+function keyOf(e) {
+	const c = e.code || '';
+	if (/^Key[A-Z]$/.test(c)) return c.slice(3).toLowerCase();
+	if (/^Digit[0-9]$/.test(c)) return c.slice(5);
+	if (/^Numpad[0-9]$/.test(c)) return c.slice(6);
+	if (c === 'Space') return ' ';
+	if (c === 'Tab') return 'tab';
+	if (c === 'Escape') return 'escape';
+	if (c === 'Enter' || c === 'NumpadEnter') return 'enter';
+	if (/^Shift/.test(c)) return 'shift';
+	if (/^Control/.test(c)) return 'control';
+	if (/^Alt/.test(c)) return 'alt';
+	if (/^Meta/.test(c) || c === 'OSLeft' || c === 'OSRight') return 'meta';
+	if (/^Arrow/.test(c)) return c.toLowerCase();
+	return (e.key || '').toLowerCase();
+}
+// Pointer lock: Safari/embedded browsers can refuse it (or it fails outside a click). Never leave an unhandled rejection,
+// and fall back to "hold a mouse button and drag to look" when it is unavailable.
+function lockPointer() {
+	if (isTouch || !canvas.requestPointerLock) { mouse.noLock = !isTouch; return; }
+	try {
+		const r = canvas.requestPointerLock();
+		r?.catch?.(() => { if (!mouse.locked) noLockFallback(); });
+	} catch { noLockFallback(); }
+}
+function noLockFallback() {
+	if (isTouch || mouse.noLock) return;
+	mouse.noLock = true;
+	if (game.started) toast('마우스를 누른 채 끌어서 둘러보세요');
+}
 addEventListener('keydown', e => {
-	const k = e.key.toLowerCase();
+	if (e.isComposing && e.keyCode === 229 && !e.code) return;
+	const k = keyOf(e);
 	if (['tab', ' ', 'arrowup', 'arrowdown'].includes(k) && game.started) e.preventDefault();
 	if (!keys.has(k)) pressed.add(k);
 	keys.add(k);
-	if (e.key === 'Escape') onEscape();
+	if (k === 'escape') onEscape();
 });
-addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
-addEventListener('blur', () => keys.clear());
+addEventListener('keyup', e => {
+	const k = keyOf(e);
+	keys.delete(k);
+	// macOS swallows keyup for other keys while Cmd is held, so they would stay "stuck"
+	if (k === 'meta') keys.clear();
+});
+addEventListener('blur', () => { keys.clear(); mouse.left = mouse.right = mouse.drag = false; });
 canvas.addEventListener('mousedown', e => {
 	audioInit();
 	if (!game.started || uiOpen) return;
 	if (photo.active) { photo.drag = true; return; }
 	if (isTouch) return;
-	if (!mouse.locked) { canvas.requestPointerLock?.(); return; }
+	if (!mouse.locked && !mouse.noLock) { lockPointer(); return; }
+	if (mouse.noLock) mouse.drag = true;
 	if (e.button === 0) { mouse.left = true; mouse.clicked = true; }
 	if (e.button === 2) mouse.right = true;
 });
-addEventListener('mouseup', e => { if (e.button === 0) mouse.left = false; if (e.button === 2) mouse.right = false; photo.drag = false; });
+addEventListener('mouseup', e => { if (e.button === 0) mouse.left = false; if (e.button === 2) mouse.right = false; photo.drag = false; mouse.drag = false; });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('mousemove', e => {
-	if (mouse.locked || photo.drag) { mouse.dx += e.movementX; mouse.dy += e.movementY; mouse.lastMove = performance.now(); }
+	if (mouse.locked || photo.drag || (mouse.noLock && mouse.drag && game.started && !uiOpen)) { mouse.dx += e.movementX; mouse.dy += e.movementY; mouse.lastMove = performance.now(); }
 });
 canvas.addEventListener('wheel', e => { if (game.started && !uiOpen) { const dir = Math.sign(e.deltaY); cycleWeapon(dir); } }, { passive: true });
+document.addEventListener('pointerlockerror', () => { if (!mouse.locked) noLockFallback(); });
 document.addEventListener('pointerlockchange', () => {
 	if (isTouch) return;
 	mouse.locked = document.pointerLockElement === canvas;
+	if (mouse.locked) mouse.noLock = false;
 	if (!mouse.locked && game.started && !uiOpen && !photo.active && !game.fading) openPause();
 });
 function onEscape() {
@@ -1205,7 +1246,7 @@ function openShop(kind) {
 		});
 	}
 }
-function closeShop() { $('shop').hidden = true; uiOpen = null; canvas.requestPointerLock?.(); }
+function closeShop() { $('shop').hidden = true; uiOpen = null; lockPointer(); }
 function spawnOwned(type, idx, announce) {
 	const L = world.pois.dealerLot;
 	const x = L.x + (idx % 7) * 2.8 - 2, z = L.z + (Math.floor(idx / 7) % 2) * 6;
@@ -1423,7 +1464,7 @@ function openPause() {
 	$('qPause').value = S.quality; $('viewSel').value = S.view; $('sens').value = S.sens; $('fov').value = S.fov; $('tod').value = Math.floor(S.clock); $('timeSpeed').value = S.timeSpeed; $('runMode').value = S.runMode || 'button';
 	updateAdminBadge();
 }
-function closePause() { $('pause').hidden = true; uiOpen = null; canvas.requestPointerLock?.(); save(); }
+function closePause() { $('pause').hidden = true; uiOpen = null; lockPointer(); save(); }
 $('resume').onclick = closePause;
 // ---------------------------------------------------------------- reward codes / admin panel
 const CODES = {
@@ -1471,7 +1512,7 @@ $('saveNow').onclick = () => { save(); toast('저장했습니다'); };
 $('respawn').onclick = () => { closePause(); if (player && !player.dead) die('재설정', '병원에서 다시 시작합니다'); };
 $('tutRestart').onclick = () => { startTutorial(); closePause(); };
 $('shopClose').onclick = closeShop;
-$('bigmap').addEventListener('click', () => { if (uiOpen === 'map') { $('bigmap').hidden = true; uiOpen = null; if (!isTouch) canvas.requestPointerLock?.(); } });
+$('bigmap').addEventListener('click', () => { if (uiOpen === 'map') { $('bigmap').hidden = true; uiOpen = null; lockPointer(); } });
 $('resetSave').onclick = () => { if (confirm('저장 데이터를 지우고 처음부터 시작할까요?')) { localStorage.removeItem(SAVE_KEY); location.reload(); } };
 
 // ================================================================ tutorial
@@ -1622,7 +1663,7 @@ function exitPhoto() {
 	if (photo.orbit) { camera.position.copy(photo.orbit.pos); camera.quaternion.copy(photo.orbit.base); }
 	photo.ptScene = null;
 	photo.tracer?.reset();
-	canvas.requestPointerLock?.();
+	lockPointer();
 }
 function renderPhoto() {
 	const pt = photo.tracer; if (!pt || !photo.ptScene) return;
@@ -1852,7 +1893,7 @@ function startGame() {
 		$('intro').hidden = true; $('hud').hidden = false;
 		game.started = true;
 		canvas.focus();
-		canvas.requestPointerLock?.();
+		lockPointer();
 		if (isTouch) setupTouch();
 		if ($('tutOn').checked) startTutorial();
 		toast('응애마을에 오신 걸 환영합니다');
@@ -1860,6 +1901,8 @@ function startGame() {
 }
 $('start').onclick = startGame;
 if (isTouch && !localStorage.getItem(SAVE_KEY)) S.quality = 'low';
+// Retina Macs render a lot of pixels; start them one step lower (still changeable on the start screen / menu)
+else if (!localStorage.getItem(SAVE_KEY) && /Mac/.test(navigator.platform || navigator.userAgent) && devicePixelRatio > 1 && S.quality === 'high') S.quality = 'medium';
 $('qIntro').value = S.quality;
 $('tutOn').checked = !S.tutorialDone;
 requestAnimationFrame(frame);
