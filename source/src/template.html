@@ -98,14 +98,20 @@ canvas#game{touch-action:none}
 #pad button{pointer-events:auto;touch-action:none;border:1px solid #ffffff40;color:#fff;background:rgba(14,24,22,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);font:700 12px system-ui;border-radius:50%;width:56px;height:56px;padding:0;-webkit-tap-highlight-color:transparent}
 #pad button.on{background:rgba(231,202,121,.55)}
 #pad button.lit{background:rgba(255,90,70,.55)}
-#stick{position:absolute;left:calc(18px + env(safe-area-inset-left));bottom:calc(18px + env(safe-area-inset-bottom));width:150px;height:150px;pointer-events:auto;touch-action:none;display:grid;grid-template:1fr 1fr 1fr/1fr 1fr 1fr}
+#stick{position:absolute;left:calc(24px + env(safe-area-inset-left));bottom:calc(24px + env(safe-area-inset-bottom));width:140px;height:140px;border-radius:50%;pointer-events:auto;touch-action:none;background:radial-gradient(circle,rgba(14,24,22,.25),rgba(14,24,22,.55));border:1px solid #ffffff40;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#nub{position:absolute;left:40px;top:40px;width:60px;height:60px;border-radius:50%;background:rgba(240,238,227,.75);box-shadow:0 2px 8px #0006;pointer-events:none}
+#pad #runBtn{position:absolute;left:calc(170px + env(safe-area-inset-left));bottom:calc(24px + env(safe-area-inset-bottom));font-size:11px}
+#steer{position:absolute;left:calc(18px + env(safe-area-inset-left));bottom:calc(22px + env(safe-area-inset-bottom));display:flex;gap:14px}
+#pad #steer button{width:86px;height:86px;border-radius:20px;font-size:28px}
+#pad .pedal{border-radius:16px!important;width:70px!important;height:96px!important;font-size:13px!important}
+#pad .gas{background:rgba(40,140,70,.65)!important}#pad .brake{background:rgba(170,60,50,.65)!important}
+#pedals{position:absolute;right:calc(16px + env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));display:flex;gap:12px;align-items:end}
+#pad.driving .right{bottom:calc(128px + env(safe-area-inset-bottom))}
 #stick .arm{display:grid;place-items:center;background:rgba(14,24,22,.55);border:1px solid #ffffff40;color:#fff;font-size:18px;pointer-events:none;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 #stick .arm.on{background:rgba(231,202,121,.7)}
 #stick .d-up{grid-area:1/2;border-radius:12px 12px 0 0;border-bottom:0}#stick .d-down{grid-area:3/2;border-radius:0 0 12px 12px;border-top:0}
 #stick .d-left{grid-area:2/1;border-radius:12px 0 0 12px;border-right:0}#stick .d-right{grid-area:2/3;border-radius:0 12px 12px 0;border-left:0}
 #pad #runBtn[hidden]{display:none}
-#pad #runBtn{grid-area:2/2;width:100%;height:100%;border-radius:0;font-size:10px;background:rgba(14,24,22,.7)}
-#pad.driving #runBtn{visibility:hidden}
 #pad .right{position:absolute;right:calc(16px + env(safe-area-inset-right));bottom:calc(20px + env(safe-area-inset-bottom));display:grid;grid-template-columns:56px 56px 76px;gap:10px;align-items:end;justify-items:center}
 #pad #fireBtn{width:76px;height:76px;background:rgba(170,60,50,.7);font-size:14px}
 #pad .top{position:absolute;top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;gap:8px}
@@ -177,7 +183,9 @@ body.touch .photo{flex-wrap:wrap;justify-content:center;width:92vw;font-size:12p
 <div class="hitflash" id="hitflash"></div>
 <div id="adminBadge" hidden style="position:fixed;left:50%;bottom:calc(6px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:6;font:800 11px system-ui;letter-spacing:2px;color:#ffd75e;background:#000a;padding:3px 10px;border-radius:10px;pointer-events:none">👑 관리자</div>
 <div id="pad" hidden>
-	<div id="stick"><div class="arm d-up">▲</div><div class="arm d-left">◀</div><div class="arm d-right">▶</div><div class="arm d-down">▼</div><button id="runBtn">달리기</button></div>
+	<div id="stick" class="foot"><div id="nub"></div></div><button id="runBtn" class="foot">달리기</button>
+	<div id="pedals" class="drive"><button data-key="s" class="pedal brake">브레이크</button><button data-key="w" class="pedal gas">엑셀</button></div>
+	<div id="steer" class="drive"><button data-key="a">◀</button><button data-key="d">▶</button></div>
 	<div class="top"><button data-key="v">시점</button><button data-key="m">지도</button><button data-key="p">포토</button><button data-key="escape">메뉴</button><button id="fsBtn" hidden>전체<br>화면</button></div>
 	<div class="right">
 		<button data-key="tab" class="foot">무기</button><button data-key="r" class="foot">장전</button><button data-key="aim" id="aimBtn" class="foot">조준</button>

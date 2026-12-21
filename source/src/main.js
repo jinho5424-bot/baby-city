@@ -760,15 +760,17 @@ function selectWeapon(i) {
 
 function updatePlayerFoot(dt) {
 	const p = player;
-	const fwdIn = (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0), strafe = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
-	const running = keys.has('shift') && fwdIn >= 0;
+	const stickOn = isTouch && touchState.stickId !== null;
+	const fwdIn = stickOn ? -touchState.my : (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0), strafe = stickOn ? touchState.mx : (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
+	const stickMag = stickOn ? Math.min(1, Math.hypot(touchState.mx, touchState.my)) : 1;
+	const running = stickOn ? (S.runMode === 'auto' ? stickMag > .92 : keys.has('shift')) : keys.has('shift') && fwdIn >= 0;
 	const fy = p.camYaw;
 	const f = new V3(Math.sin(fy), 0, Math.cos(fy)), r = new V3(-Math.cos(fy), 0, Math.sin(fy));
 	const wish = f.multiplyScalar(fwdIn).add(r.multiplyScalar(strafe));
 	const aiming = (mouse.right || S.view === 'first' && !isMelee(weapon())) && !p.dead;
 	game.legHurtT = Math.max(0, (game.legHurtT || 0) - dt); game.armHurtT = Math.max(0, (game.armHurtT || 0) - dt);
 	const speed = (running && !aiming && !game.legHurtT ? 6.2 : aiming ? 2.2 : 2.6) * buffM('spd') * (game.legHurtT ? .55 : 1);
-	if (wish.lengthSq() > 0) wish.normalize();
+	if (wish.lengthSq() > 0) wish.normalize().multiplyScalar(stickOn && !running ? Math.max(.35, stickMag) : 1);
 	const accel = p.onGround ? 14 : 3;
 	p.vel.x = lerp(p.vel.x, wish.x * speed, 1 - Math.exp(-accel * dt));
 	p.vel.z = lerp(p.vel.z, wish.z * speed, 1 - Math.exp(-accel * dt));
@@ -2128,21 +2130,19 @@ function setupTouch() {
 	mouse.locked = true;
 	const pad = $('pad'); pad.hidden = false;
 	const stick = $('stick'), nub = $('nub');
-	const R = 75;
+	const R = 60;
 	let run = false;
-	const arms = { up: stick.querySelector('.d-up'), down: stick.querySelector('.d-down'), left: stick.querySelector('.d-left'), right: stick.querySelector('.d-right') };
+	// analog joystick for walking (driving uses the pedal / steering buttons)
 	const setMove = (x, y) => {
 		touchState.mx = x; touchState.my = y;
-		for (const k of ['w', 'a', 's', 'd', 'shift']) keys.delete(k);
-		if (y < 0) keys.add('w'); if (y > 0) keys.add('s'); if (x < 0) keys.add('a'); if (x > 0) keys.add('d');
-		if ((S.runMode === 'auto' || run) && (x || y) && !player?.car) keys.add('shift');
-		arms.up.classList.toggle('on', y < 0); arms.down.classList.toggle('on', y > 0); arms.left.classList.toggle('on', x < 0); arms.right.classList.toggle('on', x > 0);
+		if (run && (x || y) && !player?.car) keys.add('shift'); else keys.delete('shift');
+		nub.style.transform = `translate(${x * R}px, ${y * R}px)`;
 	};
-	// D-pad: finger position relative to the centre picks up to two directions (diagonals allowed); slide between arms freely
 	const moveStick = t => {
-		const x = (t.clientX - touchState.sx) / R, y = (t.clientY - touchState.sy) / R;
-		const dz = .28;
-		setMove(Math.abs(x) > dz && Math.abs(x) > Math.abs(y) * .45 ? Math.sign(x) : 0, Math.abs(y) > dz && Math.abs(y) > Math.abs(x) * .45 ? Math.sign(y) : 0);
+		let x = (t.clientX - touchState.sx) / R, y = (t.clientY - touchState.sy) / R;
+		const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
+		if (m < .12) { x = 0; y = 0; }
+		setMove(x, y);
 	};
 	const findT = (e, id) => { for (const t of e.changedTouches) if (t.identifier === id) return t; return null; };
 	const runBtn = $('runBtn');
