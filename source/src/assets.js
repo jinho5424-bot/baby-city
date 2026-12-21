@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as skClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import * as TX from './tex.js';
 
 const BASE = 'assets/';
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -465,6 +466,23 @@ function swapCar(g, t) {
 		wrap.add(wc); w.spin.add(wrap);
 	}
 	u.real = holder;
+}
+
+// ================================================================ ground & wall textures (Poly Haven CC0 scans replace the canvas-painted ones in place)
+const SURF = { asphalt: 'asphalt', sidewalk: 'sidewalk', sand: 'sand', plaster: 'plaster', brick: 'brick', roofTiles: 'roof' };
+export async function swapTextures(world) {
+	const tl = new THREE.TextureLoader();
+	const img = f => new Promise((res, rej) => tl.load(BASE + 'tex/' + f + '.webp', t => res(t.image), undefined, rej));
+	for (const fn in SURF) {
+		try {
+			const set = TX[fn](), k = SURF[fn];
+			const [c, n] = await Promise.all([img(k + '_c'), img(k + '_n')]);
+			set.map.dispose(); set.map.image = c; set.map.needsUpdate = true;
+			if (set.normalMap) { set.normalMap.dispose(); set.normalMap.image = n; set.normalMap.needsUpdate = true; }
+			if (set.roughnessMap) { set.roughnessMap.dispose(); set.roughnessMap.image = await img(k + '_r'); set.roughnessMap.needsUpdate = true; }
+			status.tex = (status.tex || 0) + 1;
+		} catch (e) { status.failed++; console.warn('texture', fn, e); }
+	}
 }
 
 // ================================================================ start

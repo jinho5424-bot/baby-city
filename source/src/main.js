@@ -422,6 +422,7 @@ function buildEverything() {
 	if (useRealModels()) {
 		AS.start({ aniso: Math.min(8, renderer.capabilities.getMaxAnisotropy()), player: S.avatar ?? 0 });
 		AS.swapProps(scene, world).then(() => { chunkObjs = null; });
+		AS.swapTextures(world);
 	}
 	buildGrid();
 	craft = createCraft({
