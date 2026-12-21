@@ -237,6 +237,7 @@ body.rotm90{position:fixed;left:0;top:0;width:100vh;height:100vw;transform-origi
 		<h1>응애마을</h1>
 		<p>바닷가에서 출발해 솔바람 숲과 별빛 상가를 탐험하세요. 물리 기반 재질, 실시간 그림자와 반사, 그리고 <b>P</b> 키로 켜는 패스 트레이싱(레이트레이싱) 포토 모드를 지원합니다.</p>
 		<div class="row"><span>그래픽 품질</span><select id="qIntro"><option value="low">낮음</option><option value="medium">중간</option><option value="high" selected>높음</option><option value="ultra">울트라</option></select></div>
+		<div class="row"><span>플레이 모드</span><select id="modeIntro"><option value="online">🌐 온라인 (모두 같은 서버)</option><option value="offline">오프라인 (혼자)</option></select></div>
 		<div class="row"><span>🌐 닉네임 (온라인)</span><input id="introName" type="text" maxlength="12" autocomplete="off" placeholder="비우면 자동" style="padding:6px 8px;border-radius:6px;border:1px solid #ffffff30;background:#0008;color:#fff;font-size:16px;width:140px"></div>
 		<label class="chk"><input type="checkbox" id="tutOn" checked> 튜토리얼로 시작하기</label>
 		<button class="btn" id="start">게임 시작</button>
@@ -268,9 +269,9 @@ body.rotm90{position:fixed;left:0;top:0;width:100vh;height:100vw;transform-origi
 			<span>큰 지도</span><span><kbd>M</kbd></span>
 		</div>
 		<div style="border:1px solid #6cc4ff55;border-radius:10px;padding:8px 12px;margin-bottom:10px;background:#6cc4ff10">
-			<div style="font-weight:800;color:#9fd8ff;margin-bottom:4px">🌐 온라인 (모두 같은 서버 · 자동 접속)</div>
+			<div style="font-weight:800;color:#9fd8ff;margin-bottom:4px">🌐 온라인 / 오프라인</div>
 			<div class="row"><span>닉네임</span><input id="onName" type="text" maxlength="12" autocomplete="off" placeholder="닉네임" style="padding:6px 8px;border-radius:6px;border:1px solid #ffffff30;background:#0008;color:#fff;font-size:16px;width:140px"></div>
-			<div class="row"><span id="onStatus" style="font-size:12px;color:#cfe">오프라인</span><button class="btn ghost" id="onGo" style="padding:6px 14px">접속</button></div>
+			<div class="row"><span id="onStatus" style="font-size:12px;color:#cfe">오프라인</span><select id="modeSel"><option value="online">🌐 온라인</option><option value="offline">오프라인</option></select></div>
 			<div id="onList" style="font-size:12px;color:#cfe;opacity:.85"></div>
 		</div>
 		<div class="row"><span>코드</span><span style="display:flex;gap:6px"><input id="codeIn" type="text" autocomplete="off" placeholder="보상코드 입력" style="width:140px;padding:6px 8px;border-radius:6px;border:1px solid #ffffff30;background:#0008;color:#fff;font-size:16px"><button class="btn ghost" id="codeGo" style="padding:6px 12px">입력</button></span></div>
