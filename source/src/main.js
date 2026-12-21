@@ -40,7 +40,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release
-const GAME_VERSION = 'v1.4.2 「드리프트」';
+const GAME_VERSION = 'v1.4.3 「온·오프」';
 $('ver').textContent = GAME_VERSION;
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
 function checkUpdate() {
@@ -2935,6 +2935,7 @@ function startGame() {
 	if (isTouch && !matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches && !navigator.standalone) goFullscreen();
 	S.quality = $('qIntro').value;
 	S.onlineName = $('introName').value.trim().slice(0, 12) || S.onlineName;
+	S.onlineMode = $('modeIntro').value; $('modeSel').value = S.onlineMode;
 	$('loading').textContent = '마을을 짓는 중… (텍스처와 모델을 생성합니다)';
 	$('start').disabled = true;
 	setTimeout(() => {
@@ -2960,7 +2961,7 @@ function startGame() {
 		lockPointer();
 		if (isTouch) setupTouch();
 		if ($('tutOn').checked) startTutorial();
-		if (!/[?&]offline=1/.test(location.search)) goOnline();
+		if (S.onlineMode !== 'offline' && !/[?&]offline=1/.test(location.search)) goOnline();
 		toast('응애마을에 오신 걸 환영합니다');
 	}, 30);
 }
@@ -3006,7 +3007,6 @@ function updateOnlineUI() {
 	const st = online.status, on = online.on;
 	const label = { off: '오프라인', connecting: '접속 중…', on: `접속됨 · 온라인 ${online.players().length + 1}명`, fail: '접속 실패 (인터넷 확인 후 다시 시도)', lost: '연결 끊김' }[st] || st;
 	if ($('onStatus')) $('onStatus').textContent = label;
-	if ($('onGo')) { $('onGo').textContent = on ? '나가기' : st === 'connecting' ? '접속 중…' : '접속'; $('onGo').disabled = st === 'connecting'; }
 	if ($('onList')) $('onList').textContent = on ? '접속자: ' + [online.name + ' (나)', ...online.players()].join(', ') : '';
 	const b = $('onBadge'); if (b) { b.hidden = !on; b.textContent = `🌐 온라인 ${online.players().length + 1}명`; }
 	const cb = $('chatBtn'); if (cb) cb.hidden = !on;
@@ -3043,7 +3043,12 @@ onlineBus.status.push(st => {
 for (const id of ['onName', 'introName']) { $(id).addEventListener('keydown', e => e.stopPropagation()); $(id).addEventListener('keyup', e => e.stopPropagation()); }
 $('onName').value = $('introName').value = S.onlineName || '';
 $('onName').addEventListener('change', () => { const n = $('onName').value.trim().slice(0, 12); if (!n || n === S.onlineName) return; S.onlineName = n; save(); if (online.on) goOnline(); });
-$('onGo').onclick = () => { if (online.on || online.status === 'connecting') { onlineWant = false; online.leave(); } else { S.onlineName = $('onName').value; goOnline(); } };
+$('modeIntro').value = $('modeSel').value = S.onlineMode === 'offline' ? 'offline' : 'online';
+$('modeSel').onchange = () => {
+	S.onlineMode = $('modeSel').value; save();
+	if (S.onlineMode === 'offline') { onlineWant = false; clearTimeout(onlineRetry); online.leave(); }
+	else if (game.started && !online.on) { S.onlineName = $('onName').value; goOnline(); }
+};
 addEventListener('pagehide', () => online.on && online.leave(true));
 updateOnlineUI();
 // public hooks for other in-game systems (phone messages / bank): window.eungaeOnline
