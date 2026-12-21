@@ -884,7 +884,7 @@ export function solidsNear(x, z, r = 2) {
 	return out;
 }
 
-function mallDoor(name, b) { if (name === '의류' && !world.pois.clothes) world.pois.clothes = b.door; }
+function mallDoor(name, b) { if (name === '의류' && !world.pois.clothes) world.pois.clothes = b.door; if (name === '오락실' && !world.pois.arcade) world.pois.arcade = b.door; }
 
 export function groundY(x, z) {
 	const onRoad = RX.some(rx => Math.abs(x - rx) < ROAD) || RZ.some(rz => Math.abs(z - rz) < ROAD);

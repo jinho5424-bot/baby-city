@@ -17,6 +17,7 @@ import * as MD from './models.js';
 import * as AS from './assets.js';
 import { createCraft, CRAFT, craftSpots } from './craft.js';
 import { createLife, addTattoos } from './life.js';
+import { createFun } from './fun.js';
 import { createOnline } from './online.js';
 import { createNetPlay } from './netplay.js';
 import { world, buildWorld, buildGrid, solidsNear, groundY, raySolids, rayBox, districtName, RX, RZ, ROAD, WALK, CURB } from './world.js';
@@ -44,7 +45,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release
-const GAME_VERSION = 'v1.12.0 「진짜 사람들」';
+const GAME_VERSION = 'v1.13.0 「진짜 사람들」';
 $('ver').textContent = GAME_VERSION;
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
 function checkUpdate() {
@@ -396,6 +397,7 @@ function onEscape() {
 	if (!game.started) return;
 	if (photo.active) { exitPhoto(); return; }
 	if (uiOpen === 'shop') { closeShop(); return; }
+	if (uiOpen === 'mini') { fun.closeMini(); return; }
 	if (uiOpen === 'phone') { closePhone(); return; }
 	if (uiOpen === 'map') { $('bigmap').hidden = true; uiOpen = null; return; }
 	if (uiOpen === 'net') { closeNet(); return; }
@@ -410,8 +412,12 @@ let player, tutCar = null;
 const tut = { on: false, i: 0, look: 0, walk: 0, run: 0, jumps: 0, views: 0, hits: 0, photo: false, t: 0 };
 
 // ================================================================ world build (deferred until start so the intro paints first)
+<<<<<<< HEAD
 // realistic people/weapons/props are downloaded on demand; low-end machines keep the light procedural models
 const useRealModels = () => (S.real || 'auto') === 'on' || ((S.real || 'auto') === 'auto' && S.quality !== 'low');
+=======
+let fun = null; // minigames + big heist (fun.js)
+>>>>>>> 546cb4ea9a84cdffb8b1050b08dc51a7255cfa63
 let life = null; // clothes, barber/tattoo, businesses, stocks (life.js)
 let craft = null; // boats, yacht, helicopter, plane (craft.js)
 function buildEverything() {
@@ -431,6 +437,11 @@ function buildEverything() {
 		hitTest: (q, r) => npcs.some(n => !n.dead && n.pos.distanceTo(q) < r) || cars.some(o => !o.wrecked && o !== player.car && o.pos.distanceTo(q) < r + 1),
 	});
 	craft.init();
+	fun = createFun({
+		S, $, fmt, toast, save, game, player: () => player, nearestNode, neighbors, nodeXZ, setWaypoint, farSpot, startHeist, closeShop, closePhone,
+		beep: f => sfxTone(f, .12, 'sine', .08), hits: () => tut.hits, rot: () => touchRot, crimePoi: () => world.pois.crime,
+		setUi: v => { uiOpen = v; if (v) document.exitPointerLock?.(); else lockPointer(); },
+	});
 	life = createLife({ S, $, fmt, toast, save, applyLook, phonePage, phoneBtn, reopen: k => { const st = $('shopList').scrollTop; openShop(k); $('shopList').scrollTop = st; } });
 	drawStaticMap();
 	// markers
@@ -1122,7 +1133,7 @@ function phoneChat(id) {
 const APPS = [
 	['ins', '🛡️', '보험'], ['valet', '🚗', '차 호출'], ['auto', '🧭', '자율주행'], ['drone', '🛸', '드론'],
 	['jobs', '💼', '일자리'], ['taxi', '🚕', '택시'], ['map', '🗺️', '지도'], ['msg', '💬', '메시지'],
-	['biz', '🏢', '사업'], ['stock', '📈', '주식'], ['bank', '🏦', '은행'], ['lawyer', '⚖️', '변호사'], ['ammo', '📦', '탄약 배달'], ['cam', '📷', '카메라'],
+	['biz', '🏢', '사업'], ['stock', '📈', '주식'], ['race', '🏁', '레이스'], ['bank', '🏦', '은행'], ['lawyer', '⚖️', '변호사'], ['ammo', '📦', '탄약 배달'], ['cam', '📷', '카메라'],
 	['skills', '💪', '능력치'], ['turf', '🏴', '갱단 구역'], ['set', '⚙️', '설정'],
 ];
 function openPhone() { hookPhoneOnline(); uiOpen = 'phone'; document.exitPointerLock?.(); $('phone').hidden = false; phoneHome(); }
@@ -1158,6 +1169,7 @@ function bringCar(c) {
 }
 function phoneApp(id) {
 	if (life?.app(id)) return;
+	if (id === 'race') { closePhone(); fun.startRace(); return; }
 	if (id === 'ins') {
 		const sc = phonePage('응애 손해보험', '어디서든 출동합니다. 정비소까지 갈 필요 없어요.');
 		const c = lastCar();
@@ -2041,6 +2053,8 @@ function interactions(dt) {
 		else if (near(world.pois.home)) { prompt = '<kbd>F</kbd> 집 · 휴식하고 저장'; if (pressed.has('f')) sleep(); }
 		else if (near(world.pois.crime)) { prompt = game.heist ? `진행 중 · ${game.heist.title}` : game.job ? '배달을 먼저 끝내세요' : '<kbd>F</kbd> 뒷골목 브로커 · 불법 의뢰'; if (pressed.has('f') && !game.heist && !game.job) openShop('crime'); }
 		else if (world.stores.some(st => near(st))) { prompt = '<kbd>F</kbd> 편의점 · 응애24'; if (pressed.has('f')) openShop('store'); }
+		else if (near(world.pois.rangeLine, 4) && !game.rangeCh) { prompt = `<kbd>R</kbd> 사격 챌린지 30초 (최고 ${S.rangeBest || 0}발)`; if (pressed.has('r')) fun.startRange(); }
+		else if (near(world.pois.arcade)) { prompt = '<kbd>F</kbd> 오락실 · 볼링 & 스크린 골프'; if (pressed.has('f')) openShop('arcade'); }
 		else if (near(world.pois.clothes)) { prompt = '<kbd>F</kbd> 하버 부티크 · 의류 매장'; if (pressed.has('f')) openShop('clothes'); }
 		else if (near(world.pois.barber)) { prompt = '<kbd>F</kbd> 바버샵 · 미용실 & 타투'; if (pressed.has('f')) openShop('barber'); }
 		else if (near(world.pois.realty)) { prompt = '<kbd>F</kbd> 하버 부동산 · 집·차고 구매'; if (pressed.has('f')) openShop('homes'); }
@@ -2174,6 +2188,7 @@ const CRIMES = [
 ];
 function crimeShop(list) {
 	$('shopTitle').textContent = '뒷골목 브로커'; $('shopSub').textContent = '한 번에 큰돈. 대신 경찰이 쫓아옵니다. 죽으면 의뢰는 실패합니다.';
+	{ const b = document.createElement('button'); b.className = 'item'; b.innerHTML = `<span class="sw" style="background:#ffd23a"></span><span class="d"><strong>💼 대형 강도 계획 · 응애 중앙은행</strong><small>준비 3단계 후 본 작전 · 수배 5성</small></span><em>${fmt(1500000)}</em>`; b.onclick = () => openShop('plan'); list.append(b); }
 	for (const c of CRIMES) {
 		const b = document.createElement('button'); b.className = 'item';
 		b.innerHTML = `<span class="sw" style="background:#d23cff"></span><span class="d"><strong>${c.title}</strong><small>${c.desc}</small></span><em>${fmt(c.pay)}</em>`;
@@ -2200,7 +2215,7 @@ function startHeist(c) {
 }
 function endHeist(ok, msg) {
 	const h = game.heist; if (!h) return;
-	if (ok) { S.cash += h.pay; toast(`${h.title} 성공! +${fmt(h.pay)}`); sfxTone(880, .15, 'sine', .12); sfxTone(1320, .25, 'sine', .1); save(); }
+	if (ok) { fun?.heistDone(h); S.cash += h.pay; toast(`${h.title} 성공! +${fmt(h.pay)}`); sfxTone(880, .15, 'sine', .12); sfxTone(1320, .25, 'sine', .1); save(); }
 	else toast(msg || '의뢰 실패');
 	game.heist = null; jobMarker.group.visible = false;
 }
@@ -2251,6 +2266,15 @@ function openShop(kind) {
 	if (kind === 'store') { storeShop(list); return; }
 	if (kind === 'homes') { homesShop(list); life?.bizSection(list); return; }
 	if (kind === 'clothes') { life.clothesShop(list); return; }
+	if (kind === 'plan') { fun.planShop(list); return; }
+	if (kind === 'arcade') {
+		$('shopTitle').textContent = '오락실 · 볼링장 & 스크린 골프'; $('shopSub').textContent = '한 판에 $20. 잘하면 상금이 나와요.';
+		for (const [k, nm, d] of [['bowl', '🎳 볼링 (3프레임)', `최고 ${S.bowlBest || 0}점`], ['golf', '⛳ 스크린 골프 (3홀)', S.golfBest ? `최고 ${S.golfBest}타` : '기록 없음']]) {
+			const b = document.createElement('button'); b.className = 'item'; b.innerHTML = `<span class="sw" style="background:#ff7ac8"></span><span class="d"><strong>${nm}</strong><small>${d}</small></span><em>${fmt(20)}</em>`;
+			b.disabled = S.cash < 20; b.onclick = () => { if (S.cash < 20) return; S.cash -= 20; fun.openMini(k); }; list.append(b);
+		}
+		return;
+	}
 	if (kind === 'barber') { life.barberShop(list); return; }
 	if (kind === 'tune') { tuneShop(list); return; }
 	if (kind === 'cars') {
@@ -2619,6 +2643,7 @@ function updateHUD(dt) {
 	else obj = `<b>자유 탐험</b>시장(초록 표시)에서 배달 일을 받거나 차량 상점에서 차를 사 보세요.`;
 	if (game.gig) { const st = game.gig.stops[game.gig.i]; obj = `<b>${game.gig.T.title}</b>${st.label}${st.name ? ' · ' + st.name : ''} (${game.gig.i + 1}/${game.gig.stops.length}) · 파란 표시`; }
 	if (player.car?.taxi) obj = `<b>택시 이동 중</b>요금 약 ${fmt(Math.max(3, Math.round(3 + (player.car.dist || 0) / 1609 * 2.5)))} · F로 하차`;
+	if (game.funTxt) obj = `<b>도전</b>${game.funTxt}`;
 	if (game.drone || game.ride) obj = game.objOverride || obj;
 	const bt = buffText(); if (bt) obj += `<br><small style="color:#9fe0b0">${bt}</small>`;
 	$('objective').innerHTML = obj;
@@ -3373,6 +3398,7 @@ function step(dt) {
 	updateSignals();
 	updateNeeds(dt);
 	updateFuelRun(dt);
+	game.funTxt = fun?.update(dt) || '';
 	life?.update(dt * (S.timeSpeed ?? 1));
 	if (game.ride && player.dead) craft.leave(true);
 	if (craft && !game.ride) craft.update(dt);
@@ -3750,5 +3776,10 @@ window.eungaeOnline = {
 window.eungaeOnline.subscribe = window.eungaeOnline.on_;
 
 // debug/testing hooks
+<<<<<<< HEAD
 window.__game = { AS, shootRay, aimRay, S, game, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, TURFS: () => TURFS, placeNPC, RXZ: [RX, RZ] };
 window.__craftSpots = craftSpots; window.__life = () => life;
+=======
+window.__game = { shootRay, aimRay, S, game, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, TURFS: () => TURFS, placeNPC, RXZ: [RX, RZ] };
+window.__craftSpots = craftSpots; window.__life = () => life; window.__fun = () => fun;
+>>>>>>> 546cb4ea9a84cdffb8b1050b08dc51a7255cfa63
