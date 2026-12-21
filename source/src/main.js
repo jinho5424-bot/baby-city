@@ -40,7 +40,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release
-const GAME_VERSION = 'v1.2.0 「온라인」';
+const GAME_VERSION = 'v1.3.0 「응애폰」';
 $('ver').textContent = GAME_VERSION;
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
 function checkUpdate() {
@@ -381,6 +381,7 @@ function onEscape() {
 	if (!game.started) return;
 	if (photo.active) { exitPhoto(); return; }
 	if (uiOpen === 'shop') { closeShop(); return; }
+	if (uiOpen === 'phone') { closePhone(); return; }
 	if (uiOpen === 'map') { $('bigmap').hidden = true; uiOpen = null; return; }
 	if (uiOpen === 'pause') { closePause(); return; }
 	openPause();
@@ -599,17 +600,19 @@ function aiDrive(c, dt) {
 		const remain = len - along;
 		if (remain < 8) {
 			const opts = neighbors(...ai.to).filter(([a, b]) => !(a === ai.from[0] && b === ai.from[1]));
-			const nx = opts.length ? opts[(rand() * opts.length) | 0] : ai.from;
+			let nx = opts.length ? opts[(rand() * opts.length) | 0] : ai.from;
+			if (ai.mode === 'auto' && S.waypoint && opts.length) { const W2 = new THREE.Vector2(S.waypoint.x, S.waypoint.z); nx = opts.reduce((b, o) => nodeXZ(...o).distanceTo(W2) < nodeXZ(...b).distanceTo(W2) ? o : b); }
 			ai.from = ai.to; ai.to = nx;
 			return aiDrive(c, dt);
 		}
 		target = A.clone().addScaledVector(d, Math.min(len, along + 9)).addScaledVector(r, 2.5);
+		if (ai.mode === 'auto') tSpeed = ai.speed || 16;
 		// traffic light
 		const axis = Math.abs(d.x) > .5 ? 'x' : 'z', light = signalGreen(axis);
 		if (light !== 'g' && remain > WALK + 3.6 && remain < WALK + 3.6 + (light === 'y' ? 6 : 14)) tSpeed = Math.max(0, (remain - (WALK + 4)) * 1.2);
 		// turning slowdown
 		const nextA = nodeXZ(...ai.to);
-		if (remain < 18) tSpeed = Math.min(tSpeed, 7);
+		if (remain < 18) tSpeed = Math.min(tSpeed, ai.mode === 'auto' ? 9 : 7);
 	}
 	// obstacle ahead
 	const f = c.fwd;
@@ -877,6 +880,264 @@ function tuneShop(list) {
 	}
 }
 
+
+// ---------------------------------------------------------------- legal jobs (phone 일자리 app)
+// pay is realistic: ~$100,000/yr ≈ $48/h. Game time runs 60x (1 real minute = 1 game hour), so a shift pays
+// hourly by game time spent + a per-task bonus.
+const GIG_TYPES = [
+	{ id: 'taxi', title: '택시 기사', rate: 44, car: true, desc: '손님을 태워 목적지까지 · 시급 $44 + 팁', stops: () => { const a = randStop(80), b = randStop(200, a); return [{ ...a, label: '손님 태우기', wait: 2, onDone: () => gigPassenger(true) }, { ...b, label: '손님 내려주기', wait: 1.5, onDone: () => gigPassenger(false), bonus: 8 + Math.round(rand() * 25) }]; } },
+	{ id: 'parcel', title: '택배 기사', rate: 40, car: true, desc: '택배 4곳 배송 · 시급 $40 + 건당 $6', stops: () => Array.from({ length: 4 }, () => ({ ...randStop(60), label: '택배 배송', wait: 1.5, bonus: 6 })) },
+	{ id: 'mechanic', title: '출장 정비사', rate: 50, car: false, desc: '고장 난 차를 찾아가 수리 · 시급 $50 + 건당 $30', stops: () => [{ ...randStop(80), label: '고장 차량 수리 (옆에 서 있기)', wait: 6, bonus: 30, onArrive: s => gigBreakdown(s) }] },
+	{ id: 'patrol', title: '경찰 순찰', rate: 52, car: true, desc: '순찰 지점 3곳 확인 · 시급 $52', stops: () => Array.from({ length: 3 }, () => ({ ...randStop(120), label: '순찰 지점 확인', wait: 3, bonus: 10 })), need: () => !game.wanted },
+	{ id: 'fire', title: '소방관 출동', rate: 50, car: false, desc: '화재 현장 진압 (가까이 머물기) · 시급 $50 + $60', stops: () => [{ ...randStop(120), label: '화재 진압', wait: 8, bonus: 60, onArrive: s => { s.fire = true; } }] },
+	{ id: 'ems', title: '구급대원', rate: 54, car: true, desc: '환자 이송 (현장 → 병원) · 시급 $54 + $40', stops: () => [{ ...randStop(100), label: '환자 태우기', wait: 3, onDone: () => gigPassenger(true) }, { x: world.pois.hospital.x, z: world.pois.hospital.z, name: '병원', label: '병원 이송', wait: 2, bonus: 40, onDone: () => gigPassenger(false) }] },
+];
+function randStop(min = 80, avoid) {
+	const ref = avoid || player.pos;
+	const opts = world.deliveries.filter(d => Math.hypot(d.x - ref.x, d.z - ref.z) > min && Math.hypot(d.x - ref.x, d.z - ref.z) < min + 500);
+	const d = opts[(rand() * opts.length) | 0] || world.deliveries[(rand() * world.deliveries.length) | 0];
+	return { x: d.x, z: d.z, name: d.name };
+}
+let gigMarker = null;
+function startGig(id) {
+	const T = GIG_TYPES.find(g => g.id === id);
+	if (T.car && !player.car) { toast('차를 타고 있어야 시작할 수 있어요'); return; }
+	if (T.need && !T.need()) { toast('지금은 할 수 없습니다'); return; }
+	if (!gigMarker) { gigMarker = makeMarker(new V3(), 0x4adfff, 'gig'); markers.push(gigMarker); }
+	game.gig = { T, stops: T.stops(), i: 0, t0: S.clock, day0: S.day || 0, hold: 0, earned: 0 };
+	gigNext(); toast(`${T.title} 근무 시작`);
+}
+function gigNext() {
+	const g = game.gig, st = g.stops[g.i];
+	gigMarker.group.position.set(st.x, CURB, st.z); gigMarker.group.visible = true; st.arrived = false;
+}
+function gigMinutes(g) { let m = S.clock - g.t0 + ((S.day || 0) - g.day0) * 1440; if (m < 0) m += 7 * 1440; return Math.max(1, m); }
+function endGig(ok) {
+	const g = game.gig; if (!g) return;
+	gigMarker.group.visible = false; gigPassenger(false);
+	if (g.wreck) { g.wreck.remove(); g.wreck = null; }
+	if (ok) {
+		const wage = Math.round(g.T.rate * gigMinutes(g) / 60) + g.earned;
+		S.cash += wage; S.jobEarned = (S.jobEarned || 0) + wage;
+		toast(`${g.T.title} 완료 · ${fmt(wage)} 입금 (근무 ${Math.round(gigMinutes(g))}분)`); sfxTone(880, .15, 'sine', .1);
+	} else toast(`${g.T.title} 근무 취소`);
+	game.gig = null; save();
+}
+function gigPassenger(on) {
+	const c = player.car;
+	if (on && c && !c.gigPax) { const o = MD.makeOccupant(NPC_LOOKS()); const [sx, sy, sz] = c.obj.userData.seat; o.position.set(-sx, sy, sz - .95); c.obj.userData.body.add(o); c.gigPax = o; }
+	if (!on) for (const k of cars) if (k.gigPax) { k.gigPax.parent?.remove(k.gigPax); k.gigPax = null; }
+}
+function gigBreakdown(st) {
+	const types = ['hatch', 'sedan', 'pickup'], t = types[(rand() * 3) | 0];
+	const c = new Car(t, MD.SHIRTS[(rand() * 7) | 0], st.x + 3, st.z, Math.PI / 2, {}); c.health = 30; c.hand = true; game.gig.wreck = c;
+}
+function updateGig(dt) {
+	const g = game.gig; if (!g) return '';
+	const st = g.stops[g.i], p = player.car ? player.car.pos : player.pos;
+	const d = Math.hypot(st.x - p.x, st.z - p.z);
+	if (d < 60 && !st.arrived) { st.arrived = true; st.onArrive?.(st); }
+	if (st.fire && rand() < dt * 10) fireBlob(new V3(st.x + (rand() - .5) * 3, .6 + rand(), st.z + (rand() - .5) * 3), 1 + rand() * 1.5, .6, new V3(0, 2, 0));
+	const slow = !player.car || Math.abs(player.car.vf) < 2;
+	if (d < 9 && slow) {
+		g.hold += dt;
+		if (g.hold >= st.wait) {
+			g.hold = 0; st.onDone?.(); g.earned += st.bonus || 0;
+			if (st.bonus) toast(`${st.label} 완료 +${fmt(st.bonus)}`);
+			if (++g.i >= g.stops.length) { endGig(true); return ''; }
+			gigNext();
+		}
+		return `${st.label} 중… ${Math.min(100, Math.round(g.hold / st.wait * 100))}%`;
+	}
+	g.hold = 0;
+	return '';
+}
+
+// ---------------------------------------------------------------- taxi you can ride (phone)
+function callTaxi() {
+	if (!S.waypoint) { toast('지도에서 목적지를 먼저 찍으세요'); return; }
+	const a = player.camYaw, r = new V3(-Math.cos(a), 0, Math.sin(a));
+	const c = new Car('sedan', '#f2c200', player.pos.x + r.x * 4 + Math.sin(a) * 4, player.pos.z + r.z * 4 + Math.cos(a) * 4, a, {});
+	c.taxi = true; c.driver = 'npc'; c.addOccupants(); while (c.occ.length > 1) c.occ.pop().removeFromParent();
+	c.hand = true; game.taxiCar = c;
+	toast('택시가 도착했습니다 · 탑승(F)하면 목적지로 출발');
+}
+function taxiRide(dt) {
+	const c = player.car; if (!c?.taxi) return false;
+	if (!c.ap) {
+		const n0 = nearestNode(c.pos.x, c.pos.z), f = c.fwd;
+		const nb = neighbors(...n0).reduce((b, o) => { const v = nodeXZ(...o).sub(nodeXZ(...n0)).normalize(), vb = nodeXZ(...b).sub(nodeXZ(...n0)).normalize(); return v.dot(f) > vb.dot(f) ? o : b; });
+		c.ap = { mode: 'auto', from: n0, to: nb, speed: 20 }; c.fare0 = c.fare0 || c.pos.clone(); c.dist = 0;
+	}
+	if (c.lastP) c.dist += c.lastP.distanceTo(c.pos); c.lastP = c.pos.clone();
+	c.ai = c.ap; aiDrive(c, dt); c.ai = null; c.hand = false;
+	player.pos.copy(c.pos);
+	const done = !S.waypoint || Math.hypot(S.waypoint.x - c.pos.x, S.waypoint.z - c.pos.z) < 30;
+	if (done || pressed.has('f')) {
+		const pay = Math.max(3, Math.round(3 + c.dist / 1609 * 2.5));
+		S.cash -= Math.min(S.cash, pay); toast(`택시 요금 ${fmt(pay)} 결제${done ? ' · 도착' : ''}`);
+		if (done) setWaypoint(null);
+		c.ap = null; c.lastP = null; pressed.delete('f'); c.vel.set(0, 0); c.vf = 0; exitCar(true);
+		c.ai = { mode: 'traffic', from: nearestNode(c.pos.x, c.pos.z), to: nearestNode(c.pos.x, c.pos.z) }; c.driver = 'npc'; c.taxi = false;
+		spawnTraffic(c, true);
+		return true;
+	}
+	return true;
+}
+
+// ---------------------------------------------------------------- messages & bank (offline now; online thread plugs in via window.EUNGAE_NET)
+// online players come from window.eungaeOnline (online thread); everything below also works offline
+const net = () => { const o = window.eungaeOnline; return o?.on ? o : null; };
+const CONTACTS = [
+	{ id: 'mom', name: '엄마', replies: ['밥은 먹고 다니니?', '돈 아껴 써라~', '사고 치지 말고!', '언제 집에 오니?'] },
+	{ id: 'broker', name: '뒷골목 브로커', replies: ['항구로 와. 일거리 있다.', '전화로 그런 얘기 하지 마.', '이번 건은 20만 달러짜리야.'] },
+	{ id: 'mech', name: '정비소 사장', replies: ['차 가져와, 싸게 해줄게.', '니트로 달면 진짜 날아간다.', '방탄은 비싸도 값어치 해.'] },
+	{ id: 'boss', name: '일자리 센터', replies: ['폰 일자리 앱에서 근무 시작하면 돼요.', '구급대원 시급이 제일 좋아요.', '오늘도 수고했어요!'] },
+];
+S.chats ||= {};
+function chatPush(id, from, text) { (S.chats[id] ||= []).push([from, text, S.clock]); if (S.chats[id].length > 60) S.chats[id].shift(); }
+function chatSend(id, text) {
+	text = text.trim().slice(0, 200); if (!text) return;
+	chatPush(id, 'me', text);
+	const N = net();
+	if (id === 'room') { if (N) N.chat(text); else chatPush('room', '시스템', '온라인에 접속해야 보낼 수 있어요 (설정 > 온라인)'); }
+	else if (id.startsWith('p:')) { if (N) N.dm(id.slice(2), text); else chatPush(id, '시스템', '상대가 접속 중이 아닙니다'); }
+	else { const C = CONTACTS.find(c => c.id === id); if (C) setTimeout(() => { chatPush(id, C.name, C.replies[(rand() * C.replies.length) | 0]); if (uiOpen === 'phone' && phoneChatOpen === id) phoneChat(id); else toast(`💬 ${C.name}: 새 메시지`); }, 900 + rand() * 1500); }
+	save();
+}
+let phoneChatOpen = null;
+function hookPhoneOnline() {
+	const o = window.eungaeOnline; if (!o?.subscribe || hookPhoneOnline.done) return; hookPhoneOnline.done = true;
+	const refresh = id => { if (uiOpen === 'phone' && phoneChatOpen === id) phoneChat(id); };
+	o.subscribe('dm', (from, text) => { chatPush('p:' + from, from, text); refresh('p:' + from); save(); });
+	o.subscribe('chat', line => { chatPush('room', '', String(line)); refresh('room'); });
+	o.subscribe('pay', (amt, from, _id, memo) => { chatPush('p:' + from, from, `[송금] ${fmt(amt)}${memo ? ' · ' + memo : ''}`); save(); });
+}
+function phoneChat(id) {
+	phoneChatOpen = id;
+	const C = CONTACTS.find(c => c.id === id), name = C ? C.name : id === 'room' ? `🌐 ${net()?.room || '온라인'} 방 전체` : id.slice(2);
+	const sc = phonePage(name, '');
+	sc.querySelector('.phBack').onclick = () => phoneApp('msg');
+	const log = document.createElement('div'); log.className = 'phChat';
+	for (const [from, text] of S.chats[id] || []) { const b = document.createElement('div'); b.className = from === 'me' ? 'me' : 'them'; b.textContent = text; log.append(b); }
+	sc.append(log);
+	const f = document.createElement('form'); f.className = 'phInput';
+	const inp = document.createElement('input'); inp.placeholder = '메시지 입력'; inp.maxLength = 200; inp.enterKeyHint = 'send';
+	const btn = document.createElement('button'); btn.textContent = '보내기';
+	f.append(inp, btn); sc.append(f);
+	f.onsubmit = e => { e.preventDefault(); chatSend(id, inp.value); phoneChat(id); };
+	inp.addEventListener('keydown', e => e.stopPropagation()); inp.addEventListener('keyup', e => e.stopPropagation());
+	setTimeout(() => { log.scrollTop = 1e6; }, 0);
+}
+
+// ---------------------------------------------------------------- smartphone (T / 폰 button)
+const APPS = [
+	['ins', '🛡️', '보험'], ['valet', '🚗', '차 호출'], ['auto', '🧭', '자율주행'], ['drone', '🛸', '드론'],
+	['jobs', '💼', '일자리'], ['taxi', '🚕', '택시'], ['map', '🗺️', '지도'], ['msg', '💬', '메시지'],
+	['bank', '🏦', '은행'], ['lawyer', '⚖️', '변호사'], ['ammo', '📦', '탄약 배달'], ['cam', '📷', '카메라'],
+	['set', '⚙️', '설정'],
+];
+function openPhone() { hookPhoneOnline(); uiOpen = 'phone'; document.exitPointerLock?.(); $('phone').hidden = false; phoneHome(); }
+function closePhone() { $('phone').hidden = true; uiOpen = null; lockPointer(); }
+function phoneClock() { const h = Math.floor(S.clock / 60), m = Math.floor(S.clock % 60); return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`; }
+function phoneHome() {
+	$('phTime').textContent = phoneClock();
+	const sc = $('phScreen'); sc.replaceChildren(); sc.className = 'phGrid';
+	for (const [id, ic, nm] of APPS) { const b = document.createElement('button'); b.className = 'phApp'; b.innerHTML = `<span>${ic}</span><small>${nm}</small>`; b.onclick = () => phoneApp(id); sc.append(b); }
+}
+function phonePage(title, sub) {
+	const sc = $('phScreen'); sc.replaceChildren(); sc.className = 'phPage';
+	const back = document.createElement('button'); back.className = 'phBack'; back.textContent = '‹ 홈'; back.onclick = phoneHome; sc.append(back);
+	const h = document.createElement('h3'); h.textContent = title; sc.append(h);
+	if (sub) { const p = document.createElement('p'); p.textContent = sub; sc.append(p); }
+	return sc;
+}
+function phoneBtn(sc, label, small, price, ok, act) {
+	const b = document.createElement('button'); b.className = 'item';
+	b.innerHTML = `<span class="d"><strong>${label}</strong><small>${small || ''}</small></span><em>${price == null ? '' : price ? fmt(price) : '무료'}</em>`;
+	b.disabled = !ok || (price && S.cash < price);
+	b.onclick = () => { if (price && S.cash < price) return; if (price) S.cash -= price; act(); save(); };
+	sc.append(b); return b;
+}
+const weaponCap = i => (S.att?.[i] || []).includes('ext') ? Math.round(MD.WEAPONS[i].cap * 1.5) : MD.WEAPONS[i].cap;
+const ownedCars = () => cars.filter(c => c.ownIdx != null && !c.forSale);
+function lastCar() { return player.car || ownedCars().find(c => c === game.lastCar) || null; }
+function bringCar(c) {
+	const p = player.pos, a = player.camYaw, r = new V3(-Math.cos(a), 0, Math.sin(a));
+	c.pos.set(p.x + r.x * 4 + Math.sin(a) * 3, 0, p.z + r.z * 4 + Math.cos(a) * 3); c.a = a; c.vel.set(0, 0); c.vf = 0;
+	c.wrecked = false; c.health = 100; c.damage = 0; c.burn = 0; c.obj.traverse(o => { if (o.userData.origMat) { o.material = o.userData.origMat; delete o.userData.origMat; } });
+	c.sync();
+}
+function phoneApp(id) {
+	if (id === 'ins') {
+		const sc = phonePage('응애 손해보험', '어디서든 출동합니다. 정비소까지 갈 필요 없어요.');
+		const c = lastCar();
+		phoneBtn(sc, '긴급 출동 수리', c ? `${c.V.name} · 차체 ${Math.round(c.health)}%` : '타고 있거나 최근 탄 차가 없습니다', 500, c && c.health < 100 && !c.wrecked, () => { c.health = 100; c.damage = 0; toast('보험 출동 · 수리 완료'); phoneApp('ins'); });
+		phoneBtn(sc, '폐차 복구 + 배달', '부서지거나 불탄 내 차를 새것처럼 고쳐서 내 옆으로', 3000, ownedCars().some(c => c.wrecked) && !player.car, () => { const w = ownedCars().find(c => c.wrecked); bringCar(w); toast(`${w.V.name} 복구해서 가져왔습니다`); closePhone(); });
+		phoneBtn(sc, '견인 (막힌 차 빼기)', '타고 있는 차를 근처 도로 위로 옮깁니다', 200, !!player.car, () => { const c = player.car, [i, j] = nearestNode(c.pos.x, c.pos.z), N = nodeXZ(i, j); c.pos.set(N.x + 8, 0, N.y + 2.5); c.a = Math.PI / 2; c.vel.set(0, 0); c.sync(); toast('견인 완료'); closePhone(); });
+	} else if (id === 'valet') {
+		const sc = phonePage('차 호출', player.car ? '차에서 내린 뒤 호출하세요.' : '내 차를 지금 있는 곳으로 가져다 드립니다.');
+		const own = ownedCars();
+		if (!own.length) { const p = document.createElement('p'); p.textContent = '보유한 차가 없습니다. 자동차 매장에서 사 보세요.'; sc.append(p); }
+		for (const c of own) phoneBtn(sc, c.V.name, c.wrecked ? '파손됨 (보험 앱에서 복구)' : `${Math.round(c.pos.distanceTo(player.pos))}m 떨어져 있음`, 300, !player.car && !c.wrecked, () => { bringCar(c); toast(`${c.V.name} 도착!`); closePhone(); });
+	} else if (id === 'auto') {
+		const sc = phonePage('자율주행', '차를 탄 상태에서 켜세요. 지도에 목적지를 찍으면 신호를 지키며 그곳까지 갑니다. 핸들·페달을 조작하면 꺼져요.');
+		const c = player.car;
+		phoneBtn(sc, c?.ap ? '자율주행 끄기' : '자율주행 켜기', c ? (S.waypoint ? '목적지까지 운전' : '목적지 없음 · 도로를 따라 주행') : '차에 타야 합니다', 0, !!c, () => { if (c.ap) { c.ap = null; toast('자율주행 해제'); } else startAutopilot(); closePhone(); });
+		for (const [v, nm] of [[11, '안전 운전 (40km/h)'], [16, '보통 (58km/h)'], [24, '빠르게 (86km/h)']]) phoneBtn(sc, nm + ((S.apSpeed || 16) === v ? ' ✓' : ''), '자율주행 속도', 0, true, () => { S.apSpeed = v; if (player.car?.ap) player.car.ap.speed = v; phoneApp('auto'); });
+		phoneBtn(sc, '지도 열고 목적지 찍기', '', 0, true, () => { closePhone(); uiOpen = 'map'; $('bigmap').hidden = false; drawBigMap(); });
+	} else if (id === 'drone') {
+		const sc = phonePage('정찰 드론', '90초 동안 하늘에서 주변을 살펴봅니다. 반경 300m.');
+		phoneBtn(sc, '드론 띄우기', '이동: 조이스틱/WASD · 상승: 점프 · 하강: 조준/C · 복귀: 탑승/F', 0, true, () => { closePhone(); startDrone(); });
+	} else if (id === 'map') { closePhone(); uiOpen = 'map'; $('bigmap').hidden = false; drawBigMap(); }
+	else if (id === 'taxi') {
+		const sc = phonePage('응애 택시', '기본요금 $3 + 마일당 $2.50 (미국 시세).');
+		const d = S.waypoint ? Math.hypot(S.waypoint.x - player.pos.x, S.waypoint.z - player.pos.z) : 0, est = Math.round(3 + d * 1.3 / 1609 * 2.5);
+		phoneBtn(sc, S.waypoint ? `택시 부르기 · 타고 가기 (약 ${fmt(est)})` : '목적지를 먼저 지도에서 찍으세요', game.wanted ? '수배 중에는 택시가 오지 않습니다' : '택시가 와서 목적지까지 운전합니다 · 도중에 F로 하차', null, !!S.waypoint && !player.car && !game.wanted, () => { callTaxi(); closePhone(); });
+		phoneBtn(sc, S.waypoint ? '빠른 이동 (바로 도착)' : '빠른 이동', '시간을 건너뛰고 목적지에 내립니다', S.waypoint ? est + 5 : null, !!S.waypoint && !player.car && !game.wanted, () => {
+			const [i, j] = nearestNode(S.waypoint.x, S.waypoint.z), N = nodeXZ(i, j);
+			player.pos.set(N.x + ROAD + 2.2, CURB, N.y + ROAD + 2.2); camState.snap = true; setWaypoint(null); toast('택시로 도착했습니다'); closePhone();
+		});
+		phoneBtn(sc, '지도 열기', '', 0, true, () => { closePhone(); uiOpen = 'map'; $('bigmap').hidden = false; drawBigMap(); });
+		phoneBtn(sc, '택시 기사로 일하기', '일자리 앱', 0, true, () => phoneApp('jobs'));
+	} else if (id === 'lawyer') {
+		const fee = game.wanted * 5000;
+		const sc = phonePage('김변호사', game.wanted ? `수배 ${'★'.repeat(game.wanted)} · 연줄을 써서 수배를 풀어 드립니다.` : '지금은 수배가 없습니다.');
+		phoneBtn(sc, '수배 해제', '경찰이 추격을 멈추고 돌아갑니다', fee || null, !!game.wanted && !game.heist, () => { game.wanted = 0; game.heat = 0; for (const c of [...cars]) if (c.police && c !== player.car) { c.ai && (c.ai.mode = 'idle'); c.siren = false; } toast('수배 해제 · 변호사 처리 완료'); phoneApp('lawyer'); });
+	} else if (id === 'ammo') {
+		const sc = phonePage('탄약 배달', '가진 총 탄약을 가득 채워 드립니다 (배달비 포함 2배 가격).');
+		MD.WEAPONS.forEach((w, i) => { if (!S.weapons[i] || !w.cap) return; const pr = Math.round(w.price * .3); phoneBtn(sc, w.name, `${S.ammo[i].mag} / ${S.ammo[i].res}`, pr, true, () => { S.ammo[i] = { mag: weaponCap(i), res: w.reserve }; toast(`${w.name} 탄약 배달 완료`); phoneApp('ammo'); }); });
+	} else if (id === 'jobs') {
+		const sc = phonePage('일자리', `평균 연봉 약 $100,000 (시급 $40~54). 게임 1시간 = 실제 1분. 누적 근로소득 ${fmt(S.jobEarned || 0)}`);
+		if (game.gig) phoneBtn(sc, `근무 중: ${game.gig.T.title}`, `${game.gig.i + 1}/${game.gig.stops.length} 단계 · 근무 취소하려면 누르세요`, 0, true, () => { endGig(false); phoneApp('jobs'); });
+		for (const T of GIG_TYPES) phoneBtn(sc, T.title + (T.car ? ' 🚗' : ''), T.desc + (T.car && !player.car ? ' · 차 필요' : ''), 0, !game.gig && (!T.car || !!player.car), () => { startGig(T.id); closePhone(); });
+		phoneBtn(sc, '시장 배달 (기존)', '시장에서 받는 배달 일', 0, !game.job, () => { closePhone(); startJob(); });
+	} else if (id === 'bank') {
+		const sc = phonePage('응애은행', '');
+		S.savings ||= 0;
+		const carVal = S.cars.reduce((a, t) => a + (MD.VEHICLES[t]?.price || 0), 0), homeVal = HOUSES.filter(h => S.houses?.includes(h.id)).reduce((a, h) => a + h.price, 0) + GARAGES.filter(g => S.garages?.includes(g.id)).reduce((a, g) => a + g.price, 0);
+		const p = document.createElement('div'); p.className = 'phBank';
+		p.innerHTML = `<div>현금<b>${fmt(S.cash)}</b></div><div>차량 ${S.cars.length}대<b>${fmt(carVal)}</b></div><div>부동산<b>${fmt(homeVal)}</b></div><div>총 자산<b>${fmt(S.cash + carVal + homeVal)}</b></div>`;
+		sc.append(p);
+		const sv = document.createElement('p'); sv.textContent = `저축 계좌 ${fmt(S.savings)} · 연 4.5% (매일 아침 이자)`; sc.append(sv);
+		for (const amt of [1000, 10000, 100000]) phoneBtn(sc, `저축에 ${fmt(amt)} 넣기`, '', null, S.cash >= amt, () => { S.cash -= amt; S.savings += amt; phoneApp('bank'); });
+		phoneBtn(sc, '저축 전액 찾기', '', null, S.savings > 0, () => { S.cash += S.savings; S.savings = 0; phoneApp('bank'); });
+		const h = document.createElement('h3'); h.textContent = '송금'; sc.append(h);
+		const N = net(), players = N?.players() || [];
+		if (!players.length) { const q = document.createElement('p'); q.textContent = N ? '같은 방에 다른 플레이어가 없습니다.' : '설정 > 온라인에서 접속하면 다른 플레이어에게 송금할 수 있어요.'; sc.append(q); }
+		for (const nm of players) for (const amt of [100, 1000, 10000, 100000]) phoneBtn(sc, `${nm}님에게 ${fmt(amt)} 보내기`, '', null, S.cash >= amt, () => { if (N.send(nm, amt, '응애은행 송금')) { chatPush('p:' + nm, 'me', `[송금] ${fmt(amt)}`); toast(`${nm}님에게 ${fmt(amt)} 송금 완료`); } else toast('송금 실패'); phoneApp('bank'); });
+		phoneBtn(sc, '엄마에게 용돈 보내기 $500', '', null, S.cash >= 500, () => { S.cash -= 500; chatPush('mom', 'me', '[송금] $500'); chatPush('mom', '엄마', '고맙다 우리 아들~ 아껴 써!'); toast('엄마에게 $500 송금'); phoneApp('bank'); });
+	} else if (id === 'msg') {
+		const sc = phonePage('메시지', '');
+		const N = net(), list = [...(N ? [['room', `🌐 ${N.room} 방 전체 채팅`]] : []), ...(N?.players() || []).map(n => ['p:' + n, '🌐 ' + n]), ...CONTACTS.map(c => [c.id, c.name])];
+		if (!N) { const q = document.createElement('p'); q.textContent = '설정 > 온라인에서 접속하면 다른 플레이어와 대화할 수 있어요.'; sc.append(q); }
+		for (const [cid, nm] of list) { const last = (S.chats[cid] || []).slice(-1)[0]; phoneBtn(sc, nm, last ? last[1] : '대화 시작하기', null, true, () => phoneChat(cid)); }
+		const h = document.createElement('h3'); h.textContent = '알림'; sc.append(h);
+		for (const [t, m] of msgLog.slice(0, 15)) { const p = document.createElement('div'); p.className = 'phMsg'; p.innerHTML = `<small>${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}</small> `; p.append(m); sc.append(p); }
+	} else if (id === 'cam') { closePhone(); enterPhoto(); }
+	else if (id === 'set') { closePhone(); openPause(); }
+}
+
 // ---------------------------------------------------------------- gun parts (attachments)
 const ATTS = [
 	{ id: 'sup', name: '소음기', price: 1200, desc: '총소리가 작아져 주변이 덜 놀라고 신고가 줄어듭니다', ok: w => ['pistol', 'smg', 'rifle', 'sniper'].includes(w.base) && w.type !== 'revolver' },
@@ -1001,7 +1262,7 @@ function enterCar(c) {
 		if (!c.owned) addWanted(c.police ? 2 : 1, 'theft');
 		toast(c.police ? '경찰차를 탈취했습니다!' : '차량을 탈취했습니다');
 	}
-	c.ai = null; c.driver = 'player'; c.siren = false;
+	c.ai = null; c.driver = 'player'; c.siren = false; game.lastCar = c;
 	player.car = c; player.model.visible = false;
 	player.vm.group.visible = false;
 	sfxTone(220, .1, 'triangle', .06);
@@ -1014,12 +1275,30 @@ function exitCar(force = false) {
 	player.pos.set(c.pos.x + r.x * side, groundY(c.pos.x, c.pos.z), c.pos.z + r.y * side);
 	player.collide();
 	player.vel.set(0, 0, 0);
-	c.driver = null; c.throttle = 0; c.hand = true; c.steer = 0;
+	c.driver = null; c.throttle = 0; c.hand = true; c.steer = 0; c.ap = null;
 	player.car = null; player.model.visible = true; player.yaw = c.a; player.camYaw = c.a; camState.carYawOff = 0; camState.snap = true;
 }
 
+function startAutopilot() {
+	const c = player.car; if (!c) return;
+	const n0 = nearestNode(c.pos.x, c.pos.z), f = c.fwd;
+	const nb = neighbors(...n0).reduce((b, o) => { const v = nodeXZ(...o).sub(nodeXZ(...n0)).normalize(), vb = nodeXZ(...b).sub(nodeXZ(...n0)).normalize(); return v.dot(f) > vb.dot(f) ? o : b; });
+	c.ap = { mode: 'auto', from: n0, to: nb, speed: S.apSpeed || 16 };
+	toast(S.waypoint ? '자율주행 시작 · 목적지로 이동합니다 (조작하면 해제)' : '자율주행 시작 · 도로를 따라 주행합니다 (지도에서 목적지를 찍으면 그리로 가요)');
+}
 function updatePlayerCar(dt) {
 	const c = player.car;
+	if (taxiRide(dt)) return;
+	if (c.ap) {
+		const manual = ['w', 's', 'a', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].some(k => keys.has(k));
+		if (manual) { c.ap = null; toast('자율주행 해제'); }
+		else {
+			c.ai = c.ap; aiDrive(c, dt); c.ai = null; c.hand = false;
+			if (S.waypoint && Math.hypot(S.waypoint.x - c.pos.x, S.waypoint.z - c.pos.z) < 30) { c.ap = null; c.throttle = 0; c.hand = true; setWaypoint(null); toast('목적지 도착 · 자율주행 종료'); }
+			player.pos.copy(c.pos);
+			return;
+		}
+	}
 	c.throttle = (keys.has('w') || keys.has('arrowup') ? 1 : 0) - (keys.has('s') || keys.has('arrowdown') ? 1 : 0);
 	const st = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
 	c.steer = lerp(c.steer, st, 1 - Math.exp(-8 * dt));
@@ -1432,8 +1711,36 @@ function updateEffects(dt) {
 
 // ================================================================ camera
 const camState = { pos: new V3(), carYawOff: 0, shake: 0 };
+// ---------------------------------------------------------------- phone drone
+function startDrone() {
+	if (game.drone) return;
+	const p = player.car ? player.car.pos : player.pos;
+	game.drone = { pos: new V3(p.x, p.y + 3, p.z), yaw: player.car ? player.car.a : player.camYaw, pitch: -.5, bat: 90, home: p.clone() };
+	if (player.car) { player.car.throttle = 0; player.car.hand = true; player.car.ap = null; }
+	toast('드론 비행 · 이동: 조이스틱/WASD · 상승: 점프 · 하강: 조준/C · 복귀: 탑승/F');
+}
+function endDrone() { if (!game.drone) return; game.drone = null; camState.snap = true; toast('드론 복귀'); }
+function updateDrone(dt) {
+	const d = game.drone, sens = .0022 * S.sens;
+	if (mouse.locked || mouse.noLock) { d.yaw -= mouse.dx * sens; d.pitch = clamp(d.pitch - mouse.dy * sens, -1.4, .6); }
+	mouse.dx = mouse.dy = 0;
+	let mx = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0), mz = (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0);
+	if (touchState.stickId != null) { mx = touchState.mx; mz = -touchState.my; }
+	const up = (keys.has(' ') ? 1 : 0) - (keys.has('c') || mouse.right || keys.has('aim') ? 1 : 0);
+	const sp = 18, f = new V3(Math.sin(d.yaw), 0, Math.cos(d.yaw)), r = new V3(-Math.cos(d.yaw), 0, Math.sin(d.yaw));
+	d.pos.addScaledVector(f, mz * sp * dt).addScaledVector(r, mx * sp * dt); d.pos.y += up * 10 * dt;
+	d.pos.y = clamp(d.pos.y, groundY(d.pos.x, d.pos.z) + 1.5, 160);
+	const off = new V3(d.pos.x - d.home.x, 0, d.pos.z - d.home.z);
+	if (off.length() > 300) { off.setLength(300); d.pos.x = d.home.x + off.x; d.pos.z = d.home.z + off.z; }
+	d.bat -= dt;
+	if (d.bat <= 0 || pressed.has('f') || pressed.has('t')) { pressed.delete('t'); pressed.delete('f'); endDrone(); return; }
+	camera.position.copy(d.pos);
+	camera.quaternion.setFromEuler(new THREE.Euler(d.pitch, d.yaw + Math.PI, 0, 'YXZ'));
+	game.objOverride = `<b>드론</b>배터리 ${Math.ceil(d.bat)}초 · 고도 ${Math.round(d.pos.y)}m · 거리 ${Math.round(off.length())}m`;
+}
 function updateCamera(dt) {
 	const p = player;
+	if (game.drone) return;
 	const sens = .0022 * S.sens * (p.aim > .5 ? (mouse.right && weapon().zoom ? weapon().zoom * .8 : .6) : 1);
 	if ((mouse.locked || mouse.noLock) && !photo.active) {
 		if (p.car && S.view === 'third') camState.carYawOff -= mouse.dx * sens;
@@ -1564,6 +1871,7 @@ function interactions(dt) {
 		}
 	}
 	if (game.heist) { const hp = updateHeist(dt); if (hp) prompt = hp; }
+	if (game.gig) { const gp = updateGig(dt); if (gp) prompt = gp; }
 	const el = $('prompt');
 	if (prompt) { el.innerHTML = prompt; el.hidden = false; } else el.hidden = true;
 	// phones: an R-action in the prompt (정비소, 수리 ...) gets its own big on-screen button, also while driving
@@ -1827,7 +2135,9 @@ function die(title, sub, arrested = false) {
 
 // ================================================================ sky / time of day
 function updateSky(dt) {
+	const prevClock = S.clock;
 	S.clock = (S.clock + dt * S.timeSpeed) % 1440; // 1 real second = 1 game minute
+	if (S.clock < prevClock) { S.day = ((S.day || 0) + 1) % 7; if (S.savings > 0) { const i = Math.round(S.savings * .045 / 365 * 100) / 100; S.savings += i; toast(`저축 이자 ${fmt(i)} 입금`); } }
 	const t = S.clock / 1440, ang = (t - .25) * Math.PI * 2;
 	sunDir.set(Math.cos(ang) * .75, Math.sin(ang), .55).normalize();
 	skyU.sunPosition.value.copy(sunDir);
@@ -1976,6 +2286,7 @@ function drawMinimap() {
 	};
 	for (const q of mapPlaces()) icon(q.x, q.z, q.col, q.k === 'store' ? 4 : 6, false);
 	if (S.waypoint) icon(S.waypoint.x, S.waypoint.z, '#ff4fd8', 9);
+	if (game.gig) { const st = game.gig.stops[game.gig.i]; icon(st.x, st.z, '#4adfff', 9); }
 	for (const c of cars) if (c.police && c.ai?.mode === 'chase') icon(c.pos.x, c.pos.z, Math.floor(game.time * 4) % 2 ? '#ff3030' : '#3060ff', 6);
 	if (game.job) icon(game.job.target.x, game.job.target.z, '#ff9a3a', 9);
 	if (game.heist) icon(game.heist.target.x, game.heist.target.z, '#d23cff', 9);
@@ -2034,6 +2345,7 @@ function drawBigMap() {
 	if (game.job) icon(game.job.target.x, game.job.target.z, '#ff9a3a', '배달지', 7);
 	if (game.heist) icon(game.heist.target.x, game.heist.target.z, '#d23cff', '의뢰 목표', 7);
 	if (S.waypoint) icon(S.waypoint.x, S.waypoint.z, '#ff4fd8', '목적지', 8);
+	if (game.gig) { const st = game.gig.stops[game.gig.i]; icon(st.x, st.z, '#4adfff', game.gig.T.title, 8); }
 	const p = player.car ? player.car.pos : player.pos;
 	{ // player arrow, north-up
 		const [mx, my] = toM(p.x, p.z), a = player.car ? player.car.a : player.yaw;
@@ -2051,7 +2363,8 @@ function drawBigMap() {
 
 // ================================================================ HUD
 let toastT = 0;
-function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); toastT = 3; }
+const msgLog = [];
+function toast(msg) { msgLog.unshift([S.clock, msg]); msgLog.length = Math.min(msgLog.length, 40); const t = $('toast'); t.textContent = msg; t.classList.add('show'); toastT = 3; }
 function updateHUD(dt) {
 	toastT -= dt; if (toastT <= 0) $('toast').classList.remove('show');
 	const h = Math.floor(S.clock / 60), m = Math.floor(S.clock % 60);
@@ -2086,6 +2399,9 @@ function updateHUD(dt) {
 	else if (game.job) obj = `<b>배달 업무</b>${game.job.target.name}까지 이동하세요 · 보수 ${fmt(game.job.pay)}`;
 	else if (game.wanted) obj = `<b>경찰 추격</b>경찰의 시야에서 벗어나 숨으세요. 미니맵의 깜박이는 점이 경찰입니다.`;
 	else obj = `<b>자유 탐험</b>시장(초록 표시)에서 배달 일을 받거나 차량 상점에서 차를 사 보세요.`;
+	if (game.gig) { const st = game.gig.stops[game.gig.i]; obj = `<b>${game.gig.T.title}</b>${st.label}${st.name ? ' · ' + st.name : ''} (${game.gig.i + 1}/${game.gig.stops.length}) · 파란 표시`; }
+	if (player.car?.taxi) obj = `<b>택시 이동 중</b>요금 약 ${fmt(Math.max(3, Math.round(3 + (player.car.dist || 0) / 1609 * 2.5)))} · F로 하차`;
+	if (game.drone) obj = game.objOverride || obj;
 	const bt = buffText(); if (bt) obj += `<br><small style="color:#9fe0b0">${bt}</small>`;
 	$('objective').innerHTML = obj;
 }
@@ -2145,7 +2461,7 @@ $('runMode').onchange = e => { S.runMode = e.target.value; $('runBtn').hidden = 
 $('saveNow').onclick = () => { save(); toast('저장했습니다'); };
 $('respawn').onclick = () => { closePause(); if (player && !player.dead) die('재설정', '병원에서 다시 시작합니다'); };
 $('tutRestart').onclick = () => { startTutorial(); closePause(); };
-$('shopClose').onclick = closeShop; $('shopX').onclick = closeShop;
+$('shopClose').onclick = closeShop; $('phoneX').onclick = closePhone; $('phone').addEventListener('click', e => { if (e.target.id === 'phone') closePhone(); }); $('shopX').onclick = closeShop;
 function closeBigMap() { if (uiOpen === 'map') { $('bigmap').hidden = true; uiOpen = null; lockPointer(); } }
 $('bigmap').addEventListener('click', e => {
 	if (uiOpen !== 'map') return;
@@ -2372,8 +2688,9 @@ function step(dt) {
 	updateSky(dt);
 	updateSignals();
 	if (!player.dead) {
-		if (player.car) updatePlayerCar(dt); else updatePlayerFoot(dt);
-		interactions(dt);
+		if (game.drone) { updateDrone(dt); if (player.car) { player.car.throttle = 0; player.car.hand = true; } }
+		else { if (player.car) updatePlayerCar(dt); else updatePlayerFoot(dt); interactions(dt); }
+		if (pressed.has('t') && !game.drone) openPhone();
 	} else { player.deadT += dt; player.k = 0; player.pose(); }
 	for (const c of cars) {
 		if (c.ai) {
@@ -2551,7 +2868,7 @@ function goFullscreen() {
 function updateTouchUI() {
 	if (!isTouch) return;
 	const pad = $('pad');
-	pad.classList.toggle('driving', !!player?.car);
+	pad.classList.toggle('driving', !!player?.car && !game.drone);
 	pad.hidden = !!uiOpen || photo.active || !game.started;
 	if (player && isMelee(weapon()) && mouse.right) { mouse.right = false; $('aimBtn')?.classList.remove('lit'); }
 }

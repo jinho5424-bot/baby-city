@@ -102,6 +102,18 @@ label.chk{display:flex;gap:8px;align-items:center;font-size:14px;margin-top:12px
 #chatBar button{padding:0 16px;border-radius:10px;border:0;background:#2b8fd6;color:#fff;font:700 15px system-ui}
 body.touch #chatLog{left:50%;transform:translateX(-50%);bottom:auto;top:calc(94px + env(safe-area-inset-top));align-items:center;max-width:70vw}
 body.touch #onBadge{top:calc(54px + env(safe-area-inset-top))}
+#phone{z-index:12}
+.phoneBody{width:min(340px,calc(92 * var(--vw)));height:min(640px,calc(90 * var(--vh)));border-radius:34px;background:#0d1413;border:3px solid #2c3533;box-shadow:0 20px 60px #000c,inset 0 0 0 2px #000;padding:14px 14px 18px;display:flex;flex-direction:column;overflow:hidden}
+.phoneTop{display:flex;justify-content:space-between;align-items:center;font:700 13px system-ui;color:#cfd8d4;padding:0 6px 8px}.phoneTop .xclose{position:static;margin:0;width:34px;height:34px;font-size:16px}
+#phScreen{flex:1;overflow:auto;border-radius:22px;background:linear-gradient(160deg,#1b3a3a,#18202b 60%,#2a1f2f);padding:14px}
+.phGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px 8px;align-content:start}
+.phApp{background:none;border:0;color:#fff;display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer;padding:0}.phApp span{width:54px;height:54px;border-radius:15px;background:rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center;font-size:27px;box-shadow:0 3px 10px #0006}.phApp small{font:600 11px system-ui;white-space:nowrap}
+.phPage h3{margin:6px 0 4px;font-size:18px}.phPage p{font-size:12px;opacity:.8;margin:0 0 10px;line-height:1.5}.phPage .item{width:100%;margin-bottom:8px}
+.phBack{background:none;border:0;color:#e7ca79;font:700 14px system-ui;padding:0;cursor:pointer}
+.phBank div{display:flex;justify-content:space-between;padding:10px 4px;border-bottom:1px solid #ffffff1a;font-size:14px}.phBank b{color:#e7ca79}
+.phMsg{font-size:12px;padding:7px 2px;border-bottom:1px solid #ffffff14}.phMsg small{opacity:.6}
+.phChat{display:flex;flex-direction:column;gap:6px;max-height:calc(100% - 120px);min-height:180px;overflow:auto;padding:4px 0 8px}.phChat div{max-width:78%;padding:8px 11px;border-radius:16px;font-size:13px;line-height:1.4;word-break:break-word}.phChat .me{align-self:flex-end;background:#3a7bff;color:#fff;border-bottom-right-radius:4px}.phChat .them{align-self:flex-start;background:#2c3436;border-bottom-left-radius:4px}
+.phInput{display:flex;gap:6px;margin-top:6px}.phInput input{flex:1;min-width:0;padding:10px 12px;border-radius:18px;border:1px solid #ffffff33;background:#0e1514;color:#fff;font-size:16px}.phInput button{border:0;border-radius:18px;padding:0 14px;background:#e7ca79;font-weight:800}
 #ver{position:fixed;right:calc(6px + env(safe-area-inset-right));bottom:calc(3px + env(safe-area-inset-bottom));font:600 10px system-ui;color:#ffffff80;text-shadow:0 1px 2px #000;pointer-events:none;z-index:20}
 #mapClose{align-self:center;font-size:16px;padding:10px 28px}
 .bigmap canvas{max-width:calc(94 * var(--vw));max-height:calc(86 * var(--vh));border-radius:10px;box-shadow:0 10px 40px #000}
@@ -187,6 +199,7 @@ body.rotm90{position:fixed;left:0;top:0;width:100vh;height:100vw;transform-origi
 		<div><span>무기 / 조준 / 사격 / 장전</span><span><kbd>Q/E</kbd><kbd>우클릭</kbd><kbd>좌클릭</kbd><kbd>R</kbd></span></div>
 		<div><span>1인칭 · 3인칭</span><span><kbd>V</kbd></span></div>
 		<div><span>포토 모드(패스 트레이싱)</span><span><kbd>P</kbd></span></div>
+		<div><span>휴대폰 (보험·드론·자율주행…)</span><span><kbd>T</kbd></span></div>
 		<div><span>지도 / 메뉴</span><span><kbd>M</kbd><kbd>ESC</kbd></span></div>
 	</div>
 	<div class="tut glass" id="tut" hidden>
@@ -203,7 +216,7 @@ body.rotm90{position:fixed;left:0;top:0;width:100vh;height:100vw;transform-origi
 	<div id="stick" class="foot"><div id="nub"></div></div><button id="runBtn" class="foot">달리기</button>
 	<div id="pedals" class="drive"><button data-key="s" class="pedal brake">브레이크</button><button data-key="n" id="nosBtn" class="pedal nos" hidden>니트로</button><button data-key="w" class="pedal gas">엑셀</button></div>
 	<div id="steer" class="drive"><button data-key="a">◀</button><button data-key="d">▶</button></div>
-	<div class="top"><button data-key="v">시점</button><button data-key="m">지도</button><button data-key="p">포토</button><button data-key="escape">메뉴</button><button id="chatBtn" hidden>채팅</button><button id="fsBtn" hidden>전체<br>화면</button></div>
+	<div class="top"><button data-key="v">시점</button><button data-key="t">폰</button><button data-key="m">지도</button><button data-key="p">포토</button><button data-key="escape">메뉴</button><button id="chatBtn" hidden>채팅</button><button id="fsBtn" hidden>전체<br>화면</button></div>
 	<div class="right">
 		<button data-key="tab" class="foot">무기</button><button data-key="r" class="foot">장전</button><button data-key="aim" id="aimBtn" class="foot">조준</button>
 		<button data-key="h" class="drive">경적</button><button data-key="r" id="actBtn" class="act" hidden>정비소</button>
@@ -277,6 +290,7 @@ body.rotm90{position:fixed;left:0;top:0;width:100vh;height:100vw;transform-origi
 <div id="chatLog"></div>
 <div id="chatBar" hidden><input id="chatIn" type="text" maxlength="120" autocomplete="off" enterkeyhint="send" placeholder="메시지 입력 (Enter 전송, ESC 취소)"><button id="chatSend">전송</button></div>
 <div id="ver"></div><button id="updBtn" hidden></button>
+<div class="overlay" id="phone" hidden><div class="phoneBody"><div class="phoneTop"><span id="phTime">09:00</span><span>응애폰</span><button class="xclose" id="phoneX" aria-label="닫기">✕</button></div><div id="phScreen"></div></div></div>
 <div class="overlay" id="shop" hidden>
 	<div class="panel glass">
 		<button class="xclose" id="shopX" aria-label="닫기">✕</button>
