@@ -687,7 +687,7 @@ function updatePlayerFoot(dt) {
 }
 
 function hurtPlayer(d) {
-	if (player.dead) return;
+	if (player.dead || (S.admin && S.god)) return;
 	S.health = Math.max(0, S.health - d);
 	game.hurt = Math.min(1, game.hurt + d / 40);
 	if (S.health <= 0) die('의식을 잃었습니다', '병원으로 이송됩니다');
@@ -767,7 +767,7 @@ function updateWeapon(dt, aiming) {
 	if (!trigger || p.fireT > 0 || p.reload > 0 || !mouse.locked) return;
 	if (w.type === 'fist') { p.fireT = w.rate; p.punch = 1; melee(); return; }
 	if (am.mag <= 0) { if (am.res > 0) { p.reload = 1.3; } else { toast('탄약이 없습니다 · 사격장에서 구매'); sfxTone(120, .05, 'square', .05); } p.fireT = .3; return; }
-	am.mag--; p.fireT = w.rate;
+	if (!(S.admin && S.infAmmo)) am.mag--; p.fireT = w.rate;
 	fire(w, aiming);
 }
 function muzzleWorld() {
@@ -908,6 +908,7 @@ function crime(amount) {
 	else if (game.heat >= 3 + game.wanted * 3 && game.wanted < 5) addWanted(1);
 }
 function addWanted(n, why) {
+	if (S.admin && S.noWanted) return;
 	if (why === 'ram' || why === 'shoot-police') { game.heat += .7; n = game.heat > 3 + game.wanted * 3 ? 1 : 0; if (game.wanted === 0) n = 1; }
 	const before = game.wanted;
 	game.wanted = clamp(game.wanted + n, 0, 5);
@@ -1420,9 +1421,45 @@ function updateHUD(dt) {
 function openPause() {
 	uiOpen = 'pause'; $('pause').hidden = false;
 	$('qPause').value = S.quality; $('viewSel').value = S.view; $('sens').value = S.sens; $('fov').value = S.fov; $('tod').value = Math.floor(S.clock); $('timeSpeed').value = S.timeSpeed;
+	updateAdminBadge();
 }
 function closePause() { $('pause').hidden = true; uiOpen = null; canvas.requestPointerLock?.(); save(); }
 $('resume').onclick = closePause;
+// ---------------------------------------------------------------- reward codes / admin panel
+const CODES = {
+	'마더빠킹쉿': () => {
+		if (S.admin) return '이미 관리자예요';
+		Object.assign(S, { admin: true, god: true, infAmmo: true, noWanted: true });
+		save(); return '👑 관리자가 되었어요! 아래 관리자 패널에서 조정하세요';
+	},
+};
+function updateAdminBadge() {
+	$('adminBadge').hidden = !S.admin; $('adminPanel').hidden = !S.admin;
+	if (!S.admin) return;
+	$('admHp').value = S.health; $('admHpV').textContent = Math.round(S.health);
+	$('admCash').value = Math.round(S.cash); $('admWant').value = game.wanted; $('admWantV').textContent = game.wanted;
+	$('admGod').checked = !!S.god; $('admAmmo').checked = !!S.infAmmo; $('admNoWant').checked = !!S.noWanted;
+}
+$('codeGo').onclick = () => {
+	const k = $('codeIn').value.replace(/\s+/g, '').toLowerCase();
+	const f = CODES[k];
+	const msg = f ? f() : '잘못된 코드예요';
+	$('codeMsg').textContent = msg; $('codeIn').value = ''; $('codeIn').blur();
+	if (f) { toast(msg); updateAdminBadge(); }
+};
+$('codeIn').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') $('codeGo').click(); });
+$('codeIn').addEventListener('keyup', e => e.stopPropagation());
+$('admCash').addEventListener('keydown', e => e.stopPropagation()); $('admCash').addEventListener('keyup', e => e.stopPropagation());
+$('admHp').oninput = () => { S.health = +$('admHp').value; if (player?.dead && S.health > 0) player.dead = false; $('admHpV').textContent = S.health; };
+$('admCash').onchange = () => { S.cash = Math.max(0, Math.min(999999999, +$('admCash').value || 0)); save(); };
+$('admWant').oninput = () => { game.wanted = +$('admWant').value; game.heat = game.wanted * 3; $('admWantV').textContent = game.wanted; if (game.wanted) { S.noWanted = false; $('admNoWant').checked = false; } };
+$('admGod').onchange = () => { S.god = $('admGod').checked; save(); };
+$('admAmmo').onchange = () => { S.infAmmo = $('admAmmo').checked; save(); };
+$('admNoWant').onchange = () => { S.noWanted = $('admNoWant').checked; save(); };
+$('admGuns').onclick = () => { S.weapons = S.weapons.map(() => true); S.ammo = MD.WEAPONS.map(w => ({ mag: w.cap, res: w.reserve })); save(); toast('모든 무기 지급 · 탄약 가득'); };
+$('admHeal').onclick = () => { S.health = 100; if (player?.car) { player.car.health = 100; player.car.damage = 0; } updateAdminBadge(); toast('체력 · 차량 완전 회복'); };
+$('admOff').onclick = () => { S.admin = false; save(); updateAdminBadge(); $('codeMsg').textContent = '관리자 모드를 껐어요'; };
+updateAdminBadge();
 $('qPause').onchange = e => { S.quality = e.target.value; setupPost(); save(); };
 $('viewSel').onchange = e => { S.view = e.target.value; };
 $('sens').oninput = e => S.sens = +e.target.value;
@@ -1614,6 +1651,7 @@ function frame(now) {
 }
 function step(dt) {
 	game.time += dt;
+	if (S.admin) { if (S.god) { S.health = 100; if (player?.car) { player.car.health = 100; player.car.damage = 0; } } if (S.noWanted) { game.wanted = 0; game.heat = 0; } }
 	if (pressed.has('v')) { S.view = S.view === 'first' ? 'third' : 'first'; tut.views++; camState.snap = true; toast(S.view === 'first' ? '1인칭 시점' : '3인칭 시점'); }
 	if (pressed.has('p')) { enterPhoto(); return; }
 	if (pressed.has('m')) { uiOpen = 'map'; $('bigmap').hidden = false; drawBigMap(); document.exitPointerLock?.(); return; }
