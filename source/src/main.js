@@ -805,7 +805,7 @@ function updateWeapon(dt, aiming) {
 	if (pressed.has('tab')) cycleWeapon(1);
 	if (pressed.has('r') && w.cap && am.mag < w.cap && am.res > 0 && p.reload <= 0) { p.reload = w.type === 'shotgun' ? 1.6 : 1.3; sfxTone(300, .08, 'square', .05); }
 	const trigger = w.auto ? mouse.left : mouse.clicked;
-	if (!trigger || p.fireT > 0 || p.reload > 0 || !mouse.locked) return;
+	if (!trigger || p.fireT > 0 || p.reload > 0 || !(mouse.locked || mouse.noLock)) return;
 	if (w.type === 'fist') { p.fireT = w.rate; p.punch = 1; melee(); return; }
 	if (am.mag <= 0) { if (am.res > 0) { p.reload = 1.3; } else { toast('탄약이 없습니다 · 사격장에서 구매'); sfxTone(120, .05, 'square', .05); } p.fireT = .3; return; }
 	if (!(S.admin && S.infAmmo)) am.mag--; p.fireT = w.rate;
@@ -1086,7 +1086,7 @@ const camState = { pos: new V3(), carYawOff: 0, shake: 0 };
 function updateCamera(dt) {
 	const p = player;
 	const sens = .0022 * S.sens * (p.aim > .5 ? .6 : 1);
-	if (mouse.locked && !photo.active) {
+	if ((mouse.locked || mouse.noLock) && !photo.active) {
 		if (p.car && S.view === 'third') camState.carYawOff -= mouse.dx * sens;
 		else if (p.car) camState.carYawOff = clamp(camState.carYawOff - mouse.dx * sens, -1.9, 1.9);
 		else p.camYaw -= mouse.dx * sens;
