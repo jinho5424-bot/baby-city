@@ -98,6 +98,13 @@ export const VEHICLES = {
 	bike: { name: '스트리트 바이크', price: 850, L: 2.1, W: .8, H: 1.15, wb: 1.42, wr: .31, speed: 52, acc: 12, grip: 7, color: '#b86254', bike: true },
 	sedan: { name: '투어링 세단', price: 3200, L: 4.85, W: 1.86, H: 1.45, wb: 2.85, wr: .33, speed: 48, acc: 10.5, grip: 6.5, color: '#d3d0bd' },
 	police: { name: '경찰 순찰차', price: 0, L: 4.95, W: 1.9, H: 1.5, wb: 2.9, wr: .34, speed: 36, acc: 8.5, grip: 6, color: '#141518', police: true },
+	// higher-end versions for sale (same bodies, tuned engines)
+	rally: { model: 'hatch', name: '랠리 해치백', price: 30000, L: 3.95, W: 1.76, H: 1.5, wb: 2.5, wr: .31, speed: 58, acc: 14, grip: 8, color: '#1f4fa8' },
+	patrol: { model: 'police', name: '퇴역 순찰차 (불하)', price: 25000, L: 4.95, W: 1.9, H: 1.5, wb: 2.9, wr: .34, speed: 50, acc: 11.5, grip: 7, color: '#141518' },
+	sport: { model: 'sedan', name: '스포츠 세단 GT', price: 45000, L: 4.85, W: 1.86, H: 1.45, wb: 2.85, wr: .33, speed: 66, acc: 15, grip: 8, color: '#b3121a' },
+	offroad: { model: 'pickup', name: '오프로드 트럭', price: 60000, L: 5.2, W: 1.95, H: 1.82, wb: 3.2, wr: .38, speed: 50, acc: 11, grip: 7, color: '#2f3a2c' },
+	superbike: { model: 'bike', name: '슈퍼바이크', price: 90000, L: 2.1, W: .8, H: 1.15, wb: 1.42, wr: .31, speed: 80, acc: 18, grip: 8.5, color: '#e8e8e8', bike: true },
+	luxury: { model: 'sedan', name: '최고급 리무진 세단', price: 180000, L: 4.85, W: 1.86, H: 1.45, wb: 2.85, wr: .33, speed: 62, acc: 12.5, grip: 7.5, color: '#0e0f12' },
 };
 
 function wheelGeo(r, w) {
@@ -346,6 +353,7 @@ let plateNo = 1000;
 export function makeVehicle(type, color, opts = {}) {
 	const m = mats();
 	const V = VEHICLES[type];
+	type = V.model || type; // tuned variants reuse a base body
 	const P = carParts(type);
 	const g = new THREE.Group();
 	const body = new THREE.Group(); g.add(body);

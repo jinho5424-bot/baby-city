@@ -26,7 +26,7 @@ const SAVE_KEY = 'eungae-realistic-v4';
 const S = {
 	cash: 3800, health: 100, clock: 555, day: 4,
 	weapons: MD.WEAPONS.map((w, i) => i === 0), ammo: MD.WEAPONS.map(w => ({ mag: w.cap, res: w.reserve })),
-	cars: [], tutorialDone: false,
+	cars: [], houses: [], tutorialDone: false,
 	quality: 'high', sens: 1, fov: 72, view: 'third', timeSpeed: 1,
 };
 function load() {
@@ -339,7 +339,8 @@ function buildEverything() {
 	buildGrid();
 	drawStaticMap();
 	// markers
-	for (const [k, label, col] of [['dealer', '차량 구매', 0xe7ca79], ['gunshop', '총기 상점', 0xe7ca79], ['work', '배달 일', 0x7fe0a0], ['home', '집 · 저장', 0x9fd7ff], ['garage', '차량 수리', 0xe7ca79], ['hospital', '병원', 0xff8a8a]]) {
+	setupUnderworld();
+	for (const [k, label, col] of [['crime', '불법 의뢰', 0xd23cff], ['realty', '부동산', 0x9fd7ff], ['dealer', '차량 구매', 0xe7ca79], ['gunshop', '총기 상점', 0xe7ca79], ['work', '배달 일', 0x7fe0a0], ['home', '집 · 저장', 0x9fd7ff], ['garage', '차량 수리', 0xe7ca79], ['hospital', '병원', 0xff8a8a]]) {
 		if (world.pois[k]) markers.push(makeMarker(world.pois[k], col, k));
 	}
 	jobMarker = makeMarker(new V3(), 0xff9a3a, 'job'); jobMarker.group.visible = false; markers.push(jobMarker);
@@ -1224,7 +1225,7 @@ function updateCamera(dt) {
 			c.obj.visible = true;
 		} else {
 			const yaw = c.a + camState.carYawOff + (c.vf < -1 ? Math.PI : 0);
-			const dist = c.V.bike ? 4.4 : c.type === 'pickup' ? 7.6 : 6.6, height = c.V.bike ? 1.7 : 2.1;
+			const dist = c.V.bike ? 4.4 : (c.V.model || c.type) === 'pickup' ? 7.6 : 6.6, height = c.V.bike ? 1.7 : 2.1;
 			const pitch = clamp(p.camPitch, -.8, .6);
 			const piv = c.pos.clone().add(new V3(0, height * .7, 0));
 			const back = new V3(-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch) + .25, -Math.cos(yaw) * Math.cos(pitch)).normalize();
@@ -1303,8 +1304,11 @@ function interactions(dt) {
 		const c = nearestCar();
 		if (near(world.pois.dealer)) { prompt = '<kbd>F</kbd> HARBOR MOTORS · 차량 구매'; if (pressed.has('f')) openShop('cars'); }
 		else if (near(world.pois.gunshop)) { prompt = '<kbd>F</kbd> HARBOR RANGE · 무기와 탄약'; if (pressed.has('f')) openShop('guns'); }
-		else if (near(world.pois.work)) { prompt = game.job ? '배달 중 · 주황색 표시로 이동' : '<kbd>F</kbd> 배달 일 받기'; if (pressed.has('f') && !game.job) startJob(); }
+		else if (near(world.pois.work)) { prompt = game.heist ? '불법 의뢰를 먼저 끝내세요' : game.job ? '배달 중 · 주황색 표시로 이동' : '<kbd>F</kbd> 배달 일 받기'; if (pressed.has('f') && !game.job && !game.heist) startJob(); }
 		else if (near(world.pois.home)) { prompt = '<kbd>F</kbd> 집 · 휴식하고 저장'; if (pressed.has('f')) sleep(); }
+		else if (near(world.pois.crime)) { prompt = game.heist ? `진행 중 · ${game.heist.title}` : game.job ? '배달을 먼저 끝내세요' : '<kbd>F</kbd> 뒷골목 브로커 · 불법 의뢰'; if (pressed.has('f') && !game.heist && !game.job) openShop('crime'); }
+		else if (near(world.pois.realty)) { prompt = '<kbd>F</kbd> 하버 부동산 · 집 구매'; if (pressed.has('f')) openShop('homes'); }
+		else if (HOUSES.some(h => S.houses?.includes(h.id) && near(h))) { prompt = '<kbd>F</kbd> 내 집 · 휴식하고 저장'; if (pressed.has('f')) sleep(); }
 		else if (c && c.wrecked) prompt = `${c.V.name} · 완전히 부서졌습니다`;
 		else if (c) {
 			prompt = `<kbd>F</kbd> ${c.police ? '경찰차 탈취' : c.owned || !c.driver ? '탑승' : '차량 탈취'} · ${c.V.name}`;
@@ -1321,6 +1325,7 @@ function interactions(dt) {
 			game.job = null; jobMarker.group.visible = false; save();
 		}
 	}
+	if (game.heist) { const hp = updateHeist(dt); if (hp) prompt = hp; }
 	const el = $('prompt');
 	if (prompt) { el.innerHTML = prompt; el.hidden = false; } else el.hidden = true;
 }
@@ -1332,6 +1337,105 @@ function startJob() {
 	jobMarker.group.position.set(t.x, CURB, t.z); jobMarker.group.visible = true;
 	toast(`${t.name}(으)로 배달 · 보수 ${fmt(game.job.pay)}`);
 }
+// ================================================================ underworld jobs & real estate
+// Illegal side jobs pay ~$200,000 but bring the police. Houses can be bought at the realtor.
+const HOUSES = [];
+function setupUnderworld() {
+	const harbor = world.lots.find(L => L.special === 'harbor');
+	if (harbor) world.pois.crime = new V3(harbor.x1 - 4, 0, harbor.z1 + 1.6);
+	const homes = world.lots.filter(L => L.special === 'homes');
+	const mk = world.lots.find(L => L.special === 'market') || homes[0];
+	if (mk) world.pois.realty = new V3(mk.x0 + 4, 0, mk.z1 + 1.6);
+	const names = ['언덕 위 원룸', '골목 2층 주택', '공원 앞 타운하우스', '항구 전망 주택', '정원 딸린 단독주택', '시내 펜트하우스', '대저택'];
+	const prices = [40000, 90000, 160000, 260000, 420000, 750000, 1500000];
+	homes.slice(0, names.length).forEach((L, i) => HOUSES.push({ id: 'h' + i, name: names[i], price: prices[i], x: (L.x0 + L.x1) / 2, z: L.z1 + 1.5 }));
+	for (const h of HOUSES) { const m = makeMarker(new V3(h.x, 0, h.z), 0x9fd7ff, 'house'); m.group.visible = !!S.houses?.includes(h.id); h.marker = m; markers.push(m); }
+}
+function homesShop(list) {
+	$('shopTitle').textContent = '하버 부동산'; $('shopSub').textContent = '산 집에서는 F로 휴식하고 저장할 수 있고, 지도에 하늘색 점으로 표시됩니다.';
+	S.houses ||= [];
+	for (const h of HOUSES) {
+		const own = S.houses.includes(h.id);
+		const b = document.createElement('button'); b.className = 'item';
+		b.innerHTML = `<span class="sw" style="background:#9fd7ff"></span><span class="d"><strong>${h.name}${own ? ' · 보유 중' : ''}</strong><small>${own ? '지도에서 하늘색 점을 찾아가세요' : '휴식·저장 가능'}</small></span><em>${own ? '—' : fmt(h.price)}</em>`;
+		b.disabled = own || S.cash < h.price;
+		b.onclick = () => { if (own || S.cash < h.price) return; S.cash -= h.price; S.houses.push(h.id); h.marker.group.visible = true; toast(`${h.name} 구매 완료!`); sfxTone(880, .15, 'sine', .1); save(); openShop('homes'); };
+		list.append(b);
+	}
+}
+const CRIMES = [
+	{ id: 'bank', title: '은행 금고 털기', pay: 200000, desc: '은행에 들어가 금고를 15초 동안 털고, 경찰을 따돌려 아지트로 돌아오세요. 수배 4성.', stars: 4 },
+	{ id: 'jewel', title: '보석상 털기', pay: 180000, desc: '보석상에서 10초 동안 진열장을 털고 아지트로 돌아오세요. 수배 3성.', stars: 3 },
+	{ id: 'smuggle', title: '밀수품 운반', pay: 200000, desc: '항구 창고의 밀수품을 차에 싣고 제한 시간 안에 접선 장소로 옮기세요. 도중에 수배 2성.', stars: 2 },
+	{ id: 'carjack', title: '고급차 탈취 납품', pay: 160000, desc: '아무 차나 훔쳐서 부서지지 않게 지정된 창고까지 몰고 가세요. 수배 1성.', stars: 1 },
+	{ id: 'armored', title: '현금 수송차 습격', pay: 220000, desc: '현금 수송차를 박살내고(폭파) 흩어진 돈가방을 주워 아지트로 돌아오세요. 수배 4성.', stars: 4 },
+];
+function crimeShop(list) {
+	$('shopTitle').textContent = '뒷골목 브로커'; $('shopSub').textContent = '한 번에 큰돈. 대신 경찰이 쫓아옵니다. 죽으면 의뢰는 실패합니다.';
+	for (const c of CRIMES) {
+		const b = document.createElement('button'); b.className = 'item';
+		b.innerHTML = `<span class="sw" style="background:#d23cff"></span><span class="d"><strong>${c.title}</strong><small>${c.desc}</small></span><em>${fmt(c.pay)}</em>`;
+		b.onclick = () => { closeShop(); startHeist(c); };
+		list.append(b);
+	}
+}
+function farSpot(min = 110) {
+	const opts = world.deliveries.filter(d => Math.hypot(d.x - player.pos.x, d.z - player.pos.z) > min && Math.hypot(d.x - world.pois.crime.x, d.z - world.pois.crime.z) > 60);
+	return opts[(rand() * opts.length) | 0] || world.deliveries[0];
+}
+function startHeist(c) {
+	const h = game.heist = { ...c, step: 0, t: 0, hold: 0 };
+	if (c.id === 'bank' || c.id === 'jewel') { const s = farSpot(); h.target = new V3(s.x, 0, s.z); h.goal = `${s.name}의 ${c.id === 'bank' ? '은행' : '보석상'}으로 가세요`; h.holdNeed = c.id === 'bank' ? 15 : 10; }
+	else if (c.id === 'smuggle') { const s = world.pois.crime; h.target = new V3(s.x - 12, 0, s.z - 6); h.goal = '항구 창고에서 밀수품을 실으세요 (차를 타고 가세요)'; }
+	else if (c.id === 'carjack') { h.goal = '차를 한 대 훔치세요'; h.target = new V3(world.pois.crime.x, 0, world.pois.crime.z); }
+	else if (c.id === 'armored') {
+		const s = farSpot(80); h.goal = '현금 수송차(지도 보라색 점)를 파괴하세요';
+		const v = h.van = new Car('pickup', '#4a5a4a', s.x, s.z, 0, { ai: { mode: 'traffic' } }); spawnTraffic(v, false); v.health = 100;
+		h.target = v.pos;
+	}
+	jobMarker.group.visible = true; jobMarker.group.position.set(h.target.x, CURB, h.target.z);
+	toast(`의뢰 수락 · ${c.title}`);
+}
+function endHeist(ok, msg) {
+	const h = game.heist; if (!h) return;
+	if (ok) { S.cash += h.pay; toast(`${h.title} 성공! +${fmt(h.pay)}`); sfxTone(880, .15, 'sine', .12); sfxTone(1320, .25, 'sine', .1); save(); }
+	else toast(msg || '의뢰 실패');
+	game.heist = null; jobMarker.group.visible = false;
+}
+function updateHeist(dt) {
+	const h = game.heist, p = player; h.t += dt;
+	const dist = Math.hypot(h.target.x - p.pos.x, h.target.z - p.pos.z);
+	const goHome = () => { h.step = 9; h.target = new V3(world.pois.crime.x, 0, world.pois.crime.z); h.goal = '아지트(보라색 표시)로 돌아오세요'; };
+	if (h.step === 9) { if (dist < (p.car ? 6 : 3)) endHeist(true); }
+	else if (h.id === 'bank' || h.id === 'jewel') {
+		if (dist < 4 && !p.car) {
+			if (h.hold === 0) { addWanted(Math.max(0, h.stars - game.wanted)); scare(p.pos, 50); toast('경보가 울렸습니다!'); h.goal = '금고를 터는 중… 자리를 지키세요'; }
+			h.hold += dt;
+			if (rand() < dt * 3) sfxTone(1400, .08, 'square', .04);
+			if (h.hold >= h.holdNeed) { toast(`+${fmt(h.pay)} 확보 · 도망치세요!`); goHome(); }
+			else return `터는 중 ${Math.floor(h.hold / h.holdNeed * 100)}%`;
+		}
+	} else if (h.id === 'smuggle') {
+		if (h.step === 0 && dist < 6 && p.car) { h.step = 1; h.deadline = h.t + 150; const s = farSpot(); h.target = new V3(s.x, 0, s.z); h.goal = `${s.name}의 접선 장소로 운반하세요`; toast('밀수품 적재 · 150초 안에 운반'); }
+		else if (h.step === 1) {
+			if (h.t > h.deadline) { endHeist(false, '시간 초과 · 의뢰 실패'); return; }
+			if (!h.alerted && h.t > h.deadline - 110) { h.alerted = true; addWanted(Math.max(0, h.stars - game.wanted)); toast('누군가 신고했습니다'); }
+			if (dist < 6 && p.car) { endHeist(true); return; }
+			return `남은 시간 ${Math.ceil(h.deadline - h.t)}초`;
+		}
+	} else if (h.id === 'carjack') {
+		if (h.step === 0 && p.car && !p.car.owned) { h.step = 1; h.car = p.car; const s = farSpot(); h.target = new V3(s.x, 0, s.z); h.goal = `${s.name}의 창고로 몰고 가세요 (차 상태 유지)`; if (!game.wanted) addWanted(1); }
+		else if (h.step === 1) {
+			if (h.car.wrecked) { endHeist(false, '차가 부서졌습니다 · 의뢰 실패'); return; }
+			if (dist < 7 && p.car === h.car) { exitCar(true); h.car.owned = false; h.car.driver = null; endHeist(true); return; }
+		}
+	} else if (h.id === 'armored') {
+		if (h.step === 0 && h.van.wrecked) { h.step = 1; h.target = h.van.pos.clone(); h.goal = '흩어진 돈가방을 주우세요'; addWanted(Math.max(0, h.stars - game.wanted)); }
+		else if (h.step === 1 && dist < 3.5 && !p.car) { toast('돈가방 확보 · 도망치세요!'); goHome(); }
+	}
+	jobMarker.group.position.set(h.target.x, CURB, h.target.z);
+	return '';
+}
 function sleep() {
 	const h = S.clock / 60;
 	if (h >= 19 || h < 5) { S.clock = 7 * 60; S.day = (S.day + 1) % 7; toast('푹 잤습니다 · 아침 7시'); } else toast('저장했습니다');
@@ -1341,9 +1445,11 @@ function openShop(kind) {
 	uiOpen = 'shop'; document.exitPointerLock?.();
 	$('shop').hidden = false;
 	const list = $('shopList'); list.replaceChildren();
+	if (kind === 'crime') { crimeShop(list); return; }
+	if (kind === 'homes') { homesShop(list); return; }
 	if (kind === 'cars') {
 		$('shopTitle').textContent = 'HARBOR MOTORS'; $('shopSub').textContent = '구매한 차량은 매장 주차장에 출고되고, 다음 접속 때도 그 자리에 있습니다.';
-		for (const type of ['bike', 'hatch', 'pickup', 'sedan']) {
+		for (const type of Object.keys(MD.VEHICLES).filter(t => t !== 'police').sort((a, b) => MD.VEHICLES[a].price - MD.VEHICLES[b].price)) {
 			const V = MD.VEHICLES[type];
 			const b = document.createElement('button'); b.className = 'item';
 			b.innerHTML = `<span class="sw" style="background:${V.color}"></span><span class="d"><strong>${V.name}</strong><small>최고 ${Math.round(V.speed * 3.6)} km/h · 가속 ${V.acc}</small></span><em>${fmt(V.price)}</em>`;
@@ -1379,6 +1485,7 @@ function spawnOwned(type, idx, announce) {
 // ================================================================ death / respawn
 function die(title, sub, arrested = false) {
 	if (player.dead) return;
+	if (game.heist) endHeist(false, '의뢰 실패 · 쓰러졌습니다');
 	player.dead = true; game.fading = true;
 	if (player.car) { const c = player.car; player.car = null; c.driver = null; player.model.visible = true; }
 	const fee = arrested ? Math.min(S.cash, 500 + game.wanted * 200) : 0; // no hospital bill
@@ -1514,6 +1621,10 @@ function drawMinimap() {
 	for (const k of ['dealer', 'gunshop', 'work', 'home', 'garage', 'hospital']) if (world.pois[k]) icon(world.pois[k].x, world.pois[k].z, k === 'work' ? '#7fe0a0' : k === 'home' ? '#9fd7ff' : k === 'hospital' ? '#ff8a8a' : '#e7ca79', 6, false);
 	for (const c of cars) if (c.police && c.ai?.mode === 'chase') icon(c.pos.x, c.pos.z, Math.floor(game.time * 4) % 2 ? '#ff3030' : '#3060ff', 6);
 	if (game.job) icon(game.job.target.x, game.job.target.z, '#ff9a3a', 9);
+	if (game.heist) icon(game.heist.target.x, game.heist.target.z, '#d23cff', 9);
+	if (world.pois.crime) icon(world.pois.crime.x, world.pois.crime.z, '#d23cff', 6, false);
+	if (world.pois.realty) icon(world.pois.realty.x, world.pois.realty.z, '#9fd7ff', 6, false);
+	for (const h of HOUSES) if (S.houses?.includes(h.id)) icon(h.x, h.z, '#9fd7ff', 5, false);
 	if (tutMarker?.group.visible) icon(tutMarker.pos.x, tutMarker.pos.z, '#4ad0ff', 9);
 	// player arrow
 	mg.save(); mg.translate(W / 2, Hh / 2);
@@ -1575,7 +1686,8 @@ function updateHUD(dt) {
 	game.hurt = Math.max(0, game.hurt - dt * .6);
 	grade && (grade.uniforms.hurt.value = Math.max(game.hurt * .7, S.health < 25 ? .35 + Math.sin(game.time * 5) * .1 : 0));
 	let obj;
-	if (game.job) obj = `<b>배달 업무</b>${game.job.target.name}까지 이동하세요 · 보수 ${fmt(game.job.pay)}`;
+	if (game.heist) obj = `<b>${game.heist.title}</b>${game.heist.goal} · 보수 ${fmt(game.heist.pay)}`;
+	else if (game.job) obj = `<b>배달 업무</b>${game.job.target.name}까지 이동하세요 · 보수 ${fmt(game.job.pay)}`;
 	else if (game.wanted) obj = `<b>경찰 추격</b>경찰의 시야에서 벗어나 숨으세요. 미니맵의 깜박이는 점이 경찰입니다.`;
 	else obj = `<b>자유 탐험</b>시장(초록 표시)에서 배달 일을 받거나 차량 상점에서 차를 사 보세요.`;
 	$('objective').innerHTML = obj;
