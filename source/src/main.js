@@ -14,6 +14,7 @@ import { Water } from 'three/examples/jsm/objects/Water.js';
 import { WebGLPathTracer } from 'three-gpu-pathtracer';
 import * as T from './tex.js';
 import * as MD from './models.js';
+import * as AS from './assets.js';
 import { world, buildWorld, buildGrid, solidsNear, groundY, raySolids, rayBox, districtName, RX, RZ, ROAD, WALK, CURB } from './world.js';
 
 const $ = id => document.getElementById(id);
@@ -381,8 +382,14 @@ let player, tutCar = null;
 const tut = { on: false, i: 0, look: 0, walk: 0, run: 0, jumps: 0, views: 0, hits: 0, photo: false, t: 0 };
 
 // ================================================================ world build (deferred until start so the intro paints first)
+// realistic people/weapons/props are downloaded on demand; low-end machines keep the light procedural models
+const useRealModels = () => (S.real || 'auto') === 'on' || ((S.real || 'auto') === 'auto' && S.quality !== 'low');
 function buildEverything() {
 	buildWorld(scene, { night });
+	if (useRealModels()) {
+		AS.start({ aniso: Math.min(8, renderer.capabilities.getMaxAnisotropy()), player: S.avatar ?? 0 });
+		AS.swapProps(scene, world).then(() => { chunkObjs = null; });
+	}
 	buildGrid();
 	drawStaticMap();
 	// markers
@@ -691,6 +698,7 @@ class Human {
 			this.model.position.y += f * .15;
 		}
 		MD.poseHuman(this.model, { t: this.walkT, k: this.k, run: this.run, aim: this.aim, pitch: extra.pitch, twoHand: extra.twoHand, punch: this.punch, air: !this.onGround, sit: extra.sit });
+		if (this.model.userData.rig) AS.syncAvatar(this.model);
 	}
 }
 
@@ -724,7 +732,7 @@ function hitZone(n, p) {
 }
 function npcGun(n) {
 	if (n.gun) { n.gun.visible = true; return; }
-	n.gun = MD.makeGun('pistol'); n.model.userData.handR.add(n.gun); n.gun.position.set(0, -.08, .02); n.gun.rotation.set(-Math.PI / 2, 0, 0);
+	n.gun = AS.registerGun(MD.makeGun('pistol'), 'pistol'); n.model.userData.handR.add(n.gun); n.gun.position.set(0, -.08, .02); n.gun.rotation.set(Math.PI / 2, 0, 0);
 }
 // armed citizens defend themselves: stop, face the player, fire
 function npcFight(n, dt) {
@@ -759,7 +767,7 @@ function updateNPC(n, dt) {
 		if (n.horiz) n.pos.x += n.dir * .25 * dt; else n.pos.z += n.dir * .25 * dt;
 		return;
 	}
-	if (n.hostile > 0 && n.armed && npcFight(n, dt)) { const vis = n.pos.distanceTo(camera.position) < 90; n.model.visible = vis; if (vis) n.pose(); return; }
+	if (n.hostile > 0 && n.armed && npcFight(n, dt)) { const dc = n.pos.distanceTo(camera.position), vis = dc < 90; n.model.visible = vis; AS.wantAvatar(n.model, vis && dc < avDist(), n.avSeed); if (vis) n.pose(); return; }
 	let sp = n.speed * (n.legHits ? .45 : 1);
 	if (n.flee > 0) { n.flee -= dt; sp = n.legHits ? 1.2 : 4.6; n.run = n.legHits ? 0 : 1; } else n.run = 0;
 	n.aim = 0;
@@ -782,12 +790,15 @@ function updateNPC(n, dt) {
 	const dc = n.pos.distanceTo(camera.position);
 	const vis = dc < (isTouch ? 45 : 75) && n.near;
 	n.model.visible = vis;
+	AS.wantAvatar(n.model, vis && dc < avDist(), n.avSeed);
 	if (vis) humanLod(n.model, dc);
 	if (vis && (dc < 30 || (n.lod = (n.lod || 0) + 1) % 2 === 0)) n.pose(); // far ones animate at half rate
 }
 // human LOD: tiny face/detail parts only up close, shadows only within mid range
+const avDist = () => isTouch ? 24 : 45; // realistic avatars within this range, low-poly stand-ins beyond
 function humanLod(m, d) {
 	const u = m.userData, wd = d < 16 ? 1 : 0, ws = d < (isTouch ? 18 : 30) ? 1 : 0;
+	if (u.avOn) { u.lodD = wd; AS.avatarShadow(m, !!ws); return; }
 	if (u.lodD !== wd) { u.lodD = wd; for (const o of u.det) o.visible = !!wd; }
 	if (u.lodS !== ws) { u.lodS = ws; for (const o of u.all) o.castShadow = !!ws; for (const o of u.det) o.castShadow = false; }
 }
@@ -798,7 +809,7 @@ function makePlayer() {
 	const pos = new V3(38, CURB, 65.2);
 	player = new Human(LOOK_PLAYER, pos.x, pos.z);
 	player.yaw = Math.PI / 2; player.car = null; player.weapon = 0; player.fireT = 0; player.reload = 0; player.camYaw = Math.PI / 2; player.camPitch = -.12;
-	const gm = {}; for (const t of GUN_MODELS) { gm[t] = MD.makeGun(t); gm[t].visible = false; player.model.userData.handR.add(gm[t]); gm[t].position.set(0, -.08, .02); gm[t].rotation.set(-Math.PI / 2, 0, 0); }
+	const gm = {}; for (const t of GUN_MODELS) { gm[t] = AS.registerGun(MD.makeGun(t), t); gm[t].visible = false; player.model.userData.handR.add(gm[t]); gm[t].position.set(0, -.08, .02); gm[t].rotation.set(Math.PI / 2, 0, 0); }
 	player.guns = gm;
 	// first-person view model: arms + guns
 	const vm = new THREE.Group(); camera.add(vm); scene.add(camera);
@@ -811,7 +822,7 @@ function makePlayer() {
 		g.position.set(x, -.06, 0); return g;
 	};
 	const vmGuns = {};
-	for (const t of GUN_MODELS) { const g = MD.makeGun(t); g.visible = false; vm.add(g); vmGuns[t] = g; g.traverse(o => o.castShadow = false); }
+	for (const t of GUN_MODELS) { const g = AS.registerGun(MD.makeGun(t), t); g.visible = false; vm.add(g); vmGuns[t] = g; g.traverse(o => o.castShadow = false); }
 	const armR = arm(0), armL = arm(0); vm.add(armR, armL);
 	player.vm = { group: vm, guns: vmGuns, armR, armL, kick: 0, bob: 0 };
 	vm.visible = false;
@@ -958,6 +969,7 @@ function updatePlayerFoot(dt) {
 	for (const t in p.guns) p.guns[t].visible = weapon().type === t && S.view !== 'first';
 	p.pose({ pitch: p.camPitch, twoHand: !['pistol', 'melee'].includes(weapon().base) });
 	p.model.userData.head.visible = S.view !== 'first';
+	AS.wantAvatarIdx(p.model, S.avatar ?? 0);
 	p.model.visible = true;
 }
 
@@ -2060,7 +2072,7 @@ function updateHUD(dt) {
 // ================================================================ pause menu & settings
 function openPause() {
 	uiOpen = 'pause'; $('pause').hidden = false;
-	$('qPause').value = S.quality; $('viewSel').value = S.view; $('sens').value = S.sens; $('fov').value = S.fov; $('tod').value = Math.floor(S.clock); $('timeSpeed').value = S.timeSpeed; $('runMode').value = S.runMode || 'button'; $('orientSel').value = S.orient || 'landscape'; $('autoResSel').value = S.autoRes === false ? 'off' : 'on';
+	$('qPause').value = S.quality; $('realPause').value = S.real || 'auto'; $('viewSel').value = S.view; $('sens').value = S.sens; $('fov').value = S.fov; $('tod').value = Math.floor(S.clock); $('timeSpeed').value = S.timeSpeed; $('runMode').value = S.runMode || 'button'; $('orientSel').value = S.orient || 'landscape'; $('autoResSel').value = S.autoRes === false ? 'off' : 'on';
 	updateAdminBadge();
 }
 function closePause() { $('pause').hidden = true; uiOpen = null; lockPointer(); save(); }
@@ -2101,6 +2113,7 @@ $('admHeal').onclick = () => { S.health = 100; if (player?.car) { player.car.hea
 $('admOff').onclick = () => { S.admin = false; save(); updateAdminBadge(); $('codeMsg').textContent = '관리자 모드를 껐어요'; };
 updateAdminBadge();
 $('qPause').onchange = e => { S.quality = e.target.value; setupPost(); save(); };
+$('realPause').onchange = e => { S.real = e.target.value; save(); toast('다음에 게임을 시작할 때 적용됩니다'); };
 $('viewSel').onchange = e => { S.view = e.target.value; };
 $('sens').oninput = e => S.sens = +e.target.value;
 $('fov').oninput = e => { S.fov = +e.target.value; };
@@ -2227,7 +2240,7 @@ function buildPTScene() {
 	scene.updateMatrixWorld(true);
 	scene.traverseVisible(o => {
 		if (o.userData.skip || o.userData.water || o.isSprite || o.isPoints || o.isLine) return;
-		if (!o.isMesh) return;
+		if (!o.isMesh || o.isSkinnedMesh) return;
 		let p = o; while (p) { if (p.userData.skip) return; p = p.parent; }
 		if (o.material.blending === THREE.AdditiveBlending) return;
 		if (o.isInstancedMesh) {
@@ -2525,7 +2538,7 @@ function updateTouchUI() {
 function startGame() {
 	audioInit();
 	if (isTouch && !matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches && !navigator.standalone) goFullscreen();
-	S.quality = $('qIntro').value;
+	S.quality = $('qIntro').value; S.real = $('realIntro').value;
 	$('loading').textContent = '마을을 짓는 중… (텍스처와 모델을 생성합니다)';
 	$('start').disabled = true;
 	setTimeout(() => {
@@ -2541,7 +2554,7 @@ function startGame() {
 		const L = world.pois.dealerLot;
 		['sedan', 'pickup', 'hatch'].forEach((t, i) => { const c = new Car(t, MD.VEHICLES[t].color, L.x + 22 + i * 2.8 + 1.4, L.z, Math.PI, {}); c.hand = true; c.forSale = true; });
 		S.cars.forEach((t, i) => spawnOwned(t, i));
-		for (let i = 0; i < nPeople; i++) { const n = new Human(NPC_LOOKS(), 0, 0); n.model.traverse(o => { if (o.geometry && o.geometry.parameters?.radius < .03) o.visible = false; }); placeNPC(n); npcs.push(n); }
+		for (let i = 0; i < nPeople; i++) { const n = new Human(NPC_LOOKS(), 0, 0); n.avSeed = i * 7 + 3; n.model.traverse(o => { if (o.geometry && o.geometry.parameters?.radius < .03) o.visible = false; }); placeNPC(n); npcs.push(n); }
 		// set initial camera
 		camState.snap = true;
 		updateSky(0);
@@ -2559,9 +2572,9 @@ if (isTouch) document.body.classList.add('touch');
 if (isTouch && !localStorage.getItem(SAVE_KEY)) S.quality = 'low';
 // Retina Macs render a lot of pixels; start them one step lower (still changeable on the start screen / menu)
 else if (!localStorage.getItem(SAVE_KEY) && /Mac/.test(navigator.platform || navigator.userAgent) && devicePixelRatio > 1 && S.quality === 'high') S.quality = 'medium';
-$('qIntro').value = S.quality;
+$('qIntro').value = S.quality; $('realIntro').value = S.real || 'auto';
 $('tutOn').checked = !S.tutorialDone;
 requestAnimationFrame(frame);
 
 // debug/testing hooks
-window.__game = { shootRay, aimRay, S, game, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar };
+window.__game = { AS, shootRay, aimRay, S, game, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar };

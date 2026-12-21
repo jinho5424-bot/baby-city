@@ -207,6 +207,7 @@ body.rotm90{position:fixed;left:0;top:0;width:100vh;height:100vw;transform-origi
 		<h1>응애마을</h1>
 		<p>바닷가에서 출발해 솔바람 숲과 별빛 상가를 탐험하세요. 물리 기반 재질, 실시간 그림자와 반사, 그리고 <b>P</b> 키로 켜는 패스 트레이싱(레이트레이싱) 포토 모드를 지원합니다.</p>
 		<div class="row"><span>그래픽 품질</span><select id="qIntro"><option value="low">낮음</option><option value="medium">중간</option><option value="high" selected>높음</option><option value="ultra">울트라</option></select></div>
+		<div class="row"><span>실사 사람·무기 모델</span><select id="realIntro"><option value="auto">자동 (낮음이면 끔)</option><option value="on">켜기</option><option value="off">끄기 (가벼움)</option></select></div>
 		<label class="chk"><input type="checkbox" id="tutOn" checked> 튜토리얼로 시작하기</label>
 		<button class="btn" id="start">게임 시작</button>
 		<button class="btn ghost" id="resetSave">저장 데이터 초기화</button>
@@ -219,6 +220,7 @@ body.rotm90{position:fixed;left:0;top:0;width:100vh;height:100vw;transform-origi
 	<div class="panel glass">
 		<h2>일시정지</h2>
 		<div class="row"><span>그래픽 품질</span><select id="qPause"><option value="low">낮음</option><option value="medium">중간</option><option value="high">높음</option><option value="ultra">울트라</option></select></div>
+		<div class="row"><span>실사 모델 (다시 시작 시 적용)</span><select id="realPause"><option value="auto">자동 (낮음이면 끔)</option><option value="on">켜기</option><option value="off">끄기 (가벼움)</option></select></div>
 		<div class="row"><span>시점</span><select id="viewSel"><option value="third">3인칭</option><option value="first">1인칭</option></select></div>
 		<div class="row"><span>마우스 감도</span><input type="range" id="sens" min="0.3" max="2.5" step="0.05"></div>
 		<div class="row"><span>시야각 (FOV)</span><input type="range" id="fov" min="55" max="100" step="1"></div>
