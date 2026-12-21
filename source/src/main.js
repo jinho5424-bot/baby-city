@@ -1796,9 +1796,17 @@ function setupTouch() {
 		};
 		b.addEventListener('touchstart', down, { passive: false }); b.addEventListener('touchend', up); b.addEventListener('touchcancel', up);
 	}
+	// fullscreen (Android Chrome etc.; iPhone browsers don't allow it, use Add to Home Screen instead)
+	const fsBtn = $('fsBtn'), de = document.documentElement;
+	if ((de.requestFullscreen || de.webkitRequestFullscreen) && !document.fullscreenElement) fsBtn.hidden = false;
+	fsBtn.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); goFullscreen(); fsBtn.hidden = true; }, { passive: false });
 	// tap the tutorial card to fold/unfold it
 	$('tut').addEventListener('touchstart', e => { if (e.target.closest('button')) return; $('tut').classList.toggle('mini'); });
 	document.addEventListener('gesturestart', e => e.preventDefault());
+}
+function goFullscreen() {
+	const de = document.documentElement;
+	try { const r = (de.requestFullscreen || de.webkitRequestFullscreen).call(de, { navigationUI: 'hide' }); r?.then?.(() => screen.orientation?.lock?.('landscape').catch(() => { })).catch(() => { }); } catch { }
 }
 function updateTouchUI() {
 	if (!isTouch) return;
@@ -1810,6 +1818,7 @@ function updateTouchUI() {
 // ================================================================ start
 function startGame() {
 	audioInit();
+	if (isTouch && !matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches && !navigator.standalone) goFullscreen();
 	S.quality = $('qIntro').value;
 	$('loading').textContent = '마을을 짓는 중… (텍스처와 모델을 생성합니다)';
 	$('start').disabled = true;

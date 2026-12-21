@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="응애마을">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="theme-color" content="#14231f">
 <title>응애마을 · REALISTIC</title>
 <style>
@@ -159,7 +164,7 @@ body.touch .photo{flex-wrap:wrap;justify-content:center;width:92vw;font-size:12p
 <div id="adminBadge" hidden style="position:fixed;left:50%;bottom:calc(6px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:6;font:800 11px system-ui;letter-spacing:2px;color:#ffd75e;background:#000a;padding:3px 10px;border-radius:10px;pointer-events:none">👑 관리자</div>
 <div id="pad" hidden>
 	<div id="stick"><div id="nub"></div></div>
-	<div class="top"><button data-key="v">시점</button><button data-key="m">지도</button><button data-key="p">포토</button><button data-key="escape">메뉴</button></div>
+	<div class="top"><button data-key="v">시점</button><button data-key="m">지도</button><button data-key="p">포토</button><button data-key="escape">메뉴</button><button id="fsBtn" hidden>전체<br>화면</button></div>
 	<div class="right">
 		<button data-key="tab" class="foot">무기</button><button data-key="r" class="foot">장전</button><button data-key="aim" id="aimBtn" class="foot">조준</button>
 		<button data-key="h" class="drive">경적</button>

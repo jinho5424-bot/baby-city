@@ -1,0 +1,11 @@
+{
+  "name": "응애마을",
+  "short_name": "응애마을",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0c1312",
+  "theme_color": "#14231f",
+  "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png" }]
+}
