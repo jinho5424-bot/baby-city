@@ -14,6 +14,7 @@ import { Water } from 'three/examples/jsm/objects/Water.js';
 import { WebGLPathTracer } from 'three-gpu-pathtracer';
 import * as T from './tex.js';
 import * as MD from './models.js';
+import { createOnline } from './online.js';
 import { world, buildWorld, buildGrid, solidsNear, groundY, raySolids, rayBox, districtName, RX, RZ, ROAD, WALK, CURB } from './world.js';
 
 const $ = id => document.getElementById(id);
@@ -39,7 +40,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release
-const GAME_VERSION = 'v1.1.0 「풀튠」';
+const GAME_VERSION = 'v1.2.0 「온라인」';
 $('ver').textContent = GAME_VERSION;
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
 function checkUpdate() {
@@ -421,7 +422,7 @@ function makeMarker(pos, color, kind) {
 // ================================================================ vehicles
 class Car {
 	constructor(type, color, x, z, a, opts = {}) {
-		this.type = type; this.V = MD.VEHICLES[type];
+		this.type = type; this.V = MD.VEHICLES[type]; this.color = color;
 		this.obj = MD.makeVehicle(type, color, { police: type === 'police' });
 		scene.add(this.obj);
 		this.pos = new V3(x, 0, z); this.a = a; this.vel = new THREE.Vector2(); this.vf = 0; this.steer = 0; this.steerA = 0;
@@ -1092,6 +1093,7 @@ function fire(w, aiming) {
 		// skip hits behind the muzzle (3rd person camera ray)
 		const end = o.clone().addScaledVector(dir, h.t);
 		tracer(mz, end);
+		if (k === 0 && online.on) online.shot(mz, end, w.base);
 		if (h.t < w.range + 20) { impact(h, dir, w.dmg * buffM('dmg')); anyHit ||= !!h.npc || !!h.car || !!h.target; }
 	}
 	if (anyHit) game.hitMark = .15;
@@ -1121,6 +1123,8 @@ function shootRay(o, d, maxD) {
 		const t = rayBox(lo, ld, -c.V.W / 2, .25, -c.V.L / 2, c.V.W / 2, c.V.H, c.V.L / 2);
 		if (t < best.t) best = { t, kind: 'car', car: c };
 	}
+	const rh = online.on && online.rayHit(o, d, best.t);
+	if (rh) best = { t: rh.t, kind: 'remote', remote: rh.remote, car: null, rcar: rh.car, head: rh.head };
 	for (const tg of world.targets) {
 		if (tg.reset > 0) continue;
 		const t = rayBox(o, d, tg.x - .3, tg.y - .45, tg.z - .05, tg.x + .3, tg.y + .45, tg.z + .05);
@@ -1158,6 +1162,11 @@ function impact(h, dir, dmg) {
 		for (let i = 0; i < 4; i++) spark(h.point, dir.clone().multiplyScalar(-2).add(new V3(rand() - .5, rand(), rand() - .5).multiplyScalar(3)), 0xffd080);
 		if (c.police) addWanted(0, 'shoot-police'); else crime(.4);
 		if (c.ai && c.driver === 'npc' && !c.police) { c.ai.panic = 3; }
+	} else if (h.kind === 'remote') {
+		online.hit(h.remote, dmg * (h.head ? 2.5 : 1), h.rcar);
+		if (h.rcar) for (let i = 0; i < 4; i++) spark(h.point, dir.clone().multiplyScalar(-2).add(new V3(rand() - .5, rand(), rand() - .5).multiplyScalar(3)), 0xffd080);
+		else bloodPuff(h.point, 5);
+		game.hitMark = .15;
 	} else if (h.kind === 'target') {
 		const tg = h.target;
 		tg.hp--; tut.hits++;
@@ -1202,6 +1211,7 @@ function melee(w = MD.WEAPONS[0]) {
 			crime(.8); return;
 		}
 	}
+	if (online.on) { const rh = online.rayHit(player.pos.clone().add(new V3(0, 1.2, 0)).addScaledVector(f, -.3), f, w.range + .4); if (rh && !rh.car) { online.hit(rh.remote, w.dmg * buffM('dmg')); sfxThud(.6); game.hitMark = .15; return; } }
 	// hitting a car dents it
 	if (w.base === 'melee') for (const c of cars) {
 		if (c === player.car || c.wrecked) continue;
@@ -1793,6 +1803,8 @@ function spawnOwned(type, idx, announce) {
 // ================================================================ death / respawn
 function die(title, sub, arrested = false) {
 	if (player.dead) return;
+	if (online.on && game.pvp && game.time - game.pvp.t < 4) online.killed(game.pvp.id, game.pvp.name);
+	game.pvp = null;
 	if (game.heist) endHeist(false, '의뢰 실패 · 쓰러졌습니다');
 	game.armHurtT = game.legHurtT = 0;
 	player.dead = true; game.fading = true;
@@ -1968,6 +1980,7 @@ function drawMinimap() {
 	if (game.job) icon(game.job.target.x, game.job.target.z, '#ff9a3a', 9);
 	if (game.heist) icon(game.heist.target.x, game.heist.target.z, '#d23cff', 9);
 	if (tutMarker?.group.visible) icon(tutMarker.pos.x, tutMarker.pos.z, '#4ad0ff', 9);
+	if (online.on) for (const q of online.positions()) icon(q.x, q.z, '#38e8ff', 6);
 	// player arrow
 	mg.save(); mg.translate(W / 2, Hh / 2);
 	const pa = player.car ? player.car.a : player.yaw;
@@ -2341,6 +2354,7 @@ function frame(now) {
 	const raw = now - last;
 	const dt = Math.min(.05, raw / 1000); last = now;
 	if (!game.started) return;
+	online.update(dt);
 	if (S.autoRes !== false) dynRes(raw);
 	applyOrient();
 	fitView();
@@ -2583,5 +2597,83 @@ $('qIntro').value = S.quality;
 $('tutOn').checked = !S.tutorialDone;
 requestAnimationFrame(frame);
 
+// ================================================================ online (rooms through a public MQTT broker)
+const onlineBus = { chat: [], dm: [], pay: [], status: [] };
+const fire_ = (k, ...a) => { for (const f of onlineBus[k]) try { f(...a); } catch (e) { console.warn(e); } };
+const chatLines = [];
+function chatLine(text, isChat) {
+	chatLines.push({ text, t: performance.now() }); if (chatLines.length > 7) chatLines.shift();
+	drawChat(); if (isChat) { sfxTone(880, .05, 'sine', .04); fire_('chat', text); }
+}
+function drawChat() {
+	const box = $('chatLog'); if (!box) return;
+	const now = performance.now(), open = !$('chatBar').hidden;
+	box.replaceChildren(...chatLines.filter(l => open || now - l.t < 12000).map(l => { const d = document.createElement('div'); d.textContent = l.text; return d; }));
+}
+setInterval(drawChat, 1000);
+const online = createOnline({
+	scene, camera,
+	getLocal: () => { const p = player, c = p?.car; return p ? { p: [(c || p).pos.x, (c ? c.pos.y : p.pos.y), (c || p).pos.z], yaw: p.yaw, k: p.k, run: p.run, aim: p.aim, ground: p.onGround, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, car: c ? { type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, a: c.a, vf: c.vf, steer: c.steerA } : null } : { p: [0, 0, 0] }; },
+	onHit: (dmg, from, inCar, fromId) => {
+		if (player.dead) return;
+		game.pvp = { id: fromId, name: from, t: game.time };
+		if (inCar && player.car) { const c = player.car; c.health = Math.max(0, c.health - dmg * .9 * (c.V.armorK || 1)); }
+		else { hurtPlayer(dmg, true); bloodPuff(player.pos.clone().add(new V3(0, 1.3, 0)), 4); }
+	},
+	onChat: chatLine,
+	onDM: (from, text, fromId) => { chatLine(`✉️ ${from}: ${text}`); fire_('dm', from, text, fromId); },
+	onPay: (amt, from, fromId, memo) => { if (!amt) return; S.cash += amt; save(); chatLine(`💸 ${from}님이 ${fmt(amt)}을 보냈습니다${memo ? ' · ' + memo : ''}`); toast(`💸 ${from}님에게서 ${fmt(amt)} 입금`); sfxTone(1320, .12, 'sine', .08); fire_('pay', amt, from, fromId, memo); },
+	onStatus: () => { updateOnlineUI(); fire_('status', online.status); },
+	shotFx: (a, b, base, d) => { if (d > 220) return; tracer(a, b); muzzleFlash(a, b.clone().sub(a).normalize()); sfxShot(base === 'fist' || base === 'melee' ? 'pistol' : base, clamp(1 - d / 150, .08, .8)); },
+});
+function updateOnlineUI() {
+	const st = online.status, on = online.on;
+	const label = { off: '오프라인', connecting: '접속 중…', on: `접속됨 · "${online.room}" 방 · ${online.players().length + 1}명`, fail: '접속 실패 (인터넷 확인 후 다시 시도)', lost: '연결 끊김' }[st] || st;
+	if ($('onStatus')) $('onStatus').textContent = label;
+	if ($('onGo')) { $('onGo').textContent = on ? '나가기' : st === 'connecting' ? '접속 중…' : '접속'; $('onGo').disabled = st === 'connecting'; }
+	if ($('onList')) $('onList').textContent = on ? '접속자: ' + [online.name + ' (나)', ...online.players()].join(', ') : '';
+	const b = $('onBadge'); if (b) { b.hidden = !on; b.textContent = `🌐 ${online.room} · ${online.players().length + 1}명`; }
+	const cb = $('chatBtn'); if (cb) cb.hidden = !on;
+}
+function openChat() {
+	if (!online.on) return;
+	$('chatBar').hidden = false; keys.clear(); document.exitPointerLock?.();
+	const i = $('chatIn'); i.value = ''; i.focus(); drawChat();
+}
+function closeChat() { $('chatBar').hidden = true; $('chatIn').blur(); keys.clear(); drawChat(); if (!uiOpen) lockPointer(); }
+$('chatIn').addEventListener('keydown', e => {
+	e.stopPropagation();
+	if (e.isComposing) return;
+	if (e.key === 'Enter') { online.chat($('chatIn').value); closeChat(); }
+	else if (e.key === 'Escape') closeChat();
+});
+$('chatIn').addEventListener('keyup', e => e.stopPropagation());
+$('chatSend').onclick = () => { online.chat($('chatIn').value); closeChat(); };
+$('chatBtn').addEventListener('click', e => { e.stopPropagation(); openChat(); });
+$('chatBtn').addEventListener('touchend', e => { e.preventDefault(); e.stopPropagation(); openChat(); }, { passive: false });
+addEventListener('keydown', e => { if (keyOf(e) === 'enter' && game.started && !uiOpen && online.on && $('chatBar').hidden && document.activeElement?.tagName !== 'INPUT') { e.preventDefault(); openChat(); } });
+for (const id of ['onName', 'onRoom']) { $(id).addEventListener('keydown', e => e.stopPropagation()); $(id).addEventListener('keyup', e => e.stopPropagation()); }
+$('onName').value = S.onlineName || ''; $('onRoom').value = S.onlineRoom || '광장';
+$('onGo').onclick = async () => {
+	if (online.on) { online.leave(); return; }
+	S.onlineName = $('onName').value.trim().slice(0, 12); S.onlineRoom = $('onRoom').value.trim() || '광장'; save();
+	await online.connect(S.onlineName, S.onlineRoom);
+	if (online.on && !S.onlineName) $('onName').value = online.name;
+};
+addEventListener('pagehide', () => online.on && online.leave(true));
+updateOnlineUI();
+// public hooks for other in-game systems (phone messages / bank): window.eungaeOnline
+window.eungaeOnline = {
+	get on() { return online.on; }, get name() { return online.name; }, get room() { return online.room; },
+	players: () => online.players(),
+	chat: t => online.chat(t),
+	dm: (to, t) => online.dm(to, t),
+	send: (to, amt, memo) => { amt = Math.floor(+amt); if (!(amt > 0) || amt > S.cash || !online.on) return false; if (!online.pay(to, amt, memo)) return false; S.cash -= amt; save(); chatLine(`💸 ${to}님에게 ${fmt(amt)} 송금했습니다`); return true; },
+	connect: (name, room) => online.connect(name ?? S.onlineName, room ?? S.onlineRoom),
+	leave: () => online.leave(),
+	on_: (evt, fn) => { onlineBus[evt]?.push(fn); },
+};
+window.eungaeOnline.subscribe = window.eungaeOnline.on_;
+
 // debug/testing hooks
-window.__game = { shootRay, aimRay, S, game, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar };
+window.__game = { shootRay, aimRay, S, game, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar };

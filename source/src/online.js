@@ -1,0 +1,209 @@
+// 온라인: other players in the same room, synced through a free public MQTT broker (no server, no login).
+// Each client keeps its own NPCs/traffic; only players (position, car, weapon, shots, hits, chat) are shared.
+import * as THREE from 'three';
+import * as MD from './models.js';
+import { Mqtt } from './mqtt.js';
+
+const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
+const QB = typeof location !== 'undefined' && new URLSearchParams(location.search).get('broker');
+if (QB) BROKERS.unshift(QB);
+const ROOT = 'eungaecity/v1/';
+const SEND_HZ = 8, TIMEOUT = 7, MAX_REMOTE = 24;
+const V3 = THREE.Vector3;
+const r2 = v => Math.round(v * 100) / 100;
+const lerpA = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
+const SHIRTS = ['#c0392b', '#2471a3', '#d4ac0d', '#7d3c98', '#17a589', '#e67e22', '#ec407a', '#5d6d7e', '#1e8449', '#f5f5f5'];
+const hash = s => { let h = 7; for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; };
+export const cleanRoom = s => (s || '').trim().replace(/[#+/\s]+/g, '-').slice(0, 24) || '광장';
+
+export function createOnline(ctx) {
+	// ctx: { scene, camera, getLocal(), onHit(dmg, fromName, inCar, fromId), onChat(line), onStatus(), shotFx(a, b, base, dist) }
+	const id = Math.random().toString(36).slice(2, 10);
+	const remotes = new Map();
+	let cli = null, room = '', name = '', sendT = 0, status = 'off', lastErr = '';
+	const myLook = () => ({ shirt: SHIRTS[hash(name) % SHIRTS.length] });
+
+	function nameTag(text) {
+		const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+		const g = c.getContext('2d');
+		g.font = 'bold 34px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+		const w = Math.min(250, g.measureText(text).width + 28);
+		g.fillStyle = '#000a'; g.beginPath(); g.roundRect?.(128 - w / 2, 8, w, 48, 18); g.fill();
+		g.fillStyle = '#fff'; g.fillText(text, 128, 33);
+		const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+		const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true, toneMapped: false, fog: false }));
+		s.scale.set(2.2, .55, 1); s.renderOrder = 10;
+		return s;
+	}
+
+	function makeRemote(m) {
+		const look = { shirt: m.l?.shirt || SHIRTS[hash(m.n || '') % SHIRTS.length], pants: '#253139', skin: MD.SKINS[hash(m.n || '') % MD.SKINS.length], hair: MD.HAIRS[hash(m.i) % MD.HAIRS.length] };
+		const model = MD.makeHuman(look); ctx.scene.add(model);
+		const tag = nameTag(m.n || '???'); ctx.scene.add(tag);
+		const r = { id: m.i, name: m.n || '???', look, model, tag, guns: {}, pos: new V3(...m.p), tgt: new V3(...m.p), vel: new V3(), yaw: m.y || 0, walkT: 0, k: 0, run: 0, aim: 0, last: performance.now(), car: null, carKey: '', hp: 100 };
+		remotes.set(m.i, r);
+		return r;
+	}
+	function dropRemote(r) {
+		ctx.scene.remove(r.model, r.tag); r.tag.material.map.dispose();
+		if (r.car) ctx.scene.remove(r.car.obj);
+		remotes.delete(r.id);
+		ctx.onStatus?.();
+	}
+	function setCar(r, c) {
+		const key = c ? c.t + c.col : '';
+		if (key === r.carKey) return;
+		if (r.car) { ctx.scene.remove(r.car.obj); r.car = null; }
+		r.carKey = key;
+		if (!c || !MD.VEHICLES[c.t]) return;
+		const obj = MD.makeVehicle(c.t, c.col || MD.VEHICLES[c.t].color, { police: c.t === 'police' });
+		const u = obj.userData;
+		const occ = MD.makeOccupant(r.look); if (u.seat) occ.position.set(...u.seat); (u.body || obj).add(occ);
+		ctx.scene.add(obj);
+		r.car = { obj, a: c.a, vf: 0, V: MD.VEHICLES[c.t] };
+	}
+
+	function onState(m) {
+		if (!Array.isArray(m.p)) return;
+		let r = remotes.get(m.i);
+		if (!r) { if (remotes.size >= MAX_REMOTE) return; r = makeRemote(m); ctx.onChat?.(`🌐 ${r.name}님이 들어왔습니다`); ctx.onStatus?.(); }
+		const now = performance.now(), dts = Math.max(.05, (now - r.last) / 1000);
+		const np = new V3(...m.p);
+		r.vel.copy(np).sub(r.tgt).divideScalar(dts); if (r.vel.length() > 120) r.vel.set(0, 0, 0);
+		if (np.distanceTo(r.pos) > 40) r.pos.copy(np);
+		r.tgt.copy(np); r.last = now;
+		r.s = m; r.hp = m.h ?? 100;
+		setCar(r, m.c);
+	}
+	function onEvent(m) {
+		if (m.t === 'chat') ctx.onChat?.(`${m.n}: ${String(m.x).slice(0, 120)}`, true);
+		else if (m.t === 'bye') { const r = remotes.get(m.i); if (r) { ctx.onChat?.(`🌐 ${r.name}님이 나갔습니다`); dropRemote(r); } }
+		else if (m.t === 'hit' && m.to === id) ctx.onHit?.(m.d, m.n, !!m.car, m.i);
+		else if (m.t === 'pay' && m.to === id) ctx.onPay?.(Math.max(0, Math.floor(+m.amt || 0)), m.n, m.i, String(m.memo || '').slice(0, 60));
+		else if (m.t === 'dm' && m.to === id) ctx.onDM?.(m.n, String(m.x).slice(0, 200), m.i);
+		else if (m.t === 'kill') ctx.onChat?.(m.by === id ? `💀 ${m.n}님을 쓰러뜨렸습니다!` : `💀 ${m.byn || '누군가'} → ${m.n}`);
+		else if (m.t === 'shot') { const a = new V3(...m.a), b = new V3(...m.b); ctx.shotFx?.(a, b, m.w, a.distanceTo(ctx.camera.position)); }
+	}
+
+	async function connect(nm, rm) {
+		leave(true);
+		name = (nm || '').trim().slice(0, 12) || '플레이어' + id.slice(0, 3); room = cleanRoom(rm);
+		status = 'connecting'; ctx.onStatus?.();
+		const base = ROOT + encodeURIComponent(room) + '/';
+		for (const url of BROKERS) {
+			const c = new Mqtt(url, { clientId: 'ec-' + id + '-' + Math.random().toString(36).slice(2, 6), will: { topic: base + 'e', payload: JSON.stringify({ i: id, t: 'bye' }) } });
+			try { await c.connect(); } catch (e) { lastErr = e.message; continue; }
+			if (status !== 'connecting') { c.close(); return false; } // left while connecting
+			cli = c;
+			c.onmessage = (topic, txt) => {
+				let m; try { m = JSON.parse(txt); } catch { return; }
+				if (!m || m.i === id) return;
+				if (topic.endsWith('/s')) onState(m); else onEvent(m);
+			};
+			c.onclose = () => { if (cli === c) { cli = null; status = 'lost'; for (const r of [...remotes.values()]) dropRemote(r); ctx.onChat?.('🌐 연결이 끊겼습니다. 메뉴에서 다시 접속하세요'); ctx.onStatus?.(); } };
+			c.subscribe(base + 's'); c.subscribe(base + 'e');
+			status = 'on'; ctx.onStatus?.();
+			ctx.onChat?.(`🌐 "${room}" 방에 접속했습니다 · Enter(모바일: 채팅 버튼)로 채팅`);
+			sendT = 0;
+			return true;
+		}
+		status = 'fail'; ctx.onStatus?.();
+		return false;
+	}
+	function leave(silent) {
+		if (cli) { emit({ t: 'bye' }); const c = cli; cli = null; setTimeout(() => c.close(), 100); }
+		for (const r of [...remotes.values()]) dropRemote(r);
+		if (status !== 'off' && !silent) ctx.onChat?.('🌐 오프라인으로 전환했습니다');
+		status = 'off'; ctx.onStatus?.();
+	}
+	const base = () => ROOT + encodeURIComponent(room) + '/';
+	function emit(ev) { cli?.publish(base() + 'e', JSON.stringify({ i: id, n: name, ...ev })); }
+
+	function update(dt) {
+		if (!cli) return;
+		const now = performance.now();
+		// send own state
+		if ((sendT -= dt) <= 0) {
+			sendT = 1 / SEND_HZ;
+			const L = ctx.getLocal();
+			const m = { i: id, n: name, p: L.p.map(r2), y: r2(L.yaw), k: r2(L.k), r: r2(L.run), a: r2(L.aim), g: L.ground ? 1 : 0, w: L.weapon, wb: L.weaponBase, pc: r2(L.pitch), d: L.dead ? 1 : 0, h: Math.round(L.health), l: myLook() };
+			if (L.car) m.c = { t: L.car.type, col: L.car.color, a: r2(L.car.a), vf: r2(L.car.vf), st: r2(L.car.steer || 0) };
+			cli.publish(base() + 's', JSON.stringify(m));
+		}
+		// animate remotes
+		const cam = ctx.camera.position;
+		for (const r of [...remotes.values()]) {
+			if ((now - r.last) / 1000 > TIMEOUT) { ctx.onChat?.(`🌐 ${r.name}님의 연결이 끊겼습니다`); dropRemote(r); continue; }
+			const m = r.s || {}, age = Math.min(.35, (now - r.last) / 1000);
+			const want = r.tgt.clone().addScaledVector(r.vel, age);
+			const before = r.pos.clone();
+			r.pos.lerp(want, 1 - Math.exp(-12 * dt));
+			const moved = Math.hypot(r.pos.x - before.x, r.pos.z - before.z) / Math.max(dt, 1e-4);
+			if (r.car) {
+				const o = r.car.obj, u = o.userData, c = m.c || {};
+				r.car.a = lerpA(r.car.a, c.a ?? r.car.a, 1 - Math.exp(-12 * dt));
+				o.position.copy(r.pos); o.rotation.set(0, r.car.a, 0);
+				for (const w of u.wheels || []) { w.spin.rotation.x += (c.vf || 0) / (r.car.V.wr || .33) * dt; if (w.front) w.pivot.rotation.y = (c.st || 0) * .5; }
+				r.model.visible = false;
+				r.tag.position.set(r.pos.x, r.pos.y + (r.car.V.H || 1.5) + .9, r.pos.z);
+			} else {
+				r.yaw = lerpA(r.yaw, m.y ?? r.yaw, 1 - Math.exp(-14 * dt));
+				r.walkT += dt * Math.min(moved, 9) * 2.9;
+				r.k += ((m.k ?? 0) - r.k) * Math.min(1, dt * 10); r.run += ((m.r ?? 0) - r.run) * Math.min(1, dt * 6); r.aim += ((m.a ?? 0) - r.aim) * Math.min(1, dt * 14);
+				const h = r.model; h.visible = cam.distanceTo(r.pos) < 260;
+				h.position.copy(r.pos); h.rotation.set(m.d ? -Math.PI / 2 : 0, r.yaw, 0); if (m.d) h.position.y += .15;
+				const wt = m.w && m.w !== 'fist' ? m.w : null;
+				if (wt && !r.guns[wt] && h.userData.handR) { const gun = MD.makeGun(wt); gun.position.set(0, -.08, .02); gun.rotation.set(-Math.PI / 2, 0, 0); h.userData.handR.add(gun); r.guns[wt] = gun; }
+				for (const t in r.guns) r.guns[t].visible = t === wt;
+				MD.poseHuman(h, { t: r.walkT, k: r.k, run: r.run, aim: r.aim, pitch: m.pc, twoHand: !!wt && !['pistol', 'melee'].includes(m.wb), air: !m.g });
+				r.tag.position.set(r.pos.x, r.pos.y + 2.15, r.pos.z);
+			}
+			r.tag.visible = cam.distanceTo(r.pos) < 160;
+		}
+	}
+
+	// ray vs remote players (for PvP shooting): returns { t, remote, car }
+	function rayHit(o, d, maxT) {
+		let best = { t: maxT };
+		for (const r of remotes.values()) {
+			if (r.s?.d) continue;
+			if (r.car) {
+				const V = r.car.V, inv = new THREE.Matrix4().makeRotationY(-r.car.a);
+				const lo = o.clone().sub(r.pos).applyMatrix4(inv), ld = d.clone().applyMatrix4(inv);
+				const t = rayBoxT(lo, ld, -V.W / 2, .25, -V.L / 2, V.W / 2, V.H, V.L / 2);
+				if (t < best.t) best = { t, remote: r, car: true };
+			} else {
+				for (let i = 0; i < 4; i++) {
+					const c = new V3(r.pos.x, r.pos.y + .32 + 1.11 * i / 3, r.pos.z);
+					const oc = o.clone().sub(c), b = oc.dot(d), cc = oc.lengthSq() - .1024, disc = b * b - cc;
+					if (disc > 0) { const t = -b - Math.sqrt(disc); if (t > 0 && t < best.t) best = { t, remote: r, head: i === 3 }; }
+				}
+			}
+		}
+		return best.remote ? best : null;
+	}
+	function rayBoxT(o, d, x0, y0, z0, x1, y1, z1) {
+		let tmin = 0, tmax = Infinity;
+		for (const [oa, da, a0, a1] of [[o.x, d.x, x0, x1], [o.y, d.y, y0, y1], [o.z, d.z, z0, z1]]) {
+			if (Math.abs(da) < 1e-9) { if (oa < a0 || oa > a1) return Infinity; continue; }
+			let t0 = (a0 - oa) / da, t1 = (a1 - oa) / da; if (t0 > t1) [t0, t1] = [t1, t0];
+			tmin = Math.max(tmin, t0); tmax = Math.min(tmax, t1); if (tmin > tmax) return Infinity;
+		}
+		return tmin;
+	}
+
+	return {
+		id, connect, leave, update, rayHit,
+		get on() { return !!cli; }, get status() { return status; }, get room() { return room; }, get name() { return name; }, get error() { return lastErr; },
+		positions: () => [...remotes.values()].map(r => r.pos),
+		players: () => [...remotes.values()].map(r => r.name),
+		chat: text => { text = String(text).trim().slice(0, 120); if (!text || !cli) return false; emit({ t: 'chat', x: text }); ctx.onChat?.(`${name}: ${text}`, true); return true; },
+		hit: (r, dmg, car) => emit({ t: 'hit', to: r.id, d: Math.round(dmg), car: car ? 1 : 0 }),
+		shot: (a, b, w) => emit({ t: 'shot', a: [a.x, a.y, a.z].map(r2), b: [b.x, b.y, b.z].map(r2), w }),
+		killed: (byId, byName) => emit({ t: 'kill', by: byId, byn: byName }),
+		// money transfer to another online player (caller deducts own cash first)
+		pay: (toName, amt, memo = '') => { const r = [...remotes.values()].find(r => r.name === toName || r.id === toName); if (!r || !cli || !(amt > 0)) return false; emit({ t: 'pay', to: r.id, amt: Math.floor(amt), memo }); return true; },
+		dm: (toName, text) => { const r = [...remotes.values()].find(r => r.name === toName || r.id === toName); if (!r || !cli) return false; emit({ t: 'dm', to: r.id, x: String(text).slice(0, 200) }); return true; },
+		remoteIdByName: n => [...remotes.values()].find(r => r.name === n)?.id,
+	};
+}
