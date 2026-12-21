@@ -1432,6 +1432,7 @@ $('timeSpeed').onchange = e => S.timeSpeed = +e.target.value;
 $('saveNow').onclick = () => { save(); toast('저장했습니다'); };
 $('tutRestart').onclick = () => { startTutorial(); closePause(); };
 $('shopClose').onclick = closeShop;
+$('bigmap').addEventListener('click', () => { if (uiOpen === 'map') { $('bigmap').hidden = true; uiOpen = null; if (!isTouch) canvas.requestPointerLock?.(); } });
 $('resetSave').onclick = () => { if (confirm('저장 데이터를 지우고 처음부터 시작할까요?')) { localStorage.removeItem(SAVE_KEY); location.reload(); } };
 
 // ================================================================ tutorial

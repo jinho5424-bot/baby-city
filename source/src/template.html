@@ -82,6 +82,8 @@ label.chk{display:flex;gap:8px;align-items:center;font-size:14px;margin-top:12px
 .fade h2{font-size:clamp(30px,6vw,70px);letter-spacing:10px;color:#d99d88;margin:0}
 .fade p{color:#ccc}
 .bigmap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.6);z-index:7;pointer-events:auto}
+.bigmap{flex-direction:column;gap:12px}
+#mapClose{font-size:16px;padding:10px 28px}
 .bigmap canvas{max-width:94vw;max-height:86vh;border-radius:10px;box-shadow:0 10px 40px #000}
 .loading{margin-top:14px;font-size:13px;color:#e7ca79;min-height:18px}
 .hitflash{position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 160px rgba(200,20,10,.0);transition:box-shadow .25s}
@@ -216,7 +218,7 @@ body.touch .photo{flex-wrap:wrap;justify-content:center;width:92vw;font-size:12p
 	<span>🎞 패스 트레이싱 포토 모드</span><span id="photoInfo">준비 중…</span>
 	<button id="photoSave">이미지 저장</button><button id="photoExit">종료 [P]</button>
 </div>
-<div class="bigmap" id="bigmap" hidden><canvas id="bigmapCanvas" width="1000" height="560"></canvas></div>
+<div class="bigmap" id="bigmap" hidden><canvas id="bigmapCanvas" width="1000" height="560"></canvas><button class="btn" id="mapClose">✕ 닫기</button></div>
 <div class="fade" id="fade"><h2 id="fadeTitle"></h2><p id="fadeSub"></p></div>
 <script>/*BUNDLE*/</script>
 </body>
