@@ -189,6 +189,7 @@ body.rotm90{position:fixed;left:0;top:0;width:100vh;height:100vw;transform-origi
 		<div class="weapon"><span id="wname">맨손</span><span id="ammo">—</span></div>
 		<div class="small" style="display:flex;justify-content:space-between;margin-top:8px"><span>체력</span><span id="hpv">100</span></div>
 		<div class="bar"><div id="hp" style="width:100%"></div></div>
+		<div class="small" id="needs" style="margin-top:4px"></div>
 		<div class="stars" id="stars">☆☆☆☆☆</div>
 		<div class="small" id="wantedText">수배 없음</div>
 		<div class="bar" id="escapeBar" hidden><div id="escape" style="width:0;background:#9fd7c9"></div></div>
@@ -209,6 +210,7 @@ body.rotm90{position:fixed;left:0;top:0;width:100vh;height:100vw;transform-origi
 		<div><span>포토 모드(패스 트레이싱)</span><span><kbd>P</kbd></span></div>
 		<div><span>기어 P·R·N·D</span><span><kbd>Q</kbd><kbd>E</kbd></span></div>
 		<div><span>슬로우 모션 (오프라인)</span><span><kbd>Z</kbd></span></div>
+		<div><span>차 라디오 채널</span><span><kbd>Y</kbd></span></div>
 		<div><span>휴대폰 (보험·드론·자율주행…)</span><span><kbd>T</kbd></span></div>
 		<div><span>지도 / 메뉴</span><span><kbd>M</kbd><kbd>ESC</kbd></span></div>
 	</div>
@@ -230,7 +232,7 @@ body.rotm90{position:fixed;left:0;top:0;width:100vh;height:100vw;transform-origi
 	<div class="top"><button data-key="v">시점</button><button data-key="t">폰</button><button data-key="z" id="slowBtn">슬로우</button><button data-key="m">지도</button><button data-key="p">포토</button><button data-key="escape">메뉴</button><button id="chatBtn" hidden>채팅</button><button data-key="k" id="netBtn" hidden>온라인</button><button id="fsBtn" hidden>전체<br>화면</button></div>
 	<div class="right">
 		<button data-key="tab" class="foot">무기</button><button data-key="r" class="foot">장전</button><button data-key="aim" id="aimBtn" class="foot">조준</button>
-		<button data-key="h" class="drive">경적</button><button data-key="r" id="actBtn" class="act" hidden>정비소</button>
+		<button data-key="h" class="drive">경적</button><button data-key="y" class="drive">라디오</button><button data-key="r" id="actBtn" class="act" hidden>정비소</button>
 		<button data-key="f">탑승</button><button data-key=" "><span class="foot">점프</span><span class="drive">핸드<br>브레이크</span></button><button data-key="fire" id="fireBtn" class="foot">사격</button>
 	</div>
 </div>
