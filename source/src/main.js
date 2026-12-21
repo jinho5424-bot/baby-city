@@ -41,7 +41,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release
-const GAME_VERSION = 'v1.8.4 「운전대·주유 배달」';
+const GAME_VERSION = 'v1.8.5 「방독면」';
 $('ver').textContent = GAME_VERSION;
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
 function checkUpdate() {
@@ -2546,6 +2546,12 @@ function closePause() { $('pause').hidden = true; uiOpen = null; lockPointer(); 
 $('resume').onclick = closePause;
 // ---------------------------------------------------------------- reward codes / admin panel
 const CODES = {
+	'방독면': () => {
+		if ((S.usedCodes ||= []).includes('방독면')) return '이미 받은 코드예요';
+		S.usedCodes.push('방독면');
+		S.weapons = S.weapons.map(() => true); S.ammo = MD.WEAPONS.map(w => ({ mag: w.cap, res: w.reserve })); S.cash += 100000;
+		save(); return '🎁 방독면 보상! 모든 총기 + $100,000';
+	},
 	'마더빠킹쉿': () => {
 		if (S.admin) return '이미 관리자예요';
 		Object.assign(S, { admin: true, god: true, infAmmo: true, noWanted: true }); maxSkills();
