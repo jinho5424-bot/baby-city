@@ -3351,5 +3351,4 @@ window.eungaeOnline = {
 window.eungaeOnline.subscribe = window.eungaeOnline.on_;
 
 // debug/testing hooks
-window.__game = { AS, shootRay, aimRay, S, game, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar };
-window.__game = { shootRay, aimRay, S, game, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar };
+window.__game = { AS, shootRay, aimRay, S, game, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar };

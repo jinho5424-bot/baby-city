@@ -882,7 +882,7 @@ export function makeHuman(look = {}) {
 
 // pose: t walk phase, k walk amount 0..1, run 0..1, aim 0..1, sit
 export function poseHuman(h, s) {
-	const u = h.userData;
+	const u = h.userData; u.ps = s;
 	const t = s.t || 0, k = s.k || 0, run = s.run || 0;
 	const sw = Math.sin(t) * k * (.55 + run * .35), sw2 = Math.cos(t);
 	u.hips.position.y = .98 - (s.sit ? .4 : 0) + Math.abs(Math.cos(t)) * .035 * k * (1 + run);

@@ -23,7 +23,32 @@ export const PEOPLE = [
 	...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(i => 'Male_Adult_' + String(i).padStart(2, '0')),
 	...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].map(i => 'Female_Adult_' + String(i).padStart(2, '0')),
 ];
+const allRigs = [];
 const tpl = []; // loaded avatar templates by PEOPLE index
+// motion-capture clips (Rocketbox, in place). natural speed in m/s for walk/run so playback matches ground speed
+const CLIPS = {
+	m: { idle: ['m_idle_neutral_01', 'm_idle_look_around_01'], walk: ['m_walk_neutral_01', 'm_walk_neutral_02'], fast: ['m_walk_fast_01'], run: ['m_run_neutral_01'] },
+	f: { idle: ['f_idle_neutral_01', 'f_idle_look_around_01'], walk: ['f_walk_neutral_01', 'f_walk_neutral_02'], fast: ['f_walk_fast_01'], run: ['f_run_neutral_01'] },
+};
+const NAT = { walk: 1.35, fast: 1.85, run: 3.6 };
+const clips = { m: {}, f: {} };
+let clipsReady = false;
+async function loadClips() {
+	const jobs = [];
+	for (const g in CLIPS) for (const k in CLIPS[g]) clips[g][k] = [];
+	for (const g in CLIPS) for (const k in CLIPS[g]) for (const n of CLIPS[g][k]) jobs.push(load('anims/' + n + '.glb').then(gl => { if (gl.animations[0]) clips[g][k].push(gl.animations[0]); }).catch(() => status.failed++));
+	await Promise.all(jobs);
+	clipsReady = ['m', 'f'].every(g => clips[g].idle.length && clips[g].walk.length && clips[g].run.length);
+}
+function makeMixer(R) {
+	const C = clips[R.sex], v = R.variant;
+	const mixer = new THREE.AnimationMixer(R.av), act = {};
+	for (const k of ['idle', 'walk', 'fast', 'run']) {
+		const list = C[k].length ? C[k] : C.walk, clip = list[v % list.length];
+		const a = mixer.clipAction(clip); a.play(); a.setEffectiveWeight(0); a.time = (v * .37) % clip.duration; act[k] = a;
+	}
+	R.mixer = mixer; R.act = act; R.last = performance.now(); R.lastPos = new THREE.Vector3(); R.spd = 0;
+}
 const ready = []; // indices that finished loading
 const pool = new Map(); // idx -> [free clones]
 
@@ -45,11 +70,12 @@ function bindTemplate(gltf) {
 	const eye = new THREE.Vector3(), head = new THREE.Vector3();
 	(bones.LEye || bones.MNose).getWorldPosition(eye); bones.Head.getWorldPosition(head);
 	const yRot = eye.z < head.z ? Math.PI : 0;
-	return { gltf, yRot };
+	return { gltf, yRot, sex: 'm' };
 }
 
 function makeRig(t) {
 	const av = skClone(t.gltf.scene);
+	av.traverse(o => { if (o.isSkinnedMesh) o.updateMorphTargets?.(); });
 	av.rotation.y = t.yRot;
 	av.updateMatrixWorld(true);
 	const bones = {};
@@ -89,7 +115,11 @@ function makeRig(t) {
 	for (const f of ['1', '2', '3', '4']) for (const k of ['', '1', '2']) { const b = bones[rs + ' Finger' + f + k]; if (b) fingers.push({ b, q0: b.quaternion.clone(), curl: k === '' ? 1.1 : 1.25 }); }
 	for (const k of ['0', '01', '02']) { const b = bones[rs + ' Finger' + k]; if (b) fingers.push({ b, q0: b.quaternion.clone(), curl: .35, thumb: true }); }
 	const hi = items.findIndex(it => it.o === bones[rs + ' Hand']), fi = items.findIndex(it => it.o === bones[rs + ' Forearm']);
-	return { av, items, pelvis, fingers, hi, fi, grip: -1, p0: pelvis.position.clone(), headBone: bones.Head, rr: items.map(() => new THREE.Quaternion()), inv };
+	const armSet = new Set(); for (const S of ['L', 'R']) for (const b of ['UpperArm', 'Forearm', 'Hand']) if (bones[S + ' ' + b]) armSet.add(bones[S + ' ' + b]);
+	for (const it of items) { it.arm = armSet.has(it.o); it.offArm = it.arm && it.m && /L$/.test(it.m.d); } // offArm = the non-gun arm
+	const R = { av, items, pelvis, fingers, hi, fi, grip: -1, sex: t.sex, variant: (Math.random() * 97) | 0, handBone: bones[rs + ' Hand'], preHand: map.get(bones[rs + ' Hand'])?.pre.clone(), p0: pelvis.position.clone(), headBone: bones.Head, rr: items.map(() => new THREE.Quaternion()), inv };
+	allRigs.push(R);
+	return R;
 }
 
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _v = new THREE.Vector3();
@@ -113,44 +143,73 @@ export function syncAvatar(h) {
 	}
 	// mirror the procedural pose across the body's centre plane (the stand-in rig holds guns at +x, the avatar's left)
 	for (const k in DQ) { const q = DQ[k]; q.y = -q.y; q.z = -q.z; }
-	const avq = R.av.quaternion;
+	const avq = R.av.quaternion, ps = u.ps || {};
+	// motion capture drives the body when walking/standing; the procedural rig takes over for aiming, punching,
+	// sitting, jumping and falling (and for the arms whenever a weapon is raised)
+	if (clipsReady && !R.mixer) makeMixer(R);
+	const now = performance.now(), dtm = Math.min(.1, (now - (R.last || now)) / 1000);
+	const mocap = !!R.mixer && !ps.sit && !ps.air && !(h.rotation.x || h.rotation.z);
+	const armsProc = !mocap || (ps.aim || 0) > .05 || (ps.punch || 0) > 0;
+	if (R.mixer) {
+		h.getWorldPosition(_v);
+		const d = Math.hypot(_v.x - R.lastPos.x, _v.z - R.lastPos.z);
+		if (dtm > 0) R.spd += ((d < 2 ? d / dtm : 0) - R.spd) * Math.min(1, dtm * 6);
+		R.lastPos.copy(_v); R.last = now;
+		if (mocap) {
+			const sp = R.spd, k = ps.k || 0, moving = k > .05 && sp > .25;
+			const wRun = moving ? THREE.MathUtils.smoothstep(sp, 2.4, 3.4) : 0, wFast = moving ? THREE.MathUtils.smoothstep(sp, 1.5, 1.9) * (1 - wRun) : 0;
+			const wWalk = moving ? 1 - wRun - wFast : 0, wIdle = 1 - wWalk - wFast - wRun;
+			const A = R.act;
+			A.idle.setEffectiveWeight(wIdle); A.walk.setEffectiveWeight(wWalk); A.fast.setEffectiveWeight(wFast); A.run.setEffectiveWeight(wRun);
+			A.walk.timeScale = THREE.MathUtils.clamp(sp / NAT.walk, .5, 1.6); A.fast.timeScale = THREE.MathUtils.clamp(sp / NAT.fast, .6, 1.5); A.run.timeScale = THREE.MathUtils.clamp(sp / NAT.run, .6, 1.6);
+			R.mixer.update(dtm);
+		}
+	}
+	R.mocap = mocap;
 	for (let i = 0; i < R.items.length; i++) {
 		const it = R.items[i], parentRR = it.pi < 0 ? avq : R.rr[it.pi];
-		if (it.m) {
+		if (it.m && (!mocap || (armsProc && it.arm && (!it.offArm || ps.twoHand || ps.punch > 0)))) {
 			R.rr[i].multiplyQuaternions(DQ[it.m.d], it.m.pre);
 			it.o.quaternion.copy(_q.copy(parentRR).invert().multiply(R.rr[i]));
-		} else R.rr[i].multiplyQuaternions(parentRR, it.lq);
+		} else if (mocap) R.rr[i].multiplyQuaternions(parentRR, it.o.quaternion);
+		else { it.o.quaternion.copy(it.lq); R.rr[i].multiplyQuaternions(parentRR, it.lq); }
 	}
 	// gripping: roll the right hand so the palm faces inward and close the fingers round the grip
 	const hm0 = R.handM, holding = hm0 && hm0.children.some(c => c.visible);
-	if (holding && R.hi >= 0) {
+	if (holding && R.hi >= 0 && armsProc) {
 		const hb = R.items[R.hi];
 		_v.set(0, -1, 0).applyQuaternion(DQ.handR).normalize(); // arm axis (mirrored pose)
 		_q.setFromAxisAngle(_v, HAND_ROLL);
 		R.rr[R.hi].premultiply(_q);
 		hb.o.quaternion.copy(_q2.copy(R.rr[hb.pi] || avq).invert().multiply(R.rr[R.hi]));
 	}
-	if (R.grip !== holding) { R.grip = holding; for (const f of R.fingers) { f.b.quaternion.copy(f.q0); if (holding) f.b.quaternion.multiply(f.thumb ? _q.setFromAxisAngle(AX_T, TUNE.thumb) : _q.setFromAxisAngle(AX_F, f.curl * FCURL)); } }
+	if (R.grip !== holding || (holding && mocap)) { R.grip = holding; for (const f of R.fingers) { f.b.quaternion.copy(f.q0); if (holding) f.b.quaternion.multiply(f.thumb ? _q.setFromAxisAngle(AX_T, TUNE.thumb) : _q.setFromAxisAngle(AX_F, f.curl * FCURL)); } }
 	// pelvis follows the driver hip height (bob, sitting)
 	const pi = R.items.findIndex(it => it.o === R.pelvis);
 	const parentRR = R.items[pi].pi < 0 ? avq : R.rr[R.items[pi].pi];
-	_v.set(-u.hips.position.x, u.hips.position.y - .98, u.hips.position.z).applyQuaternion(_q2.copy(parentRR).invert());
-	R.pelvis.position.copy(R.p0).add(_v);
+	if (!mocap) {
+		_v.set(-u.hips.position.x, u.hips.position.y - .98, u.hips.position.z).applyQuaternion(_q2.copy(parentRR).invert());
+		R.pelvis.position.copy(R.p0).add(_v);
+	}
 	R.headBone.scale.setScalar(u.head.visible ? 1 : .001);
 	// held items follow the mirrored right hand
 	const hr = u.handR, hm = R.handM;
 	if (hr.children.length) for (const c of [...hr.children]) if (!c.isMesh) hm.add(c);
 	if (hm.children.length && hm.children.some(c => c.visible)) {
-		hr.updateWorldMatrix(true, false);
-		_m.copy(h.matrixWorld).invert().multiply(hr.matrixWorld);
-		hm.matrix.multiplyMatrices(MIR, _m).multiply(MIR).multiply(GRIP);
+		// gun frame = hand bone rotation with the bind-time alignment (and the grip roll) taken back out
+		R.handBone.updateWorldMatrix(true, false);
+		_m.copy(h.matrixWorld).invert().multiply(R.handBone.matrixWorld);
+		_v.setFromMatrixPosition(_m); _q.setFromRotationMatrix(_m);
+		if (!R.handC) R.handC = R.preHand.clone().invert().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, -1, 0), -HAND_ROLL));
+		_q.multiply(R.handC);
+		hm.matrix.compose(_v, _q, _one).multiply(GRIP);
 	}
 }
-const MIR = new THREE.Matrix4().makeScale(-1, 1, 1), _m = new THREE.Matrix4();
-export const TUNE = { roll: 1.5708, fcurl: -1, gripOff: [0, .045, -.07], thumbAx: [0, 1, 0], thumb: .6 };
+const _one = new THREE.Vector3(1, 1, 1), _m = new THREE.Matrix4();
+export const TUNE = { roll: 1.5708, fcurl: -1, gripOff: [0, -.035, 0], thumbAx: [0, 1, 0], thumb: .6 };
 let HAND_ROLL = TUNE.roll, FCURL = TUNE.fcurl;
 const AX_F = new THREE.Vector3(0, 0, 1), AX_T = new THREE.Vector3(0, 1, 0), GRIP = new THREE.Matrix4();
-export function retune() { HAND_ROLL = TUNE.roll; FCURL = TUNE.fcurl; GRIP.makeTranslation(...TUNE.gripOff); AX_T.set(...TUNE.thumbAx); }
+export function retune() { for (const r of allRigs) r.handC = null; HAND_ROLL = TUNE.roll; FCURL = TUNE.fcurl; GRIP.makeTranslation(...TUNE.gripOff); AX_T.set(...TUNE.thumbAx); }
 retune();
 function handMirror(h, R) {
 	if (!R.handM) { R.handM = new THREE.Group(); R.handM.matrixAutoUpdate = false; }
@@ -340,10 +399,10 @@ export function start(opts = {}) {
 			try {
 				const gl = await load('people/' + PEOPLE[i] + '.glb');
 				gl.scene.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) { if (m.map) m.map.anisotropy = aniso; m.envMapIntensity = .8; } });
-				tpl[i] = bindTemplate(gl); ready.push(i); status.people++;
+				tpl[i] = bindTemplate(gl); tpl[i].sex = /^Female/.test(PEOPLE[i]) ? 'f' : 'm'; ready.push(i); status.people++;
 			} catch (e) { status.failed++; console.warn('avatar', PEOPLE[i], e); }
 		}
 	};
-	people();
+	loadClips(); people();
 	loadGuns();
 }
