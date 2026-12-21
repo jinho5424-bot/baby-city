@@ -40,7 +40,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release
-const GAME_VERSION = 'v1.4.0 「드리프트」';
+const GAME_VERSION = 'v1.4.1 「드리프트」';
 $('ver').textContent = GAME_VERSION;
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
 function checkUpdate() {
@@ -1297,7 +1297,7 @@ function enterCar(c) {
 		if (!c.owned) addWanted(c.police ? 2 : 1, 'theft');
 		toast(c.police ? '경찰차를 탈취했습니다!' : '차량을 탈취했습니다');
 	}
-	c.ai = null; c.driver = 'player'; c.siren = false; game.lastCar = c; c.gear = Math.abs(c.vf) > 2 ? 'D' : 'P';
+	c.ai = null; c.driver = 'player'; c.siren = false; game.lastCar = c; c.gear = 'D';
 	player.car = c; player.model.visible = false;
 	player.vm.group.visible = false;
 	sfxTone(220, .1, 'triangle', .06);
@@ -1342,11 +1342,10 @@ function updatePlayerCar(dt) {
 	const step_ = pressed.has('q') ? -1 : pressed.has('e') ? 1 : 0;
 	const tgt = want || (step_ ? order[clamp(gi + step_, 0, 3)] : null);
 	if (tgt && tgt !== c.gear) {
-		if (!brk) toast('브레이크를 밟은 채로 기어를 바꾸세요');
-		else if (Math.abs(c.vf) > 1.5 && (tgt === 'R' || tgt === 'P' || c.gear === 'R')) toast('완전히 멈춘 뒤 바꾸세요');
+		if (Math.abs(c.vf) > 1.5 && (tgt === 'R' || tgt === 'P' || c.gear === 'R')) toast('완전히 멈춘 뒤 바꾸세요');
 		else { c.gear = tgt; sfxTone(200, .05, 'square', .04); }
 	}
-	if (gas && (c.gear === 'P' || c.gear === 'N') && !c.gearHint) { c.gearHint = 3; toast(`지금 기어 ${c.gear} · 브레이크 밟고 ${isTouch ? 'D 버튼' : 'E 키'}로 주행`); }
+	if (gas && (c.gear === 'P' || c.gear === 'N') && !c.gearHint) { c.gearHint = 3; toast(`지금 기어 ${c.gear} · ${isTouch ? 'D 버튼' : 'E 키'}을 눌러 주행`); }
 	c.gearHint = Math.max(0, (c.gearHint || 0) - dt);
 	c.throttle = gas; c.brakeIn = brk;
 	document.querySelectorAll('#gears button').forEach(b => b.classList.toggle('on', b.dataset.key === 'g_' + c.gear.toLowerCase()));
