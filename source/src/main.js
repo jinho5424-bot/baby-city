@@ -226,6 +226,7 @@ canvas.addEventListener('mousedown', e => {
 	audioInit();
 	if (!game.started || uiOpen) return;
 	if (photo.active) { photo.drag = true; return; }
+	if (isTouch) return;
 	if (!mouse.locked) { canvas.requestPointerLock?.(); return; }
 	if (e.button === 0) { mouse.left = true; mouse.clicked = true; }
 	if (e.button === 2) mouse.right = true;
@@ -237,6 +238,7 @@ addEventListener('mousemove', e => {
 });
 canvas.addEventListener('wheel', e => { if (game.started && !uiOpen) { const dir = Math.sign(e.deltaY); cycleWeapon(dir); } }, { passive: true });
 document.addEventListener('pointerlockchange', () => {
+	if (isTouch) return;
 	mouse.locked = document.pointerLockElement === canvas;
 	if (!mouse.locked && game.started && !uiOpen && !photo.active && !game.fading) openPause();
 });
@@ -1460,8 +1462,8 @@ function startTutorial() {
 function showStep() {
 	const s = steps[tut.i];
 	$('tutStep').textContent = `튜토리얼 ${tut.i + 1} / ${steps.length}`;
-	$('tutTitle').textContent = s.t; $('tutText').textContent = s.d;
-	$('tutKeys').innerHTML = s.k.map(k => `<kbd>${k}</kbd>`).join(' ');
+	$('tutTitle').textContent = s.t; $('tutText').textContent = isTouch ? TOUCH_TEXT[s.id] || s.d : s.d;
+	$('tutKeys').innerHTML = isTouch ? '' : s.k.map(k => `<kbd>${k}</kbd>`).join(' ');
 	$('tutProg').style.width = (tut.i / steps.length * 100) + '%';
 	tut.t = 0;
 }
@@ -1604,8 +1606,8 @@ function frame(now) {
 	requestAnimationFrame(frame);
 	const dt = Math.min(.05, (now - last) / 1000); last = now;
 	if (!game.started) return;
-	if (photo.active) { if (pressed.has('p')) exitPhoto(); pressed.clear(); mouse.clicked = false; renderPhoto(); return; }
-	if (!uiOpen) step(dt);
+	if (photo.active) { updateTouchUI(); if (pressed.has('p')) exitPhoto(); pressed.clear(); mouse.clicked = false; renderPhoto(); return; }
+	if (!uiOpen) step(dt); else updateTouchUI();
 	pressed.clear(); mouse.clicked = false;
 	render(dt);
 }
@@ -1636,6 +1638,7 @@ function step(dt) {
 	updateViewModel(dt);
 	updateTutorial(dt);
 	updateHUD(dt);
+	updateTouchUI();
 	if ((game.mmT = (game.mmT || 0) + 1) % 2 === 0) drawMinimap();
 	if (Math.floor(game.time / 30) !== Math.floor((game.time - dt) / 30)) save();
 	// player car headlight
@@ -1671,6 +1674,69 @@ function render(dt) {
 	composer.render(dt);
 }
 
+
+// ================================================================ touch / mobile controls
+const isTouch = matchMedia('(pointer: coarse)').matches || ('ontouchstart' in window && navigator.maxTouchPoints > 0);
+const touchState = { stickId: null, lookId: null, sx: 0, sy: 0, lx: 0, ly: 0, mx: 0, my: 0 };
+const TOUCH_TEXT = {
+	look: '화면 오른쪽을 손가락으로 드래그해 주변을 둘러보세요.',
+	walk: '왼쪽 아래 조이스틱으로 걸어 보세요.',
+	run: '조이스틱을 끝까지 밀면 달립니다.',
+	jump: '점프 버튼을 눌러 보세요.',
+	view: '시점 버튼을 두 번 눌러 1인칭과 3인칭을 바꿔 보세요.',
+	car: '파란 표시가 있는 연습용 해치백까지 걸어가 탑승 버튼을 누르세요.',
+	drive: '조이스틱 위로 가속, 아래로 브레이크·후진, 좌우로 조향합니다. 점프 버튼은 핸드브레이크. 파란 표시가 있는 사격장 앞까지 운전하세요.',
+	exit: '멈춘 뒤 탑승 버튼으로 내리세요.',
+	buy: 'HARBOR RANGE 입구(파란 표시)에서 탑승 버튼(상호작용)을 눌러 피스톨을 받으세요. 튜토리얼 중엔 무료입니다.',
+	shoot: '사격선(파란 표시)으로 가서 무기 버튼으로 피스톨을 꺼내고, 조준 버튼을 켠 뒤 사격 버튼으로 표적을 3번 맞히세요.',
+	photo: '포토 버튼을 누르면 게임이 멈추고 패스 트레이싱(레이트레이싱)으로 장면을 그립니다. 몇 초 지켜본 뒤 종료를 누르세요.',
+	end: '지도 버튼은 큰 지도, 메뉴 버튼은 그래픽 설정입니다. 시장의 초록 표시에서 배달 일을 받아 돈을 벌어 보세요.',
+};
+function setupTouch() {
+	document.body.classList.add('touch');
+	mouse.locked = true;
+	const pad = $('pad'); pad.hidden = false;
+	const stick = $('stick'), nub = $('nub');
+	const R = 55;
+	const setMove = (x, y) => {
+		touchState.mx = x; touchState.my = y;
+		const t = .3;
+		for (const k of ['w', 'a', 's', 'd', 'shift']) keys.delete(k);
+		if (y < -t) keys.add('w'); if (y > t) keys.add('s'); if (x < -t) keys.add('a'); if (x > t) keys.add('d');
+		if (Math.hypot(x, y) > .92 && !player?.car) keys.add('shift');
+		nub.style.transform = `translate(${x * R}px, ${y * R}px)`;
+	};
+	stick.addEventListener('pointerdown', e => { e.preventDefault(); audioInit(); touchState.stickId = e.pointerId; try { stick.setPointerCapture(e.pointerId); } catch { } const r = stick.getBoundingClientRect(); touchState.sx = r.left + r.width / 2; touchState.sy = r.top + r.height / 2; moveStick(e); });
+	const moveStick = e => { if (e.pointerId !== touchState.stickId) return; let x = (e.clientX - touchState.sx) / R, y = (e.clientY - touchState.sy) / R; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } setMove(x, y); };
+	stick.addEventListener('pointermove', moveStick);
+	const endStick = e => { if (e.pointerId !== touchState.stickId) return; touchState.stickId = null; setMove(0, 0); };
+	stick.addEventListener('pointerup', endStick); stick.addEventListener('pointercancel', endStick);
+	// look: drag anywhere on the canvas
+	canvas.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; if (touchState.lookId !== null) return; touchState.lookId = e.pointerId; touchState.lx = e.clientX; touchState.ly = e.clientY; });
+	canvas.addEventListener('pointermove', e => { if (e.pointerId !== touchState.lookId) return; mouse.dx += (e.clientX - touchState.lx) * 1.6; mouse.dy += (e.clientY - touchState.ly) * 1.6; touchState.lx = e.clientX; touchState.ly = e.clientY; mouse.lastMove = performance.now(); });
+	const endLook = e => { if (e.pointerId === touchState.lookId) touchState.lookId = null; };
+	canvas.addEventListener('pointerup', endLook); canvas.addEventListener('pointercancel', endLook);
+	// buttons
+	for (const b of pad.querySelectorAll('button[data-key]')) {
+		const k = b.dataset.key;
+		const down = e => {
+			e.preventDefault(); audioInit(); b.classList.add('on');
+			if (k === 'fire') { mouse.left = true; mouse.clicked = true; return; }
+			if (k === 'aim') { mouse.right = !mouse.right; b.classList.toggle('lit', mouse.right); return; }
+			if (k === 'escape') { onEscape(); return; }
+			if (!keys.has(k)) pressed.add(k); keys.add(k);
+		};
+		const up = e => { b.classList.remove('on'); if (k === 'fire') mouse.left = false; else if (k !== 'aim') keys.delete(k); };
+		b.addEventListener('pointerdown', down); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
+	}
+	document.addEventListener('gesturestart', e => e.preventDefault());
+}
+function updateTouchUI() {
+	if (!isTouch) return;
+	const pad = $('pad');
+	pad.classList.toggle('driving', !!player?.car);
+	pad.hidden = !!uiOpen || photo.active || !game.started;
+}
 // ================================================================ start
 function startGame() {
 	audioInit();
@@ -1685,11 +1751,12 @@ function startGame() {
 		world.pois.tutDrive = new V3(world.pois.gunshop.x, 0, RZ[2] + 2.5);
 		// traffic + parked cars at the dealer
 		const palette = ['#ae4f43', '#496f8c', '#d3b46c', '#dad3bd', '#516956', '#6e576e', '#363e42', '#1d1f22', '#f2f2f0', '#8a1c1c'];
-		for (let i = 0; i < 26; i++) { const types = ['hatch', 'hatch', 'sedan', 'sedan', 'pickup', 'bike']; const c = new Car(types[i % types.length], palette[(rand() * palette.length) | 0], 0, 0, 0, { ai: { mode: 'traffic' } }); spawnTraffic(c, true); }
+		const nTraffic = isTouch ? 14 : 26, nPeople = isTouch ? 12 : 26;
+		for (let i = 0; i < nTraffic; i++) { const types = ['hatch', 'hatch', 'sedan', 'sedan', 'pickup', 'bike']; const c = new Car(types[i % types.length], palette[(rand() * palette.length) | 0], 0, 0, 0, { ai: { mode: 'traffic' } }); spawnTraffic(c, true); }
 		const L = world.pois.dealerLot;
 		['sedan', 'pickup', 'hatch'].forEach((t, i) => { const c = new Car(t, MD.VEHICLES[t].color, L.x + 22 + i * 2.8 + 1.4, L.z, Math.PI, {}); c.hand = true; c.forSale = true; });
 		S.cars.forEach((t, i) => spawnOwned(t, i));
-		for (let i = 0; i < 26; i++) { const n = new Human(NPC_LOOKS(), 0, 0); n.model.traverse(o => { if (o.geometry && o.geometry.parameters?.radius < .03) o.visible = false; }); placeNPC(n); npcs.push(n); }
+		for (let i = 0; i < nPeople; i++) { const n = new Human(NPC_LOOKS(), 0, 0); n.model.traverse(o => { if (o.geometry && o.geometry.parameters?.radius < .03) o.visible = false; }); placeNPC(n); npcs.push(n); }
 		// set initial camera
 		camState.snap = true;
 		updateSky(0);
@@ -1697,11 +1764,13 @@ function startGame() {
 		game.started = true;
 		canvas.focus();
 		canvas.requestPointerLock?.();
+		if (isTouch) setupTouch();
 		if ($('tutOn').checked) startTutorial();
 		toast('응애마을에 오신 걸 환영합니다');
 	}, 30);
 }
 $('start').onclick = startGame;
+if (isTouch && !localStorage.getItem(SAVE_KEY)) S.quality = 'low';
 $('qIntro').value = S.quality;
 $('tutOn').checked = !S.tutorialDone;
 requestAnimationFrame(frame);
