@@ -100,10 +100,10 @@ export function createOnline(ctx) {
 				if (!m || m.i === id) return;
 				if (topic.endsWith('/s')) onState(m); else onEvent(m);
 			};
-			c.onclose = () => { if (cli === c) { cli = null; status = 'lost'; for (const r of [...remotes.values()]) dropRemote(r); ctx.onChat?.('🌐 연결이 끊겼습니다. 메뉴에서 다시 접속하세요'); ctx.onStatus?.(); } };
+			c.onclose = () => { if (cli === c) { cli = null; status = 'lost'; for (const r of [...remotes.values()]) dropRemote(r); ctx.onChat?.('🌐 연결이 끊겼습니다 · 다시 접속 중…'); ctx.onStatus?.(); } };
 			c.subscribe(base + 's'); c.subscribe(base + 'e');
 			status = 'on'; ctx.onStatus?.();
-			ctx.onChat?.(`🌐 "${room}" 방에 접속했습니다 · Enter(모바일: 채팅 버튼)로 채팅`);
+			ctx.onChat?.(`🌐 온라인 서버 접속 · ${name} · Enter(모바일: 채팅 버튼)로 채팅`);
 			sendT = 0;
 			return true;
 		}

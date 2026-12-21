@@ -40,7 +40,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release
-const GAME_VERSION = 'v1.3.0 「응애폰」';
+const GAME_VERSION = 'v1.3.1 「한 서버」';
 $('ver').textContent = GAME_VERSION;
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
 function checkUpdate() {
@@ -2877,6 +2877,7 @@ function startGame() {
 	audioInit();
 	if (isTouch && !matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches && !navigator.standalone) goFullscreen();
 	S.quality = $('qIntro').value;
+	S.onlineName = $('introName').value.trim().slice(0, 12) || S.onlineName;
 	$('loading').textContent = '마을을 짓는 중… (텍스처와 모델을 생성합니다)';
 	$('start').disabled = true;
 	setTimeout(() => {
@@ -2902,6 +2903,7 @@ function startGame() {
 		lockPointer();
 		if (isTouch) setupTouch();
 		if ($('tutOn').checked) startTutorial();
+		if (!/[?&]offline=1/.test(location.search)) goOnline();
 		toast('응애마을에 오신 걸 환영합니다');
 	}, 30);
 }
@@ -2945,11 +2947,11 @@ const online = createOnline({
 });
 function updateOnlineUI() {
 	const st = online.status, on = online.on;
-	const label = { off: '오프라인', connecting: '접속 중…', on: `접속됨 · "${online.room}" 방 · ${online.players().length + 1}명`, fail: '접속 실패 (인터넷 확인 후 다시 시도)', lost: '연결 끊김' }[st] || st;
+	const label = { off: '오프라인', connecting: '접속 중…', on: `접속됨 · 온라인 ${online.players().length + 1}명`, fail: '접속 실패 (인터넷 확인 후 다시 시도)', lost: '연결 끊김' }[st] || st;
 	if ($('onStatus')) $('onStatus').textContent = label;
 	if ($('onGo')) { $('onGo').textContent = on ? '나가기' : st === 'connecting' ? '접속 중…' : '접속'; $('onGo').disabled = st === 'connecting'; }
 	if ($('onList')) $('onList').textContent = on ? '접속자: ' + [online.name + ' (나)', ...online.players()].join(', ') : '';
-	const b = $('onBadge'); if (b) { b.hidden = !on; b.textContent = `🌐 ${online.room} · ${online.players().length + 1}명`; }
+	const b = $('onBadge'); if (b) { b.hidden = !on; b.textContent = `🌐 온라인 ${online.players().length + 1}명`; }
 	const cb = $('chatBtn'); if (cb) cb.hidden = !on;
 }
 function openChat() {
@@ -2969,14 +2971,22 @@ $('chatSend').onclick = () => { online.chat($('chatIn').value); closeChat(); };
 $('chatBtn').addEventListener('click', e => { e.stopPropagation(); openChat(); });
 $('chatBtn').addEventListener('touchend', e => { e.preventDefault(); e.stopPropagation(); openChat(); }, { passive: false });
 addEventListener('keydown', e => { if (keyOf(e) === 'enter' && game.started && !uiOpen && online.on && $('chatBar').hidden && document.activeElement?.tagName !== 'INPUT') { e.preventDefault(); openChat(); } });
-for (const id of ['onName', 'onRoom']) { $(id).addEventListener('keydown', e => e.stopPropagation()); $(id).addEventListener('keyup', e => e.stopPropagation()); }
-$('onName').value = S.onlineName || ''; $('onRoom').value = S.onlineRoom || '광장';
-$('onGo').onclick = async () => {
-	if (online.on) { online.leave(); return; }
-	S.onlineName = $('onName').value.trim().slice(0, 12); S.onlineRoom = $('onRoom').value.trim() || '광장'; save();
-	await online.connect(S.onlineName, S.onlineRoom);
-	if (online.on && !S.onlineName) $('onName').value = online.name;
-};
+// one world server for everyone: auto-connect at game start, no room code
+const WORLD_ROOM = 'world';
+let onlineWant = false, onlineRetry = 0;
+const autoName = () => '응애' + String(1000 + Math.floor(rand() * 9000));
+function goOnline() {
+	S.onlineName = (S.onlineName || '').trim().slice(0, 12) || autoName(); save();
+	onlineWant = true; $('onName').value = S.onlineName;
+	return online.connect(S.onlineName, WORLD_ROOM);
+}
+onlineBus.status.push(st => {
+	if (onlineWant && (st === 'lost' || st === 'fail')) { clearTimeout(onlineRetry); onlineRetry = setTimeout(() => { if (onlineWant && !online.on && online.status !== 'connecting') goOnline(); }, 5000); }
+});
+for (const id of ['onName', 'introName']) { $(id).addEventListener('keydown', e => e.stopPropagation()); $(id).addEventListener('keyup', e => e.stopPropagation()); }
+$('onName').value = $('introName').value = S.onlineName || '';
+$('onName').addEventListener('change', () => { const n = $('onName').value.trim().slice(0, 12); if (!n || n === S.onlineName) return; S.onlineName = n; save(); if (online.on) goOnline(); });
+$('onGo').onclick = () => { if (online.on || online.status === 'connecting') { onlineWant = false; online.leave(); } else { S.onlineName = $('onName').value; goOnline(); } };
 addEventListener('pagehide', () => online.on && online.leave(true));
 updateOnlineUI();
 // public hooks for other in-game systems (phone messages / bank): window.eungaeOnline
@@ -2986,8 +2996,8 @@ window.eungaeOnline = {
 	chat: t => online.chat(t),
 	dm: (to, t) => online.dm(to, t),
 	send: (to, amt, memo) => { amt = Math.floor(+amt); if (!(amt > 0) || amt > S.cash || !online.on) return false; if (!online.pay(to, amt, memo)) return false; S.cash -= amt; save(); chatLine(`💸 ${to}님에게 ${fmt(amt)} 송금했습니다`); return true; },
-	connect: (name, room) => online.connect(name ?? S.onlineName, room ?? S.onlineRoom),
-	leave: () => online.leave(),
+	connect: (name, room) => { if (name) S.onlineName = name; return room ? online.connect(S.onlineName, room) : goOnline(); },
+	leave: () => { onlineWant = false; online.leave(); },
 	on_: (evt, fn) => { onlineBus[evt]?.push(fn); },
 };
 window.eungaeOnline.subscribe = window.eungaeOnline.on_;
