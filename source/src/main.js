@@ -266,14 +266,22 @@ canvas.addEventListener('mousedown', e => {
 	if (photo.active) { photo.drag = true; return; }
 	if (isTouch) return;
 	if (!mouse.locked && !mouse.noLock) { lockPointer(); return; }
-	if (mouse.noLock) mouse.drag = true;
+	if (mouse.noLock) {
+		// fallback without pointer lock: drag to look, a click without dragging fires once (on mouseup)
+		mouse.drag = true; mouse.dragDist = 0;
+		if (e.button === 2) mouse.right = true;
+		return;
+	}
 	if (e.button === 0) { mouse.left = true; mouse.clicked = true; }
 	if (e.button === 2) mouse.right = true;
 });
-addEventListener('mouseup', e => { if (e.button === 0) mouse.left = false; if (e.button === 2) mouse.right = false; photo.drag = false; mouse.drag = false; });
+addEventListener('mouseup', e => {
+	if (mouse.noLock && mouse.drag && e.button === 0 && mouse.dragDist < 6 && game.started && !uiOpen) mouse.clicked = true;
+	if (e.button === 0) mouse.left = false; if (e.button === 2) mouse.right = false; photo.drag = false; mouse.drag = false;
+});
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('mousemove', e => {
-	if (mouse.locked || photo.drag || (mouse.noLock && mouse.drag && game.started && !uiOpen)) { mouse.dx += e.movementX; mouse.dy += e.movementY; mouse.lastMove = performance.now(); }
+	if (mouse.locked || photo.drag || (mouse.noLock && mouse.drag && game.started && !uiOpen)) { mouse.dx += e.movementX; mouse.dy += e.movementY; mouse.lastMove = performance.now(); if (mouse.drag) mouse.dragDist = (mouse.dragDist || 0) + Math.abs(e.movementX) + Math.abs(e.movementY); }
 });
 canvas.addEventListener('wheel', e => { if (game.started && !uiOpen) { const dir = Math.sign(e.deltaY); cycleWeapon(dir); } }, { passive: true });
 document.addEventListener('pointerlockerror', () => { if (!mouse.locked) noLockFallback(); });
