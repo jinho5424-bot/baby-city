@@ -1676,7 +1676,7 @@ function render(dt) {
 
 
 // ================================================================ touch / mobile controls
-const isTouch = matchMedia('(pointer: coarse)').matches || ('ontouchstart' in window && navigator.maxTouchPoints > 0);
+const isTouch = /[?&]touch=1/.test(location.search) || (!/[?&]touch=0/.test(location.search) && 'ontouchstart' in window && matchMedia('(pointer: coarse)').matches);
 const touchState = { stickId: null, lookId: null, sx: 0, sy: 0, lx: 0, ly: 0, mx: 0, my: 0 };
 const TOUCH_TEXT = {
 	look: '화면 오른쪽을 손가락으로 드래그해 주변을 둘러보세요.',
@@ -1706,29 +1706,59 @@ function setupTouch() {
 		if (Math.hypot(x, y) > .92 && !player?.car) keys.add('shift');
 		nub.style.transform = `translate(${x * R}px, ${y * R}px)`;
 	};
-	stick.addEventListener('pointerdown', e => { e.preventDefault(); audioInit(); touchState.stickId = e.pointerId; try { stick.setPointerCapture(e.pointerId); } catch { } const r = stick.getBoundingClientRect(); touchState.sx = r.left + r.width / 2; touchState.sy = r.top + r.height / 2; moveStick(e); });
-	const moveStick = e => { if (e.pointerId !== touchState.stickId) return; let x = (e.clientX - touchState.sx) / R, y = (e.clientY - touchState.sy) / R; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } setMove(x, y); };
-	stick.addEventListener('pointermove', moveStick);
-	const endStick = e => { if (e.pointerId !== touchState.stickId) return; touchState.stickId = null; setMove(0, 0); };
-	stick.addEventListener('pointerup', endStick); stick.addEventListener('pointercancel', endStick);
-	// look: drag anywhere on the canvas
-	canvas.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; if (touchState.lookId !== null) return; touchState.lookId = e.pointerId; touchState.lx = e.clientX; touchState.ly = e.clientY; });
-	canvas.addEventListener('pointermove', e => { if (e.pointerId !== touchState.lookId) return; mouse.dx += (e.clientX - touchState.lx) * 1.6; mouse.dy += (e.clientY - touchState.ly) * 1.6; touchState.lx = e.clientX; touchState.ly = e.clientY; mouse.lastMove = performance.now(); });
-	const endLook = e => { if (e.pointerId === touchState.lookId) touchState.lookId = null; };
-	canvas.addEventListener('pointerup', endLook); canvas.addEventListener('pointercancel', endLook);
+	// Touch Events (not Pointer Events): most reliable multi-touch on iOS Safari and Android Chrome
+	const findT = (e, id) => { for (const t of e.changedTouches) if (t.identifier === id) return t; return null; };
+	const moveStick = t => { let x = (t.clientX - touchState.sx) / R, y = (t.clientY - touchState.sy) / R; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } setMove(x, y); };
+	stick.addEventListener('touchstart', e => {
+		e.preventDefault(); audioInit();
+		if (touchState.stickId !== null) return;
+		const t = e.changedTouches[0]; touchState.stickId = t.identifier;
+		const r = stick.getBoundingClientRect(); touchState.sx = r.left + r.width / 2; touchState.sy = r.top + r.height / 2; moveStick(t);
+	}, { passive: false });
+	// look: drag anywhere on the game view (not on buttons)
+	canvas.addEventListener('touchstart', e => {
+		e.preventDefault(); audioInit();
+		if (touchState.lookId !== null) return;
+		const t = e.changedTouches[0]; touchState.lookId = t.identifier; touchState.lx = t.clientX; touchState.ly = t.clientY;
+	}, { passive: false });
+	// move/end are tracked on window so a finger that slides off its start element keeps working
+	addEventListener('touchmove', e => {
+		let t = touchState.stickId !== null && findT(e, touchState.stickId);
+		if (t) moveStick(t);
+		t = touchState.lookId !== null && findT(e, touchState.lookId);
+		if (t) {
+			const k = photo.active ? 1 : S.touchSens || 1.6;
+			mouse.dx += (t.clientX - touchState.lx) * k; mouse.dy += (t.clientY - touchState.ly) * k;
+			touchState.lx = t.clientX; touchState.ly = t.clientY; mouse.lastMove = performance.now();
+		}
+		if (game.started && !uiOpen) e.preventDefault();
+	}, { passive: false });
+	const endTouch = e => {
+		if (touchState.stickId !== null && findT(e, touchState.stickId)) { touchState.stickId = null; setMove(0, 0); }
+		if (touchState.lookId !== null && findT(e, touchState.lookId)) touchState.lookId = null;
+	};
+	addEventListener('touchend', endTouch); addEventListener('touchcancel', endTouch);
 	// buttons
 	for (const b of pad.querySelectorAll('button[data-key]')) {
 		const k = b.dataset.key;
+		let tid = null;
 		const down = e => {
-			e.preventDefault(); audioInit(); b.classList.add('on');
+			e.preventDefault(); e.stopPropagation(); audioInit();
+			if (tid !== null) return; tid = e.changedTouches[0].identifier;
+			b.classList.add('on'); navigator.vibrate?.(8);
 			if (k === 'fire') { mouse.left = true; mouse.clicked = true; return; }
 			if (k === 'aim') { mouse.right = !mouse.right; b.classList.toggle('lit', mouse.right); return; }
 			if (k === 'escape') { onEscape(); return; }
 			if (!keys.has(k)) pressed.add(k); keys.add(k);
 		};
-		const up = e => { b.classList.remove('on'); if (k === 'fire') mouse.left = false; else if (k !== 'aim') keys.delete(k); };
-		b.addEventListener('pointerdown', down); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
+		const up = e => {
+			if (tid === null || !findT(e, tid)) return; e.preventDefault(); tid = null;
+			b.classList.remove('on'); if (k === 'fire') mouse.left = false; else if (k !== 'aim') keys.delete(k);
+		};
+		b.addEventListener('touchstart', down, { passive: false }); b.addEventListener('touchend', up); b.addEventListener('touchcancel', up);
 	}
+	// tap the tutorial card to fold/unfold it
+	$('tut').addEventListener('touchstart', e => { if (e.target.closest('button')) return; $('tut').classList.toggle('mini'); });
 	document.addEventListener('gesturestart', e => e.preventDefault());
 }
 function updateTouchUI() {
@@ -1736,6 +1766,7 @@ function updateTouchUI() {
 	const pad = $('pad');
 	pad.classList.toggle('driving', !!player?.car);
 	pad.hidden = !!uiOpen || photo.active || !game.started;
+	if (player && weapon().type === 'fist' && mouse.right) { mouse.right = false; $('aimBtn')?.classList.remove('lit'); }
 }
 // ================================================================ start
 function startGame() {

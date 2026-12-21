@@ -93,7 +93,7 @@ canvas#game{touch-action:none}
 #pad button.lit{background:rgba(255,90,70,.55)}
 #stick{position:absolute;left:calc(24px + env(safe-area-inset-left));bottom:calc(24px + env(safe-area-inset-bottom));width:140px;height:140px;border-radius:50%;background:rgba(14,24,22,.35);border:1px solid #ffffff30;display:grid;place-items:center;pointer-events:auto;touch-action:none}
 #nub{width:58px;height:58px;border-radius:50%;background:rgba(240,234,210,.7);pointer-events:none}
-#pad .right{position:absolute;right:calc(16px + env(safe-area-inset-right));bottom:calc(20px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(3,56px);gap:10px;align-items:end}
+#pad .right{position:absolute;right:calc(16px + env(safe-area-inset-right));bottom:calc(20px + env(safe-area-inset-bottom));display:grid;grid-template-columns:56px 56px 76px;gap:10px;align-items:end;justify-items:center}
 #pad #fireBtn{width:76px;height:76px;background:rgba(170,60,50,.7);font-size:14px}
 #pad .top{position:absolute;top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;gap:8px}
 #pad .top button{border-radius:12px;width:58px;height:38px}
@@ -104,11 +104,14 @@ body.touch .mapwrap{left:calc(8px + env(safe-area-inset-left));top:calc(8px + en
 body.touch #minimap{width:110px;height:110px}
 body.touch .top{display:none}
 body.touch .stats{transform:scale(.62);transform-origin:top right;right:8px;top:8px}
-body.touch .tut{top:auto;bottom:calc(180px + env(safe-area-inset-bottom));width:min(440px,70vw);padding:10px 14px}
-body.touch .tut h3{font-size:15px}body.touch .tut p{font-size:12px}
+body.touch .tut{top:calc(56px + env(safe-area-inset-top));left:50%;width:min(420px,calc(100vw - 280px));min-width:240px;padding:8px 12px;pointer-events:auto;background:rgba(14,24,22,.5)}
+body.touch .tut.mini p,body.touch .tut.mini .keys{display:none}body.touch .tut.mini h3{margin:2px 0 0}
+body.touch .tut h3{font-size:14px;margin:4px 0 2px}body.touch .tut p{font-size:12px;line-height:1.45}body.touch .tut .head{font-size:11px}
+@media (orientation:portrait){body.touch .tut{width:calc(100vw - 150px);left:auto;right:8px;transform:none;top:calc(56px + env(safe-area-inset-top))}body.touch .stats{right:auto;left:calc(8px + env(safe-area-inset-left));top:calc(128px + env(safe-area-inset-top));transform:scale(.55);transform-origin:top left}#pad .top{left:auto;right:calc(8px + env(safe-area-inset-right));transform:none}#pad .top button{width:50px}}
 body.touch .speedo{right:50%;transform:translateX(50%);bottom:calc(20px + env(safe-area-inset-bottom));padding:8px 14px}
 body.touch .speedo strong{font-size:30px}
 body.touch .prompt{bottom:46%;font-size:12px;white-space:normal;max-width:60vw;text-align:center}
+body.touch .prompt kbd{display:none}
 body.touch .photo{flex-wrap:wrap;justify-content:center;width:92vw;font-size:12px}
 @media (max-width:760px){.controls,.objective{display:none}.stats{transform:scale(.8);transform-origin:top right}#minimap{width:140px;height:140px}}
 </style>
@@ -155,7 +158,7 @@ body.touch .photo{flex-wrap:wrap;justify-content:center;width:92vw;font-size:12p
 	<div id="stick"><div id="nub"></div></div>
 	<div class="top"><button data-key="v">시점</button><button data-key="m">지도</button><button data-key="p">포토</button><button data-key="escape">메뉴</button></div>
 	<div class="right">
-		<button data-key="tab" class="foot">무기</button><button data-key="r" class="foot">장전</button><button data-key="aim" class="foot">조준</button>
+		<button data-key="tab" class="foot">무기</button><button data-key="r" class="foot">장전</button><button data-key="aim" id="aimBtn" class="foot">조준</button>
 		<button data-key="h" class="drive">경적</button>
 		<button data-key="f">탑승</button><button data-key=" "><span class="foot">점프</span><span class="drive">핸드<br>브레이크</span></button><button data-key="fire" id="fireBtn" class="foot">사격</button>
 	</div>
