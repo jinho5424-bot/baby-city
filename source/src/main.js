@@ -401,9 +401,25 @@ class Car {
 		this.driver = opts.driver ?? (this.ai ? 'npc' : null);
 		this.roll = 0; this.pitch = 0; this.lastVf = 0; this.stuck = 0; this.honk = 0;
 		this.radius = Math.max(this.V.W, 1) / 2 + .15;
+		this.occ = [];
+		if (this.driver === 'npc') this.addOccupants();
 		cars.push(this);
 		this.sync();
 	}
+	// driver + passengers (1-4 people; police always two officers)
+	addOccupants() {
+		const u = this.obj.userData, base = this.V.model || this.type, bike = this.V.bike;
+		const r = rand(), n = this.police ? 2 : bike ? (r < .85 ? 1 : 2) : base === 'pickup' ? (r < .6 ? 1 : r < .9 ? 2 : 3) : r < .5 ? 1 : r < .78 ? 2 : r < .9 ? 3 : 4;
+		const [sx, sy, sz] = u.seat;
+		const seats = bike ? [[0, sy - .38, sz + .05], [0, sy - .3, sz - .42]] : base === 'pickup' ? [[sx, sy - .05, sz], [-sx, sy - .05, sz], [0, sy - .05, sz]] : [[sx, sy - .05, sz], [-sx, sy - .05, sz], [sx, sy, sz - .95], [-sx, sy, sz - .95]];
+		for (let i = 0; i < n && i < seats.length; i++) {
+			const look = this.police ? { skin: MD.SKINS[(rand() * 5) | 0], hair: MD.HAIRS[0], shirt: '#1c2a44', pants: '#1a1d24' } : NPC_LOOKS();
+			const o = MD.makeOccupant(look); o.position.set(...seats[i]);
+			if (i > 0 && !bike) o.rotation.y = (rand() - .5) * .3; // passengers glance around
+			u.body.add(o); this.occ.push(o);
+		}
+	}
+	clearOcc() { for (const o of this.occ) o.parent?.remove(o); this.occ = []; }
 	get fwd() { return new THREE.Vector2(Math.sin(this.a), Math.cos(this.a)); }
 	circles() {
 		const f = this.fwd, o = this.V.L / 2 - this.radius;
@@ -487,6 +503,7 @@ class Car {
 		}
 		const d = this.pos.distanceTo(camera.position);
 		o.visible = d < (S.quality === "low" ? 120 : S.quality === "medium" ? 160 : 220);
+		if (this.occ.length) { const ov = d < (isTouch ? 55 : 90); if (this.occ[0].visible !== ov) for (const p of this.occ) p.visible = ov; }
 	}
 	remove() { scene.remove(this.obj); const i = cars.indexOf(this); if (i >= 0) cars.splice(i, 1); }
 }
@@ -781,7 +798,37 @@ function makePlayer() {
 	vm.visible = false;
 }
 const GUN_MODELS = [...new Set(MD.WEAPONS.filter(w => w.type !== 'fist').map(w => w.type))];
-function weapon() { return MD.WEAPONS[player.weapon]; }
+// ---------------------------------------------------------------- gun parts (attachments)
+const ATTS = [
+	{ id: 'sup', name: '소음기', price: 1200, desc: '총소리가 작아져 주변이 덜 놀라고 신고가 줄어듭니다', ok: w => ['pistol', 'smg', 'rifle', 'sniper'].includes(w.base) && w.type !== 'revolver' },
+	{ id: 'ext', name: '확장 탄창', price: 900, desc: '장탄수 1.5배', ok: w => w.cap > 2 && w.base !== 'sniper' && w.type !== 'revolver' },
+	{ id: 'grip', name: '수직 손잡이', price: 800, desc: '반동 40% 감소, 집탄 향상', ok: w => w.base !== 'pistol' || w.type === 'mp' },
+	{ id: 'laser', name: '레이저 사이트', price: 600, desc: '탄 퍼짐 20% 감소', ok: w => true },
+	{ id: 'red', name: '도트 사이트', price: 500, desc: '조준 확대·정확도 향상', ok: w => !w.scope },
+	{ id: 'scope', name: '4배율 조준경', price: 1500, desc: '정밀 조준경 (우클릭/조준 시 확대)', ok: w => !w.scope && ['rifle', 'smg'].includes(w.base) },
+];
+const wCache = new Map();
+function weapon() {
+	const i = player.weapon, base = MD.WEAPONS[i], a = S.att?.[i];
+	if (!a || !a.length) return base;
+	const key = i + ':' + a.join(',');
+	if (wCache.has(key)) return wCache.get(key);
+	const w = { ...base };
+	if (a.includes('sup')) { w.quiet = true; w.dmg *= .95; }
+	if (a.includes('ext')) w.cap = Math.round(base.cap * 1.5);
+	if (a.includes('grip')) { w.recoil *= .6; w.spread *= .85; }
+	if (a.includes('laser')) w.spread *= .8;
+	if (a.includes('red')) { w.zoom = w.zoom || .72; w.spread *= .9; }
+	if (a.includes('scope')) { w.scope = true; w.zoom = .45; }
+	wCache.set(key, w); return w;
+}
+function refreshAtts() {
+	for (const set of [player.guns, player.vm?.guns]) if (set) for (const t in set) {
+		const att = set[t]?.userData.att; if (!att) continue;
+		const i = MD.WEAPONS.findIndex(w => w.type === t), a = S.att?.[i] || [];
+		for (const k in att) att[k].visible = a.includes(k);
+	}
+}
 const isMelee = w => w.base === 'fist' || w.base === 'melee';
 function cycleWeapon(dir) {
 	const owned = S.weapons.map((o, i) => o ? i : -1).filter(i => i >= 0);
@@ -871,6 +918,7 @@ function enterCar(c) {
 		// carjack: driver flees
 		const n = npcs.find(n => n.dead || n.pos.distanceTo(player.pos) > 120) || npcs[0];
 		if (n) { placeNPC(n); n.pos.set(c.pos.x + 2, CURB, c.pos.z); n.flee = 8; n.model.visible = true; }
+		c.clearOcc(); // everyone bails out
 		if (!c.owned) addWanted(c.police ? 2 : 1, 'theft');
 		toast(c.police ? '경찰차를 탈취했습니다!' : '차량을 탈취했습니다');
 	}
@@ -963,13 +1011,13 @@ function fire(w, aiming) {
 	}
 	if (anyHit) game.hitMark = .15;
 	muzzleFlash(mz, d);
-	sfxShot(w.base);
+	sfxShot(w.base, w.quiet ? .28 : 1);
 	player.vm.kick = 1;
 	player.camPitch += w.recoil * (aiming ? .6 : 1);
 	player.camYaw += (rand() - .5) * w.recoil * .5;
 	// gunfire scares people and raises heat
-	scare(player.pos, 40);
-	const witnesses = npcs.some(n => !n.dead && n.pos.distanceTo(player.pos) < 30);
+	scare(player.pos, w.quiet ? 10 : 40);
+	const witnesses = npcs.some(n => !n.dead && n.pos.distanceTo(player.pos) < (w.quiet ? 9 : 30));
 	const inRange = world.lots.some(L => L.special === 'range' && player.pos.x > L.x0 - 3 && player.pos.x < L.x1 + 3 && player.pos.z > L.z0 - 3 && player.pos.z < L.z1 + 3);
 	if (!inRange && witnesses) crime(.25);
 }
@@ -1196,7 +1244,7 @@ function fireBlob(p, size, life, vel, col = 0xff8a30) {
 }
 function explodeCar(c) {
 	if (c.wrecked) return;
-	c.wrecked = true; c.health = 0; c.burn = 14; c.wreckT = 0;
+	c.wrecked = true; c.health = 0; c.burn = 14; c.wreckT = 0; c.clearOcc();
 	const p = c.pos.clone().add(new V3(0, .9, 0)), L = c.V.L || 4;
 	// fireball, debris, smoke
 	for (let i = 0; i < 18; i++) fireBlob(p.clone().add(new V3((rand() - .5) * L * .7, rand() * 1.2, (rand() - .5) * L * .7)), 2.5 + rand() * 3.5, .6 + rand() * .5, new V3((rand() - .5) * 4, 2 + rand() * 4, (rand() - .5) * 4), i < 7 ? 0xffd590 : 0xff6a1e);
@@ -1245,7 +1293,7 @@ function updateWreck(c, dt) {
 		if (c.police) { c.remove(); return; }
 		c.obj.traverse(o => { if (o.userData.origMat) { o.material = o.userData.origMat; delete o.userData.origMat; } });
 		c.wrecked = false; c.health = 100; c.damage = 0; c.shotByPlayer = false; c.vel.set(0, 0);
-		if (c.ai) spawnTraffic(c, true);
+		if (c.ai) { spawnTraffic(c, true); c.driver = 'npc'; c.clearOcc(); c.addOccupants(); }
 	}
 }
 const tracerMat = new THREE.MeshBasicMaterial({ color: 0xffe6a0, transparent: true, opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
@@ -1396,12 +1444,12 @@ function interactions(dt) {
 	} else {
 		const c = nearestCar();
 		if (near(world.pois.dealer)) { prompt = '<kbd>F</kbd> HARBOR MOTORS · 차량 구매'; if (pressed.has('f')) openShop('cars'); }
-		else if (near(world.pois.gunshop)) { prompt = '<kbd>F</kbd> HARBOR RANGE · 무기와 탄약'; if (pressed.has('f')) openShop('guns'); }
+		else if (near(world.pois.gunshop)) { prompt = '<kbd>F</kbd> 총포사 · 무기·탄약·파츠'; if (pressed.has('f')) openShop('guns'); }
 		else if (near(world.pois.work)) { prompt = game.heist ? '불법 의뢰를 먼저 끝내세요' : game.job ? '배달 중 · 주황색 표시로 이동' : '<kbd>F</kbd> 배달 일 받기'; if (pressed.has('f') && !game.job && !game.heist) startJob(); }
 		else if (near(world.pois.home)) { prompt = '<kbd>F</kbd> 집 · 휴식하고 저장'; if (pressed.has('f')) sleep(); }
 		else if (near(world.pois.crime)) { prompt = game.heist ? `진행 중 · ${game.heist.title}` : game.job ? '배달을 먼저 끝내세요' : '<kbd>F</kbd> 뒷골목 브로커 · 불법 의뢰'; if (pressed.has('f') && !game.heist && !game.job) openShop('crime'); }
 		else if (world.stores.some(st => near(st))) { prompt = '<kbd>F</kbd> 편의점 · 응애24'; if (pressed.has('f')) openShop('store'); }
-		else if (near(world.pois.realty)) { prompt = '<kbd>F</kbd> 하버 부동산 · 집 구매'; if (pressed.has('f')) openShop('homes'); }
+		else if (near(world.pois.realty)) { prompt = '<kbd>F</kbd> 하버 부동산 · 집·차고 구매'; if (pressed.has('f')) openShop('homes'); }
 		else if (HOUSES.some(h => S.houses?.includes(h.id) && near(h))) { prompt = '<kbd>F</kbd> 내 집 · 휴식하고 저장'; if (pressed.has('f')) sleep(); }
 		else if (c && c.wrecked) prompt = `${c.V.name} · 완전히 부서졌습니다`;
 		else if (c) {
@@ -1466,7 +1514,7 @@ function storeShop(list) {
 
 // ================================================================ underworld jobs & real estate
 // Illegal side jobs pay ~$200,000 but bring the police. Houses can be bought at the realtor.
-const HOUSES = [];
+const HOUSES = [], GARAGES = [];
 function setupUnderworld() {
 	const harbor = world.lots.find(L => L.special === 'harbor');
 	if (harbor) world.pois.crime = new V3(harbor.x1 - 4, 0, harbor.z1 + 1.6);
@@ -1476,10 +1524,15 @@ function setupUnderworld() {
 	const names = ['언덕 위 원룸', '골목 2층 주택', '공원 앞 타운하우스', '항구 전망 주택', '정원 딸린 단독주택', '시내 펜트하우스', '대저택'];
 	const prices = [40000, 90000, 160000, 260000, 420000, 750000, 1500000];
 	homes.slice(0, names.length).forEach((L, i) => HOUSES.push({ id: 'h' + i, name: names[i], price: prices[i], x: (L.x0 + L.x1) / 2, z: L.z1 + 1.5 }));
+	// garages for sale: owned cars are kept parked at the curb in front of your newest garage
+	const gl = world.lots.filter(L => ['industrial', 'port', 'apartments', 'commercial', 'downtown'].includes(L.special));
+	const gn = [['골목 차고 (2대)', 60000, 2], ['항만 창고 차고 (4대)', 150000, 4], ['시내 지하 주차장 (6대)', 320000, 6], ['고급 쇼룸 차고 (10대)', 900000, 10]];
+	gn.forEach(([name, price, slots], i) => { const L = gl[Math.floor((i + .5) * gl.length / gn.length)]; if (L) GARAGES.push({ id: 'g' + i, name, price, slots, x: L.x0 + 5, z: L.z1 + 1.5, L }); });
+	for (const gr of GARAGES) { const m = makeMarker(new V3(gr.x, 0, gr.z), 0xffd23a, 'garage'); m.group.visible = !!S.garages?.includes(gr.id); gr.marker = m; markers.push(m); }
 	for (const h of HOUSES) { const m = makeMarker(new V3(h.x, 0, h.z), 0x9fd7ff, 'house'); m.group.visible = !!S.houses?.includes(h.id); h.marker = m; markers.push(m); }
 }
 function homesShop(list) {
-	$('shopTitle').textContent = '하버 부동산'; $('shopSub').textContent = '산 집에서는 F로 휴식하고 저장할 수 있고, 지도에 하늘색 점으로 표시됩니다.';
+	$('shopTitle').textContent = '하버 부동산'; $('shopSub').textContent = '집에서는 F로 휴식·저장. 차고를 사면 산 차가 그 앞에 주차됩니다. 지도에 모두 표시됩니다.';
 	S.houses ||= [];
 	for (const h of HOUSES) {
 		const own = S.houses.includes(h.id);
@@ -1487,6 +1540,15 @@ function homesShop(list) {
 		b.innerHTML = `<span class="sw" style="background:#9fd7ff"></span><span class="d"><strong>${h.name}${own ? ' · 보유 중' : ''}</strong><small>${own ? '지도에서 하늘색 점을 찾아가세요' : '휴식·저장 가능'}</small></span><em>${own ? '—' : fmt(h.price)}</em>`;
 		b.disabled = own || S.cash < h.price;
 		b.onclick = () => { if (own || S.cash < h.price) return; S.cash -= h.price; S.houses.push(h.id); h.marker.group.visible = true; toast(`${h.name} 구매 완료!`); sfxTone(880, .15, 'sine', .1); save(); openShop('homes'); };
+		list.append(b);
+	}
+	S.garages ||= [];
+	for (const gr of GARAGES) {
+		const own = S.garages.includes(gr.id);
+		const b = document.createElement('button'); b.className = 'item';
+		b.innerHTML = `<span class="sw" style="background:#ffd23a"></span><span class="d"><strong>${gr.name}${own ? ' · 보유 중' : ''}</strong><small>${own ? '산 차들이 이 차고 앞에 주차됩니다' : '차고 · 산 차를 여기 보관'}</small></span><em>${own ? '—' : fmt(gr.price)}</em>`;
+		b.disabled = own || S.cash < gr.price;
+		b.onclick = () => { if (own || S.cash < gr.price) return; S.cash -= gr.price; S.garages.push(gr.id); gr.marker.group.visible = true; toast(`${gr.name} 구매 완료! 앞으로 산 차는 여기 주차됩니다`); sfxTone(880, .15, 'sine', .1); save(); openShop('homes'); };
 		list.append(b);
 	}
 }
@@ -1576,17 +1638,17 @@ function openShop(kind) {
 	if (kind === 'store') { storeShop(list); return; }
 	if (kind === 'homes') { homesShop(list); return; }
 	if (kind === 'cars') {
-		$('shopTitle').textContent = 'HARBOR MOTORS'; $('shopSub').textContent = '구매한 차량은 매장 주차장에 출고되고, 다음 접속 때도 그 자리에 있습니다.';
+		$('shopTitle').textContent = '응애 모터스 · 자동차 매장'; $('shopSub').textContent = '구매한 차량은 매장 주차장에 출고되고, 다음 접속 때도 그 자리에 있습니다.';
 		for (const type of Object.keys(MD.VEHICLES).filter(t => t !== 'police').sort((a, b) => MD.VEHICLES[a].price - MD.VEHICLES[b].price)) {
 			const V = MD.VEHICLES[type];
 			const b = document.createElement('button'); b.className = 'item';
 			b.innerHTML = `<span class="sw" style="background:${V.color}"></span><span class="d"><strong>${V.name}</strong><small>최고 ${Math.round(V.speed * 3.6)} km/h · 가속 ${V.acc}</small></span><em>${fmt(V.price)}</em>`;
 			b.disabled = S.cash < V.price;
-			b.onclick = () => { if (S.cash < V.price) return; S.cash -= V.price; S.cars.push(type); spawnOwned(type, S.cars.length - 1, true); toast(`${V.name} 구매! 주차장에서 F로 탑승`); save(); closeShop(); };
+			b.onclick = () => { if (S.cash < V.price) return; S.cash -= V.price; S.cars.push(type); spawnOwned(type, S.cars.length - 1, true); toast(`${V.name} 구매! ${GARAGES.some(g => S.garages?.includes(g.id)) ? '내 차고 앞' : '매장 주차장'}에서 F로 탑승`); save(); closeShop(); };
 			list.append(b);
 		}
 	} else {
-		$('shopTitle').textContent = 'HARBOR RANGE'; $('shopSub').textContent = '무기를 사면 번호 키(가진 순서), Q/E, TAB 또는 휠로 바꿀 수 있습니다. 사격장 안에서 쏘는 건 범죄가 아닙니다.';
+		$('shopTitle').textContent = '총포사 · 사격장'; $('shopSub').textContent = '무기를 사면 번호 키(가진 순서), Q/E, TAB 또는 휠로 바꿀 수 있습니다. 사격장 안에서 쏘는 건 범죄가 아닙니다.';
 		MD.WEAPONS.forEach((w, i) => {
 			if (!i) return;
 			const owned = S.weapons[i], mel = w.base === 'melee';
@@ -1599,13 +1661,37 @@ function openShop(kind) {
 			b.onclick = () => { if (S.cash < price) return; S.cash -= price; S.weapons[i] = true; S.ammo[i] = { mag: w.cap, res: w.reserve }; toast(owned ? '탄약 보충 완료' : `${w.name} 구매 · Q/E 또는 TAB으로 장착`); sfxTone(700, .1, 'square', .06); save(); openShop('guns'); };
 			list.append(b);
 		});
+		// gun parts for owned guns
+		S.att ||= {};
+		const hd = document.createElement('div'); hd.className = 'shopHead'; hd.textContent = '총기 파츠 · 가진 총에 장착'; list.append(hd);
+		let any = false;
+		MD.WEAPONS.forEach((w, i) => {
+			if (!S.weapons[i] || !w.cap) return;
+			for (const A of ATTS) {
+				if (!A.ok(w)) continue;
+				const have = (S.att[i] || []).includes(A.id); any = true;
+				const b = document.createElement('button'); b.className = 'item';
+				b.innerHTML = `<span class="sw" style="background:#4a4f55"></span><span class="d"><strong>${w.name} · ${A.name}${have ? ' · 장착됨' : ''}</strong><small>${A.desc}</small></span><em>${have ? '—' : fmt(A.price)}</em>`;
+				b.disabled = have || S.cash < A.price;
+				b.onclick = () => { if (have || S.cash < A.price) return; S.cash -= A.price; (S.att[i] ||= []).push(A.id); refreshAtts(); toast(`${w.name}에 ${A.name} 장착`); sfxTone(900, .08, 'square', .05); save(); openShop('guns'); };
+				list.append(b);
+			}
+		});
+		if (!any) { const p = document.createElement('div'); p.className = 'shopHead'; p.style.opacity = .7; p.textContent = '총을 먼저 사면 파츠를 달 수 있습니다'; list.append(p); }
 	}
 }
 function closeShop() { $('shop').hidden = true; uiOpen = null; lockPointer(); }
 function spawnOwned(type, idx, announce) {
-	const L = world.pois.dealerLot;
-	const x = L.x + (idx % 7) * 2.8 - 2, z = L.z + (Math.floor(idx / 7) % 2) * 6;
-	const c = new Car(type, MD.VEHICLES[type].color, x + 1.4, z, Math.PI, { owned: true });
+	const gr = [...GARAGES].reverse().find(g => S.garages?.includes(g.id));
+	let c;
+	if (gr) { // parallel-parked along the curb in front of the garage
+		const k = idx % Math.max(gr.slots, 1) + Math.floor(idx / Math.max(gr.slots, 1)) * 0;
+		c = new Car(type, MD.VEHICLES[type].color, gr.x + 2 + (k % 6) * 5.6, gr.z + 1.6 + Math.floor(k / 6) * 0, Math.PI / 2, { owned: true });
+	} else {
+		const L = world.pois.dealerLot;
+		const x = L.x + (idx % 7) * 2.8 - 2, z = L.z + (Math.floor(idx / 7) % 2) * 6;
+		c = new Car(type, MD.VEHICLES[type].color, x + 1.4, z, Math.PI, { owned: true });
+	}
 	c.hand = true;
 	return c;
 }
@@ -1732,14 +1818,39 @@ function drawStaticMap() {
 	for (const z of RZ) g.fillRect(X0, z - ROAD, X1 - X0, ROAD * 2);
 	g.fillStyle = '#5e5a55';
 	for (const s of world.solids) if (s.kind === 'building') g.fillRect(s.x0, s.z0, s.x1 - s.x0, s.z1 - s.z0);
-	g.font = '700 7px system-ui'; g.fillStyle = '#f5efd8'; g.textAlign = 'center';
-	for (const l of world.labels) if (l.name) g.fillText(l.name, l.x, l.z + 14);
+}
+// every place worth finding, with map colour and label
+function mapPlaces() {
+	const P = world.pois, out = [];
+	const add = (v, col, label, k) => v && out.push({ x: v.x, z: v.z, col, label, k });
+	add(P.dealer, '#ffd23a', '자동차 매장', 'car');
+	add(P.gunshop, '#ff7a3a', '총포사·사격장', 'gun');
+	add(P.realty, '#9fd7ff', '부동산', 'realty');
+	add(P.crime, '#d23cff', '뒷골목 브로커', 'crime');
+	add(P.work, '#7fe0a0', '배달 일', 'work');
+	add(P.hospital, '#ff8a8a', '병원', 'hosp');
+	add(P.garage, '#e7ca79', '정비소', 'fix');
+	add(P.barber, '#e7a0d0', '미용실', 'barber');
+	add(P.home, '#9fd7ff', '내 집 (기본)', 'home');
+	for (const st of world.stores) add(st, '#3ad07a', '응애24', 'store');
+	for (const h of HOUSES) if (S.houses?.includes(h.id)) add(h, '#9fd7ff', h.name, 'home');
+	for (const gr of GARAGES) add(gr, S.garages?.includes(gr.id) ? '#ffd23a' : '#8a8a8a', S.garages?.includes(gr.id) ? gr.name + ' (보유)' : gr.name, 'garage');
+	return out;
+}
+// map destination (waypoint): tap/click the big map to set, tap it again to clear
+let wpMarker = null;
+function setWaypoint(x, z) {
+	if (S.waypoint && x != null && Math.hypot(S.waypoint.x - x, S.waypoint.z - z) < 25) x = null;
+	S.waypoint = x == null ? null : { x, z };
+	if (!wpMarker) { wpMarker = makeMarker(new V3(), 0xff4fd8, 'wp'); markers.push(wpMarker); }
+	wpMarker.group.visible = !!S.waypoint;
+	if (S.waypoint) { wpMarker.pos?.set?.(x, 0, z); wpMarker.group.position.set(x, groundY(x, z), z); }
 }
 const mm = $('minimap'), mg = mm.getContext('2d');
 function drawMinimap() {
 	const W = mm.width, Hh = mm.height, s = 2.2; // px per metre on minimap canvas
 	const p = player.car ? player.car.pos : player.pos;
-	const rot = S.view === 'first' || true ? -(player.car ? player.car.a + camState.carYawOff : player.camYaw) + Math.PI : 0;
+	const rot = (player.car ? player.car.a + camState.carYawOff : player.camYaw) - Math.PI;
 	mg.save();
 	mg.clearRect(0, 0, W, Hh);
 	mg.beginPath(); mg.arc(W / 2, Hh / 2, W / 2, 0, 7); mg.clip();
@@ -1756,20 +1867,16 @@ function drawMinimap() {
 		mg.fillStyle = col; mg.strokeStyle = '#000a'; mg.lineWidth = 3;
 		mg.beginPath(); mg.arc(mx, my, r, 0, 7); mg.fill(); mg.stroke();
 	};
-	for (const k of ['dealer', 'gunshop', 'work', 'home', 'garage', 'hospital']) if (world.pois[k]) icon(world.pois[k].x, world.pois[k].z, k === 'work' ? '#7fe0a0' : k === 'home' ? '#9fd7ff' : k === 'hospital' ? '#ff8a8a' : '#e7ca79', 6, false);
+	for (const q of mapPlaces()) icon(q.x, q.z, q.col, q.k === 'store' ? 4 : 6, false);
+	if (S.waypoint) icon(S.waypoint.x, S.waypoint.z, '#ff4fd8', 9);
 	for (const c of cars) if (c.police && c.ai?.mode === 'chase') icon(c.pos.x, c.pos.z, Math.floor(game.time * 4) % 2 ? '#ff3030' : '#3060ff', 6);
 	if (game.job) icon(game.job.target.x, game.job.target.z, '#ff9a3a', 9);
 	if (game.heist) icon(game.heist.target.x, game.heist.target.z, '#d23cff', 9);
-	for (const st of world.stores) icon(st.x, st.z, '#3ad07a', 4, false);
-	if (world.pois.crime) icon(world.pois.crime.x, world.pois.crime.z, '#d23cff', 6, false);
-	if (world.pois.realty) icon(world.pois.realty.x, world.pois.realty.z, '#9fd7ff', 6, false);
-	for (const h of HOUSES) if (S.houses?.includes(h.id)) icon(h.x, h.z, '#9fd7ff', 5, false);
 	if (tutMarker?.group.visible) icon(tutMarker.pos.x, tutMarker.pos.z, '#4ad0ff', 9);
 	// player arrow
 	mg.save(); mg.translate(W / 2, Hh / 2);
 	const pa = player.car ? player.car.a : player.yaw;
-	mg.rotate(rot + Math.PI - pa + Math.PI * 0);
-	mg.rotate(Math.PI);
+	mg.rotate(rot + Math.PI - pa);
 	mg.fillStyle = '#fff'; mg.strokeStyle = '#000'; mg.lineWidth = 3;
 	mg.beginPath(); mg.moveTo(0, -14); mg.lineTo(10, 10); mg.lineTo(0, 5); mg.lineTo(-10, 10); mg.closePath(); mg.stroke(); mg.fill();
 	mg.restore();
@@ -1777,19 +1884,61 @@ function drawMinimap() {
 	// north marker
 	const [nx, ny] = (() => { const c = Math.cos(rot), sn = Math.sin(rot); return [W / 2 + (0 * c - -1 * sn) * (W / 2 - 16), Hh / 2 + (0 * sn + -1 * c) * (W / 2 - 16)]; })();
 	mg.fillStyle = '#e7ca79'; mg.font = '800 22px system-ui'; mg.textAlign = 'center'; mg.textBaseline = 'middle'; mg.fillText('N', nx, ny);
+	if (S.waypoint) {
+		const d = Math.hypot(S.waypoint.x - p.x, S.waypoint.z - p.z);
+		if (d < 14) { setWaypoint(null); toast('목적지 도착'); }
+		else { mg.font = '800 30px system-ui'; mg.lineWidth = 6; mg.strokeStyle = '#000c'; const t = d > 999 ? (d / 1000).toFixed(1) + 'km' : Math.round(d) + 'm'; mg.strokeText(t, W / 2, Hh - 40); mg.fillStyle = '#ff8ae6'; mg.fillText(t, W / 2, Hh - 40); }
+	}
 }
+let bigMapView = null;
 function drawBigMap() {
 	const c = $('bigmapCanvas'), g = c.getContext('2d');
-	g.fillStyle = '#1d5466'; g.fillRect(0, 0, c.width, c.height);
-	const sc = Math.min(c.width / mapCanvas.width, c.height / mapCanvas.height);
-	g.drawImage(mapCanvas, 0, 0, mapCanvas.width * sc, mapCanvas.height * sc);
-	const toM = (x, z) => [(x + MAP_OX) * MAPS * sc, (z + MAP_OZ) * MAPS * sc];
-	const icon = (x, z, col, label) => { const [mx, my] = toM(x, z); g.fillStyle = col; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.arc(mx, my, 6, 0, 7); g.fill(); g.stroke(); if (label) { g.font = '700 12px system-ui'; g.fillStyle = '#fff'; g.textAlign = 'left'; g.fillText(label, mx + 9, my + 4); } };
-	const labels = { dealer: '차량 상점', gunshop: '총기 상점', work: '배달 일', home: '집', garage: '정비소', hospital: '병원' };
-	for (const k in labels) if (world.pois[k]) icon(world.pois[k].x, world.pois[k].z, '#e7ca79', labels[k]);
-	if (game.job) icon(game.job.target.x, game.job.target.z, '#ff9a3a', '배달지');
+	const cw = Math.max(320, Math.round(c.parentElement.clientWidth * .96)), chh = Math.max(240, Math.round(c.parentElement.clientHeight * .86));
+	const dpr = Math.min(3, devicePixelRatio || 1);
+	c.style.width = cw + 'px'; c.style.height = chh + 'px'; c.width = cw * dpr; c.height = chh * dpr;
+	g.setTransform(dpr, 0, 0, dpr, 0, 0);
+	g.fillStyle = '#1d5466'; g.fillRect(0, 0, cw, chh);
+	const sc = Math.min(cw / mapCanvas.width, chh / mapCanvas.height);
+	const ox = (cw - mapCanvas.width * sc) / 2, oy = (chh - mapCanvas.height * sc) / 2;
+	g.imageSmoothingQuality = 'high';
+	g.drawImage(mapCanvas, ox, oy, mapCanvas.width * sc, mapCanvas.height * sc);
+	const toM = (x, z) => [ox + (x + MAP_OX) * MAPS * sc, oy + (z + MAP_OZ) * MAPS * sc];
+	bigMapView = { ox, oy, sc };
+	const txt = (t, x, y, col = '#fff', size = 12, w = 800, align = 'left') => { g.font = `${w} ${size}px system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif`; g.textAlign = align; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 3.5; g.strokeStyle = 'rgba(0,0,0,.85)'; g.strokeText(t, x, y); g.fillStyle = col; g.fillText(t, x, y); };
+	// district names (faint, behind icons)
+	for (const l of world.labels) if (l.name) { const [mx, my] = toM(l.x, l.z); txt(l.name, mx, my, 'rgba(245,239,216,.75)', 10, 600, 'center'); }
+	const placed = [];
+	const icon = (x, z, col, label, r = 6) => {
+		const [mx, my] = toM(x, z);
+		g.fillStyle = col; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.arc(mx, my, r, 0, 7); g.fill(); g.stroke();
+		if (!label) return;
+		// skip a label that would overlap one already drawn (keeps the map readable)
+		g.font = '800 12px system-ui'; const w = g.measureText(label).width;
+		const box = [mx + r + 3, my - 8, mx + r + 3 + w, my + 8];
+		if (placed.some(b => b[0] < box[2] && box[0] < b[2] && b[1] < box[3] && box[1] < b[3])) return;
+		placed.push(box); txt(label, mx + r + 3, my, '#fff', 12);
+	};
+	const places = mapPlaces();
+	// important ones first so their labels win
+	const prio = { car: 0, gun: 1, realty: 2, crime: 3, garage: 4, home: 5, hosp: 6, work: 7, fix: 8, barber: 9, store: 10 };
+	places.sort((a, b) => prio[a.k] - prio[b.k]);
+	for (const q of places) icon(q.x, q.z, q.col, q.label, q.k === 'store' ? 4.5 : 6.5);
+	if (game.job) icon(game.job.target.x, game.job.target.z, '#ff9a3a', '배달지', 7);
+	if (game.heist) icon(game.heist.target.x, game.heist.target.z, '#d23cff', '의뢰 목표', 7);
+	if (S.waypoint) icon(S.waypoint.x, S.waypoint.z, '#ff4fd8', '목적지', 8);
 	const p = player.car ? player.car.pos : player.pos;
-	icon(p.x, p.z, '#ffffff', '나');
+	{ // player arrow, north-up
+		const [mx, my] = toM(p.x, p.z), a = player.car ? player.car.a : player.yaw;
+		g.save(); g.translate(mx, my); g.rotate(Math.PI - a);
+		g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 2.5;
+		g.beginPath(); g.moveTo(0, -11); g.lineTo(8, 8); g.lineTo(0, 4); g.lineTo(-8, 8); g.closePath(); g.stroke(); g.fill(); g.restore();
+	}
+	// legend
+	const leg = [['#ffd23a', '자동차 매장·내 차고'], ['#ff7a3a', '총포사'], ['#9fd7ff', '부동산·내 집'], ['#d23cff', '뒷골목 브로커'], ['#3ad07a', '편의점 응애24'], ['#7fe0a0', '배달 일'], ['#ff8a8a', '병원'], ['#8a8a8a', '차고 (매물)'], ['#ff4fd8', '목적지']];
+	const lw = 150, lh = 16 * leg.length + 30;
+	g.fillStyle = 'rgba(10,18,17,.82)'; g.beginPath(); g.roundRect?.(8, 8, lw, lh, 8); g.fill();
+	txt('범례 · 지도를 눌러 목적지', 16, 20, '#e7ca79', 10, 800);
+	leg.forEach(([col, t], i) => { const y = 38 + i * 16; g.fillStyle = col; g.beginPath(); g.arc(20, y, 5, 0, 7); g.fill(); txt(t, 31, y, '#fff', 11, 700); });
 }
 
 // ================================================================ HUD
@@ -1889,7 +2038,21 @@ $('saveNow').onclick = () => { save(); toast('저장했습니다'); };
 $('respawn').onclick = () => { closePause(); if (player && !player.dead) die('재설정', '병원에서 다시 시작합니다'); };
 $('tutRestart').onclick = () => { startTutorial(); closePause(); };
 $('shopClose').onclick = closeShop;
-$('bigmap').addEventListener('click', () => { if (uiOpen === 'map') { $('bigmap').hidden = true; uiOpen = null; lockPointer(); } });
+function closeBigMap() { if (uiOpen === 'map') { $('bigmap').hidden = true; uiOpen = null; lockPointer(); } }
+$('bigmap').addEventListener('click', e => {
+	if (uiOpen !== 'map') return;
+	const c = $('bigmapCanvas');
+	if (e.target === c && bigMapView) {
+		const r = c.getBoundingClientRect();
+		// the page may be rotated 90° on phones; map the tap back into canvas space
+		let u = (e.clientX - r.left) / r.width, v = (e.clientY - r.top) / r.height;
+		if (touchRot === 90) [u, v] = [v, 1 - u]; else if (touchRot === -90) [u, v] = [1 - v, u];
+		const { ox, oy, sc } = bigMapView, cw = parseFloat(c.style.width), chh = parseFloat(c.style.height);
+		const x = (u * cw - ox) / (MAPS * sc) - MAP_OX, z = (v * chh - oy) / (MAPS * sc) - MAP_OZ;
+		setWaypoint(x, z); toast(S.waypoint ? '목적지를 찍었습니다 · 미니맵 분홍 점' : '목적지를 지웠습니다'); drawBigMap(); return;
+	}
+	closeBigMap();
+});
 $('resetSave').onclick = () => { if (confirm('저장 데이터를 지우고 처음부터 시작할까요?')) { localStorage.removeItem(SAVE_KEY); location.reload(); } };
 
 // ================================================================ tutorial
@@ -2293,7 +2456,7 @@ function startGame() {
 	setTimeout(() => {
 		buildEverything();
 		setupPost();
-		makePlayer();
+		makePlayer(); refreshAtts();
 		// tutorial drive target on the road in front of the range
 		world.pois.tutDrive = new V3(world.pois.gunshop.x, 0, RZ[2] + 2.5);
 		// traffic + parked cars at the dealer

@@ -104,6 +104,9 @@ export const VEHICLES = {
 	sport: { model: 'sedan', name: '스포츠 세단 GT', price: 45000, L: 4.85, W: 1.86, H: 1.45, wb: 2.85, wr: .33, speed: 66, acc: 15, grip: 8, color: '#b3121a' },
 	offroad: { model: 'pickup', name: '오프로드 트럭', price: 60000, L: 5.2, W: 1.95, H: 1.82, wb: 3.2, wr: .38, speed: 50, acc: 11, grip: 7, color: '#2f3a2c' },
 	superbike: { model: 'bike', name: '슈퍼바이크', price: 90000, L: 2.1, W: .8, H: 1.15, wb: 1.42, wr: .31, speed: 80, acc: 18, grip: 8.5, color: '#e8e8e8', bike: true },
+	hyper: { name: '하이퍼카 X1', price: 1200000, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 95, acc: 24, grip: 10, color: '#ff6a00' },
+	hyperEV: { model: 'hyper', name: '전기 하이퍼카 볼트', price: 2000000, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 100, acc: 32, grip: 10.5, color: '#d8dde4' },
+	hyperTrack: { model: 'hyper', name: '센추리온 트랙 에디션', price: 3500000, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 112, acc: 29, grip: 12, color: '#101114' },
 	luxury: { model: 'sedan', name: '최고급 리무진 세단', price: 180000, L: 4.85, W: 1.86, H: 1.45, wb: 2.85, wr: .33, speed: 62, acc: 12.5, grip: 7.5, color: '#0e0f12' },
 };
 
@@ -224,8 +227,8 @@ function carParts(type) {
 		return carCache[type] = { parts, wheel: wheelGeo(wr, .12), brake: brakeGeo(wr), wheels: [[0, wr, zf, 0], [0, wr, zr, 0]], lights, seat, eye, bike: true };
 	}
 
-	const pickup = type === 'pickup';
-	const sill = .26, belt = pickup ? 1.12 : .92, hood = belt - .07;
+	const pickup = type === 'pickup', hyper = type === 'hyper';
+	const sill = hyper ? .2 : .26, belt = pickup ? 1.12 : hyper ? .76 : .92, hood = hyper ? .56 : belt - .07;
 	const arches = [[zr, ar, sill], [zf, ar, sill]];
 	// lower body (side profile)
 	const prof = [
@@ -261,8 +264,8 @@ function carParts(type) {
 		p.add('chrome', box(W - .1, .14, .05), [0, sill + .2, -hl - .02]); // rear bumper
 		eye = [-.4, 1.5, -.35]; seat = [-.4, .8, -.5];
 	} else {
-		const gx0 = type === 'hatch' ? -hl + .18 : -hl + .6, gx1 = zf - .5;
-		const rf0 = type === 'hatch' ? -hl + .3 : -hl + 1.25, rf1 = gx1 - .78;
+		const gx0 = type === 'hatch' ? -hl + .18 : hyper ? -hl + 1.35 : -hl + .6, gx1 = hyper ? zf - .05 : zf - .5;
+		const rf0 = type === 'hatch' ? -hl + .3 : hyper ? -hl + 1.85 : -hl + 1.25, rf1 = hyper ? gx1 - 1.1 : gx1 - .78;
 		p.add('glass', extrudeProfile([[gx0, belt + .02], [gx1, belt + .02], [rf1, H - .05], [rf0, H - .05]], cabW - .06, .03));
 		p.add('body', extrudeProfile([[rf0 - .05, H - .06], [rf1 + .05, H - .06], [rf1 - .02, H], [rf0 + .02, H + .005]], cabW, .04));
 		// pillars
@@ -276,7 +279,22 @@ function carParts(type) {
 			p.add('body', rbox(.05, Math.hypot(rf0 - gx0, H - belt), .1, .02), [sx * (cabW / 2 - .04), (H + belt) / 2, cx], [cang, 0, 0]);
 		}
 		if (type === 'hatch') p.add('blackPlastic', rbox(cabW - .2, .06, .2, .03), [0, H - .02, -hl + .3], [.2, 0, 0]); // spoiler
+		if (hyper) {
+			// mid-engine: rear deck with louvres, big wing, side intakes, diffuser, splitter
+			p.add('body', extrudeProfile([[-hl + .05, belt - .02], [gx0 + .05, belt + .02], [gx0, belt + .2], [-hl + .2, belt + .08]], cabW - .1, .04));
+			for (let i = 0; i < 6; i++) p.add('blackPlastic', box(cabW - .5, .012, .05), [0, belt + .1 + i * .015, -hl + .5 + i * .12], [-.15, 0, 0]);
+			p.add('blackPlastic', rbox(W - .1, .03, .32, .02), [0, belt + .42, -hl + .25], [.08, 0, 0]);
+			for (const sx of [-1, 1]) {
+				p.add('blackPlastic', box(.03, .4, .16), [sx * (W / 2 - .35), belt + .22, -hl + .3]);
+				p.add('blackPlastic', rbox(.05, .26, .7, .04), [sx * (W / 2 + .005), sill + .34, -.55], [0, 0, 0]); // side intake
+				p.add('body', rbox(.04, .05, 1.2, .02), [sx * (W / 2 + .01), sill + .04, .1]); // side skirt
+			}
+			p.add('blackPlastic', box(W - .3, .04, .3), [0, sill - .04, hl - .2]); // splitter
+			for (let i = 0; i < 5; i++) p.add('blackPlastic', box(.02, .16, .4), [-.6 + i * .3, sill + .02, -hl + .2]); // diffuser fins
+			p.add('blackPlastic', rbox(.7, .1, .06, .03), [0, hood - .18, hl - .02]); // front intake
+		}
 		eye = [-.38, belt + .38, rf1 - .55]; seat = [-.38, .5, rf1 - .75];
+		if (hyper) { eye = [-.38, belt + .3, rf1 - .25]; seat = [-.38, .3, rf1 - .45]; }
 	}
 	// headlights
 	for (const sx of [-1, 1]) {
@@ -660,7 +678,20 @@ export function makeGun(type) {
 	const mz = new THREE.Object3D(); mz.position.set(...muzzle); g.add(mz);
 	g.userData.muzzle = mz;
 	g.userData.sight = SIGHT[type] ?? .07;
+	if (SIGHT[type] != null) g.userData.att = gunAttachments(g, muzzle, SIGHT[type], m);
 	return g;
+}
+// weapon parts (hidden until bought): suppressor, extended mag, foregrip, laser, 4x scope, red dot
+function gunAttachments(g, muzzle, sight, m) {
+	const [, my, mzz] = muzzle, long = mzz > .3, out = {};
+	const grp = (k, build) => { const q = new Parts(); build(q); const geos = q.build(), G = new THREE.Group(); for (const key in geos) G.add(new THREE.Mesh(geos[key], m[key])); G.visible = false; g.add(G); out[k] = G; };
+	grp('sup', q => { const L = long ? .2 : .14, r = long ? .019 : .016; q.add('gunBlack', cyl(r, r, L, 18), [0, my, mzz + L / 2], [Math.PI / 2, 0, 0]); for (let i = 0; i < 3; i++) q.add('gunmetal', cyl(r + .001, r + .001, .004, 18), [0, my, mzz + .02 + i * L * .4], [Math.PI / 2, 0, 0]); });
+	grp('ext', q => { const z = long ? mzz * .18 : .0; q.add('gunBlack', rbox(.026, long ? .09 : .06, .05, .006), [0, long ? -.17 : -.13, z - .01], [long ? .25 : -.25, 0, 0]); q.add('polymer', rbox(.03, .014, .056, .004), [0, long ? -.215 : -.165, z - .02], [long ? .25 : -.25, 0, 0]); });
+	grp('grip', q => { const z = long ? mzz * .55 : mzz * .7; q.add('polymer', rbox(.026, .07, .03, .01), [0, my - .07, z]); q.add('gunBlack', box(.02, .01, .04), [0, my - .032, z]); });
+	grp('laser', q => { const z = long ? mzz * .62 : mzz * .72; q.add('polymer', rbox(.022, .024, .05, .006), [.026, my - .005, z]); q.add('redPaint', cyl(.005, .005, .004, 10), [.026, my - .005, z + .027], [Math.PI / 2, 0, 0]); });
+	grp('scope', q => { const z = long ? mzz * .3 : .02, y = sight + .028; q.add('gunBlack', cyl(.016, .016, .2, 20), [0, y, z], [Math.PI / 2, 0, 0]); q.add('gunBlack', cyl(.021, .017, .05, 20), [0, y, z + .11], [Math.PI / 2, 0, 0]); q.add('gunBlack', cyl(.019, .016, .04, 20), [0, y, z - .1], [Math.PI / 2, 0, 0]); q.add('lens', cyl(.019, .019, .002, 20), [0, y, z + .136], [Math.PI / 2, 0, 0]); q.add('gunmetal', box(.012, .024, .02), [0, y - .02, z + .05]); q.add('gunmetal', box(.012, .024, .02), [0, y - .02, z - .05]); });
+	grp('red', q => { const z = long ? mzz * .22 : -.02, y = sight + .016; q.add('gunBlack', rbox(.026, .03, .04, .006), [0, y, z]); q.add('lens', box(.02, .02, .002), [0, y + .004, z + .019]); });
+	return out;
 }
 
 function extrudeStock() {
@@ -760,6 +791,31 @@ function humanGeos() {
 	HG.brim = cyl(.12, .12, .012, 24); HG.brim.scale(.8, 1, 1.1);
 	HG.ready = true;
 	return HG;
+}
+
+// seated car occupant: cheap merged body (one mesh per material) for drivers/passengers in traffic
+let OCC = null;
+function occGeos() {
+	if (OCC) return OCC;
+	const P = (geo, pos = [0, 0, 0], rot, scl) => { const g = geo.clone(); const m = new THREE.Matrix4().compose(new Vector3(...pos), new THREE.Quaternion().setFromEuler(new THREE.Euler(...(rot || [0, 0, 0]))), new Vector3(...(scl || [1, 1, 1]))); g.applyMatrix4(m); return g; };
+	const M = a => mergeGeometries(a.map(g => g.index ? g.toNonIndexed() : g).map(g => { for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); return g; }));
+	const cap = (r, l) => new THREE.CapsuleGeometry(r, l, 4, 10);
+	const shirt = M([
+		P(cap(.17, .34), [0, .42, -.02], [-.08, 0, 0], [1.05, 1, .72]), // torso
+		P(cap(.055, .22), [.22, .4, .07], [-1.1, 0, .12]), P(cap(.055, .22), [-.22, .4, .07], [-1.1, 0, -.12]), // upper arms
+		P(cap(.045, .2), [.17, .33, .28], [-1.35, 0, .5]), P(cap(.045, .2), [-.17, .33, .28], [-1.35, 0, -.5]), // forearms to wheel
+	]);
+	const pants = M([P(cap(.08, .34), [.1, .12, .2], [-1.45, 0, 0]), P(cap(.08, .34), [-.1, .12, .2], [-1.45, 0, 0]), P(cap(.12, .14), [0, .14, -.04], [0, 0, Math.PI / 2], [1, 1, .9])]);
+	const skin = M([P(new THREE.SphereGeometry(.105, 16, 12), [0, .8, .0], 0, [.9, 1.12, 1]), P(cap(.045, .06), [0, .69, -.01]), P(new THREE.SphereGeometry(.045, 8, 6), [.13, .3, .4]), P(new THREE.SphereGeometry(.045, 8, 6), [-.13, .3, .4])]);
+	const hair = M([P(new THREE.SphereGeometry(.112, 16, 10, 0, Math.PI * 2, 0, Math.PI * .55), [0, .82, -.012], [-.35, 0, 0], [.93, 1.1, 1.04])]);
+	return OCC = { shirt, pants, skin, hair };
+}
+export function makeOccupant(look = {}) {
+	const G = occGeos(), g = new THREE.Group();
+	for (const [k, mat] of [['shirt', clothMat(look.shirt || SHIRTS[0])], ['pants', clothMat(look.pants || PANTS[0], .9)], ['skin', skinMat(look.skin || SKINS[1])], ['hair', hairMat(look.hair || HAIRS[0])]]) {
+		const m = new THREE.Mesh(G[k], mat); m.castShadow = false; g.add(m);
+	}
+	return g;
 }
 
 export const SKINS = ['#f1c6a4', '#dba985', '#b98058', '#8e5a43', '#684638'];
