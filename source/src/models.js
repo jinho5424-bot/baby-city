@@ -1,0 +1,744 @@
+// Procedural detailed models: cars, motorbike, humans, guns, street props, trees
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import * as T from './tex.js';
+
+const { Vector3, Euler, Matrix4, Quaternion } = THREE;
+
+// ---------------------------------------------------------------- helpers
+export function clean(g) {
+	g = g.index ? g.toNonIndexed() : g;
+	for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+	if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+	if (!g.attributes.normal) g.computeVertexNormals();
+	g.morphAttributes = {};
+	return g;
+}
+export function merge(list) { return mergeGeometries(list.map(clean), false); }
+
+const _m = new Matrix4(), _q = new Quaternion(), _s = new Vector3(), _p = new Vector3();
+export function xf(g, pos = [0, 0, 0], rot = [0, 0, 0], scl = [1, 1, 1]) {
+	g = g.clone();
+	_q.setFromEuler(new Euler(...rot));
+	_m.compose(_p.set(...pos), _q, _s.set(...(typeof scl === 'number' ? [scl, scl, scl] : scl)));
+	g.applyMatrix4(_m);
+	return g;
+}
+
+class Parts {
+	constructor() { this.m = {}; }
+	add(key, geo, pos, rot, scl) { (this.m[key] ||= []).push(xf(geo, pos, rot, scl)); return this; }
+	build() { const out = {}; for (const k in this.m) out[k] = merge(this.m[k]); return out; }
+}
+
+const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+const rbox = (w, h, d, r = .03, s = 2) => new RoundedBoxGeometry(w, h, d, s, Math.min(r, w / 2 - .001, h / 2 - .001, d / 2 - .001));
+const cyl = (rt, rb, h, s = 16, open = false) => new THREE.CylinderGeometry(rt, rb, h, s, 1, open);
+const sph = (r, ws = 16, hs = 12) => new THREE.SphereGeometry(r, ws, hs);
+
+// ---------------------------------------------------------------- shared materials
+const M = {};
+export function mats() {
+	if (M.ready) return M;
+	const scr = T.scratches();
+	const fab = T.fabric();
+	M.chrome = new THREE.MeshStandardMaterial({ color: 0xe8e8e8, metalness: 1, roughness: .12 });
+	M.alu = new THREE.MeshStandardMaterial({ color: 0xb8bbc0, metalness: 1, roughness: .3 });
+	M.blackPlastic = new THREE.MeshStandardMaterial({ color: 0x111214, metalness: 0, roughness: .55, roughnessMap: scr });
+	M.trim = new THREE.MeshStandardMaterial({ color: 0x1b1c1f, metalness: .2, roughness: .4 });
+	M.rubber = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: .92, normalMap: T.tread().normalMap, normalScale: new THREE.Vector2(.7, .7) });
+	M.glass = new THREE.MeshPhysicalMaterial({ color: 0x070b0e, metalness: 0, roughness: .02, transparent: true, opacity: .62, envMapIntensity: 1.6, side: THREE.DoubleSide, depthWrite: false, clearcoat: 1, clearcoatRoughness: 0, specularIntensity: 1 });
+	M.headGlass = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: .05, metalness: .1, emissive: 0xfff3d6, emissiveIntensity: 0, clearcoat: 1 });
+	M.tail = new THREE.MeshPhysicalMaterial({ color: 0x6a0608, roughness: .15, emissive: 0xff1a12, emissiveIntensity: .4, clearcoat: 1 });
+	M.amber = new THREE.MeshPhysicalMaterial({ color: 0x8a4a05, roughness: .15, emissive: 0xff8a10, emissiveIntensity: .1, clearcoat: 1 });
+	M.interior = new THREE.MeshStandardMaterial({ color: 0x24252a, roughness: .85, normalMap: fab.normalMap });
+	M.seat = new THREE.MeshStandardMaterial({ color: 0x3a3330, roughness: .7, normalMap: fab.normalMap, normalScale: new THREE.Vector2(.6, .6) });
+	M.disc = new THREE.MeshStandardMaterial({ color: 0x8e8e8e, metalness: 1, roughness: .45, roughnessMap: scr });
+	M.caliper = new THREE.MeshStandardMaterial({ color: 0xb01818, roughness: .35, metalness: .3 });
+	M.undercarriage = new THREE.MeshStandardMaterial({ color: 0x18181a, roughness: .9 });
+	M.gunmetal = new THREE.MeshStandardMaterial({ color: 0x2a2c30, metalness: .85, roughness: .32, roughnessMap: scr });
+	M.gunBlack = new THREE.MeshStandardMaterial({ color: 0x151618, metalness: .5, roughness: .45, roughnessMap: scr });
+	M.polymer = new THREE.MeshStandardMaterial({ color: 0x1d1e20, metalness: 0, roughness: .75, normalMap: fab.normalMap, normalScale: new THREE.Vector2(.4, .4) });
+	const w = T.wood();
+	M.gunWood = new THREE.MeshPhysicalMaterial({ color: 0x8a5a35, map: w.map, normalMap: w.normalMap, roughness: .35, clearcoat: .7, clearcoatRoughness: .2 });
+	M.brass = new THREE.MeshStandardMaterial({ color: 0xc9a14a, metalness: 1, roughness: .25 });
+	M.lampHead = new THREE.MeshStandardMaterial({ color: 0xfff1cc, emissive: 0xffd9a0, emissiveIntensity: 0, roughness: .2 });
+	M.poleMetal = new THREE.MeshStandardMaterial({ color: 0x3b4044, metalness: .8, roughness: .45, roughnessMap: scr });
+	M.plate = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .4, metalness: .3 });
+	M.policeLightR = new THREE.MeshStandardMaterial({ color: 0x400000, emissive: 0xff1010, emissiveIntensity: 0 });
+	M.policeLightB = new THREE.MeshStandardMaterial({ color: 0x000040, emissive: 0x1a40ff, emissiveIntensity: 0 });
+	M.white = new THREE.MeshPhysicalMaterial({ color: 0xf2f2f0, roughness: .3, metalness: .2, clearcoat: 1, clearcoatRoughness: .05 });
+	M.ready = true;
+	return M;
+}
+
+const paintCache = new Map();
+export function paint(hex) {
+	if (!paintCache.has(hex)) {
+		paintCache.set(hex, new THREE.MeshPhysicalMaterial({
+			color: new THREE.Color(hex), metalness: .55, roughness: .32,
+			clearcoat: 1, clearcoatRoughness: .03, envMapIntensity: 1.2,
+		}));
+	}
+	return paintCache.get(hex);
+}
+
+// ---------------------------------------------------------------- vehicles
+export const VEHICLES = {
+	hatch: { name: '도심형 해치백', price: 1400, L: 3.95, W: 1.76, H: 1.5, wb: 2.5, wr: .31, speed: 42, acc: 9.5, grip: 6, color: '#538b90' },
+	pickup: { name: '빈티지 픽업', price: 2400, L: 5.2, W: 1.95, H: 1.82, wb: 3.2, wr: .38, speed: 36, acc: 7.5, grip: 5, color: '#c28d4d' },
+	bike: { name: '스트리트 바이크', price: 850, L: 2.1, W: .8, H: 1.15, wb: 1.42, wr: .31, speed: 52, acc: 12, grip: 7, color: '#b86254', bike: true },
+	sedan: { name: '투어링 세단', price: 3200, L: 4.85, W: 1.86, H: 1.45, wb: 2.85, wr: .33, speed: 48, acc: 10.5, grip: 6.5, color: '#d3d0bd' },
+	police: { name: '경찰 순찰차', price: 0, L: 4.95, W: 1.9, H: 1.5, wb: 2.9, wr: .34, speed: 50, acc: 11.5, grip: 7, color: '#141518', police: true },
+};
+
+function wheelGeo(r, w) {
+	const p = new Parts();
+	// tire: lathe of rounded cross-section around Y, then laid on X axis
+	const prof = [], rim = r * .64;
+	const N = 10;
+	prof.push(new THREE.Vector2(rim, -w / 2));
+	for (let i = 0; i <= N; i++) {
+		const a = -Math.PI / 2 + Math.PI * i / N;
+		prof.push(new THREE.Vector2(r - w * .18 + Math.cos(a) * w * .18, Math.sin(a) * w / 2));
+	}
+	prof.push(new THREE.Vector2(rim, w / 2));
+	const tire = new THREE.LatheGeometry(prof, 36);
+	p.add('rubber', tire, [0, 0, 0], [0, 0, Math.PI / 2]);
+	// rim barrel
+	p.add('alu', cyl(rim, rim, w * .9, 28, true), [0, 0, 0], [0, 0, Math.PI / 2]);
+	// rim face with 5 spokes
+	p.add('alu', cyl(rim * .98, rim * .98, .02, 28), [w * .36, 0, 0], [0, 0, Math.PI / 2], [1, 1, 1]);
+	for (let i = 0; i < 5; i++) {
+		const a = i / 5 * Math.PI * 2;
+		p.add('chrome', rbox(.035, rim * .9, .06, .012), [w * .42, Math.cos(a) * rim * .45, Math.sin(a) * rim * .45], [a, 0, 0]);
+	}
+	p.add('chrome', cyl(rim * .22, rim * .25, .05, 16), [w * .45, 0, 0], [0, 0, Math.PI / 2]);
+	// lug nuts
+	for (let i = 0; i < 5; i++) {
+		const a = i / 5 * Math.PI * 2 + .6;
+		p.add('chrome', cyl(.012, .012, .03, 6), [w * .47, Math.cos(a) * rim * .14, Math.sin(a) * rim * .14], [0, 0, Math.PI / 2]);
+	}
+	// inner dark disc so rim is not see-through
+	p.add('undercarriage', cyl(rim * .97, rim * .97, .01, 24), [-w * .2, 0, 0], [0, 0, Math.PI / 2]);
+	return p.build();
+}
+
+function brakeGeo(r) {
+	const p = new Parts();
+	p.add('disc', cyl(r * .5, r * .5, .025, 28), [0, 0, 0], [0, 0, Math.PI / 2]);
+	p.add('caliper', rbox(.05, r * .35, r * .22, .015), [.02, r * .32, -r * .12], [.4, 0, 0]);
+	return p.build();
+}
+
+// side profile (forward = +x in shape space) → extruded body
+function extrudeProfile(pts, width, bevel = .05, arches = null) {
+	const s = new THREE.Shape();
+	s.moveTo(pts[0][0], pts[0][1]);
+	for (let i = 1; i < pts.length; i++) {
+		const q = pts[i];
+		if (q === 'arches') {
+			for (const [cx, rr, y] of arches) {
+				s.lineTo(cx - rr, y);
+				s.absarc(cx, y, rr, Math.PI, 0, true);
+			}
+			continue;
+		}
+		if (q.length === 4) s.quadraticCurveTo(q[0], q[1], q[2], q[3]);
+		else s.lineTo(q[0], q[1]);
+	}
+	s.closePath();
+	const g = new THREE.ExtrudeGeometry(s, { depth: width - bevel * 2, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel * .8, bevelSegments: 4, curveSegments: 18 });
+	g.translate(0, 0, -(width - bevel * 2) / 2);
+	g.rotateY(-Math.PI / 2); // shape x → world z (forward)
+	g.computeVertexNormals();
+	return g;
+}
+
+const carCache = {};
+function carParts(type) {
+	if (carCache[type]) return carCache[type];
+	const V = VEHICLES[type];
+	const p = new Parts();
+	const { L, W, H, wb, wr } = V;
+	const hl = L / 2, zf = wb / 2, zr = -wb / 2, ay = wr + .02, ar = wr + .07;
+	let lights = { head: [], tail: [] }, seat = [ -.38, .62, -.15 ], eye = [-.38, 1.12, -.1];
+
+	if (V.bike) {
+		// ---- motorbike ----
+		const tube = (pts, r = .025, key = 'body') => p.add(key, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(a => new Vector3(...a))), 24, r, 8, false));
+		tube([[0, .42, -.6], [0, .62, -.2], [0, .8, .3], [0, .95, .48]], .035);
+		tube([[0, .42, -.6], [0, .4, 0], [0, .55, .45]], .03);
+		tube([[.08, .55, -.25], [.08, .37, -.6]], .018, 'chrome');
+		tube([[-.08, .55, -.25], [-.08, .37, -.6]], .018, 'chrome');
+		// fork
+		for (const x of [-.07, .07]) p.add('chrome', cyl(.022, .022, .72, 12), [x, .68, .6], [-.42, 0, 0]);
+		p.add('alu', rbox(.22, .06, .08, .02), [0, .98, .46], [-.42, 0, 0]);
+		// handlebar
+		p.add('chrome', cyl(.014, .014, .7, 10), [0, 1.05, .42], [0, 0, Math.PI / 2]);
+		for (const x of [-.33, .33]) p.add('rubber', cyl(.02, .02, .12, 10), [x, 1.05, .42], [0, 0, Math.PI / 2]);
+		for (const x of [-.18, .18]) p.add('chrome', cyl(.006, .006, .2, 6), [x, 1.16, .4], [.3, 0, 0]);
+		for (const x of [-.24, .24]) p.add('glass', sph(.04, 12, 8), [x, 1.26, .38], [0, 0, 0], [1, .7, .3]);
+		// tank
+		p.add('body', sph(.22, 24, 16), [0, .86, .18], [0, 0, 0], [.95, .62, 1.5]);
+		p.add('chrome', cyl(.04, .04, .02, 16), [0, .99, .22]);
+		// seat
+		p.add('seat', rbox(.28, .09, .62, .04), [0, .84, -.32], [-.06, 0, 0]);
+		// side covers & engine
+		p.add('body', rbox(.06, .16, .3, .03), [.14, .66, -.32]);
+		p.add('body', rbox(.06, .16, .3, .03), [-.14, .66, -.32]);
+		p.add('alu', rbox(.26, .3, .36, .06), [0, .45, .05]);
+		for (let i = 0; i < 5; i++) p.add('alu', box(.3, .012, .3), [0, .52 + i * .035, .1]);
+		p.add('blackPlastic', rbox(.24, .14, .18, .04), [0, .32, -.08]);
+		// exhaust
+		p.add('chrome', new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new Vector3(.08, .38, .18), new Vector3(.18, .3, -.05), new Vector3(.2, .38, -.5), new Vector3(.2, .46, -.8)]), 24, .035, 10), [0, 0, 0]);
+		p.add('chrome', cyl(.05, .045, .32, 16), [.2, .47, -.78], [Math.PI / 2 - .2, 0, 0]);
+		// headlight
+		p.add('chrome', cyl(.1, .09, .1, 20), [0, .93, .64], [Math.PI / 2, 0, 0]);
+		p.add('headGlass', cyl(.085, .085, .02, 20), [0, .93, .695], [Math.PI / 2, 0, 0]);
+		lights.head.push([0, .93, .72]);
+		// fenders
+		p.add('body', new THREE.TorusGeometry(wr + .05, .07, 6, 20, Math.PI * .7), [0, wr, .72], [0, Math.PI / 2, Math.PI * .55], [1, 1, .6]);
+		p.add('body', new THREE.TorusGeometry(wr + .05, .07, 6, 20, Math.PI * .6), [0, wr, -.71], [0, Math.PI / 2, Math.PI * .1], [1, 1, .6]);
+		p.add('tail', rbox(.14, .05, .04, .015), [0, .82, -.98]);
+		lights.tail.push([0, .82, -1]);
+		// license plate
+		p.add('plate', box(.18, .1, .01), [0, .62, -1.02], [.3, Math.PI, 0]);
+		seat = [0, .9, -.3]; eye = [0, 1.62, -.12];
+		const parts = p.build();
+		return carCache[type] = { parts, wheel: wheelGeo(wr, .12), brake: brakeGeo(wr), wheels: [[0, wr, zf, 0], [0, wr, zr, 0]], lights, seat, eye, bike: true };
+	}
+
+	const pickup = type === 'pickup';
+	const sill = .26, belt = pickup ? 1.12 : .92, hood = belt - .07;
+	const arches = [[zr, ar, sill], [zf, ar, sill]];
+	// lower body (side profile)
+	const prof = [
+		[-hl, sill + .1],
+		[-hl + .1, sill], 'arches', [hl - .12, sill],
+		[hl, sill + .12, hl + .02, sill + .3], [hl, hood - .1, hl - .08, hood],
+		[hl - .5, hood + .03],
+		pickup ? [.3, belt] : [zf - .55, belt],
+		[-hl + (pickup ? .05 : .15), belt + (pickup ? 0 : .03)],
+		[-hl - .03, belt - .12, -hl, belt - .3],
+		[-hl - .03, sill + .35],
+	];
+	p.add('body', extrudeProfile(prof, W, .06, arches));
+	// wheel well liners
+	for (const [cz] of arches) for (const sx of [-1, 1]) p.add('undercarriage', new THREE.CylinderGeometry(ar, ar, .3, 20, 1, true, -Math.PI / 2, Math.PI), [sx * (W / 2 - .2), sill, cz], [0, 0, Math.PI / 2]);
+	// underbody
+	p.add('undercarriage', box(W - .2, .08, L - .5), [0, sill + .02, 0]);
+
+	// greenhouse (glass) + roof
+	const cabW = W - .18;
+	if (pickup) {
+		const gx0 = -.9, gx1 = .35;
+		p.add('glass', extrudeProfile([[gx0, belt], [gx1, belt], [gx1 - .32, H - .06], [gx0 + .02, H - .06]], cabW - .04, .03));
+		p.add('body', extrudeProfile([[gx0 - .02, H - .07], [gx1 - .3, H - .07], [gx1 - .34, H], [gx0, H]], cabW + .02, .03));
+		// B pillar + back of cab
+		for (const sx of [-1, 1]) p.add('body', rbox(.05, H - belt, .1, .02), [sx * cabW / 2, (H + belt) / 2, gx0 + .02]);
+		// bed
+		const bz0 = -hl + .05, bz1 = gx0 - .08;
+		p.add('undercarriage', box(W - .2, .04, bz1 - bz0), [0, belt - .35, (bz0 + bz1) / 2]);
+		p.add('trim', box(W - .25, .02, bz1 - bz0 - .1), [0, belt - .32, (bz0 + bz1) / 2]);
+		for (let i = 0; i < 6; i++) p.add('chrome', box(.03, .015, bz1 - bz0 - .1), [-W / 2 + .3 + i * (W - .6) / 5, belt - .305, (bz0 + bz1) / 2]);
+		for (const sx of [-1, 1]) p.add('chrome', cyl(.02, .02, bz1 - bz0, 8), [sx * (W / 2 - .04), belt + .01, (bz0 + bz1) / 2], [Math.PI / 2, 0, 0]);
+		p.add('chrome', box(W - .1, .14, .05), [0, sill + .2, -hl - .02]); // rear bumper
+		eye = [-.4, 1.5, -.35]; seat = [-.4, .8, -.5];
+	} else {
+		const gx0 = type === 'hatch' ? -hl + .18 : -hl + .6, gx1 = zf - .5;
+		const rf0 = type === 'hatch' ? -hl + .3 : -hl + 1.25, rf1 = gx1 - .78;
+		p.add('glass', extrudeProfile([[gx0, belt + .02], [gx1, belt + .02], [rf1, H - .05], [rf0, H - .05]], cabW - .06, .03));
+		p.add('body', extrudeProfile([[rf0 - .05, H - .06], [rf1 + .05, H - .06], [rf1 - .02, H], [rf0 + .02, H + .005]], cabW, .04));
+		// pillars
+		for (const sx of [-1, 1]) {
+			const bz = (rf0 + rf1) / 2 - .1;
+			p.add('body', rbox(.05, H - belt, .09, .02), [sx * (cabW / 2 - .02), (H + belt) / 2, bz]);
+			// A pillar
+			const ax = (gx1 + rf1) / 2, ang = Math.atan2(rf1 - gx1, H - belt);
+			p.add('body', rbox(.05, Math.hypot(gx1 - rf1, H - belt), .07, .02), [sx * (cabW / 2 - .04), (H + belt) / 2, ax], [ang, 0, 0]);
+			const cx = (gx0 + rf0) / 2, cang = Math.atan2(rf0 - gx0, H - belt);
+			p.add('body', rbox(.05, Math.hypot(rf0 - gx0, H - belt), .1, .02), [sx * (cabW / 2 - .04), (H + belt) / 2, cx], [cang, 0, 0]);
+		}
+		if (type === 'hatch') p.add('blackPlastic', rbox(cabW - .2, .06, .2, .03), [0, H - .02, -hl + .3], [.2, 0, 0]); // spoiler
+		eye = [-.38, belt + .38, rf1 - .55]; seat = [-.38, .5, rf1 - .75];
+	}
+	// headlights
+	for (const sx of [-1, 1]) {
+		p.add('chrome', rbox(.42, .14, .08, .04), [sx * (W / 2 - .33), hood - .12, hl - .06], [-.1, 0, 0]);
+		p.add('headGlass', rbox(.4, .12, .06, .035), [sx * (W / 2 - .33), hood - .12, hl - .03], [-.1, 0, 0]);
+		p.add('amber', rbox(.1, .05, .04, .015), [sx * (W / 2 - .1), hood - .14, hl - .04]);
+		lights.head.push([sx * (W / 2 - .33), hood - .12, hl + .02]);
+		p.add('tail', rbox(.36, .14, .05, .03), [sx * (W / 2 - .26), belt - .14, -hl - .02]);
+		p.add('amber', rbox(.12, .06, .04, .015), [sx * (W / 2 - .5), belt - .23, -hl - .015]);
+		lights.tail.push([sx * (W / 2 - .26), belt - .14, -hl - .05]);
+		// mirrors
+		const mz = pickup ? .25 : zf - .55;
+		p.add('trim', rbox(.06, .05, .12, .02), [sx * (W / 2 + .02), belt + .06, mz]);
+		p.add('body', rbox(.14, .11, .07, .03), [sx * (W / 2 + .1), belt + .1, mz - .02]);
+		p.add('chrome', box(.12, .09, .005), [sx * (W / 2 + .1), belt + .1, mz - .057]);
+		// door handles & seams
+		const dz = pickup ? -.25 : 0;
+		p.add('chrome', rbox(.03, .03, .16, .012), [sx * (W / 2 + .005), belt - .1, dz + .25]);
+		if (!pickup && type !== 'hatch') p.add('chrome', rbox(.03, .03, .16, .012), [sx * (W / 2 + .005), belt - .1, dz - .8]);
+		p.add('trim', box(.012, belt - sill - .12, .008), [sx * (W / 2 + .002), (belt + sill) / 2 + .02, dz + .55]);
+		p.add('trim', box(.012, belt - sill - .12, .008), [sx * (W / 2 + .002), (belt + sill) / 2 + .02, dz - .5]);
+		if (type === 'sedan' || type === 'police') p.add('trim', box(.012, belt - sill - .12, .008), [sx * (W / 2 + .002), (belt + sill) / 2 + .02, dz - 1.45]);
+		// side skirt chrome strip
+		p.add('chrome', box(.012, .025, wb - ar * 2.2), [sx * (W / 2 + .005), sill + .14, 0]);
+	}
+	// grille
+	p.add('trim', rbox(W * .45, .2, .06, .03), [0, hood - .2, hl - .02]);
+	for (let i = 0; i < 4; i++) p.add('chrome', box(W * .43, .012, .02), [0, hood - .28 + i * .05, hl + .01]);
+	p.add('chrome', rbox(.18, .08, .02, .01), [0, hood - .2, hl + .025]); // emblem plate
+	// bumpers
+	p.add('blackPlastic', rbox(W - .1, .16, .14, .05), [0, sill + .14, hl - .02]);
+	p.add('blackPlastic', rbox(W * .6, .05, .03, .015), [0, sill + .1, hl + .05]);
+	if (!pickup) p.add('blackPlastic', rbox(W - .1, .16, .12, .05), [0, sill + .18, -hl + .02]);
+	// exhaust
+	p.add('chrome', cyl(.035, .035, .12, 12, true), [W / 2 - .45, sill + .02, -hl + .05], [Math.PI / 2, 0, 0]);
+	// plates
+	p.add('plate', box(.52, .12, .012), [0, sill + .3, hl + .055]);
+	p.add('plate', box(.52, .12, .012), [0, belt - .38, -hl - .045], [0, Math.PI, 0]);
+	// antenna
+	p.add('trim', cyl(.004, .004, .45, 4), [.5, H + .1, -hl + .8], [-.25, 0, 0]);
+
+	// interior: seats, dashboard, steering wheel
+	const ez = eye[2];
+	for (const sx of [-1, 1]) {
+		p.add('seat', rbox(.5, .14, .5, .06), [sx * .38, .55, ez - .05]);
+		p.add('seat', rbox(.48, .62, .13, .06), [sx * .38, .9, ez - .33], [-.18, 0, 0]);
+		p.add('seat', rbox(.26, .16, .1, .05), [sx * .38, 1.27, ez - .38], [-.18, 0, 0]);
+	}
+	if (!pickup) p.add('seat', rbox(W - .4, .5, .14, .06), [0, .86, ez - 1.15], [-.2, 0, 0]);
+	const dashZ = ez + .65;
+	p.add('interior', rbox(W - .2, .22, .55, .08), [0, belt - .02, dashZ]);
+	p.add('interior', rbox(W - .3, .4, .1, .04), [0, belt - .25, dashZ - .2]);
+	p.add('trim', rbox(.38, .14, .03, .02), [-.38, belt + .06, dashZ - .26], [-.4, 0, 0]); // cluster
+	p.add('chrome', new THREE.TorusGeometry(.065, .006, 8, 24), [-.47, belt + .06, dashZ - .282], [-.4, 0, 0]);
+	p.add('chrome', new THREE.TorusGeometry(.065, .006, 8, 24), [-.29, belt + .06, dashZ - .282], [-.4, 0, 0]);
+	p.add('trim', rbox(.28, .18, .04, .02), [.05, belt - .07, dashZ - .26], [-.25, 0, 0]); // infotainment
+	p.add('interior', rbox(.22, .25, .9, .06), [0, .62, ez - .15]); // center console
+	const steer = new Parts();
+	steer.add('trim', new THREE.TorusGeometry(.19, .022, 10, 32), [0, 0, 0]);
+	steer.add('trim', rbox(.1, .08, .04, .02), [0, 0, 0]);
+	steer.add('trim', box(.36, .025, .02), [0, -.02, 0]);
+	steer.add('trim', box(.025, .19, .02), [0, -.1, 0]);
+	steer.add('chrome', cyl(.025, .025, .01, 12), [0, 0, -.025], [Math.PI / 2, 0, 0]);
+	const parts = p.build();
+	const result = {
+		parts, wheel: wheelGeo(wr, type === 'pickup' ? .28 : .23), brake: brakeGeo(wr),
+		wheels: [[-(W / 2 - .2), wr, zf, 1], [W / 2 - .2, wr, zf, 1], [-(W / 2 - .2), wr, zr, 0], [W / 2 - .2, wr, zr, 0]],
+		lights, seat, eye, steer: steer.build(), steerPos: [-.38, belt + .02, ez + .42],
+	};
+	return carCache[type] = result;
+}
+
+let plateNo = 1000;
+export function makeVehicle(type, color, opts = {}) {
+	const m = mats();
+	const V = VEHICLES[type];
+	const P = carParts(type);
+	const g = new THREE.Group();
+	const body = new THREE.Group(); g.add(body);
+	const bodyMat = paint(color);
+	const pick = k => k === 'body' ? bodyMat : m[k];
+	// lights get per-car materials so brake/headlights can change independently
+	const head = m.headGlass.clone(), tail = m.tail.clone();
+	for (const k in P.parts) {
+		let mat = k === 'headGlass' ? head : k === 'tail' ? tail : pick(k);
+		if (k === 'plate') { mat = m.plate.clone(); mat.map = T.plateTexture((opts.police ? '경찰 ' : '') + (12 + (plateNo % 87)) + '가 ' + (plateNo++)); }
+		const mesh = new THREE.Mesh(P.parts[k], mat);
+		mesh.castShadow = k !== 'glass'; mesh.receiveShadow = true;
+		body.add(mesh);
+	}
+	if (type === 'police') {
+		// two-tone doors + lightbar + decals
+		const doorMat = m.white;
+		const { W, H } = V;
+		for (const sx of [-1, 1]) {
+			const panel = new THREE.Mesh(new RoundedBoxGeometry(.02, .42, 1.9, 2, .01), doorMat);
+			panel.position.set(sx * (W / 2 + .012), .66, -.35); body.add(panel);
+			const decal = new THREE.Mesh(new THREE.PlaneGeometry(1.2, .22), new THREE.MeshStandardMaterial({ map: T.signTexture('POLICE · 응애경찰', '#f2f2f0', '#173a8a', 512, 96), roughness: .4 }));
+			decal.position.set(sx * (W / 2 + .025), .68, -.35); decal.rotation.y = sx * Math.PI / 2; body.add(decal);
+		}
+		const bar = new THREE.Group(); bar.position.set(0, H + .06, -.35);
+		bar.add(new THREE.Mesh(new RoundedBoxGeometry(1.2, .1, .3, 2, .04), m.trim));
+		const r = new THREE.Mesh(new RoundedBoxGeometry(.5, .09, .26, 2, .04), m.policeLightR); r.position.x = -.3;
+		const b = new THREE.Mesh(new RoundedBoxGeometry(.5, .09, .26, 2, .04), m.policeLightB); b.position.x = .3;
+		bar.add(r, b); body.add(bar);
+		g.userData.siren = { r: m.policeLightR, b: m.policeLightB };
+	}
+	if (P.steer) {
+		const sw = new THREE.Group();
+		for (const k in P.steer) sw.add(new THREE.Mesh(P.steer[k], m[k]));
+		sw.position.set(...P.steerPos); sw.rotation.x = -.45;
+		body.add(sw); g.userData.steerWheel = sw;
+	}
+	const wheels = [];
+	for (const [x, y, z, front] of P.wheels) {
+		const pivot = new THREE.Group(); pivot.position.set(x, y, z);
+		const spin = new THREE.Group(); pivot.add(spin);
+		const flip = x < 0 ? -1 : 1;
+		for (const k in P.wheel) { const w = new THREE.Mesh(P.wheel[k], m[k]); w.castShadow = true; w.scale.x = flip; spin.add(w); }
+		for (const k in P.brake) { const w = new THREE.Mesh(P.brake[k], m[k]); w.scale.x = flip; pivot.add(w); }
+		g.add(pivot);
+		wheels.push({ pivot, spin, front: !!front || P.bike && z > 0 });
+	}
+	g.userData = { ...g.userData, type, V, wheels, body, head, tail, seat: P.seat, eye: P.eye, lights: P.lights };
+	return g;
+}
+
+// ---------------------------------------------------------------- weapons
+export const WEAPONS = [
+	{ name: '맨손', type: 'fist', cap: 0, reserve: 0, rate: .45, dmg: 22, range: 1.6, price: 0 },
+	{ name: '피스톨', type: 'pistol', cap: 12, reserve: 72, rate: .22, dmg: 34, range: 80, spread: .012, price: 450, recoil: .05 },
+	{ name: 'SMG', type: 'smg', cap: 30, reserve: 150, rate: .075, dmg: 20, range: 60, spread: .03, price: 1250, auto: true, recoil: .025 },
+	{ name: '샷건', type: 'shotgun', cap: 6, reserve: 30, rate: .8, dmg: 16, pellets: 8, range: 30, spread: .09, price: 900, recoil: .14 },
+];
+
+export function makeGun(type) {
+	const m = mats();
+	const p = new Parts();
+	let muzzle = [0, 0, 0];
+	if (type === 'pistol') {
+		p.add('gunmetal', rbox(.032, .036, .19, .006), [0, .045, .03]);            // slide
+		for (let i = 0; i < 7; i++) p.add('gunBlack', box(.034, .028, .004), [0, .045, -.045 + i * .008]); // serrations
+		p.add('gunBlack', box(.008, .006, .012), [0, .066, .115]);                  // front sight
+		p.add('gunBlack', box(.026, .008, .012), [0, .067, -.055]);                  // rear sight
+		p.add('gunBlack', cyl(.009, .009, .02, 12), [0, .048, .13], [Math.PI / 2, 0, 0]); // barrel
+		p.add('polymer', rbox(.03, .03, .15, .006), [0, .015, .035]);               // frame
+		p.add('polymer', rbox(.03, .11, .05, .01), [0, -.03, -.025], [-.25, 0, 0]);   // grip
+		for (let i = 0; i < 6; i++) p.add('gunBlack', box(.032, .004, .04), [0, -.08 + i * .014, -.035 - i * .003], [-.25, 0, 0]);
+		p.add('polymer', new THREE.TorusGeometry(.018, .004, 6, 16, Math.PI), [0, -.002, .02], [0, Math.PI / 2, Math.PI]);
+		p.add('gunBlack', box(.004, .018, .004), [0, -.004, .012], [.3, 0, 0]);    // trigger
+		p.add('gunmetal', box(.028, .012, .045), [0, -.098, -.052], [-.25, 0, 0]);  // magazine base
+		muzzle = [0, .048, .145];
+	} else if (type === 'smg') {
+		p.add('gunmetal', rbox(.045, .06, .3, .008), [0, .03, 0]);
+		p.add('gunBlack', box(.03, .02, .26), [0, .07, 0]);                         // rail
+		for (let i = 0; i < 12; i++) p.add('gunmetal', box(.034, .008, .008), [0, .082, -.12 + i * .021]);
+		p.add('gunBlack', rbox(.03, .045, .03, .006), [0, .1, -.08]);                // rear sight
+		p.add('gunBlack', rbox(.02, .04, .02, .005), [0, .1, .11]);                  // front sight
+		p.add('gunmetal', cyl(.022, .022, .16, 16), [0, .03, .22], [Math.PI / 2, 0, 0]); // shroud
+		for (let i = 0; i < 5; i++) for (const s of [-1, 1]) p.add('gunBlack', cyl(.006, .006, .01, 8), [s * .022, .03, .17 + i * .025], [0, 0, Math.PI / 2]);
+		p.add('gunBlack', cyl(.012, .012, .05, 12), [0, .03, .32], [Math.PI / 2, 0, 0]);
+		p.add('polymer', rbox(.035, .12, .05, .01), [0, -.06, -.05], [-.25, 0, 0]);   // grip
+		p.add('gunmetal', rbox(.025, .2, .04, .006), [0, -.1, .07], [.12, 0, 0]);   // magazine
+		p.add('polymer', rbox(.03, .08, .035, .01), [0, -.04, .17]);                 // foregrip
+		p.add('polymer', new THREE.TorusGeometry(.022, .005, 6, 16, Math.PI), [0, -.005, .015], [0, Math.PI / 2, Math.PI]);
+		// folding wire stock
+		p.add('gunBlack', cyl(.006, .006, .22, 8), [.02, .03, -.26], [Math.PI / 2, 0, 0]);
+		p.add('gunBlack', cyl(.006, .006, .22, 8), [-.02, .03, -.26], [Math.PI / 2, 0, 0]);
+		p.add('polymer', rbox(.05, .1, .025, .008), [0, .0, -.37]);
+		p.add('gunBlack', box(.008, .02, .05), [.025, .05, -.05]);                  // charging handle
+		muzzle = [0, .03, .35];
+	} else if (type === 'shotgun') {
+		p.add('gunmetal', cyl(.014, .014, .62, 16), [0, .045, .32], [Math.PI / 2, 0, 0]); // barrel
+		p.add('gunmetal', cyl(.016, .016, .5, 16), [0, .012, .27], [Math.PI / 2, 0, 0]);  // tube mag
+		p.add('gunWood', rbox(.05, .05, .22, .015), [0, .02, .26]);                  // pump
+		for (let i = 0; i < 8; i++) p.add('gunBlack', box(.054, .004, .012), [0, .02, .17 + i * .025]);
+		p.add('gunmetal', rbox(.048, .07, .22, .01), [0, .03, -.02]);                // receiver
+		p.add('brass', rbox(.002, .02, .05, .002), [.025, .04, .0]);                // ejection port detail
+		p.add('chrome', sph(.006), [0, .052, .63]);                                   // bead sight
+		p.add('gunWood', extrudeStock(), [0, 0, 0]);
+		p.add('gunBlack', new THREE.TorusGeometry(.02, .004, 6, 16, Math.PI), [0, -.012, -.02], [0, Math.PI / 2, Math.PI]);
+		p.add('gunBlack', rbox(.052, .09, .02, .006), [0, -.01, -.42]);             // recoil pad
+		muzzle = [0, .045, .64];
+	} else {
+		return null;
+	}
+	const geos = p.build();
+	const g = new THREE.Group();
+	for (const k in geos) { const mesh = new THREE.Mesh(geos[k], m[k]); mesh.castShadow = true; g.add(mesh); }
+	const mz = new THREE.Object3D(); mz.position.set(...muzzle); g.add(mz);
+	g.userData.muzzle = mz;
+	return g;
+}
+
+function extrudeStock() {
+	const s = new THREE.Shape();
+	s.moveTo(-.12, .05); s.lineTo(-.42, .03); s.lineTo(-.42, -.06); s.quadraticCurveTo(-.25, -.03, -.16, -.04); s.lineTo(-.12, -.07); s.lineTo(-.08, -.03); s.lineTo(-.1, .05);
+	const g = new THREE.ExtrudeGeometry(s, { depth: .036, bevelEnabled: true, bevelThickness: .008, bevelSize: .006, bevelSegments: 3, curveSegments: 10 });
+	g.translate(0, 0, -.018); g.rotateY(-Math.PI / 2);
+	return g;
+}
+
+// ---------------------------------------------------------------- humans
+const skinCache = new Map();
+function skinMat(hex) {
+	if (!skinCache.has(hex)) skinCache.set(hex, new THREE.MeshPhysicalMaterial({ color: hex, roughness: .55, sheen: .4, sheenColor: new THREE.Color(0xff9a80), sheenRoughness: .6 }));
+	return skinCache.get(hex);
+}
+const clothCache = new Map();
+function clothMat(hex, rough = .85) {
+	const k = hex + rough;
+	if (!clothCache.has(k)) clothCache.set(k, new THREE.MeshStandardMaterial({ color: hex, roughness: rough, normalMap: T.fabric().normalMap, normalScale: new THREE.Vector2(.8, .8) }));
+	return clothCache.get(k);
+}
+const hairMatC = new Map();
+function hairMat(hex) {
+	if (!hairMatC.has(hex)) hairMatC.set(hex, new THREE.MeshPhysicalMaterial({ color: hex, roughness: .45, sheen: 1, sheenColor: new THREE.Color(hex).offsetHSL(0, 0, .25), sheenRoughness: .3 }));
+	return hairMatC.get(hex);
+}
+
+const HG = {};
+function humanGeos() {
+	if (HG.ready) return HG;
+	HG.torso = new THREE.CapsuleGeometry(.17, .32, 6, 16); HG.torso.scale(1.05, 1, .62);
+	HG.chest = new THREE.CapsuleGeometry(.16, .12, 6, 16); HG.chest.rotateZ(Math.PI / 2); HG.chest.scale(1.2, 1, .72);
+	HG.hips = new THREE.CapsuleGeometry(.15, .12, 6, 16); HG.hips.rotateZ(Math.PI / 2); HG.hips.scale(1, 1, .72);
+	HG.neck = cyl(.05, .055, .1, 12);
+	HG.head = sph(.112, 28, 20); HG.head.scale(.92, 1.12, 1);
+	HG.jaw = sph(.09, 20, 12); HG.jaw.scale(.95, .7, 1);
+	HG.hairTop = new THREE.SphereGeometry(.122, 24, 14, 0, Math.PI * 2, 0, Math.PI * .55); HG.hairTop.scale(.95, 1.12, 1.05);
+	HG.hairLong = new THREE.CapsuleGeometry(.11, .16, 6, 14); HG.hairLong.scale(1.05, 1, .7);
+	HG.eye = sph(.016, 10, 8); HG.pupil = sph(.008, 8, 6);
+	HG.brow = rbox(.04, .008, .012, .003);
+	HG.nose = new THREE.ConeGeometry(.018, .045, 8); HG.nose.rotateX(-Math.PI / 2 - .4);
+	HG.ear = sph(.025, 10, 8); HG.ear.scale(.45, 1, .7);
+	HG.mouth = rbox(.04, .006, .01, .003);
+	HG.upperArm = new THREE.CapsuleGeometry(.05, .22, 4, 12); HG.upperArm.translate(0, -.15, 0);
+	HG.foreArm = new THREE.CapsuleGeometry(.042, .22, 4, 12); HG.foreArm.translate(0, -.14, 0);
+	HG.hand = new RoundedBoxGeometry(.065, .1, .035, 2, .015); HG.hand.translate(0, -.05, 0);
+	HG.thumb = new THREE.CapsuleGeometry(.014, .03, 3, 6);
+	HG.thigh = new THREE.CapsuleGeometry(.075, .34, 4, 12); HG.thigh.translate(0, -.22, 0);
+	HG.shin = new THREE.CapsuleGeometry(.058, .34, 4, 12); HG.shin.translate(0, -.21, 0);
+	HG.shoe = new RoundedBoxGeometry(.1, .08, .26, 2, .035); HG.shoe.translate(0, -.03, .05);
+	HG.sole = box(.105, .02, .265); HG.sole.translate(0, -.07, .05);
+	HG.collar = new THREE.TorusGeometry(.075, .018, 6, 16); HG.collar.rotateX(Math.PI / 2);
+	HG.belt = cyl(.165, .165, .04, 20, true); HG.belt.scale(1.1, 1, .74);
+	HG.buckle = rbox(.05, .035, .01, .004);
+	HG.cap = new THREE.SphereGeometry(.125, 20, 10, 0, Math.PI * 2, 0, Math.PI * .5); HG.cap.scale(.98, .8, 1.05);
+	HG.brim = cyl(.12, .12, .012, 20); HG.brim.scale(.8, 1, 1.1);
+	HG.ready = true;
+	return HG;
+}
+
+export const SKINS = ['#f1c6a4', '#dba985', '#b98058', '#8e5a43', '#684638'];
+export const HAIRS = ['#25232b', '#55352c', '#92513a', '#b88b4d', '#c6c5c3'];
+export const SHIRTS = ['#31596b', '#bf653f', '#283542', '#637b47', '#a54948', '#644c82', '#d7c9b1'];
+export const PANTS = ['#252c39', '#414e60', '#514c46', '#273c32', '#666563'];
+
+export function makeHuman(look = {}) {
+	const G = humanGeos(), m = mats();
+	const skin = skinMat(look.skin || SKINS[1]);
+	const shirt = clothMat(look.shirt || SHIRTS[0]);
+	const pants = clothMat(look.pants || PANTS[0], .9);
+	const shoes = new THREE.MeshPhysicalMaterial({ color: look.shoes || '#2b2421', roughness: .35, clearcoat: .6 });
+	const hair = hairMat(look.hair || HAIRS[0]);
+	const eyeW = new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: .1 });
+	const eyeD = new THREE.MeshPhysicalMaterial({ color: 0x1e1410, roughness: .05, clearcoat: 1 });
+	const mk = (geo, mat, parent, pos = [0, 0, 0], rot, scl) => {
+		const o = new THREE.Mesh(geo, mat); o.position.set(...pos); if (rot) o.rotation.set(...rot); if (scl) o.scale.set(...scl);
+		o.castShadow = true; o.receiveShadow = true; parent.add(o); return o;
+	};
+	const root = new THREE.Group();
+	const hips = new THREE.Group(); hips.position.y = .98; root.add(hips);
+	mk(G.hips, pants, hips, [0, 0, 0]);
+	mk(G.belt, m.trim, hips, [0, .07, 0]);
+	mk(G.buckle, m.chrome, hips, [0, .07, .115]);
+	const spine = new THREE.Group(); spine.position.y = .08; hips.add(spine);
+	mk(G.torso, shirt, spine, [0, .2, 0]);
+	mk(G.chest, shirt, spine, [0, .36, 0]);
+	if (look.jacket) mk(G.collar, clothMat(look.jacket), spine, [0, .52, 0]);
+	const neck = new THREE.Group(); neck.position.y = .52; spine.add(neck);
+	mk(G.neck, skin, neck, [0, .04, 0]);
+	const head = new THREE.Group(); head.position.y = .17; neck.add(head);
+	mk(G.head, skin, head);
+	mk(G.jaw, skin, head, [0, -.05, .015]);
+	for (const s of [-1, 1]) {
+		mk(G.eye, eyeW, head, [s * .038, .02, .093]);
+		mk(G.pupil, eyeD, head, [s * .038, .02, .107]);
+		mk(G.brow, hair, head, [s * .04, .05, .1], [0, 0, s * -.1]);
+		mk(G.ear, skin, head, [s * .104, .0, 0]);
+	}
+	mk(G.nose, skin, head, [0, -.01, .11]);
+	mk(G.mouth, new THREE.MeshStandardMaterial({ color: 0x8a4a42, roughness: .5 }), head, [0, -.055, .098]);
+	if (look.hat === 'cap') { mk(G.cap, clothMat(look.hatColor || '#b03030'), head, [0, .03, 0]); mk(G.brim, clothMat(look.hatColor || '#b03030'), head, [0, .035, .09], [-.12, 0, 0]); }
+	else mk(G.hairTop, hair, head, [0, .012, -.008]);
+	if (look.longHair) mk(G.hairLong, hair, head, [0, -.08, -.06]);
+	const limbs = {};
+	for (const s of [-1, 1]) {
+		const side = s < 0 ? 'L' : 'R';
+		const sh = new THREE.Group(); sh.position.set(s * .22, .44, 0); spine.add(sh);
+		mk(G.upperArm, shirt, sh, [0, 0, 0]);
+		const el = new THREE.Group(); el.position.y = -.3; sh.add(el);
+		mk(G.foreArm, look.short ? skin : shirt, el);
+		const hand = new THREE.Group(); hand.position.y = -.28; el.add(hand);
+		mk(G.hand, skin, hand);
+		mk(G.thumb, skin, hand, [s * -.035, -.035, .02], [.4, 0, s * .4]);
+		const hp = new THREE.Group(); hp.position.set(s * .095, -.05, 0); hips.add(hp);
+		mk(G.thigh, pants, hp);
+		const kn = new THREE.Group(); kn.position.y = -.44; hp.add(kn);
+		mk(G.shin, pants, kn);
+		const ft = new THREE.Group(); ft.position.y = -.43; kn.add(ft);
+		mk(G.shoe, shoes, ft); mk(G.sole, m.rubber, ft);
+		limbs['sh' + side] = sh; limbs['el' + side] = el; limbs['hand' + side] = hand;
+		limbs['hip' + side] = hp; limbs['knee' + side] = kn; limbs['foot' + side] = ft;
+	}
+	root.userData = { hips, spine, neck, head, ...limbs };
+	return root;
+}
+
+// pose: t walk phase, k walk amount 0..1, run 0..1, aim 0..1, sit
+export function poseHuman(h, s) {
+	const u = h.userData;
+	const t = s.t || 0, k = s.k || 0, run = s.run || 0;
+	const sw = Math.sin(t) * k * (.55 + run * .35), sw2 = Math.cos(t);
+	u.hips.position.y = .98 - (s.sit ? .4 : 0) + Math.abs(Math.cos(t)) * .035 * k * (1 + run);
+	u.hips.rotation.set(0, sw * .12, 0);
+	u.spine.rotation.set(run * .18 * k + (s.lean || 0), -sw * .2, 0);
+	if (s.sit) {
+		for (const S of ['L', 'R']) {
+			u['hip' + S].rotation.set(-1.45, 0, 0); u['knee' + S].rotation.set(1.4, 0, 0); u['foot' + S].rotation.set(0, 0, 0);
+		}
+		u.shL.rotation.set(-1.0, 0, .1); u.elL.rotation.set(-.4, 0, 0);
+		u.shR.rotation.set(-1.0, 0, -.1); u.elR.rotation.set(-.4, 0, 0);
+		u.head.rotation.set(0, 0, 0);
+		return;
+	}
+	u.hipL.rotation.set(-sw, 0, 0); u.hipR.rotation.set(sw, 0, 0);
+	u.kneeL.rotation.set(Math.max(0, -Math.sin(t + .9)) * k * (1 + run * .6), 0, 0);
+	u.kneeR.rotation.set(Math.max(0, Math.sin(t + .9)) * k * (1 + run * .6), 0, 0);
+	u.footL.rotation.set(sw * .3, 0, 0); u.footR.rotation.set(-sw * .3, 0, 0);
+	if (s.air) { u.hipL.rotation.x = -.6; u.kneeL.rotation.x = 1.1; u.hipR.rotation.x = .25; u.kneeR.rotation.x = .5; }
+	// arms
+	u.shL.rotation.set(sw * 1.1, 0, .08); u.elL.rotation.set(-.25 - run * .9 * k, 0, 0);
+	u.shR.rotation.set(-sw * 1.1, 0, -.08); u.elR.rotation.set(-.25 - run * .9 * k, 0, 0);
+	const aim = s.aim || 0;
+	if (aim > 0) {
+		const pitch = s.pitch || 0;
+		const tw = s.twoHand ? 1 : 0;
+		u.shR.rotation.x = THREE.MathUtils.lerp(u.shR.rotation.x, -Math.PI / 2 - pitch, aim);
+		u.shR.rotation.z = THREE.MathUtils.lerp(u.shR.rotation.z, .15, aim);
+		u.elR.rotation.x = THREE.MathUtils.lerp(u.elR.rotation.x, -.05, aim);
+		u.shL.rotation.x = THREE.MathUtils.lerp(u.shL.rotation.x, -Math.PI / 2 - pitch + .1, aim * (.4 + tw * .6));
+		u.shL.rotation.z = THREE.MathUtils.lerp(u.shL.rotation.z, -.55, aim * (.4 + tw * .6));
+		u.elL.rotation.x = THREE.MathUtils.lerp(u.elL.rotation.x, -.35, aim);
+		u.spine.rotation.y += aim * .12;
+	}
+	if (s.punch > 0) { const p = Math.sin(s.punch * Math.PI); u.shR.rotation.x = -1.5 * p - .2; u.elR.rotation.x = -1.4 * (1 - p); }
+	u.head.rotation.set((s.pitch || 0) * .5 * aim, 0, 0);
+}
+
+// ---------------------------------------------------------------- props (geometry sets for instancing)
+export function treeGeo(kind = 0) {
+	// deciduous: trunk + branches + leaf cards
+	const p = new Parts();
+	const trunkH = 2.6 + kind * .4;
+	p.add('bark', cyl(.13, .2, trunkH, 10), [0, trunkH / 2, 0]);
+	const crown = [];
+	for (let i = 0; i < 6; i++) {
+		const a = i / 6 * Math.PI * 2 + T.rnd(), l = 1.2 + T.rnd() * .8;
+		const geo = cyl(.04, .09, l, 6); geo.translate(0, l / 2, 0);
+		p.add('bark', geo, [0, trunkH - .4 + T.rnd() * .5, 0], [Math.cos(a) * .8, 0, Math.sin(a) * .8]);
+		crown.push([Math.sin(a) * .9, trunkH + .5 + T.rnd() * .8, Math.cos(a) * .9]);
+	}
+	crown.push([0, trunkH + 1.6, 0]);
+	const leafQuad = new THREE.PlaneGeometry(1.5, 1.5);
+	for (let i = 0; i < 70; i++) {
+		const c = crown[i % crown.length];
+		const r = 1.3 + T.rnd() * .6;
+		const th = T.rnd() * Math.PI * 2, ph = Math.acos(T.rnd() * 2 - 1);
+		const pos = [c[0] + Math.sin(ph) * Math.cos(th) * r * .8, c[1] + Math.cos(ph) * r * .6, c[2] + Math.sin(ph) * Math.sin(th) * r * .8];
+		const q = xf(leafQuad, pos, [T.rnd() * 3, T.rnd() * 3, T.rnd() * 3], .9 + T.rnd() * .7);
+		// bend normals outward for soft, volumetric shading
+		const n = q.attributes.normal, P = q.attributes.position;
+		for (let j = 0; j < n.count; j++) {
+			const dx = P.getX(j), dy = P.getY(j) - trunkH - .9, dz = P.getZ(j), l = Math.hypot(dx, dy, dz) || 1;
+			n.setXYZ(j, dx / l, dy / l, dz / l);
+		}
+		(p.m.leaves ||= []).push(q);
+	}
+	// inner volume blob
+	const blob = new THREE.IcosahedronGeometry(1.6, 2); blob.scale(1, .8, 1);
+	p.add('leafBlob', blob, [0, trunkH + 1.1, 0]);
+	return p.build();
+}
+
+export function pineGeo() {
+	const p = new Parts();
+	p.add('bark', cyl(.1, .22, 5, 8), [0, 2.5, 0]);
+	const leafQuad = new THREE.PlaneGeometry(1.2, 1.2);
+	for (let i = 0; i < 6; i++) {
+		const y = 1.6 + i * .85, r = 2.1 - i * .32;
+		p.add('pineNeedle', new THREE.ConeGeometry(r, 1.5, 12, 1, true), [0, y + .5, 0]);
+		for (let k = 0; k < 8; k++) {
+			const a = k / 8 * Math.PI * 2 + i;
+			(p.m.leaves ||= []).push(xf(leafQuad, [Math.cos(a) * r * .7, y + .2, Math.sin(a) * r * .7], [-.9, a, 0], .8 + T.rnd() * .4));
+		}
+	}
+	return p.build();
+}
+
+export function lampGeo() {
+	const p = new Parts();
+	p.add('poleMetal', cyl(.07, .1, 6.2, 12), [0, 3.1, 0]);
+	p.add('poleMetal', cyl(.16, .2, .5, 12), [0, .25, 0]);
+	p.add('poleMetal', cyl(.045, .045, 1.6, 8), [0, 6.05, .7], [Math.PI / 2 - .12, 0, 0]);
+	p.add('poleMetal', rbox(.36, .12, .6, .04), [0, 6.05, 1.45]);
+	p.add('lampHead', box(.28, .02, .5), [0, 5.985, 1.45]);
+	return p.build();
+}
+
+export function trafficLightGeo() {
+	const p = new Parts();
+	p.add('poleMetal', cyl(.08, .1, 5.4, 12), [0, 2.7, 0]);
+	p.add('poleMetal', cyl(.06, .06, 4.2, 8), [0, 5.2, 2.1], [Math.PI / 2, 0, 0]);
+	p.add('trim', rbox(.3, 1.0, .36, .05), [0, 4.8, 3.9]);
+	p.add('trafficPlate', box(.02, 1.2, .56), [-.16, 4.8, 3.9]);
+	for (let i = 0; i < 3; i++) p.add('trim', cyl(.13, .13, .18, 12, true), [.2, 5.12 - i * .32, 3.9], [0, 0, Math.PI / 2]);
+	return p.build();
+}
+
+export function benchGeo() {
+	const p = new Parts();
+	for (let i = 0; i < 4; i++) p.add('woodProp', rbox(1.8, .04, .1, .015), [0, .45, -.15 + i * .11]);
+	for (let i = 0; i < 3; i++) p.add('woodProp', rbox(1.8, .1, .03, .012), [0, .62 + i * .12, -.24], [-.15, 0, 0]);
+	for (const x of [-.75, .75]) { p.add('poleMetal', rbox(.06, .44, .5, .01), [x, .22, 0]); p.add('poleMetal', rbox(.05, .5, .05, .01), [x, .75, -.25], [-.15, 0, 0]); }
+	return p.build();
+}
+
+export function hydrantGeo() {
+	const p = new Parts();
+	p.add('hydrant', cyl(.14, .16, .6, 16), [0, .3, 0]);
+	p.add('hydrant', sph(.15, 16, 10), [0, .62, 0], [0, 0, 0], [1, .7, 1]);
+	p.add('hydrant', cyl(.05, .05, .4, 10), [0, .45, 0], [0, 0, Math.PI / 2]);
+	p.add('chrome', cyl(.04, .04, .06, 6), [0, .74, 0]);
+	p.add('hydrant', cyl(.2, .2, .05, 16), [0, .03, 0]);
+	return p.build();
+}
+
+export function binGeo() {
+	const p = new Parts();
+	p.add('binBody', cyl(.3, .26, .95, 20, true), [0, .475, 0]);
+	p.add('binBody', cyl(.26, .26, .02, 20), [0, .01, 0]);
+	p.add('poleMetal', new THREE.TorusGeometry(.3, .02, 6, 24), [0, .95, 0], [Math.PI / 2, 0, 0]);
+	return p.build();
+}
+
+export function crateGeo() {
+	const p = new Parts();
+	p.add('woodProp', rbox(1.1, 1.1, 1.1, .02), [0, .55, 0]);
+	for (const y of [.08, 1.02]) for (const s of [-1, 1]) {
+		p.add('woodDark', box(1.14, .12, .06), [0, y, s * .54]);
+		p.add('woodDark', box(.06, .12, 1.14), [s * .54, y, 0]);
+	}
+	return p.build();
+}
+
+export function umbrellaGeo() {
+	const p = new Parts();
+	p.add('chrome', cyl(.025, .025, 2.4, 8), [0, 1.2, 0]);
+	p.add('umbrella', new THREE.ConeGeometry(1.4, .5, 16, 1, true), [0, 2.4, 0]);
+	return p.build();
+}
+
+export function targetGeo() {
+	const p = new Parts();
+	p.add('woodProp', box(.06, 1.2, .06), [-.35, .6, 0]); p.add('woodProp', box(.06, 1.2, .06), [.35, .6, 0]);
+	p.add('target', box(.6, .9, .02), [0, 1.35, 0]);
+	return p.build();
+}

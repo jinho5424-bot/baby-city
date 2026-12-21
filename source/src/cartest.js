@@ -1,0 +1,17 @@
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import * as MD from './models.js';
+const r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(1200, 800); document.body.appendChild(r.domElement);
+r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true;
+const s = new THREE.Scene(); s.background = new THREE.Color(0x8899aa);
+s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), .04).texture;
+const l = new THREE.DirectionalLight(0xffffff, 2.5); l.position.set(5, 10, 6); l.castShadow = true; s.add(l);
+const g = new THREE.Mesh(new THREE.PlaneGeometry(50, 50), new THREE.MeshStandardMaterial({ color: 0x777777 })); g.rotation.x = -Math.PI / 2; g.receiveShadow = true; s.add(g);
+const types = ['hatch', 'sedan', 'pickup', 'police', 'bike'];
+types.forEach((t, i) => { const c = MD.makeVehicle(t, MD.VEHICLES[t].color, {}); c.position.set((i - 2) * 6, 0, 0); c.rotation.y = Math.PI / 2; s.add(c); c.traverse(o => o.castShadow = true); });
+const guns = ['pistol', 'smg', 'shotgun'];
+guns.forEach((t, i) => { const gm = MD.makeGun(t); gm.scale.setScalar(6); gm.position.set(-6 + i * 5, 1, 6); gm.rotation.y = Math.PI / 2; s.add(gm); });
+const h = MD.makeHuman({}); h.position.set(9, 0, 5); s.add(h);
+const cam = new THREE.PerspectiveCamera(40, 1.5, .1, 200);
+window.view = (x, y, z, tx = 0, ty = .8, tz = 0) => { cam.position.set(x, y, z); cam.lookAt(tx, ty, tz); r.render(s, cam); };
+view(0, 6, 22);
