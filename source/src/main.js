@@ -8,6 +8,8 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
+import { EXRLoader } from 'three/examples/jsm/loaders/EXRLoader.js';
+import cityHdr from '@pmndrs/assets/hdri/city.exr.js'; // Poly Haven city HDRI, CC0
 import { Water } from 'three/examples/jsm/objects/Water.js';
 import { WebGLPathTracer } from 'three-gpu-pathtracer';
 import * as T from './tex.js';
@@ -58,6 +60,19 @@ const skyU = sky.material.uniforms;
 skyU.turbidity.value = 5; skyU.rayleigh.value = 1.4; skyU.mieCoefficient.value = .004; skyU.mieDirectionalG.value = .82;
 const skyScene = new THREE.Scene(); const sky2 = new Sky(); sky2.material = sky.material; sky2.scale.setScalar(1000); skyScene.add(sky2);
 const pmrem = new THREE.PMREMGenerator(renderer);
+// reflections: real photographed city (CC0 HDRI) below the horizon, live procedural sky above
+const cityEnv = { day: { value: 1 } };
+new EXRLoader().load(cityHdr, tex => {
+	tex.mapping = THREE.EquirectangularReflectionMapping;
+	const mat = new THREE.ShaderMaterial({
+		side: THREE.BackSide, transparent: true, depthWrite: false,
+		uniforms: { map: { value: tex }, day: cityEnv.day },
+		vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
+		fragmentShader: 'uniform sampler2D map; uniform float day; varying vec3 vD; void main(){ vec3 d = normalize(vD); vec2 uv = vec2(atan(d.z, d.x) * .1591549 + .5, asin(clamp(d.y,-1.,1.)) * .3183099 + .5); vec3 c = texture2D(map, uv).rgb; float a = 1. - smoothstep(.02, .22, d.y); gl_FragColor = vec4(c * mix(.05, 1.1, day), a); }',
+	});
+	const m = new THREE.Mesh(new THREE.SphereGeometry(900, 48, 24), mat); m.renderOrder = 1; skyScene.add(m);
+	envTimer = -1; lastEnvSun.set(0, -2, 0); // regenerate now
+});
 let envRT = null, lastEnvSun = new V3(0, -2, 0), envTimer = 0;
 
 const sun = new THREE.DirectionalLight(0xffffff, 3);
@@ -1764,6 +1779,7 @@ function updateSky(dt) {
 		envTimer = 2;
 		lastEnvSun.copy(sunDir);
 		const old = envRT;
+		cityEnv.day.value = 1 - night.value;
 		envRT = pmrem.fromScene(skyScene, 0, .1, 2000);
 		scene.environment = envRT.texture;
 		old?.dispose();
