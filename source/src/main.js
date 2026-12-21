@@ -469,6 +469,7 @@ class Car {
 	constructor(type, color, x, z, a, opts = {}) {
 		this.type = type; this.V = MD.VEHICLES[type]; this.color = color;
 		this.obj = MD.makeVehicle(type, color, { police: type === 'police' });
+		AS.registerCar(this.obj);
 		scene.add(this.obj);
 		this.pos = new V3(x, 0, z); this.a = a; this.vel = new THREE.Vector2(); this.vf = 0; this.steer = 0; this.steerA = 0;
 		this.throttle = 0; this.brake = false; this.hand = false;

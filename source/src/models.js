@@ -419,7 +419,7 @@ export function makeVehicle(type, color, opts = {}) {
 		g.add(pivot);
 		wheels.push({ pivot, spin, front: !!front || P.bike && z > 0 });
 	}
-	g.userData = { ...g.userData, type, V, wheels, body, head, tail, seat: P.seat, eye: P.eye, lights: P.lights };
+	g.userData = { ...g.userData, type, V, wheels, body, head, tail, seat: P.seat, eye: P.eye, lights: P.lights, bodyMat };
 	return g;
 }
 

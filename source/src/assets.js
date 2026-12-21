@@ -393,9 +393,83 @@ export function instanceProp(gl, mats, fitMatrix) {
 	return out;
 }
 
+// ================================================================ cars
+// body type -> real car (loaded the first time such a car is built). wheel centres in the model: front +1.49, rear -1.31, height .38
+const CARS = { hyper: { file: 'concept', front: 1.49, rear: -1.31, wy: .38 } };
+const carTpl = {}, carWait = {};
+let enabled = false;
+export function registerCar(g) {
+	const t = g.userData.type, C = CARS[t];
+	if (!enabled) return;
+	if (!C) { if (!g.userData.V.bike) wantWheels(g); return; }
+	if (carTpl[t]) return swapCar(g, t);
+	(carWait[t] ||= []).push(g);
+	if (carWait[t].length === 1) load('cars/' + C.file + '.glb').then(gl => {
+		prepMaterials(gl.scene);
+		carTpl[t] = gl; status.cars = (status.cars || 0) + 1;
+		for (const w of carWait[t]) swapCar(w, t);
+	}).catch(e => { status.failed++; console.warn('car', t, e); });
+}
+// every other car keeps its body but gets the real alloy wheels + tyres (radius .384 m in the file)
+let wheelTpl = null; const wheelWait = [];
+function wantWheels(g) {
+	if (wheelTpl) return swapWheels(g);
+	wheelWait.push(g);
+	if (wheelWait.length === 1) load('cars/wheel.glb').then(gl => { prepMaterials(gl.scene); wheelTpl = gl; for (const w of wheelWait) swapWheels(w); }).catch(e => { status.failed++; console.warn('wheel', e); });
+}
+function swapWheels(g) {
+	const u = g.userData; if (u.realWheels) return; u.realWheels = true;
+	const s = u.V.wr / .384;
+	for (const w of u.wheels) {
+		for (const o of [...w.spin.children, ...w.pivot.children]) if (o.isMesh) o.visible = false;
+		const wrap = new THREE.Group(); wrap.scale.set(s * .9, s, s);
+		if (w.pivot.position.x < 0) wrap.rotation.y = Math.PI;
+		const wc = wheelTpl.scene.clone(true); wc.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+		wrap.add(wc); w.spin.add(wrap);
+	}
+}
+const DARK = new THREE.MeshPhysicalMaterial({ color: 0x15171a, metalness: .4, roughness: .35, clearcoat: 1, clearcoatRoughness: .05 });
+function swapCar(g, t) {
+	const u = g.userData, C = CARS[t], V = u.V;
+	if (u.real) return;
+	const s = V.wb / (C.front - C.rear);
+	const real = carTpl[t].scene.clone(true);
+	// pull the wheels out of the body
+	const wheels = {};
+	real.traverse(o => { const m = /^Wheel(Front|Rear)(L|R)$/.exec(o.name); if (m) wheels[m[1] + m[2]] = o; });
+	for (const k in wheels) wheels[k].removeFromParent();
+	const swapMat = o => {
+		if (!o.isMesh) return;
+		const n = o.material.name || '';
+		if (/^Paint 1/.test(n)) o.material = u.bodyMat;
+		else if (/^Paint 2/.test(n)) o.material = DARK;
+		else if (/Headlight/.test(n)) o.material = u.head;
+		else if (/Brakelight/.test(n)) o.material = u.tail;
+		o.castShadow = true; o.receiveShadow = true;
+	};
+	real.traverse(swapMat);
+	const holder = new THREE.Group();
+	holder.scale.setScalar(s);
+	holder.position.set(0, V.wr - C.wy * s, -(C.front + C.rear) / 2 * s);
+	holder.add(real);
+	for (const o of [...u.body.children]) if (o.isMesh) o.visible = false;
+	u.body.add(holder);
+	// wheels: real tyre + rim + disc spin, the calliper stays with the hub
+	for (const w of u.wheels) {
+		const side = w.pivot.position.x >= 0 ? 'L' : 'R', key = (w.pivot.position.z > 0 ? 'Front' : 'Rear') + side;
+		const src = wheels[key]; if (!src) continue;
+		for (const o of [...w.spin.children, ...w.pivot.children]) if (o.isMesh) o.visible = false;
+		const wrap = new THREE.Group(); wrap.rotation.x = -Math.PI / 2; wrap.scale.setScalar(s);
+		const wc = src.clone(true); wc.position.set(0, 0, 0); wc.quaternion.identity();
+		wc.traverse(swapMat);
+		wrap.add(wc); w.spin.add(wrap);
+	}
+	u.real = holder;
+}
+
 // ================================================================ start
 export function start(opts = {}) {
-	if (status.started) return; status.started = true;
+	if (status.started) return; status.started = true; enabled = true;
 	aniso = opts.aniso || 4;
 	status.peopleTotal = PEOPLE.length;
 	const people = async () => {
