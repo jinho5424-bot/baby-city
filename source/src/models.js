@@ -384,6 +384,7 @@ export function makeVehicle(type, color, opts = {}) {
 		if (k === 'plate') { mat = m.plate.clone(); mat.map = T.plateTexture((opts.police ? '경찰 ' : '') + (12 + (plateNo % 87)) + '가 ' + (plateNo++)); }
 		const mesh = new THREE.Mesh(P.parts[k], mat);
 		mesh.castShadow = k !== 'glass'; mesh.receiveShadow = true;
+		if (k === 'body') g.userData.paintRef = mesh;
 		body.add(mesh);
 	}
 	if (type === 'police') {
@@ -815,6 +816,7 @@ export function makeOccupant(look = {}) {
 	for (const [k, mat] of [['shirt', clothMat(look.shirt || SHIRTS[0])], ['pants', clothMat(look.pants || PANTS[0], .9)], ['skin', skinMat(look.skin || SKINS[1])], ['hair', hairMat(look.hair || HAIRS[0])]]) {
 		const m = new THREE.Mesh(G[k], mat); m.castShadow = false; g.add(m);
 	}
+	g.userData.occ = true;
 	return g;
 }
 

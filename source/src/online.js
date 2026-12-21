@@ -1,5 +1,6 @@
 // 온라인: other players in the same room, synced through a free public MQTT broker (no server, no login).
 // Each client keeps its own NPCs/traffic; only players (position, car, weapon, shots, hits, chat) are shared.
+import { carLod, showHuman } from './perf.js';
 import * as THREE from 'three';
 import * as MD from './models.js';
 import { Mqtt } from './mqtt.js';
@@ -149,13 +150,13 @@ export function createOnline(ctx) {
 				r.car.a = lerpA(r.car.a, c.a ?? r.car.a, 1 - Math.exp(-12 * dt));
 				o.position.copy(r.pos); o.rotation.set(0, r.car.a, 0);
 				for (const w of u.wheels || []) { w.spin.rotation.x += (c.vf || 0) / (r.car.V.wr || .33) * dt; if (w.front) w.pivot.rotation.y = (c.st || 0) * .5; }
-				r.model.visible = false;
+				r.model.visible = false; carLod(o, cam.distanceTo(r.pos) > 50);
 				r.tag.position.set(r.pos.x, r.pos.y + (r.car.V.H || 1.5) + .9, r.pos.z);
 			} else {
 				r.yaw = lerpA(r.yaw, m.y ?? r.yaw, 1 - Math.exp(-14 * dt));
 				r.walkT += dt * Math.min(moved, 9) * 2.9;
 				r.k += ((m.k ?? 0) - r.k) * Math.min(1, dt * 10); r.run += ((m.r ?? 0) - r.run) * Math.min(1, dt * 6); r.aim += ((m.a ?? 0) - r.aim) * Math.min(1, dt * 14);
-				const h = r.model; h.visible = cam.distanceTo(r.pos) < 260;
+				const h = r.model; h.visible = cam.distanceTo(r.pos) < 260; showHuman(h, cam.distanceTo(r.pos) < 25 ? 'near' : 'far');
 				h.position.copy(r.pos); h.rotation.set(m.d ? -Math.PI / 2 : 0, r.yaw, 0); if (m.d) h.position.y += .15;
 				const wt = m.w && m.w !== 'fist' ? m.w : null;
 				if (wt && !r.guns[wt] && h.userData.handR) { const gun = MD.makeGun(wt); gun.position.set(0, -.08, .02); gun.rotation.set(-Math.PI / 2, 0, 0); h.userData.handR.add(gun); r.guns[wt] = gun; }
