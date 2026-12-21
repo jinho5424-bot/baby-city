@@ -74,11 +74,11 @@ export function createNetPlay(c) {
 		if (!coopMk) coopMk = mk('coop', 0x5dff9a);
 		if (d.kind === 'gang') {
 			// borrow pedestrians from the pool and turn them into armed gang members holding the hideout
-			const pool = c.npcs.filter(n => !n.dead && !n.gang).sort((a, b) => b.pos.distanceTo(c.player().pos) - a.pos.distanceTo(c.player().pos)).slice(0, def.count);
+			const pool = c.npcs.filter(n => !n.dead && !n.coopGang && !n.gang).sort((a, b) => b.pos.distanceTo(c.player().pos) - a.pos.distanceTo(c.player().pos)).slice(0, def.count);
 			st.coop.gang = pool.map((n, i) => {
 				const a = i / def.count * Math.PI * 2, r = 4 + (i % 3) * 3;
 				const spot = new V3(d.x + Math.cos(a) * r, 0, d.z + Math.sin(a) * r); spot.y = c.groundY(spot.x, spot.z);
-				n.gang = d.mid; n.spot = spot; n.pos.copy(spot); n.armed = true; n.armHurt = false; n.hp = 140; n.flee = 0; n.down = false; n.legHits = 0; c.npcGun(n); n.gun.visible = true;
+				n.coopGang = d.mid; n.spot = spot; n.pos.copy(spot); n.armed = true; n.armHurt = false; n.hp = 140; n.flee = 0; n.down = false; n.legHits = 0; c.npcGun(n); n.gun.visible = true;
 				return n;
 			});
 			showMk(coopMk, d.x, d.z); c.setWaypoint(d.x, d.z);
@@ -93,7 +93,7 @@ export function createNetPlay(c) {
 		if (k.kind === 'gang') {
 			// keep the local copies in step with the shared kill count
 			let alive = k.gang.filter(g => !g.dead);
-			while (alive.length > def.count - k.n && alive.length) { const g = alive.pop(); g.gang = null; g.dead = true; g.deadT = 0; g.k = 0; }
+			while (alive.length > def.count - k.n && alive.length) { const g = alive.pop(); g.coopGang = null; g.dead = true; g.deadT = 0; g.k = 0; }
 		} else if (k.n < def.count) { const [x, z] = k.cps[k.n]; showMk(coopMk, x, z); c.setWaypoint(x, z); }
 		c.toast(`🤝 ${def.name} ${Math.min(k.n, def.count)} / ${def.count}`);
 		if (k.n >= def.count) endCoop(true);
@@ -103,15 +103,15 @@ export function createNetPlay(c) {
 		const k = st.coop; if (!k) return;
 		st.coop = null;
 		if (coopMk) coopMk.group.visible = false;
-		for (const g of k.gang || []) { g.gang = null; g.spot = null; g.hostile = 0; }
+		for (const g of k.gang || []) { g.coopGang = null; g.spot = null; g.hostile = 0; }
 		c.setWaypoint(null);
 		if (ok) { const r = COOP[k.kind].reward; S.cash += r; c.save(); say(`🤝 협동 미션 성공! +${c.fmt(r)}`, true); c.sfx?.(1320); }
 		else if (!silent) say(`🤝 협동 미션 종료${why ? ' · ' + why : ''}`);
 		render();
 	}
 	function onGangKill(n) {
-		const k = st.coop; if (!k || n.gang !== k.mid) return;
-		n.gang = null;
+		const k = st.coop; if (!k || n.coopGang !== k.mid) return;
+		n.coopGang = null;
 		online.emit({ t: 'coopn', mid: k.mid, cid: k.cid, n: k.n + 1 });
 		coopProgress(k.n + 1);
 	}
@@ -195,7 +195,7 @@ export function createNetPlay(c) {
 		const k = st.coop;
 		if (k?.kind === 'gang') {
 			for (const g of k.gang) {
-				if (g.dead) { if (g.gang) onGangKill(g); continue; }
+				if (g.dead) { if (g.coopGang) onGangKill(g); continue; }
 				if (g.pos.distanceTo(p.pos) < 40) g.hostile = 30; else { g.hostile = 0; g.pos.copy(g.spot); g.flee = 0; }
 			}
 		} else if (k?.kind === 'convoy' && k.n < k.cps.length) {

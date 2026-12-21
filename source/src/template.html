@@ -176,6 +176,7 @@ body.rot90{position:fixed;left:0;top:0;width:100vh;height:100vw;transform-origin
 body.rotm90{position:fixed;left:0;top:0;width:100vh;height:100vw;transform-origin:0 0;transform:rotate(-90deg) translateX(-100%);overflow:hidden}
 #scopeOv{position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 50%,transparent 0,transparent 34vmin,#000 34.4vmin)}#scopeOv::before,#scopeOv::after{content:"";position:absolute;background:#000;left:50%;top:50%}#scopeOv::before{width:68vmin;height:1px;transform:translate(-50%,0)}#scopeOv::after{width:1px;height:68vmin;transform:translate(0,-50%)}#scopeOv i{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#d22}
 #shopList{max-height:calc(62 * var(--vh));overflow:auto}
+body:not(.touch) .touchOnly{display:none}
 </style>
 </head>
 <body>
@@ -246,6 +247,7 @@ body.rotm90{position:fixed;left:0;top:0;width:100vh;height:100vw;transform-origi
 		<div class="row"><span>그래픽 품질</span><select id="qIntro"><option value="low">낮음</option><option value="medium">중간</option><option value="high" selected>높음</option><option value="ultra">울트라</option></select></div>
 		<div class="row"><span>플레이 모드</span><select id="modeIntro"><option value="online">🌐 온라인 (모두 같은 서버)</option><option value="offline">오프라인 (혼자)</option></select></div>
 		<div class="row"><span>🌐 닉네임 (온라인)</span><input id="introName" type="text" maxlength="12" autocomplete="off" placeholder="비우면 자동" style="padding:6px 8px;border-radius:6px;border:1px solid #ffffff30;background:#0008;color:#fff;font-size:16px;width:140px"></div>
+		<div class="row touchOnly"><span>📱 화면 방향</span><select id="orientIntro"><option value="landscape">가로 (게임처럼 항상 가로)</option><option value="portrait">세로</option><option value="auto">자동 (폰 방향 따라)</option></select></div>
 		<label class="chk"><input type="checkbox" id="tutOn" checked> 튜토리얼로 시작하기</label>
 		<button class="btn" id="start">게임 시작</button>
 		<button class="btn ghost" id="resetSave">저장 데이터 초기화</button>
