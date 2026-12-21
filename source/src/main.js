@@ -41,7 +41,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release
-const GAME_VERSION = 'v1.8.2 「꽉 찬 화면」';
+const GAME_VERSION = 'v1.8.3 「관리자 패널」';
 $('ver').textContent = GAME_VERSION;
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
 function checkUpdate() {
@@ -2547,8 +2547,8 @@ $('resume').onclick = closePause;
 const CODES = {
 	'마더빠킹쉿': () => {
 		if (S.admin) return '이미 관리자예요';
-		Object.assign(S, { admin: true, god: true, infAmmo: true, noWanted: true });
-		save(); return '👑 관리자가 되었어요! 아래 관리자 패널에서 조정하세요';
+		Object.assign(S, { admin: true, god: true, infAmmo: true, noWanted: true }); maxSkills();
+		save(); return '👑 관리자가 되었어요! 능력치 최대 · 아래 관리자 패널에서 조정하세요';
 	},
 };
 function updateAdminBadge() {
@@ -2557,7 +2557,7 @@ function updateAdminBadge() {
 	buildDevTools();
 	$('admHp').value = S.health; $('admHpV').textContent = Math.round(S.health);
 	$('admCash').value = Math.round(S.cash); $('admWant').value = game.wanted; $('admWantV').textContent = game.wanted;
-	$('admGod').checked = !!S.god; $('admAmmo').checked = !!S.infAmmo; $('admNoWant').checked = !!S.noWanted;
+	document.querySelectorAll('#adminPanel .tog').forEach(b => b.classList.toggle('on', !!S[b.dataset.k]));
 }
 $('codeGo').onclick = () => {
 	const k = $('codeIn').value.replace(/\s+/g, '').toLowerCase();
@@ -2571,12 +2571,9 @@ $('codeIn').addEventListener('keyup', e => e.stopPropagation());
 $('admCash').addEventListener('keydown', e => e.stopPropagation()); $('admCash').addEventListener('keyup', e => e.stopPropagation());
 $('admHp').oninput = () => { S.health = +$('admHp').value; if (player?.dead && S.health > 0) player.dead = false; $('admHpV').textContent = S.health; };
 $('admCash').onchange = () => { S.cash = Math.max(0, Math.min(999999999, +$('admCash').value || 0)); save(); };
-$('admWant').oninput = () => { game.wanted = +$('admWant').value; game.heat = game.wanted * 3; $('admWantV').textContent = game.wanted; if (game.wanted) { S.noWanted = false; $('admNoWant').checked = false; } };
-$('admGod').onchange = () => { S.god = $('admGod').checked; save(); };
-$('admAmmo').onchange = () => { S.infAmmo = $('admAmmo').checked; save(); };
-$('admNoWant').onchange = () => { S.noWanted = $('admNoWant').checked; save(); };
-$('admGuns').onclick = () => { S.weapons = S.weapons.map(() => true); S.ammo = MD.WEAPONS.map(w => ({ mag: w.cap, res: w.reserve })); save(); toast('모든 무기 지급 · 탄약 가득'); };
-$('admHeal').onclick = () => { S.health = 100; if (player?.car) { player.car.health = 100; player.car.damage = 0; } updateAdminBadge(); toast('체력 · 차량 완전 회복'); };
+$('admWant').oninput = () => { game.wanted = +$('admWant').value; game.heat = game.wanted * 3; $('admWantV').textContent = game.wanted; if (game.wanted) { S.noWanted = false; updateAdminBadge(); } };
+$('admTabs').onclick = e => { const t = e.target.closest('button')?.dataset.t; if (!t) return; S.admTab = t; showAdmTab(); };
+function showAdmTab() { const t = S.admTab || 'p'; document.querySelectorAll('#admTabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t)); document.querySelectorAll('#adminPanel .admG').forEach(g => g.hidden = g.dataset.g !== t); }
 
 // ================================================================ weather (clear/cloudy/rain/fog/storm)
 const WX = {
@@ -2854,10 +2851,12 @@ function gangKill(n) {
 
 // ================================================================ skills (grow by doing)
 const SKILLS = { stamina: '체력', driving: '운전', shooting: '사격', strength: '근력' };
+const SKILL_RATE = 6; // v1.9: stats level up about 6x faster than before
+function maxSkills() { S.skills = Object.fromEntries(Object.keys(SKILLS).map(k => [k, 100])); }
 function skillUp(k, amt) {
 	S.skills ||= { stamina: 0, driving: 0, shooting: 0, strength: 0 };
 	const before = Math.floor(S.skills[k] / 10);
-	S.skills[k] = Math.min(100, S.skills[k] + amt);
+	S.skills[k] = Math.min(100, S.skills[k] + amt * SKILL_RATE);
 	if (Math.floor(S.skills[k] / 10) > before) toast(`💪 ${SKILLS[k]} 능력치 상승 · ${Math.floor(S.skills[k])}/100`);
 }
 const skill = k => (S.skills?.[k] || 0) / 100;
@@ -2882,44 +2881,83 @@ function devOverlay() {
 	}
 }
 function buildDevTools() {
-	const host = $('adminPanel'); if (!host || $('devTools')) return;
-	const box = document.createElement('div'); box.id = 'devTools'; box.style.cssText = 'margin-top:10px;border-top:1px solid #ffffff22;padding-top:8px';
-	box.innerHTML = '<div style="font-weight:800;color:#9fd7ff;margin-bottom:4px">🛠 개발자 도구</div>';
-	const chk = (key, label, on) => { const l = document.createElement('label'); l.className = 'chk'; const i = document.createElement('input'); i.type = 'checkbox'; i.checked = !!S[key]; i.onchange = () => { S[key] = i.checked; on?.(i.checked); save(); }; l.append(i, ' ' + label); box.append(l); };
-	const row = (label, el) => { const d = document.createElement('div'); d.className = 'row'; const sp = document.createElement('span'); sp.textContent = label; d.append(sp, el); box.append(d); return sp; };
-	const btns = document.createElement('div'); btns.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin-top:6px';
-	const btn = (label, fn) => { const b = document.createElement('button'); b.className = 'btn ghost'; b.textContent = label; b.onclick = fn; btns.append(b); };
-	chk('devTp', '지도 누르면 그 위치로 순간이동');
-	chk('devFps', 'FPS·디버그 정보 표시');
-	chk('devRun', '초고속 달리기 (3배)');
-	chk('devJump', '슈퍼 점프');
-	chk('devSlowInf', '슬로우 무제한');
-	chk('devFreeze', '시간 멈춤 (해·하늘 고정)', on => { S.timeSpeed = on ? 0 : 1; });
-	const gs = document.createElement('input'); gs.type = 'range'; gs.min = .1; gs.max = 3; gs.step = .1; gs.value = S.devSpeed || 1;
-	const gl = row(`게임 속도 x${S.devSpeed || 1} (오프라인)`, gs); gs.oninput = () => { S.devSpeed = +gs.value; gl.textContent = `게임 속도 x${S.devSpeed} (오프라인)`; };
-	const tod = document.createElement('input'); tod.type = 'range'; tod.min = 0; tod.max = 1439; tod.step = 10; tod.value = S.clock; row('시각', tod); tod.oninput = () => { S.clock = +tod.value; };
-	const ws = document.createElement('select'); for (const k in WX) { const o = document.createElement('option'); o.value = k; o.textContent = WX[k].name; ws.append(o); } ws.value = S.weather || 'clear';
-	ws.onchange = () => setWeather(ws.value); row('날씨', ws);
+	const host = $('adminPanel'); if (!host || host.dataset.built) return; host.dataset.built = 1;
+	const G = g => host.querySelector(`.admG[data-g="${g}"]`);
+	const sec = (g, label, before) => { const d = document.createElement('div'); d.className = 'admSec'; d.textContent = label; before ? G(g).insertBefore(d, before) : G(g).append(d); return d; };
+	const grid = (g, before) => { const d = document.createElement('div'); d.className = 'admGrid'; before ? G(g).insertBefore(d, before) : G(g).append(d); return d; };
+	const btn = (gr, label, fn) => { const b = document.createElement('button'); b.textContent = label; b.onclick = fn; gr.append(b); return b; };
+	const tog = (gr, key, label, on) => { const b = btn(gr, label, () => { S[key] = !S[key]; b.classList.toggle('on', !!S[key]); on?.(S[key]); save(); }); b.className = 'tog'; b.dataset.k = key; b.classList.toggle('on', !!S[key]); return b; };
+	const row = (g, label, el) => { const d = document.createElement('div'); d.className = 'row'; const sp = document.createElement('span'); sp.textContent = label; d.append(sp, el); G(g).append(d); return sp; };
+	const hp = G('p').firstElementChild;
+	// ---- 플레이어 (most used first)
+	sec('p', '자주 쓰는 것', hp);
+	let q = grid('p', hp);
+	btn(q, '❤️ 완전 회복', () => { S.health = 100; S.hunger = 100; S.energy = 100; if (player?.car) { player.car.health = 100; player.car.damage = 0; } updateAdminBadge(); toast('체력 · 배고픔 · 피로 · 차량 완전 회복'); });
+	btn(q, '💪 능력치 최대', () => { maxSkills(); save(); toast('모든 능력치 100'); });
+	btn(q, '💰 돈 +$1,000,000', () => { S.cash = Math.min(999999999, S.cash + 1e6); updateAdminBadge(); save(); toast('+$1,000,000'); });
+	sec('p', '켜고 끄기', hp);
+	q = grid('p', hp);
+	tog(q, 'god', '무적');
+	tog(q, 'infHunger', '배고픔 무한');
+	tog(q, 'infEnergy', '피로 무한');
+	tog(q, 'devRun', '초고속 달리기');
+	tog(q, 'devJump', '슈퍼 점프');
+	sec('p', '수치', hp);
+	// ---- 차·무기
+	sec('c', '자주 쓰는 것');
+	q = grid('c');
+	btn(q, '🔫 모든 무기·탄약', () => { S.weapons = S.weapons.map(() => true); S.ammo = MD.WEAPONS.map(w => ({ mag: w.cap, res: w.reserve })); save(); toast('모든 무기 지급 · 탄약 가득'); });
+	btn(q, '⛽ 지금 차 가득 주유', () => { const c = player.car; if (!c) { toast('차에 타고 있어야 해요'); return; } c.fuel = tankSize(c); c.dryWarn = c.lowWarn = false; if (c.ownIdx != null) (S.carFuel ||= {})[c.ownIdx] = c.fuel; c.nos = 1; toast('연료 · 니트로 가득'); });
+	btn(q, '🔧 타고 있는 차 풀튠', () => { const c = player.car; if (c?.ownIdx == null) { toast('내 차를 타고 있어야 해요'); return; } const m = (S.carMods ||= {})[c.ownIdx] ||= {}; for (const T of TUNE) m[T.id] = T.lv.length - 1; applyTune(c); save(); toast('풀튠 완료'); });
+	btn(q, '🧩 모든 총 파츠', () => { S.att = {}; MD.WEAPONS.forEach((w, i) => { if (w.cap) S.att[i] = ATTS.filter(A => A.ok(w)).map(A => A.id).filter(id => !(id === 'red' && ATTS.find(A => A.id === 'scope').ok(w))); }); wCache.clear(); refreshAtts(); save(); toast('모든 총에 파츠 장착'); });
+	btn(q, '🏠 모든 차·집·차고 소유', () => { for (const t of Object.keys(MD.VEHICLES)) if (t !== 'police' && !S.cars.includes(t)) { S.cars.push(t); spawnOwned(t, S.cars.length - 1); } S.houses = HOUSES.map(h => h.id); S.garages = GARAGES.map(g => g.id); HOUSES.forEach(h => h.marker.group.visible = true); GARAGES.forEach(g => g.marker.group.visible = true); save(); toast('전부 소유했습니다'); });
+	sec('c', '켜고 끄기');
+	q = grid('c');
+	tog(q, 'infAmmo', '무한 탄약');
+	tog(q, 'infFuel', '연료 무한');
+	tog(q, 'infNitro', '니트로 무한');
+	sec('c', '차 소환');
 	const sel = document.createElement('select'); for (const t of Object.keys(MD.VEHICLES)) { const o = document.createElement('option'); o.value = t; o.textContent = MD.VEHICLES[t].name; sel.append(o); }
-	sel.addEventListener('keydown', e => e.stopPropagation()); row('차 소환', sel);
-	box.append(btns);
-	btn('차 소환 (앞에)', () => { const t = sel.value, a = player.camYaw; const c = new Car(t, MD.VEHICLES[t].color, player.pos.x + Math.sin(a) * 6, player.pos.z + Math.cos(a) * 6, a, { owned: true }); c.hand = true; toast(`${MD.VEHICLES[t].name} 소환`); closePause(); });
-	btn('내 차로 등록', () => { const t = sel.value; S.cars.push(t); spawnOwned(t, S.cars.length - 1); save(); toast(`${MD.VEHICLES[t].name} 보유 차량에 추가`); });
-	btn('자유 비행 (노클립)', () => { closePause(); startDrone(); game.drone.dev = true; game.drone.bat = Infinity; toast('자유 비행 · Shift 고속 · F로 내리기'); });
-	btn('목적지로 순간이동', () => { if (!S.waypoint) { toast('지도에서 목적지를 먼저 찍으세요'); return; } devTeleport(S.waypoint.x, S.waypoint.z); setWaypoint(null); closePause(); });
-	btn('주요 장소 순환 이동', () => { const L = mapPlaces(); devTeleport.i = ((devTeleport.i ?? -1) + 1) % L.length; const q = L[devTeleport.i]; devTeleport(q.x, q.z + 3); toast(`→ ${q.label}`); });
-	btn('모든 차·집·차고 소유', () => { for (const t of Object.keys(MD.VEHICLES)) if (t !== 'police' && !S.cars.includes(t)) { S.cars.push(t); spawnOwned(t, S.cars.length - 1); } S.houses = HOUSES.map(h => h.id); S.garages = GARAGES.map(g => g.id); HOUSES.forEach(h => h.marker.group.visible = true); GARAGES.forEach(g => g.marker.group.visible = true); save(); toast('전부 소유했습니다'); });
-	btn('타고 있는 차 풀튠', () => { const c = player.car; if (c?.ownIdx == null) { toast('내 차를 타고 있어야 해요'); return; } const m = (S.carMods ||= {})[c.ownIdx] ||= {}; for (const T of TUNE) m[T.id] = T.lv.length - 1; applyTune(c); save(); toast('풀튠 완료'); });
-	btn('모든 총 파츠', () => { S.att = {}; MD.WEAPONS.forEach((w, i) => { if (w.cap) S.att[i] = ATTS.filter(A => A.ok(w)).map(A => A.id).filter(id => !(id === 'red' && ATTS.find(A => A.id === 'scope').ok(w))); }); wCache.clear(); refreshAtts(); save(); toast('모든 총에 파츠 장착'); });
-	btn('주변 시민 모으기', () => { npcs.filter(n => !n.dead).slice(0, 15).forEach((n, k) => { n.pos.set(player.pos.x + Math.cos(k) * (4 + k * .4), CURB, player.pos.z + Math.sin(k) * (4 + k * .4)); }); toast('시민 15명을 불렀어요'); closePause(); });
-	btn('주변 차 전부 폭파', () => { for (const c of [...cars]) if (c !== player.car && !c.owned && c.pos.distanceTo(player.pos) < 60) c.health = 0; closePause(); });
-	btn('수배·경찰 전부 제거', () => { game.wanted = 0; game.heat = 0; for (const c of [...cars]) if (c.police && c !== player.car) c.remove(); toast('경찰 철수'); });
-	btn('길거리 이벤트 발생', () => { events.cur = null; startEvent(); closePause(); });
-	btn('배고픔·피로 회복', () => { S.hunger = 100; S.energy = 100; toast('배부르고 개운해요'); });
-	btn('하루 건너뛰기', () => { S.clock = 7 * 60; S.day = ((S.day || 0) + 1) % 7; toast('다음날 아침 7시'); });
-	btn('저장 내보내기(복사)', () => { const t = JSON.stringify(S); navigator.clipboard?.writeText(t).then(() => toast('저장 데이터 복사됨'), () => toast('복사 실패')); });
-	host.append(box);
-}() => { S.admin = false; save(); updateAdminBadge(); $('codeMsg').textContent = '관리자 모드를 껐어요'; };
+	sel.addEventListener('keydown', e => e.stopPropagation()); row('c', '차 종류', sel);
+	q = grid('c');
+	btn(q, '🚗 앞에 소환', () => { const t = sel.value, a = player.camYaw; const c = new Car(t, MD.VEHICLES[t].color, player.pos.x + Math.sin(a) * 6, player.pos.z + Math.cos(a) * 6, a, { owned: true }); c.hand = true; toast(`${MD.VEHICLES[t].name} 소환`); closePause(); });
+	btn(q, '📋 내 차로 등록', () => { const t = sel.value; S.cars.push(t); spawnOwned(t, S.cars.length - 1); save(); toast(`${MD.VEHICLES[t].name} 보유 차량에 추가`); });
+	// ---- 세계
+	const want = G('w').firstElementChild;
+	sec('w', '자주 쓰는 것', want);
+	q = grid('w', want);
+	btn(q, '🚓 수배·경찰 전부 제거', () => { game.wanted = 0; game.heat = 0; for (const c of [...cars]) if (c.police && c !== player.car) c.remove(); updateAdminBadge(); toast('경찰 철수'); });
+	btn(q, '🌅 하루 건너뛰기', () => { S.clock = 7 * 60; S.day = ((S.day || 0) + 1) % 7; toast('다음날 아침 7시'); });
+	btn(q, '🎲 길거리 이벤트', () => { events.cur = null; startEvent(); closePause(); });
+	btn(q, '👥 주변 시민 모으기', () => { npcs.filter(n => !n.dead).slice(0, 15).forEach((n, k) => { n.pos.set(player.pos.x + Math.cos(k) * (4 + k * .4), CURB, player.pos.z + Math.sin(k) * (4 + k * .4)); }); toast('시민 15명을 불렀어요'); closePause(); });
+	btn(q, '💥 주변 차 전부 폭파', () => { for (const c of [...cars]) if (c !== player.car && !c.owned && c.pos.distanceTo(player.pos) < 60) c.health = 0; closePause(); });
+	sec('w', '켜고 끄기', want);
+	q = grid('w', want);
+	tog(q, 'noWanted', '수배 안 받기');
+	tog(q, 'devSlowInf', '슬로우 무제한');
+	tog(q, 'devFreeze', '시간 멈춤', on => { S.timeSpeed = on ? 0 : 1; });
+	sec('w', '수치', want);
+	const gs = document.createElement('input'); gs.type = 'range'; gs.min = .1; gs.max = 3; gs.step = .1; gs.value = S.devSpeed || 1;
+	const gl = row('w', `게임 속도 x${S.devSpeed || 1} (오프라인)`, gs); gs.oninput = () => { S.devSpeed = +gs.value; gl.textContent = `게임 속도 x${S.devSpeed} (오프라인)`; };
+	const tod = document.createElement('input'); tod.type = 'range'; tod.min = 0; tod.max = 1439; tod.step = 10; tod.value = S.clock; row('w', '시각', tod); tod.oninput = () => { S.clock = +tod.value; };
+	const ws = document.createElement('select'); for (const k in WX) { const o = document.createElement('option'); o.value = k; o.textContent = WX[k].name; ws.append(o); } ws.value = S.weather || 'clear';
+	ws.onchange = () => setWeather(ws.value); row('w', '날씨', ws);
+	// ---- 디버그
+	sec('d', '이동');
+	q = grid('d');
+	btn(q, '📍 목적지로 순간이동', () => { if (!S.waypoint) { toast('지도에서 목적지를 먼저 찍으세요'); return; } devTeleport(S.waypoint.x, S.waypoint.z); setWaypoint(null); closePause(); });
+	btn(q, '🔁 주요 장소 순환', () => { const L = mapPlaces(); devTeleport.i = ((devTeleport.i ?? -1) + 1) % L.length; const q = L[devTeleport.i]; devTeleport(q.x, q.z + 3); toast(`→ ${q.label}`); });
+	btn(q, '🕊 자유 비행 (노클립)', () => { closePause(); startDrone(); game.drone.dev = true; game.drone.bat = Infinity; toast('자유 비행 · Shift 고속 · F로 내리기'); });
+	sec('d', '켜고 끄기');
+	q = grid('d');
+	tog(q, 'devTp', '지도 눌러 순간이동');
+	tog(q, 'devFps', 'FPS·디버그 정보');
+	sec('d', '기타');
+	q = grid('d');
+	btn(q, '💾 저장 내보내기(복사)', () => { const t = JSON.stringify(S); navigator.clipboard?.writeText(t).then(() => toast('저장 데이터 복사됨'), () => toast('복사 실패')); });
+	btn(q, '🚪 관리자 끄기', () => { S.admin = false; save(); updateAdminBadge(); $('codeMsg').textContent = '관리자 모드를 껐어요'; });
+	showAdmTab();
+}
 updateAdminBadge();
 $('qPause').onchange = e => { S.quality = e.target.value; setupPost(); save(); };
 $('viewSel').onchange = e => { S.view = e.target.value; };
@@ -3173,6 +3211,7 @@ function slowMo(dt) {
 }
 function step(dt) {
 	game.time += dt;
+	if (S.admin && !window.eungaeOnline?.on) { if (S.infHunger) S.hunger = 100; if (S.infEnergy) S.energy = 100; const pc = player?.car; if (pc) { if (S.infFuel) { pc.fuel = tankSize(pc); pc.dryWarn = pc.lowWarn = false; } if (S.infNitro && pc.V.nitro) pc.nos = 1; } }
 	if (S.admin) { if (S.god) { S.health = 100; if (player?.car) { player.car.health = 100; player.car.damage = 0; } } if (S.noWanted) { game.wanted = 0; game.heat = 0; } }
 	if (pressed.has('v')) { S.view = S.view === 'first' ? 'third' : 'first'; tut.views++; camState.snap = true; toast(S.view === 'first' ? '1인칭 시점' : '3인칭 시점'); }
 	if (pressed.has('p')) { enterPhoto(); return; }
