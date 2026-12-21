@@ -41,7 +41,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release
-const GAME_VERSION = 'v1.8.1 「크루」';
+const GAME_VERSION = 'v1.8.2 「꽉 찬 화면」';
 $('ver').textContent = GAME_VERSION;
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
 function checkUpdate() {
@@ -209,8 +209,19 @@ function setupPost() {
 // Keep the drawing buffer and camera aspect in sync with the canvas' real on-screen size.
 // iOS Safari fires 'resize' before innerWidth/innerHeight are updated on rotation, which left the
 // picture squashed; so we measure the canvas itself and re-check every frame.
-let viewW = 0, viewH = 0;
+let viewW = 0, viewH = 0, vpW = 0, vpH = 0;
+// The real visible area. 100vh on iOS Safari is the *large* viewport (behind the toolbar), which made the
+// CSS-rotated game too long and cut off its right edge; innerWidth/innerHeight is what is actually visible.
+function syncViewport() {
+	const w = Math.round(innerWidth), h = Math.round(innerHeight);
+	if (!w || !h) return false;
+	if (w === vpW && h === vpH) return false;
+	vpW = w; vpH = h;
+	const st = document.documentElement.style; st.setProperty('--vpw', w + 'px'); st.setProperty('--vph', h + 'px');
+	return true;
+}
 function fitView(force = false) {
+	syncViewport();
 	const w = Math.round(canvas.clientWidth || innerWidth), h = Math.round(canvas.clientHeight || innerHeight);
 	if (!w || !h || (!force && w === viewW && h === viewH)) return;
 	viewW = w; viewH = h;
@@ -3131,7 +3142,7 @@ function frame(now) {
 	requestAnimationFrame(frame);
 	const raw = now - last;
 	const dt = Math.min(.05, raw / 1000); last = now;
-	applyOrient();
+	syncViewport(); applyOrient();
 	if (!game.started) return;
 	online.update(dt);
 	if (!uiOpen && !player.dead) netplay.update(dt);
