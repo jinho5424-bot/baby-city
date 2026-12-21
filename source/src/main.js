@@ -40,7 +40,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release
-const GAME_VERSION = 'v1.4.2 「드리프트」';
+const GAME_VERSION = 'v1.5.0 「슬로우」';
 $('ver').textContent = GAME_VERSION;
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
 function checkUpdate() {
@@ -2732,9 +2732,24 @@ function frame(now) {
 	applyOrient();
 	fitView();
 	if (photo.active) { updateTouchUI(); if (pressed.has('p')) exitPhoto(); pressed.clear(); mouse.clicked = false; renderPhoto(); return; }
-	if (!uiOpen) step(dt); else updateTouchUI();
+	if (!uiOpen) step(slowMo(dt)); else updateTouchUI();
 	pressed.clear(); mouse.clicked = false;
 	render(dt);
+}
+// slow motion (Z / 슬로우 button): world runs at 30% for up to 8 s, gauge refills; offline only
+const slow = { on: false, gauge: 8 };
+function slowMo(dt) {
+	if (pressed.has('z')) {
+		if (window.eungaeOnline?.on) toast('슬로우는 오프라인에서만 쓸 수 있어요');
+		else if (!slow.on && slow.gauge < 1) toast('슬로우 게이지 충전 중');
+		else { slow.on = !slow.on; toast(slow.on ? '슬로우 모션' : '슬로우 해제'); sfxTone(slow.on ? 180 : 360, .2, 'sine', .08); }
+	}
+	if (slow.on && (window.eungaeOnline?.on || player?.dead)) slow.on = false;
+	if (slow.on) { slow.gauge -= dt; if (slow.gauge <= 0) { slow.on = false; toast('슬로우 해제'); } }
+	else slow.gauge = Math.min(8, slow.gauge + dt * .5);
+	$('slowBtn')?.classList.toggle('lit', slow.on);
+	if (grade) grade.uniforms.hurt.value = Math.max(grade.uniforms.hurt.value, slow.on ? .18 : 0);
+	return slow.on ? dt * .3 : dt;
 }
 function step(dt) {
 	game.time += dt;
