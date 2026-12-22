@@ -131,5 +131,5 @@ export function createClutter() {
 			im.instanceColor.clearUpdateRanges(); im.instanceColor.addUpdateRange(0, n * 3); im.instanceColor.needsUpdate = true;
 		}
 	}
-	return { add, build, stream, update, items, get rebuilds() { return draws; }, get meshes() { return meshes; } };
+	return { add, build, stream, update, items, cells, get rebuilds() { return draws; }, get meshes() { return meshes; } };
 }

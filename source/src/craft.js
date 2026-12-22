@@ -1,6 +1,8 @@
 // Boats, yacht, helicopter and plane (v1.9). Procedural low-poly models + arcade physics.
 // Kept apart from models.js so the realistic-model work there is untouched.
 import * as THREE from 'three';
+import { decompose, trianglesOf, placed, edgeDist } from './hitbox.js';
+import { partsOf } from './shapes.js';
 import { world, groundY, floorY, solidsNear, CURB, TOWN, MAP, isLand, shoreAt, toLand, groundUnder } from './world.js';
 import { createFlight } from './flight.js';
 import { MILITARY, tuned, makeMilitary } from './military.js';
@@ -98,7 +100,7 @@ export function craftSpots() {
 }
 const pierBox = () => { const { X0, X1 } = world.bounds, I = world.island, px = (X0 + X1) / 2, pz = I.GZ1 + I.BEACH - 4; return [px - .5, pz - 2, px + 4.5, pz + 62]; };
 function hitsSolid(p, r = 1) {
-	for (const s of solidsNear(p.x, p.z, r + 2)) if (p.x > s.x0 - r && p.x < s.x1 + r && p.z > s.z0 - r && p.z < s.z1 + r && p.y < s.h + CURB) return true;
+	for (const s of solidsNear(p.x, p.z, r + 2)) if (s.parts || s.src) { for (const k of partsOf(s) || []) if (p.y < k.y1 + r * .5 && p.y > k.y0 - r && edgeDist(k.p, p.x, p.z).d < r) return true; } else if (p.x > s.x0 - r && p.x < s.x1 + r && p.z > s.z0 - r && p.z < s.z1 + r && p.y < s.h + CURB) return true;
 	return false;
 }
 
@@ -134,6 +136,27 @@ export function createCraft(ctx) {
 	}
 	function respawn(type) { const u = units[type]; if (!u) return; const sp = craftSpots()[type]; u.pos.set(sp.x, u.D.kind === 'boat' ? WATER_Y : groundY(sp.x, sp.z), sp.z); u.a = sp.a; u.v = u.vy = u.pitch = u.roll = u.rpm = 0; u.vel.set(0, 0, 0); u.air = false; u.plate = u.D.plate; u.warned = false; u.ghost = 0; u.carpet = 0; fx.rest(u.obj); place(u); }
 	const owned = type => !!ctx.S.crafts?.[type];
+	const standing = () => Object.values(units).filter(u => u !== ctx.game.ride && u.obj.visible); // what a bullet can hit
+	// parked aircraft stop people and cars, in their own outline (wings are high enough to walk under)
+	const outlines = new Map();
+	function parked() {
+		const out = [];
+		for (const u of standing()) {
+			if (u.D.kind === 'boat' || u.air || u.ghost) continue; const p = ctx.player().pos; if (Math.abs(p.x - u.pos.x) > 40 || Math.abs(p.z - u.pos.z) > 40) continue;
+			if (!outlines.has(u.type)) {
+				const L = [], inv = new THREE.Matrix4(); u.obj.updateWorldMatrix(true, true); inv.copy(u.obj.matrixWorld).invert();
+				u.obj.traverse(o => { if (!o.isMesh || !o.visible || o.material.blending === THREE.AdditiveBlending || o.material.alphaTest) return; L.push(...decompose(trianglesOf(o.geometry, new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)))); });
+				outlines.set(u.type, L.filter(k => Math.max(k.x1 - k.x0, k.z1 - k.z0) > .15));
+			}
+			const key = u.pos.x + ',' + u.pos.y + ',' + u.pos.z + ',' + u.a; if (u.solid?.key !== key) {
+				const c = Math.cos(u.a), s = Math.sin(u.a), parts = placed(outlines.get(u.type), [c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, u.pos.x, u.pos.y, u.pos.z, 1]), R = (f, k) => f(...parts.map(q => q[k]));
+				u.solid = { key, parts, kind: 'soft', big: true, h: 3, x0: R(Math.min, 'x0'), x1: R(Math.max, 'x1'), z0: R(Math.min, 'z0'), z1: R(Math.max, 'z1') };
+			}
+			out.push(u.solid);
+		}
+		return out;
+	}
+	(world.movable ||= []).push(parked);
 	function init() { for (const t in CRAFT) unit(t); }
 
 	// interaction prompt for the player on foot. returns html or ''
@@ -414,5 +437,5 @@ export function createCraft(ctx) {
 	}
 	// everything in the air jumps by d (space.js): vapour trails would be drawn right across, so they start afresh
 	function shift(d) { for (const s of shells) { s.p.x += d.x; s.p.z += d.z; } if (ctx.game.ride) { fx.drop(ctx.game.ride.obj); place(ctx.game.ride); } }
-	return { shift, eject, remote, remoteEvent, dropFx: o => fx.drop(o), get state() { const u = ctx.game.ride; return [(u.gear ? 1 : 0) | (u.bayT > 0 ? 2 : 0) | (u.boosting ? 4 : 0), u.D.homing && u.lockId || 0]; }, fxCount: fx.count, shells, retune, damage, launch, get stealth() { const u = ctx.game.ride; return u?.air && u.D.stealth || 0; }, init, prompt, update, camera: camera_, sound: () => ctx.game.ride && flies(ctx.game.ride) ? flight.sound(ctx.game.ride) : null, leave, respawn, units, owned, giveAll: () => { ctx.S.crafts = Object.fromEntries(Object.keys(CRAFT).map(k => [k, 1])); } };
+	return { standing, shift, eject, remote, remoteEvent, dropFx: o => fx.drop(o), get state() { const u = ctx.game.ride; return [(u.gear ? 1 : 0) | (u.bayT > 0 ? 2 : 0) | (u.boosting ? 4 : 0), u.D.homing && u.lockId || 0]; }, fxCount: fx.count, shells, retune, damage, launch, get stealth() { const u = ctx.game.ride; return u?.air && u.D.stealth || 0; }, init, prompt, update, camera: camera_, sound: () => ctx.game.ride && flies(ctx.game.ride) ? flight.sound(ctx.game.ride) : null, leave, respawn, units, owned, giveAll: () => { ctx.S.crafts = Object.fromEntries(Object.keys(CRAFT).map(k => [k, 1])); } };
 }
