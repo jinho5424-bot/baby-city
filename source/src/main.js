@@ -86,7 +86,7 @@ function stripDev() { MD.WEAPONS.forEach((w, i) => { if (w.dev && !S.admin) S.we
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.4.0 「사장님」';
+const GAME_VERSION = 'v2.5.0 「놀거리 가득」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -2528,10 +2528,10 @@ function interactions(dt) {
 }
 function showPrompt(prompt) {
 	const el = $('prompt');
-	if (prompt) { el.innerHTML = prompt; el.hidden = false; } else el.hidden = true;
+	if (prompt) { el.innerHTML = prompt; el.hidden = isTouch && !!game.fair; } else el.hidden = true; // at the fair the button alone says it, the middle of a phone's screen is for aiming
 	// phones: an R-action in the prompt (정비소, 수리 ...) gets its own big on-screen button, also while driving
-	const fb = showPrompt.f ||= document.querySelector('#pad [data-key="f"]'), fl = /<kbd>F<\/kbd>[^·]*(들어가기|나가기|올라가기|내려가기|체포|일으키기)/.exec(prompt || '');
-	const ft = !fl ? '탑승' : { 들어가기: '입장', 나가기: '나가기', 올라가기: '올라가기', 내려가기: '내려가기', 체포: '체포', 일으키기: '일으키기' }[fl[1]]; if (fb && fb.textContent !== ft) fb.textContent = ft;
+	const fb = showPrompt.f ||= document.querySelector('#pad [data-key="f"]'), fl = /<kbd>F<\/kbd>[^·]*(들어가기|나가기|올라가기|내려가기|체포|일으키기|그만하기|그만두기|스카이다이빙|범퍼카|사격장|농구|망치|잠입)/.exec(prompt || '');
+	const ft = !fl ? '탑승' : { 들어가기: '입장', 나가기: '나가기', 올라가기: '올라가기', 내려가기: '내려가기', 체포: '체포', 일으키기: '일으키기', 그만하기: '그만', 그만두기: '그만', 스카이다이빙: '뛰어내리기' }[fl[1]] || '시작'; if (fb && fb.textContent !== ft) fb.textContent = ft;
 	const ab = $('actBtn');
 	if (ab) {
 		const m = prompt && prompt.match(/<kbd>R<\/kbd>\s*([^·<]+)/);
@@ -3120,7 +3120,7 @@ function updateHUD(dt) {
 	if (game.funTxt) obj = `<b>도전</b>${game.funTxt}`;
 	if (game.drone || game.ride) obj = game.objOverride || obj;
 	const bt = buffText(); if (bt) obj += `<br><small style="color:#9fe0b0">${bt}</small>`;
-	$('objective').innerHTML = obj;
+	$('objective').innerHTML = obj; document.body.classList.toggle('trip', !!trips?.busy);
 }
 
 // ================================================================ pause menu & settings
@@ -4227,7 +4227,7 @@ function updateTouchUI() {
 		$('flyFlare').hidden = !CRAFT[ty].plate; $('flySight').hidden = $('flyCarpet').hidden = CRAFT[ty].weapon !== 'bomb'; $('flyFire').hidden = CRAFT[ty].weapon !== 'jet'; $('flyFire').textContent = rk === 'heli' ? '🚀 로켓' : '🚀 미사일';
 	}
 	if (flying) $('nosBtn').hidden = false; else if (!player?.car) $('nosBtn').hidden = true;
-	const fireTxt = rk && CRAFT[game.ride.type].weapon === 'bomb' ? '폭탄' : '사격'; if ($('fireBtn').textContent !== fireTxt) $('fireBtn').textContent = fireTxt;
+	const fireTxt = rk && CRAFT[game.ride.type].weapon === 'bomb' ? '폭탄' : { hoop: '던지기', tower: '내리치기' }[game.fair?.id] || '사격'; if ($('fireBtn').textContent !== fireTxt) $('fireBtn').textContent = fireTxt;
 	{ const t = flying ? '부스트' : player?.car?.V.light ? '전력 질주' : '니트로'; if ($('nosBtn').textContent !== t) $('nosBtn').textContent = t; }
 	if (!rk && pad.dataset.rk) { pad.dataset.rk = ''; if ($('flySight').classList.contains('lit')) { $('flySight').classList.remove('lit'); mouse.right = false; } }
 	if (rk && isTouch) wheelUpdate(1 / 60);

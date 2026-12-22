@@ -198,6 +198,7 @@ canvas#game{touch-action:none}
 #pad.driving .foot{display:none}
 #pad:not(.driving) .drive{display:none}
 body.touch .controls,body.touch .objective{display:none!important}
+body.touch.trip .objective{display:block!important;left:50%;bottom:calc(8px + var(--sab));max-width:none;transform:translateX(-50%);padding:6px 12px;border:0;font-size:12px;white-space:nowrap;z-index:5}body.touch.trip .objective b{display:none}
 body.touch .mapwrap{left:calc(8px + var(--sal));top:calc(8px + var(--sat));bottom:auto}
 body.touch #minimap{width:110px;height:110px}
 body.touch .top{display:none}

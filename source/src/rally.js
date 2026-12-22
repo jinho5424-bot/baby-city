@@ -74,7 +74,7 @@ export function createRally(c) {
 	return {
 		update, starts, get on() { return !!R; }, stop: clean, record: id => S.rally?.[id] == null ? '' : clock(S.rally[id]),
 		prompt() {
-			if (R) return R.t > 0 ? '<kbd>R</kbd> 길로 돌아가기' : ''; const p = c.player(), q = p.car ? p.car.pos : p.pos, s = starts().find(s => Math.hypot(s.x - q.x, s.z - q.z) < (p.car ? 8 : 4)); if (!s || p.car && Math.abs(p.car.vf) > 9) return '';
+			if (R) return R.t > 2 && (R.me.off > R.C.half || Math.abs(R.car.vf) < 3) ? '<kbd>R</kbd> 길로 돌아가기' : ''; const p = c.player(), q = p.car ? p.car.pos : p.pos, s = starts().find(s => Math.hypot(s.x - q.x, s.z - q.z) < (p.car ? 8 : 4)); if (!s || p.car && Math.abs(p.car.vf) > 9) return '';
 			if (c.pressed.has('r')) { begin(s.id); return ''; } const b = S.rally?.[s.id]; return `<kbd>R</kbd> ${s.name}${b == null ? '' : ` · 최고 ${clock(b)}`}${p.car ? '' : ' · 차가 없으면 빌려줘요'}`;
 		},
 		icons: () => R ? [{ ...R.gate, col: '#4adfff', label: '다음 지점', r: 7 }, ...R.foes.map(o => ({ x: o.car.pos.x, z: o.car.pos.z, col: o.car.color, label: o.name, r: 6, near: true }))] : [],
