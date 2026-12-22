@@ -4,6 +4,7 @@
 // [start, length, words] for a voice. Until a pack has arrived every call returns false/null and the caller falls
 // back to the small synthesised effect. Sources and licences: assets/CREDITS.md.
 import CLIPS from './sounds.json';
+import { assetUrl } from './offline.js';
 const BASE = 'assets/sound/';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -87,7 +88,7 @@ export function createSound(c) {
 		if (p) { p.used = performance.now(); return p.buf ? p : null; }
 		if (!ctx) return null;
 		packs.set(name, p = { buf: null, at: null, used: performance.now() });
-		fetch(BASE + name + '.mp3').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(a => decode(a, name[1] === '-' ? 24000 : 0))
+		fetch(assetUrl(BASE + name + '.mp3')).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(a => decode(a, name[1] === '-' ? 24000 : 0))
 			.then(b => { p.at = align(name, b); p.buf = b; if (name[1] === '-') trim(); })
 			.catch(() => setTimeout(() => packs.delete(name), 15000)); // offline or a bad connection: try again later
 		return null;
@@ -333,7 +334,7 @@ export function createSound(c) {
 		if (!on) { if (tune.on) { tune.on = false; musicEl.pause(); } return; }
 		if (tune.on) return;
 		tune.on = true;
-		const T = STATIONS[tune.st].tracks, url = BASE + 'r-' + T[tune.i % T.length] + '.mp3';
+		const T = STATIONS[tune.st].tracks, url = assetUrl(BASE + 'r-' + T[tune.i % T.length] + '.mp3');
 		if (!musicEl.src.endsWith(url)) musicEl.src = url;
 		musicEl.play()?.catch?.(() => { });
 	}
