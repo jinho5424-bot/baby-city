@@ -1,0 +1,168 @@
+// Drivers. They keep their distance, stop for people, drive round whatever blocks the lane, make room for sirens,
+// flee from gunfire and get out of a car that is about to burn. Police drivers split up: some follow, some cut you off.
+import { RX, RZ, WALK } from './world.js';
+const LANE = 2.5;
+
+export function createTraffic(A) {
+	const { c, rand, clamp, wrapA } = A, { game, cars, S } = c;
+	const sirens = [];
+	const rx = i => RX[i], rz = j => RZ[j];
+	const same = (a, b) => a[0] === b[0] && a[1] === b[1];
+
+	// a getaway driver picks the street that leads away from everyone chasing; a scared one the street away from the shots
+	function awayNode(k, opts) {
+		const hs = k.fleeFrom?.().map(h => h.pos) || (k.ai.panic > 0 ? [{ x: k.ai.fx, z: k.ai.fz }] : []), f = k.fwd;
+		const score = o => { const x = rx(o[0]), z = rz(o[1]), dx = x - k.pos.x, dz = z - k.pos.z; return Math.min(...hs.map(h => Math.hypot(x - h.x, z - h.z)), 400) + (dx * f.x + dz * f.y) / (Math.hypot(dx, dz) || 1) * 25 + rand() * 20; };
+		let best = opts[0], bs = -Infinity; for (const o of opts) { const s = score(o); if (s > bs) { bs = s; best = o; } } return best;
+	}
+	function scare(p, r) {
+		for (const k of cars) if (k.ai?.mode === 'traffic' && k.driver === 'npc' && !k.police) {
+			const d = Math.hypot(k.pos.x - p.x, k.pos.z - p.z); if (d > r) continue;
+			const was = k.ai.panic > 0; k.ai.panic = 5 + rand() * 3; k.ai.fx = p.x; k.ai.fz = p.z;
+			if (!was) k.ai.panicIn = .2 + rand() * .5; // it takes a moment to react
+		}
+	}
+	function bail(k) { // the car is done for: everybody out, the driver runs
+		const p = c.player(), n = c.npcs.find(n => !n.mob && !n.off && !n.cop && !n.waitHelp && !n.thief && !n.robber && !n.coopGang && (n.dead ? n.deadT > 5 && !n.model.visible : Math.hypot(n.pos.x - p.pos.x, n.pos.z - p.pos.z) > 110));
+		if (n) { c.placeNPC(n); n.gang = null; n.armed = false; const s = Math.cos(k.a), t = -Math.sin(k.a), o = k.V.W / 2 + .6; n.pos.set(k.pos.x + s * o, 0, k.pos.z + t * o); n.collide(.34); A.rejoin(n); const m = A.mind(n); m.tx = k.pos.x; m.tz = k.pos.z; n.flee = 10; n.model.visible = true; A.say(n, 'swear', true); }
+		k.clearOcc(); k.ai = { mode: 'idle', left: game.time }; k.throttle = 0; k.hand = true;
+	}
+	// is the oncoming lane free for the next stretch? (dx, dz: driving direction)
+	function laneFree(k, dx, dz, skip) {
+		for (const o of cars) {
+			if (o === k || o === skip) continue;
+			const x = o.pos.x - k.pos.x, z = o.pos.z - k.pos.z, along = x * dx + z * dz, right = -x * dz + z * dx + (k.ai.at ?? LANE);
+			if (along > -4 && along < 30 && Math.abs(right + LANE) < 1.9) return false;
+		}
+		return true;
+	}
+
+	function drive(k, dt) {
+		const ai = k.ai, px = k.pos.x, pz = k.pos.z, p = c.player(), mode = ai.mode, sin = Math.sin(k.a), cos = Math.cos(k.a);
+		if (k.parked) { k.throttle = 0; k.brakeIn = 0; k.hand = true; k.steer = 0; if (k.crewless) { ai.mode = 'idle'; k.siren = true; } return; }
+		let tx, tz, v = ai.cruise ||= 9.8 + rand() * 3.4; // everybody has their own pace
+		const chase = mode === 'chase', deliver = mode === 'deliver', flee = mode === 'flee', auto = mode === 'auto', calm = mode === 'traffic' || auto;
+		if (chase || deliver) {
+			const goal = deliver ? ai.dest.pos : A.target(), dist = Math.hypot(goal.x - px, goal.z - pz), foot = !deliver && !p.car;
+			if ((ai.lookT = (ai.lookT || 0) - dt) <= 0) { ai.lookT = .18; ai.clear = dist < 70 && A.sees(px, 1, pz, goal.x, 1, goal.z); }
+			if (ai.clear) {
+				tx = goal.x; tz = goal.z;
+				if (deliver) v = dist < 11 ? 0 : Math.min(16, (dist - 9) * .8);
+				else if (foot) v = clamp((dist - 15) * 1.1, 0, 22); // pull up at a distance and get out
+				else { v = dist < 8 ? 20 : 22; const lead = Math.min(1.2, dist / 25); tx += p.car.vel.x * lead; tz += p.car.vel.y * lead; } // aim where the car is going to be
+			} else {
+				// along the streets; every second unit heads for where the player is going, to cut the way off
+				let gx = goal.x, gz = goal.z;
+				if (chase && p.car) { ai.cut ??= cars.filter(o => o.police && o.ai?.mode === 'chase').length % 2 === 0; if (ai.cut) { gx += p.car.vel.x * 4.5; gz += p.car.vel.y * 4.5; } }
+				let N = ai.node || c.nearestNode(px, pz);
+				if (Math.hypot(rx(N[0]) - px, rz(N[1]) - pz) < 9) { let bd = Infinity, best = N; for (const o of c.neighbors(...N)) { const d = Math.hypot(rx(o[0]) - gx, rz(o[1]) - gz); if (d < bd) { bd = d; best = o; } } N = best; }
+				ai.node = N; tx = rx(N[0]); tz = rz(N[1]); v = deliver ? 17 : 26;
+			}
+			if (chase) {
+				k.siren = true;
+				for (const o of cars) if (o !== k && o.police && o.ai?.mode === 'chase') { // units don't ram each other
+					const dx = o.pos.x - px, dz = o.pos.z - pz, along = dx * sin + dz * cos; if (along > 0 && along < 13 && Math.abs(dx * cos - dz * sin) < 2.2) v = Math.min(v, Math.max(0, o.vf + (along - 7)));
+				}
+			}
+		} else {
+			if (flee && !ai.from) { ai.from = c.nearestNode(px, pz); ai.to = awayNode(k, c.neighbors(...ai.from)); }
+			if (ai.panicIn > 0) ai.panicIn -= dt; else if (ai.panic > 0) ai.panic -= dt;
+			const scared = mode === 'traffic' && ai.panic > 0 && !(ai.panicIn > 0);
+			let ax = rx(ai.from[0]), az = rz(ai.from[1]), bx = rx(ai.to[0]), bz = rz(ai.to[1]), len = Math.hypot(bx - ax, bz - az) || 1, dx = (bx - ax) / len, dz = (bz - az) / len;
+			let along = (px - ax) * dx + (pz - az) * dz, remain = len - along;
+			if (scared && !ai.turned && remain > 14 && along > 10) { // the shots come from ahead: turn round
+				const fa = (ai.fx - px) * dx + (ai.fz - pz) * dz, fs = Math.abs((ai.fx - px) * dz - (ai.fz - pz) * dx);
+				if (fa > 7 && fa < 45 && fs < 14 && laneFree(k, dx, dz)) { ai.turned = true; [ai.from, ai.to] = [ai.to, ai.from]; ai.pass = 0; return drive(k, 0); }
+			}
+			if (!(ai.panic > 0)) ai.turned = false;
+			if (remain < 8) {
+				const opts = c.neighbors(...ai.to).filter(o => !same(o, ai.from));
+				let nx = opts.length ? opts[(rand() * opts.length) | 0] : ai.from;
+				if (auto && S.waypoint && opts.length) { const w = o => Math.hypot(rx(o[0]) - S.waypoint.x, rz(o[1]) - S.waypoint.z); nx = opts.reduce((b, o) => w(o) < w(b) ? o : b); }
+				if ((flee || scared) && opts.length) nx = awayNode(k, opts);
+				ai.from = ai.to; ai.to = nx; ai.pass = 0; ai.block = 0;
+				return drive(k, dt);
+			}
+			ai.at = -(px - ax) * dz + (pz - az) * dx; // how far right of the centre line we are
+			let lane = LANE; ai.queue = false;
+			if (auto) v = ai.speed || 16; else if (flee) v = 24; else if (scared) v = 18;
+			if (remain < 18) v = Math.min(v, auto ? 9 : flee || scared ? 12 : 7);
+			// traffic light
+			const light = c.signalGreen(Math.abs(dx) > .5 ? 'x' : 'z');
+			if (light !== 'g' && !flee && !scared && remain > WALK + 3.6 && remain < WALK + 3.6 + (light === 'y' ? 6 : 14)) { v = Math.max(0, (remain - (WALK + 4)) * 1.2); ai.queue = true; }
+			if (calm) {
+				// a siren close by: pull over to the right and let it through
+				for (const o of sirens) if (o !== k) { const ox = o.pos.x - px, oz = o.pos.z - pz, a = ox * dx + oz * dz, s = Math.abs(ox * dz - oz * dx); if (s < 7 && a < 14 && a > -42 && Math.abs(o.vf) > 5 && remain > 16) { lane = 3.7; v = Math.min(v, 3); ai.queue = true; ai.pass = 0; } }
+				// whatever is in front
+				let lead = null, gap = 1e9;
+				for (const o of cars) {
+					if (o === k) continue;
+					const ox = o.pos.x - px, oz = o.pos.z - pz; if (ox > 26 || ox < -26 || oz > 26 || oz < -26) continue;
+					const a = ox * sin + oz * cos; if (a < .5) continue;
+					if (remain < 24 && a < 15 && Math.abs(o.vf) > 1 && Math.abs(Math.cos(o.a - k.a)) < .85) { // paths cross at the junction: the one further away lets the other through
+						const T = .9, cx = ox + (o.vel.x - k.vel.x) * T, cz = oz + (o.vel.y - k.vel.y) * T, C = ai.to, od = Math.hypot(o.pos.x - rx(C[0]), o.pos.z - rz(C[1])), kd = Math.hypot(px - rx(C[0]), pz - rz(C[1]));
+						if (cx * cx + cz * cz < 25 && (kd > od + .5 || !o.ai)) v = Math.min(v, 1.5);
+					}
+					if (Math.abs(ox * cos - oz * sin) > (k.V.W + o.V.W) / 2 + .35) continue;
+					const g = a - (k.V.L + o.V.L) / 2; if (g < gap) { gap = g; lead = o; }
+				}
+				ai.pass = Math.max(0, (ai.pass || 0) - dt);
+				if (lead) {
+					const lv = Math.max(0, lead.vel.x * sin + lead.vel.y * cos), still = lv < .6, waiting = lead.ai && lead.ai.queue && lead.driver === 'npc';
+					if (ai.pass > 0) v = Math.min(v, Math.max(3.2, lv + (gap - 1)));
+					else {
+						v = Math.min(v, Math.max(0, lv + (gap - (still && !waiting ? 5 : 2.4)) * .9));
+						if (waiting) { ai.queue = true; ai.block = 0; }
+						else if (still && gap < 8) { // broken down, crashed, or just parked in the lane
+							ai.block = (ai.block || 0) + dt;
+							if (ai.block > 1.3 && remain > 20 && laneFree(k, dx, dz, lead)) { ai.pass = 5; ai.block = 0; }
+							else if (ai.block > 2.5) honk(k, lead);
+						}
+					}
+				} else ai.block = 0;
+				if (ai.pass > 0) {
+					lane = -2.3; v = Math.min(v, 7);
+					if (remain < 13 || ai.pass < 3.6 && !cars.some(o => { if (o === k) return false; const ox = o.pos.x - px, oz = o.pos.z - pz, a = ox * dx + oz * dz; return a > -5.5 && a < 9 && Math.abs(-ox * dz + oz * dx + ai.at - LANE) < 1.8; })) ai.pass = 0; // past it: back into our lane
+				}
+				// people on the road
+				const hit = (hx, hz, me) => { const ox = hx - px, oz = hz - pz, a = ox * sin + oz * cos - k.V.L / 2; if (a < -.5 || a > 11 || Math.abs(ox * cos - oz * sin) > k.V.W / 2 + .75) return; const w = Math.max(0, (a - 1.8) * 1.1); if (scared && a > 2) return; if (w < v) v = w; if (me && a < 5) honk(k); };
+				if (!p.car && !game.ride) hit(p.pos.x, p.pos.z, true);
+				A.near(px + sin * 7, pz + cos * 7, 9, n => hit(n.pos.x, n.pos.z));
+			}
+			const look = Math.min(len, along + (ai.pass > 0 ? 6.5 : 9));
+			tx = ax + dx * look - dz * lane; tz = az + dz * look + dx * lane;
+			if (mode === 'traffic' && !k.modeCar && !k.police && k.health < 32 && Math.abs(k.vf) < 5 && k.occ.length && !k.V.bike) { bail(k); return; }
+			if (scared && Math.abs(wrapA(Math.atan2(tx - px, tz - pz) - k.a)) > 1.2) v = Math.min(v, 5); // tight turn
+		}
+		const diff = wrapA(Math.atan2(tx - px, tz - pz) - k.a);
+		k.steer = clamp(-diff * 2.2, -1, 1);
+			if (calm && Math.abs(diff) > .4) v = Math.min(v, auto ? 9 : 6.5); // no racing round corners
+	k.throttle = clamp((v - k.vf) * .35, -1, 1);
+		if (v < .3 && k.vf < .6 && calm) k.throttle = k.vf > .05 ? -.3 : 0; // stand still at the lights, don't creep or roll back
+		k.hand = false;
+		const rough = chase || deliver || flee;
+		if (rough && Math.abs(diff) > 2 && k.vf < 4 && v > 1) { k.throttle = -1; k.steer = -k.steer; }
+		if (Math.abs(k.vf) < .4 && v > 2) k.stuck += dt; else k.stuck = Math.max(0, k.stuck - dt);
+		if (k.stuck > (rough ? 2.5 : 5)) {
+			if (rough) { k.stuck = 0; k.vel.set(-sin * 5, -cos * 5); k.a += .6; ai.node = null; }
+			else if (k.pos.distanceTo(c.camera.position) > 60) c.spawnTraffic(k);
+			else { k.stuck = 3; k.vel.set(-sin * 2.5, -cos * 2.5); ai.pass = 0; } // back up a little and try again
+		}
+	}
+	function honk(k, at) {
+		if (game.time < (k.honkT || 0)) return; k.honkT = game.time + 2.5 + rand() * 4;
+		const d = k.pos.distanceTo(c.camera.position); if (d > 45) return;
+		c.horn(clamp(1 - d / 45, .1, 1));
+		if ((at === c.player().car && at || !at) && rand() < .6) A.say(k, 'driver');
+	}
+	function frame() {
+		sirens.length = 0; for (const k of cars) {
+			if (k.siren && !k.parked && Math.abs(k.vf) > 5) sirens.push(k);
+			if (k.ai?.left && k.ai.mode === 'idle' && !k.wrecked && game.time - k.ai.left > 25 && k !== c.player().car && k.pos.distanceTo(c.camera.position) > 110) { k.driver = 'npc'; if (c.spawnTraffic(k, true)) { k.clearOcc(); k.addOccupants(); } } // the abandoned car is cleared away
+			// drivers feel it when somebody hits their car
+			const h = k.hpSeen ?? k.health; k.hpSeen = k.health;
+			if (h - k.health > 2 && k.driver === 'npc' && k.ai && k.occ.length && !k.wrecked) { if (rand() < .6) A.say(k, 'swear'); }
+		}
+	}
+	return { drive, scare, frame };
+}
