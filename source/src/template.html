@@ -139,6 +139,11 @@ body.touch #onBadge{top:calc(54px + var(--sat))}
 #lock{z-index:100;background:#0c1312;backdrop-filter:none;-webkit-backdrop-filter:none;overflow:auto}#lock .panel{width:min(400px,calc(92 * var(--vw)));margin:auto}body.touch #lock{align-items:flex-start}body.touch #lock .panel{margin:calc(12px + var(--sat)) auto}
 #lockIn{-webkit-text-security:disc;display:block;width:100%;padding:13px;border-radius:8px;border:1px solid #ffffff40;background:#0008;color:#fff;font:600 18px system-ui;user-select:text;-webkit-user-select:text}#lockIn.shown{-webkit-text-security:none}#lockRow{position:relative}#lockRow input{padding-right:104px}#lockEye{position:absolute;right:6px;top:6px;bottom:6px;padding:0 12px;border:0;border-radius:6px;background:#ffffff18;font-size:14px}#lockMsg{min-height:20px;margin:10px 0 0;color:#ffb4a2}
 #netInvite button{border:0;border-radius:8px;padding:6px 12px;font:700 14px system-ui;background:#2f9e5c;color:#fff}#netInvite #netInviteNo{background:#555}
+#rank{z-index:22}.rankp{display:flex;flex-direction:column;overflow:hidden;width:min(600px,calc(94 * var(--vw)));height:min(680px,calc(90 * var(--vh)));padding:20px}.rankp h2 small{font-size:12px;opacity:.7}body.touch .rankp .keyHint{display:none}.rankp .xclose{position:absolute;top:10px;right:10px;margin:0}.rankp{position:relative}
+#rkTabs{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 6px}#rkTabs button{border:1px solid #ffffff2e;border-radius:16px;padding:7px 12px;background:#ffffff14;color:#e6ece4;font:700 13px system-ui;cursor:pointer}#rkTabs button.on{background:#e7ca79;color:#1b1b14;border-color:#e7ca79}
+.rankp #rkSub{margin:0 0 8px;font-size:12px}#rkList{flex:1;min-height:60px;overflow:auto}#rkMe{border-top:1px solid #ffffff30;padding-top:6px;margin-top:6px}
+.rkRow{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;font:14px system-ui}.rkRow:nth-child(even){background:#ffffff0a}.rkRow.rkMine{background:#e7ca792e}.rkNo{width:32px;text-align:center;font-weight:800;color:#c4cdbd}.rkTop .rkNo{font-size:20px}.rkWho{flex:1;min-width:0;display:flex;align-items:center;gap:7px}.rkWho b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rkWho i{width:8px;height:8px;border-radius:50%;background:#ffffff30;flex:none}.rkWho i.on{background:#5dff9a}.rkWho small{color:#e7ca79;font-weight:700}.rkVal{text-align:right}.rkVal b{display:block;color:#f4ecd0;font-variant-numeric:tabular-nums}.rkVal small{opacity:.65;font-size:11px}
+@media(max-height:480px){.rankp{padding:10px 14px}.rankp h2{font-size:17px;margin:0}#rkTabs{flex-wrap:nowrap;overflow-x:auto;margin-right:48px}#rkTabs button{white-space:nowrap;padding:5px 10px;flex:none}.rankp #rkSub{margin:0 0 4px}.rkRow{padding:4px 8px}#rkMe{padding-top:3px;margin-top:3px}}
 .netp{max-height:86vh;overflow:auto;width:min(560px,94vw)}.netp h3{margin:12px 0 6px;font-size:15px}.netp .row{display:flex!important;justify-content:space-between;align-items:center;gap:8px;margin:4px 0;padding:4px 0}.netp .row>span:first-child{flex:1;min-width:0;text-align:left}.netp .row small{display:block}.netp .btn{width:auto;display:inline-block;margin:4px 4px 0 0}
 .netp .dim{opacity:.7;font-size:12px}.netp .btn.sm{padding:4px 10px;font-size:13px;flex:none}.netp input{padding:6px 8px;border-radius:6px;border:1px solid #ffffff30;background:#0008;color:#fff;font-size:16px;flex:1}
 #chatBar #chatMode{background:#3a4b5a;padding:0 10px}
@@ -356,6 +361,7 @@ body.pui #modeHud{top:calc(236px + var(--sat))}
 			<span>1인칭 / 3인칭</span><span><kbd>V</kbd></span>
 			<span>포토 모드 (패스 트레이싱)</span><span><kbd>P</kbd></span>
 			<span>큰 지도</span><span><kbd>M</kbd></span>
+			<span>리더보드</span><span><kbd>L</kbd></span>
 		</div>
 		<div style="border:1px solid #6cc4ff55;border-radius:10px;padding:8px 12px;margin-bottom:10px;background:#6cc4ff10">
 			<div style="font-weight:800;color:#9fd8ff;margin-bottom:4px">🌐 온라인 / 오프라인</div>
@@ -380,6 +386,7 @@ body.pui #modeHud{top:calc(236px + var(--sat))}
 		</div>
 		<button class="btn" id="resume">계속하기</button>
 		<button class="btn ghost notesBtn">📋 패치노트</button>
+		<button class="btn ghost" id="rankBtn">🏆 리더보드</button>
 		<button class="btn ghost" id="respawn">재설정 (캐릭터 리스폰)</button>
 		<button class="btn ghost" id="tutRestart">튜토리얼 다시 하기</button>
 		<button class="btn ghost" id="saveNow">지금 저장</button>
@@ -391,6 +398,7 @@ body.pui #modeHud{top:calc(236px + var(--sat))}
 <div id="askBar" hidden><span id="askText"></span><button id="askYes"></button><button id="askNo">닫기</button></div>
 <div id="netInvite" hidden><span id="netInviteText"></span><button id="netInviteYes">수락</button><button id="netInviteNo">거절</button></div>
 <div class="overlay" id="net" hidden><div class="panel glass netp"><button class="xclose" id="netX" aria-label="닫기">✕</button><h2>🌐 온라인 플레이 <small style="font-size:12px;opacity:.7">[K]</small></h2><div id="netBody"></div></div></div>
+<div class="overlay" id="rank" hidden><div class="panel glass rankp"><button class="xclose" id="rkX" aria-label="닫기">✕</button><h2>🏆 리더보드 <small class="keyHint">[L]</small></h2><div id="rkTabs"></div><p id="rkSub"></p><div id="rkList"></div><div id="rkMe"></div></div></div>
 <div id="chatLog"></div>
 <div id="chatBar" hidden><button id="chatMode">전체</button><input id="chatIn" type="text" maxlength="120" autocomplete="off" enterkeyhint="send" placeholder="메시지 입력 (Enter 전송, ESC 취소)"><button id="chatSend">전송</button></div>
 <div id="netErr" hidden style="position:fixed;inset:0;z-index:9999;background:#0b0f14;color:#e8eef4;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;padding:24px;font:15px system-ui"><div style="font-size:44px">⚠️</div><b style="font-size:22px">네트워크 오류</b><span>서버에 연결할 수 없습니다.<br>인터넷 연결을 확인한 뒤 다시 시도해 주세요.</span><button class="btn" id="netErrGo">다시 시도</button></div>

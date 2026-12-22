@@ -8,6 +8,7 @@ import * as MD from './models.js';
 import { showVest } from './armor.js';
 import { Mqtt } from './mqtt.js';
 import { door } from './door.js';
+import { nameTag, dropTag, sizeTag } from './names.js';
 
 export const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
 const QB = typeof location !== 'undefined' && new URLSearchParams(location.search).get('broker');
@@ -32,7 +33,7 @@ function browserId() {
 }
 
 export function createOnline(ctx) {
-	// ctx: { scene, camera, getLocal(), onHit(dmg, fromName, inCar, fromId, push: [vx, vz] when run over by a car), onChat(line), onStatus(), isAdmin(), onNetError(text), onBlocked() when online.blocked may have changed, shotFx(a, b, base, dist) }
+	// ctx: { scene, camera, getLocal(), onHit(dmg, fromName, inCar, fromId, push: [vx, vz] when run over by a car), onChat(line), onStatus(), isAdmin(), onNetError(text), onBlocked() when online.blocked may have changed, shotFx(a, b, base, dist), onRank(browser id, record), onPlayerKill() }
 	const id = Math.random().toString(36).slice(2, 10);
 	const remotes = new Map();
 	const games = new Set(); // extra topics for the members of one game (zombie horde, bounty target)
@@ -47,19 +48,6 @@ export function createOnline(ctx) {
 	const netError = text => { if (!errShown) { errShown = true; ctx.onNetError?.(text); } };
 	const myLook = () => ({ shirt: SHIRTS[hash(name) % SHIRTS.length] });
 
-	function nameTag(text, color = '#fff') {
-		const c = document.createElement('canvas'); c.width = 256; c.height = 64;
-		const g = c.getContext('2d');
-		g.font = 'bold 34px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-		const w = Math.min(250, g.measureText(text).width + 28);
-		g.fillStyle = '#000a'; g.beginPath(); g.roundRect?.(128 - w / 2, 8, w, 48, 18); g.fill();
-		g.fillStyle = color; g.fillText(text, 128, 33);
-		const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-		const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true, toneMapped: false, fog: false }));
-		s.scale.set(2.2, .55, 1); s.renderOrder = 10;
-		return s;
-	}
-
 	function makeRemote(m) {
 		const look = { shirt: m.l?.shirt || SHIRTS[hash(m.n || '') % SHIRTS.length], pants: '#253139', skin: MD.SKINS[hash(m.n || '') % MD.SKINS.length], hair: MD.HAIRS[hash(m.i) % MD.HAIRS.length] };
 		const model = MD.makeHuman(look); ctx.scene.add(model);
@@ -70,7 +58,7 @@ export function createOnline(ctx) {
 	}
 	function dropRemote(r) {
 		if (r.chute) ctx.scene.remove(r.chute);
-		ctx.scene.remove(r.model, r.tag); r.tag.material.map.dispose();
+		ctx.scene.remove(r.model); dropTag(r.tag);
 		if (r.car) ctx.scene.remove(r.car.obj);
 		setCraft(r, null);
 		remotes.delete(r.id);
@@ -109,7 +97,7 @@ export function createOnline(ctx) {
 		r.s = m; r.hp = m.h ?? 100;
 		// name tag text/colour can depend on crew etc. (ctx.tagStyle) — rebuild when it changes
 		const ts = ctx.tagStyle?.(r) || { text: r.name, color: '#fff' }, tk = ts.text + ts.color;
-		if (tk !== r.tagKey) { { const v = r.tag.visible, pos = r.tag.position.clone(); ctx.scene.remove(r.tag); r.tag.material.map.dispose(); r.tag = nameTag(ts.text, ts.color); r.tag.position.copy(pos); r.tag.visible = v; ctx.scene.add(r.tag); } r.tagKey = tk; }
+		if (tk !== r.tagKey) { const old = r.tag; r.tag = nameTag(ts.text, ts.color); r.tag.position.copy(old.position); r.tag.visible = old.visible; dropTag(old); ctx.scene.add(r.tag); r.tagKey = tk; }
 		setCar(r, m.c); setCraft(r, m.cr);
 	}
 	function onEvent(m) {
@@ -118,7 +106,7 @@ export function createOnline(ctx) {
 		else if (m.t === 'hit' && m.to === id) ctx.onHit?.(m.d, m.n, !!m.car, m.i, Array.isArray(m.ro) ? [+m.ro[0] || 0, +m.ro[1] || 0] : null);
 		else if (m.t === 'pay' && m.to === id) ctx.onPay?.(Math.max(0, Math.floor(+m.amt || 0)), m.n, m.i, String(m.memo || '').slice(0, 60));
 		else if (m.t === 'dm' && m.to === id) ctx.onDM?.(m.n, String(m.x).slice(0, 200), m.i);
-		else if (m.t === 'kill') ctx.onChat?.(m.by === id ? `💀 ${m.n}님을 쓰러뜨렸습니다!` : `💀 ${m.byn || '누군가'} → ${m.n}`);
+		else if (m.t === 'kill') { if (m.by === id) ctx.onPlayerKill?.(); ctx.onChat?.(m.by === id ? `💀 ${m.n}님을 쓰러뜨렸습니다!` : `💀 ${m.byn || '누군가'} → ${m.n}`); }
 		else if (ctx.onEvent?.(m)) { /* handled by game systems (crews, co-op, races) */ }
 		else if (m.t === 'shot') { const a = new V3(...m.a), b = new V3(...m.b); ctx.shotFx?.(a, b, m.w, a.distanceTo(ctx.camera.position)); }
 	}
@@ -174,6 +162,7 @@ export function createOnline(ctx) {
 			const receive = (topic, m) => {
 				if (!m) return;
 				if (topic.startsWith(root + 'b/')) { applyBan(topic.slice(root.length + 2), m); return; }
+				if (topic.startsWith(root + 'r/')) { ctx.onRank?.(topic.slice(root.length + 2), m); return; }
 				if (cli !== c || m.i === id) return;
 				if (m.u) pidOf.set(m.i, m.u);
 				if (isBanned(pidOf.get(m.i))) return;
@@ -188,7 +177,7 @@ export function createOnline(ctx) {
 			if (!c.connected) { lastErr = 'closed'; continue; }
 			if (isBanned(pid) && !ctx.isAdmin?.()) { c.close(); break; }
 			cli = c; errShown = false; checkSelf();
-			c.subscribe(root + 's'); c.subscribe(root + 'e'); for (const g of games) c.subscribe(root + 'g/' + g);
+			c.subscribe(root + 's'); c.subscribe(root + 'e'); c.subscribe(root + 'r/+'); for (const g of games) c.subscribe(root + 'g/' + g);
 			// public brokers may forget retained messages: admins put missing entries back
 			setTimeout(() => { if (cli === c && ctx.isAdmin?.()) for (const [u, v] of bans) if (!banSeen.has(u)) pub(c, root + 'b/' + u, v, true); }, 4000);
 			status = 'on'; ctx.onStatus?.();
@@ -269,9 +258,9 @@ export function createOnline(ctx) {
 				MD.poseHuman(h, { t: r.walkT, k: r.k, run: r.run, aim: r.aim, pitch: m.pc, twoHand: !!wt && !['pistol', 'melee'].includes(m.wb), air: !m.g });
 				if (!!m.ch !== !!r.chute) { if (m.ch) ctx.scene.add(r.chute = ctx.makeChute()); else { ctx.scene.remove(r.chute); r.chute = null; } } if (r.chute) { r.chute.position.copy(r.pos); r.chute.rotation.y = r.yaw; h.visible = cam.distanceTo(r.pos) < 600; }
 				showVest(h, cam.distanceTo(r.pos) < 60 ? m.av : 0);
-				r.tag.position.set(r.pos.x, r.pos.y + 2.15, r.pos.z);
+				r.tag.position.set(r.pos.x, r.pos.y + 1.95, r.pos.z);
 			}
-			r.tag.visible = cam.distanceTo(r.pos) < (r.air ? 500 : 160) && !ctx.tagHidden?.(r);
+			const td = cam.distanceTo(r.pos); r.tag.visible = td < (r.air ? 600 : 260) && !ctx.tagHidden?.(r); if (r.tag.visible) sizeTag(r.tag, td);
 		}
 	}
 
@@ -312,7 +301,8 @@ export function createOnline(ctx) {
 		id, connect, leave, update, rayHit, recheck,
 		get blocked() { return blocked(); },
 		get on() { return !!cli; }, get status() { return status; }, get room() { return room; }, get name() { return name; }, get error() { return lastErr; },
-		nameTag,
+		nameTag, pid, pidOf: r => pidOf.get(r.id), isBanned,
+		putRank: (u, m) => { if (cli) pub(cli, base + 'r/' + u, m, true); },
 		subGame: g => { games.add(g); cli?.subscribe(base + 'g/' + g); }, unsubGame: g => { games.delete(g); cli?.unsubscribe(base + 'g/' + g); },
 		sendGame: (g, m) => { if (cli) pub(cli, base + 'g/' + g, { i: id, n: name, ...m }); },
 		emit: ev => { if (!cli) return false; emit(ev); return true; },
