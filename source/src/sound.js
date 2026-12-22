@@ -157,9 +157,6 @@ export function createSound(c) {
 	const alarm = () => { if (!need('storm')) return false; play('storm', 'alarm', { vol: .55, vary: 0, must: true }); return true; }; // the city's sirens
 	const at = (key, pos, vol = 1) => ok(play('hits', key, { vol, pos, ref: 5, max: 80 })); // glass, metal, stone, wood
 	const horn = (vol = 1, pos = null) => ok(play('car', 'horn', { vol: vol * .7, pos, ref: 9, max: 120, vary: pos ? .12 : 0 }));
-	const bark = (pos, small) => ok(play('animal', 'bark', { pos, ref: 4, max: 60, rate: small ? 1.45 : 1, vary: .1 }));
-	const growl = pos => ok(play('animal', 'growl', { pos, ref: 4, max: 40, vol: .8 }));
-	const zombie = (kind, pos, big) => ok(play('zombie', kind, { pos, ref: 4, max: 45, rate: big ? .72 : 1, vary: .2 })); // groan, attack, hit
 	const swing = blade => ok(play('foley', 'whoosh', { vol: .8, rate: blade ? 1.2 : 1, vary: .2 }));
 	const foley = (key, vol = 1, pos = null) => ok(play('foley', key, { vol, pos, ref: 5, max: 70 })); // cash, chute, splash, swim
 	const door = shut => ok(play('car', shut ? 'close' : 'open', { vol: .7 }));
@@ -173,7 +170,7 @@ export function createSound(c) {
 	const FALL = { driver: 'swear', taunt: 'swear', surrender: 'hurt', call: 'hurt' };
 	function voice(n, kind) {
 		if (!ctx || !n?.pos || (S.volSfx ?? 1) <= 0) return null;
-		if (n.mob) { zombie(kind === 'death' ? 'groan' : 'hit', n.pos, (n.mob.T?.scale || 1) > 1.2); return ''; } // zombies do not talk
+		if (n.mob && kind !== 'death') kind = 'hurt'; // wanted criminals, soldiers and islanders cry out but do not talk
 		const was = talk.get(n), now = ctx.currentTime;
 		if (was && was.end > now) { if (kind !== 'death') return null; hush(was); }
 		const f = c.sexOf(n) === 'f', far = { pos: n.pos, ref: 3.5, max: 55, vary: 0 };
@@ -280,7 +277,7 @@ export function createSound(c) {
 			rider = inside ? null : [...c.cars.filter(q => q !== pc && q.driver), ...others()].filter(q => q.V.light && dd(q) < 900).sort((a, b) => dd(a) - dd(b))[0] || null;
 			walkers = inside ? [] : [...c.npcs, ...(c.remotes?.() || [])].filter(n => !n.dead && !n.down && !n.car && !n.air && n.pos && n.model?.visible && dd(n) < 120).slice(0, c.isMobile ? 2 : 4);
 			// fetch the voices of the people right next to you before they have to speak
-			let k = 0; for (const n of c.npcs) if (!n.dead && !n.off && dd(n) < 200 && k++ < 3) need(voiceOf(n, false));
+			let k = 0; for (const n of c.npcs) if (!n.dead && dd(n) < 200 && k++ < 3) need(voiceOf(n, false));
 			if (G.wanted) need('v-p1');
 		}
 		near.forEach((q, i) => {
@@ -361,5 +358,5 @@ export function createSound(c) {
 	const station = () => tune.st < 0 ? '' : STATIONS[tune.st].name;
 	const info = () => ({ state: ctx?.state, packs: [...packs].map(([n, p]) => n + (p.buf ? '' : '…')), loops: Object.keys(loops), live: live.size, radio: tune.st < 0 ? null : musicEl?.src.split('/').pop(), radioTime: musicEl?.currentTime, gear, rpm });
 
-	return { init, update, volume, shot, reload, dry, thud, crash, boom, thunder, alarm, at, horn, bell, door, bark, growl, zombie, swing, foley, voice, radioNext, station, flying, info, need, has: n => !!packs.get(n)?.buf };
+	return { init, update, volume, shot, reload, dry, thud, crash, boom, thunder, alarm, at, horn, bell, door, swing, foley, voice, radioNext, station, flying, info, need, has: n => !!packs.get(n)?.buf };
 }
