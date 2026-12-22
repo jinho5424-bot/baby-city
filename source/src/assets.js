@@ -136,7 +136,7 @@ function makeRig(t) {
 	const hi = items.findIndex(it => it.o === bones[rs + ' Hand']), fi = items.findIndex(it => it.o === bones[rs + ' Forearm']);
 	const armSet = new Set(); for (const S of ['L', 'R']) for (const b of ['UpperArm', 'Forearm', 'Hand']) if (bones[S + ' ' + b]) armSet.add(bones[S + ' ' + b]);
 	for (const it of items) { it.arm = armSet.has(it.o); it.offArm = it.arm && it.m && /L$/.test(it.m.d); } // offArm = the non-gun arm
-	const R = { av, items, pelvis, fingers, hi, fi, grip: -1, sex: t.sex, variant: (Math.random() * 97) | 0, handBone: bones[rs + ' Hand'], preHand: map.get(bones[rs + ' Hand'])?.pre.clone(), p0: pelvis.position.clone(), headBone: bones.Head, rr: items.map(() => new THREE.Quaternion()), inv };
+	const R = { src: t.gltf.scene, av, items, pelvis, fingers, hi, fi, grip: -1, sex: t.sex, variant: (Math.random() * 97) | 0, handBone: bones[rs + ' Hand'], preHand: map.get(bones[rs + ' Hand'])?.pre.clone(), p0: pelvis.position.clone(), headBone: bones.Head, rr: items.map(() => new THREE.Quaternion()), inv };
 	allRigs.push(R);
 	return R;
 }

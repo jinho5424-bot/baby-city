@@ -1036,7 +1036,7 @@ export function makeHuman(look = {}) {
 	mkD(G.belt, m.trim, hips, [0, .07, 0]);
 	mkD(G.buckle, m.chrome, hips, [0, .07, .115]);
 	const spine = new THREE.Group(); spine.position.y = .08; hips.add(spine);
-	mk(G.torso, shirt, spine);
+	const torso = mk(G.torso, shirt, spine);
 	if (look.jacket) mk(G.collar, clothMat(look.jacket), spine, [0, .52, 0]);
 	const neck = new THREE.Group(); neck.position.y = .52; spine.add(neck);
 	mk(G.neck, skin, neck, [0, 0, 0]);
@@ -1068,7 +1068,7 @@ export function makeHuman(look = {}) {
 		limbs['sh' + side] = sh; limbs['el' + side] = el; limbs['hand' + side] = hand;
 		limbs['hip' + side] = hp; limbs['knee' + side] = kn; limbs['foot' + side] = ft;
 	}
-	root.userData = { hips, spine, neck, head, ...limbs, det, all, lodD: 1, lodS: 1 };
+	root.userData = { torso, hips, spine, neck, head, ...limbs, det, all, lodD: 1, lodS: 1 };
 	return root;
 }
 
