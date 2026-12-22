@@ -40,7 +40,7 @@ export function createMetro(ctx) {
 		for (const z of [-10, 10]) { P.push([BX(1, .08, 3), 0x9a7a50, [0, .45, z]], [BX(.7, .42, 2.6), 0x4a4e52, [0, .22, z]]); solids.push({ x0: CX - .55, x1: CX + .55, z0: z - 1.55, z1: z + 1.55, h: .5 }); }
 		for (let k = 0; k < 12; k++) P.push([BX(3, .18 * (k + 1), .32), k % 2 ? 0xb8b4aa : 0xc8c4ba, [0, .09 * (k + 1), HALF - 3.9 + k * .32]]); for (const x of [-1.6, 1.6]) { P.push([BX(.15, 3, 4), 0xdadcda, [x, 1.5, HALF - 2]]); solids.push({ x0: CX + x - .1, x1: CX + x + .1, z0: HALF - 4, z1: HALF, h: 9 }); } solids.push({ x0: CX - 1.6, x1: CX + 1.6, z0: HALF - 3.4, z1: HALF, h: 9 });
 		for (const s of [-1, 1]) { P.push([BX(PW * 2 + .4, H, .2), 0xd8dcd8, [0, H / 2, s * HALF]]); solids.push({ x0: CX - 9, x1: CX + 9, z0: s > 0 ? HALF - .1 : -HALF - 1, z1: s > 0 ? HALF + 1 : -HALF + .1, h: 9 }); }
-		const uv = mesh(F, tile).geometry.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * 3, uv.getY(k) * 15); // tiles of 3 m mesh(P, vc); mesh(L, lit);
+		const uv = mesh(F, tile).geometry.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * 3, uv.getY(k) * 15); mesh(P, vc); mesh(L, lit); // floor tiles of 3 m
 		// signs are redrawn for every station
 		const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 256; const tex = T.canvasTexture(cv), sm = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }); own.push(sm);
 		for (const z of [-12, 0, 12]) for (const s of [-1, 1]) for (const f of [-1, 1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(4, 1), sm); m.position.set(CX + s * 2.4, 3.1, z + f * .04); m.rotation.y = f > 0 ? 0 : Math.PI; plat.add(m); }
