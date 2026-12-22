@@ -18,7 +18,7 @@ function facade(night, draw, o) {
 	const map = tiled(canvas(512, 512, (g, w) => draw(g, w / 4, false))), mask = tiled(canvas(256, 256, (g, w) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, w); draw(g, w / 4, true); }), false);
 	const m = new THREE.MeshStandardMaterial({ map, emissiveMap: mask, emissive: 0xffffff, vertexColors: true, metalnessMap: mask, roughnessMap: null, ...o });
 	m.onBeforeCompile = s => {
-		s.uniforms.uNight = night;
+		s.uniforms.uNight = night.glow;
 		s.fragmentShader = 'uniform float uNight;\n' + s.fragmentShader
 			.replace('#include <metalnessmap_fragment>', `float metalnessFactor = metalness * texture2D(metalnessMap, vMetalnessMapUv).r;`)
 			.replace('#include <roughnessmap_fragment>', `float roughnessFactor = mix(.85, roughness, texture2D(metalnessMap, vMetalnessMapUv).r);`)

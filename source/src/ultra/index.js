@@ -351,7 +351,7 @@ export function createUltra(ctx) {
 			if (all) wet = rain ? 1 : base; else wet += rain ? dt / 25 * (wet < 1) : (wet > base ? -dt / 240 : dt / 60);
 			U.uWet.value = clamp(wet, 0, 1); U.uRainNow.value += (rain - U.uRainNow.value) * Math.min(1, dt * 2 + (all ? 1 : 0)); U.uWTime.value += dt; sea.update(camera, dt, wx, !st.inside && !st.space); fire.update(dt); rain3.mesh.visible = U.uRainNow.value > .01 && !st.inside; if (st.drops) st.drops.visible = false;
 			// light for traced surfaces
-			U.uKeyDir.value.copy(st.ld); U.uKeyCol.value.copy(sun.color).multiplyScalar(sun.intensity); U.uRtNight.value = night;
+			U.uKeyDir.value.copy(st.ld); U.uKeyCol.value.copy(sun.color).multiplyScalar(sun.intensity); U.uRtNight.value = night * (st.power ?? 1);
 			const up = api.skyColor(day, el, wx); U.uAmbUp.value.setRGB(...up); U.uAmbLow.value.setRGB(up[0] * .45 + .01, up[1] * .43 + .008, up[2] * .40 + .006);
 			U.uRT.value = bvh && S.uRT !== false ? 1 : 0; U.uFog.value = .00055 * Math.pow(wx.fog, 1.12); scene.userData.viewFog = U.uFog.value * 1.6; U.uShaft.value = S.uShaft === false ? 0 : (wx.fog < 5 ? .0011 + .0004 * wx.fog : .0045) * (el > -.02 ? lerp(1.5, 1, sstep(el, .05, .5)) : 1.5);
 			U.uOut.value = st.inside ? 0 : 1;

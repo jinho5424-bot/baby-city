@@ -159,7 +159,7 @@ function makeMaterials(night) {
 function makeWindowGlass(night) {
 	const m = new THREE.MeshStandardMaterial({ color: 0x334048, metalness: .9, roughness: .06, envMapIntensity: 1.4 });
 	m.onBeforeCompile = s => {
-		s.uniforms.uNight = night;
+		s.uniforms.uNight = night.glow;
 		s.fragmentShader = 'uniform float uNight;\n' + s.fragmentShader
 			.replace('#include <color_fragment>', '')
 			.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#ifdef USE_COLOR\n totalEmissiveRadiance += vColor.rgb * uNight * 1.3;\n diffuseColor.rgb = mix(diffuseColor.rgb, vColor.rgb*.25, step(.01, uNight*vColor.r));\n#endif');

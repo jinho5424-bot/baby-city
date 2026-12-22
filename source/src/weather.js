@@ -18,7 +18,7 @@ export const WX = {
 	blizzard: { name: '폭설', sun: .3, fog: 13, grey: .85, rain: 0, cover: 1, dark: .3, wind: .5, snow: 1, dur: 270, alert: ['대설 경보', '폭설로 도로가 얼어붙습니다. 천천히 운전하세요.'] },
 	typhoon: { name: '태풍', sun: .15, fog: 4, grey: 1, rain: 2, cover: 1, dark: 1, wind: 1, flood: .1, dur: 270, alert: ['태풍 경보', '강풍과 폭우가 몰려옵니다. 건물 뒤나 차 안으로 피하세요.'] },
 	flood: { name: '홍수', sun: .25, fog: 3.2, grey: .9, rain: 2, cover: 1, dark: .9, wind: .22, flood: .5, dur: 270, alert: ['홍수 경보', '도로가 물에 잠깁니다. 낮은 차는 두고 언덕이나 옥상으로 가세요.'] },
-	tornado: { name: '토네이도', sun: .35, fog: 1.7, grey: .85, rain: 0, cover: 1, dark: .85, wind: .4, dur: 112, alert: ['토네이도 경보', '회오리바람이 다가옵니다. 지도의 🌪 표시에서 멀리 달아나세요.'] },
+	tornado: { name: '토네이도', sun: .22, fog: 1.9, grey: .95, rain: 0, cover: 1, dark: 1, wind: .4, dur: 112, alert: ['토네이도 경보', '회오리바람이 다가옵니다. 지도의 🌪 표시에서 멀리 달아나세요.'] },
 	quake: { name: '지진', sun: .55, fog: 1.8, grey: .5, rain: 0, cover: .7, dark: .25, wind: .05, dur: 75, alert: ['지진 조기경보', '곧 강하게 흔들립니다. 건물에서 떨어져 넓은 곳으로 가세요.'] },
 };
 const ODDS = [['clear', 34], ['cloudy', 14], ['rain', 11], ['fog', 5], ['storm', 5], ['snow', 6], ['blizzard', 5], ['typhoon', 6], ['flood', 5], ['tornado', 5], ['quake', 4]];
@@ -31,7 +31,7 @@ const hash = n => { n = Math.imul(n ^ (n >>> 15), 0x2c1b3c6d); n = Math.imul(n ^
 export function createWeather(c) {
 	const { S, scene, camera } = c;
 	const st = { t: 0, flash: 0, drops: null, snow: 0, ev: null, now: null, wind: new THREE.Vector3(), gust: 0, base: 0, dir: rand() * 6.28 };
-	let forced = null, slot = -1, clock = 0, sent = 0; // forced: weather set by hand, here or by an admin elsewhere
+	let forced = null, slot = -1, clock = 0; // forced: weather set by hand, here or by an admin elsewhere
 
 	// o: { e: seconds already gone, x, z: where, seed, quiet }
 	function begin(k, o = {}) {
@@ -41,7 +41,7 @@ export function createWeather(c) {
 		if (W.alert && st.ev.e < 20) c.alert(...W.alert); else c.toast(`날씨: ${W.name}`);
 	}
 	// by hand: online it reaches everybody
-	function set(k) { begin(k); forced = { k, id: (sent = 1 + Math.floor(rand() * 1e6)), mine: true, until: clock + (WX[k].dur || 900) }; slot = -1; }
+	function set(k) { const id = 1 + Math.floor(rand() * 1e6); begin(k, { seed: id }); forced = { k, id, mine: true, until: clock + (WX[k].dur || 900) }; slot = -1; }
 	function schedule(dt) {
 		clock += dt;
 		if (st.ev && (st.ev.e += dt) > WX[st.ev.k].dur && !(S.admin && S.devWx && st.ev.k !== 'tornado' && st.ev.k !== 'quake')) { st.ev = null; begin('cloudy', { quiet: true }); }
@@ -93,7 +93,7 @@ export function createWeather(c) {
 		time.value += dt; lit.value.setRGB(1, 1.02, 1.06).multiplyScalar(lerp(.8, .10, n) * (.5 + .5 * st.now.sun) + st.flash);
 		const s = W.snow || 0; if (s && !flakes) flakes = flying(few ? 3500 : 14000, [36, 22, 36]);
 		if (flakes) { flakes.own.uAmt.value += ((s ? .25 + .75 * s : 0) - flakes.own.uAmt.value) * Math.min(1, dt * .8); flakes.mesh.visible = !hide && flakes.own.uAmt.value > .01; flakes.move(v3.set(st.wind.x * .8, -1.7, st.wind.z * .8), dt); }
-		const l = clamp((st.base - .25) * 1.5, 0, 1); if (l && !leaves) leaves = flying(few ? 90 : 320, [44, 16, 44], true);
+		const l = st.snow > .3 ? 0 : clamp((st.base - .25) * 1.5, 0, 1); if (l && !leaves) leaves = flying(few ? 90 : 320, [44, 16, 44], true);
 		if (leaves) { leaves.own.uAmt.value = l; leaves.mesh.visible = !hide && l > 0; leaves.move(v3.set(st.wind.x * .7, -.5, st.wind.z * .7), dt); }
 		// rain: a box of streaks that follows the camera (ultra draws its own, see ultra/rain.js)
 		if (W.rain && !st.drops) {

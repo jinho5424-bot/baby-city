@@ -176,7 +176,7 @@ Object.assign(sun.shadow.camera, { left: -SH, right: SH, top: SH, bottom: -SH, n
 scene.add(sun, sun.target);
 const hemi = new THREE.HemisphereLight(0xbcd4ff, 0x3a3428, .25); scene.add(hemi);
 const sunDir = new V3();
-const night = { value: 0 };
+const night = { value: 0, glow: { value: 0 } }; // glow: how bright the windows are, 0 in a power cut
 
 // stars
 {
@@ -2899,7 +2899,7 @@ function updateSky(dt) {
 		water.material.uniforms.time.value += dt * .5;
 		water.material.uniforms.waterColor.value.setRGB(lerp(.04, .01, night.value), lerp(.2, .04, night.value), lerp(.26, .07, night.value));
 	}
-	ultra?.update(dt, { S, sunDir, moonDir, ld, night: night.value, wx, flash: weather.st.flash, drops: weather.st.drops, wind: weather.st.wind, snow: weather.st.snow, inside: !!game.inside, aim: mouse.right && !player?.car && !uiOpen, space: SP.inSpace(camera.position.x) });
+	ultra?.update(dt, { S, sunDir, moonDir, ld, night: night.value, wx, flash: weather.st.flash, drops: weather.st.drops, wind: weather.st.wind, snow: weather.st.snow, power: disasters.power, inside: !!game.inside, aim: mouse.right && !player?.car && !uiOpen, space: SP.inSpace(camera.position.x) });
 	// environment map regeneration when the sun moved noticeably
 	envTimer -= dt;
 	if (!envRT || (envTimer < 0 && sunDir.distanceTo(lastEnvSun) > .045)) {
@@ -2912,6 +2912,7 @@ function updateSky(dt) {
 		old?.dispose();
 	}
 	// street lamps & signs
+	night.glow.value = night.value * disasters.power;
 	world.lampMat.emissiveIntensity = night.value * 25 * disasters.power;
 	for (const m of world.signMats || []) m.emissiveIntensity = .15 + night.value * 1.6 * disasters.power;
 	updateLampLights();

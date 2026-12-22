@@ -22,7 +22,7 @@ export function createDisasters(c) {
 		const x0 = NORTH.x0 - 26, x1 = NORTH.x1 + 26, z0 = NORTH.z0 - 26, z1 = SOUTH.z1 + 26, uT = { value: 0 }, uFlow = { value: new THREE.Vector2(.3, .5) }, uN = { value: c.normals };
 		const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0, 90, 68).rotateX(-Math.PI / 2);
 		const mk = solid => { // solid: on ultra the water is an ordinary wet surface for the traced mirror (alpha = 1 - mirror strength)
-			const m = new THREE.MeshStandardMaterial({ color: 0x5a4227, roughness: .1, metalness: 0, transparent: !solid, opacity: solid ? 1 : .9, depthWrite: true });
+			const m = new THREE.MeshStandardMaterial({ color: solid ? 0x40362c : 0x5a4227, roughness: .1, metalness: 0, transparent: !solid, opacity: solid ? 1 : .975, depthWrite: true });
 			m.defines.NO_SNOW = '';
 			m.onBeforeCompile = s => {
 				Object.assign(s.uniforms, { uFT: uT, uFlow, uFN: uN });
@@ -32,8 +32,8 @@ export function createDisasters(c) {
 						vec2 fp = vFW.xz, fo = uFlow * uFT; float fd = length(vViewPosition);
 						vec2 fs = (texture2D(uFN, (fp - fo) * .045).xy + texture2D(uFN, (fp.yx - fo * 1.7) * .11).yx - 1.) * .30 + (texture2D(uFN, (fp - fo * .6) * .37 + uFT * .05).xy - .5) * .30 * (1. - smoothstep(15., 70., fd));
 						fs *= 1. - smoothstep(60., 600., fd) * .8; normal = normalize((viewMatrix * vec4(normalize(vec3(fs.x, 1., fs.y)), 0.)).xyz);
-						float edge = min(min(fp.x - ${x0.toFixed(1)}, ${x1.toFixed(1)} - fp.x), min(fp.y - ${z0.toFixed(1)}, ${z1.toFixed(1)} - fp.y)), fr = snowN(fp * .55 - fo * 1.2) + .5 * snowN(fp * 1.9 - fo * 1.4), foam = smoothstep(.10, .0, abs(fr - .75)) * smoothstep(.45, .7, snowN(fp * 6. - fo * 1.5) * .5 + snowN(fp * .09 + 5.) * .5) * .4 * (1. - smoothstep(25., 90., fd)); // threads of scum
-						diffuseColor.rgb = mix(diffuseColor.rgb * (.85 + .3 * snowN(fp * .05 - fo * .1)), vec3(.52, .47, .38), foam); roughnessFactor = mix(roughnessFactor, .6, foam);
+						float edge = min(min(fp.x - ${x0.toFixed(1)}, ${x1.toFixed(1)} - fp.x), min(fp.y - ${z0.toFixed(1)}, ${z1.toFixed(1)} - fp.y)), fr = snowN(fp * .55 - fo * 1.2) + .5 * snowN(fp * 1.9 - fo * 1.4), foam = smoothstep(.05, .0, abs(fr - .75)) * smoothstep(.45, .7, snowN(fp * 6. - fo * 1.5) * .5 + snowN(fp * .09 + 5.) * .5) * .24 * (1. - smoothstep(25., 90., fd)); // threads of scum
+						diffuseColor.rgb = mix(diffuseColor.rgb * (.85 + .3 * snowN(fp * .05 - fo * .1)), vec3(${solid ? '.30, .28, .24' : '.52, .47, .38'}), foam); roughnessFactor = mix(roughnessFactor, .6, foam);
 						${solid ? 'if (edge < 20. * snowN(fp * .4) + 2.) discard;' : 'diffuseColor.a *= smoothstep(0., 24., edge);'}`)
 					.replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>' + (solid ? '\n radiance *= .15;' : ''))
 					.replace('#include <opaque_fragment>', '#include <opaque_fragment>' + (solid ? '\n gl_FragColor.a = 1. - clamp((.04 + .9 * pow(1. - clamp(dot(normalize(vViewPosition), normal), 0., 1.), 4.)) * (1. - foam * 2.), 0., .95);' : ''));
@@ -63,7 +63,7 @@ export function createDisasters(c) {
 			const g = new THREE.CylinderGeometry(1, 1, 1, few ? 26 : 48, few ? 26 : 48, true).translate(0, .5, 0);
 			const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uT, uK, uC, uFog, uFogC },
 				vertexShader: /* glsl */`uniform float uT, uK; varying vec2 vP; varying float vR, vD;
-					void main() { float h = position.y, r = (2.2 + 30. * pow(h, 2.1) + 3.5 * exp(-h * 22.)) * ${scale.toFixed(2)} * (.35 + .65 * uK); vec3 p = vec3(position.x * r, h * ${H.toFixed(1)}, position.z * r);
+					void main() { float h = position.y, r = (3.8 + 36. * pow(h, 1.8) + 5. * exp(-h * 20.)) * ${scale.toFixed(2)} * (.35 + .65 * uK); vec3 p = vec3(position.x * r, h * ${H.toFixed(1)}, position.z * r);
 						p.x += sin(h * 5. - uT * .8) * 7. * h + sin(h * 11. - uT * 1.7) * 1.4 * h; p.z += cos(h * 4. - uT * .6) * 7. * h; p.y = mix(${H.toFixed(1)}, p.y, smoothstep(0., .8, uK + h * .3)); // it reaches down from the cloud
 						vec4 v = modelViewMatrix * vec4(p, 1.); vec3 n = normalize(normalMatrix * vec3(position.x, 0., position.z)); vR = abs(dot(n, normalize(v.xyz))); vP = vec2(atan(position.z, position.x), h); vD = -v.z; gl_Position = projectionMatrix * v; }`,
 				fragmentShader: /* glsl */`uniform float uT, uK, uFog; uniform vec3 uC, uFogC; varying vec2 vP; varying float vR, vD;
@@ -71,7 +71,7 @@ export function createDisasters(c) {
 					float n2(vec2 p, float w) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); float a = mod(i.x, w), b = mod(i.x + 1., w); return mix(mix(h2(vec2(a, i.y)), h2(vec2(b, i.y)), f.x), mix(h2(vec2(a, i.y + 1.)), h2(vec2(b, i.y + 1.)), f.x), f.y); }
 					void main() { float a = vP.x / 6.28318 + .5, sp = uT * (.75 - .45 * vP.y) + vP.y * 2.6; float n = n2(vec2((a + sp) * 8., vP.y * 26. - uT * 1.6), 8.) * .55 + n2(vec2((a + sp * 1.3) * 22., vP.y * 60. - uT * 2.6), 22.) * .45;
 						float al = smoothstep(.12, .6, n + .22) * smoothstep(0., .5, vR) * ${dens.toFixed(2)} * uK * smoothstep(1., .72, vP.y); vec3 col = uC * (.55 + .75 * n) * mix(vec3(.80, .66, .50), vec3(1.), smoothstep(.0, .22, vP.y));
-						float f = 1. - exp(-uFog * uFog * vD * vD); gl_FragColor = vec4(mix(col, uFogC, f), al * (1. - f * .6)); }` });
+						float f = (1. - exp(-uFog * uFog * vD * vD)) * .55; gl_FragColor = vec4(mix(col, uFogC, f), al * (1. - f * .3)); }` });
 			const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.userData.skip = true; o.renderOrder = 7; return o;
 		};
 		G.add(wall(1, .92), wall(1.45, .42), wall(.6, .9));
@@ -92,7 +92,7 @@ export function createDisasters(c) {
 		if (T.on) { [T.x, T.z] = track(ev); if (!funnel) makeFunnel(); }
 		if (funnel) funnel.G.visible = T.on && !c.inside();
 		if (T.on && funnel.G.visible) {
-			const F = funnel, n = c.night(); F.G.position.set(T.x, Math.max(-.4, groundY(T.x, T.z)), T.z); F.uT.value += dt; F.uK.value = k; F.uC.value.setRGB(.15, .15, .165).multiplyScalar(lerp(1, .10, n) + st.flash * 2); F.uFog.value = scene.fog?.density || 0; if (scene.fog) F.uFogC.value.copy(scene.fog.color); F.spin(F.uT.value, k);
+			const F = funnel, n = c.night(); F.G.position.set(T.x, Math.max(-.4, groundY(T.x, T.z)), T.z); F.uT.value += dt; F.uK.value = k; F.uC.value.setRGB(.052, .052, .06).multiplyScalar(lerp(c.ultraOn() ? .5 : 1, .10, n) + st.flash * 2); F.uFog.value = scene.fog?.density || 0; if (scene.fog) F.uFogC.value.copy(scene.fog.color); F.spin(F.uT.value, k);
 			if ((dustT -= dt) < 0) { dustT = c.isMobile ? .2 : .09; const a = rand() * 6.28, r = 3 + rand() * 6; c.smoke(new V3(T.x + Math.cos(a) * r, .6 + rand() * 2, T.z + Math.sin(a) * r), 0x8a7a66, 5 + rand() * 5, 1.6); }
 		}
 		if (T.on && k > .5) havoc(dt);
