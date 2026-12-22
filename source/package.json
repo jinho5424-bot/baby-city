@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node build.mjs && cp dist/index.html ../index.html"
+    "build": "node build.mjs && cp dist/index.html dist/version.json .."
   },
   "dependencies": {
     "@pmndrs/assets": "^1.7.0",

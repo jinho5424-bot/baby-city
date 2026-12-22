@@ -23,6 +23,7 @@ import { createFun } from './fun.js';
 import { createOnline } from './online.js';
 import { createNetPlay } from './netplay.js';
 import { world, buildWorld, buildGrid, solidsNear, groundY, raySolids, rayBox, districtName, RX, RZ, ROAD, WALK, CURB } from './world.js';
+import { initNotes } from './notes.js';
 
 const $ = id => document.getElementById(id);
 const V3 = THREE.Vector3;
@@ -46,9 +47,10 @@ function load() {
 }
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
-// shown small in the bottom-right corner; bump with every release
-const GAME_VERSION = 'v1.17.0 「내 손에 맞게」';
+// shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
+const GAME_VERSION = 'v1.17.2 「패치노트」';
 $('ver').textContent = GAME_VERSION;
+initNotes(GAME_VERSION);
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
 function checkUpdate() {
 	if (!/^https?:/.test(location.protocol)) return;
