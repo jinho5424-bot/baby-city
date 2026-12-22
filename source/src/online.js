@@ -1,5 +1,5 @@
 // 온라인: other players in the same room, synced through a free public MQTT broker (no server).
-// Joining needs the owner's approval, which hands over the world key: see door.js. Every payload is encrypted with it.
+// Every payload is encrypted with the world key, which comes from the game password: see door.js.
 // Each client keeps its own NPCs/traffic; only players (position, car, weapon, shots, hits, chat) are shared.
 import { carLod, showHuman } from './perf.js';
 import * as THREE from 'three';
@@ -41,7 +41,7 @@ export function createOnline(ctx) {
 	try { for (const [u, v] of Object.entries(JSON.parse(store.get(BAN_KEY)) || {})) if (PID_RE.test(u) && v && Number.isFinite(v.t)) bans.set(u, v); } catch { }
 	let banSeen = new Set(), attempt = 0, errShown = false;
 	const isBanned = u => !!bans.get(u)?.b;
-	// This browser may not play at all, online or offline. Without the world key a lifted ban could never be read, so it does not count then.
+	// This browser may not play at all, online or offline. It stays quiet until the password is in, because a lifted ban can't be read before that.
 	const blocked = () => isBanned(pid) && door.open && !ctx.isAdmin?.();
 	const netError = text => { if (!errShown) { errShown = true; ctx.onNetError?.(text); } };
 	const myLook = () => ({ shirt: SHIRTS[hash(name) % SHIRTS.length] });
@@ -146,7 +146,6 @@ export function createOnline(ctx) {
 		const my = ++attempt;
 		await door.ready;
 		if (my !== attempt) return false;
-		if (!door.open) { status = 'locked'; ctx.onStatus?.(); return false; }
 		const stale = () => my !== attempt || status !== 'connecting';
 		name = (nm || '').trim().slice(0, 12) || '플레이어' + id.slice(0, 3); room = cleanRoom(rm);
 		status = 'connecting'; ctx.onStatus?.();
