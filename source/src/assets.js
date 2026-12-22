@@ -6,6 +6,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { clone as skClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import * as TX from './tex.js';
 import { showHuman, slim } from './perf.js';
+import * as MO from './motion.js';
 import * as RC from './realcars.js';
 
 export const BASE = 'assets/';
@@ -39,31 +40,8 @@ export const PEOPLE = [
 ];
 const allRigs = [];
 const tpl = []; // loaded avatar templates by PEOPLE index
-// motion-capture clips (Rocketbox, in place). natural speed in m/s for walk/run so playback matches ground speed
-const CLIPS = {
-	m: { idle: ['m_idle_neutral_01', 'm_idle_look_around_01'], walk: ['m_walk_neutral_01', 'm_walk_neutral_02'], fast: ['m_walk_fast_01'], run: ['m_run_neutral_01'] },
-	f: { idle: ['f_idle_neutral_01', 'f_idle_look_around_01'], walk: ['f_walk_neutral_01', 'f_walk_neutral_02'], fast: ['f_walk_fast_01'], run: ['f_run_neutral_01'] },
-};
-const NAT = { walk: 1.35, fast: 1.85, run: 3.6 };
-const clips = { m: {}, f: {} };
-let clipsReady = false;
-async function loadClips() {
-	const jobs = [];
-	for (const g in CLIPS) for (const k in CLIPS[g]) clips[g][k] = [];
-	for (const g in CLIPS) for (const k in CLIPS[g]) for (const n of CLIPS[g][k]) jobs.push(load('anims/' + n + '.glb').then(gl => { if (gl.animations[0]) clips[g][k].push(gl.animations[0]); }).catch(() => status.failed++));
-	await Promise.all(jobs);
-	clipsReady = ['m', 'f'].every(g => clips[g].idle.length && clips[g].walk.length && clips[g].run.length);
-}
-function makeMixer(R) {
-	const C = clips[R.sex], v = R.variant;
-	const mixer = new THREE.AnimationMixer(R.av), act = {};
-	for (const k of ['idle', 'walk', 'fast', 'run']) {
-		const list = C[k].length ? C[k] : C.walk, clip = list[v % list.length];
-		const a = mixer.clipAction(clip); a.play(); a.setEffectiveWeight(0); a.time = (v * .37) % clip.duration; act[k] = a;
-	}
-	R.mixer = mixer; R.act = act; R.last = performance.now(); R.lastPos = new THREE.Vector3(); R.spd = 0;
-}
 const ready = []; // indices that finished loading
+const BONES = ['Pelvis', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'L Clavicle', 'L UpperArm', 'L Forearm', 'L Hand', 'R Clavicle', 'R UpperArm', 'R Forearm', 'R Hand', 'L Thigh', 'L Calf', 'L Foot', 'L Toe0', 'R Thigh', 'R Calf', 'R Foot', 'R Toe0'];
 const pool = new Map(); // idx -> [free clones]
 
 // driver joint (procedural rig in models.js) -> Rocketbox bone; L/R resolved by side at bind time
@@ -138,10 +116,59 @@ function makeRig(t) {
 	const armSet = new Set(); for (const S of ['L', 'R']) for (const b of ['UpperArm', 'Forearm', 'Hand']) if (bones[S + ' ' + b]) armSet.add(bones[S + ' ' + b]);
 	for (const it of items) { it.arm = armSet.has(it.o); it.offArm = it.arm && it.m && /L$/.test(it.m.d); } // offArm = the non-gun arm
 	const R = { src: t.gltf.scene, av, items, pelvis, fingers, hi, fi, grip: -1, sex: t.sex, variant: (Math.random() * 97) | 0, handBone: bones[rs + ' Hand'], preHand: map.get(bones[rs + ' Hand'])?.pre.clone(), p0: pelvis.position.clone(), headBone: bones.Head, rr: items.map(() => new THREE.Quaternion()), inv };
+	// recorded motion writes straight to these 22 bones; the face and the fingers stay as they are, so their matrices are made once
+	R.bones = BONES.map(n => bones[n]);
+	R.K = MO.measure(R.bones, R.sex, rp(bones['L Foot']).y);
+	R.K.handC = R.preHand.clone().invert().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, -1, 0), -HAND_ROLL)); R.K.handInv = R.K.handC.clone().invert().toArray(); R.K.handC = R.K.handC.toArray();
+	{ // the supporting hand, described by where its fingers point and where its palm faces (read off the knuckles and the thumb)
+		const s = rs === 'R' ? 'L' : 'R', hb = bones[s + ' Hand'], h0 = rp(hb), f = rp(bones[s + ' Finger2']).sub(h0).normalize(), p = f.clone().cross(rp(bones[s + ' Finger01'] || bones[s + ' Finger0']).sub(h0)).normalize();
+		R.K.offInv = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(p.clone().negate(), f.clone().negate(), p.clone().cross(f))).invert().multiply(rq(hb)).toArray();
+	}
+	R.top = pelvis.parent.getWorldQuaternion(new THREE.Quaternion()).invert(); R.topP = rp(pelvis.parent);
+	R.off = []; for (const f of ['1', '2', '3', '4']) for (const k of ['', '1', '2']) { const b = bones[(rs === 'R' ? 'L' : 'R') + ' Finger' + f + k]; if (b) R.off.push({ b, q0: b.quaternion.clone(), curl: k === '' ? 1 : 1.15 }); }
+	const moving = new Set([...R.bones]); av.traverse(o => { if (o.isBone && !moving.has(o)) { o.updateMatrix(); o.matrixAutoUpdate = false; } });
+	if (!stand.K) learnStand(R);
 	allRigs.push(R);
 	return R;
 }
 
+// recorded motion for a body: with an avatar on, its skeleton; otherwise the stand-in's joints. false = not possible (yet), use poseHuman
+export function motion(h, s, owner) {
+	if (!MO.ready() || s.sit) return false;
+	const R = h.userData.rig; if (!R && !stand.K) return false;
+	const K = R ? R.K : stand.K; if (!MO.pose(h, s, K, owner)) return false;
+	h.userData.ps = s;
+	show(h, R); return true;
+}
+// the driver of the player's car
+export function seated(h, s) { const R = h.userData.rig; if (!MO.ready() || !(R || stand.K)) return; MO.seat(h, s, R ? R.K : stand.K); show(h, R); if (R) avatarShadow(h, false); }
+function show(h, R) {
+	const W = MO.out.W, P = MO.out.P;
+	if (!R) { standIn(h, W, P); return; }
+	for (let i = 0; i < MO.NB; i++) {
+		const q = R.bones[i].quaternion, a = MO.PARENT[i]; _q.fromArray(W, i * 4);
+		if (a < 0) { q.multiplyQuaternions(R.top, _q); R.bones[0].position.set(P[0] - R.topP.x, P[1] - R.topP.y, P[2] - R.topP.z).applyQuaternion(R.top); }
+		else q.multiplyQuaternions(_q2.fromArray(W, a * 4).conjugate(), _q);
+	}
+	R.headBone.scale.setScalar(h.userData.head.visible ? 1 : .001);
+	fingers(R, h.userData.mo); carry(h, R);
+}
+function fingers(R, m) {
+	const holding = !!R.handM?.children.some(c => c.visible), lg = m?.leftGrip > .4 && m.gun ? 1 : .3, key = holding + '|' + lg; if (R.fkey === key) return; R.fkey = key;
+	for (const f of R.fingers) { f.b.quaternion.copy(f.q0).multiply(f.thumb ? _q.setFromAxisAngle(AX_T, holding ? TUNE.thumb : .1) : _q.setFromAxisAngle(AX_F, f.curl * FCURL * (holding ? 1 : .3))); f.b.updateMatrix(); }
+	for (const f of R.off) { f.b.quaternion.copy(f.q0).multiply(_q.setFromAxisAngle(AX_F, f.curl * FCURL * lg)); f.b.updateMatrix(); }
+}
+// the stand-in's joints: straight limbs, mirrored (its gun hand is on the other side)
+const stand = { K: null, pre: null };
+function learnStand(R) { // measured once, from the first avatar that loads
+	stand.pre = new Map(R.items.filter(it => it.m).map(it => [it.m.d, [R.bones.indexOf(it.o), it.m.pre.clone().invert()]])); stand.K = R.K;
+}
+const SJ = [['hips', null], ['spine', 'hips'], ['neck', 'spine'], ['head', 'neck'], ['shL', 'spine'], ['elL', 'shL'], ['handL', 'elL'], ['shR', 'spine'], ['elR', 'shR'], ['handR', 'elR'], ['hipL', 'hips'], ['kneeL', 'hipL'], ['footL', 'kneeL'], ['hipR', 'hips'], ['kneeR', 'hipR'], ['footR', 'kneeR']];
+function standIn(h, W, P) {
+	const u = h.userData;
+	for (const [j, par] of SJ) { const [i, pre] = stand.pre.get(j), q = DQ[j] ||= new THREE.Quaternion(); q.fromArray(W, i * 4).multiply(pre); q.y = -q.y; q.z = -q.z; if (par) u[j].quaternion.copy(DQ[par]).conjugate().multiply(q); else u[j].quaternion.copy(q); }
+	u.hips.position.set(-P[0], P[1] * 1.03 + .01, P[2]);
+}
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _v = new THREE.Vector3();
 const DQ = {};
 // call after poseHuman: copies the procedural joint rotations onto the skinned skeleton
@@ -163,36 +190,14 @@ export function syncAvatar(h) {
 	}
 	// mirror the procedural pose across the body's centre plane (the stand-in rig holds guns at +x, the avatar's left)
 	for (const k in DQ) { const q = DQ[k]; q.y = -q.y; q.z = -q.z; }
-	const avq = R.av.quaternion, ps = u.ps || {};
-	// motion capture drives the body when walking/standing; the procedural rig takes over for aiming, punching,
-	// sitting, jumping and falling (and for the arms whenever a weapon is raised)
-	if (clipsReady && !R.mixer) makeMixer(R);
-	const now = performance.now(), dtm = Math.min(.1, (now - (R.last || now)) / 1000);
-	const mocap = !!R.mixer && !ps.sit && !ps.yield && !(ps.cower > 0) && !(ps.crouch > .2) && !ps.air && !(h.rotation.x || h.rotation.z);
-	const armsProc = !mocap || (ps.aim || 0) > .05 || (ps.punch || 0) > 0 || ps.guard > 0 || ps.punchL > 0 || ps.handsUp > 0 || ps.phone > 0;
-	if (R.mixer) {
-		h.getWorldPosition(_v);
-		const d = Math.hypot(_v.x - R.lastPos.x, _v.z - R.lastPos.z);
-		if (dtm > 0) R.spd += ((d < 2 ? d / dtm : 0) - R.spd) * Math.min(1, dtm * 6);
-		R.lastPos.copy(_v); R.last = now;
-		if (mocap) {
-			const sp = R.spd, k = ps.k || 0, moving = k > .05 && sp > .25;
-			const wRun = moving ? THREE.MathUtils.smoothstep(sp, 2.4, 3.4) : 0, wFast = moving ? THREE.MathUtils.smoothstep(sp, 1.5, 1.9) * (1 - wRun) : 0;
-			const wWalk = moving ? 1 - wRun - wFast : 0, wIdle = 1 - wWalk - wFast - wRun;
-			const A = R.act;
-			A.idle.setEffectiveWeight(wIdle); A.walk.setEffectiveWeight(wWalk); A.fast.setEffectiveWeight(wFast); A.run.setEffectiveWeight(wRun);
-			A.walk.timeScale = THREE.MathUtils.clamp(sp / NAT.walk, .5, 1.6); A.fast.timeScale = THREE.MathUtils.clamp(sp / NAT.fast, .6, 1.5); A.run.timeScale = THREE.MathUtils.clamp(sp / NAT.run, .6, 1.6);
-			R.mixer.update(dtm);
-		}
-	}
-	R.mocap = mocap;
+	const avq = R.av.quaternion;
+	const armsProc = true; R.fkey = null;
 	for (let i = 0; i < R.items.length; i++) {
 		const it = R.items[i], parentRR = it.pi < 0 ? avq : R.rr[it.pi];
-		if (it.m && (!mocap || (armsProc && it.arm && (!it.offArm || ps.twoHand || ps.punch > 0 || ps.guard > 0 || ps.punchL > 0 || ps.handsUp > 0)))) {
+		if (it.m) {
 			R.rr[i].multiplyQuaternions(DQ[it.m.d], it.m.pre);
 			it.o.quaternion.copy(_q.copy(parentRR).invert().multiply(R.rr[i]));
-		} else if (mocap) R.rr[i].multiplyQuaternions(parentRR, it.o.quaternion);
-		else { it.o.quaternion.copy(it.lq); R.rr[i].multiplyQuaternions(parentRR, it.lq); }
+		} else { it.o.quaternion.copy(it.lq); R.rr[i].multiplyQuaternions(parentRR, it.lq); }
 	}
 	// gripping: roll the right hand so the palm faces inward and close the fingers round the grip
 	const hm0 = R.handM, holding = hm0 && hm0.children.some(c => c.visible);
@@ -203,16 +208,19 @@ export function syncAvatar(h) {
 		R.rr[R.hi].premultiply(_q);
 		hb.o.quaternion.copy(_q2.copy(R.rr[hb.pi] || avq).invert().multiply(R.rr[R.hi]));
 	}
-	if (R.grip !== holding || (holding && mocap)) { R.grip = holding; for (const f of R.fingers) { f.b.quaternion.copy(f.q0); if (holding) f.b.quaternion.multiply(f.thumb ? _q.setFromAxisAngle(AX_T, TUNE.thumb) : _q.setFromAxisAngle(AX_F, f.curl * FCURL)); } }
+	if (R.grip !== holding) { R.grip = holding; for (const f of R.fingers) { f.b.quaternion.copy(f.q0); if (holding) f.b.quaternion.multiply(f.thumb ? _q.setFromAxisAngle(AX_T, TUNE.thumb) : _q.setFromAxisAngle(AX_F, f.curl * FCURL)); } }
 	// pelvis follows the driver hip height (bob, sitting)
 	const pi = R.items.findIndex(it => it.o === R.pelvis);
 	const parentRR = R.items[pi].pi < 0 ? avq : R.rr[R.items[pi].pi];
-	if (!mocap) {
-		_v.set(-u.hips.position.x, u.hips.position.y - .98, u.hips.position.z).applyQuaternion(_q2.copy(parentRR).invert());
-		R.pelvis.position.copy(R.p0).add(_v);
-	}
+	_v.set(-u.hips.position.x, u.hips.position.y - .98, u.hips.position.z).applyQuaternion(_q2.copy(parentRR).invert());
+	R.pelvis.position.copy(R.p0).add(_v);
 	R.headBone.scale.setScalar(u.head.visible ? 1 : .001);
-	// held items follow the mirrored right hand
+	for (const f of R.fingers) f.b.updateMatrix();
+	carry(h, R);
+}
+// held items follow the avatar's right hand
+function carry(h, R) {
+	const u = h.userData;
 	const hr = u.handR, hm = R.handM;
 	if (hr.children.length) for (const c of [...hr.children]) if (!c.isMesh) hm.add(c);
 	if (hm.children.length && hm.children.some(c => c.visible)) {
@@ -544,6 +552,6 @@ export function start(opts = {}) {
 				tpl[i] = bindTemplate(gl); tpl[i].sex = /^Female/.test(PEOPLE[i]) ? 'f' : 'm'; ready.push(i); status.people++;
 			} catch (e) { status.failed++; people1[i] = null; console.warn('avatar', PEOPLE[i], e); }
 	})();
-	loadClips(); people();
+	MO.load(BASE + 'anims/').catch(e => { status.failed++; console.warn('motion', e); }); people();
 	loadGuns();
 }
