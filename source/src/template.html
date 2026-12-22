@@ -98,7 +98,7 @@ label.chk{display:flex;gap:8px;align-items:center;font-size:14px;margin-top:12px
 .shopHead{grid-column:1/-1;margin:14px 2px 4px;font-weight:800;color:#e7ca79;font-size:13px;letter-spacing:.5px}
 .xclose{position:sticky;top:0;float:right;margin:-12px -12px 0 8px;width:44px;height:44px;border-radius:50%;border:1px solid #ffffff55;background:rgba(14,24,22,.85);color:#fff;font:800 20px system-ui;z-index:3;cursor:pointer;pointer-events:auto}
 #updBtn{position:fixed;left:50%;top:calc(10px + var(--sat));transform:translateX(-50%);z-index:30;padding:10px 18px;border-radius:22px;border:0;background:#e7ca79;color:#1b1b14;font:800 14px system-ui;box-shadow:0 4px 18px #0008;pointer-events:auto}
-#pad #actBtn{position:fixed;left:50%;bottom:calc(120px + var(--sab));transform:translateX(-50%);width:auto;height:auto;padding:12px 22px;border-radius:24px;background:#e7ca79;color:#1b1b14;font:800 15px system-ui}
+#pad #actBtn{position:absolute;left:0;right:0;margin:0 auto;bottom:calc(120px + var(--sab));width:max-content;height:auto;padding:12px 22px;border-radius:24px;background:#e7ca79;color:#1b1b14;font:800 15px system-ui}
 #onBadge{position:fixed;left:50%;transform:translateX(-50%);top:calc(6px + var(--sat));font:700 12px system-ui;color:#fff;background:#0a3a5acc;border:1px solid #6cc4ff66;border-radius:12px;padding:3px 10px;z-index:21;pointer-events:none}
 #chatLog{position:fixed;left:calc(262px + var(--sal));bottom:calc(14px + var(--sab));max-width:min(60vw,460px);font:600 13px system-ui;color:#fff;text-shadow:0 1px 3px #000,0 0 2px #000;z-index:21;pointer-events:none;display:flex;flex-direction:column;gap:2px}
 #chatLog div{background:#0006;border-radius:6px;padding:2px 8px;width:fit-content;max-width:100%;overflow-wrap:anywhere}
@@ -158,8 +158,9 @@ canvas#game{touch-action:none}
 #pad #runBtn[hidden]{display:none}
 #pad .right{position:absolute;right:calc(16px + var(--sar));bottom:calc(20px + var(--sab));display:grid;grid-template-columns:56px 56px 76px;gap:10px;align-items:end;justify-items:center}
 #pad #fireBtn{width:76px;height:76px;background:rgba(170,60,50,.7);font-size:14px}
-#pad .top{position:absolute;top:calc(10px + var(--sat));left:50%;transform:translateX(-50%);display:flex;gap:8px}
+#pad .top{position:absolute;top:calc(10px + var(--sat));left:0;right:0;justify-content:center;display:flex;gap:8px}
 #pad .top button{border-radius:12px;width:58px;height:38px}
+#arrows{position:absolute;left:calc(18px + var(--sal));bottom:calc(30px + var(--sab));display:flex;gap:12px}#pad #arrows button{width:80px;height:80px;border-radius:18px;font-size:26px}body.arrows #steer,body:not(.arrows) #arrows{display:none!important}
 #pad.driving .foot{display:none}
 #pad:not(.driving) .drive{display:none}
 body.touch .controls,body.touch .objective{display:none!important}
@@ -170,7 +171,7 @@ body.touch .stats{transform:scale(.62);transform-origin:top right;right:8px;top:
 body.touch .tut{top:calc(56px + var(--sat));left:50%;width:min(420px,calc(calc(100 * var(--vw)) - 280px));min-width:240px;padding:8px 12px;pointer-events:auto;background:rgba(14,24,22,.5)}
 body.touch .tut.mini p,body.touch .tut.mini .keys{display:none}body.touch .tut.mini h3{margin:2px 0 0}
 body.touch .tut h3{font-size:14px;margin:4px 0 2px}body.touch .tut p{font-size:12px;line-height:1.45}body.touch .tut .head{font-size:11px}
-body.pui .tut{width:calc(calc(100 * var(--vw)) - 150px);left:auto;right:8px;transform:none;top:calc(56px + var(--sat))}body.pui .stats{right:auto;left:calc(8px + var(--sal));top:calc(128px + var(--sat));transform:scale(.55);transform-origin:top left}body.pui #pad .top{left:auto;right:calc(8px + var(--sar));transform:none}body.pui #pad .top button{width:50px}
+body.pui .tut{width:calc(calc(100 * var(--vw)) - 150px);left:auto;right:8px;transform:none;top:calc(56px + var(--sat))}body.pui .stats{right:auto;left:calc(8px + var(--sal));top:calc(128px + var(--sat));transform:scale(.55);transform-origin:top left}body.pui #pad .top{left:auto;right:calc(8px + var(--sar))}body.pui #pad .top button{width:50px}
 body.touch .speedo{right:auto;left:calc(24px + var(--sal));transform:none;bottom:calc(180px + var(--sab));padding:6px 12px}
 body.touch .speedo strong{font-size:26px}
 body.touch .prompt{bottom:46%;font-size:12px;white-space:normal;max-width:calc(60 * var(--vw));text-align:center}
@@ -185,6 +186,17 @@ body.rotm90{position:fixed;left:0;top:0;width:var(--vph);height:var(--vpw);trans
 #scopeOv{position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 50%,transparent 0,transparent 34vmin,#000 34.4vmin)}#scopeOv::before,#scopeOv::after{content:"";position:absolute;background:#000;left:50%;top:50%}#scopeOv::before{width:68vmin;height:1px;transform:translate(-50%,0)}#scopeOv::after{width:1px;height:68vmin;transform:translate(0,-50%)}#scopeOv i{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#d22}
 #shopList{max-height:calc(62 * var(--vh));overflow:auto}
 body:not(.touch) .touchOnly{display:none}
+#pad.editing button[hidden]:not(#fsBtn){display:block!important}
+#pad.editing:not(.driving) .drive,#pad.editing.driving .foot,#pad.editing.editing.riding #nosBtn{display:none!important}
+#pad.editing #stick,#pad.editing #steer,#pad.editing #gears,#pad.editing button{outline:2px dashed #ffffff80;outline-offset:2px}
+#pad.editing #gears button{outline:0}
+#pad.editing .sel{outline:3px solid #e7ca79!important}
+#padEd{position:fixed;inset:0;z-index:50;touch-action:none;user-select:none;-webkit-user-select:none;background:#0004}#padEd[hidden]{display:none}
+#padBar{position:absolute;left:0;right:0;top:calc(17 * var(--vh));margin:0 auto;width:max-content;max-width:calc(94 * var(--vw));box-sizing:border-box;padding:10px 12px;border-radius:14px;background:#0e1816f2;border:1px solid #ffffff30;color:#f0eee3;font:600 13px system-ui;text-align:center;cursor:move;touch-action:none}
+#padEd.dragging #padBar{opacity:.25}
+#padBar p{margin:0 0 8px}.padRow{display:flex;gap:6px;justify-content:center;align-items:center;flex-wrap:wrap;margin-top:6px}#padTabs{display:flex;gap:6px}
+#padBar button{min-width:44px;height:38px;padding:0 12px;border-radius:9px;border:1px solid #ffffff30;background:#ffffff18;color:#fff;font:700 13px system-ui}
+#padBar button:disabled{opacity:.35}#padBar button.on,#padBar #padSave{background:#e7ca79;color:#1b1b14}#padSize{min-width:46px}
 </style>
 </head>
 <body>
@@ -238,15 +250,21 @@ body:not(.touch) .touchOnly{display:none}
 	<div id="flyBtns" class="drive"><button data-key=" " id="flyUp">상승 ▲</button><button data-key="c" id="flyDn">하강 ▼</button><button data-key="x" id="flyFire" hidden>🚀 미사일</button></div>
 	<div id="pedals" class="drive"><button data-key="s" class="pedal brake">브레이크</button><button data-key="n" id="nosBtn" class="pedal nos" hidden>니트로</button><button data-key="w" class="pedal gas">엑셀</button></div>
 	<div id="gears" class="drive"><button data-key="g_p">P</button><button data-key="g_r">R</button><button data-key="g_n">N</button><button data-key="g_d">D</button></div>
+	<div id="arrows" class="drive"><button data-key="a" aria-label="왼쪽">◀</button><button data-key="d" aria-label="오른쪽">▶</button></div>
 	<div id="steer" class="drive"><div id="wheel"><svg viewBox="-60 -60 120 120" width="100%" height="100%"><circle r="52" fill="none" stroke="#e8e2c8" stroke-opacity=".85" stroke-width="10"/><circle r="52" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="2"/><path d="M-50 4 L-14 10 L0 34 L14 10 L50 4" fill="none" stroke="#e8e2c8" stroke-opacity=".8" stroke-width="9" stroke-linejoin="round"/><circle r="13" fill="#1b2421" stroke="#e8e2c8" stroke-opacity=".8" stroke-width="3"/><rect x="-4" y="-60" width="8" height="14" rx="3" fill="#e7ca79"/></svg></div></div>
 	<div class="top"><button data-key="v">시점</button><button data-key="t">폰</button><button data-key="z" id="slowBtn">슬로우</button><button data-key="m">지도</button><button data-key="p">포토</button><button data-key="escape">메뉴</button><button id="chatBtn" hidden>채팅</button><button data-key="k" id="netBtn" hidden>온라인</button><button id="fsBtn" hidden>전체<br>화면</button></div>
+	<button data-key="r" id="actBtn" class="act" hidden>정비소</button>
 	<div class="right">
 		<button data-key="tab">무기</button><button data-key="r" class="foot">장전</button><button data-key="aim" id="aimBtn" class="foot">조준</button>
-		<button data-key="h" class="drive">경적</button><button data-key="y" class="drive">라디오</button><button data-key="r" id="actBtn" class="act" hidden>정비소</button>
+		<button data-key="h" class="drive">경적</button><button data-key="y" class="drive">라디오</button>
 		<button data-key="f">탑승</button><button data-key=" "><span class="foot">점프</span><span class="drive">핸드<br>브레이크</span></button><button data-key="fire" id="fireBtn">사격</button>
 	</div>
 </div>
-
+<div id="padEd" hidden><div id="padBar">
+	<p>⠿ 버튼을 끌어서 옮기세요 (이 창도 옮길 수 있어요)</p>
+	<div class="padRow"><div id="padTabs"></div><button id="padMinus" aria-label="작게">−</button><span id="padSize">크기</span><button id="padPlus" aria-label="크게">＋</button></div>
+	<div class="padRow"><button id="padReset">기본값</button><button id="padCancel">취소</button><button id="padSave">저장</button></div>
+</div></div>
 
 <div class="overlay" id="intro">
 	<div class="panel glass">
@@ -277,7 +295,9 @@ body:not(.touch) .touchOnly{display:none}
 		<div class="row"><span>시야각 (FOV)</span><input type="range" id="fov" min="55" max="100" step="1"></div>
 		<div class="row"><span>시간</span><input type="range" id="tod" min="0" max="1439" step="1"></div>
 		<div class="row"><span>화면 방향 (모바일)</span><select id="orientSel"><option value="landscape">가로</option><option value="portrait">세로</option><option value="auto">자동 (폰 방향 따라)</option></select></div>
+		<div class="row touchOnly"><span>🎮 버튼 위치·크기 (모바일)</span><button class="btn ghost" id="padEditBtn" style="width:auto;margin:0;padding:8px 14px">바꾸기</button></div>
 		<div class="row"><span>자동 해상도 (60fps 유지)</span><select id="autoResSel"><option value="on">켜기</option><option value="off">끄기</option></select></div>
+		<div class="row"><span>운전 조향 (모바일)</span><select id="steerSel"><option value="wheel">핸들</option><option value="arrows">◀ ▶ 화살표</option></select></div>
 		<div class="row"><span>운전대 감도 (모바일) <b id="wheelSensV"></b></span><input type="range" id="wheelSens" min="0.6" max="3" step="0.1"></div>
 		<div class="row"><span>달리기 (모바일)</span><select id="runMode"><option value="button">버튼으로 켜기</option><option value="auto">항상 자동 달리기</option></select></div>
 		<div class="row"><span>시간 흐름</span><select id="timeSpeed"><option value="0">멈춤</option><option value="1">보통</option><option value="4">빠르게</option></select></div>
