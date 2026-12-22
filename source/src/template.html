@@ -142,6 +142,7 @@ body.touch #onBadge{top:calc(54px + var(--sat))}
 .netp{max-height:86vh;overflow:auto;width:min(560px,94vw)}.netp h3{margin:12px 0 6px;font-size:15px}.netp .row{display:flex!important;justify-content:space-between;align-items:center;gap:8px;margin:4px 0;padding:4px 0}.netp .row>span:first-child{flex:1;min-width:0;text-align:left}.netp .row small{display:block}.netp .btn{width:auto;display:inline-block;margin:4px 4px 0 0}
 .netp .dim{opacity:.7;font-size:12px}.netp .btn.sm{padding:4px 10px;font-size:13px;flex:none}.netp input{padding:6px 8px;border-radius:6px;border:1px solid #ffffff30;background:#0008;color:#fff;font-size:16px;flex:1}
 #chatBar #chatMode{background:#3a4b5a;padding:0 10px}
+#fps{position:fixed;right:calc(6px + var(--sar));bottom:calc(17px + var(--sab));font:600 10px/1.35 ui-monospace,monospace;color:#b8ffb8;text-shadow:0 1px 2px #000,0 0 3px #000;text-align:right;white-space:pre;pointer-events:none;z-index:101}
 #lockHint{position:fixed;left:50%;top:58%;transform:translateX(-50%);padding:12px 20px;font:700 15px system-ui;white-space:nowrap}
 #ver{position:fixed;right:calc(6px + var(--sar));bottom:calc(3px + var(--sab));font:600 10px system-ui;color:#ffffff80;text-shadow:0 1px 2px #000;pointer-events:none;z-index:101}
 #mapClose{align-self:center;font-size:16px;padding:10px 28px}
@@ -336,10 +337,13 @@ body.pui #modeHud{top:calc(236px + var(--sat))}
 		<div class="row"><span>마우스 감도</span><input type="range" id="sens" min="0.3" max="2.5" step="0.05"></div>
 		<div class="row"><span>비행 위아래 반대로</span><select id="flyInv"><option value="off">끄기</option><option value="on">켜기</option></select></div>
 		<div class="row"><span>시야각 (FOV)</span><input type="range" id="fov" min="55" max="100" step="1"></div>
+		<div class="row"><span>🔊 효과음 크기</span><input type="range" id="volSfx" min="0" max="1" step="0.05"></div>
+		<div class="row"><span>📻 음악 크기</span><input type="range" id="volMusic" min="0" max="1" step="0.05"></div>
 		<div class="row"><span>시간</span><input type="range" id="tod" min="0" max="1439" step="1"></div>
 		<div class="row"><span>화면 방향 (모바일)</span><select id="orientSel"><option value="landscape">가로</option><option value="portrait">세로</option><option value="auto">자동 (폰 방향 따라)</option></select></div>
 		<div class="row touchOnly"><span>🎮 버튼 위치·크기 (모바일)</span><button class="btn ghost" id="padEditBtn" style="width:auto;margin:0;padding:8px 14px">바꾸기</button></div>
 		<div class="row"><span>자동 해상도 (60fps 유지)</span><select id="autoResSel"><option value="on">켜기</option><option value="off">끄기</option></select></div>
+		<div class="row"><span>FPS 표시</span><select id="fpsSel"><option value="off">끄기</option><option value="on">켜기</option></select></div>
 		<div class="row"><span>운전 조향 (모바일)</span><select id="steerSel"><option value="wheel">핸들</option><option value="arrows">◀ ▶ 화살표</option></select></div>
 		<div class="row"><span>운전대 감도 (모바일) <b id="wheelSensV"></b></span><input type="range" id="wheelSens" min="0.6" max="3" step="0.1"></div>
 		<div class="row"><span>달리기 (모바일)</span><select id="runMode"><option value="button">버튼으로 켜기</option><option value="auto">항상 자동 달리기</option></select></div>
@@ -390,7 +394,7 @@ body.pui #modeHud{top:calc(236px + var(--sat))}
 <div id="chatLog"></div>
 <div id="chatBar" hidden><button id="chatMode">전체</button><input id="chatIn" type="text" maxlength="120" autocomplete="off" enterkeyhint="send" placeholder="메시지 입력 (Enter 전송, ESC 취소)"><button id="chatSend">전송</button></div>
 <div id="netErr" hidden style="position:fixed;inset:0;z-index:9999;background:#0b0f14;color:#e8eef4;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;padding:24px;font:15px system-ui"><div style="font-size:44px">⚠️</div><b style="font-size:22px">네트워크 오류</b><span>서버에 연결할 수 없습니다.<br>인터넷 연결을 확인한 뒤 다시 시도해 주세요.</span><button class="btn" id="netErrGo">다시 시도</button></div>
-<div id="ver"></div><button id="updBtn" hidden></button>
+<div id="fps" hidden></div><div id="ver"></div><button id="updBtn" hidden></button>
 <div class="overlay" id="phone" hidden><div class="phoneBody"><div class="phoneTop"><span id="phTime">09:00</span><span>응애폰</span><button class="xclose" id="phoneX" aria-label="닫기">✕</button></div><div id="phScreen"></div></div></div>
 <div class="overlay" id="shop" hidden>
 	<div class="panel glass">
