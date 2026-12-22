@@ -2,6 +2,8 @@
 // One player's browser (the owner) runs their brains and sends small snapshots; the others follow and report the damage they deal.
 // When the owner leaves or goes quiet, another member takes over with a higher epoch.
 // Offline the same code runs with this browser as the owner.
+import { settle } from './swim.js';
+
 const SNAP_HZ = 5, QUIET = 2600; // ms without a snapshot before somebody else takes over
 export const ST = { DEAD: 1, RUN: 2, AIM: 4, YIELD: 8, FALL: 16, HIDE: 32 };
 const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -93,7 +95,7 @@ export function createMobs(c) {
 			const q = m.net, age = Math.min(.45, (now() - q.t) / 1000), tx = q.x + q.vx * age, tz = q.z + q.vz * age;
 			const px = n.pos.x, pz = n.pos.z, f = 1 - Math.exp(-9 * dt);
 			if (Math.hypot(tx - px, tz - pz) > 12) n.pos.set(tx, 0, tz); else { n.pos.x += (tx - px) * f; n.pos.z += (tz - pz) * f; }
-			n.pos.y = c.groundY(n.pos.x, n.pos.z);
+			n.pos.y = c.groundY(n.pos.x, n.pos.z); n.swim = settle(n.pos) === 1;
 			n.yaw += wrapA(q.yaw - n.yaw) * Math.min(1, dt * 9);
 			const sp = Math.hypot(n.pos.x - px, n.pos.z - pz) / Math.max(dt, 1e-3);
 			n.k += ((sp > .25 ? 1 : 0) - n.k) * Math.min(1, dt * 8); n.run = m.st & ST.RUN ? 1 : 0; n.walkT += dt * Math.min(sp, 7) * 3.2;
@@ -103,10 +105,11 @@ export function createMobs(c) {
 	}
 	// walk towards a point; returns the distance left
 	function walk(n, x, z, sp, dt) {
+		if (n.swim) sp = Math.min(sp, 1.6);
 		const dx = x - n.pos.x, dz = z - n.pos.z, d = Math.hypot(dx, dz);
 		n.yaw += wrapA(Math.atan2(dx, dz) - n.yaw) * Math.min(1, dt * 7);
 		if (d > .05) { const s = Math.min(sp * dt, d); n.pos.x += dx / d * s; n.pos.z += dz / d * s; }
-		n.collide(.34); n.pos.y = c.groundY(n.pos.x, n.pos.z);
+		n.collide(.34); n.pos.y = c.groundY(n.pos.x, n.pos.z); n.swim = settle(n.pos) === 1;
 		n.k = 1; n.walkT += dt * sp * 3.2;
 		return d;
 	}

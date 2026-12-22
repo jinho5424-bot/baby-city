@@ -16,6 +16,7 @@ import * as T from './tex.js';
 import * as MD from './models.js';
 import * as LOD from './perf.js';
 import * as MO from './motion.js';
+import * as SW from './swim.js';
 import * as RD from './ragdoll.js';
 import { createBoarding } from './boarding.js';
 import { createSound } from './sound.js';
@@ -78,7 +79,7 @@ function stripDev() { MD.WEAPONS.forEach((w, i) => { if (w.dev && !S.admin) S.we
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v1.52.0 「버그 대청소」';
+const GAME_VERSION = 'v1.53.0 「풍덩」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -201,6 +202,7 @@ function makeWater() {
 	scene.add(waterSimple);
 }
 makeWater();
+const waterFx = SW.createWaterFx(scene);
 
 // lamp light pool (nearest street lamps get real lights at night)
 const lampLights = [];
@@ -403,6 +405,14 @@ function sfxBoom(vol = 1, pos = null) {
 	o.frequency.setValueAtTime(70, t); o.frequency.exponentialRampToValueAtTime(28, t + .8);
 	og.gain.setValueAtTime(vol * .9, t); og.gain.exponentialRampToValueAtTime(.001, t + .9);
 	o.connect(og); og.connect(audio.master); o.start(t); o.stop(t + 1);
+}
+function sfxSplash(vol = .5, soft = false) {
+	if (snd.foley(soft ? 'swim' : 'splash', soft ? .25 + vol * 2 : Math.min(1, .35 + vol))) return;
+	const ctx = audio.ctx; if (!ctx) return;
+	const t = ctx.currentTime, d = soft ? .45 : .9, src = ctx.createBufferSource(); src.buffer = audio.noise;
+	const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = .6; f.frequency.setValueAtTime(soft ? 900 : 2200, t); f.frequency.exponentialRampToValueAtTime(soft ? 420 : 380, t + d);
+	const g = ctx.createGain(); g.gain.setValueAtTime(.001, t); g.gain.linearRampToValueAtTime(vol, t + (soft ? .12 : .02)); g.gain.exponentialRampToValueAtTime(.001, t + d);
+	src.connect(f); f.connect(g); g.connect(audio.master); src.start(t, rand()); src.stop(t + d + .05);
 }
 function sfxThud(vol = .4) {
 	if (snd.thud(vol)) return;
@@ -610,7 +620,7 @@ function buildEverything() {
 		openApp: id => { openPhone(); phoneApp(id); }, openMini: k => fun.openMini(k), snap: () => { camState.snap = true; },
 		showAvatar: () => { AS.wantAvatarIdx(player.model, S.avatar ?? 0); player.model.visible = true; },
 		remotes: () => online.on ? online.remotes() : [], houses: () => HOUSES.filter(h => S.houses?.includes(h.id)),
-		petKill: n => { n.dead = true; n.deadT = 0; n.k = 0; bloodPool(n.pos); gangKill(n); },
+		petKill: n => { n.dead = true; n.deadT = 0; n.k = 0; bloodPool(n); gangKill(n); },
 		addMarker: (pos, col, k) => markers.push(makeMarker(pos, col, k)),
 		setFar: f => { camera.far = f; camera.updateProjectionMatrix(); },
 		hideCity: () => { for (const n of npcs) { n.model.visible = false; AS.wantAvatar(n.model, false); } for (const c of cars) c.obj.visible = false; },
@@ -736,8 +746,9 @@ class Car {
 		this.vf = vf;
 		fxi?.car(this, dt); // breakable things give way before the car is stopped
 		this.collideWorld();
-		const gy = groundY(this.pos.x, this.pos.z);
-		this.pos.y = lerp(this.pos.y, gy, 1 - Math.exp(-15 * dt));
+		const gy = groundY(this.pos.x, this.pos.z), off = gy ? -9 : SW.offshore(this.pos.x, this.pos.z);
+		if (off < -6) this.pos.y = lerp(this.pos.y, gy, 1 - Math.exp(-15 * dt));
+		else sinkCar(this, dt);
 		this.sync(dt);
 	}
 	collideWorld() {
@@ -909,7 +920,7 @@ class Human {
 		if (this.shot) { this.shot = false; MO.shot(this); }
 		if (this.gun?.visible) { extra.gun = 'pistol'; }
 		const near = this === player || this.model.userData.avOn || this.pos.distanceToSquared(camera.position) < 900;
-		if (near && AS.motion(this.model, { k: this.k, run: this.run, aim: this.aim, punch: this.punch, punchL: this.punchL, guard: this.guard, lean: this.lean, air: !this.onGround, dead: this.dead, fall: this.fall, fallDir: this.fallDir, down: this.down, limp: this.legHits > 0, crouch: this.crouch, handsUp: this.handsUp, cower: this.cower, phone: this.phone, near: this === player || this.pos.distanceToSquared(camera.position) < 100, ...extra }, this)) return;
+		if (near && AS.motion(this.model, { k: this.k, run: this.run, aim: this.aim, punch: this.punch, punchL: this.punchL, guard: this.guard, lean: this.lean, air: !this.onGround, dead: this.dead, fall: this.fall, fallDir: this.fallDir, down: this.down, limp: this.legHits > 0, crouch: this.crouch, handsUp: this.handsUp, cower: this.cower, phone: this.phone, swim: this.swim, near: this === player || this.pos.distanceToSquared(camera.position) < 100, ...extra }, this)) return;
 		if (this.dead || this.fall > 0) {
 			const f = this.dead ? Math.min(1, this.deadT * 2.5) : Math.sin(Math.min(1, this.fall) * Math.PI);
 			this.model.rotation.x = -f * Math.PI / 2 * (this.fallDir || 1);
@@ -1495,6 +1506,20 @@ function selectWeapon(i) {
 	sfxTone(600, .05, 'square', .05);
 }
 
+// up onto the pier: the arms pull, then the legs follow
+function haulOut(p, dt) {
+	const h = p.haul; h.t += dt / .95; const a = clamp(h.t / .62, 0, 1), b = clamp((h.t - .45) / .55, 0, 1), s = v => v * v * (3 - 2 * v);
+	p.pos.set(lerp(h.x0, h.x1, s(b)), lerp(h.y0, h.y1, s(a)), lerp(h.z0, h.z1, s(b))); p.yaw += wrapA(Math.atan2(h.x1 - h.x0, h.z1 - h.z0) - p.yaw) * Math.min(1, dt * 14);
+	p.swim = false; p.vel.set(0, 0, 0); p.k = p.run = p.aim = 0; p.onGround = true; pressed.delete(' ');
+	p.crouch = Math.sin(clamp(h.t, 0, 1) * Math.PI) * .9; p.pose({ haul: 1 - b, haulY: h.y1 }); p.model.userData.head.visible = S.view !== 'first'; p.model.visible = true;
+	if (h.t >= 1) { p.haul = null; p.crouch = 0; }
+}
+// rings and drops around anyone moving in the water
+function ripples(p, dt, wade) {
+	if (!p.swim && !(wade > .02)) return;
+	const v = Math.hypot(p.vel.x, p.vel.z); p.ripT = (p.ripT ?? 0) - dt * (.6 + v * .7); if (p.ripT > 0) return; p.ripT = .75;
+	const k = clamp(v / 2.7, 0, 1); waterFx.stroke(p.pos.x + Math.sin(p.yaw) * .35 * k, p.pos.z + Math.cos(p.yaw) * .35 * k, k); if (v > .6 && p === player) sfxSplash(.05 + k * .1, true);
+}
 function updatePlayerFoot(dt) {
 	if (player.fall > 0) { const p = player; p.fall -= dt; p.vel.set(0, 0, 0); p.k = p.run = p.aim = p.punch = 0; p.onGround = true; pressed.delete(' '); p.pose(); p.model.userData.head.visible = S.view !== 'first'; AS.wantAvatarIdx(p.model, S.avatar ?? 0); p.model.visible = true; return; }
 	if (game.hiding || game.fishing) { player.vel?.set(0, 0, 0); return; }
@@ -1507,21 +1532,28 @@ function updatePlayerFoot(dt) {
 	const fy = p.camYaw;
 	const f = new V3(Math.sin(fy), 0, Math.cos(fy)), r = new V3(-Math.cos(fy), 0, Math.sin(fy));
 	const wish = f.multiplyScalar(fwdIn).add(r.multiplyScalar(strafe));
-	const aiming = (mouse.right || S.view === 'first' && !isMelee(weapon())) && !p.dead;
+	const aiming = (mouse.right || S.view === 'first' && !isMelee(weapon())) && !p.dead && !p.swim;
 	game.legHurtT = Math.max(0, (game.legHurtT || 0) - dt); game.armHurtT = Math.max(0, (game.armHurtT || 0) - dt);
 	const speed = (running && !aiming && !game.legHurtT ? 6.2 : aiming ? 2.2 : 2.6) * buffM('spd') * (game.legHurtT ? .55 : 1) * (S.admin && S.devRun ? 3 : 1) * needSpeed() * (running ? 1 + skill('stamina') * .15 : 1);
 	if (running && (keys.has('w') || touchState.stickId != null)) skillUp('stamina', dt * .03);
 	if (wish.lengthSq() > 0) wish.normalize().multiplyScalar(stickOn && !running ? Math.max(.35, stickMag) : 1);
-	const jetOn = S.admin && S.devJet && !p.onGround, accel = p.onGround ? 14 : jetOn ? 5 : 3;
-	p.vel.x = lerp(p.vel.x, wish.x * speed * (jetOn ? 3 : 1), 1 - Math.exp(-accel * dt));
-	p.vel.z = lerp(p.vel.z, wish.z * speed * (jetOn ? 3 : 1), 1 - Math.exp(-accel * dt));
-	if (pressed.has(' ') && p.onGround) { p.vel.y = S.admin && S.devJump ? 16 : 5.2; p.onGround = false; tut.jumps++; }
-	p.vel.y -= 16 * dt; dev.jet(p, dt);
+	if (p.haul) { haulOut(p, dt); return; }
+	const wade = SW.wading(p.pos), pace = p.swim ? (running ? 2.7 * (1 + skill('stamina') * .2) : 1.35) * (S.admin && S.devRun ? 3 : 1) : speed * (1 - .6 * wade);
+	const jetOn = S.admin && S.devJet && !p.onGround, accel = p.swim ? 2.6 : p.onGround ? 14 : jetOn ? 5 : 3;
+	p.vel.x = lerp(p.vel.x, wish.x * pace * (jetOn ? 3 : 1), 1 - Math.exp(-accel * dt));
+	p.vel.z = lerp(p.vel.z, wish.z * pace * (jetOn ? 3 : 1), 1 - Math.exp(-accel * dt));
+	if (pressed.has(' ') && p.swim && S.admin && S.devJet) { p.swim = p.onGround = false; p.pos.y += .4; p.vel.y = 6; } // the jetpack lifts out of the water
+	else if (pressed.has(' ') && p.swim) { const l = SW.ledge(p); if (l) { p.haul = { ...l, y0: p.pos.y, t: 0 }; waterFx.splash(p.pos.x, p.pos.z, .3); } }
+	else if (pressed.has(' ') && p.onGround) { p.vel.y = (S.admin && S.devJump ? 16 : 5.2) * (1 - .5 * wade); p.onGround = false; tut.jumps++; }
+	if (!p.swim) { p.vel.y -= 16 * dt; dev.jet(p, dt); }
 	const prevY = p.pos.y;
 	p.pos.addScaledVector(p.vel, dt);
-	const floor = floorY(p.pos.x, p.pos.z, prevY); // ground, low props, roofs
+	const floor = SW.footY(p.pos.x, p.pos.z, prevY); // ground, low props, roofs, the pier, the sea bed
+	const fall = p.vel.y, wet = p.swim, swims = SW.float(p, dt, game.time);
+	if (swims && !wet) { if (fall < -2) { waterFx.splash(p.pos.x, p.pos.z, Math.min(1, -fall / 12)); sfxSplash(Math.min(1, .3 - fall / 14)); } if (!game.swamHint) { game.swamHint = true; toast(isTouch ? '스틱으로 헤엄쳐요 · 달리기로 더 빨리 · 부두 옆에서 점프로 올라가기' : 'W·A·S·D로 헤엄쳐요 · SHIFT 빠르게 · 부두 옆에서 SPACE로 올라가기'); } }
+	ripples(p, dt, wade);
 	if (p.pos.y <= floor) { p.pos.y = floor; p.vel.y = 0; p.onGround = true; }
-	else if (p.pos.y - floor > .3) p.onGround = false;
+	else if (!swims && p.pos.y - floor > .3) p.onGround = false;
 	p.collide(); collideRoof(p.pos, .32);
 	// push from cars & get hit
 	for (const c of cars) {
@@ -1548,9 +1580,9 @@ function updatePlayerFoot(dt) {
 	if (moving > .5) tut.walk += moving * dt;
 	if (moving > 4.5) tut.run += dt;
 	// weapons
-	updateWeapon(dt, aiming);
-	for (const t in p.guns) p.guns[t].visible = weapon().type === t && S.view !== 'first' && !handEmpty();
-	{ const w = weapon(), fp = S.view === 'first', melee = isMelee(w); p.pose({ pitch: p.camPitch, twoHand: !MD.oneHanded(w.base), gun: melee || fp || w.base === 'throw' ? null : w.base, melee: w.base === 'melee', blade: w.blade, fp, reload: p.reload, limp: game.legHurtT > 0, look: fp ? undefined : p.camYaw }); }
+	if (p.swim) p.reload = 0; else updateWeapon(dt, aiming); // both hands are busy
+	for (const t in p.guns) p.guns[t].visible = weapon().type === t && S.view !== 'first' && !handEmpty() && !p.swim;
+	{ const w = weapon(), fp = S.view === 'first', melee = isMelee(w); p.pose({ pitch: p.camPitch, twoHand: !MD.oneHanded(w.base), gun: melee || fp || p.swim || w.base === 'throw' ? null : w.base, melee: w.base === 'melee' && !p.swim, blade: w.blade, fp, reload: p.reload, limp: game.legHurtT > 0, look: fp ? undefined : p.camYaw }); }
 	p.model.userData.head.visible = S.view !== 'first';
 	AS.wantAvatarIdx(p.model, S.avatar ?? 0);
 	AR.showVest(p.model, S.armor > 0 ? S.vest : 0);
@@ -1558,7 +1590,7 @@ function updatePlayerFoot(dt) {
 }
 
 // off the feet: no control until the body has rolled up again (seconds)
-function knockPlayer(t) { if (!player.dead && !player.car && !guard.on && !game.inside && !(S.admin && S.god)) player.fall = Math.max(player.fall, t); }
+function knockPlayer(t) { if (!player.swim && !player.dead && !player.car && !guard.on && !game.inside && !(S.admin && S.god)) player.fall = Math.max(player.fall, t); }
 function hurtPlayer(d, shot = false, from = null) {
 	if (player.dead || guard.on || (S.admin && S.god)) return;
 	if (game.ride && craft.damage(d)) { game.hurt = Math.min(1, game.hurt + d / 200); return; }
@@ -1576,12 +1608,23 @@ function hurtPlayer(d, shot = false, from = null) {
 // ---------------------------------------------------------------- entering / leaving cars
 function nearestCar(max = 3.6) {
 	let best = null, bd = max;
-	for (const c of cars) { const d = Math.hypot(c.pos.x - player.pos.x, c.pos.z - player.pos.z) - c.V.W / 2; if (d < bd) { bd = d; best = c; } }
+	for (const c of cars) { if (c.pos.y < -1) continue; /* on the sea bed */ const d = Math.hypot(c.pos.x - player.pos.x, c.pos.z - player.pos.z) - c.V.W / 2; if (d < bd) { bd = d; best = c; } }
 	return best;
 }
 const boarding = createBoarding({ player: () => player, S, MO, AS, V3, groundY, board: c => boardCar(c), evict: (c, at) => evict(c, at) });
 // F at a car: walk to the door and get in; straight behind the wheel when the body can't be shown doing it
 function enterCar(c, now = false) { if (player.car || boarding.busy) return; if (now || !boarding.enter(c)) boardCar(c); }
+// down the beach and into the sea: water stops the car, it goes under and whoever drives floats out
+function sinkCar(c, dt) {
+	const bed = SW.bedY(c.pos.x, c.pos.z), deep = SW.WATER_Y - c.pos.y, v = Math.abs(c.vf);
+	c.pos.y = Math.max(bed, lerp(c.pos.y, bed, 1 - Math.exp(-(deep > .4 ? 1.1 : 9) * dt)));
+	const n = Math.sin(c.a), m = Math.cos(c.a), l = c.V.L * .4; c.pitch = lerp(c.pitch, clamp(Math.atan2(SW.bedY(c.pos.x - n * l, c.pos.z - m * l) - SW.bedY(c.pos.x + n * l, c.pos.z + m * l), 2 * l), -.4, .4), 1 - Math.exp(-6 * dt));
+	if (deep < .15) return;
+	c.vel.multiplyScalar(Math.exp(-(deep > .7 ? 3.2 : 1.1) * dt)); c.vf = c.vel.x * n + c.vel.y * m;
+	if (v > 4 && rand() < dt * 14) waterFx.splash(c.pos.x + n * l, c.pos.z + m * l, Math.min(1, v / 22));
+	if (!c.inSea && v > 5) { c.inSea = true; sfxSplash(.9); }
+	if (deep > 1 && c === player.car) { exitCar(true); player.pos.y = SW.WATER_Y - 1.4; toast('차가 물에 빠졌어요 · 헤엄쳐서 나오세요'); }
+}
 // carjack: the driver is dragged out onto the street, gets up and runs
 function evict(c, at) {
 	if (c.ai && c.driver === 'npc') {
@@ -1610,7 +1653,7 @@ function exitCar(force = false) {
 	if (!force && Math.abs(c.vf) > 6) { toast('속도를 줄인 뒤 내리세요'); return; }
 	const f = c.fwd, r = new THREE.Vector2(-f.y, f.x);
 	const side = c.V.bike ? -1.2 : -(c.V.W / 2 + .7) * (c.obj.userData.doorSide || 1); // out of the driver's own door
-	player.pos.set(c.pos.x + r.x * side, groundY(c.pos.x, c.pos.z), c.pos.z + r.y * side);
+	player.pos.set(c.pos.x + r.x * side, Math.max(SW.footY(c.pos.x, c.pos.z, c.pos.y), SW.WATER_Y - 1.4), c.pos.z + r.y * side);
 	player.collide();
 	player.vel.set(0, 0, 0);
 	c.driver = null; c.throttle = 0; c.hand = true; c.steer = 0; c.ap = null;
@@ -1928,7 +1971,7 @@ function melee(w = MD.WEAPONS[0]) {
 }
 function killNPC(n, mine = true) { // mine: the player did it
 	n.dead = true; n.deadT = 0; n.k = 0;
-	bloodPool(n.pos);
+	bloodPool(n);
 	if (n.mob || !mine) return;
 	rank.add('npc');
 	gangKill(n);
@@ -2169,10 +2212,24 @@ function tracer(a, b) {
 }
 function bulletHole(p, n) { fxi?.fx.holes.add(p, n, .1); }
 const bloodMat = new THREE.MeshStandardMaterial({ color: 0x3a0504, roughness: .25, transparent: true, opacity: .9, polygonOffset: true, polygonOffsetFactor: -4, depthWrite: false });
-function bloodPool(p) {
+// blood spreads slowly from under the chest once the body has come to rest
+const bleeding = [];
+function updateBlood(dt) {
+	for (let i = bleeding.length - 1; i >= 0; i--) {
+		const b = bleeding[i]; b.t += dt;
+		if (!b.on) {
+			if (!b.n.dead) { bleeding.splice(i, 1); continue; }
+			const c = MO.restsAt(b.n) || (b.t > 3.5 && [b.n.pos.x, 0, b.n.pos.z]); if (!c) continue;
+			if (SW.offshore(c[0], c[2]) > 0) { bleeding.splice(i, 1); continue; } // washed away
+			b.on = true; b.t = 0; b.m.visible = true; b.m.position.set(c[0], groundY(c[0], c[2]) + .02, c[2]); b.m.rotation.z = rand() * 6;
+		}
+		const k = Math.min(1, b.t / 9); b.m.scale.setScalar(.12 + .88 * Math.sqrt(k)); if (k >= 1) bleeding.splice(i, 1);
+	}
+}
+function bloodPool(n) {
 	const m = new THREE.Mesh(new THREE.CircleGeometry(.6 + rand() * .3, 20), bloodMat);
-	m.rotation.x = -Math.PI / 2; m.position.set(p.x, groundY(p.x, p.z) + .02, p.z);
-	scene.add(m); decals.push(m);
+	m.rotation.x = -Math.PI / 2; m.visible = false; m.userData.skip = true;
+	scene.add(m); decals.push(m); bleeding.push({ m, n, t: 0, on: false });
 	if (decals.length > 120) scene.remove(decals.shift());
 }
 function updateEffects(dt) {
@@ -2281,6 +2338,7 @@ function updateCamera(dt) {
 	if (S.view === 'first') {
 		p.model.updateWorldMatrix(true, true);
 		const ey = MO.eyes(p.model), eye = ey === undefined ? new V3().setFromMatrixPosition(p.model.userData.head.matrixWorld).add(new V3(0, .06, 0)) : p.pos.clone().add(new V3(0, p.fall > 0 || p.dead || boarding.busy ? ey : 1.66 + clamp(ey - 1.64, -.7, .1) * .35, 0)); eye.addScaledVector(new V3(Math.sin(yaw), 0, Math.cos(yaw)), .12);
+		if (p.swim) { const a = MO.headAhead(p.model); eye.x += Math.sin(p.yaw) * a; eye.z += Math.cos(p.yaw) * a; }
 		camera.position.copy(eye).add(sh);
 		camera.lookAt(eye.clone().add(look));
 		camState.pos.copy(camera.position);
@@ -3712,7 +3770,7 @@ function slowMo(dt) {
 	return (slow.on ? dt * .3 : dt) * dev;
 }
 function step(dt) {
-	game.time += dt; MO.tick(dt);
+	game.time += dt; MO.tick(dt); waterFx.update(dt); updateBlood(dt);
 	if (S.admin) { if (S.infHunger) S.hunger = 100; if (S.infEnergy) S.energy = 100; const pc = player?.car; if (pc) { if (S.infFuel) { pc.fuel = tankSize(pc); pc.dryWarn = pc.lowWarn = false; } if (S.infNitro && pc.V.nitro) pc.nos = 1; } }
 	if (S.admin && S.infArmor && S.vest) AR.repair(S, S.vest);
 	if (S.admin && S.infCraft && game.ride) { const u = game.ride; u.boost = 1; if (u.D.shot) { u.ammo = u.D.shot[0]; u.plate = u.D.plate; u.flares = u.D.flares?.[0]; } }
@@ -4114,7 +4172,7 @@ setInterval(drawChat, 1000);
 const r1 = v => Math.round(v * 10) / 10;
 const online = createOnline({
 	scene, camera, makeCraft, avDist: () => useRealModels() ? avDist() : 0, makeChute, airTick: (r, dt) => craft?.remote(r, dt), airGone: o => craft?.dropFx(o),
-	getLocal: () => { const p = player, c = p?.car; const q = c ? c.pos : game.inside ? game.inside.back : p?.pos; return p ? { p: [q.x, q.y, q.z], yaw: p.yaw, k: p.k, run: p.run, aim: p.aim, ground: p.onGround, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, x: { av: S.armor > 0 ? S.vest : 0, bd: S.avatar ?? 0, pn: p.punch > .05 ? r1(p.punch) : undefined, rl: p.reload > 0 ? 1 : undefined, fl: p.fall > 0 ? r1(p.fall) : undefined, ...netplay.stateExtra(), ...modes.stateExtra(), sp: guard.on && !p.dead ? 1 : undefined, pt: living?.petTag(), cr: airState(), ch: craft?.eject.open ? 1 : undefined }, car: c ? { type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, a: c.a, vf: c.vf, steer: c.steerA, siren: c.siren } : null } : { p: [0, 0, 0] }; },
+	getLocal: () => { const p = player, c = p?.car; const q = c ? c.pos : game.inside ? game.inside.back : p?.pos; return p ? { p: [q.x, q.y, q.z], yaw: p.yaw, k: p.k, run: p.run, aim: p.aim, ground: p.onGround, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, x: { av: S.armor > 0 ? S.vest : 0, bd: S.avatar ?? 0, pn: p.punch > .05 ? r1(p.punch) : undefined, rl: p.reload > 0 ? 1 : undefined, fl: p.fall > 0 ? r1(p.fall) : undefined, ...netplay.stateExtra(), ...modes.stateExtra(), sp: guard.on && !p.dead ? 1 : undefined, sw: p.swim && !p.dead ? 1 : undefined, pt: living?.petTag(), cr: airState(), ch: craft?.eject.open ? 1 : undefined }, car: c ? { type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, a: c.a, vf: c.vf, steer: c.steerA, siren: c.siren } : null } : { p: [0, 0, 0] }; },
 	onHit: (dmg, from, inCar, fromId, push) => {
 		if (player.dead || game.inside || guard.on) return;
 		if (push) { // run over by another player's car; the driver may not have seen us get into a car or hide yet
@@ -4309,7 +4367,7 @@ window.eungaeOnline.subscribe = window.eungaeOnline.on_;
 
 // debug/testing hooks
 if (isMobile) RD.setCap(3); // bodies falling at the same time
-MO.init({ ground: (x, z, y) => floorY(x, z, y), solids: (x, z, r) => solidsNear(x, z, r), cars: (x, z) => { const l = []; for (const c of cars) if (!c.V.bike && Math.abs(c.pos.x - x) < 5 && Math.abs(c.pos.z - z) < 5) l.push({ x: c.pos.x, y: c.pos.y, z: c.pos.z, c: Math.cos(c.a), s: Math.sin(c.a), w: c.V.W / 2, l: c.V.L / 2, h: c.V.H * .62 }); return l; } });
+MO.init({ ground: SW.footY, rest: SW.restY, wet: SW.inWater, solids: (x, z, r) => solidsNear(x, z, r), cars: (x, z) => { const l = []; for (const c of cars) if (!c.V.bike && Math.abs(c.pos.x - x) < 5 && Math.abs(c.pos.z - z) < 5) l.push({ x: c.pos.x, y: c.pos.y, z: c.pos.z, c: Math.cos(c.a), s: Math.sin(c.a), w: c.V.W / 2, l: c.V.L / 2, h: c.V.H * .62 }); return l; } });
 window.__game = { bombs, dev, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
 Object.defineProperty(window.__game, 'cullChunks', { get: () => cullChunks });
 window.__game.ultra = () => ultra;
