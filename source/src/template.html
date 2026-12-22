@@ -115,6 +115,8 @@ label.chk{display:flex;gap:8px;align-items:center;font-size:14px;margin-top:12px
 .fade p{color:#ccc}
 .bigmap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.6);z-index:7;pointer-events:auto}
 .bigmap{flex-direction:column;gap:12px}
+.mapBtns{display:flex;gap:10px}
+.mapBtns .btn{white-space:nowrap}
 .shopHead{grid-column:1/-1;margin:14px 2px 4px;font-weight:800;color:#e7ca79;font-size:13px;letter-spacing:.5px}
 .xclose{position:sticky;top:0;float:right;margin:-12px -12px 0 8px;width:44px;height:44px;border-radius:50%;border:1px solid #ffffff55;background:rgba(14,24,22,.85);color:#fff;font:800 20px system-ui;z-index:3;cursor:pointer;pointer-events:auto}
 #updBtn{position:fixed;left:50%;top:calc(10px + var(--sat));transform:translateX(-50%);z-index:30;padding:10px 18px;border-radius:22px;border:0;background:#e7ca79;color:#1b1b14;font:800 14px system-ui;box-shadow:0 4px 18px #0008;pointer-events:auto}
@@ -436,7 +438,7 @@ body.pui #modeHud{top:calc(236px + var(--sat))}
 	<span>🎞 패스 트레이싱 포토 모드</span><span id="photoInfo">준비 중…</span>
 	<button id="photoSave">이미지 저장</button><button id="photoExit">종료 [P]</button>
 </div>
-<div class="bigmap" id="bigmap" hidden><canvas id="bigmapCanvas" width="1000" height="560"></canvas><button class="btn" id="mapClose">✕ 닫기</button></div>
+<div class="bigmap" id="bigmap" hidden><canvas id="bigmapCanvas" width="1000" height="560"></canvas><div class="mapBtns"><button class="btn" id="mapOut" aria-label="지도 축소">－</button><button class="btn" id="mapIn" aria-label="지도 확대">＋</button><button class="btn" id="mapClose">✕ 닫기</button></div></div>
 <div class="fade" id="fade"><h2 id="fadeTitle"></h2><p id="fadeSub"></p></div>
 <script>/*BUNDLE*/</script>
 </body>

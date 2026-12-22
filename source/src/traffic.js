@@ -1,6 +1,6 @@
 // Drivers. They keep their distance, stop for people, drive round whatever blocks the lane, make room for sirens,
 // flee from gunfire and get out of a car that is about to burn. Police drivers split up: some follow, some cut you off.
-import { RX, RZ, WALK } from './world.js';
+import { RX, RZ, WALK, nextHop } from './world.js';
 const LANE = 2.5;
 
 export function createTraffic(A) {
@@ -55,7 +55,7 @@ export function createTraffic(A) {
 				let gx = goal.x, gz = goal.z;
 				if (chase && p.car) { ai.cut ??= cars.filter(o => o.police && o.ai?.mode === 'chase').length % 2 === 0; if (ai.cut) { gx += p.car.vel.x * 4.5; gz += p.car.vel.y * 4.5; } }
 				let N = ai.node || c.nearestNode(px, pz);
-				if (Math.hypot(rx(N[0]) - px, rz(N[1]) - pz) < 9) { let bd = Infinity, best = N; for (const o of c.neighbors(...N)) { const d = Math.hypot(rx(o[0]) - gx, rz(o[1]) - gz); if (d < bd) { bd = d; best = o; } } N = best; }
+				if (Math.hypot(rx(N[0]) - px, rz(N[1]) - pz) < 9) N = nextHop(N, gx, gz);
 				ai.node = N; tx = rx(N[0]); tz = rz(N[1]); v = deliver ? 17 : 26;
 			}
 			if (chase) {
@@ -78,7 +78,7 @@ export function createTraffic(A) {
 			if (remain < 8) {
 				const opts = c.neighbors(...ai.to).filter(o => !same(o, ai.from));
 				let nx = opts.length ? opts[(rand() * opts.length) | 0] : ai.from;
-				if (auto && S.waypoint && opts.length) { const w = o => Math.hypot(rx(o[0]) - S.waypoint.x, rz(o[1]) - S.waypoint.z); nx = opts.reduce((b, o) => w(o) < w(b) ? o : b); }
+				if (auto && S.waypoint && opts.length) nx = nextHop(ai.to, S.waypoint.x, S.waypoint.z, opts);
 				if ((flee || scared) && opts.length) nx = awayNode(k, opts);
 				ai.from = ai.to; ai.to = nx; ai.pass = 0; ai.block = 0;
 				return drive(k, dt);

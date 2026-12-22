@@ -1,7 +1,7 @@
 // Everyday brains: what people notice, how they decide, how they get around. Fighters are in squad.js, drivers in traffic.js.
 // Full thinking happens only near the camera; people further away run the same walk in bigger, rarer steps.
 import * as THREE from 'three';
-import { solidsNear, raySolids, groundY, RX, RZ, ROAD } from './world.js';
+import { solidsNear, raySolids, groundY, RX, RZ, ROAD, nearestLine, walkable, surf, SURF } from './world.js';
 import { settle } from './swim.js';
 import { createSquad } from './squad.js';
 import { createTraffic } from './traffic.js';
@@ -10,7 +10,6 @@ const V3 = THREE.Vector3, rand = Math.random;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
 const LINES_X = RX.flatMap(x => [x - ROAD - 1.6, x + ROAD + 1.6]), LINES_Z = RZ.flatMap(z => [z - ROAD - 1.6, z + ROAD + 1.6]);
-const LO_X = RX[0] - 12, HI_X = RX.at(-1) + 12, LO_Z = RZ[0] - 12, HI_Z = RZ.at(-1) + 12;
 const KERB = ROAD + .55; // where people stop to wait for the lights
 
 export function createAI(c) {
@@ -167,16 +166,16 @@ export function createAI(c) {
 		let cur = prev + n.dir * sp * dt;
 		// kerb: wait for the lights (not when running for your life)
 		if (!fleeing) {
-			const roads = n.horiz ? RX : RZ, i = clamp(Math.round((cur - roads[0]) / (roads[1] - roads[0])), 0, roads.length - 1), R = roads[i];
+			const roads = n.horiz ? RX : RZ, R = roads[nearestLine(roads, cur)];
 			const a = Math.abs(prev - R), b = Math.abs(cur - R);
-			if (b < KERB) {
+			if (b < KERB && surf(n.horiz ? R : n.line, n.horiz ? n.line : R) === SURF.ROAD) {
 				if (a >= KERB && !mayCross(n) && (m.wait = (m.wait || 0) + dt) < 30) { n.k = 0; turn(n, dt); return; }
 				m.wait = 0; cur = prev + n.dir * Math.max(sp, 1.35) * dt; // on the road nobody dawdles
 			}
 		}
 		// crossings of two pavements: maybe turn. Someone running picks the way that leads furthest from the danger
 		const cross = n.horiz ? LINES_X : LINES_Z;
-		for (const l of cross) if ((prev - l) * (cur - l) <= 0 && prev !== l) {
+		for (const l of cross) if ((prev - l) * (cur - l) <= 0 && prev !== l && (n.horiz ? walkable(l, n.line + 6) || walkable(l, n.line - 6) : walkable(n.line + 6, l) || walkable(n.line - 6, l))) {
 			if (fleeing) {
 				const far = (dx, dz) => Math.hypot(l0x + dx - m.tx, l0z + dz - m.tz) + rand() * 5;
 				const l0x = n.horiz ? l : n.line, l0z = n.horiz ? n.line : l;
@@ -196,8 +195,9 @@ export function createAI(c) {
 			if (ax > -.3 && ax < 2.2 && Math.abs(s2) < .8 && Math.abs(p.pos.y - n.pos.y) < 1.5) want = side - (s2 >= 0 ? 1 : -1) * .9;
 		}
 		const ds = clamp(want - side, -sp * dt * .8, sp * dt * .8);
-		if (n.horiz) { n.pos.x = cur; n.pos.z += ds; if (cur < LO_X) n.dir = 1; else if (cur > HI_X) n.dir = -1; }
-		else { n.pos.z = cur; n.pos.x += ds; if (cur < LO_Z) n.dir = 1; else if (cur > HI_Z) n.dir = -1; }
+		if (n.horiz) { n.pos.x = cur; n.pos.z += ds; }
+		else { n.pos.z = cur; n.pos.x += ds; }
+		if (!walkable(n.horiz ? cur + n.dir * 1.5 : n.line, n.horiz ? n.line : cur + n.dir * 1.5)) n.dir = -n.dir; // the pavement ends here
 		n.pos.y = groundY(n.pos.x, n.pos.z);
 		turn(n, dt); n.k = 1; n.walkT += dt * sp * 3.6;
 	}

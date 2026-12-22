@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { groundY, solidsNear, CURB } from './world.js';
 import { footY, offshore, WATER_Y } from './swim.js';
-const ground = q => offshore(q.x, q.z) < -6 ? groundY(q.x, q.z) : Math.max(footY(q.x, q.z, q.y), WATER_Y - .42); // dogs paddle
+const ground = q => offshore(q.x, q.z, q.y) < -6 ? groundY(q.x, q.z) : Math.max(footY(q.x, q.z, q.y), WATER_Y - .42); // dogs paddle
 
 const V3 = THREE.Vector3;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));

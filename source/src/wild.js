@@ -3,7 +3,7 @@
 // and takes the fastest one that doesn't end in somebody's boot.
 // The ordinary autopilot at top speed is the same driver with manners (ap.law): it keeps to the right lane,
 // stops at red lights and leaves people more room.
-import { RX, RZ, ROAD } from './world.js';
+import { RX, RZ, ROAD, NODES, nextNode, neighbors, nearestNode, onStreet } from './world.js';
 const STEP = 2;            // metres between two points of the driving line
 const TURN = 5;            // seconds a corner costs when choosing the route
 const CORNER = 40;         // sideways acceleration (m/s²) it dares in corners
@@ -14,19 +14,8 @@ const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute, signal }) {
 	const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
-	const NX = RX.length, NZ = RZ.length, xz = (i, j) => [RX[i], RZ[j]];
-	const near = (A, v) => A.reduce((b, q, i) => Math.abs(q - v) < Math.abs(A[b] - v) ? i : b, 0);
+	const NZ = RZ.length, xz = (i, j) => [RX[i], RZ[j]];
 
-	// closest point on a street, with the junctions at both ends of that block
-	function onStreet(x, z) {
-		const i = near(RX, x), j = near(RZ, z), cx = clamp(x, RX[0], RX[NX - 1]), cz = clamp(z, RZ[0], RZ[NZ - 1]);
-		if (Math.hypot(x - RX[i], z - cz) < Math.hypot(x - cx, z - RZ[j])) {
-			let a = RZ.findLastIndex(q => q <= cz); a = Math.min(a, NZ - 2);
-			return { x: RX[i], z: cz, ends: [[i, a, 3], [i, a + 1, 2]] };
-		}
-		let a = RX.findLastIndex(q => q <= cx); a = Math.min(a, NX - 2);
-		return { x: cx, z: RZ[j], ends: [[a, j, 1], [a + 1, j, 0]] }; // third value: direction of travel towards that end
-	}
 
 	// quickest way through the grid, corners cost time. start: [[i, j, dir, cost]], goal: street point. Returns the corner points
 	function route(k, goal) {
@@ -48,7 +37,7 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute, 
 			const [x, z] = xz(s.i, s.j);
 			for (const [a, b, d] of goal.ends) if (a === s.i && b === s.j) { const out = d ^ 1; if (out !== (s.d ^ 1)) finish(s, out, s.c + (Math.abs(goal.x - x) + Math.abs(goal.z - z)) / V + (out === s.d ? 0 : TURN + early(s.run))); }
 			DIRS.forEach(([dx, dz], d) => {
-				const i = s.i + dx, j = s.j + dz; if (d === (s.d ^ 1) || i < 0 || j < 0 || i >= NX || j >= NZ) return;
+				const to = d !== (s.d ^ 1) && nextNode(s.i, s.j, d); if (!to) return; const [i, j] = to;
 				const l = dx ? Math.abs(RX[i] - x) : Math.abs(RZ[j] - z);
 				put(i, j, d, s.c + l / V + (d === s.d ? 0 : TURN + early(s.run)), s, d === s.d ? s.run + l : Infinity);
 			});
@@ -111,7 +100,7 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute, 
 		if (wp) goal = onStreet(wp.x, wp.z);
 		else { // nowhere to go: tear around town, always to a far corner
 			const far = q => Math.hypot(q.x - k.pos.x, q.z - k.pos.z), need = ahead(k) + 120;
-			if (!ai.roam || far(ai.roam) < need) { let b = null; for (let t = 0; t < 30 && !(b && far(b) > need); t++) { const q = onStreet(RX[(rand() * NX) | 0], RZ[(rand() * NZ) | 0]); if (!b || far(q) > far(b)) b = q; } ai.roam = b; }
+			if (!ai.roam || far(ai.roam) < need) { let b = null; for (let t = 0; t < 30 && !(b && far(b) > need); t++) { const [i, j] = NODES[(rand() * NODES.length) | 0], q = onStreet(RX[i], RZ[j]); if (!b || far(q) > far(b)) b = q; } ai.roam = b; }
 			goal = ai.roam;
 		}
 		const pts = route(k, goal);
@@ -123,7 +112,7 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute, 
 	function stops(pts, P) {
 		const out = []; let from = 0;
 		for (let q = 1; q < pts.length - 1; q++) {
-			const [x, z] = pts[q], dx = x - pts[q - 1][0], dz = z - pts[q - 1][1], l = Math.hypot(dx, dz); if (l < STOP) continue;
+			const [x, z] = pts[q], dx = x - pts[q - 1][0], dz = z - pts[q - 1][1], l = Math.hypot(dx, dz); if (l < STOP || neighbors(...nearestNode(x, z)).length < 3) continue; // a plain bend has no lights
 			const sx = x - dx / l * STOP, sz = z - dz / l * STOP; let b = from, bd = Infinity;
 			for (let i = from; i < P.length; i++) { const d = (P[i].x - sx) ** 2 + (P[i].z - sz) ** 2; if (d < bd) { bd = d; b = i; } else if (bd < 400 && d > bd + 900) break; }
 			out.push({ i: b, axis: Math.abs(dx) > Math.abs(dz) ? 'x' : 'z' }); from = b;

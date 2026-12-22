@@ -26,7 +26,7 @@ export function createCityView({ scene, renderer, sun, lamps, night, cars, light
 		scene.traverse(o => {
 			const c = o.userData.chunk, L = o.userData.lod;
 			if (c) {
-				const dx = c.x - x, dz = c.z - z, d = Math.hypot(dx, dz); show(o, d < reach && dx * nx + dz * nz > -90 && !(L?.hide && d - 85 > L.hide));
+				const dx = c.x - x, dz = c.z - z, d = Math.hypot(dx, dz); if (o.userData.proxy) { show(o, d >= reach && dx * nx + dz * nz > -90); return; } show(o, d < reach && dx * nx + dz * nz > -90 && !(L?.hide && d - 85 > L.hide));
 				if (L) o.geometry = d - 85 > L.at ? L.far : L.near;
 			} else if (o.userData.water) show(o, !o.material.isShaderMaterial); // never the mirror: it would draw everything twice
 			else if (o.userData.ultraSky) show(o, true);

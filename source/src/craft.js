@@ -1,7 +1,7 @@
 // Boats, yacht, helicopter and plane (v1.9). Procedural low-poly models + arcade physics.
 // Kept apart from models.js so the realistic-model work there is untouched.
 import * as THREE from 'three';
-import { world, groundY, floorY, solidsNear, CURB, RZ } from './world.js';
+import { world, groundY, floorY, solidsNear, CURB, TOWN, MAP, isLand, shoreAt, toLand, groundUnder } from './world.js';
 import { createFlight } from './flight.js';
 import { MILITARY, tuned, makeMilitary } from './military.js';
 import { createAirFx, SOUND } from './airfx.js';
@@ -91,15 +91,11 @@ export function craftSpots() {
 		speedboat: { x: px + 9, z: pz + 34, a: 0, board: { x: px + 2, z: pz + 34 } },
 		yacht: { x: px - 12, z: pz + 46, a: 0, board: { x: px + .5, z: pz + 46 } },
 		heli: { x: px + 46, z: I.GZ1 + 12, a: Math.PI, board: { x: px + 46, z: I.GZ1 + 6 } },
-		plane: { x: 6, z: RZ.at(-1), a: Math.PI / 2, board: { x: 6, z: RZ.at(-1) - 7 } },
+		plane: { x: 6, z: TOWN.RZ.at(-1), a: Math.PI / 2, board: { x: 6, z: TOWN.RZ.at(-1) - 7 } },
 		...world.airbase.slots,
 	};
 }
 const pierBox = () => { const { X0, X1 } = world.bounds, I = world.island, px = (X0 + X1) / 2, pz = I.GZ1 + I.BEACH - 4; return [px - .5, pz - 2, px + 4.5, pz + 62]; };
-function isLand(x, z, pad = 0) {
-	const I = world.island; if (!I) return false;
-	return x > I.GX0 - I.BEACH - 8 - pad && x < I.GX1 + I.BEACH + 8 + pad && z > I.GZ0 - I.BEACH - 8 - pad && z < I.GZ1 + I.BEACH + 8 + pad;
-}
 function hitsSolid(p, r = 1) {
 	for (const s of solidsNear(p.x, p.z, r + 2)) if (p.x > s.x0 - r && p.x < s.x1 + r && p.z > s.z0 - r && p.z < s.z1 + r && p.y < s.h + CURB) return true;
 	return false;
@@ -237,7 +233,7 @@ export function createCraft(ctx) {
 		u.a -= turn * dt;
 		const f = new V3(Math.sin(u.a), 0, Math.cos(u.a)), next = u.pos.clone().addScaledVector(f, u.v * dt + Math.sign(u.v) * D.L * .45);
 		const [a, b, c, d] = pierBox(), pier = next.x > a - 1 && next.x < c + 1 && next.z > b && next.z < d;
-		if (isLand(next.x, next.z) || pier) { if (Math.abs(u.v) > 8) { ctx.shake(.4); ctx.toast('쿵! 육지에 부딪혔어요'); } u.v *= -.25; }
+		if (shoreAt(next.x, next.z) || pier) { if (Math.abs(u.v) > 8) { ctx.shake(.4); ctx.toast('쿵! 육지에 부딪혔어요'); } u.v *= -.25; }
 		else u.pos.addScaledVector(f, u.v * dt);
 		u.pos.y = WATER_Y; u.pitch = lerp(u.pitch, clamp(u.v / D.max, -.3, 1) * (u.type === 'yacht' ? .03 : .12) + Math.sin(u.t * 1.3) * .02, 1 - Math.exp(-3 * dt));
 		u.roll = lerp(u.roll, inp.steer * clamp(Math.abs(u.v) / D.max, 0, 1) * (u.type === 'yacht' ? .04 : .18) + Math.sin(u.t * .9) * .02, 1 - Math.exp(-3 * dt));
@@ -246,10 +242,10 @@ export function createCraft(ctx) {
 	const flies = u => u.D.kind !== 'boat';
 	const fx = createAirFx(ctx);
 	const avionics = createAvionics(Object.assign(Object.create(ctx), { threats: () => shells.filter(s => s.lock?.me), painted: () => ctx.remotes().some(r => r.s?.cr?.[6] === ctx.myId()) }));
-	const eject = createEject(Object.assign(Object.create(ctx), { floorY: (x, z, y) => inWater(x, z) ? Math.max(footY(x, z, y), WATER_Y - .9) : footY(x, z, y), onLand: q => isLand(q.x, q.z), fire: q => ctx.flame(q, 2.2, .35, new V3(0, -9, 0)) }));
+	const eject = createEject(Object.assign(Object.create(ctx), { floorY: (x, z, y) => inWater(x, z, y) ? Math.max(footY(x, z, y), WATER_Y - .9) : footY(x, z, y), onLand: q => isLand(q.x, q.z), fire: q => ctx.flame(q, 2.2, .35, new V3(0, -9, 0)) }));
 	const flight = createFlight(Object.assign(Object.create(ctx), {
 		hits: hitsSolid, onLand: q => isLand(q.x, q.z), crash: u => crash(u), avionics, sight: u => u.D.weapon === 'bomb' && u.air && ctx.mouse.right && u.aimPt ? u.aimPt : null,
-		ground: q => Math.max(groundY(q.x, q.z), isLand(q.x, q.z) ? 0 : WATER_Y + .3),
+		ground: q => { const g = groundUnder(q.x, q.z, q.y); return g < 0 || !isLand(q.x, q.z) ? WATER_Y + .3 : g; },
 	}));
 	const boostTxt = u => ` · 부스트 ${Math.round(u.boost * 100)}%`;
 	const armsTxt = u => !u.D.plate ? '' : ` · ${u.D.weapon === 'bomb' ? '폭탄' : u.D.kind === 'heli' ? '로켓' : '미사일'} ${u.ammo ?? u.D.shot[0]} · 내구도 ${Math.max(0, Math.round(u.plate / u.D.plate * 100))}%`;
@@ -331,7 +327,7 @@ export function createCraft(ctx) {
 	function airDefence(u, dt) {
 		if (!u.D.plate || !u.air || ctx.game.wanted < 3 || u.pos.y - groundY(u.pos.x, u.pos.z) < 25) { sam = Math.max(sam, 5); return; }
 		if ((sam -= dt * (ctx.game.wanted >= 5 ? 1.5 : 1) / (1 + (u.D.stealth || 0) * .4)) > 0) return; sam = 13 + Math.random() * 6;
-		const I = world.island, a = u.a + (Math.random() - .5) * 2.4, d = 450 + Math.random() * 250, p = new V3(clamp(u.pos.x + Math.sin(a) * d, I.GX0, I.GX1), 0, clamp(u.pos.z + Math.cos(a) * d, I.GZ0, I.GZ1)); p.y = groundY(p.x, p.z) + 3;
+		const a = u.a + (Math.random() - .5) * 2.4, d = 450 + Math.random() * 250, p = new V3(clamp(u.pos.x + Math.sin(a) * d, MAP.x0, MAP.x1), 0, clamp(u.pos.z + Math.cos(a) * d, MAP.z0, MAP.z1)); p.y = groundY(p.x, p.z) + 3;
 		if (p.distanceTo(u.pos) > 1100) return;
 		fireShell('missile', p, u.pos.clone().sub(p).normalize().multiplyScalar(235), { sam: true, lock: me(), turn: .52, r: 9, power: 0, last: 9 }); ctx.thud(.5);
 		if (!ctx.game.samSeen) { ctx.game.samSeen = 1; ctx.toast(`경찰이 지대공 미사일을 쐈어요! ${ctx.isTouch ? '플레어 버튼을' : 'G를'} 누르거나 급하게 꺾어서 피하세요`); }
@@ -359,7 +355,7 @@ export function createCraft(ctx) {
 			// short steps: a missile covers 20 m in one slow frame
 			let boom = s.t > (s.last || (s.kind === 'bomb' ? 20 : 6)), ground = 0, struck = false; const u = ctx.game.ride; const n = Math.max(1, Math.ceil(s.v.length() * dt / 4));
 			for (let k = 0; k < n && !boom; k++) {
-				s.p.addScaledVector(s.v, dt / n); ground = Math.max(groundY(s.p.x, s.p.z), isLand(s.p.x, s.p.z) ? 0 : WATER_Y);
+				s.p.addScaledVector(s.v, dt / n); ground = isLand(s.p.x, s.p.z) ? groundUnder(s.p.x, s.p.z, s.p.y) : WATER_Y;
 				boom = s.p.y <= ground + .3 || hitsSolid(s.p, .5) || (s.sam ? struck = !!u?.air && s.p.distanceTo(u.pos) < 5 + u.D.L * .12 : s.ghost ? !!s.lock?.pos && s.p.distanceTo(s.lock.pos) < 5 : s.t > .15 && ctx.hitTest?.(s.p, s.kind === 'bomb' ? 3 : 4));
 			}
 			s.m.position.copy(s.p); s.m.lookAt(s.p.clone().add(s.v)); s.trail?.push(s.p, .55, s.v.length());

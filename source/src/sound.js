@@ -334,7 +334,7 @@ export function createSound(c) {
 	const bell = (pos = null) => ok(play('micro', 'bell', { vol: .7, pos, ref: 6, max: 60, vary: pos ? .16 : .02 }));
 	function step(pos, vol, inside, own) {
 		const k = inside ? 'wood' : c.ground(pos.x, pos.z), wet = k === 'hard' && c.rain() > 0;
-		play('steps', wet && Math.random() < .5 || !inside && offshore(pos.x, pos.z) > 1.8 ? 'water' : k, { vol, vary: .16, ...(own ? {} : { pos, ref: 2.5, max: 16 }) });
+		play('steps', wet && Math.random() < .5 || !inside && offshore(pos.x, pos.z, pos.y) > 1.8 ? 'water' : k, { vol, vary: .16, ...(own ? {} : { pos, ref: 2.5, max: 16 }) });
 	}
 
 	// ------------------------------------------------------------ car radio: real tracks, streamed

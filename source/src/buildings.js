@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import * as T from './tex.js';
 import * as MD from './models.js';
 import * as AS from './assets.js';
-import { world } from './world.js';
+import { world, groundY } from './world.js';
 import { plan, seedOf } from './floorplan.js';
 import { PIECES_UP, TRADES_UP } from './upstairs.js';
 import { CX, FURN, kit, mat, box, cyl, tileTex } from './home.js';
@@ -68,10 +68,10 @@ const TRADES = {
 };
 Object.assign(TRADES, TRADES_UP);
 const BY_NAME = {
-	retail: ['편의점', '마트', 'MARKET', '백화점'], cafe: ['카페', '빵집'], food: ['치킨집', '피자', '버거', '국밥집', '중국집', '분식', '횟집', '고깃집', '수산시장'],
+	retail: ['PX', '구멍가게', '기념품', '치즈 가게', '편의점', '마트', 'MARKET', '백화점'], cafe: ['전통 찻집', '한옥 카페', '궁궐 찻집', '카페', '빵집'], food: ['병영식당', '한정식', '레스토랑', '스시', '핫도그', '치킨집', '피자', '버거', '국밥집', '중국집', '분식', '횟집', '고깃집', '수산시장'],
 	clothes: ['옷가게', '의류'], barber: ['BARBER', '미용실'], play: ['오락실', '볼링장'], pool: ['당구장'], club: ['노래방', '클럽', '카지노'], pc: ['PC방'], gym: ['헬스장'], bank: ['은행'], broker: ['증권사'],
-	medical: ['HARBOR HOSPITAL', 'CLINIC', '약국'], hotel: ['모텔', '그랜드 호텔', '하버 호텔', '오션 호텔', '호텔 로비'], guns: ['HARBOR RANGE'], dealer: ['HARBOR MOTORS'], workshop: ['AUTO SERVICE', '정비창', '선박 정비소', 'PARTS', '제철소'],
-	depot: ['WAREHOUSE', 'DEPOT', '공장', '물류센터'], office: ['경찰서', '소방서', '우체국', '구청'], library: ['도서관', '서점'], gallery: ['미술관'], cinema: ['극장', '영화관'], school: ['응애 고등학교'],
+	medical: ['의무대', '피부과', 'HARBOR HOSPITAL', 'CLINIC', '약국'], hotel: ['모텔', '그랜드 호텔', '하버 호텔', '오션 호텔', '호텔 로비'], guns: ['HARBOR RANGE'], dealer: ['HARBOR MOTORS'], workshop: ['레이싱 센터', 'AUTO SERVICE', '정비창', '선박 정비소', 'PARTS', '제철소'],
+	depot: ['WAREHOUSE', 'DEPOT', '공장', '물류센터'], office: ['사령부', '마을회관', '관제소', '항만 사무소', '산림 관리소', '응애대학교 본관', '경찰서', '소방서', '우체국', '구청'], library: ['도서관', '서점'], gallery: ['응애궁 정전', '응애궁 침전', '미술관'], cinema: ['극장', '영화관'], school: ['응애 고등학교'],
 };
 const tradeOf = {}; for (const k in BY_NAME) for (const n of BY_NAME[k]) tradeOf[n] = k;
 const trade = b => b.type === 'shop' ? tradeOf[b.name] || 'shop' : b.type;
@@ -284,7 +284,7 @@ export function createBuildings(ctx, home) {
 	}
 	// at a street door. When F already does something here (shop, car), going in is on R.
 	function enterPrompt(prompt) {
-		const p = ctx.player(), b = nearest(q => q.door, 2); if (!b || p.pos.y > 2.4) return prompt;
+		const p = ctx.player(), b = nearest(q => q.door, 2); if (!b || p.pos.y > groundY(p.pos.x, p.pos.z) + 2.4) return prompt;
 		if (b.type === 'myhome' || prompt.includes('<kbd>R</kbd>')) return prompt;
 		const key = prompt.includes('<kbd>F</kbd>') ? 'r' : 'f';
 		if (pressed.has(key)) { pressed.delete(key); enter(b); return ''; }

@@ -225,9 +225,9 @@ export function createNetPlay(c) {
 	}
 
 	// ---------------------------------------------------------------- route helpers (road grid intersections)
-	function nodeNear(p) { let bi = 0, bj = 0, bd = Infinity; c.RX.forEach((x, i) => c.RZ.forEach((z, j) => { const d = Math.hypot(x - p.x, z - p.z); if (d < bd) { bd = d; bi = i; bj = j; } })); return [bi, bj]; }
+	const nodeNear = p => c.nearestNode(p.x, p.z);
 	function farNode(p, min, max) {
-		const all = []; c.RX.forEach(x => c.RZ.forEach(z => { const d = Math.hypot(x - p.x, z - p.z); if (d > min && d < max) all.push([x, z]); }));
+		const all = c.NODES.map(([i, j]) => [c.RX[i], c.RZ[j]]).filter(([x, z]) => { const d = Math.hypot(x - p.x, z - p.z); return d > min && d < max; });
 		return all.length ? all[(Math.random() * all.length) | 0] : [c.RX[1], c.RZ[1]];
 	}
 	function routeNodes(p, n, minLeg) {
@@ -236,7 +236,7 @@ export function createNetPlay(c) {
 			// walk along the grid until at least minLeg away from the last checkpoint
 			const [lx, lz] = out[out.length - 1];
 			for (let s = 0; s < 40; s++) {
-				const opts = [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]].filter(([a, b]) => a >= 0 && b >= 0 && a < c.RX.length && b < c.RZ.length);
+				const opts = c.neighbors(i, j);
 				[i, j] = opts[(Math.random() * opts.length) | 0];
 				if (Math.hypot(c.RX[i] - lx, c.RZ[j] - lz) >= minLeg) break;
 			}
