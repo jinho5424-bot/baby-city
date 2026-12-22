@@ -1284,7 +1284,7 @@ function phoneApp(id) {
 		phoneBtn(sc, '수배 해제', '경찰이 추격을 멈추고 돌아갑니다', fee || null, !!game.wanted && !game.heist, () => { game.wanted = 0; game.heat = 0; for (const c of [...cars]) if (c.police && c !== player.car) { c.ai && (c.ai.mode = 'idle'); c.siren = false; } toast('수배 해제 · 변호사 처리 완료'); phoneApp('lawyer'); });
 	} else if (id === 'ammo') {
 		const sc = phonePage('탄약 배달', '가진 총 탄약을 가득 채워 드립니다 (배달비 포함 2배 가격).');
-		MD.WEAPONS.forEach((w, i) => { if (!S.weapons[i] || !w.cap) return; const pr = Math.round(w.price * .3); phoneBtn(sc, w.name, `${S.ammo[i].mag} / ${S.ammo[i].res}`, pr, true, () => { S.ammo[i] = { mag: weaponCap(i), res: w.reserve }; toast(`${w.name} 탄약 배달 완료`); phoneApp('ammo'); }); });
+		MD.WEAPONS.forEach((w, i) => { if (!S.weapons[i] || !w.cap) return; const pr = MD.ammoPrice(w) * 2; phoneBtn(sc, w.name, `${S.ammo[i].mag} / ${S.ammo[i].res}`, pr, true, () => { S.ammo[i] = { mag: weaponCap(i), res: w.reserve }; toast(`${w.name} 탄약 배달 완료`); phoneApp('ammo'); }); });
 	} else if (id === 'jobs') {
 		const sc = phonePage('일자리', `평균 연봉 약 $100,000 (시급 $40~54). 게임 1시간 = 실제 1분. 누적 근로소득 ${fmt(S.jobEarned || 0)}`);
 		if (game.gig) phoneBtn(sc, `근무 중: ${game.gig.T.title}`, `${game.gig.i + 1}/${game.gig.stops.length} 단계 · 근무 취소하려면 누르세요`, 0, true, () => { endGig(false); phoneApp('jobs'); });
@@ -2370,7 +2370,7 @@ function openShop(kind) {
 			const owned = S.weapons[i], mel = w.base === 'melee';
 			if (owned && mel) return; // nothing to refill
 			const free = tut.on && steps[tut.i]?.id === 'buy' && i === 1;
-			const price = free ? 0 : owned ? Math.round(w.price * .15) : w.price;
+			const price = free ? 0 : owned ? MD.ammoPrice(w) : w.price;
 			const b = document.createElement('button'); b.className = 'item';
 			b.innerHTML = `<span class="sw" style="background:#2a2c30"></span><span class="d"><strong>${w.name}${owned ? ' · 탄약 보충' : ''}</strong><small>${mel ? '근접무기 · 피해 ' + w.dmg + (w.blade ? ' · 날붙이' : ' · 둔기') : owned ? '탄창 ' + w.cap + '발 · 예비탄 ' + w.reserve + '발' : '피해 ' + w.dmg + (w.pellets ? '×' + w.pellets : '') + ' · ' + (w.auto ? '자동 ' : '') + Math.round(60 / w.rate) + 'RPM · 사거리 ' + w.range + 'm' + (w.scope ? ' · 조준경' : '')}</small></span><em>${free ? '무료' : fmt(price)}</em>`;
 			b.disabled = S.cash < price;
