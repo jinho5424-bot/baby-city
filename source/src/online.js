@@ -2,6 +2,7 @@
 // Every payload is encrypted with the world key, which comes from the game password: see door.js.
 // Each client keeps its own NPCs/traffic; only players (position, car, weapon, shots, hits, chat) are shared.
 import { carLod, showHuman } from './perf.js';
+import { registerCar } from './assets.js';
 import * as THREE from 'three';
 import * as MD from './models.js';
 import { showVest } from './armor.js';
@@ -68,6 +69,7 @@ export function createOnline(ctx) {
 		return r;
 	}
 	function dropRemote(r) {
+		if (r.chute) ctx.scene.remove(r.chute);
 		ctx.scene.remove(r.model, r.tag); r.tag.material.map.dispose();
 		if (r.car) ctx.scene.remove(r.car.obj);
 		setCraft(r, null);
@@ -81,8 +83,9 @@ export function createOnline(ctx) {
 		r.carKey = key;
 		if (!c || !MD.VEHICLES[c.t]) return;
 		const obj = MD.makeVehicle(c.t, c.col || MD.VEHICLES[c.t].color, { police: c.t === 'police' });
+		registerCar(obj);
 		const u = obj.userData;
-		const occ = MD.makeOccupant(r.look); if (u.seat) occ.position.set(...u.seat); (u.body || obj).add(occ);
+		const occ = MD.makeOccupant(r.look); if (u.seat) occ.position.set(...MD.riderAt(u, u.V)); (u.body || obj).add(occ);
 		ctx.scene.add(obj);
 		r.car = { obj, a: c.a, vf: 0, V: MD.VEHICLES[c.t] };
 	}
@@ -91,7 +94,7 @@ export function createOnline(ctx) {
 	function setCraft(r, a) {
 		const key = Array.isArray(a) ? a[0] + (a[3] || '') : '';
 		if (key === (r.airKey || '')) return;
-		if (r.air) { ctx.scene.remove(r.air); r.air.traverse(o => o.isMesh && o.geometry.dispose()); r.air = null; }
+		if (r.air) { ctx.airGone?.(r.air); ctx.scene.remove(r.air); r.air.traverse(o => o.isMesh && o.geometry.dispose()); r.air = null; }
 		r.airKey = key; if (key) { r.air = ctx.makeCraft?.(a[0], /^#[0-9a-f]{6}$/i.test(a[3]) ? a[3] : null) || null; if (r.air) ctx.scene.add(r.air); }
 	}
 	function onState(m) {
@@ -245,14 +248,14 @@ export function createOnline(ctx) {
 				r.yaw = lerpA(r.yaw, m.y ?? r.yaw, 1 - Math.exp(-12 * dt)); r.ap = (r.ap || 0) + (p - (r.ap || 0)) * Math.min(1, dt * 10); r.ar = (r.ar || 0) + (ro - (r.ar || 0)) * Math.min(1, dt * 10);
 				o.position.copy(r.pos); o.rotation.set(0, 0, 0); o.rotateY(r.yaw); o.rotateX(-r.ap); o.rotateZ(r.ar); o.visible = cam.distanceTo(r.pos) < 1500;
 				if (u.rotor) { u.rotor.rotation.y += 32 * dt; u.tail.rotation.x += 40 * dt; } if (u.prop) u.prop.rotation.z += 40 * dt; u.glow?.color.setHSL(.07, 1, .3 + th * .35);
-				r.model.visible = false; r.tag.position.set(r.pos.x, r.pos.y + 6, r.pos.z);
+				ctx.airTick?.(r, dt); r.model.visible = false; r.tag.position.set(r.pos.x, r.pos.y + 6, r.pos.z);
 			} else if (r.car) {
 				const o = r.car.obj, u = o.userData, c = m.c || {};
 				r.car.a = lerpA(r.car.a, c.a ?? r.car.a, 1 - Math.exp(-12 * dt));
 				o.position.copy(r.pos); o.rotation.set(0, r.car.a, 0);
 				for (const w of u.wheels || []) { w.spin.rotation.x += (c.vf || 0) / (r.car.V.wr || .33) * dt; if (w.front) w.pivot.rotation.y = (c.st || 0) * .5; }
 				if (u.siren) { const on = c.sr && Math.floor(now / 170) % 2; u.siren.r.emissiveIntensity = c.sr ? (on ? 12 : .5) : 0; u.siren.b.emissiveIntensity = c.sr ? (on ? .5 : 12) : 0; }
-				r.model.visible = false; carLod(o, cam.distanceTo(r.pos) > 50);
+				r.model.visible = false; o.userData.camD = cam.distanceTo(r.pos); carLod(o, cam.distanceTo(r.pos) > 50);
 				r.tag.position.set(r.pos.x, r.pos.y + (r.car.V.H || 1.5) + .9, r.pos.z);
 			} else {
 				r.yaw = lerpA(r.yaw, m.y ?? r.yaw, 1 - Math.exp(-14 * dt));
@@ -264,6 +267,7 @@ export function createOnline(ctx) {
 				if (wt && !r.guns[wt] && h.userData.handR) { const gun = MD.makeGun(wt); gun.position.set(0, -.08, .02); gun.rotation.set(-Math.PI / 2, 0, 0); h.userData.handR.add(gun); r.guns[wt] = gun; }
 				for (const t in r.guns) r.guns[t].visible = t === wt;
 				MD.poseHuman(h, { t: r.walkT, k: r.k, run: r.run, aim: r.aim, pitch: m.pc, twoHand: !!wt && !['pistol', 'melee'].includes(m.wb), air: !m.g });
+				if (!!m.ch !== !!r.chute) { if (m.ch) ctx.scene.add(r.chute = ctx.makeChute()); else { ctx.scene.remove(r.chute); r.chute = null; } } if (r.chute) { r.chute.position.copy(r.pos); r.chute.rotation.y = r.yaw; h.visible = cam.distanceTo(r.pos) < 600; }
 				showVest(h, cam.distanceTo(r.pos) < 60 ? m.av : 0);
 				r.tag.position.set(r.pos.x, r.pos.y + 2.15, r.pos.z);
 			}

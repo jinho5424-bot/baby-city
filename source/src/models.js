@@ -37,6 +37,8 @@ const rbox = (w, h, d, r = .03, s = 2) => new RoundedBoxGeometry(w, h, d, s, Mat
 const cyl = (rt, rb, h, s = 16, open = false) => new THREE.CylinderGeometry(rt, rb, h, s, 1, open);
 const sph = (r, ws = 16, hs = 12) => new THREE.SphereGeometry(r, ws, hs);
 
+export const shapes = { Parts, box, rbox, cyl };
+
 // ---------------------------------------------------------------- shared materials
 const M = {};
 export function mats() {
@@ -93,21 +95,26 @@ export function paint(hex) {
 
 // ---------------------------------------------------------------- vehicles
 export const VEHICLES = {
-	hatch: { name: '도심형 해치백', price: 1400, L: 3.95, W: 1.76, H: 1.5, wb: 2.5, wr: .31, speed: 42, acc: 9.5, grip: 6, color: '#538b90' },
-	pickup: { name: '빈티지 픽업', price: 2400, L: 5.2, W: 1.95, H: 1.82, wb: 3.2, wr: .38, speed: 36, acc: 7.5, grip: 5, color: '#c28d4d' },
-	bike: { name: '스트리트 바이크', price: 850, L: 2.1, W: .8, H: 1.15, wb: 1.42, wr: .31, speed: 52, acc: 12, grip: 7, color: '#b86254', bike: true },
-	sedan: { name: '투어링 세단', price: 3200, L: 4.85, W: 1.86, H: 1.45, wb: 2.85, wr: .33, speed: 48, acc: 10.5, grip: 6.5, color: '#d3d0bd' },
-	police: { name: '경찰 순찰차', price: 0, L: 4.95, W: 1.9, H: 1.5, wb: 2.9, wr: .34, speed: 36, acc: 8.5, grip: 6, color: '#141518', police: true },
+	hatch: { name: '도심형 해치백', price: 1400, real: 'hatch', wing: 'roof', L: 4.31, W: 1.79, H: 1.58, wb: 2.67, wr: 0.34, speed: 42, acc: 9.5, grip: 6, color: '#538b90' },
+	pickup: { name: '빈티지 픽업', price: 2400, real: 'pickup', wing: 'bed', L: 4.98, W: 1.71, H: 2.01, wb: 2.60, wr: 0.35, speed: 36, acc: 7.5, grip: 5, color: '#c28d4d' },
+	bike: { name: '스트리트 바이크', price: 850, real: 'street', L: 2.04, W: .8, H: 1.15, wb: 1.39, wr: .306, speed: 52, acc: 12, grip: 7, color: '#b86254', bike: true },
+	sedan: { name: '투어링 세단', price: 3200, real: 'sedan', wing: 'trunk', L: 4.60, W: 1.84, H: 1.46, wb: 2.70, wr: 0.33, speed: 48, acc: 10.5, grip: 6.5, color: '#d3d0bd' },
+	police: { name: '경찰 순찰차', price: 0, real: 'patrol', wing: 'roof', L: 4.67, W: 1.90, H: 1.46, wb: 2.79, wr: 0.32, speed: 36, acc: 8.5, grip: 6, color: '#f1f2f0', police: true, livery: { z: [-1.95, 1.75], y: [.4, 1.02] } },
+	suv: { model: 'hatch', name: '패밀리 SUV', price: 4800, real: 'suv', wing: 'roof', L: 4.53, W: 1.84, H: 1.63, wb: 2.67, wr: 0.36, speed: 45, acc: 9.5, grip: 6, color: '#5d6a73' },
+	van: { model: 'hatch', name: '화물 밴', price: 4200, real: 'van', wing: 'roof', L: 6.08, W: 2.02, H: 2.54, wb: 3.67, wr: 0.37, speed: 37, acc: 7.5, grip: 5, color: '#e6e7e4' },
+	taxi: { model: 'sedan', name: '택시', price: 0, noSale: true, taxi: true, real: 'sedan', wing: 'trunk', L: 4.60, W: 1.84, H: 1.46, wb: 2.70, wr: 0.33, speed: 46, acc: 10, grip: 6.5, color: '#e0662a' },
 	// higher-end versions for sale (same bodies, tuned engines)
-	rally: { model: 'hatch', name: '랠리 해치백', price: 30000, L: 3.95, W: 1.76, H: 1.5, wb: 2.5, wr: .31, speed: 58, acc: 14, grip: 8, color: '#1f4fa8' },
-	patrol: { model: 'police', name: '퇴역 순찰차 (불하)', price: 25000, L: 4.95, W: 1.9, H: 1.5, wb: 2.9, wr: .34, speed: 50, acc: 11.5, grip: 7, color: '#141518' },
-	sport: { model: 'sedan', name: '스포츠 세단 GT', price: 45000, L: 4.85, W: 1.86, H: 1.45, wb: 2.85, wr: .33, speed: 66, acc: 15, grip: 8, color: '#b3121a' },
-	offroad: { model: 'pickup', name: '오프로드 트럭', price: 60000, L: 5.2, W: 1.95, H: 1.82, wb: 3.2, wr: .38, speed: 50, acc: 11, grip: 7, color: '#2f3a2c' },
-	superbike: { model: 'bike', name: '슈퍼바이크', price: 90000, L: 2.1, W: .8, H: 1.15, wb: 1.42, wr: .31, speed: 80, acc: 18, grip: 8.5, color: '#e8e8e8', bike: true },
+	rally: { model: 'hatch', name: '랠리 해치백', price: 30000, real: 'rally', wing: 'roof', L: 4.66, W: 1.91, H: 1.57, wb: 3.02, wr: 0.38, speed: 58, acc: 14, grip: 8, color: '#1f4fa8' },
+	patrol: { model: 'police', name: '퇴역 순찰차 (불하)', price: 25000, real: 'patrol', wing: 'roof', L: 4.67, W: 1.90, H: 1.46, wb: 2.79, wr: 0.32, speed: 50, acc: 11.5, grip: 7, color: '#141518' },
+	sport: { model: 'sedan', name: '스포츠 세단 GT', price: 45000, real: 'sport', wing: 'trunk', L: 4.64, W: 2.04, H: 1.29, wb: 2.56, wr: 0.34, speed: 66, acc: 15, grip: 8, color: '#b3121a' },
+	offroad: { model: 'pickup', name: '오프로드 트럭', price: 60000, real: 'offroad', wing: 'bed', L: 5.52, W: 2.12, H: 1.92, wb: 3.45, wr: 0.44, speed: 50, acc: 11, grip: 7, color: '#2f3a2c' },
+	scooter: { model: 'bike', name: '스쿠터', price: 450, real: 'scooter', L: 1.8, W: .86, H: 1.24, wb: 1.31, wr: .215, speed: 28, acc: 8, grip: 7, color: '#7fb8a8', bike: true },
+	cruiser: { model: 'bike', name: '클래식 크루저', price: 2600, real: 'cruiser', L: 2.36, W: .78, H: 1.28, wb: 1.62, wr: .36, speed: 48, acc: 11, grip: 6.6, color: '#7a1420', bike: true },
+	superbike: { model: 'bike', name: '슈퍼바이크', price: 90000, real: 'superbike', L: 2.2, W: .86, H: 1.25, wb: 1.55, wr: .33, speed: 80, acc: 18, grip: 8.5, color: '#e8e8e8', bike: true },
 	hyper: { name: '하이퍼카 X1', price: 1200000, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 95, acc: 24, grip: 10, color: '#ff6a00' },
 	hyperEV: { model: 'hyper', name: '전기 하이퍼카 볼트', price: 2000000, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 100, acc: 32, grip: 10.5, color: '#d8dde4' },
 	hyperTrack: { model: 'hyper', name: '센추리온 트랙 에디션', price: 3500000, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 112, acc: 29, grip: 12, color: '#101114' },
-	luxury: { model: 'sedan', name: '최고급 리무진 세단', price: 180000, L: 4.85, W: 1.86, H: 1.45, wb: 2.85, wr: .33, speed: 62, acc: 12.5, grip: 7.5, color: '#0e0f12' },
+	luxury: { model: 'sedan', name: '최고급 리무진 세단', price: 180000, real: 'luxury', wing: 'trunk', L: 4.69, W: 1.89, H: 1.43, wb: 2.95, wr: 0.37, speed: 62, acc: 12.5, grip: 7.5, color: '#0e0f12' },
 };
 
 function wheelGeo(r, w) {
@@ -409,6 +416,8 @@ function carParts(type) {
 }
 
 let plateNo = 1000;
+export const nextPlate = () => (12 + (plateNo % 87)) + '가 ' + (plateNo++);
+export const kitFit = { fn: null }; // set by realcars.js: body kits measured for the real models
 export function makeVehicle(type, color, opts = {}) {
 	const m = mats();
 	const V = VEHICLES[type];
@@ -438,7 +447,7 @@ export function makeVehicle(type, color, opts = {}) {
 			const decal = new THREE.Mesh(new THREE.PlaneGeometry(1.2, .22), new THREE.MeshStandardMaterial({ map: T.signTexture('POLICE · 응애경찰', '#f2f2f0', '#173a8a', 512, 96), roughness: .4 }));
 			decal.position.set(sx * (W / 2 + .025), .68, -.35); decal.rotation.y = sx * Math.PI / 2; body.add(decal);
 		}
-		const bar = new THREE.Group(); bar.position.set(0, H + .06, -.35);
+		const bar = new THREE.Group(); bar.userData.lightbar = true; bar.position.set(0, H + .06, -.35);
 		bar.add(new THREE.Mesh(new RoundedBoxGeometry(1.2, .1, .3, 2, .04), m.trim));
 		const r = new THREE.Mesh(new RoundedBoxGeometry(.5, .09, .26, 2, .04), m.policeLightR); r.position.x = -.3;
 		const b = new THREE.Mesh(new RoundedBoxGeometry(.5, .09, .26, 2, .04), m.policeLightB); b.position.x = .3;
@@ -517,8 +526,8 @@ export function buildKit(type, kit, bodyMat) {
 	const V = VEHICLES[type], base = V.model || type;
 	if (V.bike || !kit) return null;
 	kitMats();
-	const key = base + JSON.stringify(kit);
-	const P = kitCache[key] ||= kitParts(base, kit);
+	const fit = kitFit.fn?.(V), key = (fit ? 'real ' + V.real : base) + JSON.stringify(kit);
+	const P = kitCache[key] ||= fit ? fit(V, kit) : kitParts(base, kit);
 	const m = mats(), g = new THREE.Group(); g.name = 'kit';
 	const pick = { body: bodyMat, carbon: carbonMat, ti: tiMat, blackPlastic: m.blackPlastic, chrome: m.chrome, undercarriage: m.undercarriage };
 	for (const k in P) { const o = new THREE.Mesh(P[k], pick[k]); o.castShadow = true; o.receiveShadow = true; g.add(o); }
@@ -1001,6 +1010,8 @@ function occGeos() {
 	const hair = M([P(new THREE.SphereGeometry(.112, 16, 10, 0, Math.PI * 2, 0, Math.PI * .55), [0, .82, -.012], [-.35, 0, 0], [.93, 1.1, 1.04])]);
 	return OCC = { shirt, pants, skin, hair };
 }
+// where the driver's figure goes on a vehicle
+export const riderAt = ({ seat: [x, y, z] }, V) => V.bike ? [0, y - .38, z + .05] : [x, y - .05, z];
 export function makeOccupant(look = {}) {
 	const G = occGeos(), g = new THREE.Group();
 	for (const [k, mat] of [['shirt', clothMat(look.shirt || SHIRTS[0])], ['pants', clothMat(look.pants || PANTS[0], .9)], ['skin', skinMat(look.skin || SKINS[1])], ['hair', hairMat(look.hair || HAIRS[0])]]) {
