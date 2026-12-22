@@ -146,7 +146,7 @@ export function createPets(ctx) {
 	const rec = () => S.pets.list[S.pets.active] || null;
 	const Lv = r => Math.min(MAX_LV, r.lv || 1);
 	const dmg = r => BREEDS[r.breed].bite * (1 + (Lv(r) - 1) * .14) * (r.hunger < 15 ? .5 : 1);
-	function bark(n = 2, small = false) { for (let i = 0; i < n; i++) setTimeout(() => { ctx.tone(small ? 620 : 330, .09, 'sawtooth', .06); ctx.tone(small ? 430 : 210, .12, 'square', .04); }, i * 190); }
+	function bark(n = 2, small = false) { for (let i = 0; i < n; i++) setTimeout(() => { if (dog && ctx.bark(dog.pos, small)) return; ctx.tone(small ? 620 : 330, .09, 'sawtooth', .06); ctx.tone(small ? 430 : 210, .12, 'square', .04); }, i * 330); }
 	function spawn() {
 		drop(); const r = rec(); if (!r || !BREEDS[r.breed]) return;
 		const m = makeDog(r.breed, cell()); scene.add(m);
@@ -219,7 +219,7 @@ export function createPets(ctx) {
 		if (target && d < 1.25 && biteT <= 0) {
 			biteT = .95; dog.bite = 1; const n = target;
 			n.hp -= dmg(r); n.fall = Math.max(n.fall || 0, .9); n.fallDir = 1; n.shootT = (n.shootT || 0) + 1.2;
-			ctx.thud(.4); ctx.blood(n.pos.clone().add(new V3(0, .7, 0)), 4); ctx.tone(150, .12, 'sawtooth', .07);
+			ctx.thud(.4); ctx.blood(n.pos.clone().add(new V3(0, .7, 0)), 4); if (!ctx.growl(dog.pos)) ctx.tone(150, .12, 'sawtooth', .07);
 			if (n.hp <= 0) { ctx.petKill(n); target = null; xp(10); toast(`🐶 ${r.name}이(가) 적을 쓰러뜨렸어요`); } else xp(2);
 		}
 		idleT = dog.sp < .25 ? idleT + dt : 0;

@@ -158,6 +158,7 @@ export function createNetPlay(c) {
 			const place = R.places.length + 1; R.places.push(online.name);
 			online.emit({ t: 'rfin', rid: R.rid, time: R.mine.fin });
 			const prize = RACE_PRIZE[place - 1] || 0;
+			if (place === 1 && R.racers.size > 1) c.score('race');
 			if (prize) { S.cash += prize; c.save(); }
 			say(`🏁 ${place}등으로 완주! ${R.mine.fin.toFixed(1)}초${prize ? ' · 상금 ' + c.fmt(prize) : ''}`, true);
 			c.sfx?.(1320);

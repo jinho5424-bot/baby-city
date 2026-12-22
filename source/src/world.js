@@ -369,7 +369,7 @@ export function buildWorld(scene, env) {
 	function enterable(r) {
 		const cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2, [x, z, nx, nz] = [[cx, r.z1, 0, 1], [cx, r.z0, 0, -1], [r.x1, cz, 1, 0], [r.x0, cz, -1, 0]][r.front];
 		r.door = new THREE.Vector3(x + nx * 1.3, 0, z + nz * 1.3); r.yaw = Math.atan2(nx, nz);
-		world.buildings.push(r); return r;
+		world.buildings.push(r); if (CLOTHES_SHOPS.includes(r.name)) world.clothesShops.push(r.door); return r;
 	}
 	const signs = [];
 	let lotKind = ''; // the kind of lot being built, kept on each building
@@ -459,7 +459,7 @@ export function buildWorld(scene, env) {
 			if (nm === '편의점') world.stores.push(b.door);
 		});
 	}
-	world.stores = [];
+	world.stores = []; world.clothesShops = [];
 	for (let i = 0; i < RX.length - 1; i++) for (let j = 0; j < RZ.length - 1; j++) {
 		const L = { x0: RX[i] + WALK, x1: RX[i + 1] - WALK, z0: RZ[j] + WALK, z1: RZ[j + 1] - WALK, i, j };
 		const w = L.x1 - L.x0, d = L.z1 - L.z0, cx = (L.x0 + L.x1) / 2, cz = (L.z0 + L.z1) / 2;
@@ -995,7 +995,8 @@ export function solidsNear(x, z, r = 2) {
 	return out;
 }
 
-function mallDoor(name, b) { if (name === '의류' && !world.pois.clothes) world.pois.clothes = b.door; if (name === '오락실' && !world.pois.arcade) world.pois.arcade = b.door; }
+const CLOTHES_SHOPS = ['옷가게', '의류']; // any building with one of these names sells clothes and changes the character
+function mallDoor(name, b) { if (name === '오락실' && !world.pois.arcade) world.pois.arcade = b.door; }
 
 export function groundY(x, z) {
 	const onRoad = RX.some(rx => Math.abs(x - rx) < ROAD) || RZ.some(rz => Math.abs(z - rz) < ROAD);
