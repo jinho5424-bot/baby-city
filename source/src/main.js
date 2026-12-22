@@ -25,7 +25,7 @@ import { createOnline, BROKERS } from './online.js';
 import { door, createLobby } from './door.js';
 import { createNetPlay } from './netplay.js';
 import { createModes } from './modes.js';
-import { world, buildWorld, buildGrid, solidsNear, groundY, raySolids, rayBox, districtName, RX, RZ, ROAD, WALK, CURB } from './world.js';
+import { world, buildWorld, buildGrid, solidsNear, groundY, floorY, collideRoof, raySolids, rayBox, districtName, RX, RZ, ROAD, WALK, CURB } from './world.js';
 import { initNotes } from './notes.js';
 
 const $ = id => document.getElementById(id);
@@ -52,7 +52,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v1.23.0 「현상금 사냥」';
+const GAME_VERSION = 'v1.24.0 「현상금 사냥」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
@@ -1462,16 +1462,15 @@ function updatePlayerFoot(dt) {
 	p.vel.z = lerp(p.vel.z, wish.z * speed, 1 - Math.exp(-accel * dt));
 	if (pressed.has(' ') && p.onGround) { p.vel.y = S.admin && S.devJump ? 16 : 5.2; p.onGround = false; tut.jumps++; }
 	p.vel.y -= 16 * dt;
+	const prevY = p.pos.y;
 	p.pos.addScaledVector(p.vel, dt);
-	const gy = groundY(p.pos.x, p.pos.z);
-	// stand on low props (crates/benches)
-	let floor = gy;
-	for (const s of solidsNear(p.pos.x, p.pos.z, .5)) if (p.pos.x > s.x0 - .2 && p.pos.x < s.x1 + .2 && p.pos.z > s.z0 - .2 && p.pos.z < s.z1 + .2 && s.h < 1.6 && p.pos.y >= s.h + CURB - .35) floor = Math.max(floor, s.h + CURB);
+	const floor = floorY(p.pos.x, p.pos.z, prevY); // ground, low props, roofs
 	if (p.pos.y <= floor) { p.pos.y = floor; p.vel.y = 0; p.onGround = true; }
 	else if (p.pos.y - floor > .3) p.onGround = false;
-	p.collide();
+	p.collide(); collideRoof(p.pos, .32);
 	// push from cars & get hit
 	for (const c of cars) {
+		if (p.pos.y > c.pos.y + 2.6) continue; // up on a roof
 		for (const [cx, cz] of c.circles()) {
 			const dx = p.pos.x - cx, dz = p.pos.z - cz, d = Math.hypot(dx, dz), m = c.radius + .3;
 			if (d < m && d > 1e-4) {
@@ -2216,6 +2215,7 @@ function interactions(dt) {
 	} else {
 		const c = nearestCar();
 		if (game.hiding) { prompt = updateHiding(dt); }
+		else if (p.pos.y > groundY(p.pos.x, p.pos.z) + 2.4) prompt = living.roofPrompt(); // on a roof: nothing on the street is in reach
 		else if (game.wanted && hideSpots().some(hs => near(hs, 4))) { prompt = '<kbd>F</kbd> 은신처에 숨기 (경찰 눈을 피해 수배 빨리 풀기)'; if (pressed.has('f')) { if (cars.some(k => k.police && k.pos.distanceTo(player.pos) < 25) || (game.heli && game.heli.pos.distanceTo(player.pos) < 60)) toast('경찰이 너무 가까워요'); else { game.hiding = true; toast('은신처에 숨었습니다'); } } }
 		else if (near(world.pois.dealer)) { prompt = '<kbd>F</kbd> HARBOR MOTORS · 차량 구매'; if (pressed.has('f')) openShop('cars'); }
 		else if (near(world.pois.gunshop)) { prompt = '<kbd>F</kbd> 총포사 · 무기·탄약·파츠'; if (pressed.has('f')) openShop('guns'); }
@@ -2236,6 +2236,8 @@ function interactions(dt) {
 			if (pressed.has('f')) enterCar(c);
 		}
 		if (game.inside || game.fishing) return; // just walked through a door or cast a line
+		if (!p.car && !uiOpen && !game.hiding && !modes.live) prompt = living.enterPrompt(prompt);
+		if (game.inside) return;
 		if (!prompt && living) prompt = living.petPrompt();
 	}
 	// job delivery
@@ -2265,6 +2267,8 @@ function showPrompt(prompt) {
 	const el = $('prompt');
 	if (prompt) { el.innerHTML = prompt; el.hidden = false; } else el.hidden = true;
 	// phones: an R-action in the prompt (정비소, 수리 ...) gets its own big on-screen button, also while driving
+	const fb = showPrompt.f ||= document.querySelector('#pad [data-key="f"]'), fl = /<kbd>F<\/kbd>[^·]*(들어가기|나가기|올라가기|내려가기|체포|일으키기)/.exec(prompt || '');
+	const ft = !fl ? '탑승' : { 들어가기: '입장', 나가기: '나가기', 올라가기: '올라가기', 내려가기: '내려가기', 체포: '체포', 일으키기: '일으키기' }[fl[1]]; if (fb && fb.textContent !== ft) fb.textContent = ft;
 	const ab = $('actBtn');
 	if (ab) {
 		const m = prompt && prompt.match(/<kbd>R<\/kbd>\s*([^·<]+)/);
@@ -2565,8 +2569,9 @@ function updateSky(dt) {
 	const focus = player ? (player.car ? player.car.pos : player.pos) : new V3();
 	const tex = SH * 2 / sun.shadow.mapSize.x;
 	const fx = Math.round(focus.x / tex) * tex, fz = Math.round(focus.z / tex) * tex;
-	sun.target.position.set(fx, 0, fz);
-	sun.position.set(fx, 0, fz).addScaledVector(ld, 200);
+	const fy = game.ride || focus.y < 4 ? 0 : Math.round(focus.y); // on a roof the shadows follow the player up
+	sun.target.position.set(fx, fy, fz);
+	sun.position.set(fx, fy, fz).addScaledVector(ld, 200);
 	hemi.intensity = .12 + night.value * .35;
 	hemi.color.setRGB(lerp(.7, .2, night.value), lerp(.8, .26, night.value), lerp(1, .5, night.value));
 	scene.environmentIntensity = lerp(1, .12, night.value);
@@ -2823,7 +2828,7 @@ function updateHUD(dt) {
 	else if (game.job) obj = `<b>배달 업무</b>${game.job.target.name}까지 이동하세요 · 보수 ${fmt(game.job.pay)}`;
 	else if (game.wanted) obj = `<b>경찰 추격</b>경찰의 시야에서 벗어나 숨으세요. 미니맵의 깜박이는 점이 경찰입니다.`;
 	else obj = `<b>자유 탐험</b>시장(초록 표시)에서 배달 일을 받거나 차량 상점에서 차를 사 보세요.`;
-	if (game.inside) obj = game.inside.kind === 'home' ? `<b>${game.inside.name}</b>R로 가구를 사서 꾸미세요. 가구 앞에서 F로 사용, R로 옮기기.` : '<b>지하 격투장</b>베팅 책상에서 상대를 고르고 철창 안에서 싸우세요.';
+	if (game.inside) obj = game.inside.kind === 'home' ? `<b>${game.inside.name}</b>R로 가구를 사서 꾸미세요. 가구 앞에서 F로 사용, R로 옮기기.` : game.inside.kind === 'bldg' ? `<b>${game.inside.name}</b>안쪽 계단에서 옥상으로 올라갈 수 있어요.` : '<b>지하 격투장</b>베팅 책상에서 상대를 고르고 철창 안에서 싸우세요.';
 	if (game.gig) { const st = game.gig.stops[game.gig.i]; obj = `<b>${game.gig.T.title}</b>${st.label}${st.name ? ' · ' + st.name : ''} (${game.gig.i + 1}/${game.gig.stops.length}) · 파란 표시`; }
 	if (player.car?.taxi) obj = `<b>택시 이동 중</b>요금 약 ${fmt(Math.max(3, Math.round(3 + (player.car.dist || 0) / 1609 * 2.5)))} · F로 하차`;
 	if (game.funTxt) obj = `<b>도전</b>${game.funTxt}`;
@@ -3925,8 +3930,6 @@ function updateTouchUI() {
 	if (!rk) pad.dataset.rk = '';
 	if (rk && isTouch) wheelUpdate(1 / 60);
 	pad.hidden = !!uiOpen || photo.active || !game.started;
-	const mp = game.modePrompt || '', fl = mp.includes(' 체포 ·') ? '체포' : mp.includes('일으키기') ? '일으키기' : '탑승', fb = pad.querySelector('button[data-key="f"]');
-	if (fb && fb.textContent !== fl) fb.textContent = fl;
 	padEditor.update();
 	if (player && !game.fight && isMelee(weapon()) && mouse.right) { mouse.right = false; $('aimBtn')?.classList.remove('lit'); }
 }

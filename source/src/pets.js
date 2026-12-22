@@ -196,7 +196,7 @@ export function createPets(ctx) {
 		const gm = dt * (S.timeSpeed || 1);
 		const before = r.hunger; r.hunger = Math.max(0, (r.hunger ?? 100) - gm * 100 / (dog.B.lazyEater ? 2200 : 1300)); r.mood = Math.max(0, (r.mood ?? 60) - gm * .02);
 		if (before >= 20 && r.hunger < 20) toast(`🐶 ${r.name}이(가) 배고파해요 · 폰 반려견 앱에서 밥을 주세요`);
-		const away = !!(p.car || game.ride || game.drone || game.fight || p.dead); // rides along in the car
+		const away = !!(p.car || game.ride || game.drone || game.fight || p.dead || p.pos.y > groundY(p.pos.x, p.pos.z) + 2.4); // rides along in the car, waits below when its owner is on a roof
 		dog.m.visible = !away; if (away) { dog.wasAway = true; target = null; return; }
 		if (dog.wasAway) { dog.wasAway = false; toHeel(); }
 		if (S.pets.stay && S.pets.stayInside !== !!game.inside) S.pets.stay = false;

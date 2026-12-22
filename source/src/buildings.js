@@ -1,0 +1,204 @@
+// Every building in town can be entered: one room built on the way in from the building's size and trade, with stairs to the roof.
+// Doors and roof exits come from world.buildings (world.js); furniture and materials are shared with home.js.
+import * as THREE from 'three';
+import * as T from './tex.js';
+import * as MD from './models.js';
+import * as AS from './assets.js';
+import { world } from './world.js';
+import { CX, FURN, kit, mat, box, cyl, tileTex } from './home.js';
+
+const V3 = THREE.Vector3;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const LOOK = ['red', 'blue', 'cloth', 'green', 'gold', 'white'];
+
+// ---------------------------------------------------------------- shop and workplace pieces (same shape as FURN entries)
+const goods = (k, w, y, z, n, h = .16) => { for (let i = 0; i < n; i++) k.add(LOOK[(i * 5 + Math.round(y * 10)) % 6], new THREE.BoxGeometry(w / n * .8, h + (i % 3) * .03, .2), -w / 2 + w / n * (i + .5), y + h / 2, z); };
+const PIECES = {
+	goods: { w: 2, d: .8, h: 1.5, make: () => { const k = kit().add('white', box(2, 1.5, .06), 0, .75, 0); for (let i = 0; i < 4; i++) { k.add('metal', box(2, .03, .74, .01), 0, .12 + i * .37, 0); for (const s of [-.2, .2]) goods(k, 1.9, .14 + i * .37, s, 9); } return k; } },
+	clothes: { w: 1.8, d: .6, h: 1.5, make: () => { const k = kit().add('metal', cyl(.018, .018, 1.7, 8), 0, 1.5, 0, 0, 0, Math.PI / 2); for (const s of [-1, 1]) k.add('metal', cyl(.018, .018, 1.5, 8), s * .85, .75, 0).add('black', box(.05, .04, .56), s * .85, .02, 0); for (let i = 0; i < 14; i++) k.add(LOOK[(i * 7) % 6], box(.05, .8 + (i % 3) * .08, .42, .02), -.75 + i * .115, 1.04, 0); return k; } },
+	crates: { w: 1.5, d: 1.5, h: 1.45, make: () => { const k = kit().add('dark', box(1.5, .12, 1.5), 0, .06, 0); for (const [x, y, z, s] of [[-.36, .46, -.36, .68], [.36, .46, -.34, .68], [-.34, .46, .36, .68], [.37, .42, .36, .6], [-.1, 1.12, -.1, .64]]) k.add('wood', box(s, s, s, .02), x, y, z).add('dark', box(s + .02, .07, s + .02, .01), x, y, z); return k; } },
+	rackwall: { w: 2.6, d: 1, h: 3, make: () => { const k = kit(); for (const x of [-1.27, 1.27]) for (const z of [-.45, .45]) k.add('blue', box(.08, 3, .08, .01), x, 1.5, z); for (let i = 0; i < 3; i++) { k.add('red', box(2.6, .1, 1, .01), 0, .25 + i * 1.1, 0); for (let j = 0; j < 3; j++) k.add(j % 2 ? 'cloth' : 'wood', box(.7, .5 + (i + j) % 2 * .15, .8, .02), -.84 + j * .84, .6 + i * 1.1, 0); } return k; } },
+	workbench: { w: 2.2, d: .8, h: .95, make: () => { const k = kit().add('wood', box(2.2, .08, .8), 0, .9, 0).add('red', box(.7, .7, .7), -.65, .5, 0).add('metal', box(.3, .16, .2), .7, 1.02, 0).add('black', box(.4, .1, .22), .1, .99, .1); for (const x of [.2, 1]) for (const z of [-.32, .32]) k.add('metal', box(.07, .86, .07), x, .43, z); for (let i = 0; i < 4; i++) k.add('metal', box(.62, .02, .02), -.65, .26 + i * .17, .36); return k; } },
+	seats: { w: 2.4, d: .7, h: .95, make: () => { const k = kit(); for (let i = 0; i < 4; i++) k.add('red', box(.52, .1, .5, .04), -.9 + i * .6, .45, .05).add('red', box(.52, .62, .1, .04), -.9 + i * .6, .74, .28).add('black', box(.05, .5, .5), -1.2 + i * .6, .38, .08); return k.add('black', box(.05, .5, .5), 1.2, .38, .08); } },
+	pew: { w: 2.6, d: .6, h: .9, make: () => { const k = kit().add('dark', box(2.6, .06, .42), 0, .45, 0).add('dark', box(2.6, .5, .05), 0, .7, .22); for (const s of [-1, 1]) k.add('dark', box(.06, .9, .5), s * 1.27, .45, .02); return k; } },
+	schooldesk: { w: .8, d: 1.1, h: .75, make: () => { const k = kit().add('wood', box(.75, .04, .5), 0, .73, -.2).add('wood', box(.42, .04, .4), 0, .44, .28).add('wood', box(.42, .35, .03), 0, .7, .46); for (const x of [-.33, .33]) for (const z of [-.4, 0]) k.add('metal', cyl(.014, .014, .72, 6), x, .36, z); for (const x of [-.18, .18]) for (const z of [.12, .44]) k.add('metal', cyl(.012, .012, .44, 6), x, .22, z); return k; } },
+	hospitalbed: { w: 1.1, d: 2.1, h: .8, make: () => { const k = kit().add('metal', box(1, .06, 2), 0, .5, 0).add('white', box(.95, .16, 1.95, .06), 0, .61, 0).add('blue', box(.97, .05, 1.2, .02), 0, .7, .35).add('white', box(.55, .1, .34, .05), 0, .73, -.75).add('metal', cyl(.014, .014, 1.8, 6), .5, .95, -.95).add('glass', box(.14, .22, .06), .5, 1.7, -.9); for (const x of [-.45, .45]) for (const z of [-.9, .9]) k.add('metal', cyl(.02, .02, .5, 6), x, .25, z); return k; } },
+	barberchair: { w: .8, d: 1, h: 1.2, make: () => kit().add('metal', cyl(.28, .3, .05, 20), 0, .03, 0).add('metal', cyl(.05, .05, .45, 10), 0, .25, 0).add('red', box(.6, .14, .6, .05), 0, .52, 0).add('red', box(.56, .7, .12, .05), 0, .9, .3).add('black', box(.08, .06, .5), -.33, .72, .02).add('black', box(.08, .06, .5), .33, .72, .02) },
+	hay: { w: 1.4, d: .8, h: 1.3, make: () => kit().add('gold', box(1.4, .62, .8, .06), 0, .32, 0).add('gold', box(1.1, .6, .7, .06), .1, .94, 0) },
+	mailboxes: { w: 1.6, d: .35, h: 1.7, make: () => { const k = kit().add('metal', box(1.6, 1.2, .3), 0, 1.1, 0).add('black', box(1.5, .5, .2), 0, .25, 0); for (let i = 0; i < 5; i++) for (let j = 0; j < 4; j++) k.add('white', box(.28, .25, .02, .004), -.62 + i * .31, .66 + j * .29, .155); return k; } },
+};
+const DEF = { ...FURN, ...PIECES };
+
+// ---------------------------------------------------------------- what each trade looks like: floor, walls, pieces, service at the counter
+const S_ = (floor, wall, items, serve = null, o = {}) => ({ floor, wall, items, serve, ...o });
+const TRADES = {
+	retail: S_('tile', '#e9e7e0', ['goods', 'goods', 'goods', 'fridge'], 'store'),
+	shop: S_('tile', '#e4dfd2', ['goods', 'shelf', 'goods', 'plant']),
+	food: S_('wood', '#d8c09a', ['table', 'table', 'plant', 'table'], 'food'),
+	cafe: S_('wood', '#8a6f58', ['table', 'coffee', 'table', 'plant'], 'food'),
+	clothes: S_('wood', '#efeae2', ['clothes', 'clothes', 'plant', 'clothes'], 'clothes'),
+	barber: S_('tile', '#dfe4e4', ['barberchair', 'barberchair', 'plant'], 'barber'),
+	play: S_('rug', '#2f2a48', ['arcade', 'arcade', 'chair', 'arcade'], 'arcade', { neon: 1 }),
+	pool: S_('rug', '#2f4a3c', ['pool', 'chair', 'pool'], null),
+	club: S_('rug', '#3a2338', ['sofa', 'coffee', 'piano', 'sofa'], null, { neon: 1 }),
+	pc: S_('rug', '#2a3140', ['desk', 'desk', 'desk'], null, { neon: 1 }),
+	gym: S_('rug', '#5a5f66', ['bench', 'bench', 'plant', 'bench']),
+	bank: S_('tile', '#e6dfce', ['sofa', 'plant', 'desk', 'plant'], 'bank'),
+	broker: S_('tile', '#dfe3e8', ['desk', 'plant', 'desk'], 'stock'),
+	medical: S_('tile', '#e8f0f0', ['hospitalbed', 'plant', 'hospitalbed', 'chair'], 'medical'),
+	hotel: S_('tile', '#d9c6a0', ['sofa', 'plant', 'coffee', 'chair'], 'hotel'),
+	guns: S_('wood', '#5b5a54', ['shelf', 'crates', 'goods'], 'guns'),
+	dealer: S_('tile', '#e8e8e6', ['plant', 'sofa'], 'cars', { cars: ['hatch', 'pickup'], h: 4 }),
+	workshop: S_('concrete', '#9aa0a2', ['workbench', 'crates', 'rackwall', 'workbench'], null, { h: 4.8 }),
+	depot: S_('concrete', '#8f979a', ['rackwall', 'crates', 'rackwall', 'crates'], null, { h: 5.4 }),
+	office: S_('rug', '#dfe2e4', ['desk', 'desk', 'shelf', 'plant']),
+	library: S_('wood', '#d9cdb8', ['shelf', 'shelf', 'table', 'shelf']),
+	gallery: S_('wood', '#f1efea', ['coffee', 'plant'], null, { art: 1 }),
+	cinema: S_('rug', '#40262a', ['seats'], null, { screen: 1, h: 4.6, noLane: 1 }),
+	school: S_('wood', '#e6e3d2', ['schooldesk'], null, { board: 1 }),
+	church: S_('wood', '#efe8da', ['pew'], null, { h: 5.6, cross: 1 }),
+	house: S_('wood', '#e6dcc8', ['sofa', 'tv', 'table', 'shelf', 'kitchen', 'plant', 'bed', 'lamp'], null, { nobody: 1 }),
+	lobby: S_('tile', '#d9d6cd', ['mailboxes', 'sofa', 'plant', 'plant'], null, { sparse: 1 }),
+	barn: S_('concrete', '#8a5a3c', ['hay', 'crates', 'hay', 'workbench'], null, { h: 4.4, nobody: 1 }),
+	stadium: S_('concrete', '#c9ccc8', ['seats', 'plant', 'bench', 'trophy']),
+	lighthouse: S_('concrete', '#f0ece4', ['lamp', 'crates'], null, { nobody: 1, h: 4 }),
+};
+const BY_NAME = {
+	retail: ['편의점', '마트', 'MARKET', '백화점'], cafe: ['카페', '빵집'], food: ['치킨집', '피자', '버거', '국밥집', '중국집', '분식', '횟집', '고깃집', '수산시장'],
+	clothes: ['옷가게', '의류'], barber: ['BARBER', '미용실'], play: ['오락실', '볼링장'], pool: ['당구장'], club: ['노래방', '클럽', '카지노'], pc: ['PC방'], gym: ['헬스장'], bank: ['은행'], broker: ['증권사'],
+	medical: ['HARBOR HOSPITAL', 'CLINIC', '약국'], hotel: ['모텔', '그랜드 호텔', '하버 호텔', '오션 호텔', '호텔 로비'], guns: ['HARBOR RANGE'], dealer: ['HARBOR MOTORS'], workshop: ['AUTO SERVICE', '정비창', '선박 정비소', 'PARTS', '제철소'],
+	depot: ['WAREHOUSE', 'DEPOT', '공장', '물류센터'], office: ['경찰서', '소방서', '우체국', '구청'], library: ['도서관', '서점'], gallery: ['미술관'], cinema: ['극장', '영화관'], school: ['응애 고등학교'],
+};
+const tradeOf = {}; for (const k in BY_NAME) for (const n of BY_NAME[k]) tradeOf[n] = k;
+const trade = b => b.type === 'shop' ? tradeOf[b.name] || 'shop' : b.type;
+const SERVE = { store: '물건 고르기', food: '주문하기', clothes: '옷 고르기', barber: '머리·타투 하기', arcade: '게임하기', bank: '은행 업무 보기', stock: '주식 거래', medical: '치료 받기', hotel: '객실 잡기', guns: '무기 보기', cars: '차량 구매 상담' };
+const USABLE = { sofa: '앉아서 쉬기', chair: '앉아서 쉬기', tv: 'TV 켜기·끄기', bench: '운동하기', piano: '연주하기' };
+
+export function createBuildings(ctx, home) {
+	const { game, S, pressed, toast, scene } = ctx;
+	let room = null;
+
+	function enter(b, fromRoof = false) {
+		const kind = trade(b), R = TRADES[kind], along = b.front < 2;
+		const w = clamp((along ? b.x1 - b.x0 : b.z1 - b.z0) - .8, 7, 20), d = clamp((along ? b.z1 - b.z0 : b.x1 - b.x0) - .8, 7, 14), h = R.h || 3.2;
+		const g = new THREE.Group(), k = kit(), solids = [], objs = [], own = [];
+		room = { b, kind, R, w, d, h, group: g, objs, own, cars: [], staff: null, stair: { x: CX + w / 2 - 1.2, z: d / 2 }, counter: null };
+		// shell
+		const wm = new THREE.MeshStandardMaterial({ color: R.wall, roughness: .92, normalMap: T.fabric().normalMap, normalScale: new THREE.Vector2(.3, .3) });
+		const fm = new THREE.MeshStandardMaterial(R.floor === 'tile' ? { color: 0xe6e4df, map: tileTex(), roughness: .2 } : R.floor === 'wood' ? { color: 0xc49a70, map: T.wood().map, normalMap: T.wood().normalMap, roughness: .45 } : R.floor === 'rug' ? { color: 0x4c5160, normalMap: T.fabric().normalMap, roughness: 1 } : { color: 0x9a9b98, map: T.plaster().map, roughness: .85 });
+		own.push(wm, fm);
+		const fg = new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), uv = fg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / 1.4, uv.getY(i) * d / 1.4);
+		const fl = new THREE.Mesh(fg, fm); fl.position.x = CX; fl.receiveShadow = true; g.add(fl);
+		const walls = new THREE.Mesh(MD.merge([[w + .4, .2, 0, d / 2 + .1], [w + .4, .2, 0, -d / 2 - .1], [.2, d, w / 2 + .1, 0], [.2, d, -w / 2 - .1, 0]].map(([a, c, x, z]) => MD.xf(new THREE.BoxGeometry(a, h, c), [x, h / 2, z], [0, 0, 0]))), wm); walls.position.x = CX; walls.receiveShadow = true; g.add(walls);
+		k.add('ceil', new THREE.BoxGeometry(w + .4, .12, d + .4), 0, h + .06, 0);
+		for (const [x0, z0, x1, z1] of [[-w / 2 - .5, -d / 2 - .5, w / 2 + .5, -d / 2], [-w / 2 - .5, d / 2, w / 2 + .5, d / 2 + .5], [-w / 2 - .5, -d / 2, -w / 2, d / 2], [w / 2, -d / 2, w / 2 + .5, d / 2]]) solids.push({ x0: CX + x0, z0, x1: CX + x1, z1, h: 9, kind: 'building' });
+		// front: door in the middle, daylight through the windows beside it
+		const gm = own[own.push(new THREE.MeshBasicMaterial({ color: 0xffffff })) - 1], panes = []; room.glass = gm;
+		const pane = (x, y, pw, ph) => { panes.push(MD.xf(new THREE.PlaneGeometry(pw, ph), [x, y, -d / 2 + .012], [0, 0, 0])); for (const [a, c, W, H] of [[0, ph / 2, pw + .1, .07], [0, -ph / 2, pw + .1, .07], [-pw / 2, 0, .07, ph], [pw / 2, 0, .07, ph]]) k.add('white', new THREE.BoxGeometry(W, H, .07), x + a, y + c, -d / 2 + .03); };
+		for (const s of [-1, 1]) for (let x = 1.9; x + .8 < w / 2; x += 1.9) pane(s * x, 1.65, 1.5, 1.6);
+		for (const s of [-1, 1]) { panes.push(MD.xf(new THREE.PlaneGeometry(.7, 2), [s * .4, 1.12, -d / 2 + .03], [0, 0, 0])); k.add('black', new THREE.BoxGeometry(.07, 2.3, .1), s * .8, 1.15, -d / 2 + .05).add('gold', new THREE.BoxGeometry(.03, .6, .05), s * .08, 1.1, -d / 2 + .1); }
+		k.add('black', new THREE.BoxGeometry(1.67, .1, .1), 0, 2.3, -d / 2 + .05).add('black', new THREE.BoxGeometry(.05, 2.3, .08), 0, 1.15, -d / 2 + .05).add('red', new THREE.BoxGeometry(1.7, .02, 1), 0, .01, -d / 2 + .7);
+		const pm = new THREE.Mesh(MD.merge(panes), gm); pm.position.x = CX; g.add(pm);
+		// ceiling lights and skirting
+		for (let x = -w / 2 + 1.8; x < w / 2 - .8; x += 3.4) for (let z = -d / 2 + 1.8; z < d / 2 - .8; z += 3.6) k.add('lamp', new THREE.BoxGeometry(1.2, .05, .3), x, h - .03, z);
+		k.add('white', new THREE.BoxGeometry(w, .1, .03), 0, .05, d / 2 - .015); for (const s of [-1, 1]) k.add('white', new THREE.BoxGeometry(.03, .1, d), s * (w / 2 - .015), .05, 0);
+		// stairs to the roof, back right
+		const sx = w / 2 - 1.2; k.add('metal', new THREE.BoxGeometry(1.1, 2.15, .08), sx, 1.08, d / 2 - .04).add('black', new THREE.BoxGeometry(1.24, .08, .12), sx, 2.19, d / 2 - .05).add('gold', new THREE.BoxGeometry(.2, .04, .08), sx - .38, 1.05, d / 2 - .12); for (const s of [-1, 1]) k.add('black', new THREE.BoxGeometry(.07, 2.2, .12), sx + s * .58, 1.1, d / 2 - .05);
+		const sign = (t, x, y, z, sw, bg, fg2, ry = Math.PI) => { const tx = T.signTexture(t, bg, fg2), m = new THREE.MeshStandardMaterial({ map: tx, emissiveMap: tx, emissive: 0xffffff, emissiveIntensity: .8, roughness: .5 }), o = new THREE.Mesh(new THREE.PlaneGeometry(sw, sw / 4), m); own.push(m); m.userData.tex = tx; o.position.set(CX + x, y, z); o.rotation.y = ry; g.add(o); };
+		sign('계단 · 옥상', sx, 2.45, d / 2 - .02, 1.4, '#0b3a1c', '#d8ffe4'); sign('출구', 0, 2.55, -d / 2 + .02, .9, '#0b3a1c', '#d8ffe4', 0);
+		// counter with a member of staff behind it, back left
+		const taken = [[-.8, -d / 2, .8, d / 2 - 2.4], [0, d / 2 - 2.4, w / 2, d / 2], [-1.2, -d / 2, 1.2, -d / 2 + 1.8]]; if (R.noLane) taken.shift();
+		if (!R.nobody && !R.board && !R.cross && !R.screen) {
+			const cw = Math.min(3, w / 2 - 1.2), cxx = -w / 2 + .5 + cw / 2, cz = d / 2 - 1.7;
+			k.add('dark', box(cw, 1, .6), cxx, .5, cz).add('white', box(cw + .08, .05, .68, .01), cxx, 1.02, cz).add('black', box(.42, .3, .04), cxx - cw / 4, 1.22, cz).add('screen', box(.36, .24, .01, .003), cxx - cw / 4, 1.23, cz + .025);
+			solids.push({ x0: CX + cxx - cw / 2, x1: CX + cxx + cw / 2, z0: cz - .3, z1: cz + .3, h: 1.05, kind: 'prop' });
+			taken.push([-w / 2, cz - 1.4, cxx + cw / 2 + .3, d / 2]); room.counter = { x: CX + cxx, z: cz, w: cw };
+			sign(b.name, cxx, Math.min(2.6, h - .6), d / 2 - .02, Math.min(3, cw), '#1d2a2a', '#f4e7c0');
+			const e = new ctx.Human({ shirt: MD.SHIRTS[b.x0 * 7 % 7 | 0], pants: MD.PANTS[b.z0 % 5 | 0], skin: MD.SKINS[b.x0 % 5 | 0], hair: MD.HAIRS[b.z1 % 5 | 0] }, CX + cxx, cz + .75);
+			e.pos.y = 0; e.yaw = Math.PI; e.seed = Math.abs(b.x0 * 13 + b.z0 * 7) | 0; room.staff = e;
+		}
+		const wide = Math.min(6, w * .5);
+		if (R.screen) { k.add('black', box(wide + .2, 2.7, .06), -.6, 2.5, d / 2 - .04).add('screen', box(wide, 2.5, .02, .004), -.6, 2.5, d / 2 - .08); taken.push([-w / 2, d / 2 - 2.6, w / 2, d / 2]); }
+		if (R.board) { k.add('wood', box(4.2, 1.4, .05), -1, 1.6, d / 2 - .03).add('felt', box(4, 1.2, .03, .004), -1, 1.6, d / 2 - .06).add('dark', box(1, 1.1, .5), -1, .55, d / 2 - 1.2); solids.push({ x0: CX - 1.5, x1: CX - .5, z0: d / 2 - 1.45, z1: d / 2 - .95, h: 1.1, kind: 'prop' }); taken.push([-w / 2, d / 2 - 2.6, w / 2, d / 2]); }
+		if (R.cross) { k.add('gold', box(.14, 2.2, .1), 0, 3.2, d / 2 - .06).add('gold', box(1.2, .14, .1), 0, 3.7, d / 2 - .06).add('white', box(2.2, 1, .8), 0, .5, d / 2 - 1.2); solids.push({ x0: CX - 1.1, x1: CX + 1.1, z0: d / 2 - 1.6, z1: d / 2 - .8, h: 1, kind: 'prop' }); taken.push([-w / 2, d / 2 - 2.6, w / 2, d / 2]); }
+		if (R.neon) for (const s of [-1, 1]) k.add('lamp', new THREE.BoxGeometry(.04, .04, d - .2), s * (w / 2 - .03), h - .4, 0).add('screen', new THREE.BoxGeometry(.04, .1, d - .2), s * (w / 2 - .03), 1.2, 0);
+		if (R.art) for (const s of [-1, 1]) for (let z = -d / 2 + 1.6; z < d / 2 - 2.8; z += 2.1) { const o = FURN.painting.make(); o.position.set(CX + s * (w / 2 - .03), 1.6, z); o.rotation.y = -s * Math.PI / 2; g.add(o); }
+		if (R.cars) R.cars.forEach((t, i) => {
+			const V = MD.VEHICLES[t], x = (i ? 1 : -1) * (w / 4 + .4), z = -d / 2 + 4.4; if (w < 11) return;
+			const o = MD.makeVehicle(t, V.color); o.position.set(CX + x, 0, z); o.rotation.y = i ? .35 : -.35; g.add(o); room.cars.push(o);
+			solids.push({ x0: CX + x - 1.4, x1: CX + x + 1.4, z0: z - 2.3, z1: z + 2.3, h: 1.5, kind: 'prop' }); taken.push([x - 1.6, z - 2.6, x + 1.6, z + 2.6]);
+		});
+		// furniture on a loose grid either side of the aisle, skipping whatever does not fit
+		const fits = (x0, z0, x1, z1) => x0 > -w / 2 + .04 && x1 < w / 2 - .04 && z0 > -d / 2 + .3 && z1 < d / 2 - .05 && !taken.some(q => x0 < q[2] && x1 > q[0] && z0 < q[3] && z1 > q[1]);
+		const masters = {}, step = R.sparse ? 3.6 : ['pew', 'seats', 'schooldesk'].includes(R.items[0]) ? 1.35 : 2.5, gap = R.items[0] === 'schooldesk' ? 1.5 : 2.9;
+		let n = Math.abs(Math.round(b.x0 + b.z0)) % R.items.length;
+		for (let z = -d / 2 + 1.9; z < d / 2 - .8; z += step) for (let i = 0; ; i++) {
+			const off = (R.noLane ? 0 : 2.35) + Math.floor(i / 2) * gap; if (off > w / 2 - .5) break;
+			if (!off && i) continue;
+			const x = (i % 2 ? 1 : -1) * off, t = R.items[n % R.items.length], f = DEF[t];
+			// try upright, then turned to face the aisle
+			for (const turn of [0, 1]) { const fw = turn ? f.d : f.w, fd = turn ? f.w : f.d; if (!fits(x - fw / 2, z - fd / 2, x + fw / 2, z + fd / 2)) continue;
+				const m = masters[t] ||= (q => q.build ? q.build() : q)(f.make(S)), o = m.parent ? m.clone() : m;
+				o.position.set(CX + x, 0, z); o.rotation.y = turn ? (x < 0 ? Math.PI / 2 : -Math.PI / 2) : 0; g.add(o); objs.push({ t, x: CX + x, z, r: Math.max(fw, fd) / 2 });
+				if (f.h) solids.push({ x0: CX + x - fw / 2, x1: CX + x + fw / 2, z0: z - fd / 2, z1: z + fd / 2, h: f.h, kind: 'prop' });
+				taken.push([x - fw / 2 - .75, z - fd / 2 - (step < 2 ? .3 : .55), x + fw / 2 + .75, z + fd / 2 + (step < 2 ? .3 : .55)]); n++; break;
+			}
+		}
+		const fx = k.build(); fx.position.x = CX; fx.children.forEach(o => { o.castShadow = false; }); g.add(fx);
+		const back = b.door.clone();
+		ctx.openZone({ kind: 'bldg', name: b.name, back, backYaw: b.yaw, cx: CX, group: g, solids, h, spawn: fromRoof ? new V3(room.stair.x, 0, d / 2 - 1.1) : new V3(CX, 0, -d / 2 + 1.2), yaw: fromRoof ? Math.PI : 0, light: { y: h - .7, z: 0, i: 14 + w * d * .16, color: R.neon ? 0xd9b0ff : 0xfff0dc, dist: 34 }, env: .42, hemi: R.neon ? .4 : .75, sun: false });
+	}
+	function dispose() {
+		if (!room) return;
+		for (const o of room.cars) room.group.remove(o); // vehicle meshes share their parts with the traffic
+		room.group.traverse(o => { if (o.geometry && !o.userData.shared) o.geometry.dispose(); });
+		for (const m of room.own) { m.userData.tex?.dispose(); m.dispose(); }
+		if (room.staff) { AS.wantAvatar(room.staff.model, false); scene.remove(room.staff.model); }
+		room = null;
+	}
+
+	// ------------------------------------------------ prompts
+	function interact(dt) {
+		const p = ctx.player(), n = ctx.night(), { stair, counter, staff, R, d, b } = room, F = pressed.has('f');
+		room.glass.color.setRGB(.95 * (1 - n) + .02, .97 * (1 - n) + .035, 1 - n + .08);
+		mat.screen().emissiveIntensity = .9 + Math.sin(game.time * 5) * .1;
+		if (staff) { // turns to whoever walks in
+			const to = Math.atan2(p.pos.x - staff.pos.x, p.pos.z - staff.pos.z); staff.yaw += Math.atan2(Math.sin(to - staff.yaw), Math.cos(to - staff.yaw)) * Math.min(1, dt * 4); staff.pose();
+			if (ctx.real()) AS.wantAvatar(staff.model, true, staff.seed);
+		}
+		if (Math.hypot(p.pos.x - CX, p.pos.z + d / 2) < 1.3) { if (F) { ctx.leave(); return ''; } return '<kbd>F</kbd> 밖으로 나가기'; }
+		if (Math.hypot(p.pos.x - stair.x, p.pos.z - stair.z) < 1.5) { if (F) { ctx.leave(b.roof); return ''; } return '<kbd>F</kbd> 옥상으로 올라가기'; }
+		if (counter && R.serve && Math.abs(p.pos.x - counter.x) < counter.w / 2 + .7 && Math.abs(p.pos.z - counter.z) < 1.5) { if (F) serve(R.serve); return `<kbd>F</kbd> ${SERVE[R.serve]}`; }
+		let best = null, bd = .95; for (const q of room.objs) if (USABLE[q.t]) { const e = Math.hypot(q.x - p.pos.x, q.z - p.pos.z) - q.r; if (e < bd) { bd = e; best = q; } }
+		if (best) { if (F) home.use(FURN[best.t].use, best); return `<kbd>F</kbd> ${USABLE[best.t]}`; }
+		return '';
+	}
+	function serve(k) { if (k === 'bank' || k === 'stock') ctx.openApp(k); else ctx.openShop(k); }
+	const heal = () => { S.health = 100; };
+	const MENUS = { // same prices and effects as the convenience store where there is an equivalent
+		food: ['🍽️', '주문하면 바로 먹어요.', [['든든한 한 끼', '배고픔 가득', 12, () => { S.hunger = 100; }], ['간단한 간식', '배고픔 +45', 8, () => { S.hunger = Math.min(100, (S.hunger ?? 100) + 45); }], ['커피 한 잔', '피로 회복 +40', 4, () => { S.energy = Math.min(100, (S.energy ?? 100) + 40); }]]],
+		medical: ['🏥', '다친 곳을 치료해요.', [['치료 받기', '체력 완전 회복', 60, heal]]],
+		hotel: ['🛎️', '객실에서 푹 쉬어 가세요.', [['객실에서 쉬기', '자고 저장', 80, () => { ctx.closeShop(); ctx.sleep(); }]]],
+	};
+	function shop(kind, list) {
+		const M = MENUS[kind]; if (!M || !room) return false;
+		ctx.title(`${M[0]} ${room.b.name}`, M[1]);
+		for (const [t, d, price, fn] of M[2]) ctx.item(list, '#e7ca79', t, d, price, true, () => { fn(); if (kind !== 'hotel') { toast(`${t} · ${d}`); ctx.reopen(kind); } });
+		return true;
+	}
+	// at a street door. When F already does something here (shop, car), going in is on R.
+	function enterPrompt(prompt) {
+		const p = ctx.player(), b = nearest(q => q.door, 2); if (!b || p.pos.y > 2.4) return prompt;
+		if (b.type === 'myhome' || prompt.includes('<kbd>R</kbd>')) return prompt;
+		const key = prompt.includes('<kbd>F</kbd>') ? 'r' : 'f';
+		if (pressed.has(key)) { pressed.delete(key); enter(b); return ''; }
+		return `${prompt ? prompt + ' · ' : ''}<kbd>${key.toUpperCase()}</kbd> ${key === 'r' ? '안으로 들어가기' : b.name + ' 들어가기'}`;
+	}
+	function roofPrompt() {
+		const y = ctx.player().pos.y, b = nearest(q => q.roof, 2.2); if (!b || Math.abs(y - b.roof.y) > 1.5) return '';
+		if (pressed.has('f')) { pressed.delete('f'); if (b.type === 'myhome') home.enter('base', '우리 집', new V3(world.pois.home.x, 0, world.pois.home.z + .6)); else enter(b, true); return ''; }
+		return '<kbd>F</kbd> 건물 안으로 내려가기';
+	}
+	function nearest(at, r) { const p = ctx.player().pos; let best = null; for (const b of world.buildings) { const q = at(b); if (!q) continue; const e = Math.hypot(q.x - p.x, q.z - p.z); if (e < r) { r = e; best = b; } } return best; }
+	return { enter, interact, shop, dispose, enterPrompt, roofPrompt, get room() { return room; } };
+}

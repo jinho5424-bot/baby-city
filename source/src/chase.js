@@ -52,7 +52,10 @@ export function createChase(c) {
 	function setup() {
 		const p = c.player(), role = roleOf(online.id); if (!role) return;
 		c.clearOut();
-		if (!back) back = [p.pos.x, p.pos.z];
+		if (!back) { // from a roof you come back to the street next to it
+			const roof = !p.car && p.pos.y > c.groundY(p.pos.x, p.pos.z) + 2.4, N = roof && c.nodeXZ(...c.nearestNode(p.pos.x, p.pos.z));
+			back = roof ? [N.x + c.ROAD + 2.2, N.y + c.ROAD + 2.2] : [p.pos.x, p.pos.z];
+		}
 		clearCar(); if (p.car) c.exitCar(true);
 		if (p.dead) { p.dead = false; p.model.rotation.x = 0; }
 		const idx = (role === 'rob' ? st.cfg.rob : st.order.filter(id => !st.cfg.rob.includes(id))).indexOf(online.id), [x, z] = role === 'rob' ? st.cfg.s : st.cfg.cs;

@@ -240,7 +240,7 @@ export function createBounty(c, mobs) {
 		if (g.meta.al && !g.told) { g.told = true; c.toast(t.style === 'hide' ? '⚠️ 들켰습니다! 경호원이 총을 뽑았습니다' : '⚠️ 수배범이 도망칩니다!'); if (S.waypoint) c.setWaypoint(null); }
 		if (n.mob.st & ST.YIELD && !g.meta.win) {
 			if (!g.gaveUp) { g.gaveUp = true; c.toast('🙌 항복했습니다 · 가까이 가서 체포하세요'); c.sfx(990); }
-			if (!c.player().car && d < 2.6) {
+			if (!c.player().car && d < 2.6 && Math.abs(p.y - n.pos.y) < 2.4) {
 				if (c.pressed.has('f')) { c.pressed.delete('f'); if (mobs.mine(g)) cuff(g, online.id); else mobs.send(g, { t: 'cuff' }); return ''; }
 				return `<kbd>F</kbd> ${t.name} 체포 · ${c.fmt(t.reward)}`;
 			}

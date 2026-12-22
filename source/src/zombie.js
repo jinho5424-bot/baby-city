@@ -133,7 +133,7 @@ export function createZombie(c, mobs) {
 		const join = !!ad, p = c.player(), [i, j] = c.nearestNode(p.pos.x, p.pos.z), N = c.nodeXZ(i, j);
 		const center = join ? [ad.x, ad.z] : [N.x + c.ROAD + 2.2, N.y + c.ROAD + 2.2];
 		if (p.car) c.exitCar(true);
-		if (Math.hypot(p.pos.x - center[0], p.pos.z - center[1]) > 40) { p.pos.set(center[0], c.groundY(...center), center[1]); p.vel.set(0, 0, 0); c.snap(); }
+		if (Math.hypot(p.pos.x - center[0], p.pos.z - center[1]) > 40 || p.pos.y > c.groundY(p.pos.x, p.pos.z) + 2.4) { p.pos.set(center[0], c.groundY(...center), center[1]); p.vel.set(0, 0, 0); c.snap(); } // far away or on a roof
 		run = { gid: gid || 'z' + Math.random().toString(36).slice(2, 9), center, wave: 0, ph: '', paid: 0, t0: c.game.time, join };
 		clearCity(); lend();
 		S.health = 100;
