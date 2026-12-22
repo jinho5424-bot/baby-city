@@ -15,6 +15,9 @@ import { WebGLPathTracer } from 'three-gpu-pathtracer';
 import * as T from './tex.js';
 import * as MD from './models.js';
 import * as LOD from './perf.js';
+import * as MO from './motion.js';
+import * as RD from './ragdoll.js';
+import { createBoarding } from './boarding.js';
 import { createSound } from './sound.js';
 import * as AS from './assets.js';
 import * as RC from './realcars.js';
@@ -65,7 +68,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v1.45.0 「데이터 없이」';
+const GAME_VERSION = 'v1.46.0 「진짜 몸」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -873,6 +876,10 @@ class Human {
 	pose(extra = {}) {
 		this.model.position.copy(this.pos);
 		this.model.rotation.set(0, this.yaw, 0);
+		if (this.shot) { this.shot = false; MO.shot(this); }
+		if (this.gun?.visible) { extra.gun = 'pistol'; }
+		const near = this === player || this.model.userData.avOn || this.pos.distanceToSquared(camera.position) < 900;
+		if (near && AS.motion(this.model, { k: this.k, run: this.run, aim: this.aim, punch: this.punch, punchL: this.punchL, guard: this.guard, lean: this.lean, air: !this.onGround, dead: this.dead, fall: this.fall, fallDir: this.fallDir, down: this.down, limp: this.legHits > 0, crouch: this.crouch, handsUp: this.handsUp, cower: this.cower, phone: this.phone, near: this === player || this.pos.distanceToSquared(camera.position) < 100, ...extra }, this)) return;
 		if (this.dead || this.fall > 0) {
 			const f = this.dead ? Math.min(1, this.deadT * 2.5) : Math.sin(Math.min(1, this.fall) * Math.PI);
 			this.model.rotation.x = -f * Math.PI / 2 * (this.fallDir || 1);
@@ -938,7 +945,7 @@ function civFight(n, dt) {
 			tracer(from, tgt); muzzleFlash(from.clone().addScaledVector(dir, .5), dir);
 			sfxShot('pistol', clamp(1 - d / 60, .2, 1));
 			if (hit) hurtPlayer(1 + rand(), false, n.pos); // citizens never cause arm/leg injuries
-			if (rand() < .3) { n.fall = 1.2; n.fallDir = -1; }
+			if (rand() < .3) { n.fall = 2.2; n.fallDir = -1; }
 			if (--n.ammo <= 0) { n.armed = false; n.hostile = 0; n.aim = 0; n.gun.visible = false; n.flee = 8; return false; } // out of bullets: run
 		}
 	}
@@ -955,7 +962,7 @@ function updateNPC(n, dt) {
 	}
 	if (n.fall > 0) { n.fall -= dt; n.pose(); return; }
 	if (n.down) { // shot in the legs: on the ground, can only crawl away slowly
-		n.k = 0; n.fall = 0; n.deadT = .4; if (n.model.visible) { n.pose(); n.model.rotation.x = -Math.PI / 2 * .95; n.model.position.y += .15; }
+		n.k = 0; n.fall = 0; n.deadT = .4; if (n.model.visible) { n.pose(); if (!MO.lying(n)) { n.model.rotation.x = -Math.PI / 2 * .95; n.model.position.y += .15; } }
 		if (!(n.aid > 0)) { if (n.horiz) n.pos.x += n.dir * .25 * dt; else n.pos.z += n.dir * .25 * dt; }
 		return;
 	}
@@ -1447,8 +1454,10 @@ function selectWeapon(i) {
 }
 
 function updatePlayerFoot(dt) {
+	if (player.fall > 0) { const p = player; p.fall -= dt; p.vel.set(0, 0, 0); p.k = p.run = p.aim = p.punch = 0; p.onGround = true; pressed.delete(' '); p.pose(); p.model.userData.head.visible = S.view !== 'first'; AS.wantAvatarIdx(p.model, S.avatar ?? 0); p.model.visible = true; return; }
 	if (game.hiding || game.fishing) { player.vel?.set(0, 0, 0); return; }
 	const p = player;
+	if (boarding.update(dt)) return;
 	const stickOn = isTouch && touchState.stickId !== null;
 	const fwdIn = stickOn ? -touchState.my : (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0), strafe = stickOn ? touchState.mx : (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
 	const stickMag = stickOn ? Math.min(1, Math.hypot(touchState.mx, touchState.my)) : 1;
@@ -1480,7 +1489,7 @@ function updatePlayerFoot(dt) {
 			if (d < m && d > 1e-4) {
 				p.pos.x = cx + dx / d * m; p.pos.z = cz + dz / d * m;
 				const sp = c.vel.length();
-				if (sp > 4 && game.time - (p.lastHit || 0) > .6) { p.lastHit = game.time; hurtPlayer(sp * 2.4); p.vel.set(c.vel.x * .6, 3, c.vel.y * .6); p.onGround = false; sfxThud(.8); }
+				if (sp > 4 && game.time - (p.lastHit || 0) > .6) { p.lastHit = game.time; MO.bodyHit(p, null, new V3(c.vel.x, 0, c.vel.y), Math.min(14, sp)); if (sp > 6) knockPlayer(2.4); hurtPlayer(sp * 2.4); p.vel.set(c.vel.x * .6, 3, c.vel.y * .6); p.onGround = false; sfxThud(.8); }
 			}
 		}
 	}
@@ -1499,17 +1508,20 @@ function updatePlayerFoot(dt) {
 	// weapons
 	updateWeapon(dt, aiming);
 	for (const t in p.guns) p.guns[t].visible = weapon().type === t && S.view !== 'first';
-	p.pose({ pitch: p.camPitch, twoHand: !['pistol', 'melee'].includes(weapon().base) });
+	{ const w = weapon(), fp = S.view === 'first', melee = isMelee(w); p.pose({ pitch: p.camPitch, twoHand: !['pistol', 'melee'].includes(w.base), gun: melee || fp ? null : w.base, melee: w.base === 'melee', blade: w.blade, fp, reload: p.reload, limp: game.legHurtT > 0, look: fp ? undefined : p.camYaw }); }
 	p.model.userData.head.visible = S.view !== 'first';
 	AS.wantAvatarIdx(p.model, S.avatar ?? 0);
 	AR.showVest(p.model, S.armor > 0 ? S.vest : 0);
 	p.model.visible = true;
 }
 
+// off the feet: no control until the body has rolled up again (seconds)
+function knockPlayer(t) { if (!player.dead && !player.car && !guard.on && !game.inside && !(S.admin && S.god)) player.fall = Math.max(player.fall, t); }
 function hurtPlayer(d, shot = false, from = null) {
 	if (player.dead || guard.on || (S.admin && S.god)) return;
 	if (game.ride && craft.damage(d)) { game.hurt = Math.min(1, game.hurt + d / 200); return; }
 	if (from) fxi?.feedback.from(from);
+	if (shot && !player.car) { const a = rand() * 6.28, dir = from ? player.pos.clone().sub(from) : new V3(Math.sin(a), 0, Math.cos(a)), l = dir.length() || 1, y = player.pos.y + .7 + rand() * .75; MO.bodyHit(player, new V3(player.pos.x + dir.z / l * (rand() - .5) * .4, y, player.pos.z - dir.x / l * (rand() - .5) * .4), dir, 2.2); }
 	if (shot && !AR.blocksLimb(S, rand())) { const r = rand(); if (r < .2) { game.armHurtT = 5; toast('팔에 맞았습니다 · 잠시 총을 못 씁니다'); } else if (r < .4) { game.legHurtT = 14; toast('다리에 맞았습니다 · 절뚝거립니다'); } }
 	d *= buffM('tough');
 	const hit = AR.soak(S, d); d = hit.d;
@@ -1525,18 +1537,28 @@ function nearestCar(max = 3.6) {
 	for (const c of cars) { const d = Math.hypot(c.pos.x - player.pos.x, c.pos.z - player.pos.z) - c.V.W / 2; if (d < bd) { bd = d; best = c; } }
 	return best;
 }
-function enterCar(c) {
+const boarding = createBoarding({ player: () => player, S, MO, AS, V3, groundY, board: c => boardCar(c), evict: (c, at) => evict(c, at) });
+// F at a car: walk to the door and get in; straight behind the wheel when the body can't be shown doing it
+function enterCar(c, now = false) { if (player.car || boarding.busy) return; if (now || !boarding.enter(c)) boardCar(c); }
+// carjack: the driver is dragged out onto the street, gets up and runs
+function evict(c, at) {
 	if (c.ai && c.driver === 'npc') {
-		// carjack: driver flees
 		const n = !c.parked && npcs.find(n => !n.mob && !n.off && !n.cop && (n.dead || n.pos.distanceTo(player.pos) > 120));
-		if (n) { placeNPC(n); n.pos.set(c.pos.x + 2, CURB, c.pos.z); n.flee = 8; n.model.visible = true; }
+		if (n) {
+			placeNPC(n); n.armed = false; n.pos.set(c.pos.x + 2, CURB, c.pos.z); n.flee = 8; n.model.visible = true;
+			if (at) { const o = at.clone().sub(c.pos).setY(0).normalize(); n.pos.set(at.x + o.x * .5 - Math.sin(c.a) * .8, at.y, at.z + o.z * .5 - Math.cos(c.a) * .8); n.fall = 2.4; n.yaw = c.a; n.near = n.avOk = true; MO.reset(n); MO.bodyHit(n, null, o, 3); }
+		}
 		c.clearOcc(); // everyone bails out
 		if (!c.owned) addWanted(c.police ? 2 : 1, 'theft');
 		toast(c.police ? '경찰차를 탈취했습니다!' : '차량을 탈취했습니다');
+		c.ai = null; c.driver = null; c.siren = false;
 	}
+}
+function boardCar(c) {
+	evict(c);
 	c.parked = c.crewless = false; c.crew = null;
 	c.ai = null; c.driver = 'player'; c.siren = false; game.lastCar = c; c.gear = 'D';
-	player.car = c; player.model.visible = false;
+	player.car = c; player.model.visible = false; boarding.cancel();
 	player.vm.group.visible = false;
 	if (!snd.has('car')) sfxTone(220, .1, 'triangle', .06);
 }
@@ -1549,7 +1571,8 @@ function exitCar(force = false) {
 	player.collide();
 	player.vel.set(0, 0, 0);
 	c.driver = null; c.throttle = 0; c.hand = true; c.steer = 0; c.ap = null;
-	player.car = null; player.model.visible = true; player.yaw = c.a; player.camYaw = c.a; camState.carYawOff = 0; camState.snap = true;
+	player.car = null; player.model.visible = true; player.yaw = c.a; player.camYaw = c.a; camState.carYawOff = 0; camState.snap = force;
+	if (!force) boarding.leave(c);
 }
 
 function startAutopilot(flatOut = false) {
@@ -1642,8 +1665,9 @@ function runOverPeople(c, dt) {
 		for (const [cx, cz] of c.circles()) {
 			if (Math.hypot(n.pos.x - cx, n.pos.z - cz) < c.radius + .35) {
 				n.hp -= sp * 6; sfxThud(.7);
-				n.fallDir = 1; n.yaw = c.a + Math.PI;
-				if (n.hp <= 0) killNPC(n); else n.fall = 1.4;
+				n.fallDir = 1;
+				MO.bodyHit(n, null, new V3(c.vel.x, 0, c.vel.y), Math.min(16, sp));
+				if (n.hp <= 0) killNPC(n); else n.fall = 2.6;
 				crime(1.2); bloodPuff(n.pos.clone().setY(1), 6);
 				break;
 			}
@@ -1664,7 +1688,7 @@ function runOverPlayers(c, sp, dt) {
 		r.runOverT = game.time; guard.drop();
 		online.runOver(r, sp * 6, c.vel);
 		if (shielded(r)) { shieldHit(r.pos.clone().setY(r.pos.y + 1)); continue; }
-		sfxThud(.7); bloodPuff(r.pos.clone().setY(r.pos.y + 1), 6); game.hitMark = .15;
+		sfxThud(.7); bloodPuff(r.pos.clone().setY(r.pos.y + 1), 6); game.hitMark = .15; MO.bodyHit(r, null, new V3(c.vel.x, 0, c.vel.y), Math.min(14, sp));
 	}
 }
 
@@ -1722,7 +1746,7 @@ function fire(w, aiming) {
 	fxi.shell(w, S.view === 'first' && !player.car ? camera.position.clone().addScaledVector(d, .4).add(new V3(-Math.cos(player.camYaw) * .12, -.12, Math.sin(player.camYaw) * .12)) : mz.clone().addScaledVector(d, -.3), player.camYaw);
 	muzzleFlash(mz, d);
 	sfxShot(w.base, w.quiet ? .28 : 1, w.type, w.quiet);
-	player.vm.kick = 1;
+	player.vm.kick = 1; MO.shot(player, clamp(w.recoil * 12, .35, 2));
 	fxi.recoil.fire(w, aiming);
 	// gunfire scares people and raises heat
 	scare(player.pos, w.quiet ? 10 : 40);
@@ -1775,7 +1799,7 @@ function impact(h, dir, dmg, byPlayer = false) {
 		const n = h.npc;
 		const zone = hitZone(n, h.point);
 		n.hp -= dmg * ({ head: 3, torso: 1, arm: .6, leg: .7 })[zone]; living?.pets.sic(n);
-		bloodPuff(h.point, 5);
+		bloodPuff(h.point, 5); MO.bodyHit(n, h.point, dir, clamp(dmg / 14, 1.6, 4));
 		if (n.hp <= 0) { n.fallDir = dir.x * Math.sin(n.yaw) + dir.z * Math.cos(n.yaw) > 0 ? -1 : 1; killNPC(n); }
 		else {
 			if (zone === 'leg') { n.legHits = (n.legHits || 0) + 1; if (n.legHits >= 2 || dmg >= 40) { n.down = true; n.fall = 0; } }
@@ -1795,7 +1819,7 @@ function impact(h, dir, dmg, byPlayer = false) {
 		online.hit(h.remote, dmg * (h.head ? 2.5 : 1), h.rcar);
 		if (shielded(h.remote)) { shieldHit(h.point); return; }
 		if (h.rcar) for (let i = 0; i < 4; i++) spark(h.point, dir.clone().multiplyScalar(-2).add(new V3(rand() - .5, rand(), rand() - .5).multiplyScalar(3)), 0xffd080);
-		else bloodPuff(h.point, 5);
+		else { bloodPuff(h.point, 5); MO.bodyHit(h.remote, h.point, dir, 2.4); }
 		if (h.rcar) fxi.shotCar(h.rcar.obj ? h.rcar : h.remote.car, h.from, dir, dmg);
 		game.hitMark = .15; if (byPlayer) fxi.feedback.hit(h.head ? 'head' : h.rcar ? 'car' : 'body');
 	} else if (h.kind === 'target') {
@@ -1838,7 +1862,7 @@ function melee(w = MD.WEAPONS[0]) {
 		if (n.dead) continue;
 		const d = n.pos.clone().sub(player.pos); d.y = 0;
 		if (d.length() < w.range && d.normalize().dot(f) > .5) {
-			n.hp -= w.dmg * buffM('dmg') * (1 + skill('strength') * .6); skillUp('strength', .6); sfxThud(.6); n.fall = 1.2; n.fallDir = 1; n.yaw = yaw + Math.PI; living?.pets.sic(n);
+			n.hp -= w.dmg * buffM('dmg') * (1 + skill('strength') * .6); skillUp('strength', .6); sfxThud(.6); n.fall = 2.4; n.fallDir = 1; n.yaw = yaw + Math.PI; MO.bodyHit(n, n.pos.clone().add(new V3(0, w.blade ? 1.2 : 1.5, 0)), f, w.base === 'melee' ? 3.6 : 3); living?.pets.sic(n);
 			if (w.blade) bloodPuff(n.pos.clone().add(new V3(0, 1.2, 0)), 6);
 			if (n.hp <= 0) killNPC(n); else n.flee = 8;
 			crime(.8); return;
@@ -1995,11 +2019,11 @@ function explodeCar(c) {
 	// blast: player, pedestrians, other cars (they can chain-explode)
 	const dP = Math.hypot(player.pos.x - c.pos.x, player.pos.z - c.pos.z);
 	if (player.car === c) { exitCar(true); player.vel.set((rand() - .5) * 6, 6, (rand() - .5) * 6); hurtPlayer(55); }
-	else if (!player.car && dP < 9) hurtPlayer(80 * (1 - dP / 9));
+	else if (!player.car && dP < 9) { MO.bodyHit(player, null, player.pos.clone().sub(c.pos), 12 * (1 - dP / 10)); if (dP < 7) knockPlayer(2.6); hurtPlayer(80 * (1 - dP / 9)); }
 	for (const n of npcs) {
 		if (n.dead) continue;
 		const d = Math.hypot(n.pos.x - c.pos.x, n.pos.z - c.pos.z);
-		if (d < 8) { n.hp -= 140 * (1 - d / 8); if (n.hp <= 0) { n.fallDir = 1; killNPC(n); } else n.flee = 8; }
+		if (d < 8) { n.hp -= 140 * (1 - d / 8); MO.bodyHit(n, null, n.pos.clone().sub(c.pos), 12 * (1 - d / 9)); if (n.hp > 0) n.fall = Math.max(n.fall, 2.8); if (n.hp <= 0) { n.fallDir = 1; killNPC(n); } else n.flee = 8; }
 		else if (d < 40) n.flee = 8;
 	}
 	for (const o of cars) {
@@ -2028,7 +2052,7 @@ function blast(p, r = 10, power = 150, mine = false) {
 	for (const n of npcs) {
 		if (n.dead) continue;
 		const d = n.pos.distanceTo(p);
-		if (d < r) { n.hp -= power * (1 - d / r); hit = true; if (n.hp <= 0) { n.fallDir = 1; killNPC(n); } else n.flee = 8; }
+		if (d < r) { n.hp -= power * (1 - d / r); hit = true; MO.bodyHit(n, null, n.pos.clone().sub(p), 12 * (1 - d / (r + 1))); if (n.hp > 0) n.fall = Math.max(n.fall, 2.8); if (n.hp <= 0) { n.fallDir = 1; killNPC(n); } else n.flee = 8; }
 		else if (d < r * 4) n.flee = 8;
 	}
 	for (const o of cars) {
@@ -2037,6 +2061,7 @@ function blast(p, r = 10, power = 150, mine = false) {
 		if (d < r) { o.health = Math.max(0, o.health - power * (1 - d / r)); o.shotByPlayer = true; hit = true; const k = (r - d) * 1.2 / Math.max(d, .5); o.vel.x += (o.pos.x - p.x) * k; o.vel.y += (o.pos.z - p.z) * k; }
 	}
 	const dP = player.pos.distanceTo(p);
+	if (!game.ride && !player.car && dP < r * .7) { MO.bodyHit(player, null, player.pos.clone().sub(p), 12 * (1 - dP / r)); knockPlayer(2.6); }
 	if (!game.ride && dP < r * .8) hurtPlayer(power * .6 * (1 - dP / (r * .8)));
 	if (game.heli && game.heli.pos.distanceTo(p) < r) { game.heli.hp -= power * (1 - game.heli.pos.distanceTo(p) / r); hit = true; }
 	if (mine && online.on) { // bombs and missiles of the player's own aircraft also reach other players
@@ -2190,7 +2215,7 @@ function updateCamera(dt) {
 	const look = new V3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
 	if (S.view === 'first') {
 		p.model.updateWorldMatrix(true, true);
-		const eye = new V3().setFromMatrixPosition(p.model.userData.head.matrixWorld).add(new V3(0, .06, 0)).addScaledVector(new V3(Math.sin(yaw), 0, Math.cos(yaw)), .12);
+		const ey = MO.eyes(p.model), eye = ey === undefined ? new V3().setFromMatrixPosition(p.model.userData.head.matrixWorld).add(new V3(0, .06, 0)) : p.pos.clone().add(new V3(0, p.fall > 0 || p.dead || boarding.busy ? ey : 1.66 + clamp(ey - 1.64, -.7, .1) * .35, 0)); eye.addScaledVector(new V3(Math.sin(yaw), 0, Math.cos(yaw)), .12);
 		camera.position.copy(eye).add(sh);
 		camera.lookAt(eye.clone().add(look));
 		camState.pos.copy(camera.position);
@@ -3599,7 +3624,7 @@ function slowMo(dt) {
 	return (slow.on ? dt * .3 : dt) * dev;
 }
 function step(dt) {
-	game.time += dt;
+	game.time += dt; MO.tick(dt);
 	if (S.admin) { if (S.infHunger) S.hunger = 100; if (S.infEnergy) S.energy = 100; const pc = player?.car; if (pc) { if (S.infFuel) { pc.fuel = tankSize(pc); pc.dryWarn = pc.lowWarn = false; } if (S.infNitro && pc.V.nitro) pc.nos = 1; } }
 	if (S.admin && S.infArmor && S.vest) AR.repair(S, S.vest);
 	if (S.admin && S.infCraft && game.ride) { const u = game.ride; u.boost = 1; if (u.D.shot) { u.ammo = u.D.shot[0]; u.plate = u.D.plate; u.flares = u.D.flares?.[0]; } }
@@ -3642,6 +3667,7 @@ function step(dt) {
 		if (c.health < 35 && rand() < dt * 6) smoke(c.pos.clone().add(new V3(0, 1, 0).addScaledVector(new V3(Math.sin(c.a), 0, Math.cos(c.a)), c.V.L * .35)), c.health < 10 ? 0x111111 : 0x777777, 1.2, 2.5);
 	}
 	carCollisions();
+	if (player.car && !game.ride) boarding.drive(player.car, S.view !== 'first' && !player.car.wrecked && !player.car.taxi);
 	fxi.update(dt);
 	// only the closest pedestrians are drawn (the rest keep walking unseen) so a 10x crowd stays smooth
 	if ((game.npcTick = (game.npcTick || 0) + 1) % 12 === 1) {
@@ -3991,15 +4017,16 @@ function drawChat() {
 	box.replaceChildren(...chatLines.filter(l => open || now - l.t < 12000).map(l => { const d = document.createElement('div'); d.textContent = l.text; return d; }));
 }
 setInterval(drawChat, 1000);
+const r1 = v => Math.round(v * 10) / 10;
 const online = createOnline({
-	scene, camera, makeCraft, makeChute, airTick: (r, dt) => craft?.remote(r, dt), airGone: o => craft?.dropFx(o),
-	getLocal: () => { const p = player, c = p?.car; const q = c ? c.pos : game.inside ? game.inside.back : p?.pos; return p ? { p: [q.x, q.y, q.z], yaw: p.yaw, k: p.k, run: p.run, aim: p.aim, ground: p.onGround, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, x: { av: S.armor > 0 ? S.vest : 0, ...netplay.stateExtra(), ...modes.stateExtra(), sp: guard.on && !p.dead ? 1 : undefined, pt: living?.petTag(), cr: airState(), ch: craft?.eject.open ? 1 : undefined }, car: c ? { type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, a: c.a, vf: c.vf, steer: c.steerA, siren: c.siren } : null } : { p: [0, 0, 0] }; },
+	scene, camera, makeCraft, avDist: () => useRealModels() ? avDist() : 0, makeChute, airTick: (r, dt) => craft?.remote(r, dt), airGone: o => craft?.dropFx(o),
+	getLocal: () => { const p = player, c = p?.car; const q = c ? c.pos : game.inside ? game.inside.back : p?.pos; return p ? { p: [q.x, q.y, q.z], yaw: p.yaw, k: p.k, run: p.run, aim: p.aim, ground: p.onGround, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, x: { av: S.armor > 0 ? S.vest : 0, bd: S.avatar ?? 0, pn: p.punch > .05 ? r1(p.punch) : undefined, rl: p.reload > 0 ? 1 : undefined, fl: p.fall > 0 ? r1(p.fall) : undefined, ...netplay.stateExtra(), ...modes.stateExtra(), sp: guard.on && !p.dead ? 1 : undefined, pt: living?.petTag(), cr: airState(), ch: craft?.eject.open ? 1 : undefined }, car: c ? { type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, a: c.a, vf: c.vf, steer: c.steerA, siren: c.siren } : null } : { p: [0, 0, 0] }; },
 	onHit: (dmg, from, inCar, fromId, push) => {
 		if (player.dead || game.inside || guard.on) return;
 		if (push) { // run over by another player's car; the driver may not have seen us get into a car or hide yet
 			if (player.car || game.ride || game.hiding) return;
 			game.pvp = { id: fromId, name: from, t: game.time };
-			player.vel.set(clamp(push[0] * .6, -25, 25), 3, clamp(push[1] * .6, -25, 25)); player.onGround = false; sfxThud(.8);
+			player.vel.set(clamp(push[0] * .6, -25, 25), 3, clamp(push[1] * .6, -25, 25)); player.onGround = false; { const d = new V3(push[0], 0, push[1]); MO.bodyHit(player, null, d, Math.min(14, d.length())); knockPlayer(2.4); } sfxThud(.8);
 			bloodPuff(player.pos.clone().add(new V3(0, 1, 0)), 6); hurtPlayer(dmg);
 			return;
 		}
@@ -4164,6 +4191,8 @@ window.eungaeOnline = {
 window.eungaeOnline.subscribe = window.eungaeOnline.on_;
 
 // debug/testing hooks
-window.__game = { snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
+if (isMobile) RD.setCap(3); // bodies falling at the same time
+MO.init({ ground: (x, z, y) => floorY(x, z, y), solids: (x, z, r) => solidsNear(x, z, r), cars: (x, z) => { const l = []; for (const c of cars) if (!c.V.bike && Math.abs(c.pos.x - x) < 5 && Math.abs(c.pos.z - z) < 5) l.push({ x: c.pos.x, y: c.pos.y, z: c.pos.z, c: Math.cos(c.a), s: Math.sin(c.a), w: c.V.W / 2, l: c.V.L / 2, h: c.V.H * .62 }); return l; } });
+window.__game = { MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
 Object.defineProperty(window.__game, 'cullChunks', { get: () => cullChunks });
 window.__craftSpots = craftSpots; window.__life = () => life; window.__living = () => living; window.__fun = () => fun;
