@@ -8,6 +8,7 @@ import { FISH, RODS } from './fishing.js';
 import { FIGHTERS } from './fight.js';
 import { BUSINESSES, STOCKS, CLOTHES, TATTOOS } from './life.js';
 import { VESTS } from './armor.js';
+import { AMOUNT } from './riders.js';
 
 const CASH_MAX = 999999999;
 const TABS = [['me', '👤 플레이어'], ['gun', '🔫 무기'], ['car', '🚗 자동차'], ['air', '✈️ 비행기·배'], ['own', '🏠 재산'], ['world', '🌍 세계'], ['go', '📍 이동'], ['job', '🎮 모드·일'], ['net', '🌐 접속자'], ['sys', '⚙️ 시스템']];
@@ -158,6 +159,7 @@ export function createAdmin(c) {
 			sec('지금 타고 있는 차', car ? car.V.name : '차에 타면 여기서 고치고 튜닝할 수 있어요.'); if (!car) return;
 			btn('🔧 고치기', () => { c.fixCar(car); toast('수리 완료'); }); btn('⛽ 가득 주유', () => { car.fuel = c.tankSize(car); car.dryWarn = car.lowWarn = false; car.nos = 1; if (car.ownIdx != null) (S.carFuel ||= {})[car.ownIdx] = car.fuel; toast('연료·니트로 가득'); });
 			if (car.ownIdx == null) { btn('📋 이 차를 내 차로', () => { S.cars.push(car.type); car.ownIdx = S.cars.length - 1; car.owned = true; if (/^#/.test(car.color)) (S.carMods ||= {})[car.ownIdx] = { color: car.color }; c.applyTune(car); toast(`${car.V.name}은(는) 이제 내 차예요`); }, { off: !forSale(car.type), sub: '그러면 튜닝도 돼요' }); return; }
+			if (car.V.light) return;
 			const m = (S.carMods ||= {})[car.ownIdx] ||= {}, kit = m.kit ||= {}, hyper = (V[car.type].model || car.type) === 'hyper', kits = Object.keys(c.KIT).filter(id => !(c.KIT[id].noHyper && hyper));
 			btn('🏁 풀튠', () => { for (const q of c.TUNE) m[q.id] = q.lv.length - 1; c.applyTune(car); toast('풀튠 완료'); }); btn('순정으로', () => { for (const q of c.TUNE) delete m[q.id]; m.kit = {}; c.applyTune(car); toast('순정으로 되돌렸습니다'); }, { sure: true });
 			sec('튜닝 단계'); for (const q of c.TUNE) slider(q.name, () => m[q.id] || 0, v => { m[q.id] = v; c.applyTune(car); }, 0, q.lv.length - 1, 1, v => `${v}/${q.lv.length - 1}`);
@@ -214,6 +216,9 @@ export function createAdmin(c) {
 			btn('👥 15명 모으기', () => people().slice(0, 15).forEach((n, k) => n.pos.set(me().pos.x + Math.cos(k) * (4 + k * .4), c.CURB, me().pos.z + Math.sin(k) * (4 + k * .4))), { close: true });
 			btn('😱 겁주기', () => c.scare(me().pos, 60), { close: true }); btn('😡 주변 시민이 덤비게', () => near(40).forEach(n => { n.flee = 0; n.hostile = 40; }), { close: true }); btn('🕊 싸움 전부 멈추기', () => { for (const n of people()) n.hostile = 0; toast('모두 진정했어요'); });
 			btn('💚 쓰러진 시민 살리기', () => { for (const n of c.npcs) if (n.dead && !n.mob && !n.cop && !n.off) c.placeNPC(n, me().pos); toast('시민이 다시 돌아다녀요'); });
+			sec('킥라니·자라니', '운전 중에 누르면 저 앞에서 튀어나와요.');
+			select('나오는 횟수', Object.keys(AMOUNT).map(k => [k, AMOUNT[k][0]]), () => S.riders || 'normal', v => { S.riders = v; });
+			for (const [k, t] of [['kick', '🛴 킥라니 소환'], ['bicycle', '🚲 자라니 소환']]) btn(t, () => { if (!c.riders().summon(k)) toast('지금은 탈 사람이 없어요. 잠시 뒤에 다시 눌러 주세요'); }, { close: true });
 			sec('차와 폭발');
 			btn('💥 주변 차 전부 폭파', () => { for (const q of c.cars) if (q !== me().car && !q.owned && q.pos.distanceTo(me().pos) < 60) q.health = 0; }, { close: true });
 			btn('🧹 주변 교통 치우기', () => { for (const q of c.cars) if (q.ai?.mode === 'traffic' && !q.wrecked && !q.modeCar && q.pos.distanceTo(me().pos) < 90) c.spawnTraffic(q, true); toast('도로를 비웠어요'); });

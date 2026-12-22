@@ -294,7 +294,7 @@ export function createAI(c) {
 			if (Math.abs(k.pos.x - camera.position.x) > 90 || Math.abs(k.pos.z - camera.position.z) > 90) continue;
 			const ux = k.vel.x / v, uz = k.vel.y / v, reach = Math.min(26, v * .95), w = k.V.W / 2 + .75;
 			near(k.pos.x + ux * reach * .5, k.pos.z + uz * reach * .5, reach * .5 + 2, n => {
-				if (n.mob || n.down || n.fall > 0 || n.legHits) return;
+				if (n.mob || n.bike || n.down || n.fall > 0 || n.legHits) return;
 				const dx = n.pos.x - k.pos.x, dz = n.pos.z - k.pos.z, along = dx * ux + dz * uz, side = dx * -uz + dz * ux;
 				if (along < 1 || along > reach || Math.abs(side) > w) return;
 				const m = mind(n); if (m.dodge || game.time < (m.dodgeT || 0)) return;

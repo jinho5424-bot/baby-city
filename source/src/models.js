@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import * as T from './tex.js';
+import { makeLight } from './light.js';
 
 const { Vector3, Euler, Matrix4, Quaternion } = THREE;
 
@@ -95,6 +96,9 @@ export function paint(hex) {
 
 // ---------------------------------------------------------------- vehicles
 export const VEHICLES = {
+	// light: two small wheels without an engine or a number plate (light.js, riders.js)
+	bicycle: { name: '자전거', price: 200, light: 'bicycle', L: 1.75, W: .6, H: 1.1, wb: 1.06, wr: .34, speed: 8.6, acc: 4.2, brake: 9, grip: 9, color: '#1f9d55', bike: true },
+	kick: { name: '전동킥보드', price: 600, light: 'kick', L: 1.2, W: .52, H: 1.2, wb: .91, wr: .125, speed: 12.5, acc: 5.5, brake: 10, grip: 9, color: '#1b1d22', bike: true },
 	hatch: { name: '도심형 해치백', price: 1400, real: 'hatch', wing: 'roof', L: 4.31, W: 1.79, H: 1.58, wb: 2.67, wr: 0.34, speed: 42, acc: 9.5, grip: 6, color: '#538b90' },
 	pickup: { name: '빈티지 픽업', price: 2400, real: 'pickup', wing: 'bed', L: 4.98, W: 1.71, H: 2.01, wb: 2.60, wr: 0.35, speed: 36, acc: 7.5, grip: 5, color: '#c28d4d' },
 	bike: { name: '스트리트 바이크', price: 850, real: 'street', L: 2.04, W: .8, H: 1.15, wb: 1.39, wr: .306, speed: 52, acc: 12, grip: 7, color: '#b86254', bike: true },
@@ -421,6 +425,7 @@ export const kitFit = { fn: null }; // set by realcars.js: body kits measured fo
 export function makeVehicle(type, color, opts = {}) {
 	const m = mats();
 	const V = VEHICLES[type];
+	if (V.light) return makeLight(type, color);
 	type = V.model || type; // tuned variants reuse a base body
 	const P = carParts(type);
 	const g = new THREE.Group();

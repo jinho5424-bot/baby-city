@@ -32,6 +32,9 @@ Everything was trimmed, levelled and converted to MP3; some effects are layered 
 | car.mp3 — doors | Car Sound Effects Pack, GGBotNet | CC0 | https://opengameart.org/content/car-sound-effects-pack-low-quality |
 | car.mp3 — gear lever | Some sounds, Ziph | CC0 | https://opengameart.org/content/some-sounds-0 |
 | car.mp3 — helicopter | Helicopter SFX, WuxiaScrub | CC0 | https://opengameart.org/content/helicopter-sfx |
+| micro.mp3 — bicycle bell | Rotating Bicycle Bell, AntumDeluge | CC0 | https://freesound.org/s/188032/ |
+| micro.mp3 — bicycle wheel | bike-wheel-free-looped, yurkobb | CC0 | https://freesound.org/s/274481/ |
+| micro.mp3 — e-scooter motor | Electric Scooter Loop, pkri | CC0 | https://freesound.org/s/587511/ |
 | human.mp3 — pain and death cries | 11 male human pain/death sounds, Michel Baradari | CC-BY 3.0 | https://opengameart.org/content/11-male-human-paindeath-sounds |
 | human.mp3 — pain | 15 vocal male strain/hurt/pain/jump sounds, qubodup | CC0 | https://opengameart.org/content/15-vocal-male-strainhurtpainjump-sounds |
 | human.mp3 — death | grunts of male death and pain, thebardofblasphemy | CC0 | https://opengameart.org/content/grunts-male-death-and-pain |
