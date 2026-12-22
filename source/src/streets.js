@@ -224,5 +224,6 @@ export function dressCity({ B, boxAt, addInst, solid, rnd, RX, RZ, ROAD, CURB },
 	(world.signMats ??= []).push(lit);
 	const chunked = (store, m, hide) => { for (const k in store) { const g = mergeGeometries(store[k], false), o = new THREE.Mesh(g, m), [ix, iz] = k.split(',').map(Number); o.receiveShadow = true; o.userData.static = true; o.userData.chunk = new THREE.Vector3(ix * 120 + 60, 0, iz * 120 + 60); if (hide) o.userData.lod = { near: g, far: g, at: 999, hide }; scene.add(o); } };
 	chunked(signs, lit); chunked(grime, dirt, 150);
+	for (const a of world.regions?.later || []) clutter.add(...a); // things the new districts asked for
 	clutter.build(scene); world.clutter = clutter;
 }

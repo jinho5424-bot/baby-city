@@ -64,23 +64,24 @@ class Batch {
 		col.set(color ?? 0xffffff);
 		for (let i = 0; i < n; i++) { c[i * 3] = col.r; c[i * 3 + 1] = col.g; c[i * 3 + 2] = col.b; }
 		geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
-		(this.g[key] ||= []).push(geo);
+		(this.g[this.ground ? key + '|ground' : key] ||= []).push(geo);
 	}
 	build(scene, materials, shadows = true) {
-		for (const k in this.g) {
+		for (const id in this.g) {
+			const [k, ground] = id.split('|'), SIZE = ground ? 480 : 120;
 			// split into spatial chunks so frustum culling still helps
 			const chunks = {};
-			for (const geo of this.g[k]) {
+			for (const geo of this.g[id]) {
 				geo.computeBoundingBox();
 				const c = geo.boundingBox.getCenter(new THREE.Vector3());
-				const key = Math.floor(c.x / 120) + ',' + Math.floor(c.z / 120);
+				const key = Math.floor(c.x / SIZE) + ',' + Math.floor(c.z / SIZE);
 				(chunks[key] ||= []).push(geo);
 			}
 			for (const ck in chunks) {
 				const merged = mergeGeometries(chunks[ck], false);
 				const mesh = new THREE.Mesh(merged, materials[k]);
-				const [ix, iz] = ck.split(',').map(Number); mesh.userData.chunk = new THREE.Vector3(ix * 120 + 60, 0, iz * 120 + 60);
-				mesh.castShadow = shadows && !['road', 'mark', 'grass', 'water', 'sand', 'glassFront', 'sign', 'lot', 'wire', 'balcony'].includes(k);
+				const [ix, iz] = ck.split(',').map(Number); if (ground) mesh.userData.ground = true; else mesh.userData.chunk = new THREE.Vector3(ix * 120 + 60, 0, iz * 120 + 60);
+				mesh.castShadow = shadows && !ground && !['pond', 'poly', 'track', 'court', 'field', 'slab', 'line', 'road', 'mark', 'grass', 'water', 'sand', 'glassFront', 'sign', 'lot', 'wire', 'balcony'].includes(k);
 				mesh.receiveShadow = true;
 				mesh.userData.static = true;
 				scene.add(mesh);
@@ -375,24 +376,24 @@ export function buildWorld(scene, env) {
 	function sign(text, x, y, z, ry, w = 6, bg = '#1d2a2a', fg = '#f4e7c0') {
 		signs.push({ text, x, y, z, ry, w, bg, fg });
 	}
-	function building({ x0, z0, x1, z1, floors = 2, mat = 'plaster', color, roof = 'flat', front = 0, shop = null, awning = null, fh = 3.2, lit = .35, kind = 'building', roofColor, name = null, type = null, hut = true }) {
+	function building({ x0, z0, x1, z1, floors = 2, mat = 'plaster', color, roof = 'flat', front = 0, shop = null, awning = null, fh = 3.2, lit = .35, kind = 'building', roofColor, name = null, type = null, hut = true, skin = null }) {
 		const h = floors * fh, y0 = CURB;
 		color ??= pick(LOOK[lotKind]?.walls || facadeColors);
-		B.add(mat, boxAt(x0, y0 - .2, z0, x1, y0 + h, z1, mat === 'brick' ? 3 : 6), color);
+		if (skin) B.add(skin, boxAt(x0, y0, z0, x1, y0 + h, z1, fh * 4), color); else B.add(mat, boxAt(x0, y0 - .2, z0, x1, y0 + h, z1, mat === 'brick' ? 3 : 6), color); // a skin is a whole facade with its windows in one texture
 		// cornice band each floor
-		for (let f = 1; f <= floors; f++) {
+		if (!skin) for (let f = 1; f <= floors; f++) {
 			B.add('concrete', boxAt(x0 - .08, y0 + f * fh - .18, z0 - .08, x1 + .08, y0 + f * fh, z1 + .08, 2), 0xd9d4c8);
 		}
 		// base plinth
 		B.add('concrete', boxAt(x0 - .05, y0 - .2, z0 - .05, x1 + .05, y0 + .45, z1 + .05, 2), 0x8f8a82);
 		const sol = solid(x0, z0, x1, z1, h, kind);
-		windowsOn(x0, z0, x1, z1, y0, floors, fh, shop ? front : null, lit);
+		sol.skin = skin; sol.tint = color; if (!skin) windowsOn(x0, z0, x1, z1, y0, floors, fh, shop ? front : null, lit);
 		if (roof === 'flat') flatRoof(x0, z0, x1, z1, y0 + h, sol, hut); else gableRoof(x0, z0, x1, z1, y0 + h, roofColor ?? pick([0x8a4a3a, 0x5b5e66, 0x7a5a3a, 0x3f5560]), sol);
 		// front door on chosen face
 		const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
 		const fr = [[cx, z1, 0], [cx, z0, Math.PI], [x1, cz, Math.PI / 2], [x0, cz, -Math.PI / 2]][front];
 		const nx = Math.sin(fr[2]), nz = Math.cos(fr[2]);
-		const rec = enterable({ name: name || shop || (roof === 'gable' ? '주택' : '빌라'), type: type || (shop ? 'shop' : roof === 'gable' ? 'house' : 'lobby'), x0, z0, x1, z1, front, roof: sol.exit, floors, fh, special: lotKind, sign: !!shop });
+		const rec = enterable({ name: name || shop || (roof === 'gable' ? '주택' : '빌라'), type: type || (shop ? 'shop' : roof === 'gable' ? 'house' : 'lobby'), x0, z0, x1, z1, front, roof: sol.exit, floors, fh, special: lotKind, sign: !!shop, skin });
 		if (shop) {
 			shopDoor(fr[0] + nx * .1, fr[1] + nz * .1, fr[2]);
 			// storefront glazing + awning + sign
@@ -906,8 +907,9 @@ export function buildWorld(scene, env) {
 		hydrant: MD.hydrantGeo(), bin: MD.binGeo(), crate: MD.crateGeo(), umbrella: MD.umbrellaGeo(), target: MD.targetGeo(),
 		bush: { leaves: MD.merge([0, 1, 2, 3, 4, 5].map(i => MD.xf(new THREE.PlaneGeometry(1.6, 1.6), [0, .7, 0], [T.rnd() * 3, i, T.rnd() * 3]))), leafBlob: (() => { const g = new THREE.IcosahedronGeometry(.6, 1); g.translate(0, .6, 0); return g; })() },
 	};
+	Object.assign(kinds, world.regions.kinds); Object.assign(propMats, world.regions.mats);
 	world.instanced = {};
-	const SMALL = { hydrant: 70, bin: 70, bench: 90, crate: 90, bush: 140 }; // metres past which small props are not drawn
+	const SMALL = { hydrant: 70, bin: 70, bench: 90, crate: 90, bush: 140, ...world.regions.hide }; // metres past which small props are not drawn
 	const farGeo = {}; for (const key of ['lamp', 'signal', 'bench', 'hydrant', 'bin']) for (const part in kinds[key]) if (kinds[key][part].attributes.position.count > 300) farGeo[key + part] = farProp(kinds[key][part]);
 	for (const key in inst) {
 		const geos = kinds[key];

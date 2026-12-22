@@ -4,9 +4,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as T from './tex.js';
 import * as MD from './models.js';
-import { RX, RZ, ROAD, WALK, CURB, SEGS, NODES, neighbors, nextNode, BRIDGES, bridgeY, NORTH, SOUTH, BEACH, PATCHES, MAP, SURF, surf, inTown, DISTRICTS, landNoise } from './land.js';
+import { RX, RZ, ROAD, WALK, CURB, SEGS, NODES, neighbors, nextNode, BRIDGES, bridgeY, NORTH, SOUTH, BEACH, PATCHES, MAP, SURF, surf, setPier, inTown, DISTRICTS, landNoise } from './land.js';
 import { buildDistricts } from './districts.js';
-import { STATIONS } from './land.js';
 
 const V3 = THREE.Vector3;
 const YEL = 0xe8b923, WHT = 0xeeeeea;
@@ -31,9 +30,9 @@ function facade(night, draw, o) {
 }
 function materials(M, night) {
 	const glassy = (tint, line) => (g, s, mask) => { for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const k = (i * 7 + j * 13) % 5; g.fillStyle = mask ? '#fff' : tint[k]; g.fillRect(i * s + s * .02, j * s + s * .16, s * .96, s * .82); if (mask) { g.fillStyle = '#ddd'; g.fillRect(i * s, j * s, s, s * .14); } else { g.fillStyle = line; g.fillRect(i * s, j * s, s, s * .14); g.fillRect(i * s - 1, j * s, 3, s); } } };
-	const lit = { metalness: 1, roughness: .1, envMapIntensity: 1.35 };
-	M.glassBlue = facade(night, glassy(['#4f7288', '#587c92', '#4a6a80', '#5f869a', '#527890'], '#2c3e4a'), { ...lit, lit: .42, cool: '.16' });
-	M.glassDark = facade(night, glassy(['#3a4650', '#424f59', '#353f48', '#48565f', '#3d4a53'], '#16191c'), { ...lit, lit: .36, cool: '.12' });
+	const lit = { metalness: .72, roughness: .1, envMapIntensity: 1.5 };
+	M.glassBlue = facade(night, glassy(['#6f9ab4', '#7aa6be', '#688fa9', '#82b0c6', '#729fb8'], '#3c5464'), { ...lit, lit: .42, cool: '.16' });
+	M.glassDark = facade(night, glassy(['#5a6b78', '#647683', '#53636f', '#6b7e8b', '#5e707d'], '#2a3036'), { ...lit, lit: .36, cool: '.12' });
 	M.glassGold = facade(night, glassy(['#b08a4a', '#bc9654', '#a37e42', '#c49e5c', '#ac864a'], '#6a4f24'), { ...lit, lit: .4 });
 	M.office = facade(night, (g, s, mask) => { if (!mask) { g.fillStyle = '#e4e1da'; g.fillRect(0, 0, s * 4, s * 4); } for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { g.fillStyle = mask ? '#fff' : ['#43525c', '#4b5b66', '#3c4a53'][(i + j * 2) % 3]; g.fillRect(i * s + 3, j * s + s * .28, s - 6, s * .5); } }, { metalness: .8, roughness: .12, lit: .45, cool: '.1' });
 	M.apt = facade(night, (g, s, mask) => { // balconies behind glass, a bedroom window, a strip of wall
@@ -50,9 +49,11 @@ function materials(M, night) {
 	M.solidPaint = std({ roughness: .55, vertexColors: true });
 	M.thatch = std({ map: M.woodProp.map, roughness: 1, vertexColors: true, side: THREE.DoubleSide });
 	M.poly = std({ roughness: .3, transparent: true, opacity: .5, vertexColors: true, side: THREE.DoubleSide, depthWrite: false }); // greenhouse film
-	M.track = std({ map: M.road.map, normalMap: M.road.normalMap, roughness: .9, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
-	M.court = std({ map: M.walk.map, normalMap: M.walk.normalMap, roughness: .9, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
-	M.field = std({ map: gr.map, normalMap: gr.normalMap, roughness: .95, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+	// layers of paint on the flat ground, each a step nearer than the one below: field, then court / track / slab, then lines
+	const layer = (k, map, normalMap, n) => { M[k] = std({ map, normalMap, color: k === 'field' || k === 'slab' ? 0xbcbcb4 : 0xffffff, roughness: .93, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -4 * n }); };
+	const grey = tiled(canvas(512, 512, (g, w) => { g.drawImage(gr.map.image, 0, 0, w, w); const d = g.getImageData(0, 0, w, w), p = d.data; let sum = 0; for (let i = 0; i < p.length; i += 4) { p[i] = p[i + 1] = p[i + 2] = p[i] * .3 + p[i + 1] * .59 + p[i + 2] * .11; sum += p[i]; } const k = 205 / (sum / (p.length / 4)); for (let i = 0; i < p.length; i += 4) p[i] = p[i + 1] = p[i + 2] = Math.min(255, p[i] * k * .6 + 205 * .4); g.putImageData(d, 0, 0); })); // grass without its colour, so a field can be any colour
+	M.earth = std({ map: grey, color: 0xbcbcb4, normalMap: gr.normalMap, roughness: .96, vertexColors: true });
+	layer('field', grey, gr.normalMap, 1); layer('track', M.road.map, M.road.normalMap, 2); layer('court', M.walk.map, M.walk.normalMap, 2); layer('slab', M.plaster.map, M.plaster.normalMap, 2); layer('line', null, null, 3);
 	M.pond = std({ color: 0x24505c, roughness: .06, metalness: .2, vertexColors: true });
 }
 
@@ -70,7 +71,7 @@ function cardGeo(w, h, n = 3) { const l = []; for (let i = 0; i < n; i++) { cons
 // painted parts: [geometry, colour, position, rotation, scale] in one geometry with vertex colours
 export function painted(parts) {
 	const col = new THREE.Color();
-	return MD.merge(parts.map(([g, c, p, r, s]) => { g = MD.clean(MD.xf(g, p, r, typeof s === 'number' ? [s, s, s] : s)); const n = g.attributes.position.count, a = new Float32Array(n * 3); col.set(c); for (let i = 0; i < n; i++) { a[i * 3] = col.r; a[i * 3 + 1] = col.g; a[i * 3 + 2] = col.b; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; }));
+	return mergeGeometries(parts.map(([g, c, p, r, s]) => { g = MD.clean(MD.xf(g, p, r, typeof s === 'number' ? [s, s, s] : s)); const n = g.attributes.position.count, a = new Float32Array(n * 3); col.set(c); for (let i = 0; i < n; i++) { a[i * 3] = col.r; a[i * 3 + 1] = col.g; a[i * 3 + 2] = col.b; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; }), false);
 }
 
 // ---------------------------------------------------------------- ground
@@ -90,10 +91,14 @@ function rects(kind, x0, z0, x1, z1, skip) {
 export function buildRegions(tools) {
 	const { scene, B, M, world, night, addInst, solid, sig, boxAt, planeAt, worldUV, sign } = tools;
 	materials(M, night);
-	const rnd = T.rnd, box = (k, x0, y0, z0, x1, y1, z1, c = 0xffffff, uv = 4) => B.add(k, boxAt(x0, y0, z0, x1, y1, z1, uv), c), flat = (k, x0, z0, x1, z1, y, c = 0xffffff, uv = 6) => B.add(k, planeAt(x0, z0, x1, z1, y, uv), c);
+	const rnd = T.rnd, box = (k, x0, y0, z0, x1, y1, z1, c = 0xffffff, uv = 4) => B.add(k, boxAt(x0, y0, z0, x1, y1, z1, uv), c), flat = (k, x0, z0, x1, z1, y, c = 0xffffff, uv = 6) => { // big ones in pieces, so each lies in its own 120 m block
+		if (B.ground) return B.add(k, planeAt(x0, z0, x1, z1, y, uv), c); const nx = Math.ceil((x1 - x0) / 64), nz = Math.ceil((z1 - z0) / 64), w = (x1 - x0) / nx, d = (z1 - z0) / nz;
+		for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) B.add(k, planeAt(x0 + i * w, z0 + j * d, x0 + i * w + w, z0 + j * d + d, y, uv), c);
+	};
 	const outside = (x, z) => x < 748 && z < 520; // the old town draws itself
 
-	for (const [x0, z0, x1, z1] of rects(SURF.LAND, MAP.x0, MAP.z0, MAP.x1, MAP.z1, outside)) flat('grass', x0, z0, x1, z1, CURB - .02, 0xe4ecd6);
+	B.ground = true; // large and always there: never hidden with its block
+	for (const [x0, z0, x1, z1] of rects(SURF.LAND, MAP.x0, MAP.z0, MAP.x1, MAP.z1, outside)) flat('earth', x0, z0, x1, z1, CURB - .02, 0x86a652);
 	for (const [x0, z0, x1, z1] of rects(SURF.WALK, MAP.x0, MAP.z0, MAP.x1, MAP.z1, outside)) box('walk', x0, -.2, z0, x1, CURB, z1, 0xe6e4de, 3);
 	for (const [x0, z0, x1, z1] of rects(SURF.ROAD, MAP.x0, MAP.z0, MAP.x1, MAP.z1, (x, z) => x < 725 && z < 469)) flat('road', x0, z0, x1, z1, 0, 0xffffff, 8);
 	// shores: a strip of sand, then down into the water
@@ -106,26 +111,24 @@ export function buildRegions(tools) {
 		const a = x0 - (w ? BEACH + run : 0), b = x1 + BEACH + run; slope(b - a, (a + b) / 2, z1 + BEACH, 0); slope(b - a, (a + b) / 2, z0 - BEACH, Math.PI); slope(z1 - z0 + 2 * BEACH, x1 + BEACH, (z0 + z1) / 2, Math.PI / 2); if (w) slope(z1 - z0 + 2 * BEACH, x0 - BEACH, (z0 + z1) / 2, -Math.PI / 2);
 	}
 
+	B.ground = false;
 	// ---------------------------------------------------------------- hills, lake and island
 	const tint = new THREE.Color(), C = h => new THREE.Color(h);
-	const LEAF = C(0x7f9a62), DEEP = C(0x5f7d4a), ROCK = C(0xb0a698), SAND = C(0xe6d6b0), MUD = C(0x8a7a5c), DIRT = C(0xa8926a);
+	const col2 = new THREE.Color(), ROCK = C(0xb0a698), SAND = C(0xe6d6b0), MUD = C(0x8a7a5c), DIRT = C(0xa8926a);
+	const NG = [C(0x86a652), C(0x6a8c42)];
 	for (const p of PATCHES) {
-		const cells = {}, W = p.nx + 1, at = (i, j) => [p.x0 + i * p.step, p.h[j * W + i], p.z0 + j * p.step], a = new V3(), b = new V3(), c = new V3(), n = new V3();
-		// smooth normals from the height grid
-		const nrm = (i, j) => { const h = (q, w) => p.h[Math.max(0, Math.min(p.nz, w)) * W + Math.max(0, Math.min(p.nx, q))]; return n.set(h(i - 1, j) - h(i + 1, j), 2 * p.step, h(i, j - 1) - h(i, j + 1)).normalize().toArray(); };
-		for (let j = 0; j < p.nz; j++) for (let i = 0; i < p.nx; i++) for (const tri of [[[i, j], [i, j + 1], [i + 1, j]], [[i + 1, j], [i, j + 1], [i + 1, j + 1]]]) {
-			const v = tri.map(q => at(...q)), mx = (v[0][0] + v[1][0] + v[2][0]) / 3, my = (v[0][1] + v[1][1] + v[2][1]) / 3, mz = (v[0][2] + v[1][2] + v[2][2]) / 3;
-			a.set(...v[0]); b.set(...v[1]).sub(a); c.set(...v[2]).sub(a); const steep = 1 - b.cross(c).normalize().y;
-			let k = 'grass';
-			if (p.type === 'isle' && my < .55 || p.type === 'lake' && my < -.1) { k = 'sand'; tint.copy(p.type === 'lake' ? MUD : SAND); }
-			else if (steep > (p.id === 'rock' ? .17 : .33)) { k = 'rock'; tint.copy(ROCK).multiplyScalar(.8 + landNoise(mx / 9, mz / 9) * .4); }
-			else { tint.copy(LEAF).lerp(DEEP, landNoise(mx / 40, mz / 40)); if (p.id === 'drill') tint.lerp(DIRT, .75); if (p.id === 'rock') tint.lerp(ROCK, Math.min(.6, my / 260)); }
-			const q = cells[k + '|' + Math.floor(mx / 240) + ',' + Math.floor(mz / 240)] ||= { k, pos: [], nor: [], uv: [], col: [] };
-			v.forEach((w, m) => { q.pos.push(...w); q.nor.push(...nrm(...tri[m])); q.uv.push(w[0] / 6, w[2] / 6); q.col.push(tint.r, tint.g, tint.b); });
-		}
-		for (const id in cells) {
-			const q = cells[id], g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(q.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(q.nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(q.uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(q.col, 3));
-			const m = new THREE.Mesh(g, M[q.k]); m.receiveShadow = true; m.userData.static = true; m.userData.ground = true; m.matrixAutoUpdate = false; scene.add(m);
+		const W = p.nx + 1, h = (i, j) => p.h[Math.max(0, Math.min(p.nz, j)) * W + Math.max(0, Math.min(p.nx, i))], n = new V3(), STEP = Math.round(120 / p.step);
+		const colour = (x, y, z, up) => { // from the slope and the height
+			const steep = 1 - up, k = landNoise(x / 40, z / 40); tint.copy(NG[0]).lerp(NG[1], k); if (p.id === 'drill') tint.lerp(DIRT, .45 + .4 * k); if (p.id === 'rock') tint.lerp(ROCK, Math.min(.6, y / 260));
+			const wet = p.type === 'isle' ? 1 - (y - .5) / .5 : p.type === 'lake' ? 1 - (y + .25) / .35 : 0; if (wet > 0) tint.lerp(p.type === 'lake' ? MUD : SAND, Math.min(1, wet));
+			const a = p.id === 'rock' ? .1 : .24, r = Math.max(0, Math.min(1, (steep - a) / .12)); if (r) tint.lerp(col2.copy(ROCK).multiplyScalar(.62 + landNoise(x / 9, z / 9) * .55), r); return tint;
+		};
+		for (let bj = 0; bj < p.nz; bj += STEP) for (let bi = 0; bi < p.nx; bi += STEP) {
+			const ni = Math.min(STEP, p.nx - bi), nj = Math.min(STEP, p.nz - bj), pos = [], nor = [], uv = [], cl = [], ix = [];
+			for (let j = 0; j <= nj; j++) for (let i = 0; i <= ni; i++) { const a = bi + i, b = bj + j, x = p.x0 + a * p.step, y = h(a, b), z = p.z0 + b * p.step; n.set(h(a - 1, b) - h(a + 1, b), 2 * p.step, h(a, b - 1) - h(a, b + 1)).normalize(); pos.push(x, y, z); nor.push(n.x, n.y, n.z); uv.push(x / 6, z / 6); const c = colour(x, y, z, n.y); cl.push(c.r, c.g, c.b); }
+			for (let j = 0; j < nj; j++) for (let i = 0; i < ni; i++) { const k = j * (ni + 1) + i; ix.push(k, k + ni + 1, k + 1, k + 1, k + ni + 1, k + ni + 2); }
+			const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3)); g.setIndex(ix);
+			const m = new THREE.Mesh(g, M.earth); m.receiveShadow = true; m.userData.static = true; m.userData.ground = true; scene.add(m);
 		}
 	}
 	// a ribbon of road over uneven ground: path = [[x, z], ...], half width, height above the ground
@@ -210,19 +213,20 @@ export function buildRegions(tools) {
 	for (let x = -60; x < 2560; x += 26) for (const z of [742, 480]) { if (z < 500 && x < 800 || BRIDGES.some(b => Math.abs(b.x - x) < 14)) continue; addInst('tree', x + rnd() * 8, CURB, z + (z > 600 ? -6 : 0) + rnd() * 5, rnd() * 6, .9 + rnd() * .4); if (rnd() < .4) tools.bench(x + 12, z > 600 ? 733 : 484, z > 600 ? Math.PI : 0); }
 
 	// ---------------------------------------------------------------- districts
-	const movers = [], later = [], kinds = {}, mats = {}, hide = {};
+	const movers = [], later = [], kinds = {}, mats = {}, hide = {}; world.landmarks = [];
+	const landmark = (name, x, z) => world.landmarks.push({ name, x, z });
 	mats.fir = new THREE.MeshStandardMaterial({ map: leafCard(0), alphaTest: .5, side: THREE.DoubleSide, roughness: .95 });
 	mats.oak = new THREE.MeshStandardMaterial({ map: leafCard(1), alphaTest: .5, side: THREE.DoubleSide, roughness: .95 });
 	mats.vc = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8, side: THREE.DoubleSide });
 	kinds.fir = { fir: cardGeo(6.4, 10) }; kinds.oak = { oak: cardGeo(7.5, 7.5) };
-	buildDistricts({ ...tools, box, flat, ribbon, movers, later, kinds, mats, hide, painted, canvas, tiled, rnd });
+	buildDistricts({ ...tools, box, flat, ribbon, movers, later, kinds, mats, hide, painted, canvas, tiled, rnd, landmark, pier: setPier });
 
 	for (const [kind, name, x0, z0, x1, z1] of DISTRICTS) if (!['drill', 'tower', 'villas', 'gas2'].includes(kind)) world.labels.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, name, big: x1 - x0 > 150 });
 
 	// ---------------------------------------------------------------- the skyline: plain boxes that stand in for blocks too far away to draw
 	const far = {};
 	for (const s of world.solids) {
-		if (s.kind !== 'building' || s.h < 4 || s.x1 - s.x0 < 5 || s.z1 - s.z0 < 5) continue;
+		if (s.kind !== 'building' || s.noProxy || s.h < 4 || s.x1 - s.x0 < 5 || s.z1 - s.z0 < 5) continue;
 		const g = boxAt(s.x0, s.gable ? 0 : CURB, s.z0, s.x1, CURB + s.h + (s.gable ? s.gable.rise * .5 : 0), s.z1, 13), n = g.attributes.position.count, c = new Float32Array(n * 3), N = g.attributes.normal, UV = g.attributes.uv;
 		tint.set(s.tint ?? 0xcfc8ba); for (let i = 0; i < n; i++) { const top = N.getY(i) > .5; c.set(top ? [.55, .55, .53] : [tint.r, tint.g, tint.b], i * 3); if (top) UV.setXY(i, .001, .001); } g.setAttribute('color', new THREE.BufferAttribute(c, 3));
 		const mx = (s.x0 + s.x1) / 2, mz = (s.z0 + s.z1) / 2, key = Math.floor(mx / 120) + ',' + Math.floor(mz / 120) + '|' + (s.skin || 'office'); (far[key] ||= []).push(g);
