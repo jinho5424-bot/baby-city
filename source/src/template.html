@@ -74,6 +74,10 @@ button{font:inherit;color:inherit;cursor:pointer}
 .admGrid button.tog{background:#0005;color:#c4cdbd}.admGrid button.tog::before{content:'○ '}.admGrid button.tog.on{background:#245a35;border-color:#7dff9e99;color:#eaffef}.admGrid button.tog.on::before{content:'● '}
 .admSec{font-size:12px;font-weight:700;color:#9fb3a6;margin:12px 0 0;letter-spacing:1px}
 .btn.ghost{background:transparent;color:#e8e2c8;border-color:#ffffff30;font-weight:600}
+#notes{z-index:25}#notesPanel{background:#0e1816f2}
+.note{padding:12px 0;border-top:1px solid #ffffff1c}.noteHead{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;font-size:15px}.noteHead time{margin-left:auto;font-size:12px;color:#9fb3a6}
+.note.now .noteHead b{color:#e7ca79}.noteNow{font-size:11px;font-weight:800;padding:2px 7px;border-radius:8px;background:#e7ca79;color:#1a2420}
+.note ul{margin:8px 0 0;padding-left:18px;font-size:14px;line-height:1.6;color:#d6dccd}
 .btn:disabled{opacity:.45;cursor:default}
 .row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:11px 0;border-bottom:1px solid #ffffff14;font-size:14px}
 .row select,.row input[type=range]{width:55%}
@@ -282,6 +286,7 @@ body:not(.touch) .touchOnly{display:none}
 		<div class="row touchOnly"><span>📱 화면 방향</span><select id="orientIntro"><option value="landscape">가로 (게임처럼 항상 가로)</option><option value="portrait">세로</option><option value="auto">자동 (폰 방향 따라)</option></select></div>
 		<label class="chk"><input type="checkbox" id="tutOn" checked> 튜토리얼로 시작하기</label>
 		<button class="btn" id="start">게임 시작</button>
+		<button class="btn ghost notesBtn">📋 패치노트</button>
 		<button class="btn ghost" id="resetSave">저장 데이터 초기화</button>
 		<div class="loading" id="loading"></div>
 		<p class="small">로그인이나 입장 암호 없이 바로 시작됩니다. 진행 상황은 이 브라우저에 자동 저장됩니다.</p>
@@ -336,6 +341,7 @@ body:not(.touch) .touchOnly{display:none}
 			<div class="admG" data-g="d" hidden></div>
 		</div>
 		<button class="btn" id="resume">계속하기</button>
+		<button class="btn ghost notesBtn">📋 패치노트</button>
 		<button class="btn ghost" id="respawn">재설정 (캐릭터 리스폰)</button>
 		<button class="btn ghost" id="tutRestart">튜토리얼 다시 하기</button>
 		<button class="btn ghost" id="saveNow">지금 저장</button>
@@ -357,6 +363,15 @@ body:not(.touch) .touchOnly{display:none}
 		<p id="shopSub"></p>
 		<div class="list" id="shopList"></div>
 		<button class="btn ghost" id="shopClose">닫기 [ESC]</button>
+	</div>
+</div>
+
+<div class="overlay" id="notes" hidden>
+	<div class="panel glass" id="notesPanel">
+		<button class="xclose" id="notesX" aria-label="닫기">✕</button>
+		<h2>📋 패치노트</h2>
+		<div id="notesList"></div>
+		<button class="btn ghost" id="notesClose">닫기</button>
 	</div>
 </div>
 
