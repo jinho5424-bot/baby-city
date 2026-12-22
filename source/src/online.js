@@ -71,6 +71,7 @@ export function createOnline(ctx) {
 	function dropRemote(r) {
 		ctx.scene.remove(r.model, r.tag); r.tag.material.map.dispose();
 		if (r.car) ctx.scene.remove(r.car.obj);
+		setCraft(r, null);
 		remotes.delete(r.id);
 		ctx.onStatus?.();
 	}
@@ -88,20 +89,27 @@ export function createOnline(ctx) {
 		r.car = { obj, a: c.a, vf: 0, V: MD.VEHICLES[c.t] };
 	}
 
+	// aircraft: [type, pitch, roll, colour, throttle]
+	function setCraft(r, a) {
+		const key = Array.isArray(a) ? a[0] + (a[3] || '') : '';
+		if (key === (r.airKey || '')) return;
+		if (r.air) { ctx.scene.remove(r.air); r.air.traverse(o => o.isMesh && o.geometry.dispose()); r.air = null; }
+		r.airKey = key; if (key) { r.air = ctx.makeCraft?.(a[0], /^#[0-9a-f]{6}$/i.test(a[3]) ? a[3] : null) || null; if (r.air) ctx.scene.add(r.air); }
+	}
 	function onState(m) {
 		if (!Array.isArray(m.p)) return;
 		let r = remotes.get(m.i);
 		if (!r) { if (remotes.size >= MAX_REMOTE) return; r = makeRemote(m); ctx.onChat?.(`🌐 ${r.name}님이 들어왔습니다`); ctx.onStatus?.(); }
 		const now = performance.now(), dts = Math.max(.05, (now - r.last) / 1000);
 		const np = new V3(...m.p);
-		r.vel.copy(np).sub(r.tgt).divideScalar(dts); if (r.vel.length() > 120) r.vel.set(0, 0, 0);
-		if (np.distanceTo(r.pos) > 40) r.pos.copy(np);
+		r.vel.copy(np).sub(r.tgt).divideScalar(dts); if (r.vel.length() > (m.cr ? 700 : 120)) r.vel.set(0, 0, 0);
+		if (np.distanceTo(r.pos) > (m.cr ? 250 : 40)) r.pos.copy(np);
 		r.tgt.copy(np); r.last = now;
 		r.s = m; r.hp = m.h ?? 100;
 		// name tag text/colour can depend on crew etc. (ctx.tagStyle) — rebuild when it changes
 		const ts = ctx.tagStyle?.(r) || { text: r.name, color: '#fff' }, tk = ts.text + ts.color;
 		if (tk !== r.tagKey) { { const v = r.tag.visible, pos = r.tag.position.clone(); ctx.scene.remove(r.tag); r.tag.material.map.dispose(); r.tag = nameTag(ts.text, ts.color); r.tag.position.copy(pos); r.tag.visible = v; ctx.scene.add(r.tag); } r.tagKey = tk; }
-		setCar(r, m.c);
+		setCar(r, m.c); setCraft(r, m.cr);
 	}
 	function onEvent(m) {
 		if (m.t === 'chat') ctx.onChat?.(`${m.n}: ${String(m.x).slice(0, 120)}`, true);
@@ -234,7 +242,13 @@ export function createOnline(ctx) {
 			const before = r.pos.clone();
 			r.pos.lerp(want, 1 - Math.exp(-12 * dt));
 			const moved = Math.hypot(r.pos.x - before.x, r.pos.z - before.z) / Math.max(dt, 1e-4);
-			if (r.car) {
+			if (r.air) {
+				const o = r.air, u = o.userData, [, p = 0, ro = 0, , th = 0] = m.cr || [];
+				r.yaw = lerpA(r.yaw, m.y ?? r.yaw, 1 - Math.exp(-12 * dt)); r.ap = (r.ap || 0) + (p - (r.ap || 0)) * Math.min(1, dt * 10); r.ar = (r.ar || 0) + (ro - (r.ar || 0)) * Math.min(1, dt * 10);
+				o.position.copy(r.pos); o.rotation.set(0, 0, 0); o.rotateY(r.yaw); o.rotateX(-r.ap); o.rotateZ(r.ar); o.visible = cam.distanceTo(r.pos) < 1500;
+				if (u.rotor) { u.rotor.rotation.y += 32 * dt; u.tail.rotation.x += 40 * dt; } if (u.prop) u.prop.rotation.z += 40 * dt; u.glow?.color.setHSL(.07, 1, .3 + th * .35);
+				r.model.visible = false; r.tag.position.set(r.pos.x, r.pos.y + 6, r.pos.z);
+			} else if (r.car) {
 				const o = r.car.obj, u = o.userData, c = m.c || {};
 				r.car.a = lerpA(r.car.a, c.a ?? r.car.a, 1 - Math.exp(-12 * dt));
 				o.position.copy(r.pos); o.rotation.set(0, r.car.a, 0);
@@ -255,7 +269,7 @@ export function createOnline(ctx) {
 				showVest(h, cam.distanceTo(r.pos) < 60 ? m.av : 0);
 				r.tag.position.set(r.pos.x, r.pos.y + 2.15, r.pos.z);
 			}
-			r.tag.visible = cam.distanceTo(r.pos) < 160 && !ctx.tagHidden?.(r);
+			r.tag.visible = cam.distanceTo(r.pos) < (r.air ? 500 : 160) && !ctx.tagHidden?.(r);
 		}
 	}
 
@@ -264,7 +278,10 @@ export function createOnline(ctx) {
 		let best = { t: maxT };
 		for (const r of remotes.values()) {
 			if (r.s?.d) continue;
-			if (r.car) {
+			if (r.air) { // a generous ball around the airframe
+				const R = 5, oc = new V3(r.pos.x, r.pos.y + 2, r.pos.z).sub(o), b = oc.dot(d), q = oc.lengthSq() - b * b;
+				if (b > 0 && q < R * R) { const t = b - Math.sqrt(R * R - q); if (t < best.t) best = { t: Math.max(0, t), remote: r, air: true }; }
+			} else if (r.car) {
 				const V = r.car.V, inv = new THREE.Matrix4().makeRotationY(-r.car.a);
 				const lo = o.clone().sub(r.pos).applyMatrix4(inv), ld = d.clone().applyMatrix4(inv);
 				const t = rayBoxT(lo, ld, -V.W / 2, .25, -V.L / 2, V.W / 2, V.H, V.L / 2);
