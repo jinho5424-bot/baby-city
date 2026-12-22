@@ -182,7 +182,7 @@ export function encode(L = {}, glow = null) {
 export function decode(t) {
 	const [c = '', s = '', w = '', g = ''] = String(t || '').slice(0, 120).split('.'), L = { c: {}, s: {}, w: {}, glow: null };
 	c.split(',').forEach((v, i) => { if (PARTS[i] && un(v)) L.c[PARTS[i][0]] = un(v); });
-	if (s.length === SHAPES.length) SHAPES.forEach(([k], i) => { const v = parseInt(s[i], 36); if (v !== 10) L.s[k] = clamp1(v / 10 - 1); });
+	if (s.length === SHAPES.length) SHAPES.forEach(([k], i) => { const v = parseInt(s[i], 36); if (v !== 10) L.s[k] = clamp1((v - 10) / 10); });
 	w.split(',').forEach((v, i) => { const T = WORN[i], d = T && v && T[2][parseInt(v[0], 36)]; if (d) L.w[T[0]] = [d[0], un(v.slice(1)) || T[3]]; });
 	if (/^[0-2][01]{4}[0-9a-f]{6}$/.test(g)) { L.glow = { mode: GLOWS[+g[0]][0], color: '#' + g.slice(5) }; GLOW_PARTS.forEach((k, i) => { L.glow[k] = g[1 + i] === '1'; }); }
 	return L;
