@@ -1,0 +1,313 @@
+// Recorded sound: guns, engines, footsteps, crashes, weather, city and sea, radio music and voices.
+// Files live in assets/sound/ as short MP3 packs (MP3 because every iPhone can decode it) and load only when first
+// needed. sounds.json says where each clip sits: [start, length, loopOffset?, loopLength?] in seconds, or
+// [start, length, words] for a voice. Until a pack has arrived every call returns false/null and the caller falls
+// back to the small synthesised effect. Sources and licences: assets/CREDITS.md.
+import CLIPS from './sounds.json';
+const BASE = 'assets/sound/';
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+export const STATIONS = [
+	{ name: '응애 FM 펑키', tracks: ['cruiser', 'drive', 'sweet70s', 'wednesday'] },
+	{ name: '하버 테크노', tracks: ['prowler', 'nightclub', 'rush'] },
+	{ name: '로파이 라디오', tracks: ['shopping', 'walk', 'upallnight'] },
+	{ name: '재즈 바 라운지', tracks: ['coffee', 'jazzy36'] },
+	{ name: '언더그라운드 록', tracks: ['bladehand', 'nightmurder'] },
+	{ name: '스트리트 힙합', tracks: ['hiphop'] },
+];
+const MEN = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8'], WOMEN = ['f1', 'f2', 'f3', 'f4', 'f5', 'f6'], COPS = ['p1', 'p2', 'p3'];
+// top of each gear as a share of the car's top speed
+const GEARS = [.15, .29, .46, .68, 1.08];
+const REC_RPM = 2600; // engine speed in the recording
+
+// c: { audio, S, camera, cars, npcs, game, isMobile, player(), rain(), ground(x, z), sea(x, z), sexOf(n), blocked() }
+export function createSound(c) {
+	const { audio, S } = c;
+	const packs = new Map(); // name -> { buf, busy, used }
+	const live = new Set(); // one-shots playing now
+	const maxLive = () => c.isMobile ? 16 : 32, maxVoices = () => c.isMobile ? 5 : 14;
+	let bus = null, ctx = null, music = null, musicEl = null;
+
+	function init() {
+		if (ctx || !audio.ctx) return;
+		ctx = audio.ctx;
+		bus = ctx.createGain();
+		const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -10; lim.ratio.value = 8; lim.attack.value = .002; lim.release.value = .18;
+		bus.connect(lim); lim.connect(ctx.destination);
+		music = ctx.createGain(); music.connect(ctx.destination);
+		volume();
+		// iPhone: play even when the ring switch is on silent, like other games
+		try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { }
+		unlock();
+		// iOS stops the context after a call, Siri or switching apps; any later tap brings it back
+		for (const e of ['touchend', 'pointerup', 'click', 'keydown']) addEventListener(e, unlock, { capture: true, passive: true });
+		document.addEventListener('visibilitychange', () => { if (document.hidden) musicEl?.pause(); else tune.on = false; });
+		need('steps'); need('hits'); need('human'); need('car'); need('city');
+		setTimeout(() => need('guns'), 2500);
+	}
+	function volume() {
+		if (audio.master) audio.master.gain.value = .5 * (S.volSfx ?? 1);
+		if (bus) bus.gain.value = .9 * (S.volSfx ?? 1);
+		if (music) music.gain.value = .5 * (S.volMusic ?? 1);
+	}
+	function unlock() {
+		if (!ctx || c.blocked?.()) return;
+		if (ctx.state !== 'running') ctx.resume?.().catch?.(() => { });
+		if (musicEl) return;
+		// one element for the radio, started inside the tap so that it may play later without one
+		musicEl = new Audio(); musicEl.preload = 'none'; musicEl.playsInline = true;
+		const w = new DataView(new ArrayBuffer(44 + 1600)); // a tenth of a second of silence
+		[0x52494646, 0, 0x57415645, 0x666d7420].forEach((v, i) => w.setUint32(i * 4, v)); w.setUint32(4, 1636, true); w.setUint32(16, 16, true); w.setUint16(20, 1, true); w.setUint16(22, 1, true);
+		w.setUint32(24, 8000, true); w.setUint32(28, 16000, true); w.setUint16(32, 2, true); w.setUint16(34, 16, true); w.setUint32(36, 0x64617461); w.setUint32(40, 1600, true);
+		musicEl.src = URL.createObjectURL(new Blob([w], { type: 'audio/wav' }));
+		const pr = musicEl.play(); pr?.catch?.(() => { });
+		try { ctx.createMediaElementSource(musicEl).connect(music); } catch { }
+		musicEl.addEventListener('ended', () => { tune.i++; tune.on = false; });
+	}
+
+	// ------------------------------------------------------------ loading
+	// Voices are decoded at 24 kHz: half the memory, and they hold nothing above that anyway
+	function decode(data, rate) {
+		let d = ctx; if (rate) try { d = new OfflineAudioContext(1, 1, rate); } catch { }
+		return new Promise((ok, no) => { const p = d.decodeAudioData(data, ok, no); p?.catch?.(no); });
+	}
+	// codecs add a few ms in front, differently in each browser: find the real first sample of each clip
+	function align(name, buf) {
+		const d = buf.getChannelData(0), sr = buf.sampleRate, at = {};
+		for (const k in CLIPS[name]) at[k] = CLIPS[name][k].map(q => {
+			if (typeof q[2] === 'number') return q[0]; // loops wrap around, so an offset does not matter
+			const a = Math.max(0, Math.floor((q[0] - .05) * sr)), b = Math.min(d.length, Math.floor((q[0] + .08) * sr));
+			for (let i = a; i < b; i++) if (Math.abs(d[i]) > .02) return Math.max(0, i / sr - .002);
+			return q[0];
+		});
+		return at;
+	}
+	function need(name) {
+		let p = packs.get(name);
+		if (p) { p.used = performance.now(); return p.buf ? p : null; }
+		if (!ctx) return null;
+		packs.set(name, p = { buf: null, at: null, used: performance.now() });
+		fetch(BASE + name + '.mp3').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(a => decode(a, name[1] === '-' ? 24000 : 0))
+			.then(b => { p.at = align(name, b); p.buf = b; if (name[1] === '-') trim(); })
+			.catch(() => setTimeout(() => packs.delete(name), 15000)); // offline or a bad connection: try again later
+		return null;
+	}
+	function trim() {
+		const v = [...packs].filter(([n, p]) => n[1] === '-' && p.buf).sort((a, b) => a[1].used - b[1].used);
+		while (v.length > maxVoices()) packs.delete(v.shift()[0]);
+	}
+
+	// ------------------------------------------------------------ playing
+	// how loud, how muffled and how far left or right something at pos sounds
+	const heard = { g: 1, pan: 0, d: 0 };
+	function hear(pos, ref, max) {
+		if (!pos) { heard.g = 1; heard.pan = 0; heard.d = 0; return heard; }
+		const e = c.camera.matrixWorld.elements, x = pos.x - e[12], y = (pos.y || 0) + 1.2 - e[13], z = pos.z - e[14], d = Math.hypot(x, y, z);
+		heard.d = d; heard.g = d >= max ? 0 : ref / (ref + Math.max(0, d - ref)) * Math.min(1, (max - d) / (max * .25));
+		heard.pan = d < .5 ? 0 : clamp((x * e[0] + y * e[1] + z * e[2]) / d, -1, 1) * .8 * Math.min(1, d / 3);
+		return heard;
+	}
+	const muffle = d => clamp(20000 * Math.exp(-d / 45), 700, 20000);
+	function play(name, key, o = {}) {
+		if (!ctx || ctx.state !== 'running') return null;
+		const p = need(name); if (!p) return null;
+		const list = CLIPS[name][key]; if (!list) return null;
+		const h = hear(o.pos, o.ref || 5, o.max || 70), vol = h.g * (o.vol ?? 1) * (o.near ?? 1); if (vol < .004) return false;
+		if (live.size >= maxLive() && !o.must) return false;
+		let i = o.i ?? (Math.random() * list.length) | 0; if (list.length > 1 && o.i == null && p['l' + key] === i) i = (i + 1) % list.length;
+		p['l' + key] = i;
+		const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = p.buf;
+		src.playbackRate.value = (o.rate || 1) * (1 + (Math.random() - .5) * (o.vary ?? .06));
+		g.gain.value = vol; let out = src;
+		const cut = o.cut || (h.d > 12 ? muffle(h.d) : 0);
+		if (cut) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cut; out.connect(f); out = f; }
+		out.connect(g); out = g;
+		if (Math.abs(h.pan) > .03 && ctx.createStereoPanner) { const s = ctx.createStereoPanner(); s.pan.value = h.pan; out.connect(s); out = s; }
+		out.connect(bus);
+		// far shots and blasts arrive late, at the speed of sound
+		const t = ctx.currentTime + (o.travel ? Math.min(.6, h.d / 340) : 0) + (o.delay || 0);
+		src.start(t, p.at[key][i], list[i][1]);
+		const n = { src, g, words: list[i][2], end: t + list[i][1] / src.playbackRate.value };
+		live.add(n); src.onended = () => { live.delete(n); out.disconnect(); };
+		return n;
+	}
+	const ok = r => r !== null; // null = the recording is not here yet, false = too quiet to hear
+
+	// ------------------------------------------------------------ one-shots used by the game
+	const GUN = { pistol: 'pistol', smg: 'smg', rifle: 'rifle', shotgun: 'shotgun', sniper: 'sniper' };
+	const GUNV = { sniper: 1, shotgun: .95, dbshotgun: 1, dmr: .95, heavy: .9, revolver: .9, smg: .6, mp: .55 };
+	// kind: the weapon's type or base; near: loudness the caller worked out from the distance
+	function shot(kind, near = 1, quiet = false, pos = null) {
+		const K = CLIPS.guns[kind] ? kind : ({ dbshotgun: 'shotgun', lmg: 'ak' })[kind] || GUN[kind] || 'pistol';
+		if (quiet) return ok(play('guns', 'quiet', { vol: .5, must: true }));
+		return ok(play('guns', K, { vol: (GUNV[kind] || .8), near: pos ? 1 : near, pos, ref: 14, max: 320, travel: true, must: near >= 1, cut: !pos && near < .9 ? 500 + 9000 * near * near : 0, rate: kind === 'lmg' ? .92 : kind === 'dbshotgun' ? .9 : 1, vary: .05 }));
+	}
+	const reload = w => ok(play('guns', w.base === 'shotgun' ? 'pump' : 'reload', { vol: .5 }));
+	const dry = () => ok(play('guns', 'dry', { vol: .5, vary: .02 }));
+	const thud = vol => ok(play('hits', 'punch', { vol: Math.min(1, vol * .9) }));
+	const crash = (v, pos) => ok(play('hits', v > 9 ? 'crash' : 'bump', { vol: clamp(v / 18, .25, 1), pos, ref: 8, max: 130, must: true }));
+	const boom = (near, pos) => ok(play('hits', 'boom', { vol: 1, near: pos ? 1 : near, pos, ref: 25, max: 420, travel: true, must: true, vary: .15, cut: !pos && near < .8 ? 300 + 7000 * near * near : 0 }));
+	const thunder = () => { if (!need('thunder')) return false; play('thunder', 'thunder', { vol: .8, vary: .2, must: true }); return true; };
+	const at = (key, pos, vol = 1) => ok(play('hits', key, { vol, pos, ref: 5, max: 80 })); // glass, metal, stone, wood
+	let hornT = 0;
+	function horn(vol = 1, pos = null) { const n = play('car', 'horn', { vol: vol * .7, pos, ref: 9, max: 120, vary: pos ? .12 : 0 }); if (n) hornT = n.end; return ok(n); }
+	const door = shut => ok(play('car', shut ? 'close' : 'open', { vol: .7 }));
+
+	// ------------------------------------------------------------ voices
+	// Everyone keeps one voice for life. Screams, groans, death cries and most men's swearing are recordings of
+	// real people (swear_a … swear_e, one person each); the other English lines are synthetic speech.
+	const talk = new WeakMap();
+	const hash = n => Math.abs((n.avSeed | 0) * 2654435761 % 9973 | 0);
+	const voiceOf = (n, cop) => { const L = cop ? COPS : c.sexOf(n) === 'f' ? WOMEN : MEN; return 'v-' + L[hash(n) % L.length]; };
+	const FALL = { driver: 'swear', taunt: 'swear', surrender: 'hurt', call: 'hurt' };
+	function voice(n, kind) {
+		if (!ctx || !n?.pos || (S.volSfx ?? 1) <= 0) return null;
+		const was = talk.get(n), now = ctx.currentTime;
+		if (was && was.end > now) { if (kind !== 'death') return null; hush(was); }
+		const f = c.sexOf(n) === 'f', far = { pos: n.pos, ref: 3.5, max: 55, vary: 0 };
+		let r = null;
+		if (kind === 'scream' || kind === 'death' || kind === 'hurt') r = human(kind, f, n, far);
+		else {
+			const cop = kind.startsWith('cop_') || n.police || n.cop, v = voiceOf(n, cop), k = CLIPS[v][kind] ? kind : FALL[kind];
+			const real = k === 'swear' && !f && !cop && hash(n) % 8 < 5 ? 'swear_' + 'abcde'[hash(n) % 8] : '';
+			if (real) r = play('human', real, { ...far, vol: 1.05, must: true });
+			else if (CLIPS[v][k]) r = play(v, k, { ...far, vol: 1.1, must: true });
+			if (r === null && !real && !packs.get(v)?.buf) { // the voice is still loading: a real cry first, the words right after it
+				if (k === 'swear' || k === 'surrender') r = human('hurt', f, n, far);
+				if (r) { const cry = r; let tries = 0; const wait = setInterval(() => {
+					if (++tries > 12 || n.dead || talk.get(n) !== cry) return clearInterval(wait);
+					if (!packs.get(v)?.buf || cry.end > ctx.currentTime) return;
+					clearInterval(wait); const w = play(v, k, { ...far, vol: 1.1, must: true }); if (w) talk.set(n, w);
+				}, 100); }
+			}
+		}
+		if (!r) return null;
+		talk.set(n, r); return r.words || '';
+	}
+	function human(kind, f, n, far) {
+		return play('human', kind + (f ? '_f' : '_m'), { ...far, vol: kind === 'hurt' ? .7 : .9, rate: .94 + (hash(n) % 7) * .02 });
+	}
+	function hush(n) { const t = ctx.currentTime; n.g.gain.cancelScheduledValues(t); n.g.gain.setTargetAtTime(0, t, .02); try { n.src.stop(t + .1); } catch { } n.end = 0; }
+
+	// ------------------------------------------------------------ loops
+	const loops = {};
+	// a loop that starts when it is first heard and stops again after two silent seconds
+	function loop(id, name, key, vol, rate = 1, pan = 0, cut = 20000) {
+		let L = loops[id];
+		if (vol < .003) {
+			if (L) { L.g.gain.setTargetAtTime(0, ctx.currentTime, .12); if ((L.idle += 1) > 120) { try { L.src.stop(); } catch { } L.pan?.disconnect(); L.g.disconnect(); delete loops[id]; } }
+			return;
+		}
+		if (!L) {
+			const p = need(name); if (!p) return;
+			const q = CLIPS[name][key][0], src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), s = ctx.createStereoPanner?.();
+			src.buffer = p.buf; src.loop = true; src.loopStart = q[0] + q[2]; src.loopEnd = q[0] + q[2] + q[3]; f.type = 'lowpass'; g.gain.value = 0;
+			src.connect(f); f.connect(g); if (s) { g.connect(s); s.connect(bus); } else g.connect(bus);
+			src.start(0, src.loopStart + Math.random() * q[3] * .9);
+			L = loops[id] = { src, f, g, pan: s, idle: 0 };
+		}
+		const t = ctx.currentTime; L.idle = 0;
+		L.g.gain.setTargetAtTime(vol, t, .08); L.src.playbackRate.setTargetAtTime(rate, t, .05); L.f.frequency.setTargetAtTime(cut, t, .08); L.pan?.pan.setTargetAtTime(pan, t, .06);
+	}
+	const quiet = id => { if (loops[id]) loop(id, '', '', 0); };
+
+	let gear = 0, rpm = 900, near = [], nearT = 0, stepD = 0, last = null, wasCar = null;
+	function engineRpm(car, dt) {
+		const top = car.V.speed || 40, v = Math.abs(car.vf), th = Math.abs(car.throttle || 0);
+		let g = gear; while (g < 4 && v > top * GEARS[g] * .97) g++; while (g > 0 && v < top * GEARS[g - 1] * .72) g--;
+		if (g !== gear) { if (g > gear && v > 3) play('car', 'gear', { vol: .16 }); gear = g; }
+		const want = Math.max(850 + th * 1500 * (v < 2 ? 1 : .3), 1100 + v / (top * GEARS[g]) * 5000 - (g ? 300 : 900));
+		rpm += (want - rpm) * Math.min(1, dt * (want > rpm ? 7 : 5)); return rpm;
+	}
+	const pitch = car => car.V.bike ? 1.45 : car.V.model === 'hyper' ? 1.25 : (car.V.L || 4.5) > 5.6 ? .8 : 1;
+
+	// still: a menu or the photo mode is open, the world is not moving
+	function update(dt, still = false) {
+		if (!ctx) return;
+		radio();
+		if (ctx.state !== 'running') return;
+		const p = c.player(), pc = p?.car, G = c.game, inside = !!G.inside, dead = !p || p.dead;
+		if (still) { for (const id in loops) if (!['city', 'sea', 'rain'].includes(id)) quiet(id); return; }
+		// own car
+		if (pc !== wasCar) { if (pc && !pc.V.bike) { door(true); play('car', 'start', { vol: .5, delay: .25 }); } else if (wasCar && !dead) door(true); wasCar = pc; gear = 0; rpm = 900; }
+		if (pc && !inside && !pc.wrecked && !(pc.fuel <= 0)) {
+			const r = engineRpm(pc, dt), th = clamp(Math.abs(pc.throttle || 0), 0, 1), first = S.view === 'first';
+			loop('eng', 'car', 'engine', (.2 + th * .22 + r / 6500 * .16) * (first ? .8 : 1), clamp(r / REC_RPM, .4, 2.4) * pitch(pc), 0, (first ? 700 : 1100) + r * .5 + th * 2200);
+			const sl = Math.abs(pc.slip || 0), v = Math.abs(pc.vf), sk = v > 6 ? clamp((pc.drift ? .5 : 0) + (pc.hand ? .45 : 0) + (sl - .14) * 2.5, 0, 1) : 0;
+			loop('skid', 'car', 'skid', sk * .3, .9 + v * .006, 0, 7000);
+		} else { quiet('eng'); quiet('skid'); }
+		// the closest other things that move: cars, and the police helicopter
+		if ((nearT -= dt) <= 0) {
+			nearT = .4; const N = c.isMobile ? 2 : 3, e = c.camera.matrixWorld.elements;
+			const dd = q => (q.pos.x - e[12]) ** 2 + (q.pos.z - e[14]) ** 2;
+			const got = inside ? [] : c.cars.filter(q => q !== pc && q.driver && !q.wrecked && dd(q) < 2500).sort((a, b) => dd(a) - dd(b)).slice(0, N);
+			near = Array.from({ length: N }, (_, i) => near[i] && got.includes(near[i]) ? near[i] : null);
+			for (const q of got) if (!near.includes(q)) near[near.indexOf(null)] = q;
+			walkers = inside ? [] : c.npcs.filter(n => !n.dead && !n.down && n.model.visible && dd(n) < 120).slice(0, c.isMobile ? 2 : 4);
+			// fetch the voices of the people right next to you before they have to speak
+			let k = 0; for (const n of c.npcs) if (!n.dead && !n.off && dd(n) < 200 && k++ < 3) need(voiceOf(n, false));
+			if (G.wanted) need('v-p1');
+		}
+		near.forEach((q, i) => {
+			if (!q) return quiet('c' + i);
+			const h = hear(q.pos, 5, 50), v = Math.abs(q.vf);
+			loop('c' + i, 'car', 'engine', h.g * (.1 + Math.min(.16, v * .012)), (.42 + (v % 13) * .045 + v * .012) * pitch(q), h.pan, Math.min(muffle(h.d), 900 + v * 130));
+		});
+		const cop = c.siren?.(); if (cop && !inside) { const h = hear(cop.pos, 12, 260); loop('siren', 'siren', 'wail', h.g * .5, 1, h.pan, muffle(h.d * .7)); } else quiet('siren');
+		// aircraft: your own (louder and higher with the throttle), or the police helicopter
+		const R = !inside && G.ride, own = R && (R.D?.kind === 'heli' || R.D?.kind === 'plane') ? R : null, thr = clamp(own?.D.kind === 'heli' ? own.rpm || 0 : own?.thr || 0, 0, 1), boost = own?.kick || 0;
+		const heli = !inside && !own && G.heli?.pos;
+		if (heli) { const h = hear(heli, 22, 300); loop('heli', 'car', 'heli', h.g * .7, 1, h.pan, muffle(h.d * .6)); }
+		else if (own?.D.kind === 'heli') loop('heli', 'car', 'heli', thr * .5, .55 + thr * .5, 0, 5000); else quiet('heli');
+		const prop = own?.D.name === '경비행기';
+		if (own?.D.kind === 'plane' && !prop) loop('jet', 'air', 'jet', .16 + thr * .26 + boost * .15, .7 + thr * .4 + boost * .2, 0, 2500 + thr * 8000 + boost * 4000); else quiet('jet');
+		if (prop) loop('prop', 'air', 'prop', .22 + thr * .25, .65 + thr * .45 + boost * .1, 0, 6000); else quiet('prop');
+		if (G.ride?.D?.kind === 'boat' && !inside) loop('boat', 'car', 'engine', .3, clamp(.45 + Math.abs(G.ride.v ?? G.ride.sp ?? 0) * .022, .45, 1.3), 0, 1600); else quiet('boat');
+		// surroundings
+		const night = c.night?.() || 0, rain = c.rain() || 0, sea = inside || dead ? 0 : c.sea(c.camera.matrixWorld.elements[12], c.camera.matrixWorld.elements[14]), high = clamp(1 - c.camera.matrixWorld.elements[13] / 160, .1, 1);
+		loop('city', 'city', 'loop', (.75 - night * .3) * (1 - sea * .75) * high * (inside ? .35 : 1), 1, 0, inside ? 500 : pc ? 2500 : 9000);
+		if (sea > .02 || loops.sea) loop('sea', 'sea', 'loop', sea * .4 * high, 1, 0, 9000);
+		if (rain || loops.rain) loop('rain', 'rain', 'loop', rain ? (rain > 1 ? .5 : .32) * (inside || pc ? .6 : 1) : 0, 1, 0, inside ? 600 : pc ? 1600 : 12000);
+		// footsteps
+		if (p && !pc && !dead && !G.ride && !G.drone) {
+			if (last) { const m = Math.hypot(p.pos.x - last.x, p.pos.z - last.z); if (m < 2 && p.onGround !== false) stepD += m; }
+			last = last || {}; last.x = p.pos.x; last.z = p.pos.z;
+			const run = (p.run || 0) > .5, len = run ? 1.25 : .78;
+			if (stepD > len) { stepD = 0; step(p.pos, run ? .5 : .28, inside, true); }
+			if (p.onGround && !last.g && last.air > .25) step(p.pos, .7, inside, true);
+			last.air = p.onGround ? 0 : (last.air || 0) + dt; last.g = p.onGround;
+		} else last = null;
+		for (const n of walkers) {
+			const q = n._st || (n._st = { x: n.pos.x, z: n.pos.z, d: Math.random() * .7 }), m = Math.hypot(n.pos.x - q.x, n.pos.z - q.z); q.x = n.pos.x; q.z = n.pos.z;
+			if (m < 1 && (q.d += m) > (n.run ? 1.2 : .74)) { q.d = 0; step(n.pos, n.run ? .4 : .2, false, false); }
+		}
+	}
+	let walkers = [];
+	function step(pos, vol, inside, own) {
+		const k = inside ? 'wood' : c.ground(pos.x, pos.z), wet = k === 'hard' && c.rain() > 0;
+		play('steps', wet && Math.random() < .5 ? 'water' : k, { vol, vary: .16, ...(own ? {} : { pos, ref: 2.5, max: 16 }) });
+	}
+
+	// ------------------------------------------------------------ car radio: real tracks, streamed
+	const tune = { st: -1, i: 0, on: false };
+	function radio() {
+		const p = c.player(), on = tune.st >= 0 && p?.car && !p.dead && ctx.state === 'running' && !document.hidden && (S.volMusic ?? 1) > 0;
+		if (!musicEl) return;
+		if (!on) { if (tune.on) { tune.on = false; musicEl.pause(); } return; }
+		if (tune.on) return;
+		tune.on = true;
+		const T = STATIONS[tune.st].tracks, url = BASE + 'r-' + T[tune.i % T.length] + '.mp3';
+		if (!musicEl.src.endsWith(url)) musicEl.src = url;
+		musicEl.play()?.catch?.(() => { });
+	}
+	function radioNext() {
+		tune.st = tune.st + 1 >= STATIONS.length ? -1 : tune.st + 1; tune.on = false; musicEl?.pause();
+		if (tune.st >= 0) tune.i = (Math.random() * STATIONS[tune.st].tracks.length) | 0;
+		return tune.st < 0 ? null : STATIONS[tune.st].name;
+	}
+	const flying = () => { const k = c.game.ride?.D?.kind; return k === 'heli' ? !!packs.get('car')?.buf : k === 'plane' && !!packs.get('air')?.buf; }; // the recording covers this aircraft
+	const station = () => tune.st < 0 ? '' : STATIONS[tune.st].name;
+	const info = () => ({ state: ctx?.state, packs: [...packs].map(([n, p]) => n + (p.buf ? '' : '…')), loops: Object.keys(loops), live: live.size, radio: tune.st < 0 ? null : musicEl?.src.split('/').pop(), radioTime: musicEl?.currentTime, gear, rpm });
+
+	return { init, update, volume, shot, reload, dry, thud, crash, boom, thunder, at, horn, door, voice, radioNext, station, flying, info, need, has: n => !!packs.get(n)?.buf };
+}
