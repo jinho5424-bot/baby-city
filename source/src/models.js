@@ -615,23 +615,25 @@ export function tinted(mat, lv) {
 // ---------------------------------------------------------------- weapons
 // type = model id, base = how it behaves (fist | melee | pistol | smg | shotgun | rifle | sniper)
 // The first four keep their slots so old saves still line up.
+// Guns are big purchases; a full ammo refill costs a small share of the gun's price (delivery is double).
+export const ammoPrice = w => Math.round(w.price * .02);
 export const WEAPONS = [
 	{ name: '맨손', type: 'fist', base: 'fist', cap: 0, reserve: 0, rate: .45, dmg: 22, range: 1.6, price: 0 },
-	{ name: '피스톨', type: 'pistol', base: 'pistol', cap: 12, reserve: 72, rate: .22, dmg: 34, range: 80, spread: .012, price: 450, recoil: .05 },
-	{ name: 'SMG', type: 'smg', base: 'smg', cap: 30, reserve: 150, rate: .075, dmg: 20, range: 60, spread: .03, price: 1250, auto: true, recoil: .025 },
-	{ name: '펌프 샷건', type: 'shotgun', base: 'shotgun', cap: 6, reserve: 30, rate: .8, dmg: 16, pellets: 8, range: 30, spread: .09, price: 900, recoil: .14, reloadT: 2.4 },
+	{ name: '피스톨', type: 'pistol', base: 'pistol', cap: 12, reserve: 72, rate: .22, dmg: 34, range: 80, spread: .012, price: 15000, recoil: .05 },
+	{ name: 'SMG', type: 'smg', base: 'smg', cap: 30, reserve: 150, rate: .075, dmg: 20, range: 60, spread: .03, price: 60000, auto: true, recoil: .025 },
+	{ name: '펌프 샷건', type: 'shotgun', base: 'shotgun', cap: 6, reserve: 30, rate: .8, dmg: 16, pellets: 8, range: 30, spread: .09, price: 38000, recoil: .14, reloadT: 2.4 },
 	// handguns
-	{ name: '리볼버', type: 'revolver', base: 'pistol', cap: 6, reserve: 36, rate: .45, dmg: 58, range: 90, spread: .01, price: 900, recoil: .11, reloadT: 2.4 },
-	{ name: '매그넘 권총', type: 'heavy', base: 'pistol', cap: 7, reserve: 35, rate: .38, dmg: 64, range: 95, spread: .011, price: 1500, recoil: .13 },
-	{ name: '기관권총', type: 'mp', base: 'pistol', cap: 20, reserve: 120, rate: .055, dmg: 15, range: 45, spread: .05, price: 1100, auto: true, recoil: .03 },
+	{ name: '리볼버', type: 'revolver', base: 'pistol', cap: 6, reserve: 36, rate: .45, dmg: 58, range: 90, spread: .01, price: 30000, recoil: .11, reloadT: 2.4 },
+	{ name: '매그넘 권총', type: 'heavy', base: 'pistol', cap: 7, reserve: 35, rate: .38, dmg: 64, range: 95, spread: .011, price: 50000, recoil: .13 },
+	{ name: '기관권총', type: 'mp', base: 'pistol', cap: 20, reserve: 120, rate: .055, dmg: 15, range: 45, spread: .05, price: 45000, auto: true, recoil: .03 },
 	// long guns
-	{ name: '더블배럴 샷건', type: 'dbshotgun', base: 'shotgun', cap: 2, reserve: 24, rate: .2, dmg: 18, pellets: 10, range: 25, spread: .1, price: 700, recoil: .18, reloadT: 2.2 },
-	{ name: '자동 샷건', type: 'autoshotgun', base: 'shotgun', cap: 8, reserve: 40, rate: .26, dmg: 14, pellets: 8, range: 30, spread: .085, price: 2800, recoil: .12, reloadT: 2.2 },
-	{ name: '돌격소총', type: 'rifle', base: 'rifle', cap: 30, reserve: 180, rate: .086, dmg: 30, range: 130, spread: .016, price: 2600, auto: true, recoil: .03, zoom: .8 },
-	{ name: '자동소총 (목재)', type: 'ak', base: 'rifle', cap: 30, reserve: 150, rate: .1, dmg: 35, range: 120, spread: .022, price: 2300, auto: true, recoil: .042 },
-	{ name: '지정사수소총', type: 'dmr', base: 'rifle', cap: 10, reserve: 60, rate: .3, dmg: 72, range: 170, spread: .006, price: 3400, recoil: .07, zoom: .45, scope: true },
-	{ name: '저격소총', type: 'sniper', base: 'sniper', cap: 5, reserve: 30, rate: 1.3, dmg: 160, range: 260, spread: .002, price: 4800, recoil: .2, zoom: .25, scope: true, reloadT: 2.8 },
-	{ name: '경기관총', type: 'lmg', base: 'rifle', cap: 100, reserve: 200, rate: .075, dmg: 28, range: 120, spread: .035, price: 5200, auto: true, recoil: .035, reloadT: 4.2 },
+	{ name: '더블배럴 샷건', type: 'dbshotgun', base: 'shotgun', cap: 2, reserve: 24, rate: .2, dmg: 18, pellets: 10, range: 25, spread: .1, price: 28000, recoil: .18, reloadT: 2.2 },
+	{ name: '자동 샷건', type: 'autoshotgun', base: 'shotgun', cap: 8, reserve: 40, rate: .26, dmg: 14, pellets: 8, range: 30, spread: .085, price: 130000, recoil: .12, reloadT: 2.2 },
+	{ name: '돌격소총', type: 'rifle', base: 'rifle', cap: 30, reserve: 180, rate: .086, dmg: 30, range: 130, spread: .016, price: 120000, auto: true, recoil: .03, zoom: .8 },
+	{ name: '자동소총 (목재)', type: 'ak', base: 'rifle', cap: 30, reserve: 150, rate: .1, dmg: 35, range: 120, spread: .022, price: 95000, auto: true, recoil: .042 },
+	{ name: '지정사수소총', type: 'dmr', base: 'rifle', cap: 10, reserve: 60, rate: .3, dmg: 72, range: 170, spread: .006, price: 160000, recoil: .07, zoom: .45, scope: true },
+	{ name: '저격소총', type: 'sniper', base: 'sniper', cap: 5, reserve: 30, rate: 1.3, dmg: 160, range: 260, spread: .002, price: 220000, recoil: .2, zoom: .25, scope: true, reloadT: 2.8 },
+	{ name: '경기관총', type: 'lmg', base: 'rifle', cap: 100, reserve: 200, rate: .075, dmg: 28, range: 120, spread: .035, price: 300000, auto: true, recoil: .035, reloadT: 4.2 },
 	// melee
 	{ name: '나이프', type: 'knife', base: 'melee', cap: 0, reserve: 0, rate: .38, dmg: 45, range: 1.6, price: 150, blade: true },
 	{ name: '마체테', type: 'machete', base: 'melee', cap: 0, reserve: 0, rate: .6, dmg: 68, range: 2.0, price: 300, blade: true },
