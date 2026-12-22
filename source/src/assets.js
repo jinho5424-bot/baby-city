@@ -167,7 +167,7 @@ export function syncAvatar(h) {
 	// sitting, jumping and falling (and for the arms whenever a weapon is raised)
 	if (clipsReady && !R.mixer) makeMixer(R);
 	const now = performance.now(), dtm = Math.min(.1, (now - (R.last || now)) / 1000);
-	const mocap = !!R.mixer && !ps.sit && !ps.air && !(h.rotation.x || h.rotation.z);
+	const mocap = !!R.mixer && !ps.sit && !ps.yield && !ps.air && !(h.rotation.x || h.rotation.z);
 	const armsProc = !mocap || (ps.aim || 0) > .05 || (ps.punch || 0) > 0 || ps.guard > 0 || ps.punchL > 0;
 	if (R.mixer) {
 		h.getWorldPosition(_v);
@@ -242,11 +242,12 @@ function handRestore(h, R) {
 const setProcVisible = (h, on) => showHuman(h, on ? 'near' : 'none');
 // give (or take back) a realistic body; idx is any integer (picked mod the loaded set)
 let lastRig = 0;
-export function wantAvatar(h, on, seed = 0) {
+export function wantAvatar(h, on, seed = 0, bodies = null) {
 	const u = h.userData;
 	if (on && !u.rig) {
 		if (!ready.length) return;
-		const idx = ready[Math.abs(seed | 0) % ready.length];
+		const from = bodies ? ready.filter(bodies) : ready; if (!from.length) return;
+		const idx = from[Math.abs(seed | 0) % from.length];
 		const free = pool.get(idx);
 		if (!(free && free.length)) { const now = performance.now(); if (now - lastRig < 60) return; lastRig = now; } // building a body takes a few ms: never several in one frame
 		const rig = free && free.length ? free.pop() : makeRig(tpl[idx]);
@@ -255,23 +256,37 @@ export function wantAvatar(h, on, seed = 0) {
 		setProcVisible(h, false);
 		syncAvatar(h);
 	} else if (!on && u.rig) {
-		const rig = u.rig; h.remove(rig.av); handRestore(h, rig); u.rig = null; u.avOn = false;
+		tintRig(h, null); const rig = u.rig; h.remove(rig.av); handRestore(h, rig); u.rig = null; u.avOn = false;
 		if (!pool.has(rig.idx)) pool.set(rig.idx, []);
 		pool.get(rig.idx).push(rig);
 		setProcVisible(h, true);
 	}
 }
+// recoloured body (zombies): swaps in tinted copies of the materials, shared by everyone with the same body
+const tints = new Map();
+export function tintRig(h, kind) {
+	const R = h.userData.rig; if (!R || (R.tint || null) === kind) return;
+	R.tint = kind;
+	R.av.traverse(o => {
+		if (!o.isMesh) return;
+		o.userData.plain ||= o.material;
+		const one = m => { if (!kind) return m; if (!tints.has(m.uuid)) { const t = m.clone(); t.color.multiply(new THREE.Color(0xa8b795)).multiplyScalar(.85); if (t.emissive && t.map) { t.emissiveMap = t.map; t.emissive.set(0x3d4a30); } // the texture glows faintly, so faces and clothes stay readable at night
+			 t.roughness = Math.min(1, (t.roughness ?? .8) + .15); tints.set(m.uuid, t); } return tints.get(m.uuid); };
+		o.material = Array.isArray(o.userData.plain) ? o.userData.plain.map(one) : one(o.userData.plain);
+	});
+}
 // fixed body (player): waits until that avatar has loaded
-export function wantAvatarIdx(h, idx) {
+export function wantAvatarIdx(h, idx, load = false) {
 	const u = h.userData;
 	idx = ((idx | 0) % PEOPLE.length + PEOPLE.length) % PEOPLE.length;
 	if (u.rig && u.rig.idx === -1 - idx) return;
-	if (!tpl[idx]) { if (!pending.has(idx)) pending.add(idx); return; }
+	if (!tpl[idx]) { if (!pending.has(idx)) { pending.add(idx); if (load) person?.(idx); } return; }
 	if (u.rig) releaseAvatar(h);
 	const rig = makeRig(tpl[idx]); rig.idx = -1 - idx; // never pooled with NPC bodies
 	h.add(rig.av); u.rig = rig; u.avOn = true; handMirror(h, rig); setProcVisible(h, false); syncAvatar(h);
 }
-const pending = new Set();
+const pending = new Set(), people1 = [];
+let person = null; // loads one body, once
 // drop a body for good (player outfit rebuilds): held items go back to the stand-in hand
 export function releaseAvatar(h) {
 	const u = h.userData, rig = u.rig; if (!rig) return;
@@ -515,15 +530,16 @@ export function start(opts = {}) {
 		const order = PEOPLE.map((_, i) => i).sort(() => Math.random() - .5);
 		const first = opts.player ?? 0; order.splice(order.indexOf(first), 1); order.unshift(first);
 		order.length = Math.min(order.length, opts.people || order.length);
-		for (const i of order) {
+		for (const i of order) await person(i);
+	};
+	person = i => people1[i] ||= (async () => {
 			try {
 				const gl = await load('people/' + PEOPLE[i] + '.glb');
 				if (light) shrinkAll(gl.scene, 512);
 				gl.scene.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) { if (m.map) m.map.anisotropy = aniso; m.envMapIntensity = .8; } });
 				tpl[i] = bindTemplate(gl); tpl[i].sex = /^Female/.test(PEOPLE[i]) ? 'f' : 'm'; ready.push(i); status.people++;
 			} catch (e) { status.failed++; console.warn('avatar', PEOPLE[i], e); }
-		}
-	};
+	})();
 	loadClips(); people();
 	loadGuns();
 }

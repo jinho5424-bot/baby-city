@@ -196,6 +196,16 @@ body.rotm90{position:fixed;left:0;top:0;width:var(--vph);height:var(--vpw);trans
 #fightHud{position:fixed;left:50%;transform:translateX(-50%);top:calc(58px + var(--sat));z-index:4;width:min(560px,calc(48 * var(--vw)));pointer-events:none;font:13px system-ui;text-shadow:0 1px 3px #000}.fRow{display:flex;gap:12px;align-items:flex-start}.fSide{flex:1;min-width:0}.fSide.r{text-align:right}.fSide.r .fBar i{margin-left:auto}#fVs{font-size:20px;color:#ffd23a}body.fighting .objective,body.fighting .mapwrap,body.fighting .cross,body.fighting .dot{display:none}#fMsg{text-align:center;font:900 34px system-ui;margin-top:10px;color:#fff;min-height:44px;text-shadow:0 2px 8px #000}
 #shopList{max-height:calc(62 * var(--vh));overflow:auto}
 body:not(.touch) .touchOnly{display:none}
+#modeHud{position:absolute;right:20px;top:246px;width:220px;padding:10px 12px;font-size:12px;line-height:1.4;border-left:3px solid #ff6a5a}
+#modeHud .r{display:flex;gap:10px;align-items:center}#modeImg{width:46px;height:56px;object-fit:cover;border-radius:6px;flex:none;border:1px solid #ffffff40}
+#modeTitle{font-weight:800;color:#f2d78d}#modeBig{font-size:22px;font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums}#modeBars{color:#ff8a7a;font-size:13px;margin-left:6px;letter-spacing:1px}
+#modeLine{margin-top:4px;color:#eef0e4}#modeSub{color:#9fd7ff;white-space:pre-line}#modeMap{display:block;width:100%;border-radius:8px;margin-top:8px}#modeHud .bar{margin-top:6px}#modeHp{background:linear-gradient(90deg,#d0533f,#e88a5a)!important}
+body.mode .controls,body.mode .objective{display:none}body.touch.mode .speedo{left:calc(190px + var(--sal));bottom:calc(20px + var(--sab))}
+body.touch #modeHud{left:calc(8px + var(--sal));right:auto;top:calc(136px + var(--sat));width:182px;padding:5px 8px;font-size:11px;line-height:1.25}body.touch #modeLine{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:10px;margin-top:2px}body.touch #modeMap{display:none}body.touch #modeImg{width:30px;height:37px}body.touch #modeBig{font-size:16px}
+body.pui #modeHud{top:calc(236px + var(--sat))}
+.item.bty{padding:8px 10px;gap:10px}.bty img{width:44px;height:54px;object-fit:cover;border-radius:6px;flex:none;background:#0006}.bty small{display:block}.bty i{font-style:normal;color:#ffb35e;letter-spacing:1px}.bty.done{opacity:.45}.bty.done img{filter:grayscale(1)}.bty.on{border-color:#ff6a5a;background:#ff6a5a22}
+.btyCard{display:flex;gap:12px;align-items:center;margin:4px 0 10px}.btyCard img{width:96px;height:118px;object-fit:cover;border-radius:10px;background:#0006;border:2px solid #e7ca79}.btyCard b{display:block;font-size:24px;color:#ecd79b}.btyCard small{display:block;font-size:12px;line-height:1.55;color:#d5dccd}
+.btyMap{width:100%;border-radius:12px;display:block;margin-bottom:8px}
 #pad.editing button[hidden]:not(#fsBtn){display:block!important}
 #pad.editing:not(.driving) .drive,#pad.editing.driving .foot,#pad.editing.editing.riding #nosBtn{display:none!important}
 #pad.editing #stick,#pad.editing #steer,#pad.editing #gears,#pad.editing button{outline:2px dashed #ffffff80;outline-offset:2px}
@@ -228,6 +238,7 @@ body:not(.touch) .touchOnly{display:none}
 	</div>
 	<div class="objective glass" id="objective"></div>
 	<div class="mapwrap glass" style="border-radius:50%;padding:6px"><canvas id="minimap" width="400" height="400"></canvas></div>
+	<div class="glass" id="modeHud" hidden><div class="r"><img id="modeImg" alt="" hidden><div><div id="modeTitle"></div><div><span id="modeBig"></span><span id="modeBars" hidden></span></div></div></div><div id="modeLine"></div><div class="bar" hidden><div id="modeHp"></div></div><div id="modeSub"></div><canvas id="modeMap" width="400" height="300" hidden></canvas></div>
 	<div class="cross" id="cross"><i></i><i></i><i></i><i></i></div>
 	<div class="dot" id="dot" hidden></div>
 	<div id="scopeOv" hidden><i></i></div>
