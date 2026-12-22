@@ -17,6 +17,7 @@ import * as MD from './models.js';
 import * as LOD from './perf.js';
 import * as MO from './motion.js';
 import * as SW from './swim.js';
+import { obstacle, climbStep } from './climb.js';
 import * as SP from './space.js';
 import * as RD from './ragdoll.js';
 import { createBoarding } from './boarding.js';
@@ -921,7 +922,7 @@ class Human {
 	constructor(look, x, z) {
 		this.model = MD.makeHuman(look); scene.add(this.model);
 		this.pos = new V3(x, groundY(x, z), z); this.vel = new V3(); this.yaw = 0; this.walkT = 0; this.k = 0; this.run = 0; this.onGround = true;
-		this.hp = 100; this.dead = false; this.deadT = 0; this.fall = 0; this.aim = 0; this.punch = 0;
+		this.shoved = 0; this.hp = 100; this.dead = false; this.deadT = 0; this.fall = 0; this.aim = 0; this.punch = 0;
 	}
 	collide(r = .32) {
 		for (const s of solidsNear(this.pos.x, this.pos.z, 1.5)) {
@@ -1538,6 +1539,14 @@ function haulOut(p, dt) {
 	p.crouch = Math.sin(clamp(h.t, 0, 1) * Math.PI) * .9; p.pose({ haul: 1 - b, haulY: h.y1 }); p.model.userData.head.visible = S.view !== 'first'; p.model.visible = true;
 	if (h.t >= 1) { p.haul = null; p.crouch = 0; }
 }
+// over a low wall or up onto a box (climb.js)
+function climbing(p, dt) {
+	const h = p.climb, a = climbStep(h, p.pos, dt), dir = Math.atan2(h.dx, h.dz); p.yaw += wrapA(dir - p.yaw) * Math.min(1, dt * 16); pressed.delete(' ');
+	p.k = p.run = p.aim = 0; p.onGround = true; p.crouch = a.crouch; for (const t in p.guns) p.guns[t].visible = false;
+	p.pose({ haul: a.grip, haulY: h.top, haulZ: a.ahead, over: h.over ? a.grip : 0 }); p.model.userData.head.visible = S.view !== 'first'; p.model.visible = true;
+	if (!a.done) return;
+	p.climb = null; p.crouch = 0; const v = h.over ? Math.min(h.v, 5) : Math.min(h.v, 1); p.vel.set(h.dx * v, 0, h.dz * v); // carries on running
+}
 // rings and drops around anyone moving in the water
 function ripples(p, dt, wade) {
 	if (!p.swim && !(wade > .02)) return;
@@ -1562,12 +1571,19 @@ function updatePlayerFoot(dt) {
 	if (running && (keys.has('w') || touchState.stickId != null)) skillUp('stamina', dt * .03);
 	if (wish.lengthSq() > 0) wish.normalize().multiplyScalar(stickOn && !running ? Math.max(.35, stickMag) : 1);
 	if (p.haul) { haulOut(p, dt); return; }
+	if (p.climb) { climbing(p, dt); return; }
 	const wade = SW.wading(p.pos), pace = p.swim ? (running ? 2.7 * (1 + skill('stamina') * .2) : 1.35) * (S.admin && S.devRun ? 3 : 1) : speed * (1 - .6 * wade);
 	const jetOn = S.admin && S.devJet && !p.onGround, accel = p.swim ? 2.6 : p.onGround ? 14 : jetOn ? 5 : 3;
-	p.vel.x = lerp(p.vel.x, wish.x * pace * (jetOn ? 3 : 1), 1 - Math.exp(-accel * dt));
-	p.vel.z = lerp(p.vel.z, wish.z * pace * (jetOn ? 3 : 1), 1 - Math.exp(-accel * dt));
+	const thirdOnFoot = p.onGround && !p.swim && !aiming && S.view !== 'first' && !game.fight;
+	if (thirdOnFoot && wish.lengthSq() > .01) wish.multiplyScalar(lerp(1, Math.max(.12, Math.cos(wrapA(Math.atan2(wish.x, wish.z) - p.yaw))), clamp(Math.hypot(p.vel.x, p.vel.z) / 3, 0, 1))); // turning round takes the speed off first
+	{ // weight: a body needs a few steps to get going and to stop
+		let dx = (wish.x * pace * (jetOn ? 3 : 1) - p.vel.x) * (1 - Math.exp(-accel * dt)), dz = (wish.z * pace * (jetOn ? 3 : 1) - p.vel.z) * (1 - Math.exp(-accel * dt));
+		const l = Math.hypot(dx, dz), stop = dx * p.vel.x + dz * p.vel.z < 0, max = (S.admin && S.devRun ? 5 : 1) * (stop ? 19 : 14) * dt; if (p.onGround && !p.swim && l > max) { dx *= max / l; dz *= max / l; }
+		p.vel.x += dx; p.vel.z += dz;
+	}
 	if (pressed.has(' ') && p.swim && S.admin && S.devJet) { p.swim = p.onGround = false; p.pos.y += .4; p.vel.y = 6; } // the jetpack lifts out of the water
 	else if (pressed.has(' ') && p.swim) { const l = SW.ledge(p); if (l) { p.haul = { ...l, y0: p.pos.y, t: 0 }; waterFx.splash(p.pos.x, p.pos.z, .3); } }
+	else if (pressed.has(' ') && p.onGround && !ghost() && !(S.admin && (S.devJump || S.devJet)) && !(wade > .3) && !game.fight && !game.legHurtT && (p.climb = obstacle(p.pos, wish.lengthSq() > .01 ? Math.atan2(wish.x, wish.z) : p.yaw, Math.hypot(p.vel.x, p.vel.z)))) { p.climb.v = Math.hypot(p.vel.x, p.vel.z); tut.jumps++; }
 	else if (pressed.has(' ') && p.onGround) { p.vel.y = (S.admin && S.devJump ? 16 : 5.2) * (1 - .5 * wade); p.onGround = false; tut.jumps++; }
 	if (!p.swim) { p.vel.y -= 16 * dt; dev.jet(p, dt); }
 	const prevY = p.pos.y;
@@ -1598,7 +1614,7 @@ function updatePlayerFoot(dt) {
 	p.walkT += dt * moving * 2.9;
 	if (game.fight && game.faceYaw != null) p.yaw += wrapA(game.faceYaw - p.yaw) * Math.min(1, dt * 14);
 	else if (aiming || S.view === 'first') p.yaw = p.camYaw;
-	else if (moving > .3) p.yaw += wrapA(Math.atan2(p.vel.x, p.vel.z) - p.yaw) * Math.min(1, dt * 10);
+	else if (wish.lengthSq() > .001 || moving > .8) { const e = wrapA((wish.lengthSq() > .001 ? Math.atan2(wish.x, wish.z) : Math.atan2(p.vel.x, p.vel.z)) - p.yaw), max = lerp(11, 7.5, clamp(moving / 6, 0, 1)) * dt; p.yaw += clamp(e * Math.min(1, dt * 11), -max, max); }
 	p.aim = lerp(p.aim, aiming && !isMelee(weapon()) ? 1 : 0, 1 - Math.exp(-14 * dt));
 	p.punch = Math.max(0, p.punch - dt * 2.5);
 	// tutorial counters
@@ -4286,7 +4302,7 @@ setInterval(drawChat, 1000);
 const r1 = v => Math.round(v * 10) / 10;
 const online = createOnline({
 	scene, camera, makeCraft, ride: (k, h) => boarding.ride(k, h), avDist: () => useRealModels() ? avDist() : 0, makeChute, airTick: (r, dt) => craft?.remote(r, dt), airGone: o => craft?.dropFx(o),
-	getLocal: () => { const p = player, c = p?.car; const q = c ? c.pos : game.inside ? game.inside.back : p?.pos; return p ? { p: [q.x, q.y, q.z], yaw: p.yaw, k: p.k, run: p.run, aim: p.aim, ground: p.onGround, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, x: { av: S.armor > 0 ? S.vest : 0, bd: S.avatar ?? 0, pn: p.punch > .05 ? r1(p.punch) : undefined, rl: p.reload > 0 ? 1 : undefined, fl: p.fall > 0 ? r1(p.fall) : undefined, ...netplay.stateExtra(), ...modes.stateExtra(), sp: guard.on && !p.dead ? 1 : undefined, sw: p.swim && !p.dead ? 1 : undefined, pt: living?.petTag(), cr: airState(), ch: craft?.eject.open ? 1 : undefined }, car: c ? { pedal: c.V.light && c.throttle > 0, type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, a: c.a, vf: c.vf, steer: c.steerA, siren: c.siren } : null } : { p: [0, 0, 0] }; },
+	getLocal: () => { const p = player, c = p?.car; const q = c ? c.pos : game.inside ? game.inside.back : p?.pos; return p ? { p: [q.x, q.y, q.z], yaw: p.yaw, k: p.k, run: p.run, aim: p.aim, ground: p.onGround && !p.climb, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, x: { av: S.armor > 0 ? S.vest : 0, bd: S.avatar ?? 0, pn: p.punch > .05 ? r1(p.punch) : undefined, rl: p.reload > 0 ? 1 : undefined, fl: p.fall > 0 ? r1(p.fall) : undefined, ...netplay.stateExtra(), ...modes.stateExtra(), sp: guard.on && !p.dead ? 1 : undefined, sw: p.swim && !p.dead ? 1 : undefined, pt: living?.petTag(), cr: airState(), ch: craft?.eject.open ? 1 : undefined }, car: c ? { pedal: c.V.light && c.throttle > 0, type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, a: c.a, vf: c.vf, steer: c.steerA, siren: c.siren } : null } : { p: [0, 0, 0] }; },
 	onHit: (dmg, from, inCar, fromId, push) => {
 		if (player.dead || game.inside || guard.on) return;
 		if (push) { // run over by another player's car; the driver may not have seen us get into a car or hide yet
@@ -4489,7 +4505,7 @@ window.eungaeOnline.subscribe = window.eungaeOnline.on_;
 if (isMobile) RD.setCap(3); // bodies falling at the same time
 // feet of someone whose body is on the surface (a developer, here or on another screen) stay up there too; motion.js asks from .3 above
 MO.init({ ground: (x, z, y) => { const g = SW.footY(x, z, y); return g < SW.WATER_Y && y > SW.WATER_Y + .25 && SW.offshore(x, z, y) > 0 ? SW.WATER_Y : g; }, rest: SW.restY, wet: SW.inWater, solids: (x, z, r) => solidsNear(x, z, r), cars: (x, z) => { const l = []; for (const c of cars) if (!c.V.bike && Math.abs(c.pos.x - x) < 5 && Math.abs(c.pos.z - z) < 5) l.push({ x: c.pos.x, y: c.pos.y, z: c.pos.z, c: Math.cos(c.a), s: Math.sin(c.a), w: c.V.W / 2, l: c.V.L / 2, h: c.V.H * .62 }); return l; } });
-window.__game = { occlusion, riders, boarding, bombs, dev, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, exitCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
+window.__game = { buildGrid, occlusion, riders, boarding, bombs, dev, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, exitCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
 Object.defineProperty(window.__game, 'cullChunks', { get: () => cullChunks });
 window.__game.ultra = () => ultra;
 window.__craftSpots = craftSpots; window.__life = () => life; window.__living = () => living; window.__fun = () => fun;

@@ -154,9 +154,12 @@ function show(h, R) {
 	fingers(R, h.userData.mo); carry(h, R);
 }
 function fingers(R, m) {
-	const holding = !!R.handM?.children.some(c => c.visible), lg = m?.leftGrip > .4 && m.gun ? 1 : .3, key = holding + '|' + lg; if (R.fkey === key) return; R.fkey = key;
-	for (const f of R.fingers) { f.b.quaternion.copy(f.q0).multiply(f.thumb ? _q.setFromAxisAngle(AX_T, holding ? TUNE.thumb : .1) : _q.setFromAxisAngle(AX_F, f.curl * FCURL * (holding ? 1 : .3))); f.b.updateMatrix(); }
-	for (const f of R.off) { f.b.quaternion.copy(f.q0).multiply(_q.setFromAxisAngle(AX_F, f.curl * FCURL * lg)); f.b.updateMatrix(); }
+	// loose while walking, half closed while running, fists in a fight, and everybody's hands hang a little differently
+	const holding = !!R.handM?.children.some(c => c.visible), fist = m?.fist || 0, own = .22 + ((m?.r || 0) * 5 % 1) * .2, want = Math.max(own, fist), left = m?.leftGrip > .4 && m.gun ? 1 : want;
+	const go = (now, to) => now === undefined || Math.abs(to - now) < .03 ? to : now + (to - now) * .25; const a = go(R.fa, holding ? 1 : want), b = go(R.fb, left);
+	if (R.fkey === 1 && a === R.fa && b === R.fb) return; R.fkey = 1; R.fa = a; R.fb = b;
+	for (const [i, f] of R.fingers.entries()) { f.b.quaternion.copy(f.q0).multiply(f.thumb ? _q.setFromAxisAngle(AX_T, holding ? TUNE.thumb : a * .4) : _q.setFromAxisAngle(AX_F, f.curl * FCURL * (holding ? 1 : a * (.8 + (i / 3 | 0) * .13)))); f.b.updateMatrix(); }
+	for (const [i, f] of R.off.entries()) { f.b.quaternion.copy(f.q0).multiply(_q.setFromAxisAngle(AX_F, f.curl * FCURL * (b === 1 ? 1 : b * (.8 + (i / 3 | 0) * .13)))); f.b.updateMatrix(); }
 }
 // the stand-in's joints: straight limbs, mirrored (its gun hand is on the other side)
 const stand = { K: null, pre: null };

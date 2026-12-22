@@ -144,6 +144,8 @@ export function bodyHit(owner, point, dir, power) {
 	m.hit = { t: clock, x: dir.x / l * power, y: (dir.y || 0) * power * .4, z: dir.z / l * power, h: y, side, power };
 	if (m.rag) { RD.push(m.rag, point, m.hit); return; }
 	if (m.die && m.die !== 'done' && m.die.t > .05) { m.die.len = Math.min(m.die.len, m.die.t + (power > 4.2 || y > 1.4 ? 0 : .15)); if (power > 2.5) m.lastDie = null; } // another bullet ends it
+	m.pain = Math.min(1, (m.pain || 0) + power * .22);
+	if (power > 1.8 && owner?.shoved !== undefined) { const v = Math.min(2.4, power * .55); m.sx = dir.x / l * v; m.sz = dir.z / l * v; } // knocked back a step or two
 	const k = clamp(power, 0, 6) * 2.3;
 	if (y > 1.4) { m.neck.v += lz * k * 2.6; m.roll.v -= lx * k * 1.2; m.pitch.v += lz * k * .8; }
 	else if (y > .85) { m.pitch.v += lz * k * 2.6; m.roll.v -= lx * k * 1.9; m.twist.v += (side * lz * 14 - lx * .6) * k * .55; if (Math.abs(side) > .12) (side > 0 ? m.shL : m.shR).v += k * 3; m.neck.v -= lz * k * .9; }
@@ -205,6 +207,10 @@ export function pose(h, s, K, owner) {
 	if (m.rag && Math.hypot(px - m.x, pz - m.z) > 1.5 && clock > m.t0 + .05) { RD.drop(m.rag); m.rag = null; m.up = 0; m.first = true; } // moved elsewhere: a new life
 	if (!s.dead) m.die = null;
 	else if (!m.rag && m.die !== 'done') { m.die ||= howToDie(m, s); if (m.die !== 'done' && (m.die.t += dt) >= m.die.len) m.die = 'done'; }
+	if (m.pain) m.pain = Math.max(m.die && m.die !== 'done' ? .9 : 0, m.pain - dt * .35);
+	if (m.sx || m.sz) { // the feet follow, because the body really moves
+		const k = Math.exp(-dt * 5); if (owner?.pos && !want) { owner.pos.x += m.sx * dt; owner.pos.z += m.sz * dt; owner.collide?.(.34); h.position.x = owner.pos.x; h.position.z = owner.pos.z; } m.sx *= k; m.sz *= k; if (Math.hypot(m.sx, m.sz) < .08) m.sx = m.sz = 0;
+	}
 	const dying = m.die && m.die !== 'done' ? m.die : null;
 	if (dying) staggerOn(h, m, dying, owner, dt);
 	if (want && !dying && !m.rag && !m.up) startFall(h, m, s, K);
@@ -235,7 +241,7 @@ export function pose(h, s, K, owner) {
 	// ---- in the air
 	if (s.air) { m.airT += dt; } else { if (m.airT > .28) { m.land = 1; m.landK = clamp(m.airT * 1.1, .35, 1); } m.airT = 0; }
 	m.air += ((s.air && m.airT > .02 ? 1 : 0) - m.air) * e(s.air ? 13 : 16);
-	if (m.air > .01) { sample('jumpUp', .55 + Math.min(m.airT, .5) * 1.1, tmp); mix(base, tmp, m.air); }
+	if (m.air > .01) { sample('jumpUp', .55 + Math.min(m.airT, .5) * 1.1, tmp); if (m.airT > .5) mix(tmp, sample('jumpAir', clock * 1.2 + m.r, tmp2), smooth(.5, .9, m.airT)); mix(base, tmp, m.air); }
 	if (m.land > 0) { m.land -= dt / .5; const k = Math.max(0, m.land); sample('land', (1 - k) * .55, tmp); mix(base, tmp, smooth(0, .5, k) * m.landK * (1 - m.mv * .55)); }
 	// ---- one-off movements: punches, swings, reloading, getting into a car ...
 	if (s.punch > m.lastPunch + .3 || s.punchL > m.lastPunchL + .3) strike(m, s);
@@ -255,6 +261,7 @@ export function pose(h, s, K, owner) {
 	if (!s.fp) { turnBy(0, 1, 0, 0, leanF); turnBy(0, 0, 0, 1, leanS); }
 	if (Math.abs(m.legYaw) > .01) { turnBy(0, 0, 1, 0, m.legYaw); turnBy(B.spine1, 0, 1, 0, -m.legYaw * .55); turnBy(B.spine2, 0, 1, 0, -m.legYaw * .45); }
 	if (m.turnT) { const k = Math.sin(m.turnT * Math.PI), f = m.turnFrom > 0 === m.turnT < .5; const i = f ? B.thighL : B.thighR; turnBy(i, 1, 0, 0, -.42 * k * Math.abs(Math.sin(m.turnT * 2 * Math.PI))); turnBy(i + 1, 1, 0, 0, .75 * k * Math.abs(Math.sin(m.turnT * 2 * Math.PI))); }
+	if (!s.fp && !s.zombie && m.sw < .1) manner(m, s, dt, speed);
 	// ---- hits, recoil: springs
 	spr(m.pitch, dt, 2.6, .5); spr(m.roll, dt, 2.4, .5); spr(m.twist, dt, 3, .5); spr(m.neck, dt, 3.4, .45); spr(m.buckle, dt, 2.2, .7); spr(m.shL, dt, 3.2, .5); spr(m.shR, dt, 3.2, .5); spr(m.kick, dt, 6, .6); spr(m.rise, dt, 4.2, .65);
 	const pt = clamp(m.pitch.x, -.9, .9), rl = clamp(m.roll.x, -.7, .7), tw = clamp(m.twist.x, -.8, .8);
@@ -267,7 +274,11 @@ export function pose(h, s, K, owner) {
 	// ---- weapon
 	if (s.grab && K.off) { // a hand on the door
 		const dx = s.grab.x - px, dy = s.grab.y - py, dz = s.grab.z - pz, x = dx * cy - dz * sy, z = dx * sy + dz * cy; m.gw = lerp(m.gw || 0, 1, e(14)); if (x > 0) reach(B.armL, B.foreL, B.handL, x, dy, z, 1, -1, 0, m.gw); else reach(B.armR, B.foreR, B.handR, x, dy, z, -1, -1, 0, m.gw); } else m.gw = 0;
-	if (s.haul > 0) { const y = s.haulY - py + .04; reach(B.armL, B.foreL, B.handL, .26, y, .42, 1, .2, -.6, s.haul); reach(B.armR, B.foreR, B.handR, -.26, y, .42, -1, .2, -.6, s.haul); } // hands on the edge
+	if (s.haul > 0) {
+		const y = s.haulY - py + .04, z = s.haulZ === undefined ? .42 : clamp(s.haulZ, -.3, .6), w = s.haul;
+		if (s.over) { turnBy(0, 0, 0, 1, -.5 * w); turnBy(B.spine1, 0, 0, 1, .12 * w); const hy = P[1] - .16, lz = P[2] + .3; reach(B.thighL, B.calfL, B.footL, -.42, hy, lz, .1, .7, .7, w); reach(B.thighR, B.calfR, B.footR, -.62, hy + .1, lz + .06, -.1, .7, .7, w); reach(B.armL, B.foreL, B.handL, .4, y, z, 1, 0, -.5, w); turnBy(B.armR, 0, 0, 1, -.9 * w); } // one hand on the wall, legs swung out to the other side
+		else { reach(B.armL, B.foreL, B.handL, .26, y, z, 1, .2, -.6, w); reach(B.armR, B.foreR, B.handR, -.26, y, z, -1, .2, -.6, w); }
+	} // hands on the edge
 	if (s.duck > 0) { turnBy(B.spine1, 1, 0, 0, s.duck * .5); turnBy(B.neck, 1, 0, 0, s.duck * .5); turnBy(B.spine1, 0, 0, 1, s.side * s.duck * .5); }
 	m.gun = 0; if (s.gun && !s.zombie) hold(m, s, K, e);
 	else if (s.aim > .05 && !s.zombie && !s.fp) { turnBy(B.spine2, 1, 0, 0, -(s.pitch || 0) * .3 * s.aim); }
@@ -279,6 +290,7 @@ export function pose(h, s, K, owner) {
 	if (s.yield || m.kn > .01) kneel(m, s, K, e);
 	if (dying?.knees) toKnees(m, dying, K);
 	if (m.up > 0) { const lo = Math.min(P[1] - .1, P[28] - .03, P[40] - .03, P[46] - .06, P[58] - .06, P[52] - .02, P[64] - .02); for (let i = 1; i < NB * 3; i += 3) P[i] -= lo; } // something always touches the ground while getting up
+	m.fist = m.act && /jab|cross|hook/.test(m.act.clip) || s.guard > .2 ? .95 : speed > 3.5 ? .55 : m.die && m.die !== 'done' ? .6 : 0;
 	finish(h, m, K, dt);
 	return true;
 }
@@ -321,7 +333,7 @@ function strike(m, s) {
 	const left = (s.punchL || 0) > (m.lastPunchL || 0) + .3;
 	if (s.zombie) m.act = { clip: 'zbite', from: .35, to: 1.5, speed: 1.35 };
 	else if (s.melee) m.act = s.blade ? (m.combo++ % 2 ? { clip: 'slashB', from: 0, to: .53, speed: 1.25, mask: STRIKE, out: .15 } : { clip: 'slashA', from: 0, to: .43, speed: 1.1, mask: STRIKE, out: .15 }) : { clip: 'swing', from: .2, to: 1.1, speed: 1.6, mask: STRIKE };
-	else { const c = left ? 'jab' : m.combo++ % 2 && !s.guard ? 'jab' : 'cross'; m.act = { clip: c, from: .08, to: c === 'jab' ? .7 : .8, speed: 1.5, full: 1, out: .2 }; }
+	else { const n = left ? 0 : m.combo++ % 3, c = left ? 'jab' : s.guard ? 'cross' : ['cross', 'jab', 'hook'][n]; m.act = { clip: c, from: .08, to: c === 'jab' ? .7 : c === 'hook' ? .46 : .8, speed: c === 'hook' ? 1.15 : 1.5, full: 1, out: .2 }; }
 	m.actT = 0;
 }
 // shoulders, arms and hands round the weapon. The barrel always points exactly where the shot goes.
@@ -360,6 +372,28 @@ function hold(m, s, K, e) {
 	m.leftGrip = two ? 1 : a;
 }
 // feet on kerbs and steps, for bodies near the camera; hips sink so the lower foot reaches
+// A foot that carries weight stays exactly where it was put down: the recorded steps never fit the real speed, a start, a stop or a
+// bend perfectly, and that small mismatch is what makes feet look like they skate. m.ft: per foot the distance (world, metres) it is held
+// away from the recorded place. Standing still with a foot in the wrong place, the person takes a small step to put it right.
+function holdFeet(h, m, K, c, sn) {
+	const F = m.ft ||= [0, 1].map(() => ({ x: 0, z: 0, ox: 0, oz: 0, up: 0, on: false, lx: 0, lz: 0, st: 0, sx: 0, sz: 0, n: 0 })), dt = Math.max(1e-3, clock - (m.fT ?? clock - .016)); m.fT = clock;
+	const lowest = Math.min(P[49], P[61]), speed = Math.hypot(m.vx, m.vz), still = m.mv < .35 && !m.turnT; let any = false;
+	for (let i = 0; i < 2; i++) {
+		const f = F[i], o = F[1 - i], b = i ? 60 : 48, wx = h.position.x + P[b] * c + P[b + 2] * sn, wz = h.position.z - P[b] * sn + P[b + 2] * c;
+		const v = Math.hypot(wx - f.x, wz - f.z) / dt; f.x = wx; f.z = wz; if (!f.n++ || dt > .2) { f.on = false; f.ox = f.oz = f.st = 0; continue; }
+		const down = P[b + 1] < Math.max(lowest, K.ankle) + .045 && v < .55 + speed * .5;
+		if (f.st > 0) { // the correcting step
+			f.st = Math.max(0, f.st - dt / .3); const k = smooth(0, 1, f.st); f.ox = f.sx * k; f.oz = f.sz * k; f.up = Math.sin(f.st * Math.PI) * .055; f.on = false;
+		} else if (down && !m.turnT) {
+			if (!f.on) { f.on = true; f.lx = wx + f.ox; f.lz = wz + f.oz; }
+			f.ox = f.lx - wx; f.oz = f.lz - wz; const l = Math.hypot(f.ox, f.oz), max = still ? .3 : .2;
+			if (l > max) { const k = max / l; f.ox *= k; f.oz *= k; f.lx = wx + f.ox; f.lz = wz + f.oz; }
+			f.up *= Math.exp(-20 * dt); if (still && speed < .15 && l > .045 && !(o.st > 0)) { f.st = 1; f.sx = f.ox; f.sz = f.oz; }
+		} else { f.on = false; const k = Math.exp(-(m.turnT ? 8 : 13) * dt); f.ox *= k; f.oz *= k; f.up *= k; }
+		if (Math.abs(f.ox) + Math.abs(f.oz) + f.up > .002) any = true;
+	}
+	return any;
+}
 function plant(h, m, s, K, drop, yaw, e) {
 	let dl = 0, dr = 0; const c = Math.cos(yaw), sn = Math.sin(yaw), y0 = h.position.y;
 	if (s.near && ctx && !s.air) {
@@ -367,13 +401,27 @@ function plant(h, m, s, K, drop, yaw, e) {
 		dl = gr(B.footL); dr = gr(B.footR);
 	}
 	m.gl = lerp(m.gl || 0, dl, e(16)); m.gr = lerp(m.gr || 0, dr, e(16)); m.gd = lerp(m.gd || 0, Math.min(0, dl, dr), e(10));
-	const low = m.gd - drop; if (Math.abs(low) + Math.abs(m.gl) + Math.abs(m.gr) < .004) return;
-	const lx = P[48], ly = P[49], lz = P[50], rx = P[60], ry = P[61], rz = P[62];
+	const low = m.gd - drop, held = s.near && !s.air && !s.yield && !(m.up > 0) && !m.die ? holdFeet(h, m, K, c, sn) : (m.ft = null);
+	if (!held && Math.abs(low) + Math.abs(m.gl) + Math.abs(m.gr) < .004) return;
+	let lx = P[48], ly = P[49], lz = P[50], rx = P[60], ry = P[61], rz = P[62];
+	if (held) { const [a, b] = m.ft; lx += a.ox * c - a.oz * sn; lz += a.ox * sn + a.oz * c; ly += a.up; rx += b.ox * c - b.oz * sn; rz += b.ox * sn + b.oz * c; ry += b.up; }
 	for (let i = 0; i < NB; i++) P[i * 3 + 1] += low;
 	QC.set(W.subarray(64, 68)); const fl = QC.slice(), fr = W.slice(80, 84);
-	reach(B.thighL, B.calfL, B.footL, lx, ly + m.gl, lz, .1, 0, 1); reach(B.thighR, B.calfR, B.footR, rx, ry + m.gr, rz, -.1, 0, 1); setRot(B.footL, fl); setRot(B.footR, fr);
+	reach(B.thighL, B.calfL, B.footL, lx, ly + m.gl, lz, .1 + Math.sin(m.legYaw), 0, Math.cos(m.legYaw)); reach(B.thighR, B.calfR, B.footR, rx, ry + m.gr, rz, -.1 + Math.sin(m.legYaw), 0, Math.cos(m.legYaw)); setRot(B.footL, fl); setRot(B.footR, fr);
 }
 
+// nobody walks quite like anybody else: posture, shoulders, how far the toes point out, how wide the arms hang. And everybody breathes,
+// harder after running
+function manner(m, s, dt, speed) {
+	const own = s.look === undefined ? 1 : .35, a = m.r, b = (m.r * 7.3) % 1, c = (m.r * 13.7) % 1, w = own * (1 - m.aim) * (1 - m.crouch);
+	const stoop = (a * a * .16 - .03) * w, toes = (b - .3) * .13 * w, wide = (c - .35) * .16 * w;
+	turnBy(B.spine1, 1, 0, 0, stoop); turnBy(B.neck, 1, 0, 0, -stoop * .7); turnBy(B.thighL, 0, 1, 0, toes); turnBy(B.thighR, 0, 1, 0, -toes);
+	turnBy(B.armL, 0, 0, 1, wide); turnBy(B.armR, 0, 0, 1, -wide);
+	const sway = (b - .5) * .07 * w * m.mv; if (Math.abs(sway) > .003) { const k = Math.sin(m.ph * Math.PI * 2) * sway; turnBy(B.spine1, 0, 0, 1, k); turnBy(B.neck, 0, 0, 1, -k); }
+	m.puff = clamp((m.puff || 0) + dt * (speed > 4.4 ? .16 : -.11), 0, 1); m.br = (m.br || 0) + dt * (.24 + .5 * m.puff);
+	const lung = Math.sin((m.br + m.r) * Math.PI * 2), tired = m.puff * (1 - m.mv), k = (.008 + .034 * m.puff) * lung;
+	turnBy(B.spine1, 1, 0, 0, tired * .16 - k); turnBy(B.neck, 1, 0, 0, k - tired * .05); turnBy(B.clavL, 0, 0, 1, k * 1.3 + m.puff * .02); turnBy(B.clavR, 0, 0, 1, -k * 1.3 - m.puff * .02);
+}
 // in the water: treading on the spot, or stretched out in a crawl whose strokes go with the speed
 function swimming(m, s, dt, speed, e) {
 	m.sw = lerp(m.sw || 0, s.swim ? 1 : 0, e(6)); if (m.sw < .01) { m.sw = 0; return; }
