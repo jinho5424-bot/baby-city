@@ -1,13 +1,18 @@
 // "미친운전": the autopilot drives flat out. It picks the route with the fewest corners, takes the racing line,
 // and about 15 times a second tries many ways through the traffic (where on the road, on the gas or on the brakes)
 // and takes the fastest one that doesn't end in somebody's boot.
+// The ordinary autopilot at top speed is the same driver with manners (ap.law): it keeps to the right lane,
+// stops at red lights and leaves people more room.
 import { RX, RZ, ROAD } from './world.js';
 const STEP = 2;            // metres between two points of the driving line
-const TURN = 3.2;          // seconds a corner costs when choosing the route
+const TURN = 5;            // seconds a corner costs when choosing the route
 const CORNER = 40;         // sideways acceleration (m/s²) it dares in corners
+const CORNER_LAW = 26;
+const LANE = 2.4, STOP = 13.5; // right lane, and where to wait before a junction (from its centre)
+const HAND = 5.5;          // the handbrake helps on straights
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
-export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute }) {
+export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute, signal }) {
 	const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
 	const NX = RX.length, NZ = RZ.length, xz = (i, j) => [RX[i], RZ[j]];
 	const near = (A, v) => A.reduce((b, q, i) => Math.abs(q - v) < Math.abs(A[b] - v) ? i : b, 0);
@@ -52,8 +57,9 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute }
 		return pts;
 	}
 
+	const brakes = k => (k.V.brake || 20) + (k.V.bike ? 0 : HAND);
 	// the driving line: straight down the middle between both lanes, swinging wide before a corner and cutting it
-	function line(pts, k, vTop, end) {
+	function line(pts, k, vTop, end, corner) {
 		const V = []; // drop doubled points and the ones we just drive straight past
 		for (const p of pts) {
 			const a = V.at(-1), b = V.at(-2);
@@ -87,11 +93,11 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute }
 			for (let h = 0; h < steps; h++) {
 				const g = h / steps * Math.PI / 2, sn = Math.sin(g), cs = 1 - Math.cos(g), inside = b.w * Math.abs(2 * h / steps - 1) + .2;
 				add(x0 + (l.dx * sn + m.dx * cs) * b.R, z0 + (l.dz * sn + m.dz * cs) * b.R, l.dx * Math.cos(g) + m.dx * sn, l.dz * Math.cos(g) + m.dz * sn, b.s > 0 ? -.5 : -inside, b.s > 0 ? inside : .5);
-				P.at(-1).v = Math.min(vTop, Math.sqrt(CORNER * b.R));
+				P.at(-1).v = Math.min(vTop, Math.sqrt(corner * b.R));
 			}
 		}
 		// brake in time for every corner and for the finish
-		const brake = (k.V.brake || 20) * .86 * (k.wet || 1);
+		const brake = brakes(k) * .86 * (k.wet || 1);
 		if (end) P.at(-1).v = 0;
 		let left = 0; P.at(-1).left = 0;
 		for (let q = P.length - 2; q >= 0; q--) { const d = Math.hypot(P[q + 1].x - P[q].x, P[q + 1].z - P[q].z); left += d; P[q].left = left; P[q].v = Math.min(P[q].v, Math.sqrt(P[q + 1].v ** 2 + 2 * brake * d)); }
@@ -108,8 +114,31 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute }
 			goal = ai.roam;
 		}
 		const pts = route(k, goal);
-		ai.path = line(pts, k, k.V.speed * 1.5, !!wp); ai.at = 0; ai.planT = game.time; ai.wpx = wp?.x; ai.wpz = wp?.z; ai.lat = null; ai.thinkT = 0;
+		ai.path = line(pts, k, k.V.speed * 1.5, !!wp, ai.law ? CORNER_LAW : CORNER); ai.stops = ai.law ? stops(pts, ai.path) : []; ai.at = 0; ai.planT = game.time; ai.wpx = wp?.x; ai.wpz = wp?.z; ai.lat = null; ai.thinkT = 0;
 		onRoute?.(pts);
+	}
+
+	// where to wait on this route when the light is red
+	function stops(pts, P) {
+		const out = []; let from = 0;
+		for (let q = 1; q < pts.length - 1; q++) {
+			const [x, z] = pts[q], dx = x - pts[q - 1][0], dz = z - pts[q - 1][1], l = Math.hypot(dx, dz); if (l < STOP) continue;
+			const sx = x - dx / l * STOP, sz = z - dz / l * STOP; let b = from, bd = Infinity;
+			for (let i = from; i < P.length; i++) { const d = (P[i].x - sx) ** 2 + (P[i].z - sz) ** 2; if (d < bd) { bd = d; b = i; } else if (bd < 400 && d > bd + 900) break; }
+			out.push({ i: b, axis: Math.abs(dx) > Math.abs(dz) ? 'x' : 'z' }); from = b;
+		}
+		return out;
+	}
+	// how fast may we go so that no light is run? Looks at what the light will show when we get there
+	function lights(k, ai, v) {
+		const brake = brakes(k) * .7, reach = v * v / (2 * brake) + 40; let top = Infinity;
+		for (const s of ai.stops) {
+			const d = (s.i - ai.at) * STEP; if (d < -2) continue; if (d > reach) break;
+			if (v > 5 && v * v / (2 * brakes(k)) > d + 3) continue; // too late to stop
+			const t = Math.max(0, d) / Math.max(4, (v + Math.min(k.V.speed, Math.sqrt(v * v + k.V.acc * Math.max(0, d)))) / 2);
+			if (signal(s.axis, t) !== 'g') top = Math.min(top, d < 1.5 ? 0 : Math.sqrt(2 * brake * d));
+		}
+		return top;
 	}
 
 	// everything that can be hit in the next seconds, with its speed (measured, so it works for people and other players too)
@@ -122,7 +151,7 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute }
 			out.push({ x, z, vx, vz, L, W, sin: Math.sin(a), cos: Math.cos(a), m });
 		};
 		for (const o of cars) if (o !== k) add(o, o.V.L, o.V.W, o.a, .3);
-		for (const n of npcs) if (!n.dead && !n.off) add(n, .7, .7, 0, .35);
+		for (const n of npcs) if (!n.dead && !n.off) add(n, .7, .7, 0, ai.law ? .8 : .35);
 		for (const r of remotes()) if (r.pos) add(r, r.car ? 4.8 : .7, r.car ? 2 : .7, r.car?.a ?? 0, .5);
 		ai.seen = seen; ai.seenT = game.time;
 		return out;
@@ -130,10 +159,10 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute }
 
 	// drive ahead in thought: move over to `lat`, stay on the gas for `gas` seconds, then brake. Returns the first thing hit, or null
 	function tryOut(k, ai, obs, lat, gas, H) {
-		const P = ai.path, V = k.V, acc = V.acc, brk = (V.brake || 20) * .85, dt = .08;
+		const P = ai.path, V = k.V, acc = V.acc, brk = brakes(k) * .85, dt = .08;
 		let v = Math.max(0, k.vf), s = ai.at, e = ai.err;
 		for (let t = dt; t < H; t += dt) {
-			const top = P[Math.min(P.length - 1, Math.round(s))].v;
+			const top = Math.min(ai.cap, P[Math.min(P.length - 1, Math.round(s))].v);
 			v = t <= gas ? (v < top ? Math.min(top, v + acc * (1 - Math.min(1, v / (V.speed * 1.1)) * .65) * dt) : Math.max(top, v - brk * dt)) : v - brk * dt;
 			if (v < 1.5) return null;
 			s += v * dt / STEP; if (s >= P.length - 1) return null;
@@ -153,10 +182,11 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute }
 	function think(k, ai) {
 		const v = Math.max(0, k.vf), H = clamp(v / (k.V.brake || 20) * 1.15, 1.6, 4.2), obs = obstacles(k, ai, v * H + 45), P = ai.path;
 		const here = P[ai.at], off = here.hi + here.lo, mid = off / 2; // middle of the road, seen from the driving line
+		const far = P[Math.min(P.length - 1, ai.at + Math.round(clamp(v * .3, 5, 30) / STEP))], pref = ai.law ? clamp((far.lo + far.hi) / 2 + LANE, far.lo, far.hi) : 0;
 		let best = null;
-		const lats = new Set([0, clamp(mid, here.lo, here.hi)]); for (let l = -4; l <= 4; l += .5) lats.add(clamp(l, here.lo, here.hi)); if (ai.lat != null) lats.add(ai.lat);
+		const lats = new Set([pref, 0, clamp(mid, here.lo, here.hi)]); for (let l = -4; l <= 4; l += .5) lats.add(clamp(l, here.lo, here.hi)); if (ai.lat != null) lats.add(ai.lat);
 		for (const lat of lats) {
-			let cost = Math.abs(lat) * .7 + Math.abs(lat - (ai.lat ?? ai.err)) * 1.1, gas = true;
+			let cost = Math.abs(lat - pref) * .7 + Math.abs(lat - (ai.lat ?? ai.err)) * 1.1, gas = true;
 			const a = tryOut(k, ai, obs, lat, 99, H);
 			if (a) {
 				cost += 10 + 14 * (1 - a.t / H);
@@ -191,6 +221,7 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute }
 		ai.err = -(k.pos.x - p.x) * p.dz + (k.pos.z - p.z) * p.dx;
 		if (Math.abs(ai.err) < 4) ai.joined = true;
 		if (ai.wpx != null && p.left < 5 && Math.abs(k.vf) < 4) { ai.done = true; k.throttle = 0; k.nosOn = false; return; }
+		ai.cap = ai.law ? lights(k, ai, Math.max(0, k.vf)) : Infinity; // a red light
 		if ((ai.thinkT -= dt) <= 0) { ai.thinkT = .066; think(k, ai); }
 		// steer for a point ahead on the chosen line
 		const v = Math.max(0, k.vf), look = clamp(v * .3, 5, 30), q = P[Math.min(P.length - 1, ai.at + Math.round(look / STEP))], lat = clamp(ai.lat, q.lo, q.hi);
@@ -203,13 +234,15 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute }
 		if (Math.abs(diff) > .7) want = Math.min(want, 6); // still turning round, in several goes if the street is too narrow
 		if (Math.abs(diff) > 1.1 && v < 8 && edge(k, ai, 1)) { ai.back = 1; ai.backSteer = Math.sign(diff); }
 		if (!ai.joined) want = Math.min(want, 9);
+		want = Math.min(want, ai.cap);
 		if (!ai.gas) want = 0;
 		k.throttle = want > v + 1 ? 1 : clamp((want - v) * .8, -1, 1);
 		if (want < .5 && v < .6) k.throttle = 0;
+		k.hand = !k.V.bike && !k.drift && k.throttle < -.6 && v > 10 && Math.abs(k.steer) < .15;
 		// nitro on the straights
-		if (k.V.nitro) { k.nos = Math.min(1, (k.nos ?? 1) + dt / 12); k.nosOn = k.throttle === 1 && want > v + 10 && v > 12 && Math.abs(diff) < .12 && k.nos > (k.nosOn ? 0 : .25); if (k.nosOn) k.nos = Math.max(0, k.nos - dt / (2.5 + k.V.nitro * .7)); } else k.nosOn = false;
+		if (k.V.nitro) { k.nos = Math.min(1, (k.nos ?? 1) + dt / 12); k.nosOn = k.throttle === 1 && want > v + 10 && v > Math.max(12, k.V.speed * .25) && Math.abs(diff) < .12 && k.nos > (k.nosOn ? 0 : .25); if (k.nosOn) k.nos = Math.max(0, k.nos - dt / (2.5 + k.V.nitro * .7)); } else k.nosOn = false;
 		// going nowhere for a while
-		ai.still = Math.abs(k.vf) < .8 ? (ai.still || 0) + dt : 0;
+		ai.still = Math.abs(k.vf) < .8 && ai.cap > 2 ? (ai.still || 0) + dt : 0;
 		if (ai.still > (want > 2 ? .8 : 2)) { ai.still = 0; ai.back = .9 + rand() * .7; ai.backSteer = Math.abs(diff) > .3 ? Math.sign(diff) : rand() < .5 ? -.6 : .6; }
 	}
 	return { drive };
