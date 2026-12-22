@@ -200,7 +200,7 @@ export function pose(h, s, K, owner) {
 	if (m.rag && Math.hypot(px - m.x, pz - m.z) > 1.5 && clock > m.t0 + .05) { RD.drop(m.rag); m.rag = null; m.up = 0; m.first = true; } // moved elsewhere: a new life
 	if (want && !m.rag && !m.up) startFall(h, m, s, K);
 	if (m.rag) { if (lie(h, m, s, K, owner, dt)) return true; }
-	else if (m.up > 0) { m.up -= dt; if (want && (s.dead || s.down)) { m.up = 0; startFall(h, m, s, K); if (lie(h, m, s, K, owner, 0)) return true; } }
+	else if (m.up > 0) { m.up = Math.max(0, m.up - dt); if (want && (s.dead || s.down)) { m.up = 0; startFall(h, m, s, K); if (lie(h, m, s, K, owner, 0)) return true; } }
 	// ---- how the body really moves, from its change of place
 	if (dt > 1e-4) {
 		let vx = (px - m.x) / dt, vz = (pz - m.z) / dt; if (vx * vx + vz * vz > 900 || m.first) { vx = vz = 0; m.yv = 0; m.yaw = yaw; }
