@@ -257,7 +257,7 @@ function setupPost() {
 	renderer.setPixelRatio(q.pr);
 	renderer.setSize(innerWidth, innerHeight, false);
 	viewW = viewH = 0;
-	composer?.dispose();
+	if (composer) { for (const p of composer.passes) p.dispose(); composer.dispose(); } // the composer leaves the pictures of its passes behind
 	ultra ||= createUltra({ renderer, scene, camera, sun, hemi, sky, sky2, skyScene, stars, lampLights, headL, headT, fxLight, isMobile, world, cars, npcs, game, player: () => player, waterNormals: T.waterNormals(), renewEnv() { envTimer = -1; lastEnvSun.set(0, -2, 0); } });
 	ultra.setMode(S.quality === 'ultra');
 	const [uGrab, uLight] = ultra.on ? ultra.passes() : [];
@@ -3103,7 +3103,7 @@ function openPause() {
 	updateAdminBadge();
 }
 function showUltraRows() { // switches for the heavy ultra effects; automatic resolution never touches ultra on a computer
-	document.querySelectorAll('.ultraRow').forEach(r => r.hidden = !ultra?.on); $('autoResRow').hidden = S.quality === 'ultra' && !isMobile;
+	document.querySelectorAll('.ultraRow').forEach(r => r.hidden = !ultra?.on); if (!ultra?.rays) $('uRTRow').hidden = true; $('autoResRow').hidden = S.quality === 'ultra' && !isMobile;
 }
 function closePause() { $('pause').hidden = true; uiOpen = null; lockPointer(); save(); }
 $('resume').onclick = closePause;

@@ -88,8 +88,9 @@ export function buildCityBVH(scene, world) {
 	return { nodes: dataTex(nd), tris: dataTex(tr), count: n, dispose() { this.nodes.dispose(); this.tris.dispose(); } };
 }
 
-export const TRACE_GLSL = /* glsl */`
-uniform highp sampler2D uNodes, uTris; uniform vec3 uKeyDir, uKeyCol, uAmbUp, uAmbLow; uniform float uRtNight;
+const LIGHT = 'uniform vec3 uKeyDir, uKeyCol, uAmbUp, uAmbLow; uniform float uRtNight;\n';
+const TRACE = /* glsl */`
+uniform highp sampler2D uNodes, uTris;
 vec4 nodeAt(int i) { return texelFetch(uNodes, ivec2(i & ${W - 1}, i >> ${Math.log2(W)}), 0); }
 vec4 triAt(int i) { return texelFetch(uTris, ivec2(i & ${W - 1}, i >> ${Math.log2(W)}), 0); }
 vec3 unpackRt(float f) { int i = int(f); vec3 c = vec3(float(i >> 16), float((i >> 8) & 255), float(i & 255)) / 255.; return c * c; }
@@ -122,6 +123,8 @@ int traceCity(vec3 o, vec3 d, float tm, bool any, out float th) {
 	}
 	return best;
 }
+`;
+const SHADE = /* glsl */`
 vec3 ambRt(vec3 n) { return mix(uAmbLow, uAmbUp, n.y * .5 + .5); }
 // light leaving the surface a ray has hit, towards the ray's start
 vec3 shadeCity(int tri, vec3 o, vec3 d, float t) {
@@ -132,5 +135,11 @@ vec3 shadeCity(int tri, vec3 o, vec3 d, float t) {
 	if (c.w > .5) { float f = .25 + .75 * pow(1. - abs(dot(n, d)), 5.); return mix(col * .3, ambRt(reflect(d, n)) * 1.2, f) + em * uRtNight * 4.; }
 	return col + em * (.12 + uRtNight * 1.5);
 }
-vec3 shadeGround(vec3 p) { return vec3(.13) * (uKeyCol * max(0., uKeyDir.y) * .3183 + uAmbUp); }
 `;
+const GROUND = 'vec3 shadeGround(vec3 p) { return vec3(.13) * (uKeyCol * max(0., uKeyDir.y) * .3183 + uAmbUp); }\n';
+// Phones get no rays: the structure takes hundreds of megabytes while it is built, and tracing on a car that fills the
+// screen is a sudden load; a phone closes the page for either. Same names, but nothing is ever hit.
+export const traceGLSL = rays => LIGHT + (rays ? TRACE + SHADE : /* glsl */`
+int traceCity(vec3 o, vec3 d, float tm, bool any, out float th) { th = tm; return -1; }
+vec3 shadeCity(int tri, vec3 o, vec3 d, float t) { return vec3(0.); }
+`) + GROUND;
