@@ -1,0 +1,124 @@
+// Off-duty life: home interiors, fight club, dogs and fishing. This file finds their places in town, opens and closes
+// the indoor rooms, and routes prompts, shops and phone pages; each feature lives in its own module.
+import * as THREE from 'three';
+import * as T from './tex.js';
+import { world, groundY, buildGrid, solidsNear } from './world.js';
+import { createHome, kit } from './home.js';
+import { createFight } from './fight.js';
+import { createPets } from './pets.js';
+import { createFishing } from './fishing.js';
+
+const V3 = THREE.Vector3;
+
+export function createLiving(base) {
+	const { scene, camera, S, $, game, toast, fmt, save, pressed } = base;
+	const ctx = Object.create(base, Object.getOwnPropertyDescriptors({
+		title(t, s) { $('shopTitle').textContent = t; $('shopSub').textContent = s; },
+		head(list, t) { const h = document.createElement('div'); h.className = 'shopHead'; h.textContent = t; list.append(h); },
+		// price null = no price shown; the price is paid here before fn runs
+		item(list, sw, title, small, price, ok, fn, label) {
+			const b = document.createElement('button'); b.className = 'item';
+			b.innerHTML = `<span class="sw" style="background:${sw}"></span><span class="d"><strong>${title}</strong><small>${small || ''}</small></span><em>${label ?? (price == null ? '' : price ? fmt(price) : '무료')}</em>`;
+			b.disabled = !ok || (price || 0) > S.cash;
+			b.onclick = () => { if ((price || 0) > S.cash) return; S.cash -= price || 0; fn(); save(); }; list.append(b); return b;
+		},
+		bar, openZone, leave, goTo(k) { const s = spots[k]; base.setWaypoint(null); base.setWaypoint(s.x, s.z); base.closePhone(); toast(`🧭 ${s.name}까지 길을 표시했어요`); },
+	}));
+	const spots = {};
+	const fishing = createFishing(ctx); ctx.pier = fishing.pier;
+	const pets = ctx.pets = createPets(ctx), home = createHome(ctx), fight = createFight(ctx);
+
+	// ------------------------------------------------ places in town
+	function placeSpots(taken) {
+		const start = { x: 38, z: 65 };
+		const pick = kinds => { // nearest free stretch of pavement in front of a fitting lot
+			const c = [];
+			for (const L of world.lots) if (kinds.includes(L.special)) for (let x = L.x0 + 4; x <= L.x1 - 4; x += 4) {
+				const z = L.z1 + 1.5; if (taken.some(q => Math.hypot(q.x - x, q.z - z) < 9)) continue;
+				if (solidsNear(x, z, 3).some(s => x > s.x0 - 1.1 && x < s.x1 + 1.1 && z > s.z0 - .9 && z < s.z1 + .9)) continue;
+				c.push([Math.hypot(x - start.x, z - start.z), x, z]);
+			}
+			c.sort((a, b) => a[0] - b[0]); const q = c[0] || [0, start.x, start.z]; const s = { x: q[1], z: q[2] }; taken.push(s); return s;
+		};
+		spots.fight = { ...pick(['harbor', 'industrial', 'port', 'commercial']), name: '지하 격투장', col: '#ff5a5a', hex: 0xff3a3a, bg: '#1a0a0a', fg: '#ff5040' };
+		spots.pet = { ...pick(['commercial', 'market', 'apartments', 'homes']), name: '응애 펫샵', col: '#ffb0d8', hex: 0xffb0d8, bg: '#5a2340', fg: '#ffe6f2' };
+		const [px, pz] = fishing.pier(); spots.fish = { x: px - 3.2, z: pz - 2, name: '부두 낚시점', col: '#5ad0ff', hex: 0x5ad0ff, bg: '#123a4c', fg: '#e8f8ff' };
+		for (const k in spots) {
+			const s = spots[k], y = groundY(s.x, s.z), g = new THREE.Group(), q = kit();
+			if (k === 'fish') { // a small wooden hut
+				q.add('wood', new THREE.BoxGeometry(3, 2.3, .08), 0, 1.15, -2.6).add('wood', new THREE.BoxGeometry(.08, 2.3, 1.6), -1.46, 1.15, -1.8).add('wood', new THREE.BoxGeometry(.08, 2.3, 1.6), 1.46, 1.15, -1.8).add('dark', new THREE.BoxGeometry(3, .95, .3), 0, .48, -1.1).add('blue', new THREE.BoxGeometry(3.5, .08, 2.4), 0, 2.42, -1.75, .1).add('white', new THREE.BoxGeometry(.7, .28, .4), -.8, 1.1, -1.1).add('red', new THREE.BoxGeometry(.72, .06, .42), -.8, 1.26, -1.1);
+				for (let i = 0; i < 4; i++) q.add('dark', new THREE.CylinderGeometry(.008, .016, 2.1, 5), .5 + i * .22, 1.1, -2.45, .1);
+				world.solids.push({ x0: s.x - 1.5, x1: s.x + 1.5, z0: s.z - 2.65, z1: s.z - .95, h: 2.4, kind: 'prop' });
+			} else q.add('black', new THREE.BoxGeometry(.07, 2.5, .07), -1.5, 1.25, -.75).add('black', new THREE.BoxGeometry(.07, 2.5, .07), .1, 1.25, -.75);
+			const fx = q.build(); g.add(fx);
+			const tx = T.signTexture(s.name, s.bg, s.fg), sm = new THREE.MeshStandardMaterial({ map: tx, emissiveMap: tx, emissive: 0xffffff, emissiveIntensity: .45, roughness: .5 }), sg = new THREE.Mesh(new THREE.BoxGeometry(k === 'fish' ? 2.8 : 1.8, k === 'fish' ? .6 : .45, .08), sm);
+			sg.position.set(k === 'fish' ? 0 : -.7, k === 'fish' ? 2.75 : 2.35, k === 'fish' ? -.75 : -.75); g.add(sg);
+			g.position.set(s.x, y, s.z); g.updateMatrixWorld(true); scene.add(g); s.group = g; base.addMarker(new V3(s.x, y, s.z), s.hex, k);
+		}
+		buildGrid();
+	}
+
+	// ------------------------------------------------ indoor rooms
+	function openZone(z) {
+		const p = base.player(); z.back = z.back.clone(); game.inside = z; world.zone = { solids: z.solids, h: z.h }; scene.add(z.group);
+		base.hideCity(); base.setFar(70);
+		p.pos.copy(z.spawn); p.vel.set(0, 0, 0); p.onGround = true; p.yaw = p.camYaw = z.yaw; p.camPitch = -.08; base.snap(); base.mouse.right = false;
+		pets.toHeel(); toast(z.name);
+	}
+	function leave() {
+		const z = game.inside; if (!z) return; const p = base.player();
+		(z.kind === 'home' ? home : fight).dispose(); scene.remove(z.group); game.inside = null; world.zone = null; base.setFar(4000);
+		p.pos.set(z.back.x, groundY(z.back.x, z.back.z), z.back.z); p.vel.set(0, 0, 0); p.yaw = p.camYaw = 0; base.snap(); pets.toHeel(); save();
+	}
+	// one strong lamp (the shared effect light) plus soft fill; adding real lights would recompile every shader
+	function light(L) {
+		const z = game.inside, n = base.night(); if (!z) return;
+		if (!z.sun) L.sun.intensity = 0; else L.sun.intensity *= .8;
+		L.scene.environmentIntensity = z.env * (z.sun ? 1 - n * .55 : 1); L.hemi.intensity = z.hemi * (z.sun ? 1 - n * .3 : 1); L.hemi.color.set(z.sun ? 0xfff0de : 0xcbb8a4); L.renderer.toneMappingExposure = 1.05;
+		for (const l of L.lamps) l.intensity = 0;
+		if (!L.fx.intensity) { L.fx.position.set(z.spawn.x - (z.kind === 'fight' ? 4 : home.room?.door || 0), z.light.y, z.light.z || 0); L.fx.color.set(z.light.color); L.fx.intensity = z.light.i; L.fx.distance = z.light.dist; }
+	}
+
+	// ------------------------------------------------ on-screen buttons (furniture placement)
+	let barEl = null;
+	function bar(list) {
+		if (!barEl) { barEl = document.createElement('div'); barEl.id = 'livBar'; barEl.className = 'glass'; document.body.append(barEl); }
+		barEl.hidden = !list; barEl.replaceChildren(); if (!list) return;
+		for (const [k, t] of list) { const b = document.createElement('button'); b.innerHTML = `${t} <kbd>${k.toUpperCase()}</kbd>`; b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); pressed.add(k); }); barEl.append(b); }
+	}
+
+	// ------------------------------------------------ prompts
+	function homePrompt(near) {
+		const h = near(world.pois.home) ? { id: 'base', name: '우리 집', x: world.pois.home.x, z: world.pois.home.z } : base.houses().find(h => near(h)); if (!h) return '';
+		if (pressed.has('r')) { base.sleep(); return ''; }
+		if (pressed.has('f')) { home.enter(h.id, h.name, new V3(h.x, 0, h.z + .6)); return ''; }
+		return `<kbd>F</kbd> ${h.name} 들어가기 · <kbd>R</kbd> 휴식·저장`;
+	}
+	function prompt(near) {
+		const P = [['fight', '<kbd>F</kbd> 지하 격투장 들어가기'], ['pet', '<kbd>F</kbd> 응애 펫샵 · 강아지 데려오기'], ['fish', '<kbd>F</kbd> 부두 낚시점 · 낚싯대·물고기 팔기']];
+		for (const [k, t] of P) if (near(spots[k], 2.8)) {
+			if (pressed.has('f')) { if (k === 'fight') { if (game.wanted) toast('수배 중에는 들여보내 주지 않아요'); else fight.enter(new V3(spots.fight.x, 0, spots.fight.z + .8)); } else base.openShop(k === 'pet' ? 'petshop' : 'fishshop'); }
+			return t;
+		}
+		return fishing.prompt();
+	}
+	function petPrompt() { if (!pets.canPet()) return ''; if (pressed.has('r')) pets.pet(); return `<kbd>R</kbd> ${pets.rec().name} 쓰다듬기`; }
+	const interact = dt => { const z = game.inside, m = z.kind === 'home' ? home : fight, t = m.interact(dt); return t; };
+	function shop(kind, list) {
+		if (kind === 'petshop') { pets.shop(list); return true; }
+		if (kind === 'fishshop') { fishing.shop(list); return true; }
+		return game.inside ? (game.inside.kind === 'home' ? home : fight).shop(kind, list) : false;
+	}
+	let tick = 0;
+	function update(dt) {
+		pets.update(dt);
+		if (!game.inside && (tick = (tick + 1) % 30) === 0) for (const k in spots) spots[k].group.visible = Math.hypot(spots[k].x - camera.position.x, spots[k].z - camera.position.z) < 160;
+	}
+	return {
+		placeSpots, spots, homePrompt, prompt, petPrompt, interact, shop, update, leave, light, home, fight, pets, fishing,
+		forceOut() { fishing.stop(); if (game.inside) leave(); },
+		app(id) { if (id === 'pet') { pets.app(); return true; } return false; },
+		petTag: () => pets.dog && pets.dog.m.visible ? pets.rec()?.breed : undefined,
+		places: () => Object.values(spots).map((s, i) => ({ x: s.x, z: s.z, col: s.col, label: s.name, k: ['fight', 'pet', 'fish'][i] })),
+	};
+}
