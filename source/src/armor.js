@@ -208,9 +208,24 @@ function plainVest(u, lv) {
 	const key = 'plain' + lv;
 	let C = cache.get(key);
 	if (!C) {
-		const G = u.torso.geometry, P = G.attributes.position, N = G.attributes.normal, f = { y0: -.02, y1: .53, w: .22, cz: 0 }, verts = [];
-		for (let i = 0; i < P.count; i++) verts.push({ p: new THREE.Vector3().fromBufferAttribute(P, i), n: new THREE.Vector3().fromBufferAttribute(N, i), ok: true });
-		const s = buildShell({ verts, tris: G.index ? Array.from(G.index.array) : verts.map((_, i) => i), f }, lv, (v, p) => p.clone());
+		// the simple torso is a pile of overlapping shapes: wrap one smooth tube round the outside of them first
+		const P = u.torso.geometry.attributes.position, f = { y0: -.02, y1: .53, w: .22, cz: 0 }, verts = [], tris = [], A = 40, R = 18, TOP = .5;
+		const r = Array.from({ length: R + 1 }, () => new Array(A).fill(0));
+		for (let i = 0; i < P.count; i++) {
+			const x = P.getX(i), z = P.getZ(i), a = Math.round((Math.atan2(x, z) / (Math.PI * 2) + 1) * A), k = Math.round((P.getY(i) - f.y0) / (TOP - f.y0) * R);
+			if (Math.abs(x) > .19) continue; // shoulder caps stay outside the vest
+			for (let dk = -1; dk <= 1; dk++) for (let da = -1; da <= 1; da++) if (r[k + dk]) { const q = r[k + dk], c = (a + da + A) % A; q[c] = Math.max(q[c], Math.hypot(x, z)); }
+		}
+		for (let a = 0; a < A; a++) { // the capsule has long faces without points in between: bridge the gaps
+			const known = r.map((q, k) => q[a] ? k : -1).filter(k => k >= 0);
+			for (let k = 0; k <= R; k++) if (!r[k][a]) { const lo = known.filter(q => q < k).pop() ?? known[0], hi = known.find(q => q > k) ?? lo; r[k][a] = lo === hi ? r[lo][a] : r[lo][a] + (r[hi][a] - r[lo][a]) * (k - lo) / (hi - lo); }
+		}
+		for (let k = 0; k <= R + 1; k++) for (let a = 0; a < A; a++) {
+			const t = a / A * Math.PI * 2, d = k > R ? r[R][a] * .35 : r[k][a], y = k > R ? TOP + .03 : f.y0 + (TOP - f.y0) * k / R;
+			verts.push({ p: new THREE.Vector3(Math.sin(t) * d, y, Math.cos(t) * d), n: new THREE.Vector3(Math.sin(t), k > R ? 2 : 0, Math.cos(t)).normalize(), ok: true });
+			if (k <= R) { const o = k * A, b = (a + 1) % A; tris.push(o + a, o + b, o + A + a, o + b, o + A + b, o + A + a); }
+		}
+		const s = buildShell({ verts, tris, f }, lv, (v, p) => p.clone());
 		C = { shell: s.g, parts: buildParts(lv, f, s.surf) }; cache.set(key, C);
 	}
 	const made = [mesh(C.shell, vestMaterial(lv)), ...C.parts.map(p => mesh(p.geo, p.mat))];
