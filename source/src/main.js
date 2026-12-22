@@ -47,7 +47,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release
-const GAME_VERSION = 'v1.17.0 「내 손에 맞게」';
+const GAME_VERSION = 'v1.17.2 「빙구 시민」';
 $('ver').textContent = GAME_VERSION;
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
 function checkUpdate() {
@@ -836,6 +836,7 @@ class Human {
 // NPC pool walking the sidewalk lattice
 const NPC_LOOKS = () => ({ skin: MD.SKINS[(rand() * 5) | 0], hair: MD.HAIRS[(rand() * 5) | 0], shirt: MD.SHIRTS[(rand() * 7) | 0], pants: MD.PANTS[(rand() * 5) | 0], longHair: rand() > .6, hat: rand() > .8 ? 'cap' : null, hatColor: ['#b03030', '#2a4a8a', '#e0c050'][(rand() * 3) | 0], short: rand() > .5 });
 const LINES_X = RX.flatMap(x => [x - ROAD - 1.6, x + ROAD + 1.6]), LINES_Z = RZ.flatMap(z => [z - ROAD - 1.6, z + ROAD + 1.6]);
+const CIV_AMMO = 3;
 function placeNPC(n, near) {
 	for (let t = 0; t < 30; t++) {
 		const horiz = rand() > .5;
@@ -845,7 +846,7 @@ function placeNPC(n, near) {
 		const x = horiz ? c : line, z = horiz ? line : c;
 		if (near && Math.hypot(x - near.x, z - near.z) < 35) continue;
 		n.pos.set(x, CURB, z); n.horiz = horiz; n.dir = rand() > .5 ? 1 : -1; n.line = line;
-		n.speed = 1.1 + rand() * .5; n.dead = false; n.hp = 100; n.flee = 0; n.fall = 0; n.deadT = 0;
+		n.speed = .55 + rand() * .3; n.ammo = CIV_AMMO; n.dead = false; n.hp = 100; n.flee = 0; n.fall = 0; n.deadT = 0;
 		n.down = false; n.legHits = 0; n.armHurt = false; n.hostile = 0; n.armed = rand() < .22; if (n.gun) n.gun.visible = false;
 		if (TURFS.length) gangify(n);
 		n.model.visible = true; n.model.rotation.x = 0;
@@ -866,6 +867,9 @@ function npcGun(n) {
 	if (n.gun) { n.gun.visible = true; return; }
 	n.gun = AS.registerGun(MD.makeGun('pistol'), 'pistol'); n.model.userData.handR.add(n.gun); n.gun.position.set(0, -.08, .02); n.gun.rotation.set(Math.PI / 2, 0, 0);
 }
+// ordinary citizens are hopeless in a gunfight: wild shots, tiny damage, three bullets, and the recoil can knock them over.
+// gang members and robbers keep the full stats.
+const isCivilian = n => !n.gang && !n.coopGang && !n.robber;
 // armed citizens defend themselves: stop, face the player, fire
 function npcFight(n, dt) {
 	n.hostile -= dt;
@@ -877,12 +881,17 @@ function npcFight(n, dt) {
 	n.shootT = (n.shootT ?? .8 + rand()) - dt;
 	if (n.shootT <= 0) {
 		n.shootT = 1.1 + rand() * 1.2;
-		const from = n.pos.clone().add(new V3(0, 1.4, 0)), tgt = player.pos.clone().add(new V3((rand() - .5) * .8, 1 + rand() * .6, (rand() - .5) * .8));
+		const civ = isCivilian(n), hit = rand() < (civ ? (d < 12 ? .1 : .05) : (d < 12 ? .45 : .25)), wild = civ && !hit ? 5 : .8;
+		const from = n.pos.clone().add(new V3(0, 1.4, 0)), tgt = player.pos.clone().add(new V3((rand() - .5) * wild, 1 + rand() * (wild === 5 ? 2.5 : .6), (rand() - .5) * wild));
 		const dir = tgt.clone().sub(from).normalize();
 		if (raySolids(from, dir, d) >= d - 1) {
 			tracer(from, tgt); muzzleFlash(from.clone().addScaledVector(dir, .5), dir);
 			sfxShot('pistol', clamp(1 - d / 60, .2, 1));
-			if (rand() < (d < 12 ? .45 : .25)) hurtPlayer(6 + rand() * 4, true);
+			if (hit) { if (civ) hurtPlayer(1 + rand()); else hurtPlayer(6 + rand() * 4, true); } // citizens never cause arm/leg injuries
+			if (civ) {
+				if (rand() < .3) { n.fall = 1.2; n.fallDir = -1; }
+				if (--n.ammo <= 0) { n.armed = false; n.hostile = 0; n.aim = 0; n.gun.visible = false; n.flee = 8; return false; } // out of bullets: run
+			}
 		}
 	}
 	return true;
