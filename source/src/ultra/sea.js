@@ -6,15 +6,15 @@ import { TRACE_GLSL } from './bvh.js';
 import { WET } from './wet.js';
 
 const WAVES = /* glsl */`
-uniform float uSeaT, uSwell; uniform vec4 uIsle;
+uniform float uSeaT, uSwell; uniform vec4 uIsle, uCalm; // uCalm: around a low camera the waves stay small, so a swimmer's head and a boat stay above them
 // direction, wave length, height
 const vec4 W0 = vec4(.80, .60, 31., .34), W1 = vec4(-.35, .94, 19., .20), W2 = vec4(.97, -.24, 11., .12), W3 = vec4(.20, .98, 6.3, .065), W4 = vec4(-.86, -.51, 3.7, .035);
 float shoreAt(vec2 p) { vec2 c = (uIsle.xy + uIsle.zw) * .5, h = (uIsle.zw - uIsle.xy) * .5, q = abs(p - c) - h; return length(max(q, 0.)) + min(max(q.x, q.y), 0.); }
 vec3 wave1(vec4 w, vec2 p, float amp) { float k = 6.28318 / w.z, a = k * dot(w.xy, p) - sqrt(9.81 * k) * uSeaT, s = sin(a), h = exp(s - 1.) ; return vec3(h, w.xy * k * cos(a) * h) * w.w * amp * 1.7; }
 // height and slope
 vec3 waves(vec2 p, float sh) {
-	float a = uSwell * mix(.18, 1., smoothstep(45., 150., sh));
-	return wave1(W0, p, a) + wave1(W1, p, a) + wave1(W2, p, a) + wave1(W3, p, a) + wave1(W4, p, a);
+	float a = uSwell * mix(.18, 1., smoothstep(45., 150., sh)); a *= mix(1., mix(.25, 1., smoothstep(4., 30., distance(p, uCalm.xy))), uCalm.z);
+	return wave1(W0, p, a) + wave1(W1, p, a) + wave1(W2, p, a) + wave1(W3, p, a) + wave1(W4, p, a) - vec3(.602 * a, 0., 0.); // measured from the middle
 }
 `;
 export function createSea(U, SU, isle, normals, light) {
@@ -22,7 +22,7 @@ export function createSea(U, SU, isle, normals, light) {
 	for (let i = 0; i <= rings; i++) { const r = i ? .6 * Math.pow(4200 / .6, i / rings) : 0; for (let j = 0; j <= seg; j++) { const a = j / seg * Math.PI * 2; pos.push(Math.cos(a) * r, 0, Math.sin(a) * r); } }
 	for (let i = 0; i < rings; i++) for (let j = 0; j < seg; j++) { const a = i * (seg + 1) + j, b = a + seg + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
 	const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
-	const own = { uSeaT: { value: 0 }, uSwell: { value: 1 }, uIsle: { value: new THREE.Vector4(isle.GX0 - isle.BEACH, isle.GZ0 - isle.BEACH, isle.GX1 + isle.BEACH, isle.GZ1 + isle.BEACH) }, uWaveN: { value: normals } };
+	const own = { uSeaT: { value: 0 }, uSwell: { value: 1 }, uIsle: { value: new THREE.Vector4(isle.GX0 - isle.BEACH, isle.GZ0 - isle.BEACH, isle.GX1 + isle.BEACH, isle.GZ1 + isle.BEACH) }, uWaveN: { value: normals }, uCalm: { value: new THREE.Vector4() } };
 	const take = (from, k) => Object.fromEntries(k.split(' ').map(n => [n, from[n]]));
 	const mat = new THREE.ShaderMaterial({
 		uniforms: { ...own, ...take(SU, 'uSkyLut uCloudA uCloudB uCloudMix'), ...take(U, 'uWet uRainNow uWTime uNodes uTris uKeyDir uKeyCol uAmbUp uAmbLow uRtNight uRT') },
@@ -30,7 +30,7 @@ export function createSea(U, SU, isle, normals, light) {
 			varying vec3 vW; varying float vH;
 			void main() {
 				vec3 p = position + vec3(cameraPosition.x, 0., cameraPosition.z); float sh = shoreAt(p.xz), d = length(position.xz);
-				vec3 w = waves(p.xz, sh); vH = w.x; p.y = -.62 + w.x * (1. - smoothstep(500., 1500., d));
+				vec3 w = waves(p.xz, sh); vH = w.x + .6 * uSwell * mix(.18, 1., smoothstep(45., 150., sh)); p.y = -.47 + w.x * (1. - smoothstep(500., 1500., d));
 				if (sh < .5) p.y = -1.6; // under the island
 				vW = p; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
 			}`,
@@ -72,7 +72,7 @@ export function createSea(U, SU, isle, normals, light) {
 	const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.userData.skip = true; mesh.renderOrder = 4; // after the city, so covered water costs nothing
 	return {
 		mesh,
-		update(cam, dt, wx, show) { mesh.visible = show; own.uSeaT.value += dt; const want = .75 + .25 * Math.min(1, wx.rain) + (wx.rain > 1 ? 1 : 0); own.uSwell.value += (want - own.uSwell.value) * Math.min(1, dt * .2); },
+		update(cam, dt, wx, show) { mesh.visible = show; own.uSeaT.value += dt; own.uCalm.value.set(cam.position.x, cam.position.z, 1 - THREE.MathUtils.smoothstep(cam.position.y, 4, 9), 0); const want = .75 + .25 * Math.min(1, wx.rain) + (wx.rain > 1 ? 1 : 0); own.uSwell.value += (want - own.uSwell.value) * Math.min(1, dt * .2); },
 		swell(v) { own.uSwell.value = v; },
 		dispose() { g.dispose(); mat.dispose(); },
 	};

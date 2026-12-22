@@ -51,11 +51,11 @@ export function make(h, P, W, K, vel, hit, clock) {
 	const left = norm(sub(p, 0, 1));
 	LIMBS.forEach(([a, b, e, u, l, f], i) => { const d1 = norm(sub(p, b, a)), d2 = norm(sub(p, e, b)); let n = cross(d1, d2); const k = i > 1 ? 1 : -1; n = norm([n[0] + left[0] * .12 * k, n[1] + left[1] * .12 * k, n[2] + left[2] * .12 * k]); R.n[i] = n; R.rel['u' + i] = mul(inv(basis(d1, n)), w(u)); R.rel['l' + i] = mul(inv(basis(d2, n)), w(l)); R.rel['e' + i] = mul(inv(basis(d2, n)), w(f)); });
 	R.toe = [mul(inv(w(16)), w(17)), mul(inv(w(20)), w(21))];
-	for (let i = 0; i < N * 3; i += 3) { R.o[i] = p[i] - vel.vx * H; R.o[i + 1] = p[i + 1]; R.o[i + 2] = p[i + 2] - vel.vz * H; }
-	push(R, null, hit, h); live.push(R); return R;
+	for (let i = 0; i < N * 3; i += 3) { const v = vel.joints, j = JOINT[i / 3] * 3; R.o[i] = p[i] - (v ? v[j] : vel.vx) * H; R.o[i + 1] = p[i + 1] - (v ? v[j + 1] : 0) * H; R.o[i + 2] = p[i + 2] - (v ? v[j + 2] : vel.vz) * H; }
+	R.calm = hit.power < 5; push(R, null, hit, h); live.push(R); return R;
 }
 export function push(R, point, hit) {
-	wake(R); const y = point ? point.y : R.floor + hit.h * R.scale;
+	wake(R); if (hit.power > 5) R.calm = false; const y = point ? point.y : R.floor + hit.h * R.scale;
 	for (let i = 0; i < N; i++) {
 		const d = point ? Math.hypot(R.p[i * 3] - point.x, R.p[i * 3 + 1] - point.y, R.p[i * 3 + 2] - point.z) : Math.abs(R.p[i * 3 + 1] - y), big = Math.min(1, Math.max(0, (hit.power - 4) / 4));
 		const k = (.3 + .6 * big) + (.75 - .5 * big) * Math.exp(-(d * d) / .11);
@@ -74,7 +74,8 @@ export function step(dt, ctx) {
 	for (let q = live.length - 1; q >= 0; q--) {
 		const R = live[q]; R.acc = Math.min(R.acc + dt, .1);
 		if (R.acc >= H && ctx) { // the ground and walls near it are looked up once per frame
-			for (let i = 0; i < N; i++) R.g[i] = ctx.ground(R.p[i * 3], R.p[i * 3 + 2], R.p[i * 3 + 1] + .15);
+			for (let i = 0; i < N; i++) R.g[i] = (ctx.rest || ctx.ground)(R.p[i * 3], R.p[i * 3 + 2], R.p[i * 3 + 1] + .15);
+			R.wet = !!ctx.wet?.(R.p[0], R.p[2]);
 			R.solids = ctx.solids(R.p[0], R.p[2], 2); R.cars = ctx.cars ? ctx.cars(R.p[0], R.p[2]) : [];
 		}
 		while (R.acc >= H) { R.acc -= H; sim(R); }
@@ -89,8 +90,10 @@ function pair(p, a, b, d, k) { // move a and b along their line so that they are
 function shove(p, o, j, x, z) { const l = Math.hypot(x, z), k = l > .012 ? 1 - .012 / l : 0; p[j] += x; p[j + 2] += z; o[j] += x * k; o[j + 2] += z * k; }
 function sim(R) {
 	const p = R.p, o = R.o, S = R.scale; R.age += H; let fast = 0;
+	if (R.wet) for (let i = 0; i < N * 3; i += 3) if (p[i + 1] < -.2) for (let k = 0; k < 3; k++) o[i + k] += (p[i + k] - o[i + k]) * .05; // water is thick
 	for (let i = 0; i < N * 3; i += 3) {
 		let vx = (p[i] - o[i]) * .996, vy = (p[i + 1] - o[i + 1]) * .998, vz = (p[i + 2] - o[i + 2]) * .996; const v = Math.hypot(vx, vy, vz), max = 24 * H; if (v > max) { vx *= max / v; vy *= max / v; vz *= max / v; }
+		if (R.calm && i > 26 && vy > .7 * H) vy = .7 * H; // legs are heavy: they don't kick up unless a car or blast does it
 		if (v > fast) fast = v; o[i] = p[i]; o[i + 1] = p[i + 1]; o[i + 2] = p[i + 2]; p[i] += vx; p[i + 1] += vy + G * H * H; p[i + 2] += vz;
 	}
 	for (let it = 0; it < 7; it++) {
@@ -133,4 +136,5 @@ export function read(R, h, K, W, P) {
 }
 // on the back or the face, and which way the head points
 export function facing(R) { const p = R.p, c = mid(p, 0, 1), s = mid(p, 2, 3), up = [s[0] - c[0], s[1] - c[1], s[2] - c[2]]; return { back: cross(norm(sub(p, 2, 3)), norm(up))[1] > 0, dir: Math.atan2(up[0], up[2]) }; }
+export const chest = R => mid(R.p, 2, 3);
 export const eye = R => R.p[13];

@@ -3,6 +3,7 @@
 // needed. sounds.json says where each clip sits: [start, length, loopOffset?, loopLength?] in seconds, or
 // [start, length, words] for a voice. Until a pack has arrived every call returns false/null and the caller falls
 // back to the small synthesised effect. Sources and licences: assets/CREDITS.md.
+import { offshore } from './swim.js';
 import CLIPS from './sounds.json';
 import { assetUrl } from './offline.js';
 const BASE = 'assets/sound/';
@@ -308,22 +309,22 @@ export function createSound(c) {
 		if (green > .02 || loops.birds || loops.crickets) { const k = green * high * (pc ? .3 : 1); loop('birds', 'nature', 'birds', k * .5 * clamp(1 - night * 2, 0, 1), 1, 0, 14000); loop('crickets', 'nature', 'crickets', k * .45 * clamp(night * 2 - 1, 0, 1), 1, 0, 14000); }
 		// footsteps
 		if (p && !pc && !dead && !G.ride && !G.drone) {
-			if (last) { const m = Math.hypot(p.pos.x - last.x, p.pos.z - last.z); if (m < 2 && p.onGround !== false) stepD += m; }
+			if (last) { const m = Math.hypot(p.pos.x - last.x, p.pos.z - last.z); if (m < 2 && p.onGround !== false && !p.swim) stepD += m; }
 			last = last || {}; last.x = p.pos.x; last.z = p.pos.z;
 			const run = (p.run || 0) > .5, len = run ? 1.25 : .78;
 			if (stepD > len) { stepD = 0; step(p.pos, run ? .62 : .4, inside, true); }
-			if (p.onGround && !last.g && last.air > .25) step(p.pos, .7, inside, true);
+			if (p.onGround && !p.swim && !last.g && last.air > .25) step(p.pos, .7, inside, true);
 			last.air = p.onGround ? 0 : (last.air || 0) + dt; last.g = p.onGround;
 		} else last = null;
 		for (const n of walkers) {
-			const run = n.run > .5, q = n._st || (n._st = { x: n.pos.x, z: n.pos.z, d: Math.random() * .7 }), m = Math.hypot(n.pos.x - q.x, n.pos.z - q.z); q.x = n.pos.x; q.z = n.pos.z;
+			if (n.swim) continue; const run = n.run > .5, q = n._st || (n._st = { x: n.pos.x, z: n.pos.z, d: Math.random() * .7 }), m = Math.hypot(n.pos.x - q.x, n.pos.z - q.z); q.x = n.pos.x; q.z = n.pos.z;
 			if (m < 1 && (q.d += m) > (run ? 1.2 : .74)) { q.d = 0; step(n.pos, run ? .55 : .32, false, false); }
 		}
 	}
 	let walkers = [];
 	function step(pos, vol, inside, own) {
 		const k = inside ? 'wood' : c.ground(pos.x, pos.z), wet = k === 'hard' && c.rain() > 0;
-		play('steps', wet && Math.random() < .5 ? 'water' : k, { vol, vary: .16, ...(own ? {} : { pos, ref: 2.5, max: 16 }) });
+		play('steps', wet && Math.random() < .5 || !inside && offshore(pos.x, pos.z) > 1.8 ? 'water' : k, { vol, vary: .16, ...(own ? {} : { pos, ref: 2.5, max: 16 }) });
 	}
 
 	// ------------------------------------------------------------ car radio: real tracks, streamed
