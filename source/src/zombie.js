@@ -153,7 +153,7 @@ export function createZombie(c, mobs) {
 		c.toast(`${msg}${kills ? ` · ${kills}마리 처치 +${c.fmt(pay)}` : ''}`);
 		if (dead) { c.player().dead = false; c.dieNow('좀비에게 당했습니다', '병원에서 깨어납니다'); }
 	}
-	function revive(hp, msg) { const p = c.player(); if (!p.dead || !run) return; p.dead = false; p.deadT = 0; p.model.rotation.x = 0; S.health = hp; run.down = 0; if (msg) c.toast(msg); }
+	function revive(hp, msg) { const p = c.player(); if (!p.dead || !run) return; p.dead = false; p.deadT = 0; p.model.rotation.x = 0; S.health = hp; run.down = 0; c.shield(3); if (msg) c.toast(msg); }
 	// true = this mode takes care of it (no hospital)
 	function onDie() {
 		if (!run) return false;
