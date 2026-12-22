@@ -190,6 +190,7 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute, 
 			const a = tryOut(k, ai, obs, lat, 99, H);
 			if (a) {
 				cost += 10 + 14 * (1 - a.t / H);
+				if (ai.law && a.o.L < 1 && a.t < 2) { cost += 30; gas = false; } // somebody on foot: slow down instead of squeezing past
 				if (tryOut(k, ai, obs, lat, .25, H)) { gas = false; const c = tryOut(k, ai, obs, lat, 0, H); cost += 45 + (c ? 40 + c.v * 3 + (1 - c.t / H) * 60 : 0); }
 			}
 			if (!best || cost < best.cost) best = { cost, lat, gas, hit: a };
