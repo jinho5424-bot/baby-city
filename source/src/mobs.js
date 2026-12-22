@@ -147,7 +147,7 @@ export function createMobs(c) {
 		c.humanLod(h, dc);
 		const every = dc < 16 ? 1 : dc < 34 ? 2 : 3;
 		n.lod = (n.lod || 0) + 1;
-		if (n.lod % every === 0) n.pose({ twoHand: T.twoHand, yield: !!(m.st & ST.YIELD) }); else h.position.copy(n.pos);
+		if (n.lod % every === 0) n.pose({ twoHand: T.twoHand, zombie: T.tint === 'zombie', yield: !!(m.st & ST.YIELD) }); else h.position.copy(n.pos);
 	}
 
 	// ---------------------------------------------------------------- network

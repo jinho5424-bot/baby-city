@@ -3,8 +3,8 @@
 import { ST } from './mobs.js';
 
 const esc = s => String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
-const WAVES = 10, PREP = 14, KILL_PAY = 100, FINAL = 30000;
-const wavePay = w => 1000 + 400 * w;
+const WAVES = 10, PREP = 14, KILL_PAY = 400, FINAL = 150000;
+const wavePay = w => 4000 + 1500 * w;
 const LOAN = [1, 3]; // pistol and pump shotgun for players without a gun
 const SKIN = ['#7f9a6c', '#8d9a78', '#6f8a72', '#93957f'], RAG = ['#4a4438', '#3b4640', '#5a3a34', '#454a55', '#5b5546'];
 
@@ -147,6 +147,7 @@ export function createZombie(c, mobs) {
 		if (!run) return;
 		const kills = run.grp.meta.k?.[online.id] || 0, pay = kills * KILL_PAY;
 		if (pay) S.cash += pay;
+		if (kills) c.score('zom', kills);
 		S.zBest = Math.max(S.zBest || 0, run.paid);
 		mobs.close(run.grp); run = null; showCrate(false);
 		restoreCity(); takeBack(); c.save();

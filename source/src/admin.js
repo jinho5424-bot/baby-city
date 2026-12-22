@@ -219,8 +219,6 @@ export function createAdmin(c) {
 			btn('🧹 주변 교통 치우기', () => { for (const q of c.cars) if (q.ai?.mode === 'traffic' && !q.wrecked && !q.modeCar && q.pos.distanceTo(me().pos) < 90) c.spawnTraffic(q, true); toast('도로를 비웠어요'); });
 			btn('🧨 내 앞에 폭발', () => { const a = me().camYaw, p = me().pos.clone(); p.x += Math.sin(a) * 18; p.z += Math.cos(a) * 18; c.blast(p, 10, 150); }, { close: true });
 			sec('길거리 사건'); for (const [k, t] of [['snatch', '👜 날치기'], ['robbery', '🔫 강도'], ['crash', '🚑 교통사고'], ['help', '🙋 길 잃은 시민']]) btn(t, () => { c.endEvent(false, ''); c.startEvent(k); }, { close: true });
-			sec('조직 구역', '누르면 내 구역이 되고, 다시 누르면 돌려줘요. 밤 12시마다 구역당 $2,000이 들어와요.'); S.turfs ||= {}; S.turfKills ||= {};
-			for (const g of c.GANGS) btn(g.name, () => { if (S.turfs[g.id] === 'me') delete S.turfs[g.id]; else S.turfs[g.id] = 'me'; S.turfKills[g.id] = 0; for (const n of people()) c.gangify(n); }, { on: S.turfs[g.id] === 'me' });
 		},
 		go() {
 			sec('자주 쓰는 것');
