@@ -29,6 +29,7 @@ import { door } from './door.js';
 import { createNetPlay } from './netplay.js';
 import { createModes } from './modes.js';
 import { createSpawnGuard } from './spawnguard.js';
+import { createAI } from './ai.js';
 import { world, buildWorld, buildGrid, solidsNear, groundY, floorY, collideRoof, raySolids, rayBox, districtName, RX, RZ, ROAD, WALK, CURB } from './world.js';
 import { initNotes } from './notes.js';
 import { createUltra } from './ultra/index.js';
@@ -59,7 +60,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v1.35.0 「빛의 도시」';
+const GAME_VERSION = 'v1.40.0 「빛의 도시」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
@@ -517,6 +518,7 @@ function onEscape() {
 // ================================================================ game state
 const game = { started: false, time: 0, paused: false, fading: false, wanted: 0, heat: 0, lastSeen: 0, escape: 0, crimeFlash: 0, job: null, dead: false, hurt: 0, msgT: 0, hitMark: 0 };
 const cars = [], npcs = [], effects = [], decals = [];
+const AIVOICE = { fn: null }; // (person, kind) => plays a spoken line; filled in by the sound module
 let player, tutCar = null;
 const tut = { on: false, i: 0, look: 0, walk: 0, run: 0, jumps: 0, views: 0, hits: 0, photo: false, t: 0 };
 
@@ -791,92 +793,7 @@ function spawnTraffic(car, far = true) {
 	}
 	return false;
 }
-// a getaway driver picks the street that leads away from everyone chasing
-function fleeNode(c, opts) {
-	const hs = c.fleeFrom?.() || [], f = c.fwd;
-	const score = o => { const p = nodeXZ(...o), dx = p.x - c.pos.x, dz = p.y - c.pos.z; return Math.min(...hs.map(h => Math.hypot(p.x - h.pos.x, p.y - h.pos.z)), 400) + (dx * f.x + dz * f.y) / (Math.hypot(dx, dz) || 1) * 25 + rand() * 20; };
-	return opts.reduce((b, o) => score(o) > score(b) ? o : b);
-}
-function aiDrive(c, dt) {
-	const ai = c.ai;
-	let target, tSpeed = 11;
-	const P2 = new THREE.Vector2(c.pos.x, c.pos.z);
-	if (ai.mode === 'chase' || ai.mode === 'deliver') {
-		const dl = ai.mode === 'deliver', tgt = dl ? ai.dest.pos : player.car ? player.car.pos : player.pos;
-		const T2 = new THREE.Vector2(tgt.x, tgt.z);
-		const dist = P2.distanceTo(T2);
-		const dir3 = new V3(tgt.x - c.pos.x, 0, tgt.z - c.pos.z).normalize();
-		const clear = dist < 70 && raySolids(new V3(c.pos.x, 1, c.pos.z), dir3, dist) >= dist - .5;
-		if (clear) { target = T2; tSpeed = dl ? (dist < 11 ? 0 : Math.min(16, (dist - 9) * .8)) : dist < 8 ? (player.car ? 20 : 2) : 22; }
-		else {
-			// navigate grid: go to node nearest us, then hop towards the player
-			let [i, j] = ai.node || nearestNode(c.pos.x, c.pos.z);
-			const N = nodeXZ(i, j);
-			if (P2.distanceTo(N) < 9) {
-				let best = null, bd = Infinity;
-				for (const nb of neighbors(i, j)) { const dd = nodeXZ(...nb).distanceTo(T2); if (dd < bd) { bd = dd; best = nb; } }
-				ai.node = best; [i, j] = best;
-			} else ai.node = [i, j];
-			target = nodeXZ(i, j); tSpeed = dl ? 17 : 26;
-		}
-		if (!dl) c.siren = true;
-	} else {
-		if (ai.mode === 'flee' && !ai.from) { ai.from = nearestNode(c.pos.x, c.pos.z); ai.to = fleeNode(c, neighbors(...ai.from)); }
-		const A = nodeXZ(...ai.from), Bn = nodeXZ(...ai.to), seg = Bn.clone().sub(A), len = seg.length(), d = seg.clone().normalize(), r = new THREE.Vector2(-d.y, d.x);
-		const along = P2.clone().sub(A).dot(d);
-		const remain = len - along;
-		if (remain < 8) {
-			const opts = neighbors(...ai.to).filter(([a, b]) => !(a === ai.from[0] && b === ai.from[1]));
-			let nx = opts.length ? opts[(rand() * opts.length) | 0] : ai.from;
-			if (ai.mode === 'auto' && S.waypoint && opts.length) { const W2 = new THREE.Vector2(S.waypoint.x, S.waypoint.z); nx = opts.reduce((b, o) => nodeXZ(...o).distanceTo(W2) < nodeXZ(...b).distanceTo(W2) ? o : b); }
-			if (ai.mode === 'flee' && opts.length) nx = fleeNode(c, opts);
-			ai.from = ai.to; ai.to = nx;
-			return aiDrive(c, dt);
-		}
-		target = A.clone().addScaledVector(d, Math.min(len, along + 9)).addScaledVector(r, 2.5);
-		if (ai.mode === 'auto') tSpeed = ai.speed || 16;
-		if (ai.mode === 'flee') tSpeed = 24;
-		// traffic light
-		const axis = Math.abs(d.x) > .5 ? 'x' : 'z', light = signalGreen(axis);
-		if (light !== 'g' && ai.mode !== 'flee' && remain > WALK + 3.6 && remain < WALK + 3.6 + (light === 'y' ? 6 : 14)) tSpeed = Math.max(0, (remain - (WALK + 4)) * 1.2);
-		// turning slowdown
-		const nextA = nodeXZ(...ai.to);
-		if (remain < 18) tSpeed = Math.min(tSpeed, ai.mode === 'auto' ? 9 : ai.mode === 'flee' ? 12 : 7);
-	}
-	// obstacle ahead
-	const f = c.fwd;
-	for (const o of cars) {
-		if (o === c) continue;
-		const dx = o.pos.x - c.pos.x, dz = o.pos.z - c.pos.z, dd = Math.hypot(dx, dz);
-		if (dd > 16) continue;
-		const ahead = (dx * f.x + dz * f.y) / dd;
-		const lateral = Math.abs(-dx * f.y + dz * f.x);
-		if (ahead > .5 && lateral < 2.2 && ai.mode !== 'chase' && ai.mode !== 'flee' && !(ai.mode === 'deliver' && o === ai.dest)) tSpeed = Math.min(tSpeed, Math.max(0, (dd - 6.5) * 1.1));
-	}
-	if (ai.mode !== 'chase' && ai.mode !== 'flee') {
-		for (const h of [player.car ? null : player, ...npcs]) {
-			if (!h || h.dead) continue;
-			const dx = h.pos.x - c.pos.x, dz = h.pos.z - c.pos.z, dd = Math.hypot(dx, dz);
-			if (dd > 10 || dd < .1) continue;
-			const ahead = (dx * f.x + dz * f.y) / dd, lateral = Math.abs(-dx * f.y + dz * f.x);
-			if (ahead > .3 && lateral < 1.8) { tSpeed = Math.min(tSpeed, Math.max(0, (dd - 4) * .8)); if (h === player && dd < 7) c.honk = .4; }
-		}
-	}
-	const desired = Math.atan2(target.x - c.pos.x, target.y - c.pos.z);
-	const diff = wrapA(desired - c.a);
-	c.steer = clamp(-diff * 2.2, -1, 1);
-	const err = tSpeed - c.vf;
-	c.throttle = clamp(err * .35, -1, 1);
-	c.hand = false;
-	if ((ai.mode === 'chase' || ai.mode === 'deliver' || ai.mode === 'flee') && Math.abs(diff) > 2 && c.vf < 4 && tSpeed > 1) { c.throttle = -1; c.steer = -c.steer; }
-	// stuck detection
-	if (Math.abs(c.vf) < .4 && tSpeed > 2) c.stuck += dt; else c.stuck = Math.max(0, c.stuck - dt);
-	if (c.stuck > 5) {
-		if (ai.mode === 'chase' || ai.mode === 'deliver' || ai.mode === 'flee') { c.stuck = 0; c.vel.set(-f.x * 5, -f.y * 5); c.a += .6; ai.node = null; }
-		else if (c.pos.distanceTo(camera.position) > 60) spawnTraffic(c);
-		else c.stuck = 3;
-	}
-}
+const aiDrive = (c, dt) => ai.traffic.drive(c, dt); // traffic.js
 function nearestNode(x, z) {
 	let bi = 0, bj = 0, bd = Infinity;
 	RX.forEach((rx, i) => RZ.forEach((rz, j) => { const d = Math.hypot(rx - x, rz - z); if (d < bd) { bd = d; bi = i; bj = j; } }));
@@ -947,7 +864,7 @@ class Human {
 			this.model.rotation.x = -f * Math.PI / 2 * (this.fallDir || 1);
 			this.model.position.y += f * .15;
 		}
-		MD.poseHuman(this.model, { t: this.walkT, k: this.k, run: this.run, aim: this.aim, pitch: extra.pitch, twoHand: extra.twoHand, yield: extra.yield, punch: this.punch, punchL: this.punchL, guard: this.guard, lean: this.lean, air: !this.onGround, sit: extra.sit });
+		MD.poseHuman(this.model, { t: this.walkT, k: this.k, run: this.run, aim: this.aim, pitch: extra.pitch, twoHand: extra.twoHand, yield: extra.yield, punch: this.punch, punchL: this.punchL, guard: this.guard, lean: this.lean, air: !this.onGround, sit: extra.sit, crouch: this.crouch, handsUp: this.handsUp, cower: this.cower, phone: this.phone });
 		if (this.model.userData.rig) AS.syncAvatar(this.model);
 	}
 }
@@ -968,7 +885,7 @@ function placeNPC(n, near) {
 		n.speed = .55 + rand() * .3; n.ammo = CIV_AMMO; n.dead = false; n.hp = 100; n.flee = 0; n.fall = 0; n.deadT = 0;
 		n.down = false; n.legHits = 0; n.armHurt = false; n.hostile = 0; n.armed = rand() < .22; if (n.gun) n.gun.visible = false;
 		if (TURFS.length) gangify(n);
-		n.model.visible = true; n.model.rotation.x = 0;
+		n.model.visible = true; n.model.rotation.x = 0; ai?.reset(n);
 		return;
 	}
 }
@@ -987,76 +904,61 @@ function npcGun(n) {
 	n.gun = AS.registerGun(MD.makeGun('pistol'), 'pistol'); n.model.userData.handR.add(n.gun); n.gun.position.set(0, -.08, .02); n.gun.rotation.set(Math.PI / 2, 0, 0);
 }
 // ordinary citizens are hopeless in a gunfight: wild shots, tiny damage, three bullets, and the recoil can knock them over.
-// gang members and robbers keep the full stats.
-const isCivilian = n => !n.gang && !n.coopGang && !n.robber;
-// armed citizens defend themselves: stop, face the player, fire
-function npcFight(n, dt) {
+// gang members and robbers keep the full stats (squad.js).
+// armed citizens defend themselves when someone shoots right next to them: stop, face the player, fire. Hurt or at a distance they would rather run
+function civFight(n, dt) {
 	n.hostile -= dt;
 	const to = new V3(player.pos.x - n.pos.x, 0, player.pos.z - n.pos.z), d = to.length();
-	if (d > 45 || player.dead) { n.hostile = 0; if (n.gun) n.gun.visible = false; n.aim = 0; return false; }
+	if (d > 22 || player.dead || n.hp < 60 || n.hostile <= 0) { n.hostile = 0; if (n.gun) n.gun.visible = false; n.aim = 0; if (!player.dead) { const m = ai.mind(n); m.tx = player.pos.x; m.tz = player.pos.z; m.ran = true; n.flee = Math.max(n.flee, 7); } return false; }
 	npcGun(n);
 	n.yaw = n.yaw + wrapA(Math.atan2(to.x, to.z) - n.yaw) * Math.min(1, dt * 10);
 	n.k = 0; n.run = 0; n.aim = 1;
 	n.shootT = (n.shootT ?? .8 + rand()) - dt;
 	if (n.shootT <= 0) {
 		n.shootT = 1.1 + rand() * 1.2;
-		const civ = isCivilian(n), hit = rand() < (civ ? (d < 12 ? .1 : .05) : (d < 12 ? .45 : .25)), wild = civ && !hit ? 5 : .8;
+		const hit = rand() < (d < 12 ? .1 : .05), wild = hit ? .8 : 5;
 		const from = n.pos.clone().add(new V3(0, 1.4, 0)), tgt = player.pos.clone().add(new V3((rand() - .5) * wild, 1 + rand() * (wild === 5 ? 2.5 : .6), (rand() - .5) * wild));
 		const dir = tgt.clone().sub(from).normalize();
 		if (raySolids(from, dir, d) >= d - 1) {
+			n.shot = true;
 			tracer(from, tgt); muzzleFlash(from.clone().addScaledVector(dir, .5), dir);
 			sfxShot('pistol', clamp(1 - d / 60, .2, 1));
-			if (hit) { if (civ) hurtPlayer(1 + rand(), false, n.pos); else hurtPlayer(6 + rand() * 4, true, n.pos); } // citizens never cause arm/leg injuries
-			if (civ) {
-				if (rand() < .3) { n.fall = 1.2; n.fallDir = -1; }
-				if (--n.ammo <= 0) { n.armed = false; n.hostile = 0; n.aim = 0; n.gun.visible = false; n.flee = 8; return false; } // out of bullets: run
-			}
+			if (hit) hurtPlayer(1 + rand(), false, n.pos); // citizens never cause arm/leg injuries
+			if (rand() < .3) { n.fall = 1.2; n.fallDir = -1; }
+			if (--n.ammo <= 0) { n.armed = false; n.hostile = 0; n.aim = 0; n.gun.visible = false; n.flee = 8; return false; } // out of bullets: run
 		}
 	}
 	return true;
 }
 function updateNPC(n, dt) {
-	if (n.mob) { modes.mobTick(n, dt); return; } // zombies, wanted criminals (mobs.js)
+	if (n.mob) { if (n.mob.T.person) ai.feel(n); modes.mobTick(n, dt); n.hpSeen = n.hp; return; } // zombies, wanted criminals (mobs.js)
 	if (n.off) return; // indoors while the zombie mode empties the city
+	ai.feel(n);
 	if (n.dead) {
-		n.deadT += dt; n.k = 0;
-		if (n.deadT > 40 && n.pos.distanceTo(camera.position) > 50) placeNPC(n, player.pos);
+		n.deadT += dt; n.k = 0; n.crouch = n.handsUp = n.cower = n.phone = 0;
+		if (!n.cop && n.deadT > 40 && n.pos.distanceTo(camera.position) > 50) placeNPC(n, player.pos);
 		n.pose(); return;
 	}
 	if (n.fall > 0) { n.fall -= dt; n.pose(); return; }
 	if (n.down) { // shot in the legs: on the ground, can only crawl away slowly
 		n.k = 0; n.fall = 0; n.deadT = .4; if (n.model.visible) { n.pose(); n.model.rotation.x = -Math.PI / 2 * .95; n.model.position.y += .15; }
-		if (n.horiz) n.pos.x += n.dir * .25 * dt; else n.pos.z += n.dir * .25 * dt;
+		if (!(n.aid > 0)) { if (n.horiz) n.pos.x += n.dir * .25 * dt; else n.pos.z += n.dir * .25 * dt; }
 		return;
 	}
-	if (n.hostile > 0 && n.armed && npcFight(n, dt)) { const dc = n.pos.distanceTo(camera.position), vis = dc < 90; n.model.visible = vis; AS.wantAvatar(n.model, vis && dc < avDist() && n.avOk, n.avSeed); if (vis) { humanLod(n.model, dc); n.pose(); } return; }
-	let sp = n.speed * (n.legHits ? .45 : 1);
-	if (n.flee > 0) { n.flee -= dt; sp = n.legHits ? 1.2 : 4.6; n.run = n.legHits ? 0 : 1; } else n.run = 0;
-	n.aim = 0;
-	const prev = n.horiz ? n.pos.x : n.pos.z;
-	if (n.horiz) n.pos.x += n.dir * sp * dt; else n.pos.z += n.dir * sp * dt;
-	const cur = n.horiz ? n.pos.x : n.pos.z;
-	// junction: maybe turn onto a crossing sidewalk line
-	const cross = n.horiz ? LINES_X : LINES_Z;
-	for (const c of cross) if ((prev - c) * (cur - c) <= 0 && rand() < .35) {
-		if (n.horiz) { n.pos.x = c; n.horiz = false; n.line = c; } else { n.pos.z = c; n.horiz = true; n.line = c; }
-		n.dir = rand() > .5 ? 1 : -1; break;
-	}
-	const lo = n.horiz ? RX[0] - 12 : RZ[0] - 12, hi = n.horiz ? RX.at(-1) + 12 : RZ.at(-1) + 12;
-	if (cur < lo) n.dir = 1; if (cur > hi) n.dir = -1;
-	n.pos.y = groundY(n.pos.x, n.pos.z);
-	const yaw = n.horiz ? (n.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (n.dir > 0 ? 0 : Math.PI);
-	n.yaw = n.yaw + wrapA(yaw - n.yaw) * Math.min(1, dt * 8);
-	n.k = 1; n.walkT += dt * sp * 3.6;
-	if (n.pos.distanceTo(player.pos) > 180) placeNPC(n, player.pos);
-	const dc = n.pos.distanceTo(camera.position);
-	const vis = dc < (isMobile ? 45 : 75) && n.near;
+	// the unseen crowd far away moves in bigger, rarer steps
+	const dc = n.pos.distanceTo(camera.position), skip = ai.stride(n, dc);
+	n.lag = (n.lag || 0) + dt; n.tick = (n.tick ?? (rand() * 8) | 0) + 1;
+	if (n.tick % skip) return;
+	const lag = Math.min(n.lag, .25); n.lag = 0;
+	ai.live(n, lag);
+	if (!n.cop && n.pos.distanceTo(player.pos) > 180) placeNPC(n, player.pos);
+	const busy = n.cop || n.hostile > 0, vis = dc < (busy ? 90 : isMobile ? 45 : 75) && (n.near || busy);
 	n.model.visible = vis;
-	AS.wantAvatar(n.model, vis && dc < avDist() && n.avOk, n.avSeed);
-	if (vis) humanLod(n.model, dc);
+	AS.wantAvatar(n.model, vis && !n.cop && dc < avDist() && n.avOk, n.avSeed);
 	if (!vis) return;
+	humanLod(n.model, dc);
 	// far ones animate at half / third rate; people behind the camera only slide along
-	const every = dc < 14 ? 1 : camFwd.x * (n.pos.x - camera.position.x) + camFwd.z * (n.pos.z - camera.position.z) < -4 ? 0 : dc < 28 ? 2 : 3;
+	const every = busy || dc < 14 ? 1 : camFwd.x * (n.pos.x - camera.position.x) + camFwd.z * (n.pos.z - camera.position.z) < -4 ? 0 : dc < 28 ? 2 : 3;
 	n.lod = (n.lod || 0) + 1;
 	if (every && n.lod % every === 0) n.pose(); else n.model.position.copy(n.pos);
 }
@@ -1071,7 +973,7 @@ function humanLod(m, d) {
 	if (u.farMesh) u.farMesh.castShadow = !!ws;
 	if (u.lodS !== ws) { u.lodS = ws; for (const o of u.all) o.castShadow = !!ws; for (const o of u.det) o.castShadow = false; }
 }
-function scare(p, r = 30) { for (const n of npcs) if (!n.dead && n.pos.distanceTo(p) < r) { if (n.armed && !n.armHurt) { n.hostile = Math.max(n.hostile || 0, 20); continue; } n.flee = 6 + rand() * 4; const away = n.horiz ? Math.sign(n.pos.x - p.x) : Math.sign(n.pos.z - p.z); n.dir = away || 1; } }
+function scare(p, r = 30, kind = 'gun') { ai.noise(p, r, kind); if (kind !== 'horn') ai.traffic.scare(p, r * .8); } // everybody in earshot decides for himself (ai.js)
 
 // ================================================================ player
 function makePlayer() {
@@ -1613,12 +1515,13 @@ function nearestCar(max = 3.6) {
 function enterCar(c) {
 	if (c.ai && c.driver === 'npc') {
 		// carjack: driver flees
-		const n = npcs.find(n => !n.mob && !n.off && (n.dead || n.pos.distanceTo(player.pos) > 120));
+		const n = !c.parked && npcs.find(n => !n.mob && !n.off && !n.cop && (n.dead || n.pos.distanceTo(player.pos) > 120));
 		if (n) { placeNPC(n); n.pos.set(c.pos.x + 2, CURB, c.pos.z); n.flee = 8; n.model.visible = true; }
 		c.clearOcc(); // everyone bails out
 		if (!c.owned) addWanted(c.police ? 2 : 1, 'theft');
 		toast(c.police ? '경찰차를 탈취했습니다!' : '차량을 탈취했습니다');
 	}
+	c.parked = c.crewless = false; c.crew = null;
 	c.ai = null; c.driver = 'player'; c.siren = false; game.lastCar = c; c.gear = 'D';
 	player.car = c; player.model.visible = false;
 	player.vm.group.visible = false;
@@ -1695,7 +1598,7 @@ function updatePlayerCar(dt) {
 		if (c.nosOn) { c.nos = Math.max(0, c.nos - dt / (2.5 + c.V.nitro * .7)); camState.shake = Math.max(camState.shake || 0, .25); }
 	} else c.nosOn = false;
 	$('nosBtn') && ($('nosBtn').hidden = !c.V.nitro);
-	if (pressed.has('h')) { sfxTone(330, .35, 'square', .12); sfxTone(415, .35, 'square', .1); scare(c.pos, 15); }
+	if (pressed.has('h')) { sfxTone(330, .35, 'square', .12); sfxTone(415, .35, 'square', .1); scare(c.pos, 15, 'horn'); }
 	player.pos.copy(c.pos);
 	// drive-by: any gun can be fired out of the window towards the crosshair
 	updateWeapon(dt, false, true);
@@ -1855,7 +1758,6 @@ function impact(h, dir, dmg, byPlayer = false) {
 		c.health = Math.max(0, c.health - dmg * .9 * (c.V.armorK || 1)); c.shotByPlayer = true;
 		for (let i = 0; i < 4; i++) spark(h.point, dir.clone().multiplyScalar(-2).add(new V3(rand() - .5, rand(), rand() - .5).multiplyScalar(3)), 0xffd080);
 		if (c.police) addWanted(0, 'shoot-police'); else crime(.4);
-		if (c.ai && c.driver === 'npc' && !c.police) { c.ai.panic = 3; }
 	} else if (h.kind === 'remote') {
 		if (friendly(h.remote)) return; // no friendly fire inside a crew
 		online.hit(h.remote, dmg * (h.head ? 2.5 : 1), h.rcar);
@@ -1930,7 +1832,7 @@ function killNPC(n) {
 // ---------------------------------------------------------------- wanted system
 function crime(amount) {
 	if (modes.noCrime()) return;
-	for (const n of npcs) if (n.armed && !n.armHurt && !n.dead && !n.down && n.pos.distanceTo(player.pos) < 30) n.hostile = Math.max(n.hostile || 0, 20);
+	ai.near(player.pos.x, player.pos.z, 14, n => { if (n.armed && !n.armHurt && !n.down && !n.cop && !n.mob && n.hp >= 60) n.hostile = Math.max(n.hostile || 0, 14); });
 	game.heat += amount;
 	game.crimeFlash = 1;
 	game.lastSeen = game.time;
@@ -1949,6 +1851,7 @@ function addWanted(n, why) {
 }
 function updatePolice(dt) {
 	const want = game.wanted ? Math.min(game.wanted, 4) : 0;
+	for (let i = cars.length - 1; i >= 0; i--) { const c = cars[i]; if (c.crewless && c.ai && c.pos.distanceTo(player.pos) > 60 && c.pos.distanceTo(camera.position) > 60) c.remove(); } // empty police cars left behind
 	const police = cars.filter(c => c.police && c.ai?.mode === 'chase' && !c.wrecked);
 	if (police.length < want && game.time > (game.dispatchAt || 0) && (game.time - (game.lastCop || 0)) > 20 - game.wanted * 2) {
 		game.lastCop = game.time;
@@ -1965,18 +1868,22 @@ function updatePolice(dt) {
 	if (!game.wanted) {
 		if (game.heli) updateHeli(dt);
 		for (const c of police) { if (c.pos.distanceTo(camera.position) > 90) c.remove(); else { c.ai.mode = 'idle'; c.siren = false; c.throttle = 0; c.hand = true; } }
-		for (const c of cars.filter(c => c.police && c.ai?.mode === 'idle')) if (c.pos.distanceTo(camera.position) > 90) c.remove();
+		for (const c of cars) if (c.police && c.ai?.mode === 'idle' && !c.wrecked && !c.parked && c.occ.length && !c.block) { const at = nearestNode(c.pos.x, c.pos.z), nb = neighbors(...at); c.ai = { mode: 'traffic', from: at, to: nb[(rand() * nb.length) | 0], beat: true }; } // everybody is back in: drive off
+		for (const c of cars.filter(c => c.police && (c.ai?.mode === 'idle' || c.ai?.beat))) if (c.pos.distanceTo(camera.position) > 90) c.remove();
 		game.escape = 0;
 		return;
 	}
+	for (const c of cars) if (c.police && c.ai?.beat) c.ai = { mode: 'chase' }; // a unit still nearby turns round
 	// visibility & escape
-	let seen = false, nearest = Infinity;
+	let seen = ai.squad.seesPlayer(), nearest = Infinity;
+	for (const c of cars) if (c.police && c.block && !c.wrecked && !c.parked && c.ai?.mode === 'idle' && c.pos.distanceTo(player.pos) < 60) ai.squad.getOut(c); // road block: the crew waits behind the car
 	for (const c of police) {
 		const d = c.pos.distanceTo(player.pos); nearest = Math.min(nearest, d);
-		if (d < 55) {
-			const dir = player.pos.clone().sub(c.pos).setY(0).normalize();
-			if (raySolids(new V3(c.pos.x, 1.3, c.pos.z), dir, d) >= d - 1) seen = true;
+		if (d < 55 && !c.parked) {
+			if ((c.eyeT = (c.eyeT || 0) - dt) <= 0) { c.eyeT = .2; c.eye = ai.sees(c.pos.x, 1.3, c.pos.z, player.pos.x, 1.3, player.pos.z); }
+			if (c.eye) seen = true;
 		}
+		if (ai.squad.patrol(c, d, c.eye && d < 55)) continue; // the officers are out of the car (squad.js)
 		// officers shoot at a player on foot
 		if (!player.car && !player.dead && game.wanted >= 2 && d < 24 && Math.abs(c.vf) < 3) {
 			c.shootT = (c.shootT || 1 + rand()) - dt;
@@ -2034,6 +1941,7 @@ function fireBlob(p, size, life, vel, col = 0xff8a30) {
 }
 function explodeCar(c) {
 	if (c.wrecked) return;
+	scare(c.pos, 60, 'blast');
 	c.wrecked = true; c.health = 0; c.burn = 14; c.wreckT = 0; c.clearOcc();
 	const p = c.pos.clone().add(new V3(0, .9, 0)), L = c.V.L || 4;
 	fxi.explode(c);
@@ -2103,7 +2011,7 @@ function blast(p, r = 10, power = 150, mine = false) {
 		online.emit({ t: 'boom', p: [p.x, p.y, p.z].map(v => Math.round(v * 10) / 10), r: Math.round(r) });
 		for (const o of online.remotes()) { const d = o.pos.distanceTo(p) - (o.air ? 3 : 0); if (d < r && !o.s?.d && !friendly(o)) { online.hit(o, power * .6 * (1 - Math.max(0, d) / r), !!o.car); if (shielded(o)) shieldHit(o.pos); else game.hitMark = .2; } }
 	}
-	scare(p, r * 5);
+	scare(p, r * 5, 'blast');
 	if (hit) crime(1.5);
 }
 // a straight bullet from any point (aircraft cannon)
@@ -3193,7 +3101,7 @@ function radioNext() {
 // ================================================================ random street events
 const events = { t: 90, cur: null };
 function startEvent() {
-	const free = npcs.filter(n => !n.dead && !n.mob && !n.hostile && n.pos.distanceTo(player.pos) > 25 && n.pos.distanceTo(player.pos) < 70);
+	const free = npcs.filter(n => !n.dead && !n.cop && !n.mob && !n.hostile && n.pos.distanceTo(player.pos) > 25 && n.pos.distanceTo(player.pos) < 70);
 	if (!free.length) return;
 	let kind = ['snatch', 'crash', 'robbery', 'help'][(rand() * 4) | 0], n = free[(rand() * free.length) | 0];
 	if (kind === 'robbery') { const a = free.find(q => q.armed); if (a) n = a; else kind = 'snatch'; }
@@ -3329,6 +3237,7 @@ function setupTurfs() {
 }
 const turfAt = (x, z) => TURFS.find(t => x > t.x0 && x < t.x1 && z > t.z0 && z < t.z1);
 function gangify(n) {
+	if (n.cop) return;
 	const t = turfAt(n.pos.x, n.pos.z);
 	n.gang = t && S.turfs[t.id] !== 'me' && rand() < .35 ? t.id : null;
 	if (n.gang) n.armed = true;
@@ -3436,7 +3345,7 @@ function buildDevTools() {
 	btn(q, '🚓 수배·경찰 전부 제거', () => { game.wanted = 0; game.heat = 0; for (const c of [...cars]) if (c.police && c !== player.car) c.remove(); updateAdminBadge(); toast('경찰 철수'); });
 	btn(q, '🌅 하루 건너뛰기', () => { S.clock = 7 * 60; S.day = ((S.day || 0) + 1) % 7; toast('다음날 아침 7시'); });
 	btn(q, '🎲 길거리 이벤트', () => { events.cur = null; startEvent(); closePause(); });
-	btn(q, '👥 주변 시민 모으기', () => { npcs.filter(n => !n.dead).slice(0, 15).forEach((n, k) => { n.pos.set(player.pos.x + Math.cos(k) * (4 + k * .4), CURB, player.pos.z + Math.sin(k) * (4 + k * .4)); }); toast('시민 15명을 불렀어요'); closePause(); });
+	btn(q, '👥 주변 시민 모으기', () => { npcs.filter(n => !n.dead && !n.cop).slice(0, 15).forEach((n, k) => { n.pos.set(player.pos.x + Math.cos(k) * (4 + k * .4), CURB, player.pos.z + Math.sin(k) * (4 + k * .4)); }); toast('시민 15명을 불렀어요'); closePause(); });
 	btn(q, '💥 주변 차 전부 폭파', () => { for (const c of [...cars]) if (c !== player.car && !c.owned && c.pos.distanceTo(player.pos) < 60) c.health = 0; closePause(); });
 	sec('w', '켜고 끄기', want);
 	q = grid('w', want);
@@ -3822,7 +3731,8 @@ function step(dt) {
 		order.forEach(([n], i) => { n.near = i < cap; n.avOk = i < avCap; });
 	}
 	camera.getWorldDirection(camFwd);
-	for (const n of npcs) updateNPC(n, dt);
+	ai.frame(dt);
+	for (const n of [...npcs]) updateNPC(n, dt);
 	living.update(dt);
 	updatePolice(dt);
 	for (const tg of world.targets) if (tg.reset > 0) { tg.reset -= dt; if (tg.reset <= 0) { tg.hp = 3; setTarget(tg, true); } }
@@ -4227,6 +4137,12 @@ function blockedWhy() { // things that would clash with a mode that moves you an
 	if (game.hiding || game.wanted) return '수배부터 푸세요';
 	return '';
 }
+const ai = createAI({
+	game, npcs, cars, camera, scene, S, MD, isMobile, player: () => player, gunOut: () => !['fist', 'melee'].includes(weapon().base), firstPerson: () => S.view === 'first',
+	nearestNode, neighbors, nodeXZ, signalGreen, spawnTraffic, placeNPC, civFight, addWanted, npcGun, tracer, muzzleFlash, sfxShot, hurtPlayer, groundY, voice: AIVOICE,
+	horn: v => { sfxTone(330, .3, 'square', .05 * v); sfxTone(415, .3, 'square', .045 * v); },
+	newHuman: look => { const n = new Human(look, 0, 0); LOD.lazyModel(n.model); return n; },
+});
 const modes = createModes({
 	clearOut: () => living?.forceOut(), // out of a room, away from the fishing rod
 	online, S, save, toast, chatLine, fmt, V3, MD, AS, player: () => player, npcs, cars, camera, scene, game, pressed, RX, RZ, ROAD, isMobile, lite: isLow,
@@ -4324,5 +4240,6 @@ window.eungaeOnline = {
 window.eungaeOnline.subscribe = window.eungaeOnline.on_;
 
 // debug/testing hooks
-window.__game = { ultra: () => ultra, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, TURFS: () => TURFS, placeNPC, RXZ: [RX, RZ] };
+window.__game = { ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, TURFS: () => TURFS, placeNPC, RXZ: [RX, RZ] };
+window.__game.ultra = () => ultra;
 window.__craftSpots = craftSpots; window.__life = () => life; window.__living = () => living; window.__fun = () => fun;

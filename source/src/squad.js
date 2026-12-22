@@ -1,0 +1,247 @@
+// Fighters: gang members, robbers and police officers. They look for cover, take turns shooting, go round the side,
+// fall back when hurt, call friends and search the last place they saw you. How hard they hit is unchanged from before.
+import * as THREE from 'three';
+const V3 = THREE.Vector3;
+
+export function createSquad(A) {
+	const { c, rand, clamp, wrapA } = A, { game, npcs, cars } = c;
+	// what a group knows together: where the player was last seen, who shoots now
+	const boards = new Map();
+	const board = id => { let b = boards.get(id); if (!b) boards.set(id, b = { id, x: 0, z: 0, t: -99, shooters: new Set(), n: 0, bear: 0 }); return b; };
+	const groupOf = n => n.cop ? 'cop' : n.coopGang ? 'coop' : n.gang || 'solo';
+	const maxShoot = b => b.id === 'cop' ? clamp(game.wanted, 1, 3) : 3;
+	let searches = 0;
+
+	// ---------------------------------------------------------------- cover
+	// does the box [x0..x1, z0..z1] cut the line from a to b? (seen from above)
+	function cuts(s, ax, az, bx, bz) {
+		let t0 = 0, t1 = 1; const dx = bx - ax, dz = bz - az;
+		for (const [o, d, lo, hi] of [[ax, dx, s.x0, s.x1], [az, dz, s.z0, s.z1]]) {
+			if (Math.abs(d) < 1e-6) { if (o < lo || o > hi) return false; continue; }
+			let a = (lo - o) / d, b = (hi - o) / d; if (a > b) [a, b] = [b, a];
+			t0 = Math.max(t0, a); t1 = Math.min(t1, b); if (t0 > t1) return false;
+		}
+		return true;
+	}
+	const inside = (s, x, z, m = .3) => x > s.x0 - m && x < s.x1 + m && z > s.z0 - m && z < s.z1 + m;
+	// want: { min, max } distance to the threat, side: bearing to prefer (flanking)
+	function findCover(n, tx, tz, want = {}) {
+		if (searches >= 2) return null; searches++; // at most two searches per frame in the whole city
+		const boxes = [], R = want.reach || 17, all = A.solidsNear(n.pos.x, n.pos.z, R);
+		for (const s of all) {
+			const w = s.x1 - s.x0, d = s.z1 - s.z0;
+			if (s.h < .75 || Math.max(w, d) < .7) continue;
+			const dx = Math.max(s.x0 - n.pos.x, 0, n.pos.x - s.x1), dz = Math.max(s.z0 - n.pos.z, 0, n.pos.z - s.z1);
+			if (dx * dx + dz * dz < R * R) boxes.push(s);
+		}
+		for (const k of cars) {
+			if (Math.abs(k.pos.x - n.pos.x) > R || Math.abs(k.pos.z - n.pos.z) > R || Math.hypot(k.vel.x, k.vel.y) > .8 || k === c.player().car || k.V.bike || k.burn > 0) continue;
+			const f = Math.abs(Math.sin(k.a)), g = Math.abs(Math.cos(k.a)), hx = (k.V.W * g + k.V.L * f) / 2, hz = (k.V.W * f + k.V.L * g) / 2;
+			boxes.push({ x0: k.pos.x - hx, x1: k.pos.x + hx, z0: k.pos.z - hz, z1: k.pos.z + hz, h: 1.1, car: k });
+		}
+		let best = null; const list = [];
+		for (const s of boxes) {
+			const low = s.h < 1.5, m = .55, mx = (s.x0 + s.x1) / 2, mz = (s.z0 + s.z1) / 2;
+			// corners of tall things (to lean out), the middle of low ones (to stand up behind)
+			const pts = low ? [[mx, s.z0 - m], [mx, s.z1 + m], [s.x0 - m, mz], [s.x1 + m, mz]]
+				: [[s.x0 + .5, s.z0 - m], [s.x1 - .5, s.z0 - m], [s.x0 + .5, s.z1 + m], [s.x1 - .5, s.z1 + m], [s.x0 - m, s.z0 + .5], [s.x0 - m, s.z1 - .5], [s.x1 + m, s.z0 + .5], [s.x1 + m, s.z1 - .5]];
+			for (const [x, z] of pts) {
+				const go = Math.hypot(x - n.pos.x, z - n.pos.z), d = Math.hypot(x - tx, z - tz);
+				if (go > R || d < (want.min ?? 7) || d > (want.max ?? 34) || !cuts(s, x, z, tx, tz) || want.not && Math.hypot(want.not.x - x, want.not.z - z) < 3) continue;
+				let score = go + Math.abs(d - (want.like ?? 15)) * .5 + (low ? -1 : 0);
+				if (want.side !== undefined) score += Math.abs(Math.abs(wrapA(Math.atan2(x - tx, z - tz) - want.side)) - 1.4) * 7;
+				list.push({ s, x, z, low, score });
+			}
+		}
+		list.sort((a, b) => a.score - b.score);
+		for (const p of list.slice(0, 14)) {
+			if (all.some(q => q !== p.s && q.h > .4 && inside(q, p.x, p.z))) continue;
+			if (npcs.some(o => o !== n && !o.dead && o.squad?.cover && Math.hypot(o.squad.cover.x - p.x, o.squad.cover.z - p.z) < 1.3)) continue; // taken
+			if (p.low) { p.px = p.x; p.pz = p.z; best = p; break; }
+			// lean out along the wall towards the nearer corner
+			const { s } = p, alongX = p.z < s.z0 || p.z > s.z1;
+			if (alongX) { p.px = p.x < (s.x0 + s.x1) / 2 ? s.x0 - .55 : s.x1 + .55; p.pz = p.z; } else { p.pz = p.z < (s.z0 + s.z1) / 2 ? s.z0 - .55 : s.z1 + .55; p.px = p.x; }
+			if (cuts(s, p.px, p.pz, tx, tz) || all.some(q => q !== s && q.h > .4 && inside(q, p.px, p.pz))) continue;
+			best = p; break;
+		}
+		return best;
+	}
+
+	// ---------------------------------------------------------------- shooting
+	function shoot(n, P, d) {
+		const p = c.player(), t = A.target(), from = n.pos.clone().setY(n.pos.y + (n.crouch > .5 ? 1.05 : 1.4)), hit = rand() < P.hit(d);
+		const tgt = new V3(t.x + (rand() - .5) * .8, t.y + 1 + rand() * .6, t.z + (rand() - .5) * .8), dir = tgt.clone().sub(from).normalize();
+		n.shot = true; // the body plays the recoil
+		c.tracer(from, tgt); c.muzzleFlash(from.clone().addScaledVector(dir, .5), dir); c.sfxShot('pistol', clamp(1 - d / 60, .2, 1));
+		if (hit) { if (p.car) { p.car.health = Math.max(0, p.car.health - 3); } c.hurtPlayer(P.dmg() * (p.car ? .5 : 1), !p.car, n.pos); }
+	}
+	const GANG = { hit: d => d < 12 ? .45 : .25, dmg: () => 6 + rand() * 4, gap: () => 1.1 + rand() * 1.2, range: 45 };
+	const COP = { hit: d => .3, dmg: () => 2 + game.wanted, gap: () => 2 + rand() * 1.8, range: 45 }; // several officers share what one car used to fire
+
+	function drop(n) { const f = n.squad; if (f) board(f.g).shooters.delete(n); n.squad = null; A.relax(n); n.run = 0; if (n.gun) n.gun.visible = false; }
+
+	// one fighter, every frame. false: gives up and goes back to normal life
+	function brawl(n, dt, P, mayFire) {
+		const p = c.player(), t = A.target(), dx = t.x - n.pos.x, dz = t.z - n.pos.z, d = Math.hypot(dx, dz), g = groupOf(n), b = board(g);
+		const f = n.squad ||= { st: 'think', t: rand() * .3, g, losT: 0, sees: false, gap: .6 + rand(), cover: null, bold: rand() };
+		if (p.dead || d > 75) { drop(n); return false; }
+		c.npcGun(n);
+		// eyes
+		if ((f.losT -= dt) <= 0) {
+			f.losT = .22 + rand() * .12;
+			f.sees = d < 55 && !game.hiding && !game.inside && A.sees(n.pos.x, n.pos.y + 1.5, n.pos.z, t.x, t.y + 1.2, t.z);
+			if (f.sees) { b.x = t.x; b.z = t.z; b.t = game.time; }
+		}
+		const known = game.time - b.t;
+		if (b.t < 0 || known > 60) { b.x = t.x; b.z = t.z; b.t = game.time - 2; } // starts the hunt with a rough idea
+		const lookYaw = Math.atan2(b.x - n.pos.x, b.z - n.pos.z);
+		if (known > 3.5 && f.st !== 'search' && f.st !== 'move') { f.st = 'search'; f.t = 13; f.spot = null; if (rand() < .4) A.say(n, n.cop ? 'cop_lost' : 'taunt'); }
+		if (n.legHits && f.st === 'think') f.slow = .4;
+		const run = 4.3 * (f.slow || 1);
+		// badly hurt: fall back once and shout for help
+		if (n.hp < 40 && !f.fell && f.sees) {
+			f.fell = true; const k = findCover(n, b.x, b.z, { min: d + 2, max: d + 26, like: d + 12, reach: 22 });
+			if (k) { f.cover = k; f.st = 'move'; f.t = 7; b.shooters.delete(n); }
+			if (n.gang) { let k = 0; A.near(n.pos.x, n.pos.z, 45, o => { if (o.gang === n.gang && !(o.hostile > 0) && k < 3) { o.hostile = 25; k++; } }); }
+			A.say(n, n.cop ? 'cop_cover' : 'swear');
+		}
+		f.t -= dt;
+		switch (f.st) {
+			case 'think': {
+				n.k = 0; n.run = 0; n.aim = 1; A.face(n, b.x, b.z, dt);
+				if (f.t > 0) break;
+				// one of three goes round the side while the others keep the player busy
+				const flank = b.n >= 2 && f.bold > .62 && b.shooters.size > 0;
+				f.cover = findCover(n, b.x, b.z, flank ? { side: b.bear, reach: 24, like: 12 } : { like: f.push ? Math.max(8, d - 6) : n.cop ? 16 : 13, not: f.push && f.last });
+				f.push = false; f.last = f.cover;
+				if (f.cover) { f.st = 'move'; f.t = 8; if (n.cop && rand() < .5) A.say(n, 'cop_cover'); }
+				else { f.st = 'open'; f.t = 2 + rand() * 1.5; f.dir = rand() < .5 ? -1 : 1; }
+				break;
+			}
+			case 'move': {
+				n.aim = 0; n.crouch = 0; n.run = 1;
+				const k = f.cover; if (!k) { f.st = 'think'; f.t = .2; break; }
+				if (k.s.car && Math.hypot(k.s.car.vel.x, k.s.car.vel.y) > 2) { f.cover = null; f.st = 'think'; f.t = .1; break; } // the cover drove off
+				if (A.go(n, k.x, k.z, run, dt) < .3) { f.st = 'hide'; f.t = .5 + rand() * .9; }
+				else if (f.t <= 0) { f.cover = null; f.st = 'open'; f.t = 2; f.dir = 1; }
+				break;
+			}
+			case 'hide': {
+				const k = f.cover; n.k = 0; n.run = 0; n.aim = 0; n.crouch = k.low ? 1 : .35;
+				n.yaw += wrapA(lookYaw - n.yaw) * Math.min(1, dt * 8);
+				if (Math.hypot(n.pos.x - k.x, n.pos.z - k.z) > .35) { A.step(n, k.x, k.z, 2.4, dt, lookYaw); }
+				if (f.t > 0) break;
+				// does it still hide me? the player may have walked round
+				if (!cuts(k.s, k.x, k.z, b.x, b.z) || d < 4.5 || d > 38 || k.s.car && Math.hypot(k.s.car.vel.x, k.s.car.vel.y) > 1) { f.cover = null; f.st = 'think'; f.t = 0; break; }
+				if (mayFire && b.shooters.size < maxShoot(b)) { b.shooters.add(n); f.st = 'peek'; f.t = 3.2; f.shots = 1 + (rand() * 3 | 0); f.gap = .45 + rand() * .3; if (!n.cop && rand() < .25) A.say(n, 'taunt'); }
+				else f.t = .3 + rand() * .3;
+				break;
+			}
+			case 'peek': {
+				const k = f.cover; n.crouch = 0; n.aim = 1; n.run = 0; n.k = 0;
+				if (Math.hypot(n.pos.x - k.px, n.pos.z - k.pz) > .12) A.step(n, k.px, k.pz, 2.6, dt, lookYaw); else A.face(n, b.x, b.z, dt);
+				if ((f.gap -= dt) <= 0) { f.gap = P.gap(); if (f.sees && d < P.range) { shoot(n, P, d); f.shots--; } }
+				if (f.t <= 0 || f.shots <= 0 || n.hitT > game.time - .1) { b.shooters.delete(n); f.st = 'hide'; f.t = .7 + rand() * 1.4; if (rand() < .16) { f.push = true; f.cover = null; // move up to the next cover
+					 f.st = 'think'; f.t = .1; } }
+				break;
+			}
+			case 'open': { // nothing to hide behind: keep moving sideways while firing
+				n.crouch = 0; n.aim = 1; n.run = 0;
+				const a = lookYaw + f.dir * (d < 7 ? 2.4 : d > 22 ? .5 : 1.5);
+				A.step(n, n.pos.x + Math.sin(a) * 2, n.pos.z + Math.cos(a) * 2, 1.7 * (f.slow || 1), dt, lookYaw);
+				if (mayFire && f.sees && d < P.range && (b.shooters.has(n) || b.shooters.size < maxShoot(b))) { b.shooters.add(n); if ((f.gap -= dt) <= 0) { f.gap = P.gap(); shoot(n, P, d); } }
+				if (f.t <= 0) { b.shooters.delete(n); f.st = 'think'; f.t = 0; }
+				break;
+			}
+			case 'search': { // spread out round the last place anyone saw the player
+				n.crouch = 0; n.aim = .6; n.run = 0;
+				if (f.sees || known < 1) { f.st = 'think'; f.t = 0; break; }
+				if (!f.spot) { const a = rand() * 6.28, r = f.t > 9 ? 2 : 5 + rand() * 9; f.spot = [b.x + Math.cos(a) * r, b.z + Math.sin(a) * r]; f.spotT = 5; }
+				if (A.go(n, f.spot[0], f.spot[1], f.t > 9 ? 3 : 1.9, dt) < 1.2 || (f.spotT -= dt) <= 0) f.spot = null;
+				if (f.t <= 0) { drop(n); return false; }
+				break;
+			}
+		}
+		if (f.st !== 'peek' && f.st !== 'open') b.shooters.delete(n);
+		return true;
+	}
+	function fight(n, dt) {
+		if (!(n.squad && game.time - board(n.squad.g).t < 4)) n.hostile -= dt; // as long as someone sees the player nobody goes home
+		if (brawl(n, dt, GANG, true)) return true;
+		n.hostile = 0; return false;
+	}
+
+	// ================================================================ police officers on foot
+	// Two officers sit in every police car. When the player is on foot nearby they get out, work as a group, and drive on when the player does.
+	const spare = [], CAP = c.isMobile ? 4 : 8;
+	let out = 0;
+	const officer = (car, i) => {
+		const n = spare.pop() || c.newHuman({ skin: c.MD.SKINS[(rand() * 5) | 0], hair: c.MD.HAIRS[0], shirt: '#1c2a44', pants: '#1a1d24', shoes: '#101114', hat: 'cap', hatColor: '#141f38' });
+		const s = i ? -1 : 1, fx = Math.sin(car.a), fz = Math.cos(car.a);
+		Object.assign(n, { dead: false, deadT: 0, fall: 0, fallDir: 1, down: false, legHits: 0, armHurt: false, armed: true, hostile: 0, flee: 0, gang: null, coopGang: null, off: false, k: 0, run: 0, hp: 100, horiz: false, dir: 1, line: 0, speed: 1.1, avSeed: 0, near: true });
+		A.reset(n); n.cop = { car, seat: i, mode: 'on' }; n.yaw = car.a;
+		n.pos.set(car.pos.x + fz * s * (car.V.W / 2 + .5), 0, car.pos.z - fx * s * (car.V.W / 2 + .5)); n.collide(.34); n.pos.y = c.groundY(n.pos.x, n.pos.z);
+		if (!npcs.includes(n)) { npcs.push(n); c.scene.add(n.model); }
+		n.model.visible = true; n.model.rotation.x = 0; return n;
+	};
+	function recycle(n) {
+		if (n.squad) board(n.squad.g).shooters.delete(n);
+		const i = npcs.indexOf(n); if (i >= 0) npcs.splice(i, 1);
+		n.model.visible = false; c.scene.remove(n.model); if (n.gun) n.gun.visible = false;
+		if (n.cop) { const k = n.cop.car; if (k.crew) k.crew = k.crew.filter(o => o !== n); } n.cop = null; A.reset(n); spare.push(n);
+	}
+	function getOut(car) {
+		if (!car.occ.length || out + 2 > CAP) return false;
+		const k = Math.min(2, car.occ.length); car.clearOcc(); car.crew = [];
+		for (let i = 0; i < k; i++) car.crew.push(officer(car, i));
+		car.parked = true; out += k; A.say(car.crew[0], 'cop_stop', true);
+		return true;
+	}
+	function cop(n, dt) {
+		const o = n.cop, car = o.car, gone = car.wrecked || !cars.includes(car) || car === c.player().car || !!car.owned;
+		const t = A.target(), dP = Math.hypot(t.x - n.pos.x, t.z - n.pos.z), p = c.player();
+		const back = !game.wanted || p.dead || game.ride || dP > 62 || p.car && dP > 30 && Math.abs(p.car.vf) > 6;
+		if (!back) {
+			n.hostile = 1;
+			if (n.armHurt) { // disarmed: stay down behind the car
+				n.aim = 0; n.crouch = 1; n.k = 0; if (n.gun) n.gun.visible = false; return;
+			}
+			brawl(n, dt, COP, game.wanted >= 2); return;
+		}
+		n.hostile = 0; if (n.squad) drop(n); A.relax(n);
+		const dc = Math.hypot(n.pos.x - c.camera.position.x, n.pos.z - c.camera.position.z);
+		if (gone || n.armHurt && !game.wanted) { // no car to go back to: walk off
+			if (dc > 60) { n.cop.leave = true; return; }
+			A.go(n, n.pos.x + (n.pos.x - t.x), n.pos.z + (n.pos.z - t.z), game.wanted ? 3 : 1.3, dt); return;
+		}
+		n.run = 1;
+		if (A.go(n, car.pos.x, car.pos.z, 4.6, dt) < car.V.W / 2 + 1.5 || dc > 95) o.leave = true;
+	}
+	function frame() {
+		searches = 0; out = 0;
+		for (const b of boards.values()) { b.n = 0; for (const n of b.shooters) if (n.dead || n.down || !n.squad || !npcs.includes(n)) b.shooters.delete(n); }
+		const t = A.target(); let sx = 0, sz = 0, sb = null;
+		for (let i = npcs.length - 1; i >= 0; i--) {
+			const n = npcs[i];
+			if (n.squad && !n.dead) { const b = board(n.squad.g); b.n++; if (b !== sb) { sb = b; sx = sz = 0; } sx += n.pos.x - t.x; sz += n.pos.z - t.z; b.bear = Math.atan2(sx, sz); }
+			if (!n.cop) continue;
+			out++;
+			const o = n.cop, far = Math.hypot(n.pos.x - c.camera.position.x, n.pos.z - c.camera.position.z);
+			if ((n.dead || n.down) && (n.dead ? n.deadT > 30 : !game.wanted) && far > 45 || far > 230) { recycle(n); out--; continue; }
+			if (o.leave) { // back in the seat
+				const car = o.car; recycle(n); out--;
+				if (cars.includes(car) && !car.wrecked && car !== c.player().car && !car.crew?.some(q => !q.dead && !q.down)) { car.crew = null; car.parked = false; if (car.driver === 'npc' && !car.occ.length) car.addOccupants(); }
+			}
+		}
+		for (const k of cars) if (k.parked && k.crew && !k.crew.some(q => !q.dead && !q.down)) k.crewless = true; // nobody left to drive it
+	}
+	// called for every police car on duty. true: the officers are out, so the car itself does not shoot
+	function patrol(car, d, clear) {
+		if (car.parked) return true;
+		const p = c.player();
+		if (p.car || p.dead || game.ride || game.hiding || game.inside || d > 27 || Math.abs(car.vf) > 2.5 || !clear) return false;
+		return getOut(car);
+	}
+	const seesPlayer = () => npcs.some(n => n.cop && !n.dead && n.squad?.sees);
+	return { fight, drop, cop, frame, patrol, seesPlayer, recycle, getOut, findCover, boards };
+}
