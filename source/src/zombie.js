@@ -129,6 +129,7 @@ export function createZombie(c, mobs) {
 	function start(gid, ad) {
 		if (run) return;
 		const why = c.busy('zombie') ? '지금 하는 모드를 먼저 끝내세요' : c.blocked(); if (why) { c.toast(why); return; }
+		c.clearOut();
 		const join = !!ad, p = c.player(), [i, j] = c.nearestNode(p.pos.x, p.pos.z), N = c.nodeXZ(i, j);
 		const center = join ? [ad.x, ad.z] : [N.x + c.ROAD + 2.2, N.y + c.ROAD + 2.2];
 		if (p.car) c.exitCar(true);

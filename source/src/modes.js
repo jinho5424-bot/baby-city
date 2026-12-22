@@ -35,7 +35,7 @@ export function createModes(c) {
 		// before the world step; returns the prompt to show, if any
 		update(dt) {
 			mobs.update(dt);
-			const a = zombie.update(dt), b = chase.update(dt), d = zombie.run || chase.state ? '' : bounty.update(dt);
+			const a = zombie.update(dt), b = chase.update(dt), d = zombie.run || chase.state ? '' : c.game.inside ? '' : bounty.update(dt);
 			hud(dt);
 			if ((pageT -= dt) <= 0) { pageT = .4; bounty.drawPage(); }
 			return a || b || d;

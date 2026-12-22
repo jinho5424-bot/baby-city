@@ -168,7 +168,7 @@ export function syncAvatar(h) {
 	if (clipsReady && !R.mixer) makeMixer(R);
 	const now = performance.now(), dtm = Math.min(.1, (now - (R.last || now)) / 1000);
 	const mocap = !!R.mixer && !ps.sit && !ps.yield && !ps.air && !(h.rotation.x || h.rotation.z);
-	const armsProc = !mocap || (ps.aim || 0) > .05 || (ps.punch || 0) > 0;
+	const armsProc = !mocap || (ps.aim || 0) > .05 || (ps.punch || 0) > 0 || ps.guard > 0 || ps.punchL > 0;
 	if (R.mixer) {
 		h.getWorldPosition(_v);
 		const d = Math.hypot(_v.x - R.lastPos.x, _v.z - R.lastPos.z);
@@ -187,7 +187,7 @@ export function syncAvatar(h) {
 	R.mocap = mocap;
 	for (let i = 0; i < R.items.length; i++) {
 		const it = R.items[i], parentRR = it.pi < 0 ? avq : R.rr[it.pi];
-		if (it.m && (!mocap || (armsProc && it.arm && (!it.offArm || ps.twoHand || ps.punch > 0)))) {
+		if (it.m && (!mocap || (armsProc && it.arm && (!it.offArm || ps.twoHand || ps.punch > 0 || ps.guard > 0 || ps.punchL > 0)))) {
 			R.rr[i].multiplyQuaternions(DQ[it.m.d], it.m.pre);
 			it.o.quaternion.copy(_q.copy(parentRR).invert().multiply(R.rr[i]));
 		} else if (mocap) R.rr[i].multiplyQuaternions(parentRR, it.o.quaternion);

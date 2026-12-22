@@ -51,6 +51,7 @@ export function createChase(c) {
 	let back = null;
 	function setup() {
 		const p = c.player(), role = roleOf(online.id); if (!role) return;
+		c.clearOut();
 		if (!back) back = [p.pos.x, p.pos.z];
 		clearCar(); if (p.car) c.exitCar(true);
 		if (p.dead) { p.dead = false; p.model.rotation.x = 0; }
