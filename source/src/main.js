@@ -84,7 +84,7 @@ function stripDev() { MD.WEAPONS.forEach((w, i) => { if (w.dev && !S.admin) S.we
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.1.0 「끝없는 땅」';
+const GAME_VERSION = 'v2.2.0 「살아있는 도시」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -258,7 +258,7 @@ function setupPost() {
 	renderer.setSize(innerWidth, innerHeight, false);
 	viewW = viewH = 0;
 	composer?.dispose();
-	ultra ||= createUltra({ renderer, scene, camera, sun, hemi, sky, sky2, skyScene, stars, lampLights, headL, headT, fxLight, isMobile, world, cars, waterNormals: T.waterNormals(), renewEnv() { envTimer = -1; lastEnvSun.set(0, -2, 0); } });
+	ultra ||= createUltra({ renderer, scene, camera, sun, hemi, sky, sky2, skyScene, stars, lampLights, headL, headT, fxLight, isMobile, world, cars, npcs, game, player: () => player, waterNormals: T.waterNormals(), renewEnv() { envTimer = -1; lastEnvSun.set(0, -2, 0); } });
 	ultra.setMode(S.quality === 'ultra');
 	const [uGrab, uLight] = ultra.on ? ultra.passes() : [];
 	const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
@@ -2874,7 +2874,7 @@ function updateSky(dt) {
 		water.material.uniforms.time.value += dt * .5;
 		water.material.uniforms.waterColor.value.setRGB(lerp(.04, .01, night.value), lerp(.2, .04, night.value), lerp(.26, .07, night.value));
 	}
-	ultra?.update(dt, { S, sunDir, moonDir, ld, night: night.value, wx, flash: weather.flash, drops: weather.drops, inside: !!game.inside, space: SP.inSpace(camera.position.x) });
+	ultra?.update(dt, { S, sunDir, moonDir, ld, night: night.value, wx, flash: weather.flash, drops: weather.drops, inside: !!game.inside, aim: mouse.right && !player?.car && !uiOpen, space: SP.inSpace(camera.position.x) });
 	// environment map regeneration when the sun moved noticeably
 	envTimer -= dt;
 	if (!envRT || (envTimer < 0 && sunDir.distanceTo(lastEnvSun) > .045)) {
@@ -3103,7 +3103,7 @@ function openPause() {
 	uiOpen = 'pause'; $('pause').hidden = false; document.exitPointerLock?.();
 	$('ridersSel').value = S.riders || 'normal'; $('qPause').value = S.quality; $('realPause').value = S.real || 'auto'; $('viewSel').value = S.view; $('sens').value = S.sens; $('fov').value = S.fov; $('volSfx').value = S.volSfx ?? 1; $('volMusic').value = S.volMusic ?? 1; $('flyInv').value = S.flyInvert ? 'on' : 'off'; $('tod').value = Math.floor(S.clock); $('timeSpeed').value = S.timeSpeed; $('runMode').value = S.runMode || 'button'; $('wheelSens').value = S.wheelSens || 1.6; $('wheelSensV').textContent = (S.wheelSens || 1.6).toFixed(1); $('orientSel').value = S.orient || 'landscape'; $('autoResSel').value = S.autoRes === false ? 'off' : 'on';
 	$('fpsSel').value = S.showFps ? 'on' : 'off';
-	$('uRTSel').value = S.uRT === false ? 'off' : 'on'; $('uShaftSel').value = S.uShaft === false ? 'off' : 'on'; showUltraRows();
+	$('uRTSel').value = S.uRT === false ? 'off' : 'on'; $('uShaftSel').value = S.uShaft === false ? 'off' : 'on'; $('uLensSel').value = S.uLens === false ? 'off' : 'on'; showUltraRows();
 	updateAdminBadge();
 }
 function showUltraRows() { // switches for the heavy ultra effects; automatic resolution never touches ultra on a computer
@@ -3525,6 +3525,7 @@ const admin = createAdmin({
 updateAdminBadge();
 $('qPause').onchange = e => { S.quality = e.target.value; DR.scale = 1; DR.level = 0; DR.wait = 4; DR.hold = 0; setupPost(); showUltraRows(); save(); };
 $('uRTSel').onchange = e => { S.uRT = e.target.value === 'on'; save(); };
+$('uLensSel').onchange = e => { S.uLens = e.target.value === 'on'; save(); };
 $('uShaftSel').onchange = e => { S.uShaft = e.target.value === 'on'; save(); };
 $('ridersSel').onchange = e => { S.riders = e.target.value; save(); };
 $('realPause').onchange = e => { S.real = e.target.value; save(); toast('다음에 게임을 시작할 때 적용됩니다'); };

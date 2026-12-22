@@ -1,8 +1,9 @@
 // Ultra graphics: everything here exists only while the quality setting is "ultra".
 //  sea.js  waves, foam, reflections  |  fire.js  explosions, fire and smoke  |  rain.js, wet.js  rain and wet streets
+//  lens.js  motion blur, focus, sun flare   |  nature.js  wind in trees, blades of grass  |  skin.js  people, rooms behind windows
 //  sky.js  physical sky, clouds, sun, moon   |  bvh.js  the city as a ray-tracing structure
 //  here    wet streets, ray-traced reflections and far shadows, light shafts, haze, final grade
-// Per frame: city -> grab (depth + mirror strength) -> ambient occlusion -> trace -> shafts -> combine -> bloom -> grade
+// Per frame: city -> grab (depth + mirror strength) -> ambient occlusion -> trace -> shafts -> combine -> lens -> bloom -> grade
 import * as THREE from 'three';
 import { Pass, FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { createUltraSky, sunTransmittance, SKY_LOOKUP } from './sky.js';
@@ -10,6 +11,9 @@ import { WET } from './wet.js';
 import { createRain } from './rain.js';
 import { createSea } from './sea.js';
 import { createFire } from './fire.js';
+import { createLens } from './lens.js';
+import { createNature } from './nature.js';
+import { person, rooms, dirt } from './skin.js';
 import { buildCityBVH, TRACE_GLSL } from './bvh.js';
 
 const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
@@ -19,9 +23,14 @@ const NLAMP = 12;
 export function createUltra(ctx) {
 	const { renderer, scene, camera, sun, hemi, sky, sky2, stars, lampLights, headL, headT, fxLight, isMobile } = ctx;
 	const supported = !!renderer.getContext().getExtension('EXT_color_buffer_float');
-	let on = false, S3 = null, rain3 = null, sea = null, fire = null, bvh = null, sized = [0, 0], saved = null, wet = 0, envWait = 0, lastEnv = '';
+	let on = false, S3 = null, rain3 = null, sea = null, fire = null, lens = null, nature = null, lensOn = false, bvh = null, sized = [0, 0], saved = null, wet = 0, envWait = 0, lastEnv = '';
 	const world = () => ctx.world;
 	const one = new THREE.DataTexture(new Float32Array(4), 1, 1, THREE.RGBAFormat, THREE.FloatType); one.needsUpdate = true;
+	const movers = () => { // whatever moves by itself and is close enough for its blur to show
+		const p = ctx.player(), g = ctx.game, c = camera.position, out = []; if (g.ride) out.push({ id: g.ride, pos: g.ride.pos, r: 11 }); else if (p?.car) out.push({ id: p.car, pos: p.car.pos, r: 3.4 }); else if (p) out.push({ id: p, pos: p.pos, r: .95 });
+		const near = []; for (const k of ctx.cars) if (k !== p?.car && k.obj?.visible) { const d = k.pos.distanceToSquared(c); if (d < 3600) near.push([d, k]); }
+		near.sort((a, b) => a[0] - b[0]); for (const [, k] of near.slice(0, 5)) out.push({ id: k, pos: k.pos, r: 2.9 }); return out;
+	};
 	const lastSun = new THREE.Vector3(), clearC = new THREE.Color(), fireScene = new THREE.Scene();
 	const U = {
 		uWet: { value: 0 }, uRainNow: { value: 0 }, uWTime: { value: 0 },
@@ -186,7 +195,7 @@ export function createUltra(ctx) {
 				gl_FragColor = vec4(min(max(c.rgb, 0.), vec3(80.)), 1.);
 			}`);
 		mats = { grab, trace, shaft, combine };
-		rt = { grab: target(THREE.FloatType, THREE.RGFormat, THREE.NearestFilter), trace: target(THREE.HalfFloatType, THREE.RGBAFormat, THREE.LinearFilter), shaft: target(THREE.HalfFloatType), fire: target(THREE.HalfFloatType) };
+		rt = { grab: target(THREE.FloatType, THREE.RGFormat, THREE.NearestFilter), trace: target(THREE.HalfFloatType, THREE.RGBAFormat, THREE.LinearFilter), shaft: target(THREE.HalfFloatType), fire: target(THREE.HalfFloatType), sharp: target(THREE.HalfFloatType) };
 		U.tGrab.value = rt.grab.texture; U.tTrace.value = rt.trace.texture; U.tShaft.value = rt.shaft.texture; U.tFire.value = rt.fire.texture;
 	}
 	const LUT_ONLY = 'uniform sampler2D uSkyLut; vec3 skyLut(vec3 d) { float el = asin(clamp(d.y, -1., 1.)) / 1.5707963; return texture2D(uSkyLut, vec2(atan(d.z, d.x) / 6.2831853 + .5, .5 + .5 * sign(el) * sqrt(abs(el)))).rgb; }\n';
@@ -194,7 +203,7 @@ export function createUltra(ctx) {
 
 	class GrabPass extends Pass {
 		constructor() { super(); this.needsSwap = false; }
-		setSize(w, h) { if (sized[0] === w && sized[1] === h) return; sized = [w, h]; rt.grab.setSize(w, h); rt.trace.setSize(w, h); rt.fire.setSize(w, h); rt.shaft.setSize(Math.ceil(w / 2), Math.ceil(h / 2)); U.uRes.value.set(w, h); }
+		setSize(w, h) { if (sized[0] === w && sized[1] === h) return; sized = [w, h]; rt.grab.setSize(w, h); rt.trace.setSize(w, h); rt.fire.setSize(w, h); rt.sharp.setSize(w, h); rt.shaft.setSize(Math.ceil(w / 2), Math.ceil(h / 2)); U.uRes.value.set(w, h); }
 		render(r, write, read) { const ac = r.autoClear; r.autoClear = false; U.tDepth.value = read.depthTexture; U.tColor.value = read.texture; run(mats.grab, rt.grab); r.autoClear = ac; }
 	}
 	class LightPass extends Pass {
@@ -205,7 +214,7 @@ export function createUltra(ctx) {
 			U.uShadowM.value.copy(sun.shadow.matrix); U.uShadowMap.value = sun.shadow.map?.texture || null; U.uShadowOn.value = sun.castShadow && sun.shadow.map ? 1 : 0;
 			U.tColor.value = read.texture; U.uFrame.value++; U.uFire.value = fire.mesh.visible ? 1 : 0;
 			if (fire.mesh.visible) { r.getClearColor(clearC); const a = r.getClearAlpha(); r.setClearColor(0, 0); r.setRenderTarget(rt.fire); r.clear(true, false, false); r.setClearColor(clearC, a); r.render(fireScene, camera); }
-			run(mats.trace, rt.trace); run(mats.shaft, rt.shaft); run(mats.combine, this.renderToScreen ? null : write);
+			run(mats.trace, rt.trace); run(mats.shaft, rt.shaft); if (lensOn) { run(mats.combine, rt.sharp); lens.draw(run, camera, rt.sharp.texture, write); } else run(mats.combine, write);
 			r.autoClear = ac;
 		}
 	}
@@ -237,13 +246,13 @@ export function createUltra(ctx) {
 				gl_FragColor.a = 1. - clamp(mix(uW * (.035 + .60 * uF), .05 + .95 * uF, uPd) * step(.02, uW), 0., .96);`);
 	};
 	const pane = s => {
-		s.fragmentShader = s.fragmentShader.replace('uNight * 2.2', 'uNight * 4.');
+		rooms(s, U);
 		s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `#include <opaque_fragment>
 			float uF = pow(1. - clamp(abs(dot(normalize(vViewPosition), nonPerturbedNormal)), 0., 1.), 5.); gl_FragColor.a = 1. - (.34 + .6 * uF) * (1. - .55 * clamp(dot(totalEmissiveRadiance, vec3(.33)), 0., 1.));`);
 	};
 	// car paint: rays start on the car itself, so curved panels mirror the street correctly
 	const paint = s => {
-		uni(s, 'uNodes uTris uKeyDir uKeyCol uAmbUp uAmbLow uRtNight uRT uCamW');
+		uni(s, 'uNodes uTris uKeyDir uKeyCol uAmbUp uAmbLow uRtNight uRT uCamW'); dirt(s);
 		s.fragmentShader = 'uniform float uRT; uniform mat4 uCamW;\n' + s.fragmentShader.replace('void main() {', TRACE_GLSL + '\nvoid main() {')
 			.replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
 			#if defined( USE_CLEARCOAT ) && defined( RE_IndirectSpecular )
@@ -256,11 +265,14 @@ export function createUltra(ctx) {
 			}
 			#endif`);
 	};
-	let sweepT = 0;
+	const skin = person(U); let sweepT = 0;
 	function sweep() { // cars arrive while playing
 		for (const c of ctx.cars) if (c.obj && !c.ultraSeen && c.obj.visible) {
 			c.ultraSeen = true;
 			c.obj.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) if (m?.isMeshPhysicalMaterial && m.clearcoat >= .9 && !m.transparent && !m.emissiveIntensityLock) patch(m, 'paint', paint); });
+		}
+		for (const n of [ctx.player(), ...ctx.npcs]) if (n?.model && n.model.visible && n.ultraBody !== n.model.userData.rig) {
+			n.ultraBody = n.model.userData.rig; n.model.traverse(o => { if (o.isSkinnedMesh) for (const m of [].concat(o.material)) if (m.isMeshStandardMaterial && !m.transparent) patch(m, 'skin', skin); });
 		}
 	}
 
@@ -302,11 +314,11 @@ export function createUltra(ctx) {
 			if (want === on) return; on = want;
 			if (!on) {
 				scene.userData.viewFog = 0; unpatch(); sky.visible = true; stars.visible = true; sky2.visible = true; S3.envMesh.removeFromParent(); S3.mesh.removeFromParent();
-				rain3.mesh.removeFromParent(); rain3.dispose(); rain3 = null; for (const o of [sea, fire]) { o.mesh.removeFromParent(); o.dispose(); } sea = fire = null; S3.dispose(); S3 = null; for (const k in rt) rt[k].dispose(); for (const k in mats) mats[k].dispose(); rt = mats = null; sized = [0, 0]; bvh?.dispose(); bvh = null; U.uNodes.value = U.uTris.value = one; for (const c of ctx.cars) c.ultraSeen = false;
+				rain3.mesh.removeFromParent(); rain3.dispose(); rain3 = null; for (const o of [sea, fire]) { o.mesh.removeFromParent(); o.dispose(); } lens.dispose(); nature.dispose(); sea = fire = lens = nature = null; for (const n of [ctx.player(), ...ctx.npcs]) if (n) n.ultraBody = null; S3.dispose(); S3 = null; for (const k in rt) rt[k].dispose(); for (const k in mats) mats[k].dispose(); rt = mats = null; sized = [0, 0]; bvh?.dispose(); bvh = null; U.uNodes.value = U.uTris.value = one; for (const c of ctx.cars) c.ultraSeen = false;
 				ctx.renewEnv(); return;
 			}
 			S3 = createUltraSky(renderer, { cloudSize: isMobile ? 1024 : 1536 });
-			makeMats(); rain3 = createRain(U, isMobile ? 5000 : 16000); scene.add(rain3.mesh); sea = createSea(U, S3.U, ctx.waterNormals, isMobile); fire = createFire(U, S3.U, isMobile); scene.add(sea.mesh); fireScene.add(fire.mesh);
+			makeMats(); rain3 = createRain(U, isMobile ? 5000 : 16000); scene.add(rain3.mesh); sea = createSea(U, S3.U, ctx.waterNormals, isMobile); fire = createFire(U, S3.U, isMobile); scene.add(sea.mesh); fireScene.add(fire.mesh); lens = createLens(U, S3.U); nature = createNature(U, isMobile); scene.add(...nature.meshes);
 			sky.visible = false; stars.visible = false; sky2.visible = false; S3.mesh.userData.ultraSky = true; scene.add(S3.mesh); S3.envMesh.scale.setScalar(500); ctx.skyScene.add(S3.envMesh);
 			const M = world().materials;
 			if (M) { patch(M.road, 'road', street(1)); patch(M.mark, 'mark', street(1)); patch(M.walk, 'walk', street(.8)); patch(M.lot, 'lot', street(.9)); patch(world().glassMat, 'pane', pane); }
@@ -314,7 +326,7 @@ export function createUltra(ctx) {
 		passes() { return [new GrabPass(), new LightPass()]; },
 		buildCity() { // once the city stands (and again if it changes)
 			if (!on || !world().materials) return; bvh?.dispose(); const t = performance.now(); bvh = buildCityBVH(scene, world());
-			if (bvh) { U.uNodes.value = bvh.nodes; U.uTris.value = bvh.tris; } api.cityMs = performance.now() - t; api.cityTris = bvh?.count;
+			if (bvh) { U.uNodes.value = bvh.nodes; U.uTris.value = bvh.tris; } nature.survey(scene, world()); nature.trees(world(), patch); api.cityMs = performance.now() - t; api.cityTris = bvh?.count;
 		},
 		// after the ordinary sky update: st = { el, sunDir, moonDir, night, wx, flash, inside }
 		update(dt, st) {
@@ -349,6 +361,8 @@ export function createUltra(ctx) {
 				const d = L.position.distanceTo(camera.position), k = L === fxLight ? 1 : 1 - sstep(d, 60, 120);
 				p.set(L.position.x, L.position.y, L.position.z, L === fxLight ? 2 : 1); U.uLampC.value[i].copy(L.color).multiplyScalar(L.intensity * air * k * (L === fxLight ? .08 : .22));
 			}
+			nature.update(renderer, camera, wx, air, !st.inside);
+			lensOn = S.uLens !== false; if (lensOn) lens.update(dt, { on: true, aim: st.aim, sunCol: U.uKeyCol.value, day: st.inside ? 0 : clamp(el * 20, 0, 1) * (1 - wx.grey) * .5, movers: movers(), camera }); else lens.still();
 			U.uHeadP.value.set(headL.position.x, headL.position.y, headL.position.z, headL.visible && headL.intensity > 0 ? air * 34 : 0); U.uHeadD.value.copy(headT.position).sub(headL.position).normalize();
 			// the sky that lights the city follows the weather, not only the sun
 			const key = S.weather + '|' + Math.round(S3.U.uCover.value * 8) + '|' + S.quality; envWait -= dt;

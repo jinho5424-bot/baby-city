@@ -29,10 +29,14 @@ function rough(geo) {
 	const R = geo.boundingSphere.radius, P = geo.attributes.position, I = geo.index, n = I ? I.count : P.count; let out = geo;
 	if (R < .4) out = null; // too small to notice in a reflection
 	else if (n > 60) {
-		const g = Math.max(.1, R / 5), key = new Map(), v = [], sum = [], idx = [], seen = new Set();
-		const id = i => { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = Math.round(x / g) + ',' + Math.round(y / g) + ',' + Math.round(z / g); let j = key.get(k); if (j === undefined) { j = sum.length; key.set(k, j); sum.push([0, 0, 0, 0]); } const s = sum[j]; s[0] += x; s[1] += y; s[2] += z; s[3]++; return j; };
-		for (let i = 0; i < n; i += 3) { const a = id(I ? I.getX(i) : i), b = id(I ? I.getX(i + 1) : i + 1), c = id(I ? I.getX(i + 2) : i + 2), k = [a, b, c].sort((p, q) => p - q).join(); if (a !== b && b !== c && a !== c && !seen.has(k)) { seen.add(k); idx.push(a, b, c); } }
-		for (const s of sum) v.push(s[0] / s[3], s[1] / s[3], s[2] / s[3]);
+		let g = Math.max(.1, R / 5), v, idx;
+		do { // small things that stand in their thousands (cabbages, jars) come down to a few dozen triangles
+			const key = new Map(), sum = [], seen = new Set(); v = []; idx = [];
+			const id = i => { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = Math.round(x / g) + ',' + Math.round(y / g) + ',' + Math.round(z / g); let j = key.get(k); if (j === undefined) { j = sum.length; key.set(k, j); sum.push([0, 0, 0, 0]); } const s = sum[j]; s[0] += x; s[1] += y; s[2] += z; s[3]++; return j; };
+			for (let i = 0; i < n; i += 3) { const a = id(I ? I.getX(i) : i), b = id(I ? I.getX(i + 1) : i + 1), c = id(I ? I.getX(i + 2) : i + 2), k = [a, b, c].sort((p, q) => p - q).join(); if (a !== b && b !== c && a !== c && !seen.has(k)) { seen.add(k); idx.push(a, b, c); } }
+			for (const s of sum) v.push(s[0] / s[3], s[1] / s[3], s[2] / s[3]);
+			g *= 1.35;
+		} while (R < .5 && idx.length > 40 * 3);
 		if (idx.length) { out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); out.setIndex(idx); }
 	}
 	roughCache.set(geo, out); return out;
@@ -93,10 +97,10 @@ float boxHit(vec3 lo, vec3 hi, vec3 o, vec3 id, float tm) { vec3 a = (lo - o) * 
 // closest hit (or any hit) along a ray; returns the triangle or -1
 int traceCity(vec3 o, vec3 d, float tm, bool any, out float th) {
 	vec3 id = 1. / (d + vec3(equal(d, vec3(0.))) * 1e-7);
-	int stack[32]; float near[32]; int sp = 0, node = 0, best = -1; th = tm; // node < 0: triangles, packed as -(first * 16 + count)
+	int stack[32]; float near[32]; int sp = 0, node = 0, best = -1; th = tm; // node < 0: triangles, packed as -(first * 64 + count)
 	for (int it = 0; it < 220; it++) {
 		if (node < 0) {
-			int n = -node & 15, s = -node >> 4;
+			int n = -node & 63, s = -node >> 6;
 			for (int i = s; i < s + n; i++) {
 				vec3 p = triAt(i * 3).xyz, e1 = triAt(i * 3 + 1).xyz - p, e2 = triAt(i * 3 + 2).xyz - p, h = cross(d, e2);
 				float det = dot(e1, h); if (abs(det) < 1e-9) continue;
@@ -107,7 +111,7 @@ int traceCity(vec3 o, vec3 d, float tm, bool any, out float th) {
 		} else {
 			vec4 a = nodeAt(node * 4), b = nodeAt(node * 4 + 1), e = nodeAt(node * 4 + 2), f = nodeAt(node * 4 + 3);
 			float tl = boxHit(a.xyz, b.xyz, o, id, th), tr = boxHit(e.xyz, f.xyz, o, id, th);
-			int l = b.w > 0. ? -(int(a.w) * 16 + int(b.w)) : int(a.w), r = f.w > 0. ? -(int(e.w) * 16 + int(f.w)) : int(e.w);
+			int l = b.w > 0. ? -(int(a.w) * 64 + int(b.w)) : int(a.w), r = f.w > 0. ? -(int(e.w) * 64 + int(f.w)) : int(e.w);
 			if (tl < 1e8 && tr < 1e8) { bool lf = tl < tr; if (sp < 31) { stack[sp] = lf ? r : l; near[sp++] = lf ? tr : tl; } node = lf ? l : r; continue; }
 			if (tl < 1e8) { node = l; continue; }
 			if (tr < 1e8) { node = r; continue; }
