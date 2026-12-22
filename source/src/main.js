@@ -36,6 +36,7 @@ import { createAI } from './ai.js';
 import { createWild } from './wild.js';
 import { world, buildWorld, buildGrid, solidsNear, groundY, floorY, collideRoof, raySolids, rayBox, districtName, RX, RZ, ROAD, WALK, CURB } from './world.js';
 import { initNotes } from './notes.js';
+import { initOffline } from './offline.js';
 import { fastAO, finalGrade, createFpsMeter } from './post.js';
 import { createImpact } from './impact.js';
 
@@ -64,9 +65,10 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v1.44.0 「돈벼락」';
+const GAME_VERSION = 'v1.45.0 「데이터 없이」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
+initOffline(door.ready);
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
 function checkUpdate() {
 	if (!/^https?:/.test(location.protocol)) return;

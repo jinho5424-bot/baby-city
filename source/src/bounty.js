@@ -1,6 +1,7 @@
 // 현상금 사냥: a wanted board every player shares (the list comes from the clock, so no server is needed), a tracker on the phone,
 // and criminals who hide behind guards, run, or drive off. Alive pays in full, dead pays 40%.
 // Players can also put a price on each other.
+import { assetUrl } from './offline.js';
 import { ST } from './mobs.js';
 
 const SLOT = 12 * 60e3, TARGETS = 5, NEAR = 95, FAR = 210, DEAD_PAY = .4;
@@ -36,7 +37,7 @@ export function createBounty(c, mobs) {
 	}
 	const left = () => SLOT - Date.now() % SLOT;
 	const hunters = id => online.remotes().filter(r => r.s?.bh === id);
-	const mugUrl = t => `assets/mugs/${String(t.person).padStart(2, '0')}.webp`;
+	const mugUrl = t => assetUrl(`assets/mugs/${String(t.person).padStart(2, '0')}.webp`);
 
 	// ---------------------------------------------------------------- the people behind the posters
 	const guardLook = s => ({ skin: c.MD.SKINS[s % 5], hair: c.MD.HAIRS[s % 3], shirt: ['#22252b', '#3a2320', '#2b3040'][s % 3], pants: '#1b1e24' });
