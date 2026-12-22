@@ -33,6 +33,7 @@ export function createOnline(ctx) {
 	// ctx: { scene, camera, getLocal(), onHit(dmg, fromName, inCar, fromId, push: [vx, vz] when run over by a car), onChat(line), onStatus(), isAdmin(), onNetError(text), shotFx(a, b, base, dist) }
 	const id = Math.random().toString(36).slice(2, 10);
 	const remotes = new Map();
+	const games = new Set(); // extra topics for the members of one game (zombie horde, bounty target)
 	let cli = null, base = '', room = '', name = '', sendT = 0, status = 'off', lastErr = '';
 	const pid = browserId();
 	const bans = new Map(), pidOf = new Map(); // pid -> { b, t, n }, session id -> pid
@@ -168,7 +169,7 @@ export function createOnline(ctx) {
 				if (cli !== c || m.i === id) return;
 				if (m.u) pidOf.set(m.i, m.u);
 				if (isBanned(pidOf.get(m.i))) return;
-				if (topic.endsWith('/s')) onState(m); else onEvent(m);
+				if (topic.endsWith('/s')) onState(m); else if (topic.startsWith(root + 'g/')) ctx.onGame?.(topic.slice(root.length + 2), m); else onEvent(m);
 			};
 			c.onclose = () => { if (cli === c) { cli = null; status = 'lost'; for (const r of [...remotes.values()]) dropRemote(r); netError('연결이 끊겼습니다 · 다시 접속 중…'); ctx.onStatus?.(); } };
 			// read the ban list before showing up in the room
@@ -179,7 +180,7 @@ export function createOnline(ctx) {
 			if (!c.connected) { lastErr = 'closed'; continue; }
 			if (isBanned(pid) && !ctx.isAdmin?.()) { c.close(); banCheckAt = performance.now(); break; }
 			cli = c; errShown = false; checkSelf();
-			c.subscribe(root + 's'); c.subscribe(root + 'e');
+			c.subscribe(root + 's'); c.subscribe(root + 'e'); for (const g of games) c.subscribe(root + 'g/' + g);
 			// public brokers may forget retained messages: admins put missing entries back
 			setTimeout(() => { if (cli === c && ctx.isAdmin?.()) for (const [u, v] of bans) if (!banSeen.has(u)) pub(c, root + 'b/' + u, v, true); }, 4000);
 			status = 'on'; ctx.onStatus?.();
@@ -208,7 +209,7 @@ export function createOnline(ctx) {
 			const m = { i: id, u: pid, n: name, p: L.p.map(r2), y: r2(L.yaw), k: r2(L.k), r: r2(L.run), a: r2(L.aim), g: L.ground ? 1 : 0, w: L.weapon, wb: L.weaponBase, pc: r2(L.pitch), d: L.dead ? 1 : 0, h: Math.round(L.health), l: myLook() };
 			if (ctx.isAdmin?.()) m.ad = 1;
 			if (L.x) Object.assign(m, L.x);
-			if (L.car) m.c = { t: L.car.type, col: L.car.color, a: r2(L.car.a), vf: r2(L.car.vf), st: r2(L.car.steer || 0) };
+			if (L.car) m.c = { t: L.car.type, col: L.car.color, sr: L.car.siren ? 1 : 0, a: r2(L.car.a), vf: r2(L.car.vf), st: r2(L.car.steer || 0) };
 			pub(cli, base + 's', m);
 		}
 		// animate remotes
@@ -225,6 +226,7 @@ export function createOnline(ctx) {
 				r.car.a = lerpA(r.car.a, c.a ?? r.car.a, 1 - Math.exp(-12 * dt));
 				o.position.copy(r.pos); o.rotation.set(0, r.car.a, 0);
 				for (const w of u.wheels || []) { w.spin.rotation.x += (c.vf || 0) / (r.car.V.wr || .33) * dt; if (w.front) w.pivot.rotation.y = (c.st || 0) * .5; }
+				if (u.siren) { const on = c.sr && Math.floor(now / 170) % 2; u.siren.r.emissiveIntensity = c.sr ? (on ? 12 : .5) : 0; u.siren.b.emissiveIntensity = c.sr ? (on ? .5 : 12) : 0; }
 				r.model.visible = false; carLod(o, cam.distanceTo(r.pos) > 50);
 				r.tag.position.set(r.pos.x, r.pos.y + (r.car.V.H || 1.5) + .9, r.pos.z);
 			} else {
@@ -239,7 +241,7 @@ export function createOnline(ctx) {
 				MD.poseHuman(h, { t: r.walkT, k: r.k, run: r.run, aim: r.aim, pitch: m.pc, twoHand: !!wt && !['pistol', 'melee'].includes(m.wb), air: !m.g });
 				r.tag.position.set(r.pos.x, r.pos.y + 2.15, r.pos.z);
 			}
-			r.tag.visible = cam.distanceTo(r.pos) < 160;
+			r.tag.visible = cam.distanceTo(r.pos) < 160 && !ctx.tagHidden?.(r);
 		}
 	}
 
@@ -276,6 +278,9 @@ export function createOnline(ctx) {
 	return {
 		id, connect, leave, update, rayHit,
 		get on() { return !!cli; }, get status() { return status; }, get room() { return room; }, get name() { return name; }, get error() { return lastErr; },
+		nameTag,
+		subGame: g => { games.add(g); cli?.subscribe(base + 'g/' + g); }, unsubGame: g => { games.delete(g); cli?.unsubscribe(base + 'g/' + g); },
+		sendGame: (g, m) => { if (cli) pub(cli, base + 'g/' + g, { i: id, n: name, ...m }); },
 		emit: ev => { if (!cli) return false; emit(ev); return true; },
 		remotes: () => [...remotes.values()],
 		positions: () => [...remotes.values()].map(r => r.pos),
