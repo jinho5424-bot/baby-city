@@ -57,7 +57,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v1.32.0 「응애 공군」';
+const GAME_VERSION = 'v1.34.0 「진짜 자동차」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
@@ -3554,7 +3554,7 @@ function buildPTScene() {
 		if (m.isMeshBasicMaterial) return new THREE.MeshStandardMaterial({ color: m.color, emissive: m.color, emissiveIntensity: 1, map: m.map, transparent: m.transparent, opacity: m.opacity });
 		return new THREE.MeshStandardMaterial({ color: 0x888888 });
 	};
-	const add = (geo, mat, matrix) => { const m = new THREE.Mesh(geo, matFor(mat)); m.matrixAutoUpdate = false; m.matrix.copy(matrix); pt.add(m); };
+	const add = (geo, mat, matrix) => { const m = new THREE.Mesh(RC.floats(geo), matFor(mat)); m.matrixAutoUpdate = false; m.matrix.copy(matrix); pt.add(m); };
 	scene.updateMatrixWorld(true);
 	scene.traverseVisible(o => {
 		if (o.userData.skip || o.userData.water || o.isSprite || o.isPoints || o.isLine) return;

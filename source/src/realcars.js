@@ -36,6 +36,22 @@ function materials() {
 	glassMat = MD.mats().glass.clone(); glassMat.side = THREE.FrontSide; glassMat.opacity = .5; glassMat.name = 'car glass'; // one-sided: the driver looks out through clear glass
 }
 
+// the photo-mode ray tracer joins all geometry into plain floats and misreads the compact car format: hand it a float copy
+const floated = new WeakMap();
+export function floats(geo) {
+	if (!geo.attributes.color?.normalized) return geo;
+	if (!floated.has(geo)) {
+		const g = new THREE.BufferGeometry(); g.setIndex(geo.index);
+		for (const k in geo.attributes) {
+			const a = geo.attributes[k], n = a.itemSize, d = new Float32Array(a.count * n);
+			for (let i = 0; i < a.count; i++) for (let c = 0; c < n; c++) d[i * n + c] = a.getComponent(i, c);
+			g.setAttribute(k, new THREE.BufferAttribute(d, n));
+		}
+		floated.set(geo, g);
+	}
+	return floated.get(geo);
+}
+
 // ---------------------------------------------------------------- loading
 const files = new Map();
 // file -> { 'body.paint': geometry, ... }; decoded once, shared by every car of the type
