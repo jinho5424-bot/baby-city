@@ -131,7 +131,8 @@ body.touch #onBadge{top:calc(54px + var(--sat))}
 #pad #gears{position:absolute;right:calc(262px + var(--sar));bottom:calc(18px + var(--sab));display:flex;flex-direction:column;gap:4px}#pad:not(.driving) #gears{display:none}
 #pad #gears button{width:40px;height:30px;border-radius:8px;font:800 14px system-ui}#pad #gears button.on{background:#e7ca79;color:#1b1b14}
 .gearHud{font-size:26px;margin-right:10px;color:#e7ca79;vertical-align:4px}
-#flyBtns{position:absolute;left:calc(196px + var(--sal));bottom:calc(20px + var(--sab));display:flex;flex-direction:column;gap:10px}#pad #flyBtns button{width:78px;height:58px;border-radius:14px;font:800 14px system-ui}#pad:not(.flying) #flyBtns{display:none!important}#pad.riding #gears,#pad.riding #nosBtn{display:none!important}
+#flyBtns{position:absolute;left:calc(196px + var(--sal));bottom:calc(20px + var(--sab));display:flex;flex-direction:column;gap:10px}#pad #flyBtns button{width:78px;height:58px;border-radius:14px;font:800 14px system-ui}#pad:not(.flying) #flyBtns{display:none!important}#pad.riding #gears{display:none!important}#pad.flying #steer,#pad.flying #arrows{display:none!important}#pad.driving.flying #stick{display:block}#pad.flying .right button[data-key=" "],#pad.flying .right button[data-key="h"],#pad.flying .right button[data-key="tab"]{display:none!important}
+#flyHud{position:absolute;inset:0;pointer-events:none}#flyHud i{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}#flyRing{width:38px;height:38px;border-radius:50%;border:2px solid #fffc;box-shadow:0 0 4px #000a,inset 0 0 4px #0006}#flyNose{width:12px;height:12px;border-radius:50%;background:#8dffb0d0;box-shadow:0 0 5px #000}#flyLock{width:30px;height:30px;border:2px solid #ff4a3a;border-radius:4px;box-shadow:0 0 6px #ff4a3a90}#flyHud i[hidden]{display:none}#flyBar{position:absolute;left:50%;top:calc(50% + 34px);width:64px;height:4px;margin-left:-32px;border-radius:3px;background:#0008}#flyBoost{height:100%;border-radius:3px;background:#6cc4ff}#flyBar.on #flyBoost{background:#ff9a40}
 #mini{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:#000a}#mini[hidden]{display:none}.miniIn{padding:10px;display:flex;flex-direction:column;gap:6px;max-height:calc(96 * var(--vh))}.miniTop{display:flex;gap:10px;align-items:center;font-size:14px}.miniTop span{flex:1;color:#c4cdbd}.miniTop button{border:0;border-radius:8px;padding:8px 14px;background:#ffffff26;color:#fff;font-weight:700}#miniCv{height:min(640px,calc(80 * var(--vh)));width:auto;aspect-ratio:420/640;border-radius:8px;touch-action:none}#miniHelp{font-size:12px;color:#c4cdbd;max-width:420px}
 #askBar{position:fixed;left:50%;transform:translateX(-50%);top:calc(130px + var(--sat));z-index:46;background:#2a1d0bee;border:1px solid #ffb55e99;border-radius:12px;padding:10px 12px;display:flex;gap:8px;align-items:center;font:600 14px system-ui;color:#fff;max-width:calc(94 * var(--vw));pointer-events:auto}#askBar span{flex:1}#askBar button{border:0;border-radius:9px;padding:10px 14px;font:800 14px system-ui;background:#e7ca79;color:#1b1b14;white-space:nowrap}#askBar #askNo{background:#ffffff26;color:#fff}
 #netInvite{position:fixed;left:50%;transform:translateX(-50%);top:calc(90px + var(--sat));z-index:45;background:#0b2a1cee;border:1px solid #5dff9a88;border-radius:12px;padding:8px 10px;display:flex;gap:8px;align-items:center;font:600 14px system-ui;color:#fff}
@@ -212,7 +213,7 @@ body.pui #modeHud{top:calc(236px + var(--sat))}
 .btyCard{display:flex;gap:12px;align-items:center;margin:4px 0 10px}.btyCard img{width:96px;height:118px;object-fit:cover;border-radius:10px;background:#0006;border:2px solid #e7ca79}.btyCard b{display:block;font-size:24px;color:#ecd79b}.btyCard small{display:block;font-size:12px;line-height:1.55;color:#d5dccd}
 .btyMap{width:100%;border-radius:12px;display:block;margin-bottom:8px}
 #pad.editing button[hidden]:not(#fsBtn){display:block!important}
-#pad.editing:not(.driving) .drive,#pad.editing.driving .foot,#pad.editing.editing.riding #nosBtn{display:none!important}
+#pad.editing:not(.driving) .drive,#pad.editing.driving .foot:not(#stick),#pad.editing.driving:not(.flying) #stick{display:none!important}
 #pad.editing #stick,#pad.editing #steer,#pad.editing #gears,#pad.editing button{outline:2px dashed #ffffff80;outline-offset:2px}
 #pad.editing #gears button{outline:0}
 #pad.editing .sel{outline:3px solid #e7ca79!important}
@@ -248,6 +249,7 @@ body.pui #modeHud{top:calc(236px + var(--sat))}
 	<div id="hitX"><i></i><i></i><i></i><i></i></div>
 	<div id="hurtDir"><i></i><i></i><i></i></div>
 	<div class="dot" id="dot" hidden></div>
+	<div id="flyHud" hidden><i id="flyRing"></i><i id="flyNose"></i><i id="flyLock" hidden></i><div id="flyBar"><div id="flyBoost"></div></div></div>
 	<div id="scopeOv" hidden><i></i></div>
 	<div class="prompt glass" id="prompt" hidden></div>
 	<div class="toast glass" id="toast"></div>
@@ -330,6 +332,7 @@ body.pui #modeHud{top:calc(236px + var(--sat))}
 		<div class="row"><span>내 캐릭터 (실사 모델)</span><select id="avatarSel"></select></div>
 		<div class="row"><span>시점</span><select id="viewSel"><option value="third">3인칭</option><option value="first">1인칭</option></select></div>
 		<div class="row"><span>마우스 감도</span><input type="range" id="sens" min="0.3" max="2.5" step="0.05"></div>
+		<div class="row"><span>비행 위아래 반대로</span><select id="flyInv"><option value="off">끄기</option><option value="on">켜기</option></select></div>
 		<div class="row"><span>시야각 (FOV)</span><input type="range" id="fov" min="55" max="100" step="1"></div>
 		<div class="row"><span>시간</span><input type="range" id="tod" min="0" max="1439" step="1"></div>
 		<div class="row"><span>화면 방향 (모바일)</span><select id="orientSel"><option value="landscape">가로</option><option value="portrait">세로</option><option value="auto">자동 (폰 방향 따라)</option></select></div>
