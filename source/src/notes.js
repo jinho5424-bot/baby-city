@@ -3,12 +3,11 @@ const NOTES = PATCH_NOTES;
 const SEEN_KEY = 'eungae-notes-seen';
 const $ = id => document.getElementById(id);
 
-export function initNotes(gameVersion) {
+// returning: this browser has played before, so an unread version means the game was updated
+export function initNotes(gameVersion, returning) {
 	const buttons = document.querySelectorAll('.notesBtn');
 	let seen = null;
 	try { seen = localStorage.getItem(SEEN_KEY); } catch { }
-	const badge = on => buttons.forEach(b => b.classList.toggle('new', on));
-	badge(seen !== gameVersion);
 
 	const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
 	function build() {
@@ -25,7 +24,6 @@ export function initNotes(gameVersion) {
 		if (!$('notesList').childElementCount) build();
 		$('notes').hidden = false; $('notesPanel').scrollTop = 0;
 		try { localStorage.setItem(SEEN_KEY, gameVersion); } catch { }
-		badge(false);
 	}
 	const close = () => { $('notes').hidden = true; };
 	buttons.forEach(b => { b.onclick = open; });
@@ -37,4 +35,7 @@ export function initNotes(gameVersion) {
 		e.stopImmediatePropagation();
 		if (e.code === 'Escape') { e.preventDefault(); close(); }
 	}, true);
+	if (seen === gameVersion) return;
+	if (returning) open(); // first launch after an update
+	else try { localStorage.setItem(SEEN_KEY, gameVersion); } catch { } // new player: nothing is "new" yet
 }

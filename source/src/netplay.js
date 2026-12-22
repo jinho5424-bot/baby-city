@@ -13,7 +13,7 @@ const RACE_PRIZE = [12000, 6000, 3000];
 export function createNetPlay(c) {
 	// c: { online, S, save, toast, chatLine, fmt, player(), npcs, V3, makeMarker, markers, setWaypoint, RX, RZ, CURB, groundY, npcGun, game, sfx(freq) }
 	const { online, S, V3 } = c;
-	const st = { coop: null, race: null, lobbies: new Map(), invite: null };
+	const st = { coop: null, race: null, lobbies: new Map(), invite: null, banAsk: null };
 	const myCrew = () => S.crew?.id || null;
 	const sameCrew = r => !!myCrew() && r.s?.cr === myCrew();
 	const crewMates = () => online.remotes().filter(sameCrew);
@@ -254,6 +254,11 @@ export function createNetPlay(c) {
 		if (!S.crew) h += `<div class="row"><input id="netCrewName" maxlength="10" placeholder="크루 이름" autocomplete="off"><button class="btn ghost" data-a="mkcrew">크루 만들기</button></div><p class="dim">크루원은 이름표가 초록색, 서로 총에 안 맞고, 협동 미션을 같이 할 수 있어요.</p>`;
 		else h += `<p><b style="color:${CREW_COL}">[${esc(S.crew.name)}]</b> · 접속 중인 크루원: ${mates.length ? mates.map(r => esc(r.name)).join(', ') : '없음'} <button class="btn ghost sm" data-a="leavecrew">나가기</button></p>`;
 		h += '<div class="list">' + (rem.length ? rem.map(r => `<div class="row"><span>${esc(r.name)}${r.s?.cn ? ` <small style="color:${sameCrew(r) ? CREW_COL : '#9cf'}">[${esc(r.s.cn)}]</small>` : ''}</span>${S.crew && !sameCrew(r) ? `<button class="btn ghost sm" data-a="inv" data-id="${esc(r.id)}">초대</button>` : ''}</div>`).join('') : '<p class="dim">다른 접속자가 없어요</p>') + '</div>';
+		if (S.admin) {
+			const bn = online.banned();
+			h += '<h3>👑 접속자 관리 (관리자)</h3><div class="list">' + (rem.length ? rem.map(r => `<div class="row"><span>${esc(r.name)} <small class="dim">#${esc(r.id.slice(0, 4))}</small></span>${r.s?.ad ? '<small class="dim">관리자</small>' : !online.canBan(r) ? '<small class="dim">구버전 접속</small>' : st.banAsk === r.id ? `<span><button class="btn sm" style="background:#d33;color:#fff" data-a="banyes" data-id="${esc(r.id)}">정말 밴</button> <button class="btn ghost sm" data-a="banno">취소</button></span>` : `<button class="btn ghost sm" data-a="ban" data-id="${esc(r.id)}">🚫 밴</button>`}</div>`).join('') : '<p class="dim">다른 접속자가 없어요</p>') + '</div>';
+			if (bn.length) h += '<p class="dim">밴 목록</p><div class="list">' + bn.map(b => `<div class="row"><span>🚫 ${esc(b.name)}</span><button class="btn ghost sm" data-a="unban" data-id="${esc(b.pid)}">해제</button></div>`).join('') + '</div>';
+		}
 		h += '<h3>🤝 협동 미션 (크루)</h3>';
 		if (st.coop) { const d = COOP[st.coop.kind]; h += `<p>${d.name} 진행 중 · ${Math.min(st.coop.n, d.count)} / ${d.count} <button class="btn ghost sm" data-a="endcoop">포기</button></p>`; }
 		else for (const [k, d] of Object.entries(COOP)) h += `<div class="row"><span>${d.name} <small class="dim">${d.desc}</small></span><button class="btn ghost sm" data-a="coop" data-id="${k}" ${S.crew ? '' : 'disabled'}>${c.fmt(d.reward)}</button></div>`;
@@ -286,6 +291,9 @@ export function createNetPlay(c) {
 		else if (a === 'rjoin') { joinRace(id); c.close(); }
 		else if (a === 'rgo') { startRace(); c.close(); }
 		else if (a === 'rleave') leaveRace();
+		else if (a === 'ban' || a === 'banno') st.banAsk = a === 'ban' ? id : null;
+		else if (a === 'banyes') { st.banAsk = null; const r = online.remotes().find(r => r.id === id); if (r && online.ban(r)) c.toast(`🚫 ${r.name}님을 밴했습니다`); }
+		else if (a === 'unban') { if (online.unban(id)) c.toast('밴을 해제했습니다'); }
 		render();
 	});
 	$('netInviteYes').onclick = () => answerInvite(true);

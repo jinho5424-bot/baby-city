@@ -17,11 +17,27 @@ const SHIRTS = ['#c0392b', '#2471a3', '#d4ac0d', '#7d3c98', '#17a589', '#e67e22'
 const hash = s => { let h = 7; for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; };
 export const cleanRoom = s => (s || '').trim().replace(/[#+/\s]+/g, '-').slice(0, 24) || '광장';
 
+// ---- bans: one retained message per banned browser on <room>/b/<pid>; the newest timestamp wins, b:0 lifts it
+const PID_RE = /^[a-z0-9]{8,32}$/, PID_KEY = 'eungaecity_pid', BAN_KEY = 'eungaecity_bans';
+const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { } } };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function browserId() {
+	let p = store.get(PID_KEY);
+	if (!PID_RE.test(p || '')) { p = Array.from({ length: 16 }, () => Math.floor(Math.random() * 36).toString(36)).join(''); store.set(PID_KEY, p); }
+	return p;
+}
+
 export function createOnline(ctx) {
-	// ctx: { scene, camera, getLocal(), onHit(dmg, fromName, inCar, fromId), onChat(line), onStatus(), shotFx(a, b, base, dist) }
+	// ctx: { scene, camera, getLocal(), onHit(dmg, fromName, inCar, fromId), onChat(line), onStatus(), isAdmin(), onNetError(text), shotFx(a, b, base, dist) }
 	const id = Math.random().toString(36).slice(2, 10);
 	const remotes = new Map();
 	let cli = null, room = '', name = '', sendT = 0, status = 'off', lastErr = '';
+	const pid = browserId();
+	const bans = new Map(), pidOf = new Map(); // pid -> { b, t, n }, session id -> pid
+	try { for (const [u, v] of Object.entries(JSON.parse(store.get(BAN_KEY)) || {})) if (PID_RE.test(u) && v && Number.isFinite(v.t)) bans.set(u, v); } catch { }
+	let banSeen = new Set(), banCheckAt = -Infinity, attempt = 0, errShown = false;
+	const isBanned = u => !!bans.get(u)?.b;
+	const netError = text => { if (!errShown) { errShown = true; ctx.onNetError?.(text); } };
 	const myLook = () => ({ shirt: SHIRTS[hash(name) % SHIRTS.length] });
 
 	function nameTag(text, color = '#fff') {
@@ -90,29 +106,76 @@ export function createOnline(ctx) {
 		else if (m.t === 'shot') { const a = new V3(...m.a), b = new V3(...m.b); ctx.shotFx?.(a, b, m.w, a.distanceTo(ctx.camera.position)); }
 	}
 
+	function applyBan(u, m) {
+		if (!PID_RE.test(u) || !Number.isFinite(m.t)) return;
+		banSeen.add(u);
+		const cur = bans.get(u); if (cur && cur.t >= m.t) return;
+		bans.set(u, { b: m.b ? 1 : 0, t: m.t, n: String(m.n || '').slice(0, 12) });
+		store.set(BAN_KEY, JSON.stringify(Object.fromEntries(bans)));
+		if (!m.b) return;
+		if (u === pid) { if (cli) checkSelf(); }
+		else for (const r of [...remotes.values()]) if (pidOf.get(r.id) === u) { ctx.onChat?.(`🌐 ${r.name}님이 나갔습니다`); dropRemote(r); }
+	}
+	function setBan(u, n, b) {
+		if (!cli || !ctx.isAdmin?.() || !PID_RE.test(u || '')) return false;
+		const m = { b: b ? 1 : 0, t: Math.max(Date.now(), (bans.get(u)?.t || 0) + 1), n };
+		cli.publish(base() + 'b/' + u, JSON.stringify(m), true); applyBan(u, m);
+		return true;
+	}
+	// a banned player only ever sees an ordinary network error; admins can't be locked out
+	function checkSelf() {
+		if (!isBanned(pid)) return;
+		if (ctx.isAdmin?.()) { setBan(pid, name, false); return; }
+		const c = cli; cli = null; c?.close(); banCheckAt = performance.now();
+		for (const r of [...remotes.values()]) dropRemote(r);
+		status = 'lost'; netError('연결이 끊겼습니다 · 다시 접속 중…'); ctx.onStatus?.();
+	}
+
 	async function connect(nm, rm) {
 		leave(true);
+		const my = ++attempt, stale = () => my !== attempt || status !== 'connecting';
 		name = (nm || '').trim().slice(0, 12) || '플레이어' + id.slice(0, 3); room = cleanRoom(rm);
 		status = 'connecting'; ctx.onStatus?.();
 		const base = ROOT + encodeURIComponent(room) + '/';
+		// while banned, ask the broker at most once a minute whether the ban was lifted
+		if (isBanned(pid) && !ctx.isAdmin?.() && performance.now() - banCheckAt < 60000) {
+			await sleep(1500);
+			if (stale()) return false;
+			status = 'fail'; netError('온라인에 접속하지 못했습니다'); ctx.onStatus?.();
+			return false;
+		}
 		for (const url of BROKERS) {
 			const c = new Mqtt(url, { clientId: 'ec-' + id + '-' + Math.random().toString(36).slice(2, 6), will: { topic: base + 'e', payload: JSON.stringify({ i: id, t: 'bye' }) } });
 			try { await c.connect(); } catch (e) { lastErr = e.message; continue; }
-			if (status !== 'connecting') { c.close(); return false; } // left while connecting
-			cli = c;
+			if (stale()) { c.close(); return false; } // left while connecting
+			banSeen = new Set();
 			c.onmessage = (topic, txt) => {
 				let m; try { m = JSON.parse(txt); } catch { return; }
-				if (!m || m.i === id) return;
+				if (!m) return;
+				if (topic.startsWith(base + 'b/')) { applyBan(topic.slice(base.length + 2), m); return; }
+				if (cli !== c || m.i === id) return;
+				if (m.u) pidOf.set(m.i, m.u);
+				if (isBanned(pidOf.get(m.i))) return;
 				if (topic.endsWith('/s')) onState(m); else onEvent(m);
 			};
-			c.onclose = () => { if (cli === c) { cli = null; status = 'lost'; for (const r of [...remotes.values()]) dropRemote(r); ctx.onChat?.('🌐 연결이 끊겼습니다 · 다시 접속 중…'); ctx.onStatus?.(); } };
+			c.onclose = () => { if (cli === c) { cli = null; status = 'lost'; for (const r of [...remotes.values()]) dropRemote(r); netError('연결이 끊겼습니다 · 다시 접속 중…'); ctx.onStatus?.(); } };
+			// read the ban list before showing up in the room
+			c.subscribe(base + 'b/+');
+			const until = performance.now() + (isBanned(pid) ? 3000 : 800);
+			while (performance.now() < until && !(banSeen.has(pid))) await sleep(50);
+			if (stale()) { c.close(); return false; }
+			if (!c.connected) { lastErr = 'closed'; continue; }
+			if (isBanned(pid) && !ctx.isAdmin?.()) { c.close(); banCheckAt = performance.now(); break; }
+			cli = c; errShown = false; checkSelf();
 			c.subscribe(base + 's'); c.subscribe(base + 'e');
+			// public brokers may forget retained messages: admins put missing entries back
+			setTimeout(() => { if (cli === c && ctx.isAdmin?.()) for (const [u, v] of bans) if (!banSeen.has(u)) c.publish(base + 'b/' + u, JSON.stringify(v), true); }, 4000);
 			status = 'on'; ctx.onStatus?.();
 			ctx.onChat?.(`🌐 온라인 서버 접속 · ${name} · Enter(모바일: 채팅 버튼)로 채팅`);
 			sendT = 0;
 			return true;
 		}
-		status = 'fail'; ctx.onStatus?.();
+		status = 'fail'; netError('온라인에 접속하지 못했습니다'); ctx.onStatus?.();
 		return false;
 	}
 	function leave(silent) {
@@ -131,7 +194,8 @@ export function createOnline(ctx) {
 		if ((sendT -= dt) <= 0) {
 			sendT = 1 / SEND_HZ;
 			const L = ctx.getLocal();
-			const m = { i: id, n: name, p: L.p.map(r2), y: r2(L.yaw), k: r2(L.k), r: r2(L.run), a: r2(L.aim), g: L.ground ? 1 : 0, w: L.weapon, wb: L.weaponBase, pc: r2(L.pitch), d: L.dead ? 1 : 0, h: Math.round(L.health), l: myLook() };
+			const m = { i: id, u: pid, n: name, p: L.p.map(r2), y: r2(L.yaw), k: r2(L.k), r: r2(L.run), a: r2(L.aim), g: L.ground ? 1 : 0, w: L.weapon, wb: L.weaponBase, pc: r2(L.pitch), d: L.dead ? 1 : 0, h: Math.round(L.health), l: myLook() };
+			if (ctx.isAdmin?.()) m.ad = 1;
 			if (L.x) Object.assign(m, L.x);
 			if (L.car) m.c = { t: L.car.type, col: L.car.color, a: r2(L.car.a), vf: r2(L.car.vf), st: r2(L.car.steer || 0) };
 			cli.publish(base() + 's', JSON.stringify(m));
@@ -212,6 +276,11 @@ export function createOnline(ctx) {
 		// money transfer to another online player (caller deducts own cash first)
 		pay: (toName, amt, memo = '') => { const r = [...remotes.values()].find(r => r.name === toName || r.id === toName); if (!r || !cli || !(amt > 0)) return false; emit({ t: 'pay', to: r.id, amt: Math.floor(amt), memo }); return true; },
 		dm: (toName, text) => { const r = [...remotes.values()].find(r => r.name === toName || r.id === toName); if (!r || !cli) return false; emit({ t: 'dm', to: r.id, x: String(text).slice(0, 200) }); return true; },
+		// admin moderation (r = one of remotes()); canBan is false for admins and for old clients that send no browser id
+		canBan: r => PID_RE.test(pidOf.get(r.id) || '') && !r.s?.ad,
+		ban: r => setBan(pidOf.get(r.id), r.name, true),
+		unban: u => setBan(u, bans.get(u)?.n || '', false),
+		banned: () => [...bans].filter(([, v]) => v.b).map(([u, v]) => ({ pid: u, name: v.n || '???' })),
 		remoteIdByName: n => [...remotes.values()].find(r => r.name === n)?.id,
 	};
 }
