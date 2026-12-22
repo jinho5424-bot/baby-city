@@ -146,6 +146,7 @@ export function createUltra(ctx) {
 					for (int i = 0; i < ${NLAMP}; i++) {
 						vec4 lp = uLampP[i]; if (lp.w <= 0.) continue;
 						vec3 o = uCamP - lp.xyz; float b = dot(o, d), h2 = max(dot(o, o) - b * b, .02), h = sqrt(h2);
+						if (h > 60.) continue; // below one ten-thousandth
 						float a = atan((min(L, 200.) + b) / h) - atan(b / h);
 						vec3 q = o + d * clamp(-b, 0., L); // nearest point of the view ray: street lamps shine downwards
 						float cone = lp.w > 1.5 ? 1. : mix(.12, 1., smoothstep(.15, .8, -q.y / (length(q) + .01)));
@@ -159,24 +160,29 @@ export function createUltra(ctx) {
 				}
 				gl_FragColor = vec4(sum, 1.);
 			}`);
-		const combine = mk(POST + 'tTrace tShaft uFog uKeyDir uKeyCol uSkyLut uNight uWet', COMMON + LUT_ONLY + /* glsl */`
-			uniform sampler2D tTrace, tShaft; uniform float uFog, uNight, uWet; uniform vec3 uKeyDir, uKeyCol;
+		const combine = mk(POST + 'uRT uShadowM uShadowOn tTrace tShaft uFog uKeyDir uKeyCol uSkyLut uNight uWet', COMMON + LUT_ONLY + /* glsl */`
+			uniform sampler2D tTrace, tShaft; uniform mat4 uShadowM; uniform float uFog, uNight, uWet, uRT, uShadowOn; uniform vec3 uKeyDir, uKeyCol;
 			void main() {
 				vec4 c = texture2D(tColor, vUv); vec2 g = texture2D(tGrab, vUv).rg; float z = g.x, s = g.y;
 				if (uOut > .5) {
 					vec4 t = texture2D(tTrace, vUv);
 					if (z < uFar * .98) {
-						vec2 px = 1. / uRes; float w = 1.; float lit = t.a; vec3 rf = t.rgb;
-						// a thin film on rough ground smears what it mirrors, mostly up and down; standing water does not
-						float blur = s > .012 ? mix(5., .6, smoothstep(.05, .30, s)) / (1. + z * .04) : 1.;
-						for (int i = 0; i < 12; i++) {
-							float a = float(i) * 2.39996 + ign(gl_FragCoord.xy) * 6.283, r = sqrt((float(i) + .5) / 12.); vec2 o = vec2(cos(a), sin(a) * 2.) * r * blur * px * uRes.y / 700.;
-							vec2 gg = texture2D(tGrab, vUv + o).rg; float k = step(abs(gg.x - z), .04 * z + .05) * (s > .012 ? step(.012, gg.y) : 1.);
-							vec4 q = texture2D(tTrace, vUv + o); rf += q.rgb * k; lit += q.a * k; w += k;
+						// most pixels neither mirror anything nor lie beyond the shadow map: nothing was traced there
+						bool traced = s > .0119;
+						if (!traced && uRT > .5 && uShadowOn > .5) { vec2 e = abs((uShadowM * (uCamW * vec4(ray(vUv) * z, 1.))).xy - .5); traced = max(e.x, e.y) > .47; }
+						if (traced) {
+							vec2 px = 1. / uRes; float w = 1.; float lit = t.a; vec3 rf = t.rgb;
+							// a thin film on rough ground smears what it mirrors, mostly up and down; standing water does not
+							float blur = s > .012 ? mix(5., .6, smoothstep(.05, .30, s)) / (1. + z * .04) : 1.;
+							for (int i = 0; i < 12; i++) {
+								float a = float(i) * 2.39996 + ign(gl_FragCoord.xy) * 6.283, r = sqrt((float(i) + .5) / 12.); vec2 o = vec2(cos(a), sin(a) * 2.) * r * blur * px * uRes.y / 700.;
+								vec2 gg = texture2D(tGrab, vUv + o).rg; float k = step(abs(gg.x - z), .04 * z + .05) * (s > .012 ? step(.012, gg.y) : 1.);
+								vec4 q = texture2D(tTrace, vUv + o); rf += q.rgb * k; lit += q.a * k; w += k;
+							}
+							rf /= w; lit /= w;
+							c.rgb *= mix(vec3(.34, .38, .46), vec3(1.), lit);
+							c.rgb = mix(c.rgb, rf, s);
 						}
-						rf /= w; lit /= w;
-						c.rgb *= mix(vec3(.34, .38, .46), vec3(1.), lit);
-						c.rgb = mix(c.rgb, rf, s);
 						// air: distant things take the colour of the sky behind them
 						vec3 r = ray(vUv); float rl = length(r); vec3 d = mat3(uCamW) * r / rl; float L = z * rl, k = d.y * L / 180.;
 						float od = L * uFog * exp(-max(uCamP.y, 0.) / 180.) * (abs(k) < 1e-3 ? 1. : (1. - exp(-clamp(k, -20., 20.))) / k);
@@ -270,15 +276,21 @@ export function createUltra(ctx) {
 		}
 	}
 
-	const Grade = {
-		uniforms: { tDiffuse: { value: null }, time: { value: 0 }, vig: { value: .28 }, hurt: { value: 0 }, px: { value: new THREE.Vector2() } }, vertexShader: 'varying vec2 vUv; void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-		fragmentShader: /* glsl */`uniform sampler2D tDiffuse; uniform float time, vig, hurt; uniform vec2 px; varying vec2 vUv;
+	// tone mapping, sharpening and colour in one step, like finalGrade() in post.js
+	const grade = () => new THREE.RawShaderMaterial({
+		name: 'UltraGrade', depthTest: false, depthWrite: false,
+		uniforms: { tDiffuse: { value: null }, toneMappingExposure: { value: 1 }, time: { value: 0 }, vig: { value: .28 }, hurt: { value: 0 }, px: { value: new THREE.Vector2() } },
+		vertexShader: 'precision highp float; uniform mat4 modelViewMatrix, projectionMatrix; attribute vec3 position; attribute vec2 uv; varying vec2 vUv; void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+		fragmentShader: /* glsl */`precision highp float; uniform sampler2D tDiffuse; uniform float time, vig, hurt; uniform vec2 px; varying vec2 vUv;
+		#include <tonemapping_pars_fragment>
+		#include <colorspace_pars_fragment>
+		vec3 tone(vec2 uv) { return sRGBTransferOETF(vec4(ACESFilmicToneMapping(texture2D(tDiffuse, uv).rgb), 1.)).rgb; }
 		float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 		void main(){
 			vec2 d = vUv-.5; float ca = .0009*dot(d,d)*4.;
-			vec3 c = vec3(texture2D(tDiffuse, vUv - d*ca).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv + d*ca).b);
+			vec3 c = vec3(tone(vUv - d*ca).r, tone(vUv).g, tone(vUv + d*ca).b);
 			// sharpen where the neighbours agree (no halos on hard edges)
-			vec3 a = texture2D(tDiffuse, vUv+vec2(px.x,0.)).rgb, b = texture2D(tDiffuse, vUv-vec2(px.x,0.)).rgb, e = texture2D(tDiffuse, vUv+vec2(0.,px.y)).rgb, f = texture2D(tDiffuse, vUv-vec2(0.,px.y)).rgb;
+			vec3 a = tone(vUv+vec2(px.x,0.)), b = tone(vUv-vec2(px.x,0.)), e = tone(vUv+vec2(0.,px.y)), f = tone(vUv-vec2(0.,px.y));
 			vec3 mn = min(c,min(min(a,b),min(e,f))), mx = max(c,max(max(a,b),max(e,f)));
 			vec3 w = sqrt(clamp(min(mn, 1.-mx)/max(mx,1e-3), 0., 1.)) * -.14; c = clamp((c + (a+b+e+f)*w)/(1.+4.*w), 0., 1.);
 			// film curve, cool shadows and warm highlights, a little more colour
@@ -292,10 +304,10 @@ export function createUltra(ctx) {
 			c = mix(c, vec3(g,g*.3,g*.25)+vec3(.15,0.,0.), hurt*.55);
 			gl_FragColor = vec4(c,1.);
 		}`,
-	};
+	});
 
 	const api = {
-		get on() { return on; }, get sky() { return S3; }, supported, Grade, U,
+		get on() { return on; }, get sky() { return S3; }, supported, grade, U,
 		// called by setupPost(); turns everything on or off to match the quality setting
 		setMode(want) {
 			want = want && supported;

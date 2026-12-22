@@ -67,11 +67,16 @@ export function buildCityBVH(scene, world) {
 	const P = new Float32Array(pos), geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(P, 3));
 	const bvh = new MeshBVH(geo, { strategy: SAH, maxLeafTris: 4, maxDepth: 30, indirect: true });
 	const root = bvh._roots[0], u32 = new Uint32Array(root), u16 = new Uint16Array(root), f32 = new Float32Array(root), nodes = root.byteLength / 32, ord = bvh._indirectBuffer;
-	const nd = new Float32Array(nodes * 8), tr = new Float32Array(n * 12);
-	for (let i = 0; i < nodes; i++) {
-		const a = i * 8, leaf = u16[a * 2 + 15] === 0xffff;
-		nd.set([f32[a], f32[a + 1], f32[a + 2], leaf ? -u16[a * 2 + 14] : u32[a + 6] / 8, f32[a + 3], f32[a + 4], f32[a + 5], leaf ? u32[a + 6] : 0], a);
-	}
+	// each record holds the boxes of both children, so one step of a ray reads four neighbouring texels:
+	// (min, record or first triangle) (max, number of triangles; 0 = goes on)
+	const leaf = i => u16[i * 16 + 15] === 0xffff, slot = new Int32Array(nodes); let inner = 0;
+	for (let i = 0; i < nodes; i++) if (!leaf(i)) slot[i] = inner++;
+	if (!inner) return null;
+	const nd = new Float32Array(inner * 16), tr = new Float32Array(n * 12);
+	for (let i = 0; i < nodes; i++) if (!leaf(i)) [i + 1, u32[i * 8 + 6] / 8].forEach((c, k) => {
+		const a = c * 8, l = leaf(c);
+		nd.set([f32[a], f32[a + 1], f32[a + 2], l ? u32[a + 6] : slot[c], f32[a + 3], f32[a + 4], f32[a + 5], l ? u16[a * 2 + 14] : 0], slot[i] * 16 + k * 8);
+	});
 	for (let i = 0; i < n; i++) {
 		const t = ord[i], s = t * 9;
 		tr.set([P[s], P[s + 1], P[s + 2], col[t], P[s + 3], P[s + 4], P[s + 5], emi[t], P[s + 6], P[s + 7], P[s + 8], kind[t]], i * 12);
@@ -88,11 +93,10 @@ float boxHit(vec3 lo, vec3 hi, vec3 o, vec3 id, float tm) { vec3 a = (lo - o) * 
 // closest hit (or any hit) along a ray; returns the triangle or -1
 int traceCity(vec3 o, vec3 d, float tm, bool any, out float th) {
 	vec3 id = 1. / (d + vec3(equal(d, vec3(0.))) * 1e-7);
-	int stack[32]; int sp = 0, node = 0, best = -1; th = tm;
+	int stack[32]; float near[32]; int sp = 0, node = 0, best = -1; th = tm; // node < 0: triangles, packed as -(first * 16 + count)
 	for (int it = 0; it < 220; it++) {
-		vec4 a = nodeAt(node * 2);
-		if (a.w < 0.) {
-			int n = int(-a.w), s = int(nodeAt(node * 2 + 1).w);
+		if (node < 0) {
+			int n = -node & 15, s = -node >> 4;
 			for (int i = s; i < s + n; i++) {
 				vec3 p = triAt(i * 3).xyz, e1 = triAt(i * 3 + 1).xyz - p, e2 = triAt(i * 3 + 2).xyz - p, h = cross(d, e2);
 				float det = dot(e1, h); if (abs(det) < 1e-9) continue;
@@ -101,14 +105,16 @@ int traceCity(vec3 o, vec3 d, float tm, bool any, out float th) {
 				float t = f * dot(e2, q); if (t > .02 && t < th) { th = t; best = i; if (any) return best; }
 			}
 		} else {
-			int l = node + 1, r = int(a.w);
-			float tl = boxHit(nodeAt(l * 2).xyz, nodeAt(l * 2 + 1).xyz, o, id, th), tr = boxHit(nodeAt(r * 2).xyz, nodeAt(r * 2 + 1).xyz, o, id, th);
-			if (tl < 1e8 && tr < 1e8) { bool lf = tl < tr; if (sp < 31) stack[sp++] = lf ? r : l; node = lf ? l : r; continue; }
+			vec4 a = nodeAt(node * 4), b = nodeAt(node * 4 + 1), e = nodeAt(node * 4 + 2), f = nodeAt(node * 4 + 3);
+			float tl = boxHit(a.xyz, b.xyz, o, id, th), tr = boxHit(e.xyz, f.xyz, o, id, th);
+			int l = b.w > 0. ? -(int(a.w) * 16 + int(b.w)) : int(a.w), r = f.w > 0. ? -(int(e.w) * 16 + int(f.w)) : int(e.w);
+			if (tl < 1e8 && tr < 1e8) { bool lf = tl < tr; if (sp < 31) { stack[sp] = lf ? r : l; near[sp++] = lf ? tr : tl; } node = lf ? l : r; continue; }
 			if (tl < 1e8) { node = l; continue; }
 			if (tr < 1e8) { node = r; continue; }
 		}
-		if (sp == 0) break;
-		node = stack[--sp];
+		// back to the nearest branch left open, unless something closer was already hit
+		do { if (sp == 0) return best; sp--; } while (near[sp] >= th);
+		node = stack[sp];
 	}
 	return best;
 }
