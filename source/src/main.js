@@ -3569,7 +3569,7 @@ function buildPTScene() {
 				sphere.copy(o.geometry.boundingSphere).applyMatrix4(wm);
 				if (sphere.center.distanceTo(cp) - sphere.radius > RI) continue;
 				let mat = o.material;
-				if (o.instanceColor && o.material.onBeforeCompile && night.value > .3) {
+				if (o.instanceColor && !o.userData.streamed && night.value > .3) {
 					const c = new THREE.Color().fromArray(o.instanceColor.array, i * 3);
 					if (c.r > .01) mat = new THREE.MeshStandardMaterial({ color: 0x222222, emissive: c, emissiveIntensity: 2 });
 				}
@@ -3829,10 +3829,11 @@ function cullChunks() {
 	else if ((cullChunks.n = (cullChunks.n || 0) + 1) % 6 && !photo.active) return;
 	// from the air the whole town has to be there, with the same detail up close as from the street
 	const high = !!game.ride && camera.position.y > 22, R = Math.max((VIEW_DIST[S.quality] || 400) * DETAIL[DR.level], high ? (isLow() ? 520 : 640) : 0) + 85, far = isMobile || isLow() ? 1 : 2, cx = camera.position.x, cz = camera.position.z;
-	for (const o of chunkObjs) { const c = o.userData.chunk; const d = Math.hypot(c.x - cx, c.z - cz), L = o.userData.lod; o.visible = photo.active || d < R; if (L) { const e = d - 85; if (L.hide && e > L.hide * far * .5) o.visible = false; const g = e > L.at * far ? L.far : L.near; if (o.geometry !== g) o.geometry = g; } }
+	for (const o of chunkObjs) { const c = o.userData.chunk; const d = Math.hypot(c.x - cx, c.z - cz), L = o.userData.lod; o.visible = photo.active || d < R; if (L) { const e = d - 85; if (L.hide && e > L.hide * far * .5) o.visible = false; const g = (L.y0 == null ? e : Math.max(e, L.y0 - camera.position.y, camera.position.y - L.y1)) > L.at * far ? L.far : L.near; if (o.geometry !== g) o.geometry = g; } }
 }
 function render(dt) {
 	cullChunks();
+	if (!game.inside) world.clutter?.update(camera, photo.active);
 	updateWaterMode();
 	// shadows are redrawn every other frame (every third when the device struggles); the sun moves slowly
 	renderer.shadowMap.autoUpdate = false; if ((render.f = (render.f || 0) + 1) % (DR.level ? 3 : 2) === 0) renderer.shadowMap.needsUpdate = true;
@@ -4264,5 +4265,5 @@ window.eungaeOnline = {
 window.eungaeOnline.subscribe = window.eungaeOnline.on_;
 
 // debug/testing hooks
-window.__game = { get living() { return living; }, craft: () => craft, touchState, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, TURFS: () => TURFS, placeNPC, RXZ: [RX, RZ] };
+window.__game = { get cullChunks() { return cullChunks; }, get living() { return living; }, craft: () => craft, touchState, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, TURFS: () => TURFS, placeNPC, RXZ: [RX, RZ] };
 window.__craftSpots = craftSpots; window.__life = () => life; window.__living = () => living; window.__fun = () => fun;

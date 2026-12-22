@@ -5,6 +5,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import * as T from './tex.js';
 import * as MD from './models.js';
 import { farProp } from './perf.js';
+import { LOOK, dressCity } from './streets.js';
 
 // the original town is the north-west corner; the grid continues east and south to an island ringed by sea
 export const RX = Array.from({ length: 13 }, (_, k) => 18 + 56 * k);
@@ -44,6 +45,15 @@ function newLotType(i, j) {
 	return [t, NEW_DISTRICTS[t]];
 }
 
+// what stands on block i, j: [kind, name]; nothing outside the grid
+function lotAt(i, j) {
+	if (i < 0 || j < 0 || i > RX.length - 2 || j > RZ.length - 2) return ['', ''];
+	let special = i === 0 && j === 0 ? 'dealer' : i === 1 && j === 0 ? 'market' : i === 2 && j === 1 ? 'park' : i === 0 && j === 1 ? 'garage' : i === 3 && j === 1 ? 'hospital' : i === 3 && j === 2 ? 'range' : i === 4 && j === 3 ? 'harbor' : i === 2 && j === 0 ? 'home' : (i + j) % 4 === 0 ? 'park' : 'homes', name = '';
+	if (i >= 5 && i <= 7 && j <= 3) { const k = j * 3 + i - 5; special = DTYPE[k]; name = DISTRICTS[k]; if (special === 'beach') special = 'plaza'; }
+	else if (i >= 8 || j >= 4) return newLotType(i, j);
+	return [special, name];
+}
+
 // ---------------------------------------------------------------- geometry batching
 const col = new THREE.Color();
 class Batch {
@@ -71,7 +81,7 @@ class Batch {
 				const merged = mergeGeometries(chunks[ck], false);
 				const mesh = new THREE.Mesh(merged, materials[k]);
 				const [ix, iz] = ck.split(',').map(Number); mesh.userData.chunk = new THREE.Vector3(ix * 120 + 60, 0, iz * 120 + 60);
-				mesh.castShadow = shadows && !['road', 'mark', 'grass', 'water', 'sand', 'glassFront', 'sign', 'lot'].includes(k);
+				mesh.castShadow = shadows && !['road', 'mark', 'grass', 'water', 'sand', 'glassFront', 'sign', 'lot', 'wire', 'balcony'].includes(k);
 				mesh.receiveShadow = true;
 				mesh.userData.static = true;
 				scene.add(mesh);
@@ -130,6 +140,8 @@ function makeMaterials(night) {
 		awning: std({ roughness: .8, vertexColors: true, side: THREE.DoubleSide, normalMap: T.fabric().normalMap }),
 		dark: std({ color: 0x222222, roughness: .7, vertexColors: true }),
 		sign: std({ roughness: .5, vertexColors: true }),
+		wire: std({ color: 0xffffff, roughness: .8, vertexColors: true }),
+		balcony: std({ transparent: true, opacity: .45, roughness: .08, metalness: .2, vertexColors: true }),
 	};
 	return M;
 }
@@ -208,8 +220,8 @@ export function buildWorld(scene, env) {
 	// ----- blocks (sidewalk slabs + lot surfaces)
 	const blockXs = [[X0 - 0, RX[0] - ROAD], ...RX.slice(0, -1).map((x, i) => [x + ROAD, RX[i + 1] - ROAD]), [RX.at(-1) + ROAD, X1]];
 	const blockZs = [[Z0, RZ[0] - ROAD], ...RZ.slice(0, -1).map((z, i) => [z + ROAD, RZ[i + 1] - ROAD]), [RZ.at(-1) + ROAD, Z1]];
-	for (const [bx0, bx1] of blockXs) for (const [bz0, bz1] of blockZs) {
-		B.add('walk', boxAt(bx0, -.2, bz0, bx1, CURB, bz1, 3), 0xffffff);
+	for (const [bi, [bx0, bx1]] of blockXs.entries()) for (const [bj, [bz0, bz1]] of blockZs.entries()) {
+		B.add('walk', boxAt(bx0, -.2, bz0, bx1, CURB, bz1, 3), LOOK[lotAt(bi - 1, bj - 1)[0]]?.walk ?? 0xffffff); // each neighbourhood has its own paving
 		// curb stones
 		B.add('concrete', boxAt(bx0, CURB - .005, bz0, bx1, CURB + .01, bz0 + .25, 2), 0xd8d5cc);
 		B.add('concrete', boxAt(bx0, CURB - .005, bz1 - .25, bx1, CURB + .01, bz1, 2), 0xd8d5cc);
@@ -366,7 +378,7 @@ export function buildWorld(scene, env) {
 	}
 	function building({ x0, z0, x1, z1, floors = 2, mat = 'plaster', color, roof = 'flat', front = 0, shop = null, awning = null, fh = 3.2, lit = .35, kind = 'building', roofColor, name = null, type = null, hut = true }) {
 		const h = floors * fh, y0 = CURB;
-		color ??= pick(facadeColors);
+		color ??= pick(LOOK[lotKind]?.walls || facadeColors);
 		B.add(mat, boxAt(x0, y0 - .2, z0, x1, y0 + h, z1, mat === 'brick' ? 3 : 6), color);
 		// cornice band each floor
 		for (let f = 1; f <= floors; f++) {
@@ -442,7 +454,7 @@ export function buildWorld(scene, env) {
 		const xs = xStart ?? L.x0 + 1, n = names.length, span = (L.x1 - 1 - xs) / n;
 		names.forEach((nm, m) => {
 			const x0 = xs + m * span, x1 = x0 + span - 1.2;
-			const b = building({ x0, z0, x1, z1: z0 + 11, floors: 1 + (rnd() * 4 | 0), color: pick(facadeColors), mat: rnd() > .6 ? 'brick' : 'plaster', shop: nm, front: back ? 0 : front, awning: pick([0x2f5d62, 0x8a3b2e, 0x3b4f8a, 0x1d7a46, 0x6a4a20, 0x6a2030]), lit: .6 });
+			const b = building({ x0, z0, x1, z1: z0 + 11, floors: 1 + (rnd() * 4 | 0), color: pick(LOOK[lotKind]?.walls || facadeColors), mat: rnd() > .6 ? 'brick' : 'plaster', shop: nm, front: back ? 0 : front, awning: pick([0x2f5d62, 0x8a3b2e, 0x3b4f8a, 0x1d7a46, 0x6a4a20, 0x6a2030]), lit: .6 });
 			if (nm === '편의점') world.stores.push(b.door);
 		});
 	}
@@ -450,10 +462,7 @@ export function buildWorld(scene, env) {
 	for (let i = 0; i < RX.length - 1; i++) for (let j = 0; j < RZ.length - 1; j++) {
 		const L = { x0: RX[i] + WALK, x1: RX[i + 1] - WALK, z0: RZ[j] + WALK, z1: RZ[j + 1] - WALK, i, j };
 		const w = L.x1 - L.x0, d = L.z1 - L.z0, cx = (L.x0 + L.x1) / 2, cz = (L.z0 + L.z1) / 2;
-		let special = i === 0 && j === 0 ? 'dealer' : i === 1 && j === 0 ? 'market' : i === 2 && j === 1 ? 'park' : i === 0 && j === 1 ? 'garage' : i === 3 && j === 1 ? 'hospital' : i === 3 && j === 2 ? 'range' : i === 4 && j === 3 ? 'harbor' : i === 2 && j === 0 ? 'home' : (i + j) % 4 === 0 ? 'park' : 'homes';
-		let name = '';
-		if (i >= 5 && i <= 7 && j <= 3) { const k = j * 3 + i - 5; special = DTYPE[k]; name = DISTRICTS[k]; if (special === 'beach') special = 'plaza'; }
-		else if (i >= 8 || j >= 4) [special, name] = newLotType(i, j);
+		const [special, name] = lotAt(i, j);
 		L.special = lotKind = special; L.name = name; world.lots.push(L);
 		world.deliveries.push({ x: cx, z: L.z1 + 1.5, name: name || ({ dealer: 'HARBOR MOTORS', market: '시장', park: '공원', garage: '정비소', hospital: '병원', range: '사격장', harbor: '항구', home: '우리 집', homes: '주택가' })[special] });
 		switch (special) {
@@ -553,7 +562,7 @@ export function buildWorld(scene, env) {
 				lotSurface(L, 'grass');
 				if (rnd() < .4) {
 					// apartment towers
-					building({ x0: L.x0 + 3, z0: L.z0 + 3, x1: L.x0 + 17, z1: L.z1 - 4, floors: 5 + (rnd() * 4 | 0), color: pick(facadeColors), front: 0, lit: .45 });
+					building({ x0: L.x0 + 3, z0: L.z0 + 3, x1: L.x0 + 17, z1: L.z1 - 4, floors: 5 + (rnd() * 4 | 0), color: pick(LOOK[lotKind]?.walls || facadeColors), front: 0, lit: .45 });
 					const sb = building({ x0: L.x0 + 22, z0: L.z0 + 3, x1: L.x1 - 3, z1: L.z0 + 17, floors: 4 + (rnd() * 4 | 0), mat: rnd() > .5 ? 'brick' : 'plaster', front: 0, lit: .45, shop: rnd() > .5 ? pick(['편의점', '카페', '약국', '세탁소', '꽃집']) : null, awning: pick([0x2f5d62, 0x8a3b2e, 0x3b4f8a]) });
 					if (sb.shopName === '편의점') world.stores.push(sb.door);
 					B.add('lot', planeAt(L.x0 + 20, L.z0 + 20, L.x1 - 2, L.z1 - 2, CURB + .02, 3), 0xa9a59d);
@@ -562,7 +571,7 @@ export function buildWorld(scene, env) {
 					for (let r = 0; r < 2; r++) for (let c = 0; c < 2; c++) {
 						const bx = L.x0 + 3 + c * (w / 2), bz = L.z0 + 3 + r * (d / 2);
 						const bw = 10 + rnd() * 5, bd = 8 + rnd() * 4;
-						building({ x0: bx, z0: bz, x1: bx + bw, z1: bz + bd, floors: 1 + (rnd() * 2 | 0) + 1, color: pick(facadeColors), mat: rnd() > .7 ? 'brick' : 'plaster', roof: 'gable', front: r ? 0 : 1, lit: .4 });
+						building({ x0: bx, z0: bz, x1: bx + bw, z1: bz + bd, floors: 1 + (rnd() * 2 | 0) + 1, color: pick(LOOK[lotKind]?.walls || facadeColors), mat: rnd() > .7 ? 'brick' : 'plaster', roof: 'gable', front: r ? 0 : 1, lit: .4 });
 						tree(bx + bw + 2.5, bz + 2 + rnd() * 4, .7 + rnd() * .4);
 					}
 				}
@@ -805,6 +814,7 @@ export function buildWorld(scene, env) {
 		world.lighthouse = new THREE.Vector3(lx, 19, lz);
 	}
 
+	{ let seed = 20261222; dressCity({ B, boxAt, addInst, solid, rnd: () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296), RX, RZ, ROAD, CURB }, world, scene); } // own random numbers, so the rest of town stays as it was
 	// ----- signs: dark backing batched with the city, faces merged per unique text (one draw call each)
 	const faceGroups = {};
 	for (const s of signs) {
@@ -816,15 +826,24 @@ export function buildWorld(scene, env) {
 		(faceGroups[key] ||= { s, geos: [] }).geos.push(face);
 	}
 	B.build(scene, M);
-	for (const key in faceGroups) {
-		const { s, geos } = faceGroups[key];
-		const tex = T.signTexture(s.text, s.bg, s.fg);
-		const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: .25, roughness: .5 });
-		mat.userData.sign = true;
-		const mesh = new THREE.Mesh(mergeGeometries(geos, false), mat);
-		mesh.userData.static = true;
-		scene.add(mesh);
-		world.signMats ??= []; world.signMats.push(mat);
+	// all signs share a few big textures (exact copies of the single ones), one draw per page and 120 m chunk
+	const keys = Object.keys(faceGroups), PER = 60, pages = {};
+	keys.forEach((key, n) => {
+		const p = pages[(n / PER) | 0] ||= { c: Object.assign(document.createElement('canvas'), { width: 2080, height: 2048 }), chunks: {} }, i = n % PER, px = (i % 4) * 520 + 4, py = ((i / 4) | 0) * 136 + 4;
+		const { s, geos } = faceGroups[key], one = T.signTexture(s.text, s.bg, s.fg).image, g = p.c.getContext('2d');
+		g.drawImage(one, 0, 0, 512, 128, px - 4, py - 4, 520, 136); g.drawImage(one, px, py); // a rim of its own colour, so mipmaps never mix neighbours
+		for (const f of geos) {
+			const uv = f.attributes.uv; for (let q = 0; q < uv.count; q++) uv.setXY(q, (px + uv.getX(q) * 512) / 2080, 1 - (py + (1 - uv.getY(q)) * 128) / 2048);
+			f.computeBoundingBox(); const m = f.boundingBox.getCenter(new THREE.Vector3()); (p.chunks[Math.floor(m.x / 120) + ',' + Math.floor(m.z / 120)] ||= []).push(f);
+		}
+	});
+	for (const k in pages) {
+		const tex = T.canvasTexture(pages[k].c), mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: .25, roughness: .5 });
+		mat.userData.sign = true; (world.signMats ??= []).push(mat);
+		for (const ck in pages[k].chunks) {
+			const mesh = new THREE.Mesh(mergeGeometries(pages[k].chunks[ck], false), mat), [ix, iz] = ck.split(',').map(Number);
+			mesh.userData.static = true; mesh.userData.chunk = new THREE.Vector3(ix * 120 + 60, 0, iz * 120 + 60); scene.add(mesh);
+		}
 	}
 
 	// ----- windows (instanced)
@@ -842,16 +861,16 @@ export function buildWorld(scene, env) {
 	const frameMat = new THREE.MeshStandardMaterial({ color: 0xe6e2da, roughness: .6 }), glassMat = makeWindowGlass(night);
 	const glassGeo = new THREE.PlaneGeometry(1.36, 1.5); glassGeo.translate(0, 0, .01);
 	const _p = new THREE.Vector3();
-	const winChunks = {};
-	winFrames.forEach((m, i) => { _p.setFromMatrixPosition(m); const k = Math.floor(_p.x / 120) + ',' + Math.floor(_p.z / 120); (winChunks[k] ||= []).push(i); });
+	const winChunks = {}, HIGH = 43; // tower windows above this are their own group: from the street they are as far away as a distant block
+	winFrames.forEach((m, i) => { _p.setFromMatrixPosition(m); const k = Math.floor(_p.x / 120) + ',' + Math.floor(_p.z / 120) + (_p.y > HIGH ? ',1' : ',0'); (winChunks[k] ||= []).push(i); });
 	for (const k in winChunks) {
 		const idx = winChunks[k];
 		const frameMesh = new THREE.InstancedMesh(frameGeo, frameMat, idx.length), glassMesh = new THREE.InstancedMesh(glassGeo, glassMat, idx.length);
 		idx.forEach((wi, n) => { frameMesh.setMatrixAt(n, winFrames[wi]); glassMesh.setMatrixAt(n, winFrames[wi]); glassMesh.setColorAt(n, winLit[wi]); });
 		frameMesh.castShadow = true; frameMesh.receiveShadow = true; glassMesh.receiveShadow = true;
 		frameMesh.computeBoundingSphere(); glassMesh.computeBoundingSphere();
-		const [ix, iz] = k.split(',').map(Number); frameMesh.userData.chunk = glassMesh.userData.chunk = new THREE.Vector3(ix * 120 + 60, 0, iz * 120 + 60);
-		frameMesh.userData.lod = { near: frameGeo, far: frameFar, at: 20 };
+		const [ix, iz, up] = k.split(',').map(Number); frameMesh.userData.chunk = glassMesh.userData.chunk = new THREE.Vector3(ix * 120 + 60, 0, iz * 120 + 60);
+		frameMesh.userData.lod = { near: frameGeo, far: frameFar, at: 20, y0: up ? HIGH : -9, y1: up ? 999 : HIGH };
 		scene.add(frameMesh, glassMesh);
 	}
 
@@ -913,8 +932,7 @@ export function buildWorld(scene, env) {
 		const mat = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: cols[c], emissiveIntensity: 0, roughness: .2 });
 		const im = new THREE.InstancedMesh(bulbGeo, mat, list.length);
 		list.forEach(([p, , ry], i) => im.setMatrixAt(i, new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(1, 1, 1))));
-		im.computeBoundingSphere();
-		scene.add(im);
+		scene.add(im); world.clutter.stream(im, list.map(q => q[0]));
 		world.signals[axis].push(mat);
 	}
 

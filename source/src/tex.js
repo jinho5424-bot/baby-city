@@ -318,6 +318,8 @@ export const scratches = () => cached('scratches', () => {
 	return toTex(c, false);
 });
 
+export const canvasTexture = c => toTex(c, true, false);
+
 // ---------- text sign ----------
 export function signTexture(text, bg = '#1d2a2a', fg = '#f4e7c0', w = 512, h = 128) {
 	const [c, g] = canvas(w, h);
