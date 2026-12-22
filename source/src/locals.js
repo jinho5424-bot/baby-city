@@ -82,7 +82,7 @@ export function createLocals(c, mobs) {
 		local(g, n, dt) {
 			dress(n, 'isle'); const m = n.mob, p = me(); n.punch = Math.max(0, (n.punch || 0) - dt * 2.6);
 			if (!(m.st & ST.RUN)) { n.pos.y += Math.abs(Math.sin(game.time * 5 + m.id)) * .16; return; }
-			if (p.dead || p.car || game.ride || m.biteT > 0 || p.pos.distanceTo(n.pos) > 1.7) return; m.biteT = 1.1; n.punch = 1; c.sfxThud(.5); c.hurtPlayer(7, false, n.pos);
+			if (p.dead || p.car || game.ride || m.biteT > 0 || p.pos.distanceTo(n.pos) > 1.7) return; m.biteT = 1.5; n.punch = 1; c.sfxThud(.5); c.hurtPlayer(4, false, n.pos);
 		},
 	};
 

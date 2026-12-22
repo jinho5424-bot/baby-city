@@ -14,7 +14,7 @@ export function createOutings({ S, game, player, pressed, toast, fmt, save, snap
 		const s = game.seat, p = player(); if (!s) return false; if (p.dead) { game.seat = null; return false; }
 		const T = now(), r = s.r; s.t += dt;
 		if (!s.on) { const w = r.wait?.(T) || 0; if (w > .05) { s.left = w; p.vel.set(0, 0, 0); p.k = p.run = 0; p.pose(); return true; } s.on = true; s.t = 0; s.st = r.start?.(T); if (r.secs > 20) toast(`${r.name} 출발!`); tone(740, .15, 'sine', .06); snap(); }
-		const [x, y, z, yaw] = r.seat(s.st, T, s.t); p.pos.set(x, y - .45, z); if (s.yaw !== undefined) p.camYaw += Math.atan2(Math.sin(yaw - s.yaw), Math.cos(yaw - s.yaw)); s.yaw = p.yaw = yaw; if (s.t === 0) p.camYaw = yaw;
+		const [x, y, z, yaw] = r.seat(s.st, T, s.t); p.pos.set(x, y - .45, z); if (s.yaw !== undefined) p.camYaw += Math.atan2(Math.sin(yaw - s.yaw), Math.cos(yaw - s.yaw)); s.yaw = p.yaw = yaw; if (!s.set) { s.set = true; p.camYaw = yaw + (r.face ? Math.PI : 0); } // face: with one's back to a wall, so seen from the front
 		p.vel.set(0, 0, 0); p.k = p.run = p.aim = p.punch = 0; p.onGround = true; p.pose({ sit: true }); s.left = r.secs - s.t; if (s.t >= r.secs) { off(true); toast(`${r.name}, 재미있었나요?`); }
 		return true;
 	}
