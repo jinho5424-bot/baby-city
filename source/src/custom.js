@@ -1,0 +1,202 @@
+// The player's own look: body and face shape, and things worn on the head. Colours are AS.wear (looks.js).
+// Shape is built into the body once, by changing the rig's own bind matrices: every movement, blink and fall then works on top of it,
+// and it costs nothing per frame.
+import * as THREE from 'three';
+
+// each slider runs from -1 to 1, 0 = as the body was made
+export const SHAPES = [
+	['tall', '키'], ['fat', '살집'], ['chest', '가슴·어깨'], ['arms', '팔 근육'], ['belly', '배'], ['legs', '다리 굵기'], ['head', '머리 크기'],
+	['face', '얼굴 너비'], ['jaw', '턱 길이'], ['cheek', '볼살'], ['nose', '코 크기'], ['noseup', '코 높이'], ['eyes', '눈 크기'], ['brow', '눈썹 높이'], ['mouth', '입 크기'],
+];
+export const SHAPE_BODY = 7; // the first seven are the body, the rest the face
+const V3 = THREE.Vector3, M4 = THREE.Matrix4, clamp1 = v => Math.max(-1, Math.min(1, +v || 0));
+
+// what is measured once per body model, in its own rest pose (metres, Y up)
+const rest = new WeakMap();
+function restOf(src) {
+	let r = rest.get(src); if (r) return r;
+	const keep = src.parent; src.parent = null; src.updateMatrixWorld(true);
+	const W = {}, inv = {}; let meshes = [];
+	src.traverse(o => { if (/^Bip01/.test(o.name)) { const n = o.name.replace(/^Bip01[ _]?/, '').replace(/_/g, ' '); W[n] = o.matrixWorld.clone(); inv[n] = W[n].clone().invert(); } if (o.isSkinnedMesh) meshes.push(o); });
+	const at = n => new V3().setFromMatrixPosition(W[n]), eyes = [at('LEye'), at('REye')], head = at('Head'), fwd = Math.sign(eyes[0].z - head.z) || 1;
+	// the skull and the hair, sliced by height, for hats and glasses
+	const hi = eyes[0].y, slices = []; for (let i = 0; i < 16; i++) slices.push({ x: 0, z0: 9, z1: -9 });
+	let top = hi, ear = .07, front = 0; const v = new V3(), m = new M4();
+	for (const o of meshes) {
+		const I = o.geometry.attributes.skinIndex, Q = o.geometry.attributes.skinWeight, P = o.geometry.attributes.position, S = o.skeleton, faceB = new Set(S.bones.map((b, i) => b.name.replace(/_/g, ' ') === 'Bip01 Head' || b.parent && b.parent.name.replace(/_/g, ' ') === 'Bip01 Head' ? i : -1));
+		const isHair = [].concat(o.material).some(q => /hair|opacity/i.test(q.name) && !/head|body/i.test(q.name));
+		for (let i = 0; i < P.count; i++) {
+			const b = I.getX(i); if (!faceB.has(b) || Q.getX(i) < .5) continue;
+			v.fromBufferAttribute(P, i).applyMatrix4(o.bindMatrix).applyMatrix4(m.multiplyMatrices(S.bones[b].matrixWorld, S.boneInverses[b]));
+			const z = (v.z - head.z) * fwd, x = Math.abs(v.x - head.x);
+			if (isHair) continue;
+			top = Math.max(top, v.y); const k = Math.floor((v.y - hi) / .01) + 2; if (k >= 0 && k < 16) { const s = slices[k]; s.x = Math.max(s.x, x); s.z0 = Math.min(s.z0, z); s.z1 = Math.max(s.z1, z); }
+			if (Math.abs(v.y - hi) < .012) { ear = Math.max(ear, x); if (x < .05) front = Math.max(front, z); }
+		}
+	}
+	src.parent = keep;
+	r = { W, inv, at, head, fwd, eyeY: hi, eyeX: Math.abs(eyes[0].x - head.x), eyeZ: (eyes[0].z - head.z) * fwd, top, ear, front, slices };
+	rest.set(src, r); return r;
+}
+
+const about = (p, sx, sy, sz, tx = 0, ty = 0, tz = 0) => new M4().makeTranslation(p.x + tx, p.y + ty, p.z + tz).scale(new V3(sx, sy, sz)).multiply(new M4().makeTranslation(-p.x, -p.y, -p.z));
+const along = (r, n, f) => r.W[n].clone().multiply(new M4().makeScale(1, f, f)).multiply(r.inv[n]); // thicker, same length: x runs along a Biped bone
+export function shape(h, s = {}) {
+	const R = h.userData.rig; if (!R) return;
+	const g = k => clamp1(s[k]), key = SHAPES.map(([k]) => g(k).toFixed(2)).join(); if (R.shapeKey === key) return; R.shapeKey = key;
+	const r = restOf(R.src), M = {}, fat = g('fat'), at = r.at, F = r.fwd;
+	h.scale.setScalar(1 + g('tall') * .1);
+	const bw = 1 + fat * (fat > 0 ? .34 : .16), belly = g('belly') * (g('belly') > 0 ? .5 : .2) + (fat > 0 ? fat * .22 : fat * .05), ch = 1 + g('chest') * .2;
+	const torso = (n, x, z) => { const p = at(n); p.x = r.head.x; M[n] = about(p, x, 1, z); };
+	torso('Pelvis', bw, bw); torso('Spine', bw, bw + belly); torso('Spine1', (bw + ch - 1), (bw + belly * .7)); torso('Spine2', (bw - 1) * .7 + ch, (bw - 1) * .8 + ch);
+	const limb = 1 + fat * (fat > 0 ? .28 : .16), arm = limb + g('arms') * (g('arms') > 0 ? .5 : .22), leg = limb + g('legs') * (g('legs') > 0 ? .36 : .2);
+	for (const S of ['L', 'R']) {
+		M[S + ' Clavicle'] = M.Spine2; M[S + ' UpperArm'] = along(r, S + ' UpperArm', arm); M[S + ' Forearm'] = along(r, S + ' Forearm', 1 + (arm - 1) * .7);
+		M[S + ' Thigh'] = along(r, S + ' Thigh', leg); M[S + ' Calf'] = along(r, S + ' Calf', 1 + (leg - 1) * .75);
+	}
+	const hd = 1 + g('head') * .12; M.Neck = along(r, 'Neck', 1 + fat * .16 + g('arms') * .08);
+	const H = about(r.head, hd, hd, hd); M.Head = H; R.headK = hd;
+	const wide = 1 + g('face') * .09, face = new M4().multiplyMatrices(H, about(r.head, wide, 1, 1)); // every face bone goes with the head, then does its own bit
+	M.Head = face; R.faceW = wide;
+	const eye = 1 + g('eyes') * .22, nose = 1 + g('nose') * .4, mouth = 1 + g('mouth') * .22, lip = at('MUpperLip'); lip.y = (lip.y + at('MBottomLip').y) / 2; lip.x = r.head.x;
+	for (const n in r.W) {
+		if (M[n] || n === '' || /^(L|R) /.test(n) || /^(Spine\d?|Pelvis|Neck)$/.test(n)) continue;
+		let own = null; const side = Math.sign(at(n).x - r.head.x);
+		if (/^(L|R)Eye/.test(n)) own = about(at(n[0] + 'Eye'), eye, eye, eye);
+		else if (/Eyebrow/.test(n)) own = about(at(n), 1, 1, 1, 0, g('brow') * .0045);
+		else if (n === 'MNose') own = about(at(n), nose, 1 + g('nose') * .12, 1 + g('nose') * .15 + g('noseup') * .3, 0, 0, F * g('noseup') * .003);
+		else if (n === 'MJaw') own = about(new V3(r.head.x, lip.y - .006, at(n).z), 1 + g('cheek') * .05, 1 + g('jaw') * .3, 1);
+		else if (/Masseter/.test(n)) own = about(at(n), 1, 1, 1, side * g('cheek') * .01, -g('jaw') * .002, 0);
+		else if (/Cheek/.test(n)) own = about(at(n), 1, 1, 1, side * g('cheek') * .008, 0, F * g('cheek') * .006);
+		else if (/Mouth|Lip|lip|Caninus/.test(n)) own = about(lip, mouth, mouth, 1, 0, 0, 0);
+		M[n] = own ? new M4().multiplyMatrices(face, own) : face;
+	}
+	const done = new Set();
+	R.av.traverse(o => {
+		const S = o.isSkinnedMesh && o.skeleton; if (!S || done.has(S)) return; done.add(S);
+		S.plainInverses ||= S.boneInverses;
+		S.boneInverses = S.bones.map((b, i) => { const n = b.name.replace(/^Bip01[ _]?/, '').replace(/_/g, ' '), m = M[n]; return m && n ? r.inv[n].clone().multiply(m).multiply(r.W[n]).multiply(S.plainInverses[i]) : S.plainInverses[i]; });
+	});
+	fit(h);
+}
+
+// ---------------------------------------------------------------- worn on the head
+const std = o => { const m = new THREE.MeshStandardMaterial({ roughness: .8, side: THREE.DoubleSide, ...o }); m.userData.dye = o.color === DYE; return m; }, DYE = '#fefefe', built = new WeakMap();
+function item(src, D, d, col) { // geometry is made once per body and thing; only the coloured material is a copy
+	let B = built.get(src); if (!B) built.set(src, B = {}); const t = B[d[0]] ||= d[2](D, DYE), o = t.clone(true); let m = null;
+	o.traverse(q => { if (q.isMesh && q.material.userData.dye) { if (!m || m.from !== q.material) { const c = q.material.clone(); c.from = q.material; c.color.set(col); m = c; } q.material = m; } }); return o;
+}
+let weave = null;
+function weaveTex() { // knitted or woven surface, shared
+	if (weave) return weave; const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#808080'; g.fillRect(0, 0, 64, 64);
+	for (let y = 0; y < 64; y += 8) for (let x = 0; x < 64; x += 8) { g.strokeStyle = '#d8d8d8'; g.lineWidth = 3; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 4, y + 7); g.lineTo(x + 8, y); g.stroke(); }
+	weave = new THREE.CanvasTexture(c); weave.wrapS = weave.wrapT = THREE.RepeatWrapping; return weave;
+}
+// a cap that follows the skull: from height y0 (metres above the eyes) to the crown
+function dome(D, y0, o = {}) {
+	const { grow = .008, flat = 0, tall = 0, n = 36, m = 14, tip = 0 } = o, pos = [], uv = [], idx = [], H = D.top - D.eyeY + grow + tall;
+	for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) {
+		const t = j / m, a = i / n * Math.PI * 2, e = Math.pow(1 - Math.pow(t, 2.6 + flat * 5), 1 / 2.2), y = y0(a) + (H - y0(a)) * t, k = t === 1 ? 0 : e;
+		pos.push(Math.sin(a) * (D.rx + grow) * k, y, D.cz + Math.cos(a) * (D.rz + grow) * k + tip * t); uv.push(i / n * 14, t * 7);
+	}
+	for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + n + 1; idx.push(a, a + 1, b, a + 1, b + 1, b); }
+	const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+// a flat brim between two ellipses; f(angle) = how far it reaches out, drop(angle) = how far the edge hangs down
+function brim(D, y, f, drop, grow = .008, n = 48) {
+	const pos = [], idx = [];
+	for (let q = 0; q < 2; q++) for (let j = 0; j <= 5; j++) for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2, t = j / 5, w = f(a) * t; pos.push(Math.sin(a) * (D.rx + grow + w), y(a) - drop(a) * t * t - q * .0035, D.cz + Math.cos(a) * (D.rz + grow + w)); }
+	for (let q = 0; q < 2; q++) for (let j = 0; j < 5; j++) for (let i = 0; i < n; i++) { const a = q * 6 * (n + 1) + j * (n + 1) + i, b = a + n + 1; q ? idx.push(a, a + 1, b, a + 1, b + 1, b) : idx.push(a, b, a + 1, a + 1, b, b + 1); }
+	const e = 5 * (n + 1), k = 6 * (n + 1); for (let i = 0; i < n; i++) idx.push(e + i, e + k + i, e + i + 1, e + i + 1, e + k + i, e + k + i + 1);
+	const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+const tube = (pts, r, n = 40) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new V3(...p))), n, r, 8);
+const front = a => Math.max(0, Math.cos(a)); // 1 at the forehead, 0 from the ears back
+function specs(D, col, lens, square) {
+	const g = new THREE.Group(), fm = std({ color: col, roughness: .3, metalness: square ? 0 : .8 }), lm = new THREE.MeshPhysicalMaterial({ color: lens.c, roughness: .04, transparent: true, opacity: lens.o, metalness: .1, side: THREE.DoubleSide }), z = D.front + .006, w = square ? .029 : .024, hh = square ? .021 : .023, rim = square ? .0022 : .0012;
+	for (const s of [-1, 1]) {
+		const P = [], sh = new THREE.Shape(); for (let i = 0; i <= 28; i++) { const a = i / 28 * Math.PI * 2, e = square ? .55 : 1, c = Math.cos(a), q = Math.sin(a), x = Math.sign(c) * Math.abs(c) ** e * w, y = Math.sign(q) * Math.abs(q) ** e * hh; if (i < 28) P.push(new V3(x, y, 0)); i ? sh.lineTo(x, y) : sh.moveTo(x, y); }
+		const o = new THREE.Group(); o.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P, true), 56, rim, 6, true), fm), new THREE.Mesh(new THREE.ShapeGeometry(sh), lm));
+		o.position.set(s * Math.max(D.eyeX, w + .006), -.003, z); o.rotation.y = s * .12; g.add(o);
+		const x1 = s * (Math.max(D.eyeX, w + .006) + w), x2 = s * (D.ear + .002); g.add(new THREE.Mesh(tube([[x1, .004, z - .003], [x1 + (x2 - x1) * .3, .004, z - (z - D.cz) * .3], [x1 + (x2 - x1) * .72, .003, z - (z - D.cz) * .7], [x2, .001, D.cz + .012], [x2 * .98, -.022, D.cz - .012]], square ? .0024 : .0014), fm));
+	}
+	g.add(new THREE.Mesh(tube([[-.009, .003, z + .001], [0, .007, z + .003], [.009, .003, z + .001]], rim * 1.1, 10), fm)); return g;
+}
+export const HATS = [
+	['cap', '야구 모자', (D, c) => { const m = std({ color: c, bumpMap: weaveTex(), bumpScale: .4 }), y = a => .042 - .012 * (1 - front(a)), g = new THREE.Group(); g.add(new THREE.Mesh(dome(D, y, { grow: .011 }), m), new THREE.Mesh(brim(D, y, a => .075 * Math.sqrt(Math.max(0, 1 - (1 - Math.cos(a)) / .42)), a => .006 + Math.sin(a) ** 2 * .035, .011), m)); const b = new THREE.Mesh(new THREE.SphereGeometry(.007, 10, 8), m); b.position.set(0, D.top - D.eyeY + .011, D.cz); g.add(b); return g; }],
+	['back', '뒤로 쓴 모자', (D, c) => { const g = HATS[0][2](D, c), o = new THREE.Group(); g.position.z = 2 * D.cz; g.scale.set(1, 1, -1); g.traverse(q => { if (q.isMesh) q.material.side = THREE.DoubleSide; }); o.add(g); return o; }],
+	['beanie', '비니', (D, c) => { const m = std({ color: c, bumpMap: weaveTex(), bumpScale: 1.6, roughness: 1 }), y = a => .03 - .035 * (1 - front(a)), g = new THREE.Group(); g.add(new THREE.Mesh(dome(D, y, { grow: .012, tall: .018, tip: -.012 }), m), new THREE.Mesh(cuff(D, y, .035, .017), m)); return g; }],
+	['bucket', '벙거지', (D, c) => { const m = std({ color: c, bumpMap: weaveTex(), bumpScale: .5 }), y = () => .045, g = new THREE.Group(); g.add(new THREE.Mesh(dome(D, y, { grow: .014, flat: .35 }), m), new THREE.Mesh(brim(D, y, () => .042, () => .03, .014), m)); return g; }],
+	['fedora', '중산모', (D, c) => { const m = std({ color: c, roughness: .95 }), y = () => .05, g = new THREE.Group(); g.add(new THREE.Mesh(dome(D, y, { grow: .012, flat: .7, tall: .03 }), m), new THREE.Mesh(brim(D, y, () => .055, a => .008 - .014 * Math.abs(Math.sin(a)), .012), m), new THREE.Mesh(cuff(D, y, .022, .0145), std({ color: 0x15130f, roughness: .5 }))); return g; }],
+	['crown', '왕관', (D, c) => { const m = std({ color: c, metalness: 1, roughness: .22 }), g = new THREE.Group(), w = cuff(D, () => .055, .05, .014, true); g.add(new THREE.Mesh(w, m)); return g; }],
+];
+function cuff(D, y, high, grow, spikes) {
+	const n = 80, pos = [], idx = []; for (let q = 0; q < 4; q++) for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2, up = q === 1 || q === 2, out = q < 2 ? 0 : .003, t = spikes ? Math.abs(((i / n * 8) % 1) - .5) * 2 : 1, k = grow + out; pos.push(Math.sin(a) * (D.rx + k), y(a) + (up ? high * (spikes ? .45 + .55 * t : 1) : 0), D.cz + Math.cos(a) * (D.rz + k)); }
+	for (let q = 0; q < 3; q++) for (let i = 0; i < n; i++) { const a = q * (n + 1) + i, b = a + n + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+	const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(pos.flatMap((_, i) => i % 3 ? [] : [(i / 3 % (n + 1)) / n * 14, (i / 3 > n && i / 3 < 3 * n) ? 1.4 : 0]), 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+export const GLASSES = [
+	['round', '동그란 안경', (D, c) => specs(D, c, { c: 0xffffff, o: .12 }, false)],
+	['square', '뿔테 안경', (D, c) => specs(D, c, { c: 0xffffff, o: .12 }, true)],
+	['sun', '선글라스', (D, c) => specs(D, c, { c: 0x0a0c10, o: .93 }, true)],
+	['aviator', '금테 선글라스', (D, c) => specs(D, c, { c: 0x2a2016, o: .8 }, false)],
+];
+export const EARS = [
+	['phones', '헤드폰', (D, c) => { const g = new THREE.Group(), m = std({ color: c, roughness: .4 }), k = std({ color: 0x17181a, roughness: .9 }), x = D.ear + .012, T = D.top - D.eyeY + .016, P = []; for (let i = 0; i <= 12; i++) { const a = Math.PI * i / 12; P.push([-Math.cos(a) * x * (1 + .06 * Math.sin(a)), -.008 + Math.sin(a) ** .8 * T, D.cz + .004]); } g.add(new THREE.Mesh(tube(P, .0055, 48), m)); for (const s of [-1, 1]) for (const [r, d, o, q] of [[.031, .014, .006, k], [.028, .012, .017, m]]) { const e = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d, 28), q); e.rotation.z = Math.PI / 2; e.scale.z = .85; e.position.set(s * (D.ear + o - .002), -.014, D.cz + .004); g.add(e); } return g; }],
+	['studs', '귀걸이', (D, c) => { const g = new THREE.Group(), m = std({ color: c, metalness: 1, roughness: .15 }); for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.TorusGeometry(.007, .0011, 8, 22), m); e.position.set(s * (D.ear - .004), -.046, D.cz + .016); e.rotation.y = Math.PI / 2; g.add(e); } return g; }],
+];
+export const WORN = [['hat', '모자', HATS, '#24324a'], ['glasses', '안경', GLASSES, '#16171a'], ['ears', '귀', EARS, '#d8d8dc']];
+
+// put on what is listed, e.g. { hat: ['cap', '#b03030'] }; rebuilds only what changed
+export function dress(h, w = {}, hideHair = null) {
+	const R = h.userData.rig; if (!R) return;
+	const key = WORN.map(([k]) => (w[k] || []).join()).join('|'); if (R.wornKey === key) return; R.wornKey = key;
+	R.worn?.traverse(o => { if (o.material?.from) o.material.dispose(); }); R.worn?.parent?.remove(R.worn); R.worn = null;
+	const list = WORN.flatMap(([k, , L]) => { const d = L.find(q => q[0] === w[k]?.[0]); return d ? [[d, w[k][1], k]] : []; }); hideHair?.(h, !!list.find(q => q[2] === 'hat')); if (!list.length) return;
+	const r = restOf(R.src), D = headSize(r), g = new THREE.Group(), box = new THREE.Group(); for (const [d, c] of list) g.add(item(R.src, D, d, c || '#222222'));
+	g.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
+	g.position.set(r.head.x, r.eyeY, r.head.z); if (r.fwd < 0) g.rotation.y = Math.PI;
+	box.add(g); box.matrixAutoUpdate = false; R.worn = box; R.headBone.add(box); fit(h);
+}
+function headSize(r) {
+	const S = r.slices.filter((s, i) => i >= 6 && s.x); const rx = Math.max(.07, ...S.map(s => s.x)), z0 = Math.min(...S.map(s => s.z0)), z1 = Math.max(...S.map(s => s.z1));
+	return { eyeY: r.eyeY, top: r.top, eyeX: r.eyeX, ear: r.ear, front: r.front, rx, rz: (z1 - z0) / 2, cz: (z0 + z1) / 2 };
+}
+// what is worn follows the head's own size
+function fit(h) {
+	const R = h.userData.rig; if (!R?.worn) return; const r = restOf(R.src), k = R.headK || 1;
+	R.worn.matrix.copy(r.inv.Head).multiply(about(r.head, k * (R.faceW || 1), k, k)); R.worn.matrixWorldNeedsUpdate = true;
+}
+
+// ---------------------------------------------------------------- one short text for a whole look, saved and sent to other players
+// colours . shape . worn . glow; an empty part means "as the body was made"
+export const PARTS = [['top', '윗옷'], ['bottom', '아래옷'], ['shoes', '신발'], ['hair', '머리'], ['skin', '피부']];
+export const GLOWS = [['steady', '계속 빛나기'], ['pulse', '숨쉬듯 빛나기'], ['rainbow', '무지개']], GLOW_PARTS = ['top', 'bottom', 'shoes', 'hair'];
+const hex = c => /^#[0-9a-f]{6}$/i.test(c || '') ? c.slice(1).toLowerCase() : '', un = c => /^[0-9a-f]{6}$/.test(c || '') ? '#' + c : null;
+export function encode(L = {}, glow = null) {
+	const c = PARTS.map(([k]) => hex(L.c?.[k])).join(','), s = SHAPES.map(([k]) => Math.round((clamp1(L.s?.[k]) + 1) * 10).toString(36)).join('');
+	const w = WORN.map(([k, , T]) => { const i = T.findIndex(q => q[0] === L.w?.[k]?.[0]); return i < 0 ? '' : i.toString(36) + hex(L.w[k][1]); }).join(',');
+	const g = glow?.on ? Math.max(0, GLOWS.findIndex(q => q[0] === glow.mode)) + GLOW_PARTS.map(k => glow[k] === false ? 0 : 1).join('') + (hex(glow.color) || 'ffffff') : '';
+	const out = [/^,*$/.test(c) ? '' : c, /^a*$/.test(s) ? '' : s, /^,*$/.test(w) ? '' : w, g]; return out.join('') ? out.join('.') : '';
+}
+export function decode(t) {
+	const [c = '', s = '', w = '', g = ''] = String(t || '').slice(0, 120).split('.'), L = { c: {}, s: {}, w: {}, glow: null };
+	c.split(',').forEach((v, i) => { if (PARTS[i] && un(v)) L.c[PARTS[i][0]] = un(v); });
+	if (s.length === SHAPES.length) SHAPES.forEach(([k], i) => { const v = parseInt(s[i], 36); if (v !== 10) L.s[k] = clamp1(v / 10 - 1); });
+	w.split(',').forEach((v, i) => { const T = WORN[i], d = T && v && T[2][parseInt(v[0], 36)]; if (d) L.w[T[0]] = [d[0], un(v.slice(1)) || T[3]]; });
+	if (/^[0-2][01]{4}[0-9a-f]{6}$/.test(g)) { L.glow = { mode: GLOWS[+g[0]][0], color: '#' + g.slice(5) }; GLOW_PARTS.forEach((k, i) => { L.glow[k] = g[1 + i] === '1'; }); }
+	return L;
+}
+const col = new THREE.Color(), looks = new Map();
+// call every frame for a body that has an avatar; does work only when the text or the body changed, or while it glows
+export function put(h, text, admin, time, AS) {
+	const R = h.userData.rig; if (!R) return; text ||= '';
+	let L = looks.get(text); if (!L) { if (looks.size > 60) looks.clear(); looks.set(text, L = decode(text)); }
+	const G = admin ? L.glow : null;
+	if (R.look !== text) { R.look = text; R.glowed = false; shape(h, L.s); dress(h, L.w, AS.hideHair); if (!G) AS.wear(h, L.c); }
+	else if (!G && !R.glowed) return;
+	if (!G) { R.glowed = false; AS.wear(h, L.c); return; }
+	R.glowed = true; const glow = {}, one = i => G.mode === 'rainbow' ? '#' + col.setHSL((time * .15 + i * .12) % 1, 1, .5).getHexString() : G.color;
+	GLOW_PARTS.forEach((k, i) => { if (G[k]) glow[k] = one(i); });
+	AS.wear(h, { ...L.c, glow, glowPower: G.mode === 'pulse' ? 1.1 + Math.sin(time * 2.6) * .8 : 1.6 });
+}
