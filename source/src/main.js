@@ -81,7 +81,7 @@ function stripDev() { MD.WEAPONS.forEach((w, i) => { if (w.dev && !S.admin) S.we
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v1.56.0 「안 보이면 안 그려」';
+const GAME_VERSION = 'v1.58.0 「물에 비친 도시」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -196,6 +196,14 @@ function makeWater() {
 		const hide = o => { if (o.visible) { o.visible = false; hid.push(o); } };
 		for (const n of npcs) hide(n.model);
 		for (const k of cars) if (k.camD > 60) hide(k.obj);
+		// the mirror looks up from below the water: ground is only its unseen underside, and props far away are under one pixel
+		const at = c.position;
+		for (const o of scene.children) {
+			if (!o.visible || !(o.userData.chunk || o.userData.static)) continue;
+			const b = occlusion.boxOf(o); if (!b) continue;
+			if (b.max.y < .4) { hide(o); continue; }
+			if (o.isInstancedMesh && b.distanceToPoint(at) > (o.userData.reach ??= LOD.biggest(o) * 300)) hide(o);
+		}
 		mirror(r, s, c);
 		for (const o of hid) o.visible = true;
 	};
