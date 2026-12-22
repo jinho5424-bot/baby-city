@@ -302,6 +302,8 @@ export function releaseAvatar(h) {
 	h.remove(rig.av); handRestore(h, rig); u.rig = null; u.avOn = false; setProcVisible(h, true);
 	const i = allRigs.indexOf(rig); if (i >= 0) allRigs.splice(i, 1);
 }
+// loads one body on demand (clothing shop); false when it could not be fetched
+export async function ensureBody(i) { await person?.(i); return !!tpl[i]; }
 export const PEOPLE_LABELS = PEOPLE.map(n => (/^Female/.test(n) ? '여자 ' : '남자 ') + (+n.slice(-2)));
 export function avatarShadow(h, on) { const r = h.userData.rig; if (r && r.sh !== on) { r.sh = on; r.av.traverse(o => { if (o.isMesh) o.castShadow = on; }); } }
 export const peopleReady = () => ready.length;
@@ -548,7 +550,7 @@ export function start(opts = {}) {
 				if (light) shrinkAll(gl.scene, 512);
 				gl.scene.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) { if (m.map) m.map.anisotropy = aniso; m.envMapIntensity = .8; } });
 				tpl[i] = bindTemplate(gl); tpl[i].sex = /^Female/.test(PEOPLE[i]) ? 'f' : 'm'; ready.push(i); status.people++;
-			} catch (e) { status.failed++; console.warn('avatar', PEOPLE[i], e); }
+			} catch (e) { status.failed++; people1[i] = null; console.warn('avatar', PEOPLE[i], e); }
 	})();
 	MO.load(BASE + 'anims/').catch(e => { status.failed++; console.warn('motion', e); }); people();
 	loadGuns();

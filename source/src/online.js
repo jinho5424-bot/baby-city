@@ -10,6 +10,7 @@ import * as AS from './assets.js';
 import * as MO from './motion.js';
 import { Mqtt } from './mqtt.js';
 import { door } from './door.js';
+import { nameTag } from './names.js';
 
 export const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
 const QB = typeof location !== 'undefined' && new URLSearchParams(location.search).get('broker');
@@ -34,7 +35,7 @@ function browserId() {
 }
 
 export function createOnline(ctx) {
-	// ctx: { scene, camera, getLocal(), onHit(dmg, fromName, inCar, fromId, push: [vx, vz] when run over by a car), onChat(line), onStatus(), isAdmin(), onNetError(text), onBlocked() when online.blocked may have changed, shotFx(a, b, base, dist) }
+	// ctx: { scene, camera, getLocal(), onHit(dmg, fromName, inCar, fromId, push: [vx, vz] when run over by a car), onChat(line), onStatus(), isAdmin(), onNetError(text), onBlocked() when online.blocked may have changed, shotFx(a, b, base, dist), onRank(browser id, record), onPlayerKill(), showName(remote) each frame }
 	const id = Math.random().toString(36).slice(2, 10);
 	const remotes = new Map();
 	const games = new Set(); // extra topics for the members of one game (zombie horde, bounty target)
@@ -42,37 +43,23 @@ export function createOnline(ctx) {
 	const pid = browserId();
 	const bans = new Map(), pidOf = new Map(); // pid -> { b, t, n }, session id -> pid
 	try { for (const [u, v] of Object.entries(JSON.parse(store.get(BAN_KEY)) || {})) if (PID_RE.test(u) && v && Number.isFinite(v.t)) bans.set(u, v); } catch { }
-	let banSeen = new Set(), attempt = 0, errShown = false;
+	let banSeen = new Set(), attempt = 0, errShown = false, staleBan = false; // staleBan: the room may still hold a ban of this browser that has been lifted here
 	const isBanned = u => !!bans.get(u)?.b;
 	// This browser may not play at all, online or offline. It stays quiet until the password is in, because a lifted ban can't be read before that.
 	const blocked = () => isBanned(pid) && door.open && !ctx.isAdmin?.();
 	const netError = text => { if (!errShown) { errShown = true; ctx.onNetError?.(text); } };
 	const myLook = () => ({ shirt: SHIRTS[hash(name) % SHIRTS.length] });
 
-	function nameTag(text, color = '#fff') {
-		const c = document.createElement('canvas'); c.width = 256; c.height = 64;
-		const g = c.getContext('2d');
-		g.font = 'bold 34px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-		const w = Math.min(250, g.measureText(text).width + 28);
-		g.fillStyle = '#000a'; g.beginPath(); g.roundRect?.(128 - w / 2, 8, w, 48, 18); g.fill();
-		g.fillStyle = color; g.fillText(text, 128, 33);
-		const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-		const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true, toneMapped: false, fog: false }));
-		s.scale.set(2.2, .55, 1); s.renderOrder = 10;
-		return s;
-	}
-
 	function makeRemote(m) {
 		const look = { shirt: m.l?.shirt || SHIRTS[hash(m.n || '') % SHIRTS.length], pants: '#253139', skin: MD.SKINS[hash(m.n || '') % MD.SKINS.length], hair: MD.HAIRS[hash(m.i) % MD.HAIRS.length] };
 		const model = MD.makeHuman(look); ctx.scene.add(model);
-		const tag = nameTag(m.n || '???'); ctx.scene.add(tag);
-		const r = { id: m.i, name: m.n || '???', look, model, tag, guns: {}, pos: new V3(...m.p), tgt: new V3(...m.p), vel: new V3(), yaw: m.y || 0, walkT: 0, k: 0, run: 0, aim: 0, last: performance.now(), car: null, carKey: '', hp: 100 };
+		const r = { id: m.i, name: m.n || '???', look, model, tagY: 2, guns: {}, pos: new V3(...m.p), tgt: new V3(...m.p), vel: new V3(), yaw: m.y || 0, walkT: 0, k: 0, run: 0, aim: 0, last: performance.now(), car: null, carKey: '', hp: 100 };
 		remotes.set(m.i, r);
 		return r;
 	}
 	function dropRemote(r) {
 		if (r.chute) ctx.scene.remove(r.chute);
-		MO.reset(r); AS.releaseAvatar(r.model); ctx.scene.remove(r.model, r.tag); r.tag.material.map.dispose();
+		MO.reset(r); AS.releaseAvatar(r.model); ctx.scene.remove(r.model);
 		if (r.car) ctx.scene.remove(r.car.obj);
 		setCraft(r, null);
 		remotes.delete(r.id);
@@ -109,9 +96,6 @@ export function createOnline(ctx) {
 		if (np.distanceTo(r.pos) > (m.cr ? 250 : 40)) r.pos.copy(np);
 		r.tgt.copy(np); r.last = now;
 		r.s = m; r.hp = m.h ?? 100;
-		// name tag text/colour can depend on crew etc. (ctx.tagStyle) — rebuild when it changes
-		const ts = ctx.tagStyle?.(r) || { text: r.name, color: '#fff' }, tk = ts.text + ts.color;
-		if (tk !== r.tagKey) { { const v = r.tag.visible, pos = r.tag.position.clone(); ctx.scene.remove(r.tag); r.tag.material.map.dispose(); r.tag = nameTag(ts.text, ts.color); r.tag.position.copy(pos); r.tag.visible = v; ctx.scene.add(r.tag); } r.tagKey = tk; }
 		setCar(r, m.c); setCraft(r, m.cr);
 	}
 	function onEvent(m) {
@@ -120,7 +104,7 @@ export function createOnline(ctx) {
 		else if (m.t === 'hit' && m.to === id) ctx.onHit?.(m.d, m.n, !!m.car, m.i, Array.isArray(m.ro) ? [+m.ro[0] || 0, +m.ro[1] || 0] : null);
 		else if (m.t === 'pay' && m.to === id) ctx.onPay?.(Math.max(0, Math.floor(+m.amt || 0)), m.n, m.i, String(m.memo || '').slice(0, 60));
 		else if (m.t === 'dm' && m.to === id) ctx.onDM?.(m.n, String(m.x).slice(0, 200), m.i);
-		else if (m.t === 'kill') ctx.onChat?.(m.by === id ? `💀 ${m.n}님을 쓰러뜨렸습니다!` : `💀 ${m.byn || '누군가'} → ${m.n}`);
+		else if (m.t === 'kill') { if (m.by === id) ctx.onPlayerKill?.(); ctx.onChat?.(m.by === id ? `💀 ${m.n}님을 쓰러뜨렸습니다!` : `💀 ${m.byn || '누군가'} → ${m.n}`); }
 		else if (ctx.onEvent?.(m)) { /* handled by game systems (crews, co-op, races) */ }
 		else if (m.t === 'shot') { const s = remotes.get(m.i); if (s) s.flash = true; const a = new V3(...m.a), b = new V3(...m.b); ctx.shotFx?.(a, b, m.w, a.distanceTo(ctx.camera.position)); }
 	}
@@ -128,7 +112,7 @@ export function createOnline(ctx) {
 	function applyBan(u, m) {
 		if (!PID_RE.test(u) || !Number.isFinite(m.t)) return;
 		banSeen.add(u);
-		const cur = bans.get(u); if (cur && cur.t >= m.t) return;
+		const cur = bans.get(u); if (cur && cur.t >= m.t) { if (u === pid && m.b && !cur.b) staleBan = true; return; }
 		bans.set(u, { b: m.b ? 1 : 0, t: m.t, n: String(m.n || '').slice(0, 12) });
 		store.set(BAN_KEY, JSON.stringify(Object.fromEntries(bans)));
 		if (u === pid) ctx.onBlocked?.();
@@ -149,6 +133,15 @@ export function createOnline(ctx) {
 		const c = cli; cli = null; c?.close();
 		for (const r of [...remotes.values()]) dropRemote(r);
 		status = 'lost'; netError('연결이 끊겼습니다 · 다시 접속 중…'); ctx.onStatus?.();
+	}
+
+	// the connection code (codes.js) lifts this browser's own ban: here at once, and in the room as soon as the server can be reached
+	async function relink(rm) {
+		await door.ready;
+		if (!isBanned(pid)) return;
+		const m = { b: 0, t: Math.max(Date.now(), (bans.get(pid)?.t || 0) + 1), n: bans.get(pid)?.n || '' };
+		applyBan(pid, m); staleBan = true;
+		await recheck(rm);
 	}
 
 	// encrypt, then publish; the chain keeps messages in the order they were sent
@@ -176,6 +169,7 @@ export function createOnline(ctx) {
 			const receive = (topic, m) => {
 				if (!m) return;
 				if (topic.startsWith(root + 'b/')) { applyBan(topic.slice(root.length + 2), m); return; }
+				if (topic.startsWith(root + 'r/')) { ctx.onRank?.(topic.slice(root.length + 2), m); return; }
 				if (cli !== c || m.i === id) return;
 				if (m.u) pidOf.set(m.i, m.u);
 				if (isBanned(pidOf.get(m.i))) return;
@@ -189,8 +183,9 @@ export function createOnline(ctx) {
 			if (stale()) { c.close(); return false; }
 			if (!c.connected) { lastErr = 'closed'; continue; }
 			if (isBanned(pid) && !ctx.isAdmin?.()) { c.close(); break; }
+			if (staleBan) { staleBan = false; pub(c, root + 'b/' + pid, bans.get(pid), true); }
 			cli = c; errShown = false; checkSelf();
-			c.subscribe(root + 's'); c.subscribe(root + 'e'); for (const g of games) c.subscribe(root + 'g/' + g);
+			c.subscribe(root + 's'); c.subscribe(root + 'e'); c.subscribe(root + 'r/+'); for (const g of games) c.subscribe(root + 'g/' + g);
 			// public brokers may forget retained messages: admins put missing entries back
 			setTimeout(() => { if (cli === c && ctx.isAdmin?.()) for (const [u, v] of bans) if (!banSeen.has(u)) pub(c, root + 'b/' + u, v, true); }, 4000);
 			status = 'on'; ctx.onStatus?.();
@@ -210,7 +205,9 @@ export function createOnline(ctx) {
 			const c = new Mqtt(url, { clientId: 'eb-' + Math.random().toString(36).slice(2, 12) });
 			try { await c.connect(); } catch { continue; }
 			c.onmessage = async (t, bytes) => { const m = t === topic && await door.unseal(t, bytes); if (m) applyBan(pid, m); };
-			c.subscribe(topic); await sleep(2000); c.close();
+			c.subscribe(topic); await sleep(2000);
+			if (staleBan) { staleBan = false; pub(c, topic, bans.get(pid), true); await sleep(600); }
+			c.close();
 			return true;
 		}
 		return false;
@@ -250,7 +247,7 @@ export function createOnline(ctx) {
 				r.yaw = lerpA(r.yaw, m.y ?? r.yaw, 1 - Math.exp(-12 * dt)); r.ap = (r.ap || 0) + (p - (r.ap || 0)) * Math.min(1, dt * 10); r.ar = (r.ar || 0) + (ro - (r.ar || 0)) * Math.min(1, dt * 10);
 				o.position.copy(r.pos); o.rotation.set(0, 0, 0); o.rotateY(r.yaw); o.rotateX(-r.ap); o.rotateZ(r.ar); o.visible = cam.distanceTo(r.pos) < 1500;
 				if (u.rotor) { u.rotor.rotation.y += 32 * dt; u.tail.rotation.x += 40 * dt; } if (u.prop) u.prop.rotation.z += 40 * dt; u.glow?.color.setHSL(.07, 1, .3 + th * .35);
-				ctx.airTick?.(r, dt); r.model.visible = false; r.tag.position.set(r.pos.x, r.pos.y + 6, r.pos.z);
+				ctx.airTick?.(r, dt); r.model.visible = false; r.tagY = 5;
 			} else if (r.car) {
 				const o = r.car.obj, u = o.userData, c = m.c || {};
 				r.car.a = lerpA(r.car.a, c.a ?? r.car.a, 1 - Math.exp(-12 * dt));
@@ -258,7 +255,7 @@ export function createOnline(ctx) {
 				for (const w of u.wheels || []) { w.spin.rotation.x += (c.vf || 0) / (r.car.V.wr || .33) * dt; if (w.front) w.pivot.rotation.y = (c.st || 0) * .5; }
 				if (u.siren) { const on = c.sr && Math.floor(now / 170) % 2; u.siren.r.emissiveIntensity = c.sr ? (on ? 12 : .5) : 0; u.siren.b.emissiveIntensity = c.sr ? (on ? .5 : 12) : 0; }
 				r.model.visible = false; o.userData.camD = cam.distanceTo(r.pos); carLod(o, cam.distanceTo(r.pos) > 50);
-				r.tag.position.set(r.pos.x, r.pos.y + (r.car.V.H || 1.5) + .9, r.pos.z);
+				r.tagY = (r.car.V.H || 1.5) + .5;
 			} else {
 				r.yaw = lerpA(r.yaw, m.y ?? r.yaw, 1 - Math.exp(-14 * dt));
 				r.walkT += dt * Math.min(moved, 9) * 2.9;
@@ -272,12 +269,12 @@ export function createOnline(ctx) {
 				if (r.flash) { r.flash = false; MO.shot(r); }
 				const melee = m.wb === 'melee'; if ((m.pn || 0) > (r.pn || 0) + .3) r.punch = 1; r.pn = m.pn || 0; r.punch = Math.max(0, (r.punch || 0) - dt * 2.5);
 				r.fall = m.fl ? Math.max(.01, r.fall > 0 ? r.fall - dt : m.fl) : 0; const lying = m.d || m.fl;
-				if (!(cam.distanceTo(r.pos) < 60 && AS.motion(h, { k: r.k, run: r.run, aim: r.aim, pitch: m.pc, punch: r.punch, melee, blade: melee && m.w !== 'bat' && m.w !== 'pipe', gun: wt && !melee ? m.wb : null, reload: m.rl, air: !m.g, dead: !!m.d, fall: r.fall, near: cam.distanceTo(r.pos) < 10 }))) MD.poseHuman(h, { t: r.walkT, k: r.k, run: r.run, aim: r.aim, pitch: m.pc, twoHand: !!wt && !['pistol', 'melee'].includes(m.wb), air: !m.g }), lying && (h.rotation.x = -Math.PI / 2, h.position.y += .15);
+				if (!(cam.distanceTo(r.pos) < 60 && AS.motion(h, { k: r.k, run: r.run, aim: r.aim, pitch: m.pc, punch: r.punch, melee, blade: melee && m.w !== 'bat' && m.w !== 'pipe', gun: wt && !melee && m.wb !== 'throw' ? m.wb : null, reload: m.rl, air: !m.g, dead: !!m.d, fall: r.fall, near: cam.distanceTo(r.pos) < 10 }))) MD.poseHuman(h, { t: r.walkT, k: r.k, run: r.run, aim: r.aim, pitch: m.pc, twoHand: !!wt && !MD.oneHanded(m.wb), air: !m.g }), lying && (h.rotation.x = -Math.PI / 2, h.position.y += .15);
 				if (!!m.ch !== !!r.chute) { if (m.ch) ctx.scene.add(r.chute = ctx.makeChute()); else { ctx.scene.remove(r.chute); r.chute = null; } } if (r.chute) { r.chute.position.copy(r.pos); r.chute.rotation.y = r.yaw; h.visible = cam.distanceTo(r.pos) < 600; }
 				showVest(h, cam.distanceTo(r.pos) < 60 ? m.av : 0);
-				r.tag.position.set(r.pos.x, r.pos.y + 2.15, r.pos.z);
+				r.tagY = m.d ? .8 : 2;
 			}
-			r.tag.visible = cam.distanceTo(r.pos) < (r.air ? 500 : 160) && !ctx.tagHidden?.(r);
+			if (!ctx.tagHidden?.(r)) ctx.showName?.(r);
 		}
 	}
 
@@ -315,10 +312,11 @@ export function createOnline(ctx) {
 	}
 
 	return {
-		id, connect, leave, update, rayHit, recheck,
+		id, connect, leave, update, rayHit, recheck, relink,
 		get blocked() { return blocked(); },
 		get on() { return !!cli; }, get status() { return status; }, get room() { return room; }, get name() { return name; }, get error() { return lastErr; },
-		nameTag,
+		nameTag, pid, pidOf: r => pidOf.get(r.id), isBanned,
+		putRank: (u, m) => { if (cli) pub(cli, base + 'r/' + u, m, true); },
 		subGame: g => { games.add(g); cli?.subscribe(base + 'g/' + g); }, unsubGame: g => { games.delete(g); cli?.unsubscribe(base + 'g/' + g); },
 		sendGame: (g, m) => { if (cli) pub(cli, base + 'g/' + g, { i: id, n: name, ...m }); },
 		emit: ev => { if (!cli) return false; emit(ev); return true; },

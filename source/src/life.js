@@ -1,6 +1,8 @@
 // v1.10 life content: clothing shop, hair salon + tattoos, owned businesses, stock market app.
 // Everything here is UI + numbers; main.js passes in what it needs through ctx.
 
+import { assetUrl } from './offline.js';
+
 export const CLOTHES = [
 	{ id: 'tee', name: '반팔 티셔츠', price: 40, set: { short: true, jacket: null }, colors: ['#e9e6df', '#1f2328', '#b8393a', '#2f6fa8', '#3f8a5a', '#e3b23c'], slot: 'shirt' },
 	{ id: 'long', name: '긴팔 셔츠', price: 70, set: { short: false, jacket: null }, colors: ['#31596b', '#d7c9b1', '#644c82', '#a54948', '#283542'], slot: 'shirt' },
@@ -48,9 +50,33 @@ export function createLife(ctx) {
 		list.append(b); return b;
 	};
 	const look = () => (S.look ||= {});
+	const head = (list, t) => { const h = document.createElement('div'); h.className = 'shopHead'; h.textContent = t; list.append(h); };
 	// ------------------------------------------------ clothing shop
+	let wanted = -1; // the character tapped last, while its body is still loading
+	function characters(list, real) {
+		head(list, '캐릭터');
+		const grid = document.createElement('div'); grid.className = 'charGrid'; list.append(grid);
+		real.PEOPLE_LABELS.forEach((name, i) => {
+			const b = document.createElement('button'), on = i === (S.avatar ?? 0);
+			b.className = on ? 'on' : ''; b.innerHTML = `<img src="${assetUrl(`assets/mugs/${String(i).padStart(2, '0')}.webp`)}" alt="" loading="lazy">${on ? '지금 나' : name}`;
+			b.onclick = async () => {
+				if (i === (S.avatar ?? 0)) { wanted = -1; return; }
+				wanted = i; b.classList.add('busy');
+				const ok = await real.ensureBody(i); b.classList.remove('busy');
+				if (wanted !== i) return; // tapped someone else meanwhile
+				wanted = -1;
+				if (!ok) { toast('캐릭터를 받지 못했어요. 인터넷을 확인하고 다시 눌러 주세요'); return; }
+				S.avatar = i; ctx.wear(i); save(); toast(`🪞 ${name} 캐릭터로 바꿨어요`);
+				if (ctx.shopOpen() && grid.isConnected) ctx.reopen('clothes');
+			};
+			grid.append(b);
+		});
+	}
 	function clothesShop(list) {
-		$('shopTitle').textContent = '하버 부티크 · 의류 매장'; $('shopSub').textContent = '사면 바로 갈아입어요. 산 옷은 다시 고르면 무료예요. 타투는 반팔을 입어야 잘 보여요.';
+		$('shopTitle').textContent = '옷가게 · 캐릭터와 옷';
+		const real = ctx.bodies();
+		$('shopSub').textContent = real ? '얼굴을 누르면 그 캐릭터로 바뀌어요. 무료예요.' : '사면 바로 갈아입어요. 산 옷은 다시 고르면 무료예요. 캐릭터는 설정에서 실사 모델을 켜면 바꿀 수 있어요.';
+		if (real) { characters(list, real); head(list, '옷 · 실사 모델을 껐을 때 보여요'); }
 		const own = (S.wardrobe ||= []);
 		for (const c of CLOTHES) {
 			if (c.slot === 'nohat') { item(list, '#555', c.name, '쓰고 있는 모자를 벗어요', 0, !!look().hat, () => { delete look().hat; ctx.applyLook(); ctx.reopen('clothes'); }); continue; }
@@ -141,7 +167,9 @@ export function createLife(ctx) {
 		}
 	}
 	function app(id) { if (id === 'biz') { bizApp(); return true; } if (id === 'stock') { stockApp(); return true; } return false; }
-	return { clothesShop, barberShop, bizSection, app, update, market };
+	// what the businesses, their uncollected profit and the shares are worth
+	const worth = () => { const m = market(); return BUSINESSES.filter(b => bizOwned().includes(b.id)).reduce((a, b) => a + b.price, 0) + (S.bizPot || 0) + STOCKS.reduce((a, s) => a + m.hold[s.id] * m.px[s.id], 0); };
+	return { clothesShop, barberShop, bizSection, app, update, market, worth };
 }
 
 // tattoo ink drawn onto a human model built by models.js (bands/sleeves on the arm groups)
