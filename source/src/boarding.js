@@ -70,7 +70,7 @@ export function createBoarding(ctx) {
 		ride(c, h, slot = 0) {
 			const u = c.obj.userData, R = ridePose(u, slot), fork = u.parts.fork; u.body.updateWorldMatrix(true, true);
 			h.quaternion.setFromRotationMatrix(u.body.matrixWorld);
-			if (!MO.ready()) { h.position.set(0, R.stand ? .18 : .1, R.hip[2]).applyMatrix4(u.body.matrixWorld); MD.poseHuman(h, { t: 0, k: 0, run: 0, aim: 0, sit: !R.stand }); return; } // simple bodies on weak machines
+			if (!MO.ready()) { h.position.set(0, R.stand ? .18 : .1, R.hip[2]).applyMatrix4(u.body.matrixWorld); MD.poseHuman(h, { t: 0, k: 0, run: 0, aim: 0, sit: !R.stand }); if (R.stand) { const q = h.userData; for (const S of ['L', 'R']) { q['sh' + S].rotation.set(-.42, 0, S === 'L' ? .12 : -.12); q['el' + S].rotation.set(-.5, 0, 0); } } return; } // simple bodies on weak machines
 			h.position.set(...R.hip).applyMatrix4(u.body.matrixWorld);
 			const local = (o, q) => { b.set(...q); o.localToWorld(b); h.worldToLocal(b); return [b.x, b.y, b.z]; }; h.updateMatrixWorld();
 			ctx.AS.seated(h, { grips: R.grips.map(q => local(R.turning ? fork : u.body, q)), feet: R.feet.map(q => local(u.body, q)), stand: R.stand, steer: c.steerA || 0, bike: true });
