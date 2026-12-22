@@ -311,7 +311,7 @@ body.pui #modeHud{top:calc(236px + var(--sat))}
 	<div class="right">
 		<button data-key="tab">무기</button><button data-key="r" class="foot">장전</button><button data-key="aim" id="aimBtn" class="foot">조준</button>
 		<button data-key="h" class="drive">경적</button><button data-key="y" class="drive">라디오</button>
-		<button data-key="f">탑승</button><button data-key=" "><span class="foot">점프</span><span class="drive">핸드<br>브레이크</span></button><button data-key="fire" id="fireBtn">사격</button>
+		<button data-key="g" id="detBtn" hidden>💥 기폭</button><button data-key="f">탑승</button><button data-key=" "><span class="foot" id="jetBtn">점프</span><span class="drive">핸드<br>브레이크</span></button><button data-key="fire" id="fireBtn">사격</button>
 	</div>
 </div>
 <div id="padEd" hidden><div id="padBar">
@@ -362,7 +362,9 @@ body.pui #modeHud{top:calc(236px + var(--sat))}
 		<div class="row"><span>시간</span><input type="range" id="tod" min="0" max="1439" step="1"></div>
 		<div class="row"><span>화면 방향 (모바일)</span><select id="orientSel"><option value="landscape">가로</option><option value="portrait">세로</option><option value="auto">자동 (폰 방향 따라)</option></select></div>
 		<div class="row touchOnly"><span>🎮 버튼 위치·크기 (모바일)</span><button class="btn ghost" id="padEditBtn" style="width:auto;margin:0;padding:8px 14px">바꾸기</button></div>
-		<div class="row"><span>자동 해상도 (60fps 유지)</span><select id="autoResSel"><option value="on">켜기</option><option value="off">끄기</option></select></div>
+		<div class="row ultraRow"><span>실시간 레이트레이싱 (울트라)</span><select id="uRTSel"><option value="on">켜기</option><option value="off">끄기</option></select></div>
+		<div class="row ultraRow"><span>빛줄기 (울트라)</span><select id="uShaftSel"><option value="on">켜기</option><option value="off">끄기</option></select></div>
+		<div class="row" id="autoResRow"><span>자동 해상도 (60fps 유지)</span><select id="autoResSel"><option value="on">켜기</option><option value="off">끄기</option></select></div>
 		<div class="row"><span>FPS 표시</span><select id="fpsSel"><option value="off">끄기</option><option value="on">켜기</option></select></div>
 		<div class="row"><span>운전 조향 (모바일)</span><select id="steerSel"><option value="wheel">핸들</option><option value="arrows">◀ ▶ 화살표</option></select></div>
 		<div class="row"><span>운전대 감도 (모바일) <b id="wheelSensV"></b></span><input type="range" id="wheelSens" min="0.6" max="3" step="0.1"></div>
@@ -373,6 +375,7 @@ body.pui #modeHud{top:calc(236px + var(--sat))}
 			<span>차 타기 / 내리기 · 상호작용</span><span><kbd>F</kbd></span>
 			<span>운전: 가속 · 브레이크 · 핸드브레이크 · 경적</span><span><kbd>W</kbd><kbd>S</kbd><kbd>SPACE</kbd><kbd>H</kbd></span>
 			<span>무기 선택 · 조준 · 사격 · 재장전</span><span><kbd>1-0</kbd><kbd>Q/E</kbd><kbd>TAB</kbd><kbd>우클릭</kbd><kbd>좌클릭</kbd><kbd>R</kbd></span>
+			<span>리모컨 폭탄 폭파</span><span><kbd>G</kbd></span>
 			<span>1인칭 / 3인칭</span><span><kbd>V</kbd></span>
 			<span>포토 모드 (패스 트레이싱)</span><span><kbd>P</kbd></span>
 			<span>큰 지도</span><span><kbd>M</kbd></span>
@@ -406,7 +409,7 @@ body.pui #modeHud{top:calc(236px + var(--sat))}
 <div class="overlay" id="rank" hidden><div class="panel glass rankp"><button class="xclose" id="rkX" aria-label="닫기">✕</button><h2>🏆 리더보드 <small class="keyHint">[L]</small></h2><div id="rkTabs"></div><p id="rkSub"></p><div id="rkList"></div><div id="rkMe"></div></div></div>
 <div id="chatLog"></div>
 <div id="chatBar" hidden><button id="chatMode">전체</button><input id="chatIn" type="text" maxlength="120" autocomplete="off" enterkeyhint="send" placeholder="메시지 입력 (Enter 전송, ESC 취소)"><button id="chatSend">전송</button></div>
-<div id="netErr" hidden style="position:fixed;inset:0;z-index:9999;background:#0b0f14;color:#e8eef4;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;padding:24px;font:15px system-ui"><div style="font-size:44px">⚠️</div><b style="font-size:22px">네트워크 오류</b><span>서버에 연결할 수 없습니다.<br>인터넷 연결을 확인한 뒤 다시 시도해 주세요.</span><button class="btn" id="netErrGo">다시 시도</button></div>
+<div id="netErr" hidden style="position:fixed;inset:0;z-index:9999;background:#0b0f14;color:#e8eef4;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;padding:24px;font:15px system-ui"><div style="font-size:44px">⚠️</div><b style="font-size:22px">네트워크 오류</b><span>서버에 연결할 수 없습니다.<br>인터넷 연결을 확인한 뒤 다시 시도해 주세요.</span><button class="btn" id="netErrGo">다시 시도</button><form id="netErrForm" style="display:flex;gap:6px;margin-top:18px;opacity:.75"><input id="netErrCode" type="text" placeholder="연결 코드 (있으면)" aria-label="연결 코드" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="40" style="width:170px;padding:8px 10px;border-radius:6px;border:1px solid #ffffff30;background:#0008;color:#fff;font-size:16px"><button class="btn ghost" id="netErrSend" style="width:auto;margin:0;padding:8px 14px">연결</button></form><small id="netErrMsg" role="status" style="min-height:18px;opacity:.8"></small></div>
 <div id="fps" hidden></div><div id="ver"></div><button id="updBtn" hidden></button>
 <div class="overlay" id="phone" hidden><div class="phoneBody"><div class="phoneTop"><span id="phTime">09:00</span><span>응애폰</span><button class="xclose" id="phoneX" aria-label="닫기">✕</button></div><div id="phScreen"></div></div></div>
 <div class="overlay" id="shop" hidden>

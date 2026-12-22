@@ -43,7 +43,7 @@ export function createOnline(ctx) {
 	const pid = browserId();
 	const bans = new Map(), pidOf = new Map(); // pid -> { b, t, n }, session id -> pid
 	try { for (const [u, v] of Object.entries(JSON.parse(store.get(BAN_KEY)) || {})) if (PID_RE.test(u) && v && Number.isFinite(v.t)) bans.set(u, v); } catch { }
-	let banSeen = new Set(), attempt = 0, errShown = false;
+	let banSeen = new Set(), attempt = 0, errShown = false, staleBan = false; // staleBan: the room may still hold a ban of this browser that has been lifted here
 	const isBanned = u => !!bans.get(u)?.b;
 	// This browser may not play at all, online or offline. It stays quiet until the password is in, because a lifted ban can't be read before that.
 	const blocked = () => isBanned(pid) && door.open && !ctx.isAdmin?.();
@@ -112,7 +112,7 @@ export function createOnline(ctx) {
 	function applyBan(u, m) {
 		if (!PID_RE.test(u) || !Number.isFinite(m.t)) return;
 		banSeen.add(u);
-		const cur = bans.get(u); if (cur && cur.t >= m.t) return;
+		const cur = bans.get(u); if (cur && cur.t >= m.t) { if (u === pid && m.b && !cur.b) staleBan = true; return; }
 		bans.set(u, { b: m.b ? 1 : 0, t: m.t, n: String(m.n || '').slice(0, 12) });
 		store.set(BAN_KEY, JSON.stringify(Object.fromEntries(bans)));
 		if (u === pid) ctx.onBlocked?.();
@@ -133,6 +133,15 @@ export function createOnline(ctx) {
 		const c = cli; cli = null; c?.close();
 		for (const r of [...remotes.values()]) dropRemote(r);
 		status = 'lost'; netError('연결이 끊겼습니다 · 다시 접속 중…'); ctx.onStatus?.();
+	}
+
+	// the connection code (codes.js) lifts this browser's own ban: here at once, and in the room as soon as the server can be reached
+	async function relink(rm) {
+		await door.ready;
+		if (!isBanned(pid)) return;
+		const m = { b: 0, t: Math.max(Date.now(), (bans.get(pid)?.t || 0) + 1), n: bans.get(pid)?.n || '' };
+		applyBan(pid, m); staleBan = true;
+		await recheck(rm);
 	}
 
 	// encrypt, then publish; the chain keeps messages in the order they were sent
@@ -174,6 +183,7 @@ export function createOnline(ctx) {
 			if (stale()) { c.close(); return false; }
 			if (!c.connected) { lastErr = 'closed'; continue; }
 			if (isBanned(pid) && !ctx.isAdmin?.()) { c.close(); break; }
+			if (staleBan) { staleBan = false; pub(c, root + 'b/' + pid, bans.get(pid), true); }
 			cli = c; errShown = false; checkSelf();
 			c.subscribe(root + 's'); c.subscribe(root + 'e'); c.subscribe(root + 'r/+'); for (const g of games) c.subscribe(root + 'g/' + g);
 			// public brokers may forget retained messages: admins put missing entries back
@@ -195,7 +205,9 @@ export function createOnline(ctx) {
 			const c = new Mqtt(url, { clientId: 'eb-' + Math.random().toString(36).slice(2, 12) });
 			try { await c.connect(); } catch { continue; }
 			c.onmessage = async (t, bytes) => { const m = t === topic && await door.unseal(t, bytes); if (m) applyBan(pid, m); };
-			c.subscribe(topic); await sleep(2000); c.close();
+			c.subscribe(topic); await sleep(2000);
+			if (staleBan) { staleBan = false; pub(c, topic, bans.get(pid), true); await sleep(600); }
+			c.close();
 			return true;
 		}
 		return false;
@@ -257,7 +269,7 @@ export function createOnline(ctx) {
 				if (r.flash) { r.flash = false; MO.shot(r); }
 				const melee = m.wb === 'melee'; if ((m.pn || 0) > (r.pn || 0) + .3) r.punch = 1; r.pn = m.pn || 0; r.punch = Math.max(0, (r.punch || 0) - dt * 2.5);
 				r.fall = m.fl ? Math.max(.01, r.fall > 0 ? r.fall - dt : m.fl) : 0; const lying = m.d || m.fl;
-				if (!(cam.distanceTo(r.pos) < 60 && AS.motion(h, { k: r.k, run: r.run, aim: r.aim, pitch: m.pc, punch: r.punch, melee, blade: melee && m.w !== 'bat' && m.w !== 'pipe', gun: wt && !melee ? m.wb : null, reload: m.rl, air: !m.g, dead: !!m.d, fall: r.fall, swim: m.sw, near: cam.distanceTo(r.pos) < 10 }))) MD.poseHuman(h, { t: r.walkT, k: r.k, run: r.run, aim: r.aim, pitch: m.pc, twoHand: !!wt && !['pistol', 'melee'].includes(m.wb), air: !m.g }), lying && (h.rotation.x = -Math.PI / 2, h.position.y += .15);
+				if (!(cam.distanceTo(r.pos) < 60 && AS.motion(h, { k: r.k, run: r.run, aim: r.aim, pitch: m.pc, punch: r.punch, melee, blade: melee && m.w !== 'bat' && m.w !== 'pipe', gun: wt && !melee && m.wb !== 'throw' ? m.wb : null, reload: m.rl, air: !m.g, dead: !!m.d, fall: r.fall, swim: m.sw, near: cam.distanceTo(r.pos) < 10 }))) MD.poseHuman(h, { t: r.walkT, k: r.k, run: r.run, aim: r.aim, pitch: m.pc, twoHand: !!wt && !MD.oneHanded(m.wb), air: !m.g }), lying && (h.rotation.x = -Math.PI / 2, h.position.y += .15);
 				if (!!m.ch !== !!r.chute) { if (m.ch) ctx.scene.add(r.chute = ctx.makeChute()); else { ctx.scene.remove(r.chute); r.chute = null; } } if (r.chute) { r.chute.position.copy(r.pos); r.chute.rotation.y = r.yaw; h.visible = cam.distanceTo(r.pos) < 600; }
 				showVest(h, cam.distanceTo(r.pos) < 60 ? m.av : 0);
 				r.tagY = m.d ? .8 : 2;
@@ -300,7 +312,7 @@ export function createOnline(ctx) {
 	}
 
 	return {
-		id, connect, leave, update, rayHit, recheck,
+		id, connect, leave, update, rayHit, recheck, relink,
 		get blocked() { return blocked(); },
 		get on() { return !!cli; }, get status() { return status; }, get room() { return room; }, get name() { return name; }, get error() { return lastErr; },
 		nameTag, pid, pidOf: r => pidOf.get(r.id), isBanned,

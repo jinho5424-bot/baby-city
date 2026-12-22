@@ -29,6 +29,7 @@ export function createCityView({ scene, renderer, sun, lamps, night, cars, light
 				const dx = c.x - x, dz = c.z - z, d = Math.hypot(dx, dz); show(o, d < reach && dx * nx + dz * nz > -90 && !(L?.hide && d - 85 > L.hide));
 				if (L) o.geometry = d - 85 > L.at ? L.far : L.near;
 			} else if (o.userData.water) show(o, !o.material.isShaderMaterial); // never the mirror: it would draw everything twice
+			else if (o.userData.ultraSky) show(o, true);
 			else if (o.userData.indoor) show(o, false);
 			else if (o.material?.isPoints || o.isPoints || o.material?.uniforms?.rayleigh) { if (o.parent === scene) carry(o); }
 			else if (o.userData.skip) show(o, false);
@@ -39,7 +40,8 @@ export function createCityView({ scene, renderer, sun, lamps, night, cars, light
 		if (n > .08) { const near = world.lamps.map(l => [l.distanceToSquared(cam.position), l]).sort((a, b) => a[0] - b[0]); lamps.forEach((l, i) => { if (near[i]) l.position.copy(near[i][1]); }); }
 		const sh = renderer.shadowMap;
 		if (sh.enabled) { const off = sun.position.clone().sub(sun.target.position); sun.target.position.set(x + nx * 45, 0, z + nz * 45); sun.position.copy(sun.target.position).add(off); sh.needsUpdate = true; }
-		const old = renderer.getRenderTarget(); renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam); renderer.setRenderTarget(old);
+		const fog = scene.fog.density; if (scene.userData.viewFog) scene.fog.density = scene.userData.viewFog; // ultra normally adds its haze afterwards
+		const old = renderer.getRenderTarget(); renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam); renderer.setRenderTarget(old); scene.fog.density = fog;
 		for (const [o, v] of was) o.visible = v;
 		for (const [o, p] of moved) o.position.copy(p);
 		sh.needsUpdate = true;

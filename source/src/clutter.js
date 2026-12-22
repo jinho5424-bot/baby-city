@@ -75,7 +75,7 @@ export const boxOf = k => KINDS[k].box;
 export function createClutter() {
 	const items = {}, cells = new Map(); // cell -> { kind: [index, ...] }
 	const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .78, side: THREE.DoubleSide });
-	mat.onBeforeCompile = q => { q.vertexShader = q.vertexShader.replace('#include <color_vertex>', 'vColor = color; if (min(color.r, min(color.g, color.b)) > .995) vColor *= instanceColor;'); }; // only white parts take the tint
+	mat.onBeforeCompile = q => { q.vertexShader = q.vertexShader.replace('#include <color_vertex>', 'vColor = color;\n#ifdef USE_INSTANCING_COLOR\nif (min(color.r, min(color.g, color.b)) > .995) vColor *= instanceColor;\n#endif'); }; // only white parts take the tint
 	const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), sphere = new THREE.Sphere(), fr = new THREE.Frustum();
 	let meshes = null, last = '', draws = 0;
 	function add(kind, x, y, z, ry = 0, s = 1, tint = 0xffffff, rx = 0) {
