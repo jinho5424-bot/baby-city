@@ -182,7 +182,6 @@ export function createBounty(c, mobs) {
 	// ---------------------------------------------------------------- hunting
 	function accept(id) {
 		const t = board().find(q => q.id === id); if (!t || taken.has(id)) return;
-		if (c.busy('bounty')) { c.toast('지금 하는 모드를 먼저 끝내세요'); return; }
 		quit(true); mine = t; c.setWaypoint(null); c.setWaypoint(t.x + t.ox * .6, t.z + t.oz * .6);
 		c.toast(`🎯 ${t.name} 추적 시작 · 생포 ${c.fmt(t.reward)}`); c.sfx(880);
 		const h = hunters(id); if (h.length) c.chatLine(`🎯 ${h.map(r => r.name).join(', ')}님도 같은 수배범을 쫓고 있습니다`);

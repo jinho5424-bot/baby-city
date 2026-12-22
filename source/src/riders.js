@@ -19,7 +19,7 @@ export function createRiders(c) {
 	const colour = kind => pick(kind === 'kick' ? KICKS : BIKES);
 
 	// ------------------------------------------------------------ getting on and off
-	const spare = () => { const p = here(); return npcs.find(n => !n.bike && !n.mob && !n.off && !n.cop && !n.waitHelp && !n.thief && !n.robber && !n.coopGang && !n.gang && !n.down && n.fall <= 0 && (n.dead ? n.deadT > 8 && !n.model.visible : Math.hypot(n.pos.x - p.x, n.pos.z - p.z) > 115)); };
+	const spare = () => { const p = here(); return npcs.find(n => !n.bike && !n.mob && !n.cop && !n.waitHelp && !n.thief && !n.robber && !n.coopGang && !n.gang && !n.down && n.fall <= 0 && (n.dead ? n.deadT > 8 && !n.model.visible : Math.hypot(n.pos.x - p.x, n.pos.z - p.z) > 115)); };
 	function seat(k) {
 		k.riders = [];
 		for (let i = 0, want = k.type === 'kick' && rand() < .3 ? 2 : 1; i < want; i++) {
@@ -159,7 +159,7 @@ export function createRiders(c) {
 	// false = no longer on it, treat him as a pedestrian again
 	function body(n) {
 		const k = n.bike; c.ai().feel(n);
-		if (n.off || n.mob || n.cop || n.waitHelp || n.robber || n.thief) { release(n); return false; }
+		if (n.mob || n.cop || n.waitHelp || n.robber || n.thief) { release(n); return false; }
 		if (n.dead || n.down || n.fall > 0 || n.hp < n.bikeHp - 1) { unseat(k, { x: k.vel.x, y: k.vel.y }, k.vel.length()); return false; } // shot, blown or beaten off it
 		n.pos.set(k.pos.x, k.pos.y + (k.type === 'kick' ? .17 : .1), k.pos.z); n.yaw = k.a; n.flee = 0; n.hostile = 0;
 		const d = n.pos.distanceTo(c.camera.position), vis = k.obj.visible && d < T.see; n.model.visible = vis; n.crouch = n.handsUp = n.cower = n.phone = n.aim = 0;
