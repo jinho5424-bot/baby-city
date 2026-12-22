@@ -50,6 +50,7 @@ export class Mqtt {
 		});
 	}
 	subscribe(topic) { const id = this.pid++ & 0xffff || 1; this.ws.send(packet(0x82, new Uint8Array([id >> 8, id & 255, ...str(topic), 0]))); }
+	unsubscribe(topic) { const id = this.pid++ & 0xffff || 1; if (this.ws?.readyState === 1) this.ws.send(packet(0xa2, new Uint8Array([id >> 8, id & 255, ...str(topic)]))); }
 	publish(topic, payload, retain = false) {
 		if (!this.connected || this.ws.readyState !== 1 || this.ws.bufferedAmount > 64e3) return;
 		const p = enc.encode(payload);

@@ -1109,6 +1109,10 @@ export function poseHuman(h, s) {
 		u.elL.rotation.x = THREE.MathUtils.lerp(u.elL.rotation.x, -.35, aim);
 		u.spine.rotation.y += aim * .12;
 	}
+	if (s.yield) { // on the knees, hands behind the head
+		u.hips.position.y = .54; u.spine.rotation.set(.1, 0, 0);
+		for (const [S, k] of [['L', 1], ['R', -1]]) { u['hip' + S].rotation.set(-.08, 0, 0); u['knee' + S].rotation.set(1.62, 0, 0); u['foot' + S].rotation.set(.5, 0, 0); u['sh' + S].rotation.set(-2.5, 0, k * .75); u['el' + S].rotation.set(-1.9, 0, 0); }
+	}
 	if (s.punch > 0) { const p = Math.sin(s.punch * Math.PI); u.shR.rotation.x = -1.5 * p - .2; u.elR.rotation.x = -1.4 * (1 - p); }
 	u.head.rotation.set((s.pitch || 0) * .5 * aim, 0, 0);
 }

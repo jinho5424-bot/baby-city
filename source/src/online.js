@@ -21,6 +21,7 @@ export function createOnline(ctx) {
 	// ctx: { scene, camera, getLocal(), onHit(dmg, fromName, inCar, fromId), onChat(line), onStatus(), shotFx(a, b, base, dist) }
 	const id = Math.random().toString(36).slice(2, 10);
 	const remotes = new Map();
+	const games = new Set(); // extra topics for the members of one game (zombie horde, bounty target)
 	let cli = null, room = '', name = '', sendT = 0, status = 'off', lastErr = '';
 	const myLook = () => ({ shirt: SHIRTS[hash(name) % SHIRTS.length] });
 
@@ -103,10 +104,10 @@ export function createOnline(ctx) {
 			c.onmessage = (topic, txt) => {
 				let m; try { m = JSON.parse(txt); } catch { return; }
 				if (!m || m.i === id) return;
-				if (topic.endsWith('/s')) onState(m); else onEvent(m);
+				if (topic.endsWith('/s')) onState(m); else if (topic.startsWith(base + 'g/')) ctx.onGame?.(topic.slice(base.length + 2), m); else onEvent(m);
 			};
 			c.onclose = () => { if (cli === c) { cli = null; status = 'lost'; for (const r of [...remotes.values()]) dropRemote(r); ctx.onChat?.('🌐 연결이 끊겼습니다 · 다시 접속 중…'); ctx.onStatus?.(); } };
-			c.subscribe(base + 's'); c.subscribe(base + 'e');
+			c.subscribe(base + 's'); c.subscribe(base + 'e'); for (const g of games) c.subscribe(base + 'g/' + g);
 			status = 'on'; ctx.onStatus?.();
 			ctx.onChat?.(`🌐 온라인 서버 접속 · ${name} · Enter(모바일: 채팅 버튼)로 채팅`);
 			sendT = 0;
@@ -133,7 +134,7 @@ export function createOnline(ctx) {
 			const L = ctx.getLocal();
 			const m = { i: id, n: name, p: L.p.map(r2), y: r2(L.yaw), k: r2(L.k), r: r2(L.run), a: r2(L.aim), g: L.ground ? 1 : 0, w: L.weapon, wb: L.weaponBase, pc: r2(L.pitch), d: L.dead ? 1 : 0, h: Math.round(L.health), l: myLook() };
 			if (L.x) Object.assign(m, L.x);
-			if (L.car) m.c = { t: L.car.type, col: L.car.color, a: r2(L.car.a), vf: r2(L.car.vf), st: r2(L.car.steer || 0) };
+			if (L.car) m.c = { t: L.car.type, col: L.car.color, sr: L.car.siren ? 1 : 0, a: r2(L.car.a), vf: r2(L.car.vf), st: r2(L.car.steer || 0) };
 			cli.publish(base() + 's', JSON.stringify(m));
 		}
 		// animate remotes
@@ -150,6 +151,7 @@ export function createOnline(ctx) {
 				r.car.a = lerpA(r.car.a, c.a ?? r.car.a, 1 - Math.exp(-12 * dt));
 				o.position.copy(r.pos); o.rotation.set(0, r.car.a, 0);
 				for (const w of u.wheels || []) { w.spin.rotation.x += (c.vf || 0) / (r.car.V.wr || .33) * dt; if (w.front) w.pivot.rotation.y = (c.st || 0) * .5; }
+				if (u.siren) { const on = c.sr && Math.floor(now / 170) % 2; u.siren.r.emissiveIntensity = c.sr ? (on ? 12 : .5) : 0; u.siren.b.emissiveIntensity = c.sr ? (on ? .5 : 12) : 0; }
 				r.model.visible = false; carLod(o, cam.distanceTo(r.pos) > 50);
 				r.tag.position.set(r.pos.x, r.pos.y + (r.car.V.H || 1.5) + .9, r.pos.z);
 			} else {
@@ -164,7 +166,7 @@ export function createOnline(ctx) {
 				MD.poseHuman(h, { t: r.walkT, k: r.k, run: r.run, aim: r.aim, pitch: m.pc, twoHand: !!wt && !['pistol', 'melee'].includes(m.wb), air: !m.g });
 				r.tag.position.set(r.pos.x, r.pos.y + 2.15, r.pos.z);
 			}
-			r.tag.visible = cam.distanceTo(r.pos) < 160;
+			r.tag.visible = cam.distanceTo(r.pos) < 160 && !ctx.tagHidden?.(r);
 		}
 	}
 
@@ -201,6 +203,9 @@ export function createOnline(ctx) {
 	return {
 		id, connect, leave, update, rayHit,
 		get on() { return !!cli; }, get status() { return status; }, get room() { return room; }, get name() { return name; }, get error() { return lastErr; },
+		nameTag,
+		subGame: g => { games.add(g); cli?.subscribe(base() + 'g/' + g); }, unsubGame: g => { games.delete(g); cli?.unsubscribe(base() + 'g/' + g); },
+		sendGame: (g, m) => cli?.publish(base() + 'g/' + g, JSON.stringify({ i: id, n: name, ...m })),
 		emit: ev => { if (!cli) return false; emit(ev); return true; },
 		remotes: () => [...remotes.values()],
 		positions: () => [...remotes.values()].map(r => r.pos),
