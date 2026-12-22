@@ -141,7 +141,7 @@ export function poseDog(d, s) {
 export function createPets(ctx) {
 	const { scene, S, game, toast, fmt, save, npcs } = ctx;
 	S.pets ||= { active: -1, list: [] };
-	const cell = () => ctx.isTouch ? .023 : .018;
+	const cell = () => ctx.isMobile ? .023 : .018;
 	let dog = null, target = null, biteT = 0, idleT = 0, barkT = 3, saved = null;
 	const rec = () => S.pets.list[S.pets.active] || null;
 	const Lv = r => Math.min(MAX_LV, r.lv || 1);
