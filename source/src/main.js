@@ -25,6 +25,7 @@ import { createOnline, BROKERS } from './online.js';
 import { door, createLobby } from './door.js';
 import { createNetPlay } from './netplay.js';
 import { createModes } from './modes.js';
+import { createSpawnGuard } from './spawnguard.js';
 import { world, buildWorld, buildGrid, solidsNear, groundY, floorY, collideRoof, raySolids, rayBox, districtName, RX, RZ, ROAD, WALK, CURB } from './world.js';
 import { initNotes } from './notes.js';
 
@@ -1502,7 +1503,7 @@ function updatePlayerFoot(dt) {
 }
 
 function hurtPlayer(d, shot = false) {
-	if (player.dead || (S.admin && S.god)) return;
+	if (player.dead || guard.on || (S.admin && S.god)) return;
 	if (shot) { const r = rand(); if (r < .2) { game.armHurtT = 5; toast('팔에 맞았습니다 · 잠시 총을 못 씁니다'); } else if (r < .4) { game.legHurtT = 14; toast('다리에 맞았습니다 · 절뚝거립니다'); } }
 	d *= buffM('tough');
 	if (S.armor > 0) { const a = Math.min(S.armor, d * .6); S.armor -= a; d -= a; }
@@ -1633,8 +1634,9 @@ function runOverPlayers(c, sp, dt) {
 		if (Math.abs(r.pos.y - c.pos.y) > 1.8) continue;
 		const along = (dx * f.x + dz * f.y) * (c.vf < 0 ? -1 : 1), side = Math.abs(dx * f.y - dz * f.x);
 		if (side > c.V.W / 2 + .35 || along > c.V.L / 2 + .35 || along < -c.V.L / 2 - .35 - reach) continue;
-		r.runOverT = game.time;
+		r.runOverT = game.time; guard.drop();
 		online.runOver(r, sp * 6, c.vel);
+		if (shielded(r)) { shieldHit(r.pos.clone().setY(r.pos.y + 1)); continue; }
 		sfxThud(.7); bloodPuff(r.pos.clone().setY(r.pos.y + 1), 6); game.hitMark = .15;
 	}
 }
@@ -1661,10 +1663,10 @@ function updateWeapon(dt, aiming, inCar = false) {
 	if (inCar && isMelee(weapon())) return; // no punching out of the window
 	const trigger = w.auto ? mouse.left : mouse.clicked;
 	if (!trigger || p.fireT > 0 || p.reload > 0 || !(mouse.locked || mouse.noLock)) return;
-	if (isMelee(w)) { p.fireT = w.rate; p.punch = 1; melee(w); return; }
+	if (isMelee(w)) { p.fireT = w.rate; p.punch = 1; guard.drop(); melee(w); return; }
 	if (game.armHurtT > 0) { p.fireT = .3; return; }
 	if (am.mag <= 0) { if (am.res > 0) { p.reload = w.reloadT || 1.3; } else { toast('탄약이 없습니다 · 사격장에서 구매'); sfxTone(120, .05, 'square', .05); } p.fireT = .3; return; }
-	if (!(S.admin && S.infAmmo)) am.mag--; p.fireT = w.rate;
+	if (!(S.admin && S.infAmmo)) am.mag--; p.fireT = w.rate; guard.drop();
 	fire(w, aiming);
 }
 function muzzleWorld() {
@@ -1761,6 +1763,7 @@ function impact(h, dir, dmg) {
 	} else if (h.kind === 'remote') {
 		if (friendly(h.remote)) return; // no friendly fire inside a crew
 		online.hit(h.remote, dmg * (h.head ? 2.5 : 1), h.rcar);
+		if (shielded(h.remote)) { shieldHit(h.point); return; }
 		if (h.rcar) for (let i = 0; i < 4; i++) spark(h.point, dir.clone().multiplyScalar(-2).add(new V3(rand() - .5, rand(), rand() - .5).multiplyScalar(3)), 0xffd080);
 		else bloodPuff(h.point, 5);
 		game.hitMark = .15;
@@ -1808,7 +1811,7 @@ function melee(w = MD.WEAPONS[0]) {
 			crime(.8); return;
 		}
 	}
-	if (online.on) { const rh = online.rayHit(player.pos.clone().add(new V3(0, 1.2, 0)).addScaledVector(f, -.3), f, w.range + .4); if (rh && !rh.car && !friendly(rh.remote)) { online.hit(rh.remote, w.dmg * buffM('dmg')); sfxThud(.6); game.hitMark = .15; return; } }
+	if (online.on) { const rh = online.rayHit(player.pos.clone().add(new V3(0, 1.2, 0)).addScaledVector(f, -.3), f, w.range + .4); if (rh && !rh.car && !friendly(rh.remote)) { online.hit(rh.remote, w.dmg * buffM('dmg')); if (shielded(rh.remote)) { shieldHit(rh.remote.pos.clone().setY(rh.remote.pos.y + 1.2)); return; } sfxThud(.6); game.hitMark = .15; return; } }
 	// hitting a car dents it
 	if (w.base === 'melee') for (const c of cars) {
 		if (c === player.car || c.wrecked) continue;
@@ -2519,6 +2522,24 @@ function spawnOwned(type, idx, announce) {
 }
 
 // ================================================================ death / respawn
+const guard = createSpawnGuard({
+	scene, el: $('shield'),
+	enemies: () => online.remotes().filter(r => !r.s?.d && !friendly(r)).map(r => r.pos),
+	onDrop: () => toast('🛡 공격해서 부활 보호가 풀렸습니다'),
+});
+const streetCorners = () => RX.flatMap(x => RZ.map(z => [x + ROAD + 2.2, z + ROAD + 2.2]));
+const shielded = r => r.s?.sp === 1;
+// the shot is still sent (the other side decides), but it must not look like a hit
+function shieldHit(p) {
+	for (let i = 0; i < 4; i++) spark(p, new V3(rand() - .5, rand(), rand() - .5).multiplyScalar(3), 0x7fc8ff);
+	sfxTone(1500, .05, 'sine', .04);
+	if (game.time - (game.shieldMsgT ?? -9) > 3) { game.shieldMsgT = game.time; toast('🛡 방금 부활한 플레이어는 다치지 않아요'); }
+}
+function updateGuard() {
+	const c = player.car;
+	guard.update(player.dead ? null : { pos: c ? c.pos : player.pos, V: c?.V, show: S.view !== 'first' && !game.inside && !game.ride },
+		online.remotes().filter(r => shielded(r) && !r.s.d && !modes.hidden(r)).map(r => ({ id: r.id, pos: r.pos, V: r.car?.V })));
+}
 function die(title, sub, arrested = false) {
 	if (player.dead) return;
 	if (online.on && game.pvp && game.time - game.pvp.t < 4) { online.killed(game.pvp.id, game.pvp.name); modes.onKilledBy(game.pvp.id); }
@@ -2537,7 +2558,9 @@ function die(title, sub, arrested = false) {
 		for (const c of [...cars]) if (c.police) c.remove();
 		living?.forceOut();
 		const h = arrested ? world.pois.garage : world.pois.hospital;
-		player.pos.set(h.x, CURB, h.z + 1.5); player.vel.set(0, 0, 0); player.dead = false; player.model.rotation.x = 0;
+		const first = [h.x, h.z + 1.5], at = online.on ? guard.pickSpot(first, streetCorners()) : first;
+		player.pos.set(at[0], at === first ? CURB : groundY(...at), at[1]); player.vel.set(0, 0, 0); player.dead = false; player.model.rotation.x = 0;
+		if (online.on) { guard.give(); if (at !== first) toast('🛡 근처에 다른 플레이어가 있어서 떨어진 곳에서 깨어났습니다'); }
 		player.camYaw = 0; camState.snap = true;
 		S.clock = (S.clock + 180) % 1440;
 		save();
@@ -3575,7 +3598,7 @@ function frame(now) {
 	const dt = Math.min(.05, raw / 1000); last = now;
 	syncViewport(); applyOrient();
 	if (!game.started) return;
-	online.update(dt);
+	online.update(dt); updateGuard();
 	if (!uiOpen && !player.dead) netplay.update(dt);
 	// a running mode does not stop while the phone, map or online panel is open
 	const live = modes.live && (uiOpen === 'phone' || uiOpen === 'map' || uiOpen === 'net');
@@ -4002,9 +4025,9 @@ function drawChat() {
 setInterval(drawChat, 1000);
 const online = createOnline({
 	scene, camera,
-	getLocal: () => { const p = player, c = p?.car; const q = c ? c.pos : game.inside ? game.inside.back : p?.pos; return p ? { p: [q.x, q.y, q.z], yaw: p.yaw, k: p.k, run: p.run, aim: p.aim, ground: p.onGround, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, x: { ...netplay.stateExtra(), ...modes.stateExtra(), pt: living?.petTag() }, car: c ? { type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, a: c.a, vf: c.vf, steer: c.steerA, siren: c.siren } : null } : { p: [0, 0, 0] }; },
+	getLocal: () => { const p = player, c = p?.car; const q = c ? c.pos : game.inside ? game.inside.back : p?.pos; return p ? { p: [q.x, q.y, q.z], yaw: p.yaw, k: p.k, run: p.run, aim: p.aim, ground: p.onGround, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, x: { ...netplay.stateExtra(), ...modes.stateExtra(), sp: guard.on && !p.dead ? 1 : undefined, pt: living?.petTag() }, car: c ? { type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, a: c.a, vf: c.vf, steer: c.steerA, siren: c.siren } : null } : { p: [0, 0, 0] }; },
 	onHit: (dmg, from, inCar, fromId, push) => {
-		if (player.dead || game.inside) return;
+		if (player.dead || game.inside || guard.on) return;
 		if (push) { // run over by another player's car; the driver may not have seen us get into a car or hide yet
 			if (player.car || game.ride || game.hiding) return;
 			game.pvp = { id: fromId, name: from, t: game.time };
@@ -4031,6 +4054,8 @@ const netplay = createNetPlay({
 	sfx: f => sfxTone(f, .1, 'sine', .07), close: () => closeNet(), openMode: id => { openPhone(); phoneApp(id); },
 });
 onlineBus.status.push(st => { if (st !== 'on') netplay.onOffline(); modes.onStatus(st); });
+let wasOn = false;
+onlineBus.status.push(st => { if (st === 'on' && !wasOn) guard.joined(); wasOn = st === 'on'; });
 const friendly = r => netplay.sameCrew(r) || modes.friendly(r); // no friendly fire inside a crew or a mode's team
 const crateMesh = () => {
 	const g = new THREE.Group(), wood = new THREE.MeshStandardMaterial({ color: 0x4d5a38, roughness: .8 }), edge = new THREE.MeshStandardMaterial({ color: 0x2c3320, roughness: .7 });
@@ -4061,7 +4086,7 @@ function blockedWhy() { // things that would clash with a mode that moves you an
 const modes = createModes({
 	clearOut: () => living?.forceOut(), // out of a room, away from the fishing rod
 	online, S, save, toast, chatLine, fmt, V3, MD, AS, player: () => player, npcs, cars, camera, scene, game, pressed, RX, RZ, ROAD, isMobile, lite: isLow,
-	groundY, raySolids, nearestNode, neighbors, nodeXZ, districtName, makeMarker, markers, setWaypoint, placeNPC, spawnTraffic, killNPC, npcGun, humanLod, avDist, tracer, muzzleFlash, sfxShot, sfxThud, hurtPlayer,
+	groundY, raySolids, nearestNode, neighbors, nodeXZ, districtName, makeMarker, markers, setWaypoint, placeNPC, spawnTraffic, killNPC, npcGun, humanLod, avDist, tracer, muzzleFlash, sfxShot, sfxThud, hurtPlayer, shield: sec => { if (online.on) guard.give(sec); },
 	Car, enterCar, exitCar, selectWeapon, weaponCap, closePhone: () => { if (uiOpen === 'phone') closePhone(); }, page: phonePage, btn: phoneBtn, ask: askBar, drawMap: drawMapCrop, nameTag: online.nameTag,
 	sameCrew: r => netplay.sameCrew(r), blocked: blockedWhy, makeCrate: crateMesh, dieNow: die, snap: () => { camState.snap = true; },
 	sfx: f => sfxTone(f, .14, 'sine', .08), groan: (p, v) => { sfxTone(85 + p, .5, 'sawtooth', .035 * v); sfxTone(62 + p * .7, .7, 'triangle', .06 * v); },
@@ -4174,5 +4199,5 @@ window.eungaeOnline = {
 window.eungaeOnline.subscribe = window.eungaeOnline.on_;
 
 // debug/testing hooks
-window.__game = { modes, die, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, TURFS: () => TURFS, placeNPC, RXZ: [RX, RZ] };
+window.__game = { modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, TURFS: () => TURFS, placeNPC, RXZ: [RX, RZ] };
 window.__craftSpots = craftSpots; window.__life = () => life; window.__living = () => living; window.__fun = () => fun;
