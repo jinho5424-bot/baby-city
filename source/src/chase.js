@@ -64,6 +64,7 @@ export function createChase(c) {
 		car.V = { ...car.V, speed: role === 'cop' ? 52 : 50, acc: role === 'cop' ? 14 : 13, grip: 7.5, armorK: .6 }; car.owned = true; car.modeCar = true; car.fuel = 50;
 		me.car = car; p.pos.set(car.pos.x, 0, car.pos.z); c.enterCar(car); car.siren = role === 'cop'; c.snap();
 		S.health = 100; c.game.wanted = 0; c.game.heat = 0;
+		c.shield(role === 'cop' ? HEAD + 3 : 5); // the cops have to sit still during the head start
 		c.toast(role === 'rob' ? `🦹 도둑입니다! 돈가방 ${need()}개를 챙겨 탈출하세요` : `👮 경찰입니다! ${HEAD}초 뒤 출동 · 도둑 옆에 붙어 있으면 체포`); c.sfx(role === 'rob' ? 440 : 990);
 		marks();
 	}
@@ -142,7 +143,7 @@ export function createChase(c) {
 		if (me.role === 'cop' && late < HEAD || me.busted || me.out) {
 			hold ||= [pos.x, pos.z]; if (p.car) { p.car.vel.set(0, 0); p.car.vf = 0; p.car.throttle = 0; p.car.pos.x = hold[0]; p.car.pos.z = hold[1]; } else { p.vel.set(0, 0, 0); p.pos.x = hold[0]; p.pos.z = hold[1]; }
 		} else hold = null;
-		if (me.downT) { if (c.game.time > me.downT) { me.downT = 0; p.dead = false; p.model.rotation.x = 0; S.health = 100; c.toast('다시 출동!'); } return ''; }
+		if (me.downT) { if (c.game.time > me.downT) { me.downT = 0; p.dead = false; p.model.rotation.x = 0; S.health = 100; if (me.role === 'cop') c.shield(5); c.toast('다시 출동!'); } return ''; }
 		if (me.role === 'cop') { track(); return ''; }
 		if (me.busted || me.out) return '';
 		// robber: bags, way out, and cops sitting on the bumper
@@ -150,7 +151,7 @@ export function createChase(c) {
 		if (n < need()) st.cfg.loot.forEach((q, i) => { if (!(mask >> i & 1) && near(q, 6)) { me.mask |= 1 << i; c.toast(`💰 돈가방 ${n + 1} / ${need()}`); c.sfx(1180); } });
 		else if (near(st.cfg.exit, 7)) { me.out = true; c.toast('🏁 탈출 성공!'); }
 		if (n !== me.n || me.mask !== me.lm) { me.n = n; me.lm = me.mask; marks(); if (n >= need()) c.toast('💨 돈을 다 챙겼습니다 · 초록 표시로 탈출하세요!'); }
-		const cops = st.solo ? c.cars.filter(k => k.police && k.ai && !k.wrecked).map(k => k.pos) : online.remotes().filter(r => mateRole(r) === 'cop' && !r.s?.d).map(r => r.pos);
+		const cops = st.solo ? c.cars.filter(k => k.police && k.ai && !k.wrecked).map(k => k.pos) : online.remotes().filter(r => mateRole(r) === 'cop' && !r.s?.d && !r.s?.sp).map(r => r.pos);
 		const close = cops.some(q => Math.hypot(q.x - pos.x, q.z - pos.z) < 6.5), slow = (p.car ? p.car.vel.length() : Math.hypot(p.vel.x, p.vel.z)) < (p.car ? 3 : 4);
 		me.prog = close && slow ? me.prog + dt : Math.max(0, me.prog - dt * .7);
 		if (me.prog >= BUST) bust();

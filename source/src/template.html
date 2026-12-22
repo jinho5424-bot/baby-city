@@ -111,6 +111,7 @@ label.chk{display:flex;gap:8px;align-items:center;font-size:14px;margin-top:12px
 #chatBar button{padding:0 16px;border-radius:10px;border:0;background:#2b8fd6;color:#fff;font:700 15px system-ui}
 body.touch #chatLog{left:50%;transform:translateX(-50%);bottom:auto;top:calc(94px + var(--sat));align-items:center;max-width:70vw}
 body.touch #onBadge{top:calc(54px + var(--sat))}
+#shield{position:fixed;left:50%;transform:translateX(-50%);top:calc(34px + var(--sat));font:700 13px system-ui;color:#dff3ff;background:#0b4f86d9;border:1px solid #7fc8ff;border-radius:14px;padding:4px 12px;z-index:21;pointer-events:none;white-space:nowrap}body.touch #shield{top:auto;bottom:calc(8px + var(--sab))}
 #phone{z-index:12}
 .phoneBody{width:min(340px,calc(92 * var(--vw)));height:min(640px,calc(90 * var(--vh)));border-radius:34px;background:#0d1413;border:3px solid #2c3533;box-shadow:0 20px 60px #000c,inset 0 0 0 2px #000;padding:14px 14px 18px;display:flex;flex-direction:column;overflow:hidden}
 .phoneTop{display:flex;justify-content:space-between;align-items:center;font:700 13px system-ui;color:#cfd8d4;padding:0 6px 8px}.phoneTop .xclose{position:static;margin:0;width:34px;height:34px;font-size:16px}
@@ -364,6 +365,7 @@ body.pui #modeHud{top:calc(236px + var(--sat))}
 </div>
 
 <div id="onBadge" hidden></div>
+<div id="shield" hidden></div>
 <div id="askBar" hidden><span id="askText"></span><button id="askYes"></button><button id="askNo">닫기</button></div>
 <div id="knock" hidden><span id="knockText"></span><button id="knockYes">승인<kbd>O</kbd></button><button id="knockNo">거절<kbd>⌫</kbd></button></div>
 <div id="netInvite" hidden><span id="netInviteText"></span><button id="netInviteYes">수락</button><button id="netInviteNo">거절</button></div>
