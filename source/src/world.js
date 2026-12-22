@@ -390,6 +390,7 @@ export function buildWorld(scene, env) {
 			const sx = fr[0] + nx * .06, sz = fr[1] + nz * .06;
 			const g = new THREE.BoxGeometry(len - 2, 2.4, .06); g.rotateY(fr[2]); g.translate(sx, y0 + 1.6, sz);
 			B.add('glassFront', worldUV(g.ni(), 3), 0xffffff);
+			(world.panes ||= []).push({ x: sx, z: sz, y: y0 + 1.6, nx, nz, w: len - 2, door: true }); // for breaking
 			for (let k = 0; k <= Math.floor((len - 2) / 2.2); k++) {
 				const o = -((len - 2) / 2) + k * 2.2;
 				const mg = new THREE.BoxGeometry(.1, 2.5, .12); mg.rotateY(fr[2]); mg.translate(sx + along[0] * o, y0 + 1.6, sz + along[1] * o);
@@ -854,7 +855,7 @@ export function buildWorld(scene, env) {
 		const [ix, iz] = k.split(',').map(Number); frameMesh.userData.chunk = glassMesh.userData.chunk = new THREE.Vector3(ix * 120 + 60, 0, iz * 120 + 60);
 		frameMesh.userData.noTrace = true;
 		frameMesh.userData.lod = { near: frameGeo, far: frameFar, at: 20 };
-		scene.add(frameMesh, glassMesh);
+		scene.add(frameMesh, glassMesh); (world.winGlass ||= []).push(glassMesh);
 	}
 
 	// ----- instanced props
@@ -916,7 +917,7 @@ export function buildWorld(scene, env) {
 		const im = new THREE.InstancedMesh(bulbGeo, mat, list.length);
 		list.forEach(([p, , ry], i) => im.setMatrixAt(i, new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(1, 1, 1))));
 		im.computeBoundingSphere();
-		scene.add(im);
+		scene.add(im); (world.signalBulbs ||= []).push(im);
 		world.signals[axis].push(mat);
 	}
 
@@ -971,7 +972,7 @@ export function solidsNear(x, z, r = 2) {
 	for (let gx = Math.floor((x - r) / CELL); gx <= Math.floor((x + r) / CELL); gx++)
 		for (let gz = Math.floor((z - r) / CELL); gz <= Math.floor((z + r) / CELL); gz++) {
 			const l = grid.get(gx * 10000 + gz);
-			if (l) for (const s of l) if (!seen.has(s)) { seen.add(s); out.push(s); }
+			if (l) for (const s of l) if (!s.off && !seen.has(s)) { seen.add(s); out.push(s); }
 		}
 	return out;
 }

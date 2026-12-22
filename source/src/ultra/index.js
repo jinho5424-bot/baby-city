@@ -347,7 +347,7 @@ export function createUltra(ctx) {
 				const L = i < lampLights.length ? lampLights[i] : i === NLAMP - 1 ? fxLight : null, p = U.uLampP.value[i];
 				if (!L || !L.visible || !(L.intensity > 0)) { p.w = 0; continue; }
 				const d = L.position.distanceTo(camera.position), k = L === fxLight ? 1 : 1 - sstep(d, 60, 120);
-				p.set(L.position.x, L.position.y, L.position.z, L === fxLight ? 2 : 1); U.uLampC.value[i].copy(L.color).multiplyScalar(L.intensity * air * k * .22);
+				p.set(L.position.x, L.position.y, L.position.z, L === fxLight ? 2 : 1); U.uLampC.value[i].copy(L.color).multiplyScalar(L.intensity * air * k * (L === fxLight ? .08 : .22));
 			}
 			U.uHeadP.value.set(headL.position.x, headL.position.y, headL.position.z, headL.visible && headL.intensity > 0 ? air * 34 : 0); U.uHeadD.value.copy(headT.position).sub(headL.position).normalize();
 			// the sky that lights the city follows the weather, not only the sun
