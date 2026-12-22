@@ -24,6 +24,7 @@ import { createFun } from './fun.js';
 import { createOnline } from './online.js';
 import { createNetPlay } from './netplay.js';
 import { world, buildWorld, buildGrid, solidsNear, groundY, raySolids, rayBox, districtName, RX, RZ, ROAD, WALK, CURB } from './world.js';
+import { initNotes } from './notes.js';
 
 const $ = id => document.getElementById(id);
 const V3 = THREE.Vector3;
@@ -40,16 +41,18 @@ const S = {
 	cars: [], houses: [], tutorialDone: false,
 	quality: 'high', sens: 1, fov: 72, view: 'third', timeSpeed: 1,
 };
+let hadSave = false; // has this browser played before?
 function load() {
-	try { Object.assign(S, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch { }
+	try { const j = localStorage.getItem(SAVE_KEY); hadSave = !!j; Object.assign(S, JSON.parse(j || '{}')); } catch { }
 	// older saves have fewer weapon slots
 	MD.WEAPONS.forEach((w, i) => { if (S.weapons[i] === undefined) S.weapons[i] = false; if (!S.ammo[i]) S.ammo[i] = { mag: w.cap, res: w.reserve }; });
 }
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
-// shown small in the bottom-right corner; bump with every release
-const GAME_VERSION = 'v1.20.0 「집과 강아지」';
+// shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
+const GAME_VERSION = 'v1.21.0 「패치노트」';
 $('ver').textContent = GAME_VERSION;
+initNotes(GAME_VERSION, hadSave);
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
 function checkUpdate() {
 	if (!/^https?:/.test(location.protocol)) return;
