@@ -5,17 +5,17 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 // weapon 'jet' = gun + missiles, 'bomb' = bombs. gun = damage and seconds per shot, shot = count, seconds to reload one, blast radius and power
 // plate = damage the airframe takes before it goes down
 export const MILITARY = {
-	fa50: { name: 'FA-50 경공격기', role: '전투기', kind: 'plane', price: 1900000, min: 65, cruise: 140, max: 235, boost: 320, acc: 70, vto: 40, turn: 1.7, pitchR: 1.5, resp: 8, bank: 1.25, L: 13, cam: [19, 4.6], eye: [2.75, 4.6], weapon: 'jet', plate: 260, gun: [110, .06], shot: [6, 5, 14, 380], d_: '가볍고 싸요. 전투기 입문용' },
-	ah64: { name: 'AH-64 아파치', role: '공격헬기', kind: 'heli', price: 2400000, max: 82, boost: 115, climb: 20, turn: 2, resp: 7, L: 14, cam: [18, 5.4], eye: [2.6, 4.4], weapon: 'jet', plate: 480, gun: [130, .09], shot: [16, 2.4, 12, 330], d_: '제자리에 떠서 쏠 수 있어요. 로켓 16발' },
-	a10: { name: 'A-10 썬더볼트', role: '공격기', kind: 'plane', price: 2700000, min: 45, cruise: 95, max: 155, boost: 200, acc: 50, vto: 32, turn: 1.55, pitchR: 1.4, resp: 7, bank: 1.1, L: 16, cam: [22, 5.4], eye: [2.9, 5.4], weapon: 'jet', plate: 850, gun: [300, .05], shot: [10, 4, 16, 450], d_: '느리지만 튼튼하고 기관포가 제일 세요' },
-	kf21: { name: 'KF-21 보라매', role: '전투기', kind: 'plane', price: 3000000, min: 72, cruise: 160, max: 270, boost: 370, acc: 80, vto: 42, turn: 1.8, pitchR: 1.65, resp: 8, bank: 1.25, L: 17, cam: [23, 5.6], eye: [2.95, 6], weapon: 'jet', plate: 340, gun: [140, .05], shot: [8, 4.4, 15, 420], d_: '한국형 전투기. 선회가 제일 날카로워요' },
-	jet: { name: 'F-22 랩터', role: '전투기', kind: 'plane', price: 3500000, min: 75, cruise: 170, max: 290, boost: 400, acc: 85, vto: 42, turn: 1.75, pitchR: 1.6, resp: 8, bank: 1.25, L: 19, cam: [25, 6], eye: [3, 6.6], weapon: 'jet', plate: 380, gun: [160, .045], shot: [8, 4, 16, 450], d_: '제일 빠른 전투기' },
-	b52: { name: 'B-52 폭격기', role: '폭격기', kind: 'plane', price: 5500000, min: 50, cruise: 105, max: 165, boost: 215, acc: 40, vto: 38, turn: .85, pitchR: .8, resp: 4.5, bank: .8, L: 34, cam: [50, 14], eye: [4.6, 15], weapon: 'bomb', plate: 1100, shot: [60, 1.2, 24, 700], d_: '폭탄 60발. 크고 튼튼해요' },
-	bomber: { name: 'B-2 폭격기', role: '폭격기', kind: 'plane', price: 8000000, min: 55, cruise: 120, max: 190, boost: 250, acc: 50, vto: 38, turn: 1, pitchR: .9, resp: 5, bank: .85, L: 21, cam: [46, 13], eye: [4, 9], weapon: 'bomb', plate: 700, stealth: 1, shot: [40, 1.5, 28, 900], d_: '스텔스 폭격기. 하늘에서 수배가 빨리 풀려요' },
-	b1b: { name: 'B-1B 랜서', role: '폭격기', kind: 'plane', price: 12000000, min: 65, cruise: 160, max: 275, boost: 370, acc: 75, vto: 42, turn: 1.15, pitchR: 1.05, resp: 6, bank: 1, L: 32, cam: [44, 11], eye: [4.1, 13], weapon: 'bomb', plate: 900, shot: [50, 1.1, 30, 1050], d_: '전투기만큼 빠른 폭격기. 폭탄도 제일 세요' },
+	fa50: { name: 'FA-50 경공격기', role: '전투기', kind: 'plane', price: 5700000, min: 65, cruise: 140, max: 235, boost: 320, acc: 70, vto: 40, turn: 1.7, pitchR: 1.5, resp: 8, bank: 1.25, L: 13, cam: [19, 4.6], eye: [2.75, 4.6], weapon: 'jet', plate: 260, gun: [110, .06], shot: [6, 5, 14, 380], d_: '가볍고 싸요. 전투기 입문용' },
+	ah64: { name: 'AH-64 아파치', role: '공격헬기', kind: 'heli', price: 7200000, max: 82, boost: 115, climb: 20, turn: 2, resp: 7, L: 14, cam: [18, 5.4], eye: [2.6, 4.4], weapon: 'jet', plate: 480, gun: [130, .09], shot: [16, 2.4, 12, 330], d_: '제자리에 떠서 쏠 수 있어요. 로켓 16발' },
+	a10: { name: 'A-10 썬더볼트', role: '공격기', kind: 'plane', price: 8100000, min: 45, cruise: 95, max: 155, boost: 200, acc: 50, vto: 32, turn: 1.55, pitchR: 1.4, resp: 7, bank: 1.1, L: 16, cam: [22, 5.4], eye: [2.9, 5.4], weapon: 'jet', plate: 850, gun: [300, .05], shot: [10, 4, 16, 450], d_: '느리지만 튼튼하고 기관포가 제일 세요' },
+	kf21: { name: 'KF-21 보라매', role: '전투기', kind: 'plane', price: 9000000, min: 72, cruise: 160, max: 270, boost: 370, acc: 80, vto: 42, turn: 1.8, pitchR: 1.65, resp: 8, bank: 1.25, L: 17, cam: [23, 5.6], eye: [2.95, 6], weapon: 'jet', plate: 340, gun: [140, .05], shot: [8, 4.4, 15, 420], d_: '한국형 전투기. 선회가 제일 날카로워요' },
+	jet: { name: 'F-22 랩터', role: '전투기', kind: 'plane', price: 10500000, min: 75, cruise: 170, max: 290, boost: 400, acc: 85, vto: 42, turn: 1.75, pitchR: 1.6, resp: 8, bank: 1.25, L: 19, cam: [25, 6], eye: [3, 6.6], weapon: 'jet', plate: 380, gun: [160, .045], shot: [8, 4, 16, 450], d_: '제일 빠른 전투기' },
+	b52: { name: 'B-52 폭격기', role: '폭격기', kind: 'plane', price: 16500000, min: 50, cruise: 105, max: 165, boost: 215, acc: 40, vto: 38, turn: .85, pitchR: .8, resp: 4.5, bank: .8, L: 34, cam: [50, 14], eye: [4.6, 15], weapon: 'bomb', plate: 1100, shot: [60, 1.2, 24, 700], d_: '폭탄 60발. 크고 튼튼해요' },
+	bomber: { name: 'B-2 폭격기', role: '폭격기', kind: 'plane', price: 24000000, min: 55, cruise: 120, max: 190, boost: 250, acc: 50, vto: 38, turn: 1, pitchR: .9, resp: 5, bank: .85, L: 21, cam: [46, 13], eye: [4, 9], weapon: 'bomb', plate: 700, stealth: 1, shot: [40, 1.5, 28, 900], d_: '스텔스 폭격기. 하늘에서 수배가 빨리 풀려요' },
+	b1b: { name: 'B-1B 랜서', role: '폭격기', kind: 'plane', price: 36000000, min: 65, cruise: 160, max: 275, boost: 370, acc: 75, vto: 42, turn: 1.15, pitchR: 1.05, resp: 6, bank: 1, L: 32, cam: [44, 11], eye: [4.1, 13], weapon: 'bomb', plate: 900, shot: [50, 1.1, 30, 1050], d_: '전투기만큼 빠른 폭격기. 폭탄도 제일 세요' },
 };
 
-// ---------------------------------------------------------------- upgrades: price is a share of the aircraft's own price per level
+// ---------------------------------------------------------------- upgrades: price is a share of a third of the aircraft's own price per level (aircraft went up threefold in v1.34.1, upgrades did not)
 const STEP = [.03, .05, .08, .13, .2, .3];
 export const UPGRADES = [
 	{ id: 'engine', name: '엔진', n: 6, d_: '최고 속도 +6%, 가속 +10%' },
@@ -35,7 +35,7 @@ export const UPGRADES = [
 	{ id: 'cluster', name: '집속탄', n: 4, k: 1.5, d_: '터질 때 작은 폭탄 +2개가 퍼짐', w: 'bomb' },
 ];
 export const upgradesFor = t => UPGRADES.filter(U => !U.w || U.w === MILITARY[t].weapon);
-export const upgradePrice = (t, U, lv) => Math.round(MILITARY[t].price * STEP[lv - 1] * (U.k || 1) / 1000) * 1000;
+export const upgradePrice = (t, U, lv) => Math.round(MILITARY[t].price / 3 * STEP[lv - 1] * (U.k || 1) / 1000) * 1000;
 export function tuned(t, m = {}) {
 	const B = MILITARY[t], v = id => m[id] | 0, spd = 1 + v('engine') * .06, sh = B.shot;
 	return {
