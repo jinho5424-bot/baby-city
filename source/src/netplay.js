@@ -74,7 +74,7 @@ export function createNetPlay(c) {
 		if (!coopMk) coopMk = mk('coop', 0x5dff9a);
 		if (d.kind === 'gang') {
 			// borrow pedestrians from the pool and turn them into armed gang members holding the hideout
-			const pool = c.npcs.filter(n => !n.dead && !n.coopGang && !n.gang && !n.mob && !n.off).sort((a, b) => b.pos.distanceTo(c.player().pos) - a.pos.distanceTo(c.player().pos)).slice(0, def.count);
+			const pool = c.npcs.filter(n => !n.dead && !n.coopGang && !n.gang && !n.mob && !n.off && !n.cop).sort((a, b) => b.pos.distanceTo(c.player().pos) - a.pos.distanceTo(c.player().pos)).slice(0, def.count);
 			st.coop.gang = pool.map((n, i) => {
 				const a = i / def.count * Math.PI * 2, r = 4 + (i % 3) * 3;
 				const spot = new V3(d.x + Math.cos(a) * r, 0, d.z + Math.sin(a) * r); spot.y = c.groundY(spot.x, spot.z);

@@ -6,10 +6,11 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { clone as skClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import * as TX from './tex.js';
 import { showHuman, slim } from './perf.js';
+import * as RC from './realcars.js';
 
-const BASE = 'assets/';
+export const BASE = 'assets/';
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-const load = url => new Promise((res, rej) => loader.load(BASE + url, res, undefined, rej));
+export const load = url => new Promise((res, rej) => loader.load(BASE + url, res, undefined, rej));
 export const status = { people: 0, peopleTotal: 0, weapons: 0, props: 0, failed: 0 };
 let aniso = 4, light = false; // light = phones: smaller textures, fewer bodies
 // shrink a texture before it ever reaches the GPU (a 1024 map costs 5.3 MB of video memory, a 512 one 1.3 MB)
@@ -167,8 +168,8 @@ export function syncAvatar(h) {
 	// sitting, jumping and falling (and for the arms whenever a weapon is raised)
 	if (clipsReady && !R.mixer) makeMixer(R);
 	const now = performance.now(), dtm = Math.min(.1, (now - (R.last || now)) / 1000);
-	const mocap = !!R.mixer && !ps.sit && !ps.yield && !ps.air && !(h.rotation.x || h.rotation.z);
-	const armsProc = !mocap || (ps.aim || 0) > .05 || (ps.punch || 0) > 0 || ps.guard > 0 || ps.punchL > 0;
+	const mocap = !!R.mixer && !ps.sit && !ps.yield && !(ps.cower > 0) && !(ps.crouch > .2) && !ps.air && !(h.rotation.x || h.rotation.z);
+	const armsProc = !mocap || (ps.aim || 0) > .05 || (ps.punch || 0) > 0 || ps.guard > 0 || ps.punchL > 0 || ps.handsUp > 0 || ps.phone > 0;
 	if (R.mixer) {
 		h.getWorldPosition(_v);
 		const d = Math.hypot(_v.x - R.lastPos.x, _v.z - R.lastPos.z);
@@ -187,7 +188,7 @@ export function syncAvatar(h) {
 	R.mocap = mocap;
 	for (let i = 0; i < R.items.length; i++) {
 		const it = R.items[i], parentRR = it.pi < 0 ? avq : R.rr[it.pi];
-		if (it.m && (!mocap || (armsProc && it.arm && (!it.offArm || ps.twoHand || ps.punch > 0 || ps.guard > 0 || ps.punchL > 0)))) {
+		if (it.m && (!mocap || (armsProc && it.arm && (!it.offArm || ps.twoHand || ps.punch > 0 || ps.guard > 0 || ps.punchL > 0 || ps.handsUp > 0)))) {
 			R.rr[i].multiplyQuaternions(DQ[it.m.d], it.m.pre);
 			it.o.quaternion.copy(_q.copy(parentRR).invert().multiply(R.rr[i]));
 		} else if (mocap) R.rr[i].multiplyQuaternions(parentRR, it.o.quaternion);
@@ -433,6 +434,7 @@ const CARS = { hyper: { file: 'concept', front: 1.49, rear: -1.31, wy: .38 } };
 const carTpl = {}, carWait = {};
 let enabled = false;
 export function registerCar(g) {
+	if (RC.usable(g.userData.V)) return RC.register(g);
 	const t = g.userData.type, C = CARS[t];
 	if (!enabled) return;
 	if (!C) { if (!g.userData.V.bike) wantWheels(g); return; }

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _m = new THREE.Matrix4(), _inv = new THREE.Matrix4(), _s = new THREE.Sphere();
-export const isGlass = m => !Array.isArray(m) && (m.transmission > 0 || m.transparent && m.opacity < .95 && m.opacity > .02) && !(m.emissiveIntensity > 0 && m.emissive?.getHex());
+export const isGlass = m => !Array.isArray(m) && m.name !== 'car lens' && (m.transmission > 0 || m.transparent && m.opacity < .95 && m.opacity > .02) && !(m.emissiveIntensity > 0 && m.emissive?.getHex());
 
 // every drawn body mesh except the people inside
 function bodyMeshes(car) {
@@ -135,14 +135,25 @@ export function work(ms = 2.5) {
 export function syncWear(car) {
 	const w = car.wear, u = car.obj.userData; if (!w) return;
 	if (w.real !== u.real) { w.real = u.real; for (let i = jobs.length - 1; i >= 0; i--) if (jobs[i].w === w) jobs.splice(i, 1); for (const D of w.dents) for (const o of bodyMeshes(car)) applyDent(car, o, D, D.fine); const z = [...w.out]; w.out.clear(); for (const k of z) breakGlass(car, k); } // the real model arrived after the crash
+	syncFarGlass(car);
 	if (!u.far || !u.isFar || w.far === u.far && w.farN === w.dents.length) return;
 	if (w.far !== u.far) { w.far = u.far; w.farN = 0; }
 	for (const o of u.far.children) {
 		const d = w.dents.slice(w.farN); if (!d.length) break;
-		if (!o.userData.wearSrc) { o.userData.wearSrc = o.geometry; o.geometry = o.geometry.clone(); }
-		for (const D of d) push(o.geometry, D.p, D.d, D.r, D.depth, D.seed);
+		if (!o.isMesh || Array.isArray(o.material) || o.position.lengthSq()) continue; // roof signs and body kits keep their shape
+		const g = own(o); for (const D of d) push(g, D.p, D.d, D.r, D.depth, D.seed);
 	}
 	w.farN = w.dents.length;
+}
+// real models show their windows from far away too: take out the broken ones
+function syncFarGlass(car) {
+	const w = car.wear, u = car.obj.userData; if (!u.isFar || !u.far || !w.out.size || w.farOut === w.out.size && w.farGlass === u.far) return;
+	w.farOut = w.out.size; w.farGlass = u.far;
+	for (const o of u.far.children) if (o.isMesh && isGlass(o.userData.origMat || o.material)) {
+		const g = o.geometry, n = count(g), keep = [];
+		for (let i = 0; i < n; i += 3) { const z = tri(g, IDENT, i).zone; if (!w.out.has(z) && !w.out.has('all')) for (let k = 0; k < 3; k++) keep.push(g.index ? g.index.getX(i + k) : i + k); }
+		if (keep.length < n) own(o).setIndex(new THREE.BufferAttribute(new Uint32Array(keep), 1));
+	}
 }
 export function repair(car) {
 	const w = car.wear; if (!w) return; car.wear = null;
@@ -150,6 +161,7 @@ export function repair(car) {
 }
 
 // ---------------------------------------------------------------- windows
+const IDENT = new THREE.Matrix4();
 const zoneOf = (nx, ny, nz, x, z) => Math.abs(nz) > .33 && Math.abs(nz) > Math.abs(nx) ? (nz > 0 ? 'front' : 'rear') : Math.abs(ny) > .8 ? 'top' : (x > 0 ? 'left' : 'right');
 function eachGlass(car, f) { for (const o of bodyMeshes(car)) if (isGlass(o.userData.origMat || o.material)) f(o, toBody(car, o)); }
 function tri(g, M, i) {
