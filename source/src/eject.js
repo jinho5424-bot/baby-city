@@ -22,7 +22,7 @@ export function makeChute() {
 	const g = new THREE.Group(), m = new THREE.Mesh(geo[0], cloth); m.castShadow = true; g.add(m, new THREE.LineSegments(geo[1], cord)); return g;
 }
 
-// ctx: craft.js context plus { floorY(x, z, y), onLand(p), fire(p), shore(p) }
+// ctx: craft.js context plus { floorY(x, z, y), onLand(p), fire(p) }
 export function createEject(ctx) {
 	let J = null; // the jump in progress
 	function start(u, v) {
@@ -47,7 +47,7 @@ export function createEject(ctx) {
 		if (J.chute) { const s = .1 + .9 * J.open; J.chute.scale.set(s, .4 + .6 * J.open, s); J.chute.position.copy(p.pos); J.chute.rotation.set(clamp((Math.cos(a) * p.vel.z + Math.sin(a) * p.vel.x) * .012, -.2, .2), a, Math.sin(J.t * 1.3) * .05, 'YXZ'); }
 		if (!down) return;
 		p.pos.y = f; p.vel.set(0, 0, 0); ctx.thud(.5); const wet = !ctx.onLand(p.pos); end();
-		if (wet) { ctx.shore(p); ctx.camState.snap = true; ctx.toast('바다에 떨어졌지만 구조대가 해변으로 데려다줬어요'); } else ctx.toast('무사히 착지했어요!');
+		if (wet) ctx.toast('바다에 떨어졌어요 · 헤엄쳐서 나오세요'); else ctx.toast('무사히 착지했어요!');
 	}
 	return { start, step, end, get on() { return !!J; }, get open() { return !!J?.chute; } };
 }
