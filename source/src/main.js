@@ -1,4 +1,5 @@
 // 응애마을 REALISTIC — main game
+import { createPadEditor } from './padedit.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -46,7 +47,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release
-const GAME_VERSION = 'v1.16.1 「비싼 총」';
+const GAME_VERSION = 'v1.17.0 「내 손에 맞게」';
 $('ver').textContent = GAME_VERSION;
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
 function checkUpdate() {
@@ -178,7 +179,7 @@ const QUALITY = {
 };
 const isLow = () => S.quality === 'low' || S.quality === 'min';
 // drawing buffer pixels per CSS pixel before dynamic resolution
-const basePR = () => { const p = (QUALITY[S.quality] || QUALITY.low).pr; return isTouch ? (S.quality === 'low' ? 1 : Math.min(p, 2)) : p; };
+const basePR = () => { const p = (QUALITY[S.quality] || QUALITY.low).pr; return isMobile ? (S.quality === 'low' ? 1 : Math.min(p, 2)) : p; };
 const GradeShader = {
 	uniforms: { tDiffuse: { value: null }, time: { value: 0 }, vig: { value: .32 }, hurt: { value: 0 } },
 	vertexShader: 'varying vec2 vUv; void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -198,8 +199,8 @@ const GradeShader = {
 function setupPost() {
 	if (!QUALITY[S.quality]) S.quality = 'low';
 	const q = { ...QUALITY[S.quality] };
-	if (isTouch) { q.shadow = Math.min(q.shadow, 2048); q.water = false; q.soft = false; }
-	renderer.shadowMap.type = isTouch ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+	if (isMobile) { q.shadow = Math.min(q.shadow, 2048); q.water = false; q.soft = false; }
+	renderer.shadowMap.type = isMobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 	q.pr = basePR() * DR.scale;
 	renderer.setPixelRatio(q.pr);
 	renderer.setSize(innerWidth, innerHeight, false);
@@ -217,8 +218,8 @@ function setupPost() {
 		gtao.output = GTAOPass.OUTPUT.Default;
 		gtao.blendIntensity = .9;
 		gtao.updateGtaoMaterial({ radius: .55, distanceExponent: 1.4, thickness: 1.2, scale: 1, samples: S.quality === 'ultra' ? 16 : 10, distanceFallOff: 1, screenSpaceRadius: false });
-		gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, radiusExponent: 1, rings: 2, samples: isTouch ? 8 : 16 });
-		if (isTouch) gtao.updateGtaoMaterial({ samples: 8 });
+		gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, radiusExponent: 1, rings: 2, samples: isMobile ? 8 : 16 });
+		if (isMobile) gtao.updateGtaoMaterial({ samples: 8 });
 		// ambient occlusion reads the depth of the picture that was just drawn instead of drawing the whole city a second time
 		gtao._renderGBuffer = false;
 		for (const m of [gtao.gtaoMaterial, gtao.pdMaterial]) { m.defines.NORMAL_VECTOR_TYPE = 0; m.uniforms.tNormal.value = null; m.needsUpdate = true; }
@@ -231,7 +232,7 @@ function setupPost() {
 	outputPass = new OutputPass(); composer.addPass(outputPass);
 	grade = new ShaderPass(GradeShader); composer.addPass(grade);
 	// phones have tiny dense pixels: SMAA buys little there, skip it
-	if (q.smaa && !isTouch) { smaa = new SMAAPass(innerWidth * q.pr, innerHeight * q.pr); composer.addPass(smaa); } else smaa = null;
+	if (q.smaa && !isMobile) { smaa = new SMAAPass(innerWidth * q.pr, innerHeight * q.pr); composer.addPass(smaa); } else smaa = null;
 	// shadows
 	sun.castShadow = q.shadow > 0;
 	sun.shadow.mapSize.set(q.shadow || 512, q.shadow || 512);
@@ -273,7 +274,7 @@ addEventListener('resize', () => fitView());
 let touchRot = 0;
 function applyOrient() {
 	if (!isTouch) return;
-	const devPortrait = innerHeight > innerWidth, want = S.orient || 'landscape';
+	const devPortrait = innerHeight > innerWidth, want = isMobile ? S.orient || 'landscape' : 'auto'; // never turn a laptop's picture sideways
 	const rot = want === 'landscape' && devPortrait ? 90 : want === 'portrait' && !devPortrait ? -90 : 0;
 	if (rot === touchRot && document.body.dataset.o === want) return;
 	touchRot = rot; document.body.dataset.o = want;
@@ -420,7 +421,7 @@ addEventListener('mousemove', e => {
 canvas.addEventListener('wheel', e => { if (game.started && !uiOpen) { const dir = Math.sign(e.deltaY); cycleWeapon(dir); } }, { passive: true });
 document.addEventListener('pointerlockerror', () => { if (!mouse.locked) noLockFallback(); });
 document.addEventListener('pointerlockchange', () => {
-	if (isTouch) return;
+	if (isTouch) { if (document.pointerLockElement) document.exitPointerLock(); return; }
 	mouse.locked = document.pointerLockElement === canvas;
 	if (mouse.locked) mouse.noLock = false;
 	if (!mouse.locked && game.started && !uiOpen && !photo.active && !game.fading) openPause();
@@ -433,6 +434,7 @@ function onEscape() {
 	if (uiOpen === 'phone') { closePhone(); return; }
 	if (uiOpen === 'map') { $('bigmap').hidden = true; uiOpen = null; return; }
 	if (uiOpen === 'net') { closeNet(); return; }
+	if (uiOpen === 'padedit') { padEditor.close(false); return; }
 	if (uiOpen === 'pause') { closePause(); return; }
 	openPause();
 }
@@ -452,7 +454,7 @@ let craft = null; // boats, yacht, helicopter, plane (craft.js)
 function buildEverything() {
 	buildWorld(scene, { night });
 	if (useRealModels()) {
-		AS.start({ aniso: Math.min(isTouch ? 4 : 8, renderer.capabilities.getMaxAnisotropy()), player: S.avatar ?? 0, light: isTouch, people: isTouch ? 8 : S.quality === 'medium' ? 14 : 24 });
+		AS.start({ aniso: Math.min(isMobile ? 4 : 8, renderer.capabilities.getMaxAnisotropy()), player: S.avatar ?? 0, light: isMobile, people: isMobile ? 8 : S.quality === 'medium' ? 14 : 24 });
 		AS.swapProps(scene, world).then(() => { chunkObjs = null; });
 		AS.swapTextures(world);
 	}
@@ -644,8 +646,8 @@ class Car {
 		}
 		const d = this.camD = this.pos.distanceTo(camera.position);
 		o.visible = d < (isLow() ? 120 : S.quality === "medium" ? 160 : 220) * DETAIL[DR.level];
-		if (o.visible) LOD.carLod(o, !this.wrecked && this !== player?.car && d > (u.isFar ? 1 : 1.12) * (isTouch || isLow() ? 26 : 42));
-		if (this.occ.length) { const ov = d < (isTouch ? 55 : 90); if (this.occ[0].visible !== ov) for (const p of this.occ) p.visible = ov; }
+		if (o.visible) LOD.carLod(o, !this.wrecked && this !== player?.car && d > (u.isFar ? 1 : 1.12) * (isMobile || isLow() ? 26 : 42));
+		if (this.occ.length) { const ov = d < (isMobile ? 55 : 90); if (this.occ[0].visible !== ov) for (const p of this.occ) p.visible = ov; }
 	}
 	remove() { scene.remove(this.obj); const i = cars.indexOf(this); if (i >= 0) cars.splice(i, 1); }
 }
@@ -918,7 +920,7 @@ function updateNPC(n, dt) {
 	n.k = 1; n.walkT += dt * sp * 3.6;
 	if (n.pos.distanceTo(player.pos) > 180) placeNPC(n, player.pos);
 	const dc = n.pos.distanceTo(camera.position);
-	const vis = dc < (isTouch ? 45 : 75) && n.near;
+	const vis = dc < (isMobile ? 45 : 75) && n.near;
 	n.model.visible = vis;
 	AS.wantAvatar(n.model, vis && dc < avDist() && n.avOk, n.avSeed);
 	if (vis) humanLod(n.model, dc);
@@ -930,9 +932,9 @@ function updateNPC(n, dt) {
 }
 // human LOD: tiny face/detail parts only up close, shadows only within mid range
 const camFwd = new V3();
-const avDist = () => isTouch ? 24 : 45; // realistic avatars within this range, low-poly stand-ins beyond
+const avDist = () => isMobile ? 24 : 45; // realistic avatars within this range, low-poly stand-ins beyond
 function humanLod(m, d) {
-	const u = m.userData, near = isTouch || isLow() ? 9 : 15, wd = d < near * .7 ? 1 : 0, ws = d < (isTouch ? 18 : 30) ? 1 : 0;
+	const u = m.userData, near = isMobile || isLow() ? 9 : 15, wd = d < near * .7 ? 1 : 0, ws = d < (isMobile ? 18 : 30) ? 1 : 0;
 	if (u.avOn) { u.lodD = wd; AS.avatarShadow(m, !!ws); return; }
 	if (u.lodD !== wd) { u.lodD = wd; if (u.show !== 'far') for (const o of u.det) o.visible = !!wd; }
 	LOD.showHuman(m, d < (u.show === 'far' ? near : near * 1.15) ? 'near' : 'far');
@@ -1282,7 +1284,7 @@ function phoneApp(id) {
 		phoneBtn(sc, '수배 해제', '경찰이 추격을 멈추고 돌아갑니다', fee || null, !!game.wanted && !game.heist, () => { game.wanted = 0; game.heat = 0; for (const c of [...cars]) if (c.police && c !== player.car) { c.ai && (c.ai.mode = 'idle'); c.siren = false; } toast('수배 해제 · 변호사 처리 완료'); phoneApp('lawyer'); });
 	} else if (id === 'ammo') {
 		const sc = phonePage('탄약 배달', '가진 총 탄약을 가득 채워 드립니다 (배달비 포함 2배 가격).');
-		MD.WEAPONS.forEach((w, i) => { if (!S.weapons[i] || !w.cap) return; const pr = MD.ammoPrice(w) * 2; phoneBtn(sc, w.name, `${S.ammo[i].mag} / ${S.ammo[i].res}`, pr, true, () => { S.ammo[i] = { mag: weaponCap(i), res: w.reserve }; toast(`${w.name} 탄약 배달 완료`); phoneApp('ammo'); }); });
+		MD.WEAPONS.forEach((w, i) => { if (!S.weapons[i] || !w.cap) return; const pr = Math.round(w.price * .3); phoneBtn(sc, w.name, `${S.ammo[i].mag} / ${S.ammo[i].res}`, pr, true, () => { S.ammo[i] = { mag: weaponCap(i), res: w.reserve }; toast(`${w.name} 탄약 배달 완료`); phoneApp('ammo'); }); });
 	} else if (id === 'jobs') {
 		const sc = phonePage('일자리', `평균 연봉 약 $100,000 (시급 $40~54). 게임 1시간 = 실제 1분. 누적 근로소득 ${fmt(S.jobEarned || 0)}`);
 		if (game.gig) phoneBtn(sc, `근무 중: ${game.gig.T.title}`, `${game.gig.i + 1}/${game.gig.stops.length} 단계 · 근무 취소하려면 누르세요`, 0, true, () => { endGig(false); phoneApp('jobs'); });
@@ -1517,7 +1519,7 @@ function updatePlayerCar(dt) {
 	}
 	if (isTouch) wheelUpdate(dt);
 	const st = clamp((keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0) + (isTouch ? wheelSteer() : 0), -1, 1);
-	c.steer = lerp(c.steer, st, 1 - Math.exp(-(isTouch ? 14 : 8) * dt));
+	c.steer = lerp(c.steer, st, 1 - Math.exp(-(isTouch && S.steerMode !== 'arrows' ? 14 : 8) * dt));
 	c.hand = keys.has(' ') || c.gear === 'P';
 	c.wet = wetGrip();
 	// nitro: tank refills over ~12 s, burns in ~3 s
@@ -2368,7 +2370,7 @@ function openShop(kind) {
 			const owned = S.weapons[i], mel = w.base === 'melee';
 			if (owned && mel) return; // nothing to refill
 			const free = tut.on && steps[tut.i]?.id === 'buy' && i === 1;
-			const price = free ? 0 : owned ? MD.ammoPrice(w) : w.price;
+			const price = free ? 0 : owned ? Math.round(w.price * .15) : w.price;
 			const b = document.createElement('button'); b.className = 'item';
 			b.innerHTML = `<span class="sw" style="background:#2a2c30"></span><span class="d"><strong>${w.name}${owned ? ' · 탄약 보충' : ''}</strong><small>${mel ? '근접무기 · 피해 ' + w.dmg + (w.blade ? ' · 날붙이' : ' · 둔기') : owned ? '탄창 ' + w.cap + '발 · 예비탄 ' + w.reserve + '발' : '피해 ' + w.dmg + (w.pellets ? '×' + w.pellets : '') + ' · ' + (w.auto ? '자동 ' : '') + Math.round(60 / w.rate) + 'RPM · 사거리 ' + w.range + 'm' + (w.scope ? ' · 조준경' : '')}</small></span><em>${free ? '무료' : fmt(price)}</em>`;
 			b.disabled = S.cash < price;
@@ -2515,7 +2517,7 @@ function updateLampLights() {
 	const on = n > .08;
 	if (on !== nightLightsOn) { // toggled only at dusk / dawn (each toggle recompiles shaders once)
 		nightLightsOn = on;
-		const cap = Math.min((QUALITY[S.quality] || QUALITY.low).lamps, isTouch ? 3 : 99);
+		const cap = Math.min((QUALITY[S.quality] || QUALITY.low).lamps, isMobile ? 3 : 99);
 		lampLights.forEach((l, i) => l.visible = on && i < cap);
 		headL.visible = on;
 	}
@@ -2786,7 +2788,7 @@ function updateWeather(dt) {
 	const wx = WX[S.weather];
 	// rain: a box of streaks that follows the camera
 	if (wx.rain && !weather.drops) {
-		const N = isTouch ? 1500 : 4000, pos = new Float32Array(N * 6);
+		const N = isMobile ? 1500 : 4000, pos = new Float32Array(N * 6);
 		for (let i = 0; i < N; i++) { const x = (rand() - .5) * 60, y = rand() * 30, z = (rand() - .5) * 60; pos.set([x, y, z, x + .05, y - .6, z], i * 6); }
 		const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
 		weather.drops = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xaebfd0, transparent: true, opacity: .35, depthWrite: false }));
@@ -3218,6 +3220,11 @@ $('timeSpeed').onchange = e => S.timeSpeed = +e.target.value;
 $('orientSel').onchange = e => { S.orient = e.target.value; $('orientIntro').value = S.orient; applyOrient(); lockOrient(); save(); };
 $('autoResSel').onchange = e => { S.autoRes = e.target.value === 'on'; if (!S.autoRes) { DR.level = 0; if (DR.scale !== 1) { DR.scale = 1; setupPost(); } } save(); };
 $('wheelSens').oninput = e => { S.wheelSens = +e.target.value; $('wheelSensV').textContent = S.wheelSens.toFixed(1); save(); };
+function applySteerMode() {
+	const v = S.steerMode === 'arrows' ? 'arrows' : 'wheel';
+	document.body.classList.toggle('arrows', v === 'arrows'); $('steerSel').value = v; wheel.ang = 0; wheel.id = null;
+}
+$('steerSel').onchange = e => { S.steerMode = e.target.value; applySteerMode(); if (tut.on) stepText(); save(); };
 $('runMode').onchange = e => { S.runMode = e.target.value; $('runBtn').hidden = S.runMode === 'auto'; save(); };
 $('saveNow').onclick = () => { save(); toast('저장했습니다'); };
 $('respawn').onclick = () => { closePause(); if (player && !player.dead) die('재설정', '병원에서 다시 시작합니다'); };
@@ -3269,10 +3276,14 @@ function startTutorial() {
 function showStep() {
 	const s = steps[tut.i];
 	$('tutStep').textContent = `튜토리얼 ${tut.i + 1} / ${steps.length}`;
-	$('tutTitle').textContent = s.t; $('tutText').textContent = isTouch ? TOUCH_TEXT[s.id] || s.d : s.d;
-	$('tutKeys').innerHTML = isTouch ? '' : s.k.map(k => `<kbd>${k}</kbd>`).join(' ');
+	stepText();
 	$('tutProg').style.width = (tut.i / steps.length * 100) + '%';
 	tut.t = 0;
+}
+function stepText() {
+	const s = steps[tut.i]; if (!s) return;
+	$('tutTitle').textContent = s.t; $('tutText').textContent = isTouch ? TOUCH_TEXT[s.id] || s.d : s.d;
+	$('tutKeys').innerHTML = isTouch ? '' : s.k.map(k => `<kbd>${k}</kbd>`).join(' ');
 }
 function updateTutorial(dt) {
 	if (!tut.on) { tutMarker && (tutMarker.group.visible = false); return; }
@@ -3426,7 +3437,7 @@ function dynRes(raw) {
 	if (DR.buf.length < 45) return;
 	const ms = DR.buf.sort((a, b) => a - b)[27]; DR.buf = []; // 60th percentile: single hitches don't count
 	if (DR.wait > 0) { DR.wait--; return; }
-	const min = isTouch ? .6 : .55;
+	const min = isMobile ? .6 : .55;
 	if (DR.before) { // did the last reduction pay off?
 		DR.useless = ms > DR.before * .94 ? DR.useless + 1 : 0; DR.before = 0;
 		if (DR.useless >= 2) { DR.useless = 0; DR.hold = DR.level < 2 ? 40 : 400; if (DR.level < 2) DR.level++; setScale(Math.max(DR.scale, .85)); DR.wait = 2; return; }
@@ -3466,7 +3477,7 @@ function warmShaders() {
 	});
 	const list = [...new Set(reps.values())], proxy = { traverse: f => list.forEach(f), traverseVisible() { } };
 	const vis = [...lampLights, headL].map(l => [l, l.visible]), rt = renderer.getRenderTarget();
-	const cap = Math.min(QUALITY[S.quality].lamps, isTouch ? 3 : 99);
+	const cap = Math.min(QUALITY[S.quality].lamps, isMobile ? 3 : 99);
 	renderer.setRenderTarget(composer.renderTarget1);
 	for (const on of [night.value > .08, night.value <= .08]) {
 		lampLights.forEach((l, i) => l.visible = on && i < cap); headL.visible = on;
@@ -3532,7 +3543,7 @@ function step(dt) {
 	carCollisions();
 	// only the closest pedestrians are drawn (the rest keep walking unseen) so a 10x crowd stays smooth
 	if ((game.npcTick = (game.npcTick || 0) + 1) % 12 === 1) {
-		const cp = camera.position, cap = (isTouch || isLow() ? 22 : 48) * DETAIL[DR.level] * (S.quality === 'min' ? .6 : 1), avCap = (isTouch ? 8 : S.quality === 'medium' ? 14 : 24) * DETAIL[DR.level];
+		const cp = camera.position, cap = (isMobile || isLow() ? 22 : 48) * DETAIL[DR.level] * (S.quality === 'min' ? .6 : 1), avCap = (isMobile ? 8 : S.quality === 'medium' ? 14 : 24) * DETAIL[DR.level];
 		const order = npcs.map(n => [n, (n.pos.x - cp.x) ** 2 + (n.pos.z - cp.z) ** 2]).sort((a, b) => a[1] - b[1]);
 		order.forEach(([n], i) => { n.near = i < cap; n.avOk = i < avCap; });
 	}
@@ -3582,7 +3593,7 @@ const VIEW_DIST = { min: 170, low: 260, medium: 380, high: 520, ultra: 700 };
 function cullChunks() {
 	if (!chunkObjs) { chunkObjs = []; scene.traverse(o => { if (o.userData.chunk) chunkObjs.push(o); }); for (const o of chunkObjs) LOD.freeze(o); }
 	else if ((cullChunks.n = (cullChunks.n || 0) + 1) % 6 && !photo.active) return;
-	const R = (VIEW_DIST[S.quality] || 400) * DETAIL[DR.level] + 85, far = isTouch || isLow() ? 1 : 2, cx = camera.position.x, cz = camera.position.z;
+	const R = (VIEW_DIST[S.quality] || 400) * DETAIL[DR.level] + 85, far = isMobile || isLow() ? 1 : 2, cx = camera.position.x, cz = camera.position.z;
 	for (const o of chunkObjs) { const c = o.userData.chunk; const d = Math.hypot(c.x - cx, c.z - cz), L = o.userData.lod; o.visible = photo.active || d < R; if (L) { const e = d - 85; if (L.hide && e > L.hide * far * .5) o.visible = false; const g = e > L.at * far ? L.far : L.near; if (o.geometry !== g) o.geometry = g; } }
 }
 function render(dt) {
@@ -3597,7 +3608,11 @@ function render(dt) {
 
 
 // ================================================================ touch / mobile controls
-const isTouch = /[?&]touch=1/.test(location.search) || (!/[?&]touch=0/.test(location.search) && 'ontouchstart' in window && matchMedia('(pointer: coarse)').matches);
+const forcedInput = /[?&]touch=[01]/.test(location.search); // ?touch=1 / ?touch=0 pins the control mode
+// phone or tablet: decides graphics and crowd budgets, never changes while playing
+const isMobile = /[?&]touch=1/.test(location.search) || (!forcedInput && 'ontouchstart' in window && matchMedia('(pointer: coarse)').matches);
+// on-screen controls in use: follows the last input, so touchscreen laptops (Chromebooks) can switch at any time
+let isTouch = isMobile;
 const touchState = { stickId: null, lookId: null, sx: 0, sy: 0, lx: 0, ly: 0, mx: 0, my: 0 };
 // on-screen steering wheel: turned with one finger around its centre, up to ±540°, springs back to centre
 const wheel = { id: null, ang: 0, last: 0, cx: 0, cy: 0, shown: null };
@@ -3614,17 +3629,48 @@ const TOUCH_TEXT = {
 	jump: '점프 버튼을 눌러 보세요.',
 	view: '시점 버튼을 두 번 눌러 1인칭과 3인칭을 바꿔 보세요.',
 	car: '파란 표시가 있는 연습용 해치백까지 걸어가 탑승 버튼을 누르세요.',
-	drive: '방향키 ▲ 가속, ▼ 브레이크·후진, ◀▶ 조향입니다. 점프 버튼은 핸드브레이크. 파란 표시가 있는 사격장 앞까지 운전하세요.',
+	get drive() { return (S.steerMode === 'arrows' ? '◀ ▶ 버튼으로' : '왼쪽 핸들을 돌려') + ' 방향을 바꾸고, 엑셀·브레이크 페달로 달리고 멈춥니다. 조향 방식은 메뉴에서 바꿀 수 있습니다. 파란 표시가 있는 사격장 앞까지 운전하세요.'; },
 	exit: '멈춘 뒤 탑승 버튼으로 내리세요.',
 	buy: 'HARBOR RANGE 입구(파란 표시)에서 탑승 버튼(상호작용)을 눌러 피스톨을 받으세요. 튜토리얼 중엔 무료입니다.',
 	shoot: '사격선(파란 표시)으로 가서 무기 버튼으로 피스톨을 꺼내고, 조준 버튼을 켠 뒤 사격 버튼으로 표적을 3번 맞히세요.',
 	photo: '포토 버튼을 누르면 게임이 멈추고 패스 트레이싱(레이트레이싱)으로 장면을 그립니다. 몇 초 지켜본 뒤 종료를 누르세요.',
 	end: '지도 버튼은 큰 지도, 메뉴 버튼은 그래픽 설정입니다. 시장의 초록 표시에서 배달 일을 받아 돈을 벌어 보세요.',
 };
+function setTouchMode(on) {
+	if (forcedInput || on === isTouch || uiOpen === 'padedit') return;
+	isTouch = on;
+	document.body.classList.toggle('touch', on);
+	mouse.left = mouse.right = mouse.drag = photo.drag = false; $('aimBtn')?.classList.remove('lit');
+	if (on) {
+		applyOrient();
+		if (game.started) setupTouch();
+		document.exitPointerLock?.();
+	} else {
+		mouse.locked = false; mouse.noLock = !canvas.requestPointerLock;
+		wheel.ang = 0; $('pad').hidden = true; $('tut').classList.remove('mini');
+		if (touchRot) { touchRot = 0; document.body.classList.remove('rot90', 'rotm90'); }
+		document.body.classList.remove('pui'); delete document.body.dataset.o;
+	}
+	fitView(true);
+	if (!game.started) return;
+	if (tut.on) stepText();
+	toast(on ? '📱 모바일 모드' : '🖥️ PC 모드 · 화면을 클릭하면 마우스로 둘러봅니다');
+}
+// finger on the screen = mobile mode, mouse click or movement keys = PC mode
+addEventListener('pointerdown', e => { if (e.pointerType === 'touch') setTouchMode(true); else if (e.pointerType === 'mouse') setTouchMode(false); }, true);
+addEventListener('touchstart', () => setTouchMode(true), { capture: true, passive: true });
+addEventListener('keydown', e => {
+	if (!isTouch || e.repeat || e.isComposing || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName)) return;
+	if (touchState.stickId !== null || touchState.lookId !== null || wheel.id !== null) return; // a finger is still steering
+	if (/^(Key[WASD]|Arrow(Up|Down|Left|Right))$/.test(e.code)) setTouchMode(false);
+}, true);
+let touchReady = false;
 function setupTouch() {
 	document.body.classList.add('touch');
 	mouse.locked = true;
 	const pad = $('pad'); pad.hidden = false;
+	if (touchReady) return; // listeners are attached only once
+	touchReady = true;
 	const stick = $('stick'), nub = $('nub');
 	const R = 60;
 	let run = false;
@@ -3723,8 +3769,15 @@ function goFullscreen() {
 	const de = document.documentElement;
 	try { const r = (de.requestFullscreen || de.webkitRequestFullscreen).call(de, { navigationUI: 'hide' }); r?.then?.(() => S.orient !== 'auto' && screen.orientation?.lock?.(S.orient || 'landscape').catch(() => { })).catch(() => { }); } catch { }
 }
+// player-made control layout (menu > 버튼 위치 바꾸기)
+const padEditor = createPadEditor({
+	$, rot: () => touchRot, getLayout: () => S.padLayout, setLayout: l => { S.padLayout = l; save(); },
+	onClose: saved => { uiOpen = null; updateTouchUI(); toast(saved ? '버튼 배치를 저장했습니다' : '버튼 배치를 바꾸지 않았습니다'); },
+});
+$('padEditBtn').onclick = () => { closePause(); keys.clear(); uiOpen = 'padedit'; padEditor.open(); };
 function updateTouchUI() {
 	if (!isTouch) return;
+	if (uiOpen === 'padedit') { padEditor.update(); return; }
 	const pad = $('pad');
 	const rk = game.ride?.D.kind;
 	pad.classList.toggle('driving', (!!player?.car || !!rk) && !game.drone);
@@ -3733,6 +3786,7 @@ function updateTouchUI() {
 	if (!rk) pad.dataset.rk = '';
 	if (rk && isTouch) wheelUpdate(1 / 60);
 	pad.hidden = !!uiOpen || photo.active || !game.started;
+	padEditor.update();
 	if (player && isMelee(weapon()) && mouse.right) { mouse.right = false; $('aimBtn')?.classList.remove('lit'); }
 }
 // ================================================================ start
@@ -3754,7 +3808,7 @@ function startGame() {
 		world.pois.tutDrive = new V3(world.pois.gunshop.x, 0, RZ[2] + 2.5);
 		// traffic + parked cars at the dealer
 		const palette = ['#ae4f43', '#496f8c', '#d3b46c', '#dad3bd', '#516956', '#6e576e', '#363e42', '#1d1f22', '#f2f2f0', '#8a1c1c'];
-		const nTraffic = isTouch ? 14 : 26, nPeople = isTouch ? 120 : 260;
+		const nTraffic = isMobile ? 14 : 26, nPeople = isMobile ? 120 : 260;
 		for (let i = 0; i < nTraffic; i++) { const types = ['hatch', 'hatch', 'sedan', 'sedan', 'pickup', 'bike']; const c = new Car(types[i % types.length], palette[(rand() * palette.length) | 0], 0, 0, 0, { ai: { mode: 'traffic' } }); spawnTraffic(c, true); }
 		const L = world.pois.dealerLot;
 		['sedan', 'pickup', 'hatch'].forEach((t, i) => { const c = new Car(t, MD.VEHICLES[t].color, L.x + 22 + i * 2.8 + 1.4, L.z, Math.PI, {}); c.hand = true; c.forSale = true; });
@@ -3775,12 +3829,13 @@ function startGame() {
 		toast('응애마을에 오신 걸 환영합니다');
 	}, 30);
 }
+applySteerMode();
 $('orientIntro').value = S.orient || 'landscape';
 $('orientIntro').onchange = e => { S.orient = e.target.value; $('orientSel').value = S.orient; applyOrient(); save(); };
 function lockOrient() { if (S.orient && S.orient !== 'auto') screen.orientation?.lock?.(S.orient).catch(() => { }); else screen.orientation?.unlock?.(); }
 $('start').onclick = startGame;
 if (isTouch) document.body.classList.add('touch');
-if (isTouch && !localStorage.getItem(SAVE_KEY)) S.quality = 'low';
+if (isMobile && !localStorage.getItem(SAVE_KEY)) S.quality = 'low';
 // Retina Macs render a lot of pixels; start them one step lower (still changeable on the start screen / menu)
 else if (!localStorage.getItem(SAVE_KEY) && /Mac/.test(navigator.platform || navigator.userAgent) && devicePixelRatio > 1 && S.quality === 'high') S.quality = 'medium';
 $('qIntro').value = S.quality; $('realIntro').value = S.real || 'auto';
