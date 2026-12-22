@@ -70,7 +70,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v1.49.0 「버그 대청소」';
+const GAME_VERSION = 'v1.50.0 「버그 대청소」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -340,6 +340,7 @@ const snd = createSound({
 	audio, S, camera, get cars() { return cars; }, get npcs() { return npcs; }, get game() { return game; }, get isMobile() { return isMobile; }, player: () => player, night: () => night.value, rain: () => WX[S.weather || 'clear'].rain,
 	blocked: () => blockedNow,
 	siren: () => sirenCar,
+	remotes: () => online?.on ? online.remotes() : [],
 	sexOf(n) {
 		if (sexes.has(n)) return sexes.get(n);
 		const i = n.model?.userData.rig?.idx; if (i == null) return (n.avSeed | 0) % 2 ? 'm' : 'f';
@@ -358,8 +359,9 @@ function shore(x, z) {
 	const I = world.island; if (!I) return 0;
 	return clamp(1 - Math.min(x - I.GX0, I.GX1 - x, z - I.GZ0, I.GZ1 - z) / 90, 0, 1);
 }
-function sfxShot(kind, distGain = 1, type = kind, quiet = false) {
-	if (snd.shot(type, distGain, quiet)) return;
+// pos: where the shot was fired when it was not the player
+function sfxShot(kind, distGain = 1, type = kind, quiet = false, pos = null) {
+	if (snd.shot(type, distGain, quiet, pos)) return;
 	const ctx = audio.ctx; if (!ctx) return;
 	const t = ctx.currentTime, src = ctx.createBufferSource(); src.buffer = audio.noise;
 	const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(kind === 'shotgun' ? 2200 : 3500, t); f.frequency.exponentialRampToValueAtTime(300, t + .25);
@@ -376,8 +378,8 @@ function sfxTone(freq, dur = .12, type = 'sine', vol = .15) {
 	o.type = type; o.frequency.value = freq; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
 	o.connect(g); g.connect(audio.master); o.start(t); o.stop(t + dur + .02);
 }
-function sfxBoom(vol = 1) {
-	if (snd.boom(vol)) return;
+function sfxBoom(vol = 1, pos = null) {
+	if (snd.boom(vol, pos)) return;
 	const ctx = audio.ctx; if (!ctx) return;
 	const t = ctx.currentTime, src = ctx.createBufferSource(); src.buffer = audio.noise;
 	const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(1800, t); f.frequency.exponentialRampToValueAtTime(120, t + 1.2);
@@ -564,7 +566,7 @@ function buildEverything() {
 		hurt: n => { if (!(S.admin && S.god)) S.health = Math.max(1, S.health - n); },
 		placePlayer: q => { player.pos.set(q.x, groundY(q.x, q.z), q.z); player.vel?.set(0, 0, 0); },
 		setSpeedInfo: h => { game.objOverride = h; },
-		mouse, blast, gunRay, boomFx: blastFx, hurtAir: d => hurtPlayer(d), tone: sfxTone, boom: sfxBoom, thud: sfxThud, smoke, flame: fireBlob, smokeTex, flashTex, day: () => 1 - night.value,
+		mouse, blast, gunRay, boomFx: blastFx, hurtAir: d => hurtPlayer(d), tone: sfxTone, boom: sfxBoom, thud: sfxThud, foley: snd.foley, smoke, flame: fireBlob, smokeTex, flashTex, day: () => 1 - night.value,
 		remotes: () => online.on ? online.remotes() : [], myId: () => online.id, emit: m => online.emit(m),
 		attack: () => guard.drop(),
 		openHangar: t => { hangarAt = t || null; openShop('air'); },
@@ -589,7 +591,7 @@ function buildEverything() {
 	living = createLiving({
 		cityView: createCityView({ scene, renderer, sun, lamps: lampLights, night, cars, light: isMobile || isLow() }),
 		scene, camera, S, $, game, npcs, keys, pressed, mouse, touchState, toast, fmt, save, Human, phonePage, phoneBtn, setWaypoint, sleep, openShop, closeShop, closePhone, skill, skillUp, buffM, selectWeapon,
-		get isTouch() { return isTouch; }, isMobile, player: () => player, night: () => night.value, real: useRealModels, tone: sfxTone, thud: sfxThud, blood: bloodPuff,
+		get isTouch() { return isTouch; }, isMobile, player: () => player, night: () => night.value, real: useRealModels, tone: sfxTone, thud: sfxThud, bark: snd.bark, growl: snd.growl, swing: snd.swing, blood: bloodPuff,
 		reopen: k => { const st = $('shopList').scrollTop; openShop(k); $('shopList').scrollTop = st; },
 		openApp: id => { openPhone(); phoneApp(id); }, openMini: k => fun.openMini(k), snap: () => { camState.snap = true; },
 		showAvatar: () => { AS.wantAvatarIdx(player.model, S.avatar ?? 0); player.model.visible = true; },
@@ -957,7 +959,7 @@ function civFight(n, dt) {
 		if (raySolids(from, dir, d) >= d - 1) {
 			n.shot = true;
 			tracer(from, tgt); muzzleFlash(from.clone().addScaledVector(dir, .5), dir);
-			sfxShot('pistol', clamp(1 - d / 60, .2, 1));
+			sfxShot('pistol', clamp(1 - d / 60, .2, 1), 'pistol', false, from);
 			if (hit) hurtPlayer(1 + rand(), false, n.pos); // citizens never cause arm/leg injuries
 			if (rand() < .3) { n.fall = 2.2; n.fallDir = -1; }
 			if (--n.ammo <= 0) { n.armed = false; n.hostile = 0; n.aim = 0; n.gun.visible = false; n.flee = 8; return false; } // out of bullets: run
@@ -1881,7 +1883,7 @@ function setTarget(tg, up) {
 function melee(w = MD.WEAPONS[0]) {
 	const yaw = S.view === 'first' ? player.camYaw : player.yaw;
 	const f = new V3(Math.sin(yaw), 0, Math.cos(yaw));
-	sfxTone(w.base === 'fist' ? 160 : 110, .06, 'triangle', .08);
+	if (!snd.swing(w.blade)) sfxTone(w.base === 'fist' ? 160 : 110, .06, 'triangle', .08);
 	for (const n of npcs) {
 		if (n.dead) continue;
 		const d = n.pos.clone().sub(player.pos); d.y = 0;
@@ -1973,7 +1975,7 @@ function updatePolice(dt) {
 				const from = c.pos.clone().add(new V3(0, 1.4, 0));
 				tracer(from, player.pos.clone().add(new V3((rand() - .5) * .8, 1.2 + rand() * .4, (rand() - .5) * .8)));
 				muzzleFlash(from, player.pos.clone().sub(from).normalize());
-				sfxShot('pistol', clamp(1 - d / 60, .2, 1));
+				sfxShot('pistol', clamp(1 - d / 60, .2, 1), 'pistol', false, from);
 				if (rand() < .3) hurtPlayer(2 + game.wanted, true, c.pos);
 			}
 		}
@@ -2058,7 +2060,7 @@ function explodeCar(c) {
 		if (d < 7) { o.health = Math.max(0, o.health - 75 * (1 - d / 7)); const k = (7 - d) * 1.5 / Math.max(d, .5); o.vel.x += (o.pos.x - c.pos.x) * k; o.vel.y += (o.pos.z - c.pos.z) * k; if (mine && o.health <= 0) o.shotByPlayer = true; }
 	}
 	game.shake = Math.max(game.shake || 0, clamp(1.3 - dP / 35, 0, 1));
-	sfxBoom(clamp(1 - dP / 150, .12, 1));
+	sfxBoom(clamp(1 - dP / 150, .12, 1), p);
 	if (c.shotByPlayer || c === player.car) { if (c.police) addWanted(1, 'shoot-police'); else if (!c.owned) crime(2); }
 }
 // what an explosion looks and sounds like, also for the ones other players cause
@@ -2069,7 +2071,7 @@ function blastFx(p, r) {
 	for (let i = 0; i < 10; i++) smoke(p.clone().add(new V3((rand() - .5) * r * .4, 1 + rand() * 2, (rand() - .5) * r * .4)), 0x161412, 4 + rand() * r * .3, 3 + rand() * 3);
 	boomLight.position.set(p.x, p.y + 3, p.z); boomLight.intensity = 900; game.boomT = .8;
 	game.shake = Math.max(game.shake || 0, clamp(1.3 - camera.position.distanceTo(p) / 60, 0, 1));
-	sfxBoom(clamp(1 - camera.position.distanceTo(p) / 200, .15, 1));
+	sfxBoom(clamp(1 - camera.position.distanceTo(p) / 200, .15, 1), p);
 }
 // explosion at any point: fireball, damage to people and cars nearby (bombs, missiles)
 function blast(p, r = 10, power = 150, mine = false) {
@@ -3227,7 +3229,7 @@ function updateHeli(dt) {
 	if (seen && game.wanted >= 4 && !player.dead && (h.shootT -= dt) <= 0) {
 		h.shootT = 2.2 + rand() * 1.5;
 		tracer(h.pos.clone().add(new V3(0, -1, 0)), player.pos.clone().add(new V3((rand() - .5) * 1.5, 1, (rand() - .5) * 1.5)));
-		sfxShot('rifle', .5); if (rand() < .3) hurtPlayer(5, true, h.pos);
+		sfxShot('rifle', .5, 'rifle', false, h.pos); if (rand() < .3) hurtPlayer(5, true, h.pos);
 	}
 	if (h.hp <= 0) {
 		for (let i = 0; i < 14; i++) fireBlob(h.pos.clone().add(new V3((rand() - .5) * 3, (rand() - .5) * 2, (rand() - .5) * 3)), 3 + rand() * 3, .8, new V3((rand() - .5) * 4, 2, (rand() - .5) * 4), 0xff8a2a);
@@ -4080,7 +4082,7 @@ const online = createOnline({
 	onNetError: text => { chatLine('🌐 네트워크 오류 · ' + text); toast('⚠️ 네트워크 오류'); },
 	showName: r => { const s = modes.tag(r) || netplay.tagStyle(r); names.show(r.id, { text: s.text, color: s.color, x: r.pos.x, y: r.pos.y + r.tagY, z: r.pos.z, range: r.air ? 600 : 260 }); }, tagHidden: r => modes.hidden(r),
 	onEvent: m => airEvent(m) || netplay.onEvent(m) || modes.onEvent(m), onGame: (g, m) => modes.onGame(g, m),
-	shotFx: (a, b, base, d) => { if (d > 220) return; tracer(a, b); muzzleFlash(a, b.clone().sub(a).normalize()); sfxShot(base === 'fist' || base === 'melee' ? 'pistol' : base, clamp(1 - d / 150, .08, .8)); },
+	shotFx: (a, b, base, d) => { if (d > 220) return; tracer(a, b); muzzleFlash(a, b.clone().sub(a).normalize()); sfxShot(base === 'fist' || base === 'melee' ? 'pistol' : base, clamp(1 - d / 150, .08, .8), base === 'fist' || base === 'melee' ? 'pistol' : base, false, a); },
 });
 function airEvent(m) {
 	if (m.t === 'msl' || m.t === 'flare') { craft?.remoteEvent(m); return true; }
@@ -4142,7 +4144,7 @@ const ai = createAI({
 	horn: v => { if (snd.horn(v)) return; sfxTone(330, .3, 'square', .05 * v); sfxTone(415, .3, 'square', .045 * v); },
 	newHuman: look => { const n = new Human(look, 0, 0); LOD.lazyModel(n.model); return n; },
 });
-const wild = createWild({ cars, npcs, S, game, rand, remotes: () => online.on ? online.remotes() : [], horn: () => { sfxTone(330, .35, 'square', .12); sfxTone(415, .35, 'square', .1); scare(player.pos, 15, 'horn'); } });
+const wild = createWild({ cars, npcs, S, game, rand, remotes: () => online.on ? online.remotes() : [], horn: () => { if (!snd.horn()) { sfxTone(330, .35, 'square', .12); sfxTone(415, .35, 'square', .1); } scare(player.pos, 15, 'horn'); } });
 const modes = createModes({
 	score: (k, n) => rank.add(k, n),
 	clearOut: () => living?.forceOut(), // out of a room, away from the fishing rod
@@ -4150,7 +4152,7 @@ const modes = createModes({
 	groundY, raySolids, nearestNode, neighbors, nodeXZ, districtName, makeMarker, markers, setWaypoint, placeNPC, spawnTraffic, killNPC, npcGun, humanLod, avDist, tracer, muzzleFlash, sfxShot, sfxThud, hurtPlayer, shield: sec => { if (online.on) guard.give(sec); },
 	Car, enterCar, exitCar, selectWeapon, weaponCap, closePhone: () => { if (uiOpen === 'phone') closePhone(); }, page: phonePage, btn: phoneBtn, ask: askBar, drawMap: drawMapCrop, nameTag: online.nameTag,
 	sameCrew: r => netplay.sameCrew(r), blocked: blockedWhy, makeCrate: crateMesh, dieNow: die, snap: () => { camState.snap = true; },
-	sfx: f => sfxTone(f, .14, 'sine', .08), groan: (p, v) => { sfxTone(85 + p, .5, 'sawtooth', .035 * v); sfxTone(62 + p * .7, .7, 'triangle', .06 * v); },
+	sfx: f => sfxTone(f, .14, 'sine', .08), groan: (p, v, n, kind = 'groan') => { if (snd.zombie(kind, n?.pos, p < 0)) return; if (kind !== 'groan') return; sfxTone(85 + p, .5, 'sawtooth', .035 * v); sfxTone(62 + p * .7, .7, 'triangle', .06 * v); },
 	newHuman: look => { const n = new Human(look, 0, 0); LOD.lazyModel(n.model); return n; },
 });
 function openNet() { uiOpen = 'net'; $('net').hidden = false; document.exitPointerLock?.(); keys.clear(); netplay.render(); }
