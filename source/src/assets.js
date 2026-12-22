@@ -8,7 +8,7 @@ import * as TX from './tex.js';
 import { showHuman, slim } from './perf.js';
 import * as RC from './realcars.js';
 
-const BASE = 'assets/';
+export const BASE = 'assets/';
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 export const load = url => new Promise((res, rej) => loader.load(BASE + url, res, undefined, rej));
 export const status = { people: 0, peopleTotal: 0, weapons: 0, props: 0, failed: 0 };

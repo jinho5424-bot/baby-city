@@ -84,7 +84,7 @@ export function createOnline(ctx) {
 		const obj = MD.makeVehicle(c.t, c.col || MD.VEHICLES[c.t].color, { police: c.t === 'police' });
 		registerCar(obj);
 		const u = obj.userData;
-		const occ = MD.makeOccupant(r.look); if (u.seat) occ.position.set(...u.seat); (u.body || obj).add(occ);
+		const occ = MD.makeOccupant(r.look); if (u.seat) occ.position.set(...MD.riderAt(u, u.V)); (u.body || obj).add(occ);
 		ctx.scene.add(obj);
 		r.car = { obj, a: c.a, vf: 0, V: MD.VEHICLES[c.t] };
 	}
