@@ -7,6 +7,7 @@ import * as MD from './models.js';
 import { farProp } from './perf.js';
 import { LOOK, dressCity } from './streets.js';
 import { buildRegions } from './regions.js';
+import { buildStations } from './stations.js';
 import { ROAD, WALK, CURB, WATER_Y, TOWN, BRIDGES, bridgeY, groundY, surf, SURF, setPier, uneven, districtAt } from './land.js';
 export { RX, RZ, ROAD, WALK, CURB, WATER_Y, TOWN, NODES, isNode, neighbors, nextNode, nearestNode, onStreet, nearestLine, groundY, isLand, shoreDist, toLand, surf, SURF, walkable, shoreAt, groundUnder, nextHop, EDGES, SEGS, DISTRICTS, STATIONS, districtAt, MAP } from './land.js';
 
@@ -824,6 +825,7 @@ export function buildWorld(scene, env) {
 	T.setSeed(40417);
 	world.regions = buildRegions({ scene, B, M, world, night, rnd, pick, addInst, solid, sig, boxAt, planeAt, worldUV, building, enterable, door, sign, tree, bench, crate, windowsOn, flatRoof, lighthouse, shopRow, lotSurface, parking, markX, markZ, SHOPS, pickN, facadeColors, setKind: k => { lotKind = k; }, buildLot });
 
+	buildStations({ world, solid, sign, box: (k, x0, y0, z0, x1, y1, z1, c = 0xffffff, uv = 4) => B.add(k, boxAt(x0, y0, z0, x1, y1, z1, uv), c) });
 	{ let seed = 20261222; dressCity({ B, boxAt, addInst, solid, rnd: () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296), RX, RZ, ROAD, CURB }, world, scene); } // own random numbers, so the rest of town stays as it was
 	// ----- signs: dark backing batched with the city, faces merged per unique text (one draw call each)
 	const faceGroups = {};
