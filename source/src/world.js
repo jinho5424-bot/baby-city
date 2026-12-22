@@ -6,15 +6,14 @@ import * as T from './tex.js';
 import * as MD from './models.js';
 import { farProp } from './perf.js';
 import { LOOK, dressCity } from './streets.js';
+import { buildRegions } from './regions.js';
+import { ROAD, WALK, CURB, WATER_Y, TOWN, BRIDGES, bridgeY, groundY, surf, SURF, setPier, uneven, districtAt } from './land.js';
+export { RX, RZ, ROAD, WALK, CURB, WATER_Y, TOWN, NODES, isNode, neighbors, nextNode, nearestNode, onStreet, nearestLine, groundY, isLand, shoreDist, toLand, surf, SURF, walkable, MAP } from './land.js';
 
-// the original town is the north-west corner; the grid continues east and south to an island ringed by sea
-export const RX = Array.from({ length: 13 }, (_, k) => 18 + 56 * k);
-export const RZ = Array.from({ length: 9 }, (_, k) => 18 + 52 * k);
-export const ROAD = 5;      // asphalt half width
-export const WALK = 8;      // sidewalk outer edge from road centre
-export const CURB = .15;
+// The old town: a full grid in the north-west corner. The rest of the land (land.js) is drawn by regions.js.
+const { RX, RZ } = TOWN;
 
-export const ZONE_X = 2000; // beyond this x there is no island, only the indoor room that is open right now (world.zone)
+export const ZONE_X = 6000; // beyond this x there is no island, only the indoor room that is open right now (world.zone)
 export const world = {
 	zone: null, // { solids, h }
 	solids: [],    // {x0,z0,x1,z1,h,kind}
@@ -465,7 +464,13 @@ export function buildWorld(scene, env) {
 		const w = L.x1 - L.x0, d = L.z1 - L.z0, cx = (L.x0 + L.x1) / 2, cz = (L.z0 + L.z1) / 2;
 		const [special, name] = lotAt(i, j);
 		L.special = lotKind = special; L.name = name; world.lots.push(L);
+		buildLot(L);
 		world.deliveries.push({ x: cx, z: L.z1 + 1.5, name: name || ({ dealer: 'HARBOR MOTORS', market: '시장', park: '공원', garage: '정비소', hospital: '병원', range: '사격장', harbor: '항구', home: '우리 집', homes: '주택가' })[special] });
+		world.labels.push({ x: cx, z: cz, name: ['homes', 'commercial', 'apartments', 'downtown', 'park', 'gas', 'beach'].includes(special) && (i >= 8 || j >= 4) ? '' : name || '' });
+	}
+	// everything that stands on one block
+	function buildLot(L) {
+		const { special, name, i, j } = L, w = L.x1 - L.x0, d = L.z1 - L.z0, cx = (L.x0 + L.x1) / 2, cz = (L.z0 + L.z1) / 2;
 		switch (special) {
 			case 'dealer': {
 				lotSurface(L, 'lot', 0xb8b4ac);
@@ -758,7 +763,6 @@ export function buildWorld(scene, env) {
 				break;
 			}
 		}
-		world.labels.push({ x: cx, z: cz, name: ['homes', 'commercial', 'apartments', 'downtown', 'park', 'gas', 'beach'].includes(special) && (i >= 8 || j >= 4) ? '' : name || '' });
 	}
 	// ----- air base on the north shore: apron, runway, hangar and tower
 	const AB = { x0: 170, x1: 560, z0: Z0 - 66, z1: Z0 };
@@ -798,11 +802,11 @@ export function buildWorld(scene, env) {
 		else if (side < .7) { x = GX0 + 4 + rnd() * (X0 - GX0 - 10); z = GZ0 + rnd() * (GZ1 - GZ0); }
 		else { x = X1 + 6 + rnd() * (GX1 - X1 - 10); z = GZ0 + rnd() * (GZ1 - GZ0); }
 		const kind = rnd() > .4 ? 'pine' : 'tree', ry = rnd() * 6, sc = 1 + rnd() * .6; // always drawn from the dice, so the rest of the town stays as it is
-		if (!(x > AB.x0 - 8 && x < AB.x1 + 8 && z < Z0 + 2)) addInst(kind, x, 0, z, ry, sc);
+		if (!(x > AB.x0 - 8 && x < AB.x1 + 8 && z < Z0 + 2) && [-2, 2].every(o => surf(x + o, z) === SURF.LOW && surf(x, z + o) === SURF.LOW)) addInst(kind, x, 0, z, ry, sc);
 	}
 	// beach umbrellas along the south shore, a pier and a lighthouse
-	for (let x = GX0; x < GX1; x += 22) addInst('umbrella', x + rnd() * 8, -.13, GZ1 + 6 + rnd() * 8, rnd());
-	const PX = (X0 + X1) / 2, PZ = GZ1 + BEACH - 4;
+	for (let x = GX0; x < GX1; x += 22) if (!BRIDGES.some(b => Math.abs(b.x - x - 4) < 16)) addInst('umbrella', x + rnd() * 8, -.13, GZ1 + 6 + rnd() * 8, rnd());
+	const PX = (X0 + X1) / 2, PZ = GZ1 + BEACH - 4; setPier(PX - .5, PZ - 2, PX + 4.5, PZ + 61);
 	for (let k = 0; k < 50; k++) B.add('woodProp', boxAt(PX, .1, PZ + k * 1.2, PX + 4, .3, PZ + .9 + k * 1.2, 2), 0xffffff);
 	for (let k = 0; k < 14; k++) for (const s of [0, 1]) { const g = new THREE.CylinderGeometry(.15, .15, 3.4, 8); g.translate(PX + s * 4, -1.4, PZ + 1 + k * 4.4); B.add('woodProp', g.ni(), 0x6a5038); }
 	{
@@ -814,6 +818,10 @@ export function buildWorld(scene, env) {
 		lighthouse(lx, lz, 0);
 		world.lighthouse = new THREE.Vector3(lx, 19, lz);
 	}
+
+	// ----- everything beyond the old town
+	T.setSeed(40417);
+	world.regions = buildRegions({ scene, B, M, world, night, rnd, pick, addInst, solid, sig, boxAt, planeAt, worldUV, building, enterable, door, sign, tree, bench, crate, windowsOn, flatRoof, lighthouse, shopRow, lotSurface, parking, markX, markZ, SHOPS, pickN, facadeColors, setKind: k => { lotKind = k; }, buildLot });
 
 	{ let seed = 20261222; dressCity({ B, boxAt, addInst, solid, rnd: () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296), RX, RZ, ROAD, CURB }, world, scene); } // own random numbers, so the rest of town stays as it was
 	// ----- signs: dark backing batched with the city, faces merged per unique text (one draw call each)
@@ -962,7 +970,11 @@ export function districtName(x, z) {
 		if (L.name) return L.name;
 		return ({ dealer: '항구 모터스', market: '중앙 시장', park: '꽃길 공원', garage: '정비 골목', hospital: '하버 병원', range: '하버 사격장', harbor: '항구 창고', home: '우리 집', homes: '주택가' })[L.special] || '응애마을';
 	}
-	if (world.island && (z > world.island.GZ1 || x < world.island.GX0 || x > world.island.GX1 || z < world.island.GZ0)) return '바닷가';
+	const s = surf(x, z), b = s === SURF.BRIDGE && BRIDGES.find(q => Math.abs(q.x - x) < 9); if (b) return b.name;
+	const D = districtAt(x, z); if (D) return D[1];
+	if (s === SURF.WATER) return z > 500 && z < 740 && x > -130 && x < 2640 ? '응애강' : '바다';
+	if (world.island && (z > world.island.GZ1 && z < 740)) return '강변';
+	if (z > 1900 || x < world.island.GX0 || x > 2590 || z < world.island.GZ0) return '바닷가';
 	return '응애마을 외곽';
 }
 
@@ -995,14 +1007,6 @@ export function solidsNear(x, z, r = 2) {
 
 function mallDoor(name, b) { if (name === '의류' && !world.pois.clothes) world.pois.clothes = b.door; if (name === '오락실' && !world.pois.arcade) world.pois.arcade = b.door; }
 
-export function groundY(x, z) {
-	const onRoad = RX.some(rx => Math.abs(x - rx) < ROAD) || RZ.some(rz => Math.abs(z - rz) < ROAD);
-	if (onRoad) return 0;
-	const { X0, X1, Z0, Z1 } = world.bounds;
-	if (x > X0 && x < X1 && z > Z0 && z < Z1) return CURB;
-	return 0;
-}
-
 // height of the walkable surface of a solid at a point (its roof, slope or parapet)
 function surfaceY(s, x, z) {
 	const base = s.h + CURB, g = s.gable;
@@ -1013,6 +1017,7 @@ function surfaceY(s, x, z) {
 // what a person at (x, z) lands on, given how high their feet were a moment ago
 export function floorY(x, z, prevY) {
 	let y = groundY(x, z);
+	if (y > 1 && prevY < y - 1.6 && surf(x, z) === SURF.BRIDGE) y = WATER_Y; // passing under a bridge
 	for (const s of solidsNear(x, z, .5)) {
 		if (x < s.x0 - .2 || x > s.x1 + .2 || z < s.z0 - .2 || z > s.z1 + .2) continue;
 		if (s.h >= 1.6 && s.kind !== 'building' && s.kind !== 'wall') continue; // lamp posts and tree trunks are not floors
@@ -1060,6 +1065,13 @@ export function raySolids(o, d, maxD) {
 	if (world.zone && o.x > ZONE_X && d.y > 0) { const tc = (world.zone.h - .1 - o.y) / d.y; if (tc < best) best = Math.max(0, tc); } // ceiling
 	// ground plane
 	if (d.y < 0) { const tg = (o.y - 0) / -d.y; if (tg < best) best = tg; }
+	if (o.x < ZONE_X && uneven(o.x, o.z, o.x + d.x * best, o.z + d.z * best)) { // hills and bridge decks: walk along the ray until it dips under the surface
+		for (let t = 0, n = 0; t < best && n < 160; n++) {
+			const y = o.y + d.y * t - groundY(o.x + d.x * t, o.z + d.z * t);
+			if (y < 0 && y > -4) { best = Math.max(0, t - .5); break; }
+			t += Math.max(1, Math.min(12, Math.abs(y) * .4));
+		}
+	}
 	return best;
 }
 export function rayBox(o, d, x0, y0, z0, x1, y1, z1) {
