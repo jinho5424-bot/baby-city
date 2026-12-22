@@ -132,7 +132,7 @@ body.touch #onBadge{top:calc(54px + var(--sat))}
 #askBar{position:fixed;left:50%;transform:translateX(-50%);top:calc(130px + var(--sat));z-index:46;background:#2a1d0bee;border:1px solid #ffb55e99;border-radius:12px;padding:10px 12px;display:flex;gap:8px;align-items:center;font:600 14px system-ui;color:#fff;max-width:calc(94 * var(--vw));pointer-events:auto}#askBar span{flex:1}#askBar button{border:0;border-radius:9px;padding:10px 14px;font:800 14px system-ui;background:#e7ca79;color:#1b1b14;white-space:nowrap}#askBar #askNo{background:#ffffff26;color:#fff}
 #netInvite{position:fixed;left:50%;transform:translateX(-50%);top:calc(90px + var(--sat));z-index:45;background:#0b2a1cee;border:1px solid #5dff9a88;border-radius:12px;padding:8px 10px;display:flex;gap:8px;align-items:center;font:600 14px system-ui;color:#fff}
 #lock{z-index:100;background:#0c1312;backdrop-filter:none;-webkit-backdrop-filter:none;overflow:auto}#lock .panel{width:min(400px,calc(92 * var(--vw)));margin:auto}body.touch #lock{align-items:flex-start}body.touch #lock .panel{margin:calc(12px + var(--sat)) auto}
-#lockIn{-webkit-text-security:disc;display:block;width:100%;padding:13px;border-radius:8px;border:1px solid #ffffff40;background:#0008;color:#fff;font:600 18px system-ui;user-select:text;-webkit-user-select:text}#lockMsg{min-height:20px;margin:10px 0 0;color:#ffb4a2}
+#lockIn{-webkit-text-security:disc;display:block;width:100%;padding:13px;border-radius:8px;border:1px solid #ffffff40;background:#0008;color:#fff;font:600 18px system-ui;user-select:text;-webkit-user-select:text}#lockIn.shown{-webkit-text-security:none}#lockRow{position:relative}#lockRow input{padding-right:104px}#lockEye{position:absolute;right:6px;top:6px;bottom:6px;padding:0 12px;border:0;border-radius:6px;background:#ffffff18;font-size:14px}#lockMsg{min-height:20px;margin:10px 0 0;color:#ffb4a2}
 #netInvite button{border:0;border-radius:8px;padding:6px 12px;font:700 14px system-ui;background:#2f9e5c;color:#fff}#netInvite #netInviteNo{background:#555}
 .netp{max-height:86vh;overflow:auto;width:min(560px,94vw)}.netp h3{margin:12px 0 6px;font-size:15px}.netp .row{display:flex!important;justify-content:space-between;align-items:center;gap:8px;margin:4px 0;padding:4px 0}.netp .row>span:first-child{flex:1;min-width:0;text-align:left}.netp .row small{display:block}.netp .btn{width:auto;display:inline-block;margin:4px 4px 0 0}
 .netp .dim{opacity:.7;font-size:12px}.netp .btn.sm{padding:4px 10px;font-size:13px;flex:none}.netp input{padding:6px 8px;border-radius:6px;border:1px solid #ffffff30;background:#0008;color:#fff;font-size:16px;flex:1}
@@ -293,7 +293,7 @@ body.pui #modeHud{top:calc(236px + var(--sat))}
 <div class="overlay" id="lock" hidden><form class="panel glass" id="lockForm">
 	<h2>🔒 응애마을</h2>
 	<p>암호를 입력하면 들어갈 수 있어요.</p>
-	<input id="lockIn" type="text" placeholder="암호" aria-label="암호" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="60">
+	<div id="lockRow"><input id="lockIn" type="text" placeholder="암호" aria-label="암호" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="60"><button type="button" id="lockEye" aria-pressed="false">👁 보기</button></div>
 	<button class="btn" id="lockGo">들어가기</button>
 	<p id="lockMsg" role="status"></p>
 </form></div>
