@@ -5,7 +5,6 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
@@ -34,6 +33,7 @@ import { createSpawnGuard } from './spawnguard.js';
 import { createAI } from './ai.js';
 import { world, buildWorld, buildGrid, solidsNear, groundY, floorY, collideRoof, raySolids, rayBox, districtName, RX, RZ, ROAD, WALK, CURB } from './world.js';
 import { initNotes } from './notes.js';
+import { fastAO, finalGrade, createFpsMeter } from './post.js';
 import { createImpact } from './impact.js';
 
 const $ = id => document.getElementById(id);
@@ -61,7 +61,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v1.37.1 「실전 비행」';
+const GAME_VERSION = 'v1.39.0 「군더더기 싹」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
@@ -110,7 +110,7 @@ const camera = new THREE.PerspectiveCamera(S.fov, innerWidth / innerHeight, .08,
 scene.fog = new THREE.FogExp2(0xbfd1e5, .0009);
 
 // ---- sky, sun, environment
-const sky = new Sky(); sky.scale.setScalar(3500); sky.userData.skip = true;
+const sky = new Sky(); sky.scale.setScalar(3500); sky.userData.skip = true; sky.renderOrder = 1; // after the city: only the visible part of the sky is computed
 scene.add(sky);
 const skyU = sky.material.uniforms;
 skyU.turbidity.value = 5; skyU.rayleigh.value = 1.4; skyU.mieCoefficient.value = .004; skyU.mieDirectionalG.value = .82;
@@ -203,7 +203,7 @@ const headL = new THREE.SpotLight(0xfff1d8, 0, 70, .45, .6, 1.4); headL.castShad
 const headT = new THREE.Object3D(); scene.add(headL, headT); headL.target = headT;
 
 // ================================================================ post processing
-let composer, renderPass, gtao, bloom, grade, smaa, outputPass;
+let composer, renderPass, gtao, bloom, grade, smaa;
 const QUALITY = {
 	min: { pr: .7, shadow: 0, ao: false, bloom: false, water: false, smaa: false, lamps: 2 },
 	low: { pr: .75, shadow: 1024, ao: false, bloom: false, water: false, smaa: false, lamps: 4 },
@@ -214,22 +214,6 @@ const QUALITY = {
 const isLow = () => S.quality === 'low' || S.quality === 'min';
 // drawing buffer pixels per CSS pixel before dynamic resolution
 const basePR = () => { const p = (QUALITY[S.quality] || QUALITY.low).pr; return isMobile ? (S.quality === 'low' ? 1 : Math.min(p, 2)) : p; };
-const GradeShader = {
-	uniforms: { tDiffuse: { value: null }, time: { value: 0 }, vig: { value: .32 }, hurt: { value: 0 } },
-	vertexShader: 'varying vec2 vUv; void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-	fragmentShader: `uniform sampler2D tDiffuse; uniform float time, vig, hurt; varying vec2 vUv;
-	float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
-	void main(){
-		vec2 d = vUv-.5;
-		float ca = .0018*length(d)*2.;
-		vec3 c = vec3(texture2D(tDiffuse, vUv - d*ca).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv + d*ca).b);
-		c *= 1. - vig*dot(d,d)*2.2;
-		c += (h(vUv*1000.+time)-.5)*.018;
-		float g = dot(c, vec3(.299,.587,.114));
-		c = mix(c, vec3(g,g*.3,g*.25)+vec3(.15,0.,0.), hurt*.55);
-		gl_FragColor = vec4(c,1.);
-	}`,
-};
 function setupPost() {
 	if (!QUALITY[S.quality]) S.quality = 'low';
 	const q = { ...QUALITY[S.quality] };
@@ -255,16 +239,11 @@ function setupPost() {
 		gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, radiusExponent: 1, rings: 2, samples: isMobile ? 8 : 16 });
 		if (isMobile) gtao.updateGtaoMaterial({ samples: 8 });
 		// ambient occlusion reads the depth of the picture that was just drawn instead of drawing the whole city a second time
-		gtao._renderGBuffer = false;
-		for (const m of [gtao.gtaoMaterial, gtao.pdMaterial]) { m.defines.NORMAL_VECTOR_TYPE = 0; m.uniforms.tNormal.value = null; m.needsUpdate = true; }
-		const aoRender = gtao.render, aoSize = gtao.setSize, aoK = S.quality === 'ultra' ? 1 : .75;
-		gtao.render = function (r, w, read, ...a) { this.gtaoMaterial.uniforms.tDepth.value = this.pdMaterial.uniforms.tDepth.value = read.depthTexture; aoRender.call(this, r, w, read, ...a); };
-		gtao.setSize = function (w, h) { aoSize.call(this, Math.max(1, Math.round(w * aoK)), Math.max(1, Math.round(h * aoK))); };
+		fastAO(gtao, S.quality === 'ultra' ? 1 : .75);
 		composer.addPass(gtao);
 	} else gtao = null;
 	if (q.bloom) { bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .22, .55, .95); composer.addPass(bloom); } else bloom = null;
-	outputPass = new OutputPass(); composer.addPass(outputPass);
-	grade = new ShaderPass(GradeShader); composer.addPass(grade);
+	grade = new ShaderPass(finalGrade()); composer.addPass(grade); // tone mapping + grade
 	// phones have tiny dense pixels: SMAA buys little there, skip it
 	if (q.smaa && !isMobile) { smaa = new SMAAPass(innerWidth * q.pr, innerHeight * q.pr); composer.addPass(smaa); } else smaa = null;
 	// shadows
@@ -2887,6 +2866,7 @@ function updateHUD(dt) {
 function openPause() {
 	uiOpen = 'pause'; $('pause').hidden = false; document.exitPointerLock?.();
 	$('qPause').value = S.quality; $('realPause').value = S.real || 'auto'; $('avatarSel').value = S.avatar ?? 0; $('viewSel').value = S.view; $('sens').value = S.sens; $('fov').value = S.fov; $('flyInv').value = S.flyInvert ? 'on' : 'off'; $('tod').value = Math.floor(S.clock); $('timeSpeed').value = S.timeSpeed; $('runMode').value = S.runMode || 'button'; $('wheelSens').value = S.wheelSens || 1.6; $('wheelSensV').textContent = (S.wheelSens || 1.6).toFixed(1); $('orientSel').value = S.orient || 'landscape'; $('autoResSel').value = S.autoRes === false ? 'off' : 'on';
+	$('fpsSel').value = S.showFps ? 'on' : 'off';
 	updateAdminBadge();
 }
 function closePause() { $('pause').hidden = true; uiOpen = null; lockPointer(); save(); }
@@ -3616,9 +3596,17 @@ function dynRes(raw) {
 		else if (DR.level < 2) { DR.level++; DR.wait = 2; }
 	} else if (++DR.good >= DR.need && DR.scale < 1) { DR.good = 0; DR.raised = true; setScale(Math.min(1, DR.scale * 1.1)); DR.wait = 1; }
 }
+const fpsMeter = createFpsMeter(renderer, $('fps'));
+$('fpsSel').onchange = e => { S.showFps = e.target.value === 'on'; fpsMeter.set(S.showFps); save(); };
+if (S.showFps) fpsMeter.set(true);
 function frame(now) {
 	requestAnimationFrame(frame);
 	const raw = now - last;
+	fpsMeter.begin();
+	drawFrame(now, raw);
+	fpsMeter.end($('qPause').querySelector(`[value=${S.quality}]`)?.textContent.split(' ')[0]);
+}
+function drawFrame(now, raw) {
 	const dt = Math.min(.05, raw / 1000); last = now;
 	plock.frameMs = raw;
 	syncViewport(); applyOrient();
@@ -3801,7 +3789,7 @@ function render(dt) {
 	updateWaterMode();
 	// shadows are redrawn every other frame (every third when the device struggles); the sun moves slowly
 	renderer.shadowMap.autoUpdate = false; if ((render.f = (render.f || 0) + 1) % (DR.level ? 3 : 2) === 0) renderer.shadowMap.needsUpdate = true;
-	grade.uniforms.time.value = game.time;
+	grade.uniforms.time.value = game.time; grade.uniforms.toneMappingExposure.value = renderer.toneMappingExposure;
 	renderer.info.autoReset = false; renderer.info.reset();
 	composer.render(dt);
 }
