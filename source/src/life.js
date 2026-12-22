@@ -21,11 +21,11 @@ export const TATTOOS = [
 	{ id: 'neck', name: '목 타투', price: 500 },
 ];
 export const BUSINESSES = [
-	{ id: 'wash', name: '하버 세차장', price: 60000, hr: 300, d: '꾸준한 현금 수입' },
-	{ id: 'mart', name: '응애24 가맹점', price: 150000, hr: 700, d: '편의점 한 곳 운영' },
-	{ id: 'club', name: '네온 나이트클럽', price: 400000, hr: 1800, d: '밤 장사가 잘 돼요' },
-	{ id: 'taxi', name: '응애 택시 회사', price: 800000, hr: 3500, d: '택시 20대 운영' },
-	{ id: 'port', name: '하버 물류 창고', price: 2000000, hr: 9000, d: '항구 화물 독점' },
+	{ id: 'wash', name: '하버 세차장', price: 60000, hr: 900, d: '꾸준한 현금 수입' },
+	{ id: 'mart', name: '응애24 가맹점', price: 150000, hr: 2100, d: '편의점 한 곳 운영' },
+	{ id: 'club', name: '네온 나이트클럽', price: 400000, hr: 5400, d: '밤 장사가 잘 돼요' },
+	{ id: 'taxi', name: '응애 택시 회사', price: 800000, hr: 10500, d: '택시 20대 운영' },
+	{ id: 'port', name: '하버 물류 창고', price: 2000000, hr: 27000, d: '항구 화물 독점' },
 ];
 export const STOCKS = [
 	{ id: 'EGE', name: '응애전자', p0: 120, vol: .018, drift: .0012 },

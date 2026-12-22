@@ -6,9 +6,11 @@ import { registerCar } from './assets.js';
 import * as THREE from 'three';
 import * as MD from './models.js';
 import { showVest } from './armor.js';
+import * as AS from './assets.js';
+import * as MO from './motion.js';
 import { Mqtt } from './mqtt.js';
 import { door } from './door.js';
-import { nameTag, dropTag, sizeTag } from './names.js';
+import { nameTag } from './names.js';
 
 export const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
 const QB = typeof location !== 'undefined' && new URLSearchParams(location.search).get('broker');
@@ -33,7 +35,7 @@ function browserId() {
 }
 
 export function createOnline(ctx) {
-	// ctx: { scene, camera, getLocal(), onHit(dmg, fromName, inCar, fromId, push: [vx, vz] when run over by a car), onChat(line), onStatus(), isAdmin(), onNetError(text), onBlocked() when online.blocked may have changed, shotFx(a, b, base, dist), onRank(browser id, record), onPlayerKill() }
+	// ctx: { scene, camera, getLocal(), onHit(dmg, fromName, inCar, fromId, push: [vx, vz] when run over by a car), onChat(line), onStatus(), isAdmin(), onNetError(text), onBlocked() when online.blocked may have changed, shotFx(a, b, base, dist), onRank(browser id, record), onPlayerKill(), showName(remote) each frame }
 	const id = Math.random().toString(36).slice(2, 10);
 	const remotes = new Map();
 	const games = new Set(); // extra topics for the members of one game (zombie horde, bounty target)
@@ -51,14 +53,13 @@ export function createOnline(ctx) {
 	function makeRemote(m) {
 		const look = { shirt: m.l?.shirt || SHIRTS[hash(m.n || '') % SHIRTS.length], pants: '#253139', skin: MD.SKINS[hash(m.n || '') % MD.SKINS.length], hair: MD.HAIRS[hash(m.i) % MD.HAIRS.length] };
 		const model = MD.makeHuman(look); ctx.scene.add(model);
-		const tag = nameTag(m.n || '???'); ctx.scene.add(tag);
-		const r = { id: m.i, name: m.n || '???', look, model, tag, guns: {}, pos: new V3(...m.p), tgt: new V3(...m.p), vel: new V3(), yaw: m.y || 0, walkT: 0, k: 0, run: 0, aim: 0, last: performance.now(), car: null, carKey: '', hp: 100 };
+		const r = { id: m.i, name: m.n || '???', look, model, tagY: 2, guns: {}, pos: new V3(...m.p), tgt: new V3(...m.p), vel: new V3(), yaw: m.y || 0, walkT: 0, k: 0, run: 0, aim: 0, last: performance.now(), car: null, carKey: '', hp: 100 };
 		remotes.set(m.i, r);
 		return r;
 	}
 	function dropRemote(r) {
 		if (r.chute) ctx.scene.remove(r.chute);
-		ctx.scene.remove(r.model); dropTag(r.tag);
+		MO.reset(r); AS.releaseAvatar(r.model); ctx.scene.remove(r.model);
 		if (r.car) ctx.scene.remove(r.car.obj);
 		setCraft(r, null);
 		remotes.delete(r.id);
@@ -95,9 +96,6 @@ export function createOnline(ctx) {
 		if (np.distanceTo(r.pos) > (m.cr ? 250 : 40)) r.pos.copy(np);
 		r.tgt.copy(np); r.last = now;
 		r.s = m; r.hp = m.h ?? 100;
-		// name tag text/colour can depend on crew etc. (ctx.tagStyle) — rebuild when it changes
-		const ts = ctx.tagStyle?.(r) || { text: r.name, color: '#fff' }, tk = ts.text + ts.color;
-		if (tk !== r.tagKey) { const old = r.tag; r.tag = nameTag(ts.text, ts.color); r.tag.position.copy(old.position); r.tag.visible = old.visible; dropTag(old); ctx.scene.add(r.tag); r.tagKey = tk; }
 		setCar(r, m.c); setCraft(r, m.cr);
 	}
 	function onEvent(m) {
@@ -108,7 +106,7 @@ export function createOnline(ctx) {
 		else if (m.t === 'dm' && m.to === id) ctx.onDM?.(m.n, String(m.x).slice(0, 200), m.i);
 		else if (m.t === 'kill') { if (m.by === id) ctx.onPlayerKill?.(); ctx.onChat?.(m.by === id ? `💀 ${m.n}님을 쓰러뜨렸습니다!` : `💀 ${m.byn || '누군가'} → ${m.n}`); }
 		else if (ctx.onEvent?.(m)) { /* handled by game systems (crews, co-op, races) */ }
-		else if (m.t === 'shot') { const a = new V3(...m.a), b = new V3(...m.b); ctx.shotFx?.(a, b, m.w, a.distanceTo(ctx.camera.position)); }
+		else if (m.t === 'shot') { const s = remotes.get(m.i); if (s) s.flash = true; const a = new V3(...m.a), b = new V3(...m.b); ctx.shotFx?.(a, b, m.w, a.distanceTo(ctx.camera.position)); }
 	}
 
 	function applyBan(u, m) {
@@ -237,7 +235,7 @@ export function createOnline(ctx) {
 				r.yaw = lerpA(r.yaw, m.y ?? r.yaw, 1 - Math.exp(-12 * dt)); r.ap = (r.ap || 0) + (p - (r.ap || 0)) * Math.min(1, dt * 10); r.ar = (r.ar || 0) + (ro - (r.ar || 0)) * Math.min(1, dt * 10);
 				o.position.copy(r.pos); o.rotation.set(0, 0, 0); o.rotateY(r.yaw); o.rotateX(-r.ap); o.rotateZ(r.ar); o.visible = cam.distanceTo(r.pos) < 1500;
 				if (u.rotor) { u.rotor.rotation.y += 32 * dt; u.tail.rotation.x += 40 * dt; } if (u.prop) u.prop.rotation.z += 40 * dt; u.glow?.color.setHSL(.07, 1, .3 + th * .35);
-				ctx.airTick?.(r, dt); r.model.visible = false; r.tag.position.set(r.pos.x, r.pos.y + 6, r.pos.z);
+				ctx.airTick?.(r, dt); r.model.visible = false; r.tagY = 5;
 			} else if (r.car) {
 				const o = r.car.obj, u = o.userData, c = m.c || {};
 				r.car.a = lerpA(r.car.a, c.a ?? r.car.a, 1 - Math.exp(-12 * dt));
@@ -245,22 +243,26 @@ export function createOnline(ctx) {
 				for (const w of u.wheels || []) { w.spin.rotation.x += (c.vf || 0) / (r.car.V.wr || .33) * dt; if (w.front) w.pivot.rotation.y = (c.st || 0) * .5; }
 				if (u.siren) { const on = c.sr && Math.floor(now / 170) % 2; u.siren.r.emissiveIntensity = c.sr ? (on ? 12 : .5) : 0; u.siren.b.emissiveIntensity = c.sr ? (on ? .5 : 12) : 0; }
 				r.model.visible = false; o.userData.camD = cam.distanceTo(r.pos); carLod(o, cam.distanceTo(r.pos) > 50);
-				r.tag.position.set(r.pos.x, r.pos.y + (r.car.V.H || 1.5) + .9, r.pos.z);
+				r.tagY = (r.car.V.H || 1.5) + .5;
 			} else {
 				r.yaw = lerpA(r.yaw, m.y ?? r.yaw, 1 - Math.exp(-14 * dt));
 				r.walkT += dt * Math.min(moved, 9) * 2.9;
 				r.k += ((m.k ?? 0) - r.k) * Math.min(1, dt * 10); r.run += ((m.r ?? 0) - r.run) * Math.min(1, dt * 6); r.aim += ((m.a ?? 0) - r.aim) * Math.min(1, dt * 14);
-				const h = r.model; h.visible = cam.distanceTo(r.pos) < 260; showHuman(h, cam.distanceTo(r.pos) < 25 ? 'near' : 'far');
-				h.position.copy(r.pos); h.rotation.set(m.d ? -Math.PI / 2 : 0, r.yaw, 0); if (m.d) h.position.y += .15;
+				const h = r.model; h.visible = cam.distanceTo(r.pos) < 260; if (!h.userData.rig) showHuman(h, cam.distanceTo(r.pos) < 25 ? 'near' : 'far');
+				const near = h.visible && cam.distanceTo(r.pos) < (ctx.avDist?.() || 0); if (near) { AS.wantAvatarIdx(h, m.bd ?? hash(m.n || '') % AS.PEOPLE.length, true); if (h.userData.rig) AS.avatarShadow(h, cam.distanceTo(r.pos) < 30); } else if (h.userData.rig) AS.releaseAvatar(h);
+				h.position.copy(r.pos); h.rotation.set(0, r.yaw, 0);
 				const wt = m.w && m.w !== 'fist' ? m.w : null;
-				if (wt && !r.guns[wt] && h.userData.handR) { const gun = MD.makeGun(wt); gun.position.set(0, -.08, .02); gun.rotation.set(-Math.PI / 2, 0, 0); h.userData.handR.add(gun); r.guns[wt] = gun; }
+				if (wt && !r.guns[wt] && h.userData.handR) { const gun = MD.makeGun(wt); gun.position.set(0, -.08, .02); gun.rotation.set(Math.PI / 2, 0, 0); h.userData.handR.add(gun); r.guns[wt] = gun; }
 				for (const t in r.guns) r.guns[t].visible = t === wt;
-				MD.poseHuman(h, { t: r.walkT, k: r.k, run: r.run, aim: r.aim, pitch: m.pc, twoHand: !!wt && !['pistol', 'melee'].includes(m.wb), air: !m.g });
+				if (r.flash) { r.flash = false; MO.shot(r); }
+				const melee = m.wb === 'melee'; if ((m.pn || 0) > (r.pn || 0) + .3) r.punch = 1; r.pn = m.pn || 0; r.punch = Math.max(0, (r.punch || 0) - dt * 2.5);
+				r.fall = m.fl ? Math.max(.01, r.fall > 0 ? r.fall - dt : m.fl) : 0; const lying = m.d || m.fl;
+				if (!(cam.distanceTo(r.pos) < 60 && AS.motion(h, { k: r.k, run: r.run, aim: r.aim, pitch: m.pc, punch: r.punch, melee, blade: melee && m.w !== 'bat' && m.w !== 'pipe', gun: wt && !melee ? m.wb : null, reload: m.rl, air: !m.g, dead: !!m.d, fall: r.fall, near: cam.distanceTo(r.pos) < 10 }))) MD.poseHuman(h, { t: r.walkT, k: r.k, run: r.run, aim: r.aim, pitch: m.pc, twoHand: !!wt && !['pistol', 'melee'].includes(m.wb), air: !m.g }), lying && (h.rotation.x = -Math.PI / 2, h.position.y += .15);
 				if (!!m.ch !== !!r.chute) { if (m.ch) ctx.scene.add(r.chute = ctx.makeChute()); else { ctx.scene.remove(r.chute); r.chute = null; } } if (r.chute) { r.chute.position.copy(r.pos); r.chute.rotation.y = r.yaw; h.visible = cam.distanceTo(r.pos) < 600; }
 				showVest(h, cam.distanceTo(r.pos) < 60 ? m.av : 0);
-				r.tag.position.set(r.pos.x, r.pos.y + 1.95, r.pos.z);
+				r.tagY = m.d ? .8 : 2;
 			}
-			const td = cam.distanceTo(r.pos); r.tag.visible = td < (r.air ? 600 : 260) && !ctx.tagHidden?.(r); if (r.tag.visible) sizeTag(r.tag, td);
+			if (!ctx.tagHidden?.(r)) ctx.showName?.(r);
 		}
 	}
 

@@ -5,10 +5,10 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const uid = () => Math.random().toString(36).slice(2, 9);
 const CREW_COL = '#5dff9a';
 export const COOP = {
-	gang: { name: '갱단 소탕', desc: '갱단 아지트(초록 표시)를 크루와 함께 쓸어버리세요 (적 10명)', reward: 15000, count: 10 },
-	convoy: { name: '수송 작전', desc: '크루 중 누구든 체크포인트 4곳을 차례로 통과하면 성공', reward: 8000, count: 4 },
+	gang: { name: '갱단 소탕', desc: '갱단 아지트(초록 표시)를 크루와 함께 쓸어버리세요 (적 10명)', reward: 50000, count: 10 },
+	convoy: { name: '수송 작전', desc: '크루 중 누구든 체크포인트 4곳을 차례로 통과하면 성공', reward: 30000, count: 4 },
 };
-const RACE_PRIZE = [12000, 6000, 3000];
+const RACE_PRIZE = [40000, 20000, 10000];
 
 export function createNetPlay(c) {
 	// c: { online, S, save, toast, chatLine, fmt, player(), npcs, V3, makeMarker, markers, setWaypoint, RX, RZ, CURB, groundY, npcGun, game, sfx(freq) }
