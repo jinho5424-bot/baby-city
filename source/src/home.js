@@ -4,7 +4,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import * as T from './tex.js';
 import * as MD from './models.js';
 import * as AS from './assets.js';
-import { ZONE_X } from './world.js';
+import { ZONE_X, world } from './world.js';
 import { fishMesh } from './fishing.js';
 
 const V3 = THREE.Vector3;
@@ -32,8 +32,8 @@ export const mat = {
 	glass: () => _m.glass ||= new THREE.MeshStandardMaterial({ color: 0xbfd8e2, roughness: .05, metalness: .1, transparent: true, opacity: .18, depthWrite: false }),
 	water: () => _m.water ||= new THREE.MeshStandardMaterial({ color: 0x2f8fb8, emissive: 0x1c6f98, emissiveIntensity: .5, roughness: .1, transparent: true, opacity: .4, depthWrite: false }),
 };
-const box = (w, h, d, r = .025) => new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
-const cyl = (a, b, h, s = 16) => new THREE.CylinderGeometry(a, b, h, s);
+export const box = (w, h, d, r = .025) => new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
+export const cyl = (a, b, h, s = 16) => new THREE.CylinderGeometry(a, b, h, s);
 export function kit() { // collects parts, one merged mesh per material
 	const by = {};
 	const k = {
@@ -103,7 +103,7 @@ const SIZES = { base: [7, 6, 2.8, 14], h0: [6, 5.5, 2.7, 12], h1: [8, 7, 2.8, 18
 export const WALLS = [['화이트', '#efebe2', 0], ['베이지', '#d9c6a4', 300], ['세이지 그린', '#93a68c', 300], ['네이비', '#33435e', 500], ['버건디', '#6e2f33', 500], ['차콜', '#3c3f44', 800]];
 export const FLOORS = [['원목 마루', 'wood', '#d2a878', 0], ['다크 월넛', 'wood', '#6d4a34', 900], ['흰 대리석', 'tile', '#ece9e4', 2500], ['검은 대리석', 'tile', '#25272b', 4000], ['회색 카펫', 'rug', '#8b8a88', 600]];
 let _tile = null;
-function tileTex() { if (_tile) return _tile; const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#f4f4f2'; g.fillRect(0, 0, 256, 256); g.strokeStyle = '#b9bcc266'; for (let i = 0; i < 14; i++) { g.lineWidth = .6 + (i % 3); g.beginPath(); let x = (i * 83) % 256, y = 0; g.moveTo(x, y); while (y < 256) { x += Math.sin(i * 9 + y * .05) * 18; y += 22; g.lineTo(x, y); } g.stroke(); } g.strokeStyle = '#9a9a98'; g.lineWidth = 2; g.strokeRect(0, 0, 256, 256); _tile = new THREE.CanvasTexture(c); _tile.wrapS = _tile.wrapT = THREE.RepeatWrapping; _tile.colorSpace = THREE.SRGBColorSpace; _tile.anisotropy = 4; return _tile; }
+export function tileTex() { if (_tile) return _tile; const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#f4f4f2'; g.fillRect(0, 0, 256, 256); g.strokeStyle = '#b9bcc266'; for (let i = 0; i < 14; i++) { g.lineWidth = .6 + (i % 3); g.beginPath(); let x = (i * 83) % 256, y = 0; g.moveTo(x, y); while (y < 256) { x += Math.sin(i * 9 + y * .05) * 18; y += 22; g.lineTo(x, y); } g.stroke(); } g.strokeStyle = '#9a9a98'; g.lineWidth = 2; g.strokeRect(0, 0, 256, 256); _tile = new THREE.CanvasTexture(c); _tile.wrapS = _tile.wrapT = THREE.RepeatWrapping; _tile.colorSpace = THREE.SRGBColorSpace; _tile.anisotropy = 4; return _tile; }
 // walls with real window holes, so sunlight falls into the room
 export function wallMesh(len, h, holes, m, th = .16) {
 	const s = new THREE.Shape(); s.moveTo(-len / 2, 0); s.lineTo(len / 2, 0); s.lineTo(len / 2, h); s.lineTo(-len / 2, h); s.closePath();
@@ -228,7 +228,7 @@ export function createHome(ctx) {
 		glassMat.color.setRGB(.95 * (1 - n) + .02, .97 * (1 - n) + .035, 1 * (1 - n) + .08); mat.screen().emissiveIntensity = tvOn ? .9 + Math.sin(game.time * 7) * .12 + Math.sin(game.time * 2.3) * .15 : 0;
 		for (const q of room.objs) if (q.o.userData.fish) for (const m of q.o.userData.fish) { const t = game.time * .35 + m.userData.p; m.position.set(Math.sin(t) * .66, m.userData.y + Math.sin(t * 2.7) * .04, Math.sin(t * 1.7) * .13); m.rotation.y = (Math.cos(t) > 0 ? Math.PI / 2 : -Math.PI / 2) + Math.sin(game.time * 6 + m.userData.p) * .12; }
 		if (ghost) return updateGhost();
-		if (Math.hypot(p.pos.x - CX - room.door, p.pos.z + room.d / 2) < 1.2) { if (pressed.has('f')) { ctx.leave(); return ''; } return '<kbd>F</kbd> 밖으로 나가기'; }
+		if (Math.hypot(p.pos.x - CX - room.door, p.pos.z + room.d / 2) < 1.2) { if (pressed.has('f')) { ctx.leave(); return ''; } const up = room.id === 'base' && world.buildings.find(b => b.type === 'myhome')?.roof; if (up && pressed.has('r')) { ctx.leave(up); return ''; } return `<kbd>F</kbd> 밖으로 나가기${up ? ' · <kbd>R</kbd> 지붕으로 올라가기' : ''}`; }
 		const q = nearest();
 		if (q) {
 			const f = FURN[q.it.t]; if (pressed.has('f') && f.use) { use(f.use, q); return ''; }
@@ -257,5 +257,5 @@ export function createHome(ctx) {
 		if (kind === 'homearcade') { ctx.title('🕹️ 우리 집 오락기', '집에서는 공짜예요. 상금은 그대로 받아요.'); for (const [k, n] of [['bowl', '🎳 볼링 (3프레임)'], ['golf', '⛳ 스크린 골프 (3홀)']]) ctx.item(list, '#ff7ac8', n, '', null, true, () => ctx.openMini(k)); return true; }
 		return false;
 	}
-	return { enter, interact, shop, dispose, cancel, hold, get ghost() { return ghost; }, get room() { return room; } };
+	return { enter, use, interact, shop, dispose, cancel, hold, get ghost() { return ghost; }, get room() { return room; } };
 }

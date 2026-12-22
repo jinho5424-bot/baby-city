@@ -7,6 +7,7 @@ import { createHome, kit } from './home.js';
 import { createFight } from './fight.js';
 import { createPets } from './pets.js';
 import { createFishing } from './fishing.js';
+import { createBuildings } from './buildings.js';
 
 const V3 = THREE.Vector3;
 
@@ -26,7 +27,8 @@ export function createLiving(base) {
 	}));
 	const spots = {};
 	const fishing = createFishing(ctx); ctx.pier = fishing.pier;
-	const pets = ctx.pets = createPets(ctx), home = createHome(ctx), fight = createFight(ctx);
+	const pets = ctx.pets = createPets(ctx), home = createHome(ctx), fight = createFight(ctx), bldg = createBuildings(ctx, home);
+	const rooms = { home, fight, bldg }, room = () => rooms[game.inside.kind];
 
 	// ------------------------------------------------ places in town
 	function placeSpots(taken) {
@@ -65,10 +67,11 @@ export function createLiving(base) {
 		p.pos.copy(z.spawn); p.vel.set(0, 0, 0); p.onGround = true; p.yaw = p.camYaw = z.yaw; p.camPitch = -.08; base.snap(); base.mouse.right = false;
 		pets.toHeel(); toast(z.name);
 	}
-	function leave() {
+	function leave(roof = null) { // back to the street, or up to a roof exit { x, y, z, yaw }
 		const z = game.inside; if (!z) return; const p = base.player();
-		(z.kind === 'home' ? home : fight).dispose(); scene.remove(z.group); game.inside = null; world.zone = null; base.setFar(4000);
-		p.pos.set(z.back.x, groundY(z.back.x, z.back.z), z.back.z); p.vel.set(0, 0, 0); p.yaw = p.camYaw = 0; base.snap(); pets.toHeel(); save();
+		room().dispose(); scene.remove(z.group); game.inside = null; world.zone = null; base.setFar(4000);
+		if (roof) p.pos.copy(roof); else p.pos.set(z.back.x, groundY(z.back.x, z.back.z), z.back.z);
+		p.vel.set(0, 0, 0); p.onGround = true; p.yaw = p.camYaw = roof ? roof.yaw : z.backYaw || 0; base.snap(); pets.toHeel(); save();
 	}
 	// one strong lamp (the shared effect light) plus soft fill; adding real lights would recompile every shader
 	function light(L) {
@@ -76,7 +79,7 @@ export function createLiving(base) {
 		if (!z.sun) L.sun.intensity = 0; else L.sun.intensity *= .8;
 		L.scene.environmentIntensity = z.env * (z.sun ? 1 - n * .55 : 1); L.hemi.intensity = z.hemi * (z.sun ? 1 - n * .3 : 1); L.hemi.color.set(z.sun ? 0xfff0de : 0xcbb8a4); L.renderer.toneMappingExposure = 1.05;
 		for (const l of L.lamps) l.intensity = 0;
-		if (!L.fx.intensity) { L.fx.position.set(z.spawn.x - (z.kind === 'fight' ? 4 : home.room?.door || 0), z.light.y, z.light.z || 0); L.fx.color.set(z.light.color); L.fx.intensity = z.light.i; L.fx.distance = z.light.dist; }
+		if (!L.fx.intensity) { L.fx.position.set(z.kind === 'bldg' ? z.cx : z.spawn.x - (z.kind === 'fight' ? 4 : home.room?.door || 0), z.light.y, z.light.z || 0); L.fx.color.set(z.light.color); L.fx.intensity = z.light.i; L.fx.distance = z.light.dist; }
 	}
 
 	// ------------------------------------------------ on-screen buttons (furniture placement)
@@ -103,11 +106,11 @@ export function createLiving(base) {
 		return fishing.prompt();
 	}
 	function petPrompt() { if (!pets.canPet()) return ''; if (pressed.has('r')) pets.pet(); return `<kbd>R</kbd> ${pets.rec().name} 쓰다듬기`; }
-	const interact = dt => { const z = game.inside, m = z.kind === 'home' ? home : fight, t = m.interact(dt); return t; };
+	const interact = dt => { return room().interact(dt); };
 	function shop(kind, list) {
 		if (kind === 'petshop') { pets.shop(list); return true; }
 		if (kind === 'fishshop') { fishing.shop(list); return true; }
-		return game.inside ? (game.inside.kind === 'home' ? home : fight).shop(kind, list) : false;
+		return game.inside ? room().shop(kind, list) : false;
 	}
 	let tick = 0;
 	function update(dt) {
@@ -115,7 +118,7 @@ export function createLiving(base) {
 		if (!game.inside && (tick = (tick + 1) % 30) === 0) for (const k in spots) spots[k].group.visible = Math.hypot(spots[k].x - camera.position.x, spots[k].z - camera.position.z) < 160;
 	}
 	return {
-		placeSpots, spots, homePrompt, prompt, petPrompt, interact, shop, update, leave, light, home, fight, pets, fishing,
+		placeSpots, spots, homePrompt, prompt, petPrompt, enterPrompt: bldg.enterPrompt, roofPrompt: bldg.roofPrompt, interact, shop, update, leave, light, home, fight, pets, fishing,
 		forceOut() { fishing.stop(); if (game.inside) leave(); },
 		app(id) { if (id === 'pet') { pets.app(); return true; } return false; },
 		petTag: () => pets.dog && pets.dog.m.visible ? pets.rec()?.breed : undefined,

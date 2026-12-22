@@ -18,6 +18,7 @@ export const world = {
 	zone: null, // { solids, h }
 	solids: [],    // {x0,z0,x1,z1,h,kind}
 	lots: [],
+	buildings: [], // everything with a door: { name, type, x0, z0, x1, z1, door, out, roof: { x, y, z, yaw } }
 	pois: {},      // named interaction points
 	deliveries: [],
 	lamps: [],     // positions of lamp heads
@@ -159,7 +160,7 @@ export function buildWorld(scene, env) {
 		const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(s, s, s));
 		(inst[key] ||= []).push(m);
 	};
-	const solid = (x0, z0, x1, z1, h, kind = 'building') => { world.solids.push({ x0: Math.min(x0, x1), z0: Math.min(z0, z1), x1: Math.max(x0, x1), z1: Math.max(z0, z1), h, kind }); };
+	const solid = (x0, z0, x1, z1, h, kind = 'building') => { const s = { x0: Math.min(x0, x1), z0: Math.min(z0, z1), x1: Math.max(x0, x1), z1: Math.max(z0, z1), h, kind }; world.solids.push(s); return s; };
 
 	// ----- roads
 	const X0 = RX[0] - ROAD - 30, X1 = RX.at(-1) + ROAD + 30, Z0 = RZ[0] - ROAD - 30, Z1 = RZ.at(-1) + ROAD + 30;
@@ -283,7 +284,17 @@ export function buildWorld(scene, env) {
 			}
 		});
 	}
-	function flatRoof(x0, z0, x1, z1, y) {
+	// s = the solid under this roof; its roof-top boxes and parapet are stored on it so only someone up there pays for them
+	function flatRoof(x0, z0, x1, z1, y, s, hut = true) {
+		s.par = .7; s.tops = [];
+		if (hut) { // stairwell housing in the north-west corner
+			const hx0 = x0 + .7, hx1 = x0 + 3.1, hz0 = z0 + .7, hz1 = z0 + 2.9;
+			B.add('concrete', boxAt(hx0, y, hz0, hx1, y + 2.5, hz1, 3), 0xd2cdc2);
+			B.add('concrete', boxAt(hx0 - .12, y + 2.5, hz0 - .12, hx1 + .12, y + 2.62, hz1 + .25, 3), 0x9a958c);
+			door(x0 + 1.9, hz1, 0, y);
+			s.tops.push({ x0: hx0, z0: hz0, x1: hx1, z1: hz1, h: s.h + 2.62 });
+			s.exit = { x: x0 + 1.9, y, z: hz1 + 1.1, yaw: 0 };
+		}
 		B.add('gravel', boxAt(x0 + .3, y, z0 + .3, x1 - .3, y + .05, z1 - .3, 3), 0xffffff);
 		const c = 0xc9c5bc;
 		B.add('concrete', boxAt(x0, y, z0, x1, y + .7, z0 + .3), c);
@@ -294,11 +305,13 @@ export function buildWorld(scene, env) {
 		const n = Math.floor((x1 - x0) * (z1 - z0) / 140) + 1;
 		for (let i = 0; i < n; i++) {
 			const cx = x0 + 2 + rnd() * (x1 - x0 - 4), cz = z0 + 2 + rnd() * (z1 - z0 - 4);
+			if (hut && cx - .7 < x0 + 3.9 && cz - .5 < z0 + 4.9) continue; // keep the stairs clear
+			s.tops.push({ x0: cx - .7, z0: cz - .5, x1: cx + .7, z1: cz + .5, h: s.h + 1.1 });
 			B.add('metal', boxAt(cx - .7, y, cz - .5, cx + .7, y + 1.1, cz + .5), 0x9a9c9e);
 			B.add('dark', boxAt(cx - .45, y + 1.1, cz - .3, cx + .45, y + 1.14, cz + .3), 0x333333);
 		}
 	}
-	function gableRoof(x0, z0, x1, z1, y, color) {
+	function gableRoof(x0, z0, x1, z1, y, color, s) {
 		const w = x1 - x0, d = z1 - z0, alongX = w >= d;
 		const span = alongX ? d : w, len = alongX ? w : d, rise = span * .35;
 		const shape = new THREE.Shape([new THREE.Vector2(-span / 2 - .4, -.05), new THREE.Vector2(span / 2 + .4, -.05), new THREE.Vector2(0, rise)]);
@@ -316,6 +329,12 @@ export function buildWorld(scene, env) {
 		// chimney
 		const cx = x0 + w * (.25 + rnd() * .5), cz = z0 + d * (.25 + rnd() * .5);
 		B.add('brick', boxAt(cx - .4, y, cz - .4, cx + .4, y + rise + .9, cz + .4, 2), 0xffffff);
+		// walkable slopes, and an attic hatch on the ridge near one end
+		const ex = alongX ? x0 + 1.3 : (x0 + x1) / 2, ez = alongX ? (z0 + z1) / 2 : z0 + 1.3;
+		s.gable = { alongX, c: alongX ? (z0 + z1) / 2 : (x0 + x1) / 2, half: span / 2, rise, k: (rise + .05) / (span / 2 + .4) };
+		s.tops = [{ x0: cx - .4, z0: cz - .4, x1: cx + .4, z1: cz + .4, h: s.h + rise + .9 }];
+		s.exit = { x: ex + (alongX ? 1 : 0), y: y + rise, z: ez + (alongX ? 0 : 1), yaw: alongX ? Math.PI / 2 : 0 };
+		B.add('woodProp', boxAt(ex - .5, y + rise - .5, ez - .5, ex + .5, y + rise + .1, ez + .5, 2), 0x6a5040);
 	}
 	function door(x, z, ry, y = CURB) {
 		const g = new THREE.Group();
@@ -328,11 +347,23 @@ export function buildWorld(scene, env) {
 		add(new THREE.BoxGeometry(2.2, .12, .8), 'concrete', 0xb8b4aa, [0, .06, .4]);
 		return g;
 	}
+	function shopDoor(x, z, ry) { // metal-framed double door in a glass storefront
+		const add = (w, h, d, key, c, px, py, pz = 0) => { const g = new THREE.BoxGeometry(w, h, d); g.rotateY(ry); g.translate(x + px * Math.cos(ry) + pz * Math.sin(ry), CURB + py, z - px * Math.sin(ry) + pz * Math.cos(ry)); B.add(key, g.ni(), c); };
+		for (const s of [-.95, 0, .95]) add(s ? .12 : .07, 2.45, .14, 'metal', 0xd8dadc, s, 1.22);
+		add(2.02, .12, .14, 'metal', 0xd8dadc, 0, 2.45); add(1.9, .16, .1, 'metal', 0xd8dadc, 0, .1);
+		for (const s of [-.14, .14]) add(.04, .7, .06, 'metal', 0xd4b56a, s, 1.15, .1);
+	}
+	// register a building the player can walk into; front as in building()
+	function enterable(r) {
+		const cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2, [x, z, nx, nz] = [[cx, r.z1, 0, 1], [cx, r.z0, 0, -1], [r.x1, cz, 1, 0], [r.x0, cz, -1, 0]][r.front];
+		r.door = new THREE.Vector3(x + nx * 1.3, 0, z + nz * 1.3); r.yaw = Math.atan2(nx, nz);
+		world.buildings.push(r); return r;
+	}
 	const signs = [];
 	function sign(text, x, y, z, ry, w = 6, bg = '#1d2a2a', fg = '#f4e7c0') {
 		signs.push({ text, x, y, z, ry, w, bg, fg });
 	}
-	function building({ x0, z0, x1, z1, floors = 2, mat = 'plaster', color, roof = 'flat', front = 0, shop = null, awning = null, fh = 3.2, lit = .35, kind = 'building', roofColor }) {
+	function building({ x0, z0, x1, z1, floors = 2, mat = 'plaster', color, roof = 'flat', front = 0, shop = null, awning = null, fh = 3.2, lit = .35, kind = 'building', roofColor, name = null, type = null, hut = true }) {
 		const h = floors * fh, y0 = CURB;
 		color ??= pick(facadeColors);
 		B.add(mat, boxAt(x0, y0 - .2, z0, x1, y0 + h, z1, mat === 'brick' ? 3 : 6), color);
@@ -342,14 +373,16 @@ export function buildWorld(scene, env) {
 		}
 		// base plinth
 		B.add('concrete', boxAt(x0 - .05, y0 - .2, z0 - .05, x1 + .05, y0 + .45, z1 + .05, 2), 0x8f8a82);
-		solid(x0, z0, x1, z1, h, kind);
+		const sol = solid(x0, z0, x1, z1, h, kind);
 		windowsOn(x0, z0, x1, z1, y0, floors, fh, shop ? front : null, lit);
-		if (roof === 'flat') flatRoof(x0, z0, x1, z1, y0 + h); else gableRoof(x0, z0, x1, z1, y0 + h, roofColor ?? pick([0x8a4a3a, 0x5b5e66, 0x7a5a3a, 0x3f5560]));
+		if (roof === 'flat') flatRoof(x0, z0, x1, z1, y0 + h, sol, hut); else gableRoof(x0, z0, x1, z1, y0 + h, roofColor ?? pick([0x8a4a3a, 0x5b5e66, 0x7a5a3a, 0x3f5560]), sol);
 		// front door on chosen face
 		const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
 		const fr = [[cx, z1, 0], [cx, z0, Math.PI], [x1, cz, Math.PI / 2], [x0, cz, -Math.PI / 2]][front];
 		const nx = Math.sin(fr[2]), nz = Math.cos(fr[2]);
+		const rec = enterable({ name: name || shop || (roof === 'gable' ? '주택' : '빌라'), type: type || (shop ? 'shop' : roof === 'gable' ? 'house' : 'lobby'), x0, z0, x1, z1, front, roof: sol.exit });
 		if (shop) {
+			shopDoor(fr[0] + nx * .1, fr[1] + nz * .1, fr[2]);
 			// storefront glazing + awning + sign
 			const len = front < 2 ? x1 - x0 : z1 - z0;
 			const along = front < 2 ? [1, 0] : [0, 1];
@@ -376,7 +409,7 @@ export function buildWorld(scene, env) {
 			}
 			sign(shop, fr[0] + nx * .25, y0 + 3.9, fr[1] + nz * .25, fr[2], Math.min(len - 2, 9));
 		} else door(fr[0] + nx * .01, fr[1] + nz * .01, fr[2]);
-		return { door: new THREE.Vector3(fr[0] + nx * 2.2, 0, fr[1] + nz * 2.2), h, shopName: shop };
+		return { door: new THREE.Vector3(fr[0] + nx * 2.2, 0, fr[1] + nz * 2.2), h, shopName: shop, rec };
 	}
 	function lotSurface(L, type, c) {
 		const key = type === 'grass' ? 'grass' : type === 'sand' ? 'sand' : 'lot';
@@ -391,6 +424,15 @@ export function buildWorld(scene, env) {
 	function tree(x, z, s = 1, kind = 'tree') { addInst(kind, x, CURB, z, rnd() * 6, s); solid(x - .25, z - .25, x + .25, z + .25, 4, 'trunk'); }
 	function bench(x, z, ry = 0) { addInst('bench', x, CURB, z, ry); solid(x - .9, z - .3, x + .9, z + .3, .8, 'prop'); }
 	function crate(x, z, ry = 0, s = 1) { addInst('crate', x, CURB, z, ry, s); solid(x - .6 * s, z - .6 * s, x + .6 * s, z + .6 * s, 1.1 * s, 'prop'); }
+
+	function lighthouse(x, z, y) { // door at the foot, railed gallery around the lamp room
+		const s = solid(x - 2.4, z - 2.4, x + 2.4, z + 2.4, y + 18.1 - CURB), top = y + 18.1; s.par = 1; s.tops = [{ x0: x - 1.2, z0: z - 1.2, x1: x + 1.2, z1: z + 1.2, h: s.h + 2 }];
+		B.add('concrete', boxAt(x - 2.4, top - .25, z - 2.4, x + 2.4, top, z + 2.4, 2), 0xd8d4ca);
+		for (const o of [.5, 1]) { B.add('metal', boxAt(x - 2.4, top + o - .04, z - 2.4, x + 2.4, top + o, z - 2.34), 0xd8dadc); B.add('metal', boxAt(x - 2.4, top + o - .04, z + 2.34, x + 2.4, top + o, z + 2.4), 0xd8dadc); B.add('metal', boxAt(x - 2.4, top + o - .04, z - 2.4, x - 2.34, top + o, z + 2.4), 0xd8dadc); B.add('metal', boxAt(x + 2.34, top + o - .04, z - 2.4, x + 2.4, top + o, z + 2.4), 0xd8dadc); }
+		for (const a of [-2.37, 0, 2.37]) for (const b of [-2.37, 0, 2.37]) if (a || b) B.add('metal', boxAt(x + a - .03, top, z + b - .03, x + a + .03, top + 1, z + b + .03), 0xd8dadc);
+		B.add('plaster', boxAt(x - 1.1, y, z + 1.4, x + 1.1, y + 2.7, z + 2.4, 3), 0xf3efe8); door(x, z + 2.4, 0, y);
+		enterable({ name: '등대', type: 'lighthouse', x0: x - 2.4, z0: z - 2.4, x1: x + 2.4, z1: z + 2.4, front: 0, roof: { x, y: top, z: z + 1.75, yaw: 0 } });
+	}
 
 	const SHOPS = ['편의점', '편의점', '카페', '치킨집', '피자', '버거', '국밥집', '중국집', '분식', '노래방', 'PC방', '헬스장', '은행', '약국', '세탁소', '꽃집', '서점', '안경점', '미용실', '휴대폰', '전자상가', '가구점', '빵집', '모텔', '마트', '횟집', '고깃집', '당구장', '볼링장', '사진관'];
 	const DOWNTOWN_SHOPS = ['은행', '백화점', '영화관', '편의점', '카페', '증권사', '보석상', '호텔 로비'];
@@ -478,7 +520,7 @@ export function buildWorld(scene, env) {
 			}
 			case 'home': {
 				lotSurface(L, 'grass');
-				const b = building({ x0: L.x0 + 10, z0: L.z0 + 4, x1: L.x0 + 26, z1: L.z0 + 16, floors: 2, color: '#e3d6bd', roof: 'gable', roofColor: 0x3a4a5a, front: 0, lit: .6 });
+				const b = building({ x0: L.x0 + 10, z0: L.z0 + 4, x1: L.x0 + 26, z1: L.z0 + 16, floors: 2, color: '#e3d6bd', roof: 'gable', roofColor: 0x3a4a5a, front: 0, lit: .6, name: '우리 집', type: 'myhome' });
 				world.pois.home = b.door;
 				B.add('lot', planeAt(b.door.x - 1, b.door.z - 2, b.door.x + 1, L.z1, CURB + .02, 2), 0xd8d2c4);
 				for (let k = 0; k < 5; k++) tree(L.x0 + 3 + k * 9, L.z1 - 3, .8 + rnd() * .3);
@@ -530,7 +572,7 @@ export function buildWorld(scene, env) {
 				B.add('lot', planeAt(cx - 1.4, L.z0, cx + 1.4, L.z1, CURB + .02, 2), 0xb9aa81);
 				for (let m = 0; m < 34; m++) { const u = 2 + rnd() * (w - 4), v = 2 + rnd() * (d - 4); if (Math.abs(L.x0 + u - cx) > 3) tree(L.x0 + u, L.z0 + v, .9 + rnd() * .5, rnd() > .5 ? 'pine' : 'tree'); }
 				bench(cx + 4, cz, Math.PI / 2);
-				if (name === '소나무 야영장') building({ x0: L.x0 + 22, z0: L.z0 + 3, x1: L.x0 + 32, z1: L.z0 + 10, floors: 1, color: '#9a6b43', mat: 'woodProp', roof: 'gable', front: 0, shop: null });
+				if (name === '소나무 야영장') building({ x0: L.x0 + 22, z0: L.z0 + 3, x1: L.x0 + 32, z1: L.z0 + 10, floors: 1, color: '#9a6b43', mat: 'woodProp', roof: 'gable', front: 0, shop: null, name: '야영장 오두막' });
 				break;
 			}
 			case 'mall': {
@@ -542,7 +584,7 @@ export function buildWorld(scene, env) {
 			}
 			case 'farm': {
 				lotSurface(L, 'grass', 0xd5d39a);
-				building({ x0: L.x0 + 2, z0: L.z0 + 2, x1: L.x0 + 16, z1: L.z0 + 11, floors: 1, fh: 5, color: '#b55a42', mat: 'woodProp', roof: 'gable', roofColor: 0x5a5a5a, shop: null, front: 0 });
+				building({ x0: L.x0 + 2, z0: L.z0 + 2, x1: L.x0 + 16, z1: L.z0 + 11, floors: 1, fh: 5, color: '#b55a42', mat: 'woodProp', roof: 'gable', roofColor: 0x5a5a5a, shop: null, front: 0, name: '농장 창고', type: 'barn' });
 				for (let a = 0; a < 2; a++) for (let b = 0; b < 8; b++) {
 					const x0 = L.x0 + 2 + a * 20, z0 = L.z0 + 14 + b * 2.6;
 					B.add('lot', planeAt(x0, z0, x0 + 17, z0 + 1.6, CURB + .02, 2), 0x6b4a2a);
@@ -573,7 +615,7 @@ export function buildWorld(scene, env) {
 					for (let k = 0; k < 3; k++) { const r = new THREE.CylinderGeometry(1.95 - k * .2, 2.05 - k * .2, 1.6, 24); r.translate(L.x0 + 30, CURB + 3 + k * 5, L.z0 + 6); B.add('plaster', r.ni(), 0xc23a2e); }
 					const top = new THREE.CylinderGeometry(1.2, 1.2, 2, 16); top.translate(L.x0 + 30, CURB + 19, L.z0 + 6); B.add('glassFront', top.ni(), 0xfff2b0);
 					const cap = new THREE.ConeGeometry(1.6, 1.6, 16); cap.translate(L.x0 + 30, CURB + 20.8, L.z0 + 6); B.add('metal', cap.ni(), 0xc23a2e);
-					solid(L.x0 + 28, L.z0 + 4, L.x0 + 32, L.z0 + 8, 20);
+					lighthouse(L.x0 + 30, L.z0 + 6, CURB);
 					world.lighthouse = new THREE.Vector3(L.x0 + 30, CURB + 19, L.z0 + 6);
 				}
 				break;
@@ -593,15 +635,15 @@ export function buildWorld(scene, env) {
 				for (let k = 0; k < n; k++) {
 					const x0 = L.x0 + 2 + k * tw, x1 = x0 + tw - 3, floors = 10 + (rnd() * 22 | 0);
 					const glassy = rnd() > .45;
-					const b = building({ x0, z0: L.z0 + 3, x1, z1: L.z1 - 6, floors, fh: 3.5, mat: glassy ? 'concrete' : pick(['plaster', 'brick']), color: glassy ? pick(['#7d8d99', '#5f6f7a', '#8a96a0', '#a0a8ae']) : pick(facadeColors), front: 0, lit: .55, shop: k === 0 ? pick(DOWNTOWN_SHOPS) : null, awning: 0x222a30 });
+					const b = building({ x0, z0: L.z0 + 3, x1, z1: L.z1 - 6, floors, fh: 3.5, mat: glassy ? 'concrete' : pick(['plaster', 'brick']), color: glassy ? pick(['#7d8d99', '#5f6f7a', '#8a96a0', '#a0a8ae']) : pick(facadeColors), front: 0, lit: .55, shop: k === 0 ? pick(DOWNTOWN_SHOPS) : null, awning: 0x222a30, name: k ? '오피스 빌딩' : null, type: k ? 'office' : null, hut: floors <= 14 });
 					if (floors > 14) {
 						const inset = 2.2, y = CURB + floors * 3.5, top = 3 + (rnd() * 8 | 0);
 						const xb0 = x0 + inset, xb1 = x1 - inset, zb0 = L.z0 + 3 + inset, zb1 = L.z1 - 6 - inset;
 						B.add(glassy ? 'concrete' : 'plaster', boxAt(xb0, y, zb0, xb1, y + top * 3.5, zb1, 6), glassy ? '#6d7c88' : '#cfc4b6');
 						windowsOn(xb0, zb0, xb1, zb1, y, top, 3.5, null, .5);
-						flatRoof(xb0, zb0, xb1, zb1, y + top * 3.5);
+						const up = solid(xb0, zb0, xb1, zb1, (floors + top) * 3.5);
+						flatRoof(xb0, zb0, xb1, zb1, y + top * 3.5, up); b.rec.roof = up.exit;
 						const mast = new THREE.CylinderGeometry(.12, .25, 10, 6); mast.translate((xb0 + xb1) / 2, y + top * 3.5 + 5, (zb0 + zb1) / 2); B.add('metal', mast.ni(), 0xb0b4b8);
-						solid(xb0, zb0, xb1, zb1, (floors + top) * 3.5);
 					}
 					if (k === 0 && b.shopName === '편의점') world.stores.push(b.door);
 				}
@@ -646,8 +688,9 @@ export function buildWorld(scene, env) {
 			}
 			case 'church': {
 				lotSurface(L, 'grass');
-				building({ x0: L.x0 + 10, z0: L.z0 + 4, x1: L.x0 + 26, z1: L.z0 + 26, floors: 2, fh: 5, color: '#e9e3d6', roof: 'gable', roofColor: 0x5a3a2a, front: 0, lit: .5 });
+				building({ x0: L.x0 + 10, z0: L.z0 + 4, x1: L.x0 + 26, z1: L.z0 + 26, floors: 2, fh: 5, color: '#e9e3d6', roof: 'gable', roofColor: 0x5a3a2a, front: 0, lit: .5, name: '성당', type: 'church' });
 				const tx = L.x0 + 18, tz = L.z0 + 27.5;
+				world.buildings.at(-1).door.z = tz + 3.5; door(tx, tz + 2.21, 0); // the bell tower stands in front of the nave
 				B.add('plaster', boxAt(tx - 2.2, CURB, tz - 2.2, tx + 2.2, CURB + 20, tz + 2.2, 4), 0xe9e3d6); solid(tx - 2.2, tz - 2.2, tx + 2.2, tz + 2.2, 20);
 				const sp = new THREE.ConeGeometry(2.9, 9, 4); sp.rotateY(Math.PI / 4); sp.translate(tx, CURB + 24.5, tz); B.add('roof', worldUV(sp.ni(), 2), 0x5a3a2a);
 				B.add('metal', boxAt(tx - .08, CURB + 29, tz - .08, tx + .08, CURB + 31.5, tz + .08), 0xd4b56a); B.add('metal', boxAt(tx - .7, CURB + 30.4, tz - .08, tx + .7, CURB + 30.6, tz + .08), 0xd4b56a);
@@ -666,7 +709,7 @@ export function buildWorld(scene, env) {
 				lotSurface(L, 'grass');
 				const c = pick(['#e6e0d2', '#d8d2c8', '#c9d2d6', '#e2d4c4']);
 				for (let k = 0; k < 2; k++) {
-					const x0 = L.x0 + 3 + k * 22, b = building({ x0, z0: L.z0 + 4, x1: x0 + 17, z1: L.z0 + 14, floors: 12 + (rnd() * 8 | 0), color: c, front: 0, lit: .5 });
+					const x0 = L.x0 + 3 + k * 22, b = building({ x0, z0: L.z0 + 4, x1: x0 + 17, z1: L.z0 + 14, floors: 12 + (rnd() * 8 | 0), color: c, front: 0, lit: .5, name: `${101 + k + (i * 7 + j) % 9 * 2}동` });
 					sign(`${101 + k + (i * 7 + j) % 9 * 2}동`, x0 + 13, b.h - 1.5, L.z0 + 14.2, 0, 3, '#e6e0d2', '#3a4a5a');
 				}
 				B.add('lot', planeAt(L.x0 + 2, L.z0 + 18, L.x1 - 2, L.z1 - 2, CURB + .02, 3), 0xa9a59d);
@@ -688,7 +731,11 @@ export function buildWorld(scene, env) {
 					const y = CURB + r * 1.4, t = 2 + r * 1.2;
 					B.add('concrete', boxAt(sx0, CURB, sz0, sx1, y + 1.4, sz0 + t, 3), 0xb8b4ac); B.add('concrete', boxAt(sx0, CURB, sz1 - t, sx1, y + 1.4, sz1, 3), 0xb8b4ac);
 				}
-				solid(sx0, sz0, sx1, sz0 + 8, 7); solid(sx0, sz1 - 8, sx1, sz1, 7);
+				for (const [z0, z1, front] of [[sz1 - 6.8, sz1, 0], [sz0, sz0 + 6.8, 1]]) { // two stands with rooms underneath
+					solid(sx0, z0, sx1, z1, 7); door(cx, front ? z0 : z1, front ? Math.PI : 0);
+					B.add('woodProp', boxAt(cx - .5, CURB + 6.9, (z0 + z1) / 2 - .5, cx + .5, CURB + 7.1, (z0 + z1) / 2 + .5, 2), 0x6a5040);
+					enterable({ name: front ? '경기장 북쪽 관중석' : '하버 경기장', type: 'stadium', x0: sx0, z0, x1: sx1, z1, front, roof: { x: cx + 1.2, y: CURB + 7, z: (z0 + z1) / 2, yaw: front ? 0 : Math.PI } });
+				}
 				for (const lx of [sx0 + 2, sx1 - 2]) { const lp = new THREE.CylinderGeometry(.2, .3, 24, 8); lp.translate(lx, CURB + 12, cz); B.add('metal', lp.ni(), 0xbbbbbb); B.add('lampHead' in M ? 'metal' : 'metal', boxAt(lx - 1.5, CURB + 23, cz - .3, lx + 1.5, CURB + 25, cz + .3), 0xffffee); solid(lx - .3, cz - .3, lx + .3, cz + .3, 24, 'pole'); }
 				sign('하버 경기장', cx, CURB + 9, sz1 + .2, 0, 8);
 				break;
@@ -722,7 +769,7 @@ export function buildWorld(scene, env) {
 		for (let k = 0; k < 3; k++) { const r = new THREE.CylinderGeometry(1.95 - k * .2, 2.05 - k * .2, 1.6, 24); r.translate(lx, 3 + k * 5, lz); B.add('plaster', r.ni(), 0xc23a2e); }
 		const top = new THREE.CylinderGeometry(1.2, 1.2, 2, 16); top.translate(lx, 19, lz); B.add('glassFront', top.ni(), 0xfff2b0);
 		const cap = new THREE.ConeGeometry(1.6, 1.6, 16); cap.translate(lx, 20.8, lz); B.add('metal', cap.ni(), 0xc23a2e);
-		solid(lx - 2, lz - 2, lx + 2, lz + 2, 20);
+		lighthouse(lx, lz, 0);
 		world.lighthouse = new THREE.Vector3(lx, 19, lz);
 	}
 
@@ -905,6 +952,37 @@ export function groundY(x, z) {
 	return 0;
 }
 
+// height of the walkable surface of a solid at a point (its roof, slope or parapet)
+function surfaceY(s, x, z) {
+	const base = s.h + CURB, g = s.gable;
+	if (g) return base + g.rise - Math.abs((g.alongX ? z : x) - g.c) * g.k;
+	if (s.par && Math.min(x - s.x0, s.x1 - x, z - s.z0, s.z1 - z) < .3) return base + s.par;
+	return base;
+}
+// what a person at (x, z) lands on, given how high their feet were a moment ago
+export function floorY(x, z, prevY) {
+	let y = groundY(x, z);
+	for (const s of solidsNear(x, z, .5)) {
+		if (x < s.x0 - .2 || x > s.x1 + .2 || z < s.z0 - .2 || z > s.z1 + .2) continue;
+		if (s.h >= 1.6 && s.kind !== 'building' && s.kind !== 'wall') continue; // lamp posts and tree trunks are not floors
+		const t = surfaceY(s, x, z); if (prevY >= t - .35 && t > y) y = t;
+		if (s.tops && prevY > s.h) for (const b of s.tops) if (x > b.x0 - .2 && x < b.x1 + .2 && z > b.z0 - .2 && z < b.z1 + .2 && prevY >= b.h + CURB - .35) y = Math.max(y, b.h + CURB);
+	}
+	return y;
+}
+// parapets and roof-top boxes stop someone walking on a roof
+export function collideRoof(p, r) {
+	for (const s of solidsNear(p.x, p.z, .5)) {
+		if (!s.tops && !s.par || p.y < s.h + CURB - .35 || p.x < s.x0 || p.x > s.x1 || p.z < s.z0 || p.z > s.z1) continue;
+		if (s.par && p.y < s.h + CURB + s.par - .35) { const m = .3 + r; p.x = Math.max(s.x0 + m, Math.min(s.x1 - m, p.x)); p.z = Math.max(s.z0 + m, Math.min(s.z1 - m, p.z)); }
+		for (const b of s.tops) {
+			if (p.y > b.h + CURB - .35) continue;
+			const a = p.x - b.x0 + r, c = b.x1 + r - p.x, d = p.z - b.z0 + r, e = b.z1 + r - p.z, m = Math.min(a, c, d, e); if (m <= 0) continue;
+			if (m === a) p.x -= a; else if (m === c) p.x += c; else if (m === d) p.z -= d; else p.z += e;
+		}
+	}
+}
+
 // ray vs solids (for bullets & camera). returns distance or Infinity
 export function raySolids(o, d, maxD) {
 	let best = maxD;
@@ -918,6 +996,13 @@ export function raySolids(o, d, maxD) {
 			if (checked.has(s)) continue; checked.add(s);
 			const h = rayBox(o, d, s.x0, 0, s.z0, s.x1, s.h + CURB, s.z1);
 			if (h < best) best = h;
+			if (s.tops && Math.max(o.y, o.y + d.y * maxD) > s.h) { // up at roof level
+				for (const b of s.tops) { const q = rayBox(o, d, b.x0, s.h, b.z0, b.x1, b.h + CURB, b.z1); if (q < best) best = q; }
+				const g = s.gable; if (g) for (const k of [-g.k, g.k]) { // the two slopes: y = ridge - k * offset
+					const oo = (g.alongX ? o.z : o.x) - g.c, od = g.alongX ? d.z : d.x, q = (s.h + CURB + g.rise - k * oo - o.y) / (d.y + k * od); if (!(q > 0 && q < best)) continue;
+					const off = (oo + od * q) * Math.sign(k), al = g.alongX ? o.x + d.x * q : o.z + d.z * q; if (off >= 0 && off <= g.half && al > (g.alongX ? s.x0 : s.z0) && al < (g.alongX ? s.x1 : s.z1)) best = q;
+				}
+			}
 		}
 		if (t > best) break;
 	}
