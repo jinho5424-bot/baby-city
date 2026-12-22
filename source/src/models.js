@@ -97,7 +97,7 @@ export function paint(hex) {
 export const VEHICLES = {
 	hatch: { name: '도심형 해치백', price: 1400, real: 'hatch', wing: 'roof', L: 4.31, W: 1.79, H: 1.58, wb: 2.67, wr: 0.34, speed: 42, acc: 9.5, grip: 6, color: '#538b90' },
 	pickup: { name: '빈티지 픽업', price: 2400, real: 'pickup', wing: 'bed', L: 4.98, W: 1.71, H: 2.01, wb: 2.60, wr: 0.35, speed: 36, acc: 7.5, grip: 5, color: '#c28d4d' },
-	bike: { name: '스트리트 바이크', price: 850, L: 2.1, W: .8, H: 1.15, wb: 1.42, wr: .31, speed: 52, acc: 12, grip: 7, color: '#b86254', bike: true },
+	bike: { name: '스트리트 바이크', price: 850, real: 'street', L: 2.04, W: .8, H: 1.15, wb: 1.39, wr: .306, speed: 52, acc: 12, grip: 7, color: '#b86254', bike: true },
 	sedan: { name: '투어링 세단', price: 3200, real: 'sedan', wing: 'trunk', L: 4.60, W: 1.84, H: 1.46, wb: 2.70, wr: 0.33, speed: 48, acc: 10.5, grip: 6.5, color: '#d3d0bd' },
 	police: { name: '경찰 순찰차', price: 0, real: 'patrol', wing: 'roof', L: 4.67, W: 1.90, H: 1.46, wb: 2.79, wr: 0.32, speed: 36, acc: 8.5, grip: 6, color: '#f1f2f0', police: true, livery: { z: [-1.95, 1.75], y: [.4, 1.02] } },
 	suv: { model: 'hatch', name: '패밀리 SUV', price: 4800, real: 'suv', wing: 'roof', L: 4.53, W: 1.84, H: 1.63, wb: 2.67, wr: 0.36, speed: 45, acc: 9.5, grip: 6, color: '#5d6a73' },
@@ -108,7 +108,9 @@ export const VEHICLES = {
 	patrol: { model: 'police', name: '퇴역 순찰차 (불하)', price: 25000, real: 'patrol', wing: 'roof', L: 4.67, W: 1.90, H: 1.46, wb: 2.79, wr: 0.32, speed: 50, acc: 11.5, grip: 7, color: '#141518' },
 	sport: { model: 'sedan', name: '스포츠 세단 GT', price: 45000, real: 'sport', wing: 'trunk', L: 4.64, W: 2.04, H: 1.29, wb: 2.56, wr: 0.34, speed: 66, acc: 15, grip: 8, color: '#b3121a' },
 	offroad: { model: 'pickup', name: '오프로드 트럭', price: 60000, real: 'offroad', wing: 'bed', L: 5.52, W: 2.12, H: 1.92, wb: 3.45, wr: 0.44, speed: 50, acc: 11, grip: 7, color: '#2f3a2c' },
-	superbike: { model: 'bike', name: '슈퍼바이크', price: 90000, L: 2.1, W: .8, H: 1.15, wb: 1.42, wr: .31, speed: 80, acc: 18, grip: 8.5, color: '#e8e8e8', bike: true },
+	scooter: { model: 'bike', name: '스쿠터', price: 450, real: 'scooter', L: 1.8, W: .86, H: 1.24, wb: 1.31, wr: .215, speed: 28, acc: 8, grip: 7, color: '#7fb8a8', bike: true },
+	cruiser: { model: 'bike', name: '클래식 크루저', price: 2600, real: 'cruiser', L: 2.36, W: .78, H: 1.28, wb: 1.62, wr: .36, speed: 48, acc: 11, grip: 6.6, color: '#7a1420', bike: true },
+	superbike: { model: 'bike', name: '슈퍼바이크', price: 90000, real: 'superbike', L: 2.2, W: .86, H: 1.25, wb: 1.55, wr: .33, speed: 80, acc: 18, grip: 8.5, color: '#e8e8e8', bike: true },
 	hyper: { name: '하이퍼카 X1', price: 1200000, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 95, acc: 24, grip: 10, color: '#ff6a00' },
 	hyperEV: { model: 'hyper', name: '전기 하이퍼카 볼트', price: 2000000, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 100, acc: 32, grip: 10.5, color: '#d8dde4' },
 	hyperTrack: { model: 'hyper', name: '센추리온 트랙 에디션', price: 3500000, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 112, acc: 29, grip: 12, color: '#101114' },
@@ -1008,6 +1010,8 @@ function occGeos() {
 	const hair = M([P(new THREE.SphereGeometry(.112, 16, 10, 0, Math.PI * 2, 0, Math.PI * .55), [0, .82, -.012], [-.35, 0, 0], [.93, 1.1, 1.04])]);
 	return OCC = { shirt, pants, skin, hair };
 }
+// where the driver's figure goes on a vehicle
+export const riderAt = ({ seat: [x, y, z] }, V) => V.bike ? [0, y - .38, z + .05] : [x, y - .05, z];
 export function makeOccupant(look = {}) {
 	const G = occGeos(), g = new THREE.Group();
 	for (const [k, mat] of [['shirt', clothMat(look.shirt || SHIRTS[0])], ['pants', clothMat(look.pants || PANTS[0], .9)], ['skin', skinMat(look.skin || SKINS[1])], ['hair', hairMat(look.hair || HAIRS[0])]]) {
