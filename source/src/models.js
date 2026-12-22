@@ -1,4 +1,5 @@
 // Procedural detailed models: cars, motorbike, humans, guns, street props, trees
+import { BOOM_MODELS } from './boommodels.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -78,6 +79,10 @@ export function mats() {
 	M.policeLightR = new THREE.MeshStandardMaterial({ color: 0x400000, emissive: 0xff1010, emissiveIntensity: 0 });
 	M.policeLightB = new THREE.MeshStandardMaterial({ color: 0x000040, emissive: 0x1a40ff, emissiveIntensity: 0 });
 	M.white = new THREE.MeshPhysicalMaterial({ color: 0xf2f2f0, roughness: .3, metalness: .2, clearcoat: 1, clearcoatRoughness: .05 });
+	M.bottle = new THREE.MeshPhysicalMaterial({ color: 0x3f6b2c, roughness: .08, transparent: true, opacity: .8, clearcoat: 1 });
+	M.toyYellow = new THREE.MeshPhysicalMaterial({ color: 0xf2b90f, roughness: .3, clearcoat: .8 });
+	M.neon = new THREE.MeshStandardMaterial({ color: 0x0a2a3a, emissive: 0x35c8ff, emissiveIntensity: 2.4 });
+	M.ember = new THREE.MeshStandardMaterial({ color: 0x3a0f05, emissive: 0xff6a1e, emissiveIntensity: 3 });
 	M.ready = true;
 	return M;
 }
@@ -650,7 +655,21 @@ export const WEAPONS = [
 	{ name: '쇠파이프', type: 'pipe', base: 'melee', cap: 0, reserve: 0, rate: .66, dmg: 46, range: 2.0, price: 80 },
 	{ name: '소방 도끼', type: 'axe', base: 'melee', cap: 0, reserve: 0, rate: .9, dmg: 88, range: 2.0, price: 450, blade: true },
 	{ name: '일본도', type: 'katana', base: 'melee', cap: 0, reserve: 0, rate: .55, dmg: 78, range: 2.3, price: 1400, blade: true },
+	// explosives (explosives.js flies and blows them up): dmg = in the middle of the blast, blast = its radius in metres
+	{ name: '수류탄', type: 'grenade', base: 'throw', proj: 'grenade', cap: 1, reserve: 5, rate: .5, reloadT: .7, dmg: 170, blast: 8, range: 45, price: 18000, desc: '던지고 3초 뒤에 터져요 · 벽에 튕겨요' },
+	{ name: '화염병', type: 'molotov', base: 'throw', proj: 'molotov', cap: 1, reserve: 5, rate: .5, reloadT: .7, dmg: 30, blast: 4, range: 40, price: 12000, desc: '깨진 자리에 9초 동안 불이 나요' },
+	{ name: '리모컨 폭탄', type: 'c4', base: 'throw', proj: 'c4', cap: 1, reserve: 5, rate: .5, reloadT: .6, dmg: 260, blast: 10, range: 18, price: 45000, desc: '벽·바닥·차에 붙어요 · G키(기폭 버튼)로 한꺼번에 폭파' },
+	{ name: '지뢰', type: 'mine', base: 'throw', proj: 'mine', cap: 1, reserve: 5, rate: .6, reloadT: .8, dmg: 230, blast: 7, range: 2, price: 35000, desc: '발밑에 설치 · 사람이나 차가 지나가면 터져요 (나와 크루는 안전)' },
+	{ name: '유탄발사기', type: 'launcher40', base: 'launcher', proj: 'shell40', cap: 6, reserve: 18, rate: .5, reloadT: 3.2, dmg: 140, blast: 7, range: 150, price: 280000, recoil: .12, desc: '6연발 · 닿으면 바로 터져요' },
+	{ name: '로켓 발사기', type: 'rocket', base: 'launcher', proj: 'rocket', cap: 1, reserve: 6, rate: .8, reloadT: 2.6, dmg: 320, blast: 12, range: 400, price: 450000, recoil: .2, zoom: .7, desc: '차와 헬기를 한 방에 · 똑바로 멀리 날아가요' },
+	// developer-only items (devitems.js); they never show up in shops
+	{ name: '핵 발사기', type: 'nuke', base: 'launcher', proj: 'nuke', cap: 1, reserve: 5, rate: 1.5, reloadT: 2, dmg: 900, blast: 60, range: 400, price: 0, recoil: .3, dev: true, desc: '반경 60m를 날려요' },
+	{ name: '번개총', type: 'zap', base: 'beam', beam: 'zap', cap: 0, reserve: 0, rate: .22, auto: true, dmg: 130, range: 120, price: 0, dev: true, desc: '번개가 주변으로 옮겨붙어요' },
+	{ name: '중력총', type: 'gravity', base: 'beam', beam: 'gravity', cap: 0, reserve: 0, rate: .1, auto: true, dmg: 0, range: 70, price: 0, dev: true, desc: '누르고 있으면 차나 사람을 들고, 놓으면 던져요' },
+	{ name: '왕뿅망치', type: 'toyhammer', base: 'melee', cap: 0, reserve: 0, rate: .55, dmg: 400, range: 3.4, price: 0, dev: true, smash: true, desc: '맞으면 하늘로 날아가요' },
 ];
+// one hand holds it: no left hand on the barrel
+export const oneHanded = base => base === 'pistol' || base === 'melee' || base === 'throw';
 const bar = (p, mat, r, len, z, y = 0, x = 0, seg = 16) => p.add(mat, cyl(r, r, len, seg), [x, y, z], [Math.PI / 2, 0, 0]);
 function magTube(p, z, y) { p.add('gunmetal', rbox(.026, .2, .045, .006), [0, y, z], [.18, 0, 0]); }
 function pistolGrip(p, mat = 'polymer', z = -.05, y = -.06) {
@@ -869,6 +888,8 @@ export function makeGun(type) {
 		p.add('leather', rbox(.03, .036, .24, .012), [0, 0, -.04]);
 		for (let i = 0; i < 7; i++) p.add('trim', box(.034, .04, .006), [0, 0, -.14 + i * .03], [0, 0, .7]);
 		muzzle = [0, 0, .8];
+	} else if (BOOM_MODELS[type]) {
+		muzzle = BOOM_MODELS[type](p, { box, rbox, cyl, sph, bar, pistolGrip, ring: (r, t) => new THREE.TorusGeometry(r, t, 8, 20) });
 	} else {
 		return null;
 	}
