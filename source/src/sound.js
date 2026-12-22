@@ -126,9 +126,8 @@ export function createSound(c) {
 		out.connect(bus);
 		// far shots and blasts arrive late, at the speed of sound
 		const t = ctx.currentTime + (o.travel ? Math.min(.6, h.d / 340) : 0) + (o.delay || 0);
-		src.start(t, p.at[key][i], o.len || list[i][1]);
-		if (o.len) { g.gain.setValueAtTime(vol, t + o.len * .5); g.gain.linearRampToValueAtTime(0, t + o.len * .98); }
-		const n = { src, g, words: list[i][2], end: t + (o.len || list[i][1]) / src.playbackRate.value };
+		src.start(t, p.at[key][i], list[i][1]);
+		const n = { src, g, words: list[i][2], end: t + list[i][1] / src.playbackRate.value };
 		live.add(n); src.onended = () => { live.delete(n); out.disconnect(); };
 		return n;
 	}
@@ -155,7 +154,8 @@ export function createSound(c) {
 	const door = shut => ok(play('car', shut ? 'close' : 'open', { vol: .7 }));
 
 	// ------------------------------------------------------------ voices
-	// Everyone keeps one voice for life. English lines are synthetic speech; screams, groans and death cries are recordings.
+	// Everyone keeps one voice for life. Screams, groans, death cries and most men's swearing are recordings of
+	// real people (swear_a … swear_e, one person each); the other English lines are synthetic speech.
 	const talk = new WeakMap();
 	const hash = n => Math.abs((n.avSeed | 0) * 2654435761 % 9973 | 0);
 	const voiceOf = (n, cop) => { const L = cop ? COPS : c.sexOf(n) === 'f' ? WOMEN : MEN; return 'v-' + L[hash(n) % L.length]; };
@@ -169,8 +169,10 @@ export function createSound(c) {
 		if (kind === 'scream' || kind === 'death' || kind === 'hurt') r = human(kind, f, n, far);
 		else {
 			const cop = kind.startsWith('cop_') || n.police || n.cop, v = voiceOf(n, cop), k = CLIPS[v][kind] ? kind : FALL[kind];
-			if (CLIPS[v][k]) r = play(v, k, { ...far, vol: 1.1, must: true });
-			if (r === null && !packs.get(v)?.buf) { // the voice is still loading: a real cry first, the words right after it
+			const real = k === 'swear' && !f && !cop && hash(n) % 8 < 5 ? 'swear_' + 'abcde'[hash(n) % 8] : '';
+			if (real) r = play('human', real, { ...far, vol: 1.05, must: true });
+			else if (CLIPS[v][k]) r = play(v, k, { ...far, vol: 1.1, must: true });
+			if (r === null && !real && !packs.get(v)?.buf) { // the voice is still loading: a real cry first, the words right after it
 				if (k === 'swear' || k === 'surrender') r = human('hurt', f, n, far);
 				if (r) { const cry = r; let tries = 0; const wait = setInterval(() => {
 					if (++tries > 12 || n.dead || talk.get(n) !== cry) return clearInterval(wait);
@@ -183,8 +185,7 @@ export function createSound(c) {
 		talk.set(n, r); return r.words || '';
 	}
 	function human(kind, f, n, far) {
-		const key = f ? 'scream_f' : kind + '_m';
-		return play('human', key, { ...far, vol: kind === 'hurt' ? .7 : .9, rate: .94 + (hash(n) % 7) * .02, len: f && kind === 'hurt' ? .45 : 0 });
+		return play('human', kind + (f ? '_f' : '_m'), { ...far, vol: kind === 'hurt' ? .7 : .9, rate: .94 + (hash(n) % 7) * .02 });
 	}
 	function hush(n) { const t = ctx.currentTime; n.g.gain.cancelScheduledValues(t); n.g.gain.setTargetAtTime(0, t, .02); try { n.src.stop(t + .1); } catch { } n.end = 0; }
 
@@ -252,6 +253,7 @@ export function createSound(c) {
 			const h = hear(q.pos, 5, 50), v = Math.abs(q.vf);
 			loop('c' + i, 'car', 'engine', h.g * (.1 + Math.min(.16, v * .012)), (.42 + (v % 13) * .045 + v * .012) * pitch(q), h.pan, Math.min(muffle(h.d), 900 + v * 130));
 		});
+		const cop = c.siren?.(); if (cop && !inside) { const h = hear(cop.pos, 12, 260); loop('siren', 'siren', 'wail', h.g * .5, 1, h.pan, muffle(h.d * .7)); } else quiet('siren');
 		const heli = !inside && (G.heli?.pos || (G.ride?.D?.kind === 'heli' && p.pos));
 		if (heli) { const h = hear(heli, 22, 300), own = heli === p.pos; loop('heli', 'car', 'heli', own ? .4 : h.g * .7, 1, own ? 0 : h.pan, own ? 3000 : muffle(h.d * .6)); } else quiet('heli');
 		if (G.ride?.D?.kind === 'boat' && !inside) loop('boat', 'car', 'engine', .3, clamp(.45 + Math.abs(G.ride.v ?? G.ride.sp ?? 0) * .022, .45, 1.3), 0, 1600); else quiet('boat');

@@ -57,7 +57,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v1.33.0 「진짜 소리」';
+const GAME_VERSION = 'v1.34.0 「진짜 소리」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
@@ -341,10 +341,12 @@ function audioInit() {
 		snd.init();
 	} catch { }
 }
+let sirenCar = null; // the closest police car with its siren on
 const sexes = new WeakMap(); // a person's voice matches the body they first showed
 const snd = createSound({
 	audio, S, camera, get cars() { return cars; }, get npcs() { return npcs; }, get game() { return game; }, get isMobile() { return isMobile; }, player: () => player, night: () => night.value, rain: () => WX[S.weather || 'clear'].rain,
 	blocked: () => blockedNow,
+	siren: () => sirenCar,
 	sexOf(n) {
 		if (sexes.has(n)) return sexes.get(n);
 		const i = n.model?.userData.rig?.idx; if (i == null) return (n.avSeed | 0) % 2 ? 'm' : 'f';
@@ -3665,6 +3667,7 @@ function step(dt) {
 	// nearest police siren light
 	const cop = cars.filter(c => c.siren).sort((a, b) => a.pos.distanceTo(player.pos) - b.pos.distanceTo(player.pos))[0];
 	if (cop) { sirenLight.position.copy(cop.pos).add(new V3(0, 2, 0)); sirenLight.color.set(Math.floor(game.time * 6) % 2 ? 0xff2020 : 0x2040ff); sirenLight.intensity = 60; } else sirenLight.intensity = 0;
+	sirenCar = cop || null;
 	// audio
 	if (audio.engine) {
 		const e = audio.engine, ctx = audio.ctx;
@@ -3674,7 +3677,7 @@ function step(dt) {
 		e.g.gain.setTargetAtTime(pc && !snd.has('car') ? .05 + Math.abs(pc.throttle) * .05 : 0, ctx.currentTime, .1);
 		const fl = craft?.sound(); if (fl) { e.o.frequency.setTargetAtTime(fl.rpm, ctx.currentTime, .08); e.o2.frequency.setTargetAtTime(fl.rpm * .5, ctx.currentTime, .08); e.f.frequency.setTargetAtTime(fl.cut, ctx.currentTime, .08); e.g.gain.setTargetAtTime(fl.gain, ctx.currentTime, .1); }
 		const d = cop ? cop.pos.distanceTo(player.pos) : 999;
-		audio.siren.g.gain.setTargetAtTime(cop ? clamp(1 - d / 120, 0, 1) * .06 : 0, ctx.currentTime, .1);
+		audio.siren.g.gain.setTargetAtTime(cop && !snd.has('siren') ? clamp(1 - d / 120, 0, 1) * .06 : 0, ctx.currentTime, .1);
 		audio.siren.o.frequency.setTargetAtTime(Math.floor(game.time * 1.5) % 2 ? 960 : 720, ctx.currentTime, .02);
 	}
 	for (const m of markers) {

@@ -25,7 +25,7 @@ Everything was trimmed, levelled and converted to MP3; some effects are layered 
 | car.mp3 — engine | Car Engine Loop, qubodup | CC-BY 3.0 | https://opengameart.org/content/car-engine-loop-96khz-4s |
 | car.mp3 — tyres | Car tire squeal skid loop, audible-edge (Tom Haigh) | CC-BY 3.0 | https://opengameart.org/content/car-tire-squeal-skid-loop |
 | car.mp3 — engine start | Car engine start 01, looneybits | CC0 | https://opengameart.org/content/car-engine-start-01 |
-| car.mp3 — doors, horn | Car Sound Effects Pack, GGBotNet | CC0 | https://opengameart.org/content/car-sound-effects-pack-low-quality |
+| car.mp3 — doors | Car Sound Effects Pack, GGBotNet | CC0 | https://opengameart.org/content/car-sound-effects-pack-low-quality |
 | car.mp3 — gear lever | Some sounds, Ziph | CC0 | https://opengameart.org/content/some-sounds-0 |
 | car.mp3 — helicopter | Helicopter SFX, WuxiaScrub | CC0 | https://opengameart.org/content/helicopter-sfx |
 | human.mp3 — pain and death cries | 11 male human pain/death sounds, Michel Baradari | CC-BY 3.0 | https://opengameart.org/content/11-male-human-paindeath-sounds |
@@ -50,5 +50,14 @@ Everything was trimmed, levelled and converted to MP3; some effects are layered 
 | r-jazzy36.mp3 | Jazzy Vibes #36, music by Tri-Tachyon - https://soundcloud.com/tri-tachyon/albums | CC-BY 4.0 | https://opengameart.org/content/jazzy-vibes-36-loop-smooth-jazz |
 | r-bladehand.mp3, r-nightmurder.mp3 | Bladehand, Night Murder, Alexandr Zhelanov (https://soundcloud.com/alexandr-zhelanov) | CC-BY 3.0 | https://opengameart.org/content/post-punk-style-more-music-inside |
 | r-hiphop.mp3 | New Hip Hop Beat, vandalorum | CC-BY 4.0 | https://opengameart.org/content/hiphop-old-school-chill-themes |
+| siren.mp3 | Whelen Wail, Jefflix | CC0 | https://freesound.org/people/Jefflix/sounds/157867/ |
+| car.mp3 — horn | Car Horn Honk, DeVern | CC0 | https://freesound.org/people/DeVern/sounds/349922/ |
+| human.mp3 — swearing | Male 'Fuck you' - Angry, Kodack | CC0 | https://freesound.org/people/Kodack/sounds/256635/ |
+| human.mp3 — swearing | Male screaming "Fuck you!", jorickhoofd | CC-BY 4.0 | https://freesound.org/people/jorickhoofd/sounds/185634/ |
+| human.mp3 — swearing | fuck you man fuck you; man stop the fucking bullshit; can you fucking stop it, riippumattog | CC0 | https://freesound.org/people/riippumattog/ |
+| human.mp3 — swearing | "Fuck You" – Quick High Pitched Male; "Oh...fuck you!" - Sarcastic Male; "Wow, asshole" - Annoyed Male, Iceofdoom | CC-BY 4.0 | https://freesound.org/people/Iceofdoom/ |
+| human.mp3 — swearing | vulgar 4 go fuck yrself, cognito perceptu | CC0 | https://freesound.org/people/cognito%20perceptu/sounds/155107/ |
+| human.mp3 — women's pain | pain: ouch, AmeAngelofSin (https://freesound.org/people/AmeAngelofSin/) | CC-BY 4.0 | https://freesound.org/people/AmeAngelofSin/sounds/234039/ |
+| human.mp3 — women's pain and death | Woman in Pain 1 and 2, silversatyr | CC-BY 4.0 | https://freesound.org/people/silversatyr/ |
 
-**Spoken English lines** (`v-*.mp3`) are synthetic speech, not recordings of people: generated with Kokoro-82M (hexgrad, Apache License 2.0) through kokoro-onnx (MIT), then processed. The police siren is still synthesised by the game.
+**Other spoken English lines** (`v-*.mp3`) are synthetic speech, not recordings of people: generated with Kokoro-82M (hexgrad, Apache License 2.0) through kokoro-onnx (MIT), then processed.
