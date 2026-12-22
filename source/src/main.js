@@ -47,7 +47,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release
-const GAME_VERSION = 'v1.17.1 「온라인 로드킬」';
+const GAME_VERSION = 'v1.19.2 「온라인 로드킬」';
 $('ver').textContent = GAME_VERSION;
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
 function checkUpdate() {
@@ -1207,7 +1207,7 @@ function phoneChat(id) {
 
 // ---------------------------------------------------------------- smartphone (T / 폰 button)
 const APPS = [
-	['ins', '🛡️', '보험'], ['valet', '🚗', '차 호출'], ['auto', '🧭', '자율주행'], ['drone', '🛸', '드론'],
+	['ins', '🛡️', '보험'], ['valet', '🚗', '차 호출'], ['mycar', '🔑', '내 차 관리'], ['auto', '🧭', '자율주행'], ['drone', '🛸', '드론'],
 	['jobs', '💼', '일자리'], ['taxi', '🚕', '택시'], ['map', '🗺️', '지도'], ['msg', '💬', '메시지'],
 	['biz', '🏢', '사업'], ['stock', '📈', '주식'], ['race', '🏁', '레이스'], ['bank', '🏦', '은행'], ['lawyer', '⚖️', '변호사'], ['ammo', '📦', '탄약 배달'], ['cam', '📷', '카메라'],
 	['skills', '💪', '능력치'], ['turf', '🏴', '갱단 구역'], ['set', '⚙️', '설정'],
@@ -1236,6 +1236,21 @@ function phoneBtn(sc, label, small, price, ok, act) {
 }
 const weaponCap = i => (S.att?.[i] || []).includes('ext') ? Math.round(MD.WEAPONS[i].cap * 1.5) : MD.WEAPONS[i].cap;
 const ownedCars = () => cars.filter(c => c.ownIdx != null && !c.forSale);
+// Take a car off the owned list. carMods and carFuel are keyed by the index in S.cars, so every later car's entries move down with it.
+function unregisterCar(c) {
+	const i = c.ownIdx; if (i == null) return;
+	if (player.car === c) exitCar(true);
+	S.cars.splice(i, 1);
+	for (const key of ['carMods', 'carFuel']) {
+		const next = {};
+		for (const [k, v] of Object.entries(S[key] || {})) if (+k !== i) next[+k > i ? k - 1 : k] = v;
+		S[key] = next;
+	}
+	for (const o of cars) if (o.ownIdx > i) o.ownIdx--;
+	c.ownIdx = null; c.owned = false;
+	if (game.lastCar === c) game.lastCar = null;
+	c.remove(); save();
+}
 function lastCar() { return player.car || ownedCars().find(c => c === game.lastCar) || null; }
 function bringCar(c) {
 	const p = player.pos, a = player.camYaw, r = new V3(-Math.cos(a), 0, Math.sin(a));
@@ -1258,6 +1273,19 @@ function phoneApp(id) {
 		const own = ownedCars();
 		if (!own.length) { const p = document.createElement('p'); p.textContent = '보유한 차가 없습니다. 자동차 매장에서 사 보세요.'; sc.append(p); }
 		for (const c of own) phoneBtn(sc, c.V.name, c.wrecked ? '파손됨 (보험 앱에서 복구)' : `${Math.round(c.pos.distanceTo(player.pos))}m 떨어져 있음`, 300, !player.car && !c.wrecked, () => { bringCar(c); toast(`${c.V.name} 도착!`); closePhone(); });
+	} else if (id === 'mycar') {
+		const own = ownedCars().sort((a, b) => a.ownIdx - b.ownIdx);
+		const sc = phonePage('내 차 관리', own.length ? '두 번 누르면 등록이 해제됩니다. 차와 튜닝이 사라지고 환불은 없어요.' : '등록된 차가 없습니다.');
+		for (const c of own) {
+			const tuned = Object.entries(S.carMods?.[c.ownIdx] || {}).some(([k, v]) => k === 'kit' ? Object.values(v).some(Boolean) : v);
+			const info = `${c === player.car ? '지금 타고 있는 차' : `${Math.round(c.pos.distanceTo(player.pos))}m 떨어져 있음`}${tuned ? ' · 튜닝됨' : ''}${c.wrecked ? ' · 파손됨' : ''}`;
+			let armed = false;
+			const b = phoneBtn(sc, c.V.name, info, null, true, () => {
+				if (!armed) { armed = true; b.querySelector('em').textContent = '한 번 더!'; b.querySelector('small').textContent = '한 번 더 누르면 등록해제'; return; }
+				unregisterCar(c); toast(`${c.V.name} 등록해제 완료`); phoneApp('mycar');
+			});
+			b.querySelector('em').textContent = '등록해제';
+		}
 	} else if (id === 'auto') {
 		const sc = phonePage('자율주행', '차를 탄 상태에서 켜세요. 지도에 목적지를 찍으면 신호를 지키며 그곳까지 갑니다. 핸들·페달을 조작하면 꺼져요.');
 		const c = player.car;
@@ -3187,6 +3215,7 @@ function buildDevTools() {
 	q = grid('c');
 	btn(q, '🚗 앞에 소환', () => { const t = sel.value, a = player.camYaw; const c = new Car(t, MD.VEHICLES[t].color, player.pos.x + Math.sin(a) * 6, player.pos.z + Math.cos(a) * 6, a, { owned: true }); c.hand = true; toast(`${MD.VEHICLES[t].name} 소환`); closePause(); });
 	btn(q, '📋 내 차로 등록', () => { const t = sel.value; S.cars.push(t); spawnOwned(t, S.cars.length - 1); save(); toast(`${MD.VEHICLES[t].name} 보유 차량에 추가`); });
+	btn(q, '🗑️ 내 차 등록해제', () => { closePause(); openPhone(); phoneApp('mycar'); });
 	// ---- 세계
 	const want = G('w').firstElementChild;
 	sec('w', '자주 쓰는 것', want);
@@ -3220,6 +3249,7 @@ function buildDevTools() {
 	sec('d', '기타');
 	q = grid('d');
 	btn(q, '💾 저장 내보내기(복사)', () => { const t = JSON.stringify(S); navigator.clipboard?.writeText(t).then(() => toast('저장 데이터 복사됨'), () => toast('복사 실패')); });
+	btn(q, '🚫 온라인 접속자 밴', () => { if (!online.on) { toast('온라인에 접속해 있어야 해요'); return; } closePause(); openNet(); });
 	btn(q, '🚪 관리자 끄기', () => { S.admin = false; save(); updateAdminBadge(); $('codeMsg').textContent = '관리자 모드를 껐어요'; });
 	showAdmTab();
 }
@@ -3892,6 +3922,8 @@ const online = createOnline({
 	onDM: (from, text, fromId) => { chatLine(`✉️ ${from}: ${text}`); fire_('dm', from, text, fromId); },
 	onPay: (amt, from, fromId, memo) => { if (!amt) return; S.cash += amt; save(); chatLine(`💸 ${from}님이 ${fmt(amt)}을 보냈습니다${memo ? ' · ' + memo : ''}`); toast(`💸 ${from}님에게서 ${fmt(amt)} 입금`); sfxTone(1320, .12, 'sine', .08); fire_('pay', amt, from, fromId, memo); },
 	onStatus: () => { updateOnlineUI(); fire_('status', online.status); },
+	isAdmin: () => !!S.admin,
+	onNetError: text => { chatLine('🌐 네트워크 오류 · ' + text); toast('⚠️ 네트워크 오류'); },
 	tagStyle: r => netplay.tagStyle(r),
 	onEvent: m => netplay.onEvent(m),
 	shotFx: (a, b, base, d) => { if (d > 220) return; tracer(a, b); muzzleFlash(a, b.clone().sub(a).normalize()); sfxShot(base === 'fist' || base === 'melee' ? 'pistol' : base, clamp(1 - d / 150, .08, .8)); },
@@ -3909,7 +3941,7 @@ $('chatMode').onclick = e => { e.stopPropagation(); chatCrew = !chatCrew && !!S.
 function sendChat(t) { if (chatCrew && S.crew) netplay.crewChat(t); else online.chat(t); }
 function updateOnlineUI() {
 	const st = online.status, on = online.on;
-	const label = { off: '오프라인', connecting: '접속 중…', on: `접속됨 · 온라인 ${online.players().length + 1}명`, fail: '접속 실패 (인터넷 확인 후 다시 시도)', lost: '연결 끊김' }[st] || st;
+	const label = { off: '오프라인', connecting: '접속 중…', on: `접속됨 · 온라인 ${online.players().length + 1}명`, fail: '네트워크 오류 (인터넷 확인 후 다시 시도)', lost: '네트워크 오류 · 다시 접속 중…' }[st] || st;
 	if ($('onStatus')) $('onStatus').textContent = label;
 	if ($('onList')) $('onList').textContent = on ? '접속자: ' + [online.name + ' (나)', ...online.players()].join(', ') : '';
 	const b = $('onBadge'); if (b) { b.hidden = !on; b.textContent = `🌐 온라인 ${online.players().length + 1}명`; }
