@@ -200,7 +200,7 @@ export function createFun(ctx) {
 		$('shopTitle').textContent = '💼 대형 강도 계획 · 응애 중앙은행'; $('shopSub').textContent = `목표: ${P.place}의 중앙은행 금고. 준비 3단계를 끝내면 작전을 시작할 수 있어요. 성공 보상 ${fmt(1500000)}, 수배 5성.`;
 		const row = (done, t, d, act) => { const b = document.createElement('button'); b.className = 'item'; b.innerHTML = `<span class="sw" style="background:${done ? '#3ad07a' : '#d23cff'}"></span><span class="d"><strong>${done ? '✅ ' : ''}${t}</strong><small>${d}</small></span><em>${done ? '완료' : ''}</em>`; b.onclick = act || (() => { }); list.append(b); };
 		row(!!P.car, '1. 도주 차량', '아무 차나 훔쳐서(내 차 아님) 아지트까지 몰고 오세요.');
-		row(gearOk(), '2. 장비', '총 4종 이상 + 방탄조끼(편의점) 를 갖추세요.');
+		row(gearOk(), '2. 장비', '총 4종 이상 + 방탄복(편의점)을 갖추세요.');
 		row(!!P.scout, '3. 정찰', `폰 드론을 날려 ${P.place} 은행 50m 안까지 접근하세요.`, () => { ctx.setWaypoint(null); ctx.setWaypoint(P.tx, P.tz); toast('정찰 목표를 지도에 표시했어요'); });
 		const ready = P.car && gearOk() && P.scout;
 		const go = document.createElement('button'); go.className = 'btn'; go.textContent = ready ? '🚨 작전 개시' : '준비가 끝나면 작전을 시작할 수 있어요'; go.disabled = !ready || !!G().heist;

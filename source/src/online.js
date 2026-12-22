@@ -4,6 +4,7 @@
 import { carLod, showHuman } from './perf.js';
 import * as THREE from 'three';
 import * as MD from './models.js';
+import { showVest } from './armor.js';
 import { Mqtt } from './mqtt.js';
 import { door } from './door.js';
 
@@ -250,6 +251,7 @@ export function createOnline(ctx) {
 				if (wt && !r.guns[wt] && h.userData.handR) { const gun = MD.makeGun(wt); gun.position.set(0, -.08, .02); gun.rotation.set(-Math.PI / 2, 0, 0); h.userData.handR.add(gun); r.guns[wt] = gun; }
 				for (const t in r.guns) r.guns[t].visible = t === wt;
 				MD.poseHuman(h, { t: r.walkT, k: r.k, run: r.run, aim: r.aim, pitch: m.pc, twoHand: !!wt && !['pistol', 'melee'].includes(m.wb), air: !m.g });
+				showVest(h, cam.distanceTo(r.pos) < 60 ? m.av : 0);
 				r.tag.position.set(r.pos.x, r.pos.y + 2.15, r.pos.z);
 			}
 			r.tag.visible = cam.distanceTo(r.pos) < 160 && !ctx.tagHidden?.(r);
