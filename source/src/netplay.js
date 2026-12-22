@@ -15,7 +15,7 @@ export function createNetPlay(c) {
 	const { online, S, V3 } = c;
 	const st = { coop: null, race: null, lobbies: new Map(), invite: null, banAsk: null };
 	const myCrew = () => S.crew?.id || null;
-	const sameCrew = r => !!myCrew() && r.s?.cr === myCrew();
+	const sameCrew = r => !!myCrew() && r.s?.cw === myCrew();
 	const crewMates = () => online.remotes().filter(sameCrew);
 	const say = (t, ok) => { c.chatLine(t); if (ok) c.toast(t); };
 	// markers: one for co-op, one for races
@@ -303,7 +303,8 @@ export function createNetPlay(c) {
 
 	return {
 		onEvent, update, render, onGangKill, sameCrew,
-		stateExtra: () => S.crew ? { cr: S.crew.id, cn: S.crew.name } : null,
+		// 'cr' is taken: it carries the aircraft a player flies
+		stateExtra: () => S.crew ? { cw: S.crew.id, cn: S.crew.name } : null,
 		tagStyle: r => ({ text: (r.s?.cn ? `[${r.s.cn}] ` : '') + r.name, color: sameCrew(r) ? CREW_COL : '#fff' }),
 		crewChat: text => { text = String(text).trim().slice(0, 120); if (!text || !S.crew) return false; online.emit({ t: 'cchat', cid: S.crew.id, x: text }); c.chatLine(`[크루] ${online.name}: ${text}`, true); return true; },
 		get state() { return st; }, startCoop, openRace, joinRace, startRace, createCrew, invite, answerInvite, leaveCrew,
