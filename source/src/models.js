@@ -1113,6 +1113,19 @@ export function poseHuman(h, s) {
 		u.hips.position.y = .54; u.spine.rotation.set(.1, 0, 0);
 		for (const [S, k] of [['L', 1], ['R', -1]]) { u['hip' + S].rotation.set(-.08, 0, 0); u['knee' + S].rotation.set(1.62, 0, 0); u['foot' + S].rotation.set(.5, 0, 0); u['sh' + S].rotation.set(-2.5, 0, k * .75); u['el' + S].rotation.set(-1.9, 0, 0); }
 	}
+	if (s.crouch > 0) { // behind cover: low, one foot in front
+		const q = s.crouch, L = THREE.MathUtils.lerp;
+		u.hips.position.y = L(u.hips.position.y, .56, q); u.spine.rotation.x += .3 * q;
+		u.hipL.rotation.x = L(u.hipL.rotation.x, -1.5, q); u.kneeL.rotation.x = L(u.kneeL.rotation.x, 1.75, q);
+		u.hipR.rotation.x = L(u.hipR.rotation.x, -.35, q); u.kneeR.rotation.x = L(u.kneeR.rotation.x, 1.75, q); u.footR.rotation.x = L(u.footR.rotation.x, .5, q);
+	}
+	if (s.handsUp > 0) for (const [S, k] of [['L', 1], ['R', -1]]) { u['sh' + S].rotation.set(-2.7, 0, k * .35); u['el' + S].rotation.set(-.35, 0, 0); }
+	if (s.cower > 0) { // on the knees, head down, arms over it
+		u.hips.position.y = .5; u.spine.rotation.set(.85, 0, 0);
+		for (const [S, k] of [['L', 1], ['R', -1]]) { u['hip' + S].rotation.set(-.55, 0, 0); u['knee' + S].rotation.set(2.05, 0, 0); u['foot' + S].rotation.set(.5, 0, 0); u['sh' + S].rotation.set(-2.7, 0, k * .6); u['el' + S].rotation.set(-2.1, 0, 0); }
+	}
+	if (s.phone > .7) { u.shR.rotation.set(-.75, 0, -.3); u.elR.rotation.set(-2.25, 0, 0); } // at the ear
+	else if (s.phone > 0) { u.shR.rotation.set(-1.15, 0, .15); u.elR.rotation.set(-.75, 0, 0); } // held up to film
 	if (s.guard > 0) { // fists up in front of the face
 		const g = s.guard, L = THREE.MathUtils.lerp;
 		for (const [S, m] of [['L', 1], ['R', -1]]) { const a = u['sh' + S].rotation, e = u['el' + S].rotation; a.x = L(a.x, -.95 - g * .25, Math.min(1, g * 2)); a.z = L(a.z, m * -.22, Math.min(1, g * 2)); e.x = L(e.x, -1.75 - g * .35, Math.min(1, g * 2)); }
