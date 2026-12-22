@@ -38,7 +38,7 @@ export function createOnline(ctx) {
 	// ctx: { scene, camera, getLocal(), onHit(dmg, fromName, inCar, fromId, push: [vx, vz] when run over by a car), onChat(line), onStatus(), isAdmin(), onNetError(text), onBlocked() when online.blocked may have changed, shotFx(a, b, base, dist), onRank(browser id, record), onPlayerKill(), showName(remote) each frame }
 	const id = Math.random().toString(36).slice(2, 10);
 	const remotes = new Map();
-	const games = new Set(); // extra topics for the members of one game (zombie horde, bounty target)
+	const games = new Set(); // extra topics for the members of one game (bounty target, soldiers, islanders)
 	let cli = null, base = '', room = '', name = '', sendT = 0, status = 'off', lastErr = '';
 	const pid = browserId();
 	const bans = new Map(), pidOf = new Map(); // pid -> { b, t, n }, session id -> pid
@@ -276,7 +276,7 @@ export function createOnline(ctx) {
 				showVest(h, cam.distanceTo(r.pos) < 60 ? m.av : 0);
 				r.tagY = m.d ? .8 : 2;
 			}
-			if (!ctx.tagHidden?.(r)) ctx.showName?.(r);
+			ctx.showName?.(r);
 		}
 	}
 

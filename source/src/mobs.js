@@ -1,4 +1,4 @@
-// Shared computer-controlled people (zombies, wanted criminals and their guards) that every player in a group sees at the same place.
+// Shared computer-controlled people (wanted criminals and their guards, soldiers, islanders) that every player in a group sees at the same place.
 // One player's browser (the owner) runs their brains and sends small snapshots; the others follow and report the damage they deal.
 // When the owner leaves or goes quiet, another member takes over with a higher epoch.
 // Offline the same code runs with this browser as the owner.
@@ -150,7 +150,7 @@ export function createMobs(c) {
 		c.humanLod(h, dc);
 		const every = dc < 16 ? 1 : dc < 34 ? 2 : 3;
 		n.lod = (n.lod || 0) + 1;
-		if (n.lod % every === 0) n.pose({ twoHand: T.twoHand, zombie: T.tint === 'zombie', yield: !!(m.st & ST.YIELD) }); else h.position.copy(n.pos);
+		if (n.lod % every === 0) n.pose({ twoHand: T.twoHand, yield: !!(m.st & ST.YIELD) }); else h.position.copy(n.pos);
 	}
 
 	// ---------------------------------------------------------------- network
