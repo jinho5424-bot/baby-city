@@ -118,7 +118,7 @@ export function createLiving(base) {
 		if (!game.inside && (tick = (tick + 1) % 30) === 0) for (const k in spots) spots[k].group.visible = Math.hypot(spots[k].x - camera.position.x, spots[k].z - camera.position.z) < 160;
 	}
 	return {
-		placeSpots, spots, homePrompt, prompt, petPrompt, enterPrompt: bldg.enterPrompt, roofPrompt: bldg.roofPrompt, interact, shop, update, leave, light, home, fight, pets, fishing,
+		placeSpots, spots, homePrompt, prompt, petPrompt, enterPrompt: bldg.enterPrompt, roofPrompt: bldg.roofPrompt, interact, shop, update, leave, light, home, fight, pets, fishing, bldg,
 		forceOut() { fishing.stop(); if (game.inside) leave(); },
 		app(id) { if (id === 'pet') { pets.app(); return true; } return false; },
 		petTag: () => pets.dog && pets.dog.m.visible ? pets.rec()?.breed : undefined,
