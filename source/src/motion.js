@@ -1,0 +1,383 @@
+// Body motion for everyone: recorded movement (assets/anims/motion.bin, built by tools/motion/build.mjs) blended on one 22-bone
+// skeleton of plain numbers, then bent by what happens in the game: aiming, recoil, turning, slopes, hits, falls (ragdoll.js).
+// The same result drives the realistic avatars and the simple stand-in bodies.
+//   init(ctx)                     once; ctx = { ground(x, z, y), solids(x, z, r) }
+//   tick(dt)                      once per game step
+//   pose(h, s, owner)             every time a body is drawn; s = the fields listed at poseHuman in models.js
+//   bodyHit(human, point, dir, power)   a push: bullet 2-4, car its speed, blast 6-12 (metres per second)
+//   shot(human, kick)             recoil in the arms and shoulders
+import * as THREE from 'three';
+import * as RD from './ragdoll.js';
+
+export const NB = 22;
+export const B = { pelvis: 0, spine: 1, spine1: 2, spine2: 3, neck: 4, head: 5, clavL: 6, armL: 7, foreL: 8, handL: 9, clavR: 10, armR: 11, foreR: 12, handR: 13, thighL: 14, calfL: 15, footL: 16, toeL: 17, thighR: 18, calfR: 19, footR: 20, toeR: 21 };
+export const PARENT = [-1, 0, 1, 2, 3, 4, 4, 6, 7, 8, 4, 10, 11, 12, 1, 14, 15, 16, 1, 18, 19, 20];
+const SUB = PARENT.map((_, i) => { const out = []; for (let j = i; j < NB; j++) { let k = j; while (k > i) k = PARENT[k]; if (k === i) out.push(j); } return out; });
+const FS = NB * 4 + 3; // numbers per stored frame
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, wrap = a => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
+const smooth = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
+
+let clips = null, data = null, ctx = null, clock = 0, frameNo = 0;
+export const ready = () => !!data;
+export const stats = { posed: 0, ragdolls: 0 };
+export async function load(base) {
+	const [j, b] = await Promise.all([fetch(base + 'motion.json').then(r => r.json()), fetch(base + 'motion.bin').then(r => { if (!r.ok) throw new Error('motion ' + r.status); return r.arrayBuffer(); })]);
+	clips = j.clips; data = new Int16Array(b);
+}
+export const init = c => { ctx = c; };
+export const clip = n => clips[n];
+export function tick(dt) { clock += dt; frameNo++; stats.posed = 0; RD.step(dt, ctx, clock); stats.ragdolls = RD.active(); }
+
+// ================================================================ quaternions in flat arrays (x y z w at i*4)
+function qmul(o, oi, a, ai, b, bi) {
+	const ax = a[ai], ay = a[ai + 1], az = a[ai + 2], aw = a[ai + 3], bx = b[bi], by = b[bi + 1], bz = b[bi + 2], bw = b[bi + 3];
+	o[oi] = ax * bw + aw * bx + ay * bz - az * by; o[oi + 1] = ay * bw + aw * by + az * bx - ax * bz; o[oi + 2] = az * bw + aw * bz + ax * by - ay * bx; o[oi + 3] = aw * bw - ax * bx - ay * by - az * bz;
+}
+// conj(a) * b
+function qimul(o, oi, a, ai, b, bi) { const t = QT; t[0] = -a[ai]; t[1] = -a[ai + 1]; t[2] = -a[ai + 2]; t[3] = a[ai + 3]; qmul(o, oi, t, 0, b, bi); }
+const QT = new Float32Array(4), QA = new Float32Array(4), QB = new Float32Array(4), QC = new Float32Array(4);
+function rot(o, oi, q, qi, x, y, z) {
+	const a = q[qi], b = q[qi + 1], c = q[qi + 2], w = q[qi + 3], tx = 2 * (b * z - c * y), ty = 2 * (c * x - a * z), tz = 2 * (a * y - b * x);
+	o[oi] = x + w * tx + b * tz - c * ty; o[oi + 1] = y + w * ty + c * tx - a * tz; o[oi + 2] = z + w * tz + a * ty - b * tx;
+}
+function axis(o, x, y, z, a) { const s = Math.sin(a / 2); o[0] = x * s; o[1] = y * s; o[2] = z * s; o[3] = Math.cos(a / 2); return o; }
+// shortest turn from direction u to direction v (both length 1)
+function between(o, ux, uy, uz, vx, vy, vz) {
+	let w = 1 + ux * vx + uy * vy + uz * vz, x, y, z;
+	if (w < 1e-5) { w = 0; if (Math.abs(ux) > Math.abs(uz)) { x = -uy; y = ux; z = 0; } else { x = 0; y = -uz; z = uy; } } else { x = uy * vz - uz * vy; y = uz * vx - ux * vz; z = ux * vy - uy * vx; }
+	const l = 1 / Math.hypot(x, y, z, w); o[0] = x * l; o[1] = y * l; o[2] = z * l; o[3] = w * l; return o;
+}
+
+// ================================================================ poses: q = 22 local rotations (pelvis: in the body's own space), p = pelvis place
+const newPose = () => ({ q: new Float32Array(NB * 4), p: new Float32Array(3) });
+function sample(name, t, out) {
+	const c = clips[name]; let f, i, j;
+	if (c.n === 1) { i = j = 0; f = 0; } else if (c.l) { f = (t / c.d % 1 + 1) % 1 * c.n; i = Math.floor(f) % c.n; j = (i + 1) % c.n; f -= Math.floor(f); } else { f = clamp(t / c.d, 0, 1) * (c.n - 1); i = Math.min(c.n - 2, Math.floor(f)); j = i + 1; f -= i; }
+	const a = c.o + i * FS, b = c.o + j * FS, D = data, q = out.q;
+	for (let k = 0; k < NB * 4; k += 4) {
+		const s = D[a + k] * D[b + k] + D[a + k + 1] * D[b + k + 1] + D[a + k + 2] * D[b + k + 2] + D[a + k + 3] * D[b + k + 3] < 0 ? -f : f, g = 1 - f;
+		const x = D[a + k] * g + D[b + k] * s, y = D[a + k + 1] * g + D[b + k + 1] * s, z = D[a + k + 2] * g + D[b + k + 2] * s, w = D[a + k + 3] * g + D[b + k + 3] * s, l = 1 / Math.sqrt(x * x + y * y + z * z + w * w);
+		q[k] = x * l; q[k + 1] = y * l; q[k + 2] = z * l; q[k + 3] = w * l;
+	}
+	for (let k = 0; k < 3; k++) out.p[k] = (D[a + NB * 4 + k] * (1 - f) + D[b + NB * 4 + k] * f) / 8000;
+	return out;
+}
+function mixBone(a, b, k, w) {
+	const s = a[k] * b[k] + a[k + 1] * b[k + 1] + a[k + 2] * b[k + 2] + a[k + 3] * b[k + 3] < 0 ? -w : w, g = 1 - w;
+	const x = a[k] * g + b[k] * s, y = a[k + 1] * g + b[k + 1] * s, z = a[k + 2] * g + b[k + 2] * s, c = a[k + 3] * g + b[k + 3] * s, l = 1 / Math.sqrt(x * x + y * y + z * z + c * c);
+	a[k] = x * l; a[k + 1] = y * l; a[k + 2] = z * l; a[k + 3] = c * l;
+}
+function mix(out, b, w, mask) {
+	if (w <= .001) return;
+	for (let i = 0; i < NB; i++) { const m = mask ? mask[i] * w : w; if (m > .001) mixBone(out.q, b.q, i * 4, m); }
+	const m = mask ? mask[0] * w : w; if (m > .001) for (let k = 0; k < 3; k++) out.p[k] = lerp(out.p[k], b.p[k], m);
+}
+const mask = (...n) => { const m = new Float32Array(NB); for (const [w, l] of n) for (const i of l) m[i] = w; return m; };
+const ARMS = [6, 7, 8, 9, 10, 11, 12, 13];
+const UPPER = mask([.35, [2]], [.8, [3, 4]], [1, [5, ...ARMS]]), STRIKE = mask([.4, [0, 14, 15, 16, 17, 18, 19, 20, 21]], [.7, [1, 2]], [1, [3, 4, 5, ...ARMS]]);
+
+// scratch
+const base = newPose(), tmp = newPose();
+const W = new Float32Array(NB * 4), P = new Float32Array(NB * 3), v3 = new Float32Array(3), v3b = new Float32Array(3);
+function fk(pose, K) { // locals -> body-space rotations W and joint places P; K = this body's measures
+	for (let i = 0; i < NB; i++) {
+		const a = PARENT[i];
+		if (a < 0) { W.set(pose.q.subarray(0, 4), 0); P[0] = pose.p[0] * K.leg; P[1] = pose.p[1] * K.leg + K.ankle; P[2] = pose.p[2] * K.leg; continue; }
+		qmul(W, i * 4, W, a * 4, pose.q, i * 4);
+		rot(P, i * 3, W, a * 4, K.off[i * 3], K.off[i * 3 + 1], K.off[i * 3 + 2]);
+		P[i * 3] += P[a * 3]; P[i * 3 + 1] += P[a * 3 + 1]; P[i * 3 + 2] += P[a * 3 + 2];
+	}
+}
+// turn bone i and everything hanging from it by q (body space), round the joint
+function turn(i, q) {
+	const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
+	for (const j of SUB[i]) {
+		qmul(W, j * 4, q, 0, W, j * 4);
+		if (j !== i) { rot(v3, 0, q, 0, P[j * 3] - x, P[j * 3 + 1] - y, P[j * 3 + 2] - z); P[j * 3] = x + v3[0]; P[j * 3 + 1] = y + v3[1]; P[j * 3 + 2] = z + v3[2]; }
+	}
+}
+const turnBy = (i, x, y, z, a) => { if (Math.abs(a) > 1e-4) turn(i, axis(QA, x, y, z, a)); };
+// two-bone reach: joints a-b-c, c goes to (x,y,z); pole = direction the middle joint points to; w = strength
+function reach(a, b, c, x, y, z, px, py, pz, w = 1) {
+	const A = a * 3, Bb = b * 3, C = c * 3;
+	if (w < 1) { x = lerp(P[C], x, w); y = lerp(P[C + 1], y, w); z = lerp(P[C + 2], z, w); }
+	const l1 = Math.hypot(P[Bb] - P[A], P[Bb + 1] - P[A + 1], P[Bb + 2] - P[A + 2]), l2 = Math.hypot(P[C] - P[Bb], P[C + 1] - P[Bb + 1], P[C + 2] - P[Bb + 2]);
+	let dx = x - P[A], dy = y - P[A + 1], dz = z - P[A + 2], d = Math.hypot(dx, dy, dz) || 1e-4; const dd = clamp(d, Math.abs(l1 - l2) + .02, l1 + l2 - .004);
+	dx /= d; dy /= d; dz /= d; d = dd;
+	// pole, made square to the reach
+	const k = px * dx + py * dy + pz * dz; px -= dx * k; py -= dy * k; pz -= dz * k; const pl = Math.hypot(px, py, pz) || 1; px /= pl; py /= pl; pz /= pl;
+	const ca = clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1), sa = Math.sqrt(1 - ca * ca);
+	const ex = dx * ca + px * sa, ey = dy * ca + py * sa, ez = dz * ca + pz * sa; // direction of the upper bone
+	turn(a, between(QB, (P[Bb] - P[A]) / l1, (P[Bb + 1] - P[A + 1]) / l1, (P[Bb + 2] - P[A + 2]) / l1, ex, ey, ez));
+	const fx = P[A] + dx * d - P[Bb], fy = P[A + 1] + dy * d - P[Bb + 1], fz = P[A + 2] + dz * d - P[Bb + 2], fl = Math.hypot(fx, fy, fz) || 1;
+	turn(b, between(QB, (P[C] - P[Bb]) / l2, (P[C + 1] - P[Bb + 1]) / l2, (P[C + 2] - P[Bb + 2]) / l2, fx / fl, fy / fl, fz / fl));
+}
+const setRot = (i, q, w = 1) => { // give bone i (and its children) the body-space rotation q
+	const k = i * 4; if (w < 1) { const s = W[k] * q[0] + W[k + 1] * q[1] + W[k + 2] * q[2] + W[k + 3] * q[3] < 0 ? -w : w; let l = 0; for (let j = 0; j < 4; j++) { QC[j] = W[k + j] * (1 - w) + q[j] * s; l += QC[j] * QC[j]; } l = 1 / Math.sqrt(l); for (let j = 0; j < 4; j++) QC[j] *= l; q = QC; }
+	QT[0] = -W[k]; QT[1] = -W[k + 1]; QT[2] = -W[k + 2]; QT[3] = W[k + 3]; const inv = QT.slice(); qmul(QB, 0, q, 0, inv, 0); turn(i, QB);
+};
+
+// ================================================================ one body's state
+const spring = () => ({ x: 0, v: 0 });
+// damped spring towards 0
+function spr(s, dt, f = 4.5, z = .55) { const w = f * Math.PI * 2, n = Math.max(1, Math.ceil(dt / .012)), h = dt / n; for (let i = 0; i < n; i++) { s.v += (-w * w * s.x - 2 * z * w * s.v) * h; s.x += s.v * h; } }
+let seed = 1;
+function state(h) {
+	const u = h.userData;
+	return u.mo ||= {
+		id: seed, r: (seed++ * .618034) % 1, t: clock, x: h.position.x, y: h.position.y, z: h.position.z, yaw: h.rotation.y, vx: 0, vz: 0, ax: 0, az: 0, sp: 0, yv: 0, ph: 0, legYaw: 0, turnT: 0, turnDir: 0,
+		mv: 0, aim: 0, crouch: 0, air: 0, airT: 0, land: 0, limp: 0, armed: 0, first: true, still: 0, idleT: 0,
+		act: null, actT: 0, lastPunch: 0, lastPunchL: 0, combo: 0, ret: 0, retD: 0,
+		pitch: spring(), roll: spring(), twist: spring(), neck: spring(), buckle: spring(), shL: spring(), shR: spring(), kick: spring(), rise: spring(),
+		fromQ: new Float32Array(NB * 4), fromP: new Float32Array(3), fade: 0, fadeD: .15, q: new Float32Array(NB * 4), p: new Float32Array(3),
+		rag: null, up: 0, upD: 0, upClip: '', hit: null, dirt: 0, frozen: false,
+	};
+}
+const freeze = (m, d) => { m.fromQ.set(m.q); m.fromP.set(m.p); m.fade = 1; m.fadeD = d; }; // cross-fade from whatever was on screen
+const modelOf = o => o.model || o;
+
+export function bodyHit(owner, point, dir, power) {
+	const h = modelOf(owner), m = state(h); if (!data) return;
+	const c = Math.cos(h.rotation.y), s = Math.sin(h.rotation.y), l = Math.hypot(dir.x, dir.z) || 1;
+	const lx = (dir.x * c - dir.z * s) / l, lz = (dir.x * s + dir.z * c) / l; // push in the body's own space (x = its left)
+	const y = point ? point.y - h.position.y : 1.15, side = point ? (point.x - h.position.x) * c - (point.z - h.position.z) * s : 0;
+	m.hit = { t: clock, x: dir.x / l * power, y: (dir.y || 0) * power * .4, z: dir.z / l * power, h: y, side, power };
+	if (m.rag) { RD.push(m.rag, point, m.hit); return; }
+	const k = clamp(power, 0, 6) * 2.3;
+	if (y > 1.4) { m.neck.v += lz * k * 2.6; m.roll.v -= lx * k * 1.2; m.pitch.v += lz * k * .8; }
+	else if (y > .85) { m.pitch.v += lz * k * 2.6; m.roll.v -= lx * k * 1.9; m.twist.v += (side * lz * 14 - lx * .6) * k * .55; if (Math.abs(side) > .12) (side > 0 ? m.shL : m.shR).v += k * 3; m.neck.v -= lz * k * .9; }
+	else { m.buckle.v += k * 1.3; m.roll.v += Math.sign(side || 1) * k * .7; m.pitch.v += k * .7; }
+}
+export function shot(owner, kick = 1) { const m = state(modelOf(owner)); m.kick.v = Math.min(m.kick.v + kick * 1.9, 5); m.rise.v = Math.min(m.rise.v + kick * 6, 14); m.pitch.v -= kick * .28; m.shotT = clock; }
+// play one movement on top of the rest: { clip, from, to, speed, mask, full }
+export function act(owner, a) { const m = state(modelOf(owner)); m.act = a; m.actT = 0; }
+export const lying = owner => !!modelOf(owner).userData.mo?.rag;
+export function reset(owner) { const h = modelOf(owner), m = h.userData.mo; if (m?.rag) { RD.drop(m.rag); } h.userData.mo = null; }
+
+// ================================================================ walking and standing
+const GAITS = { m: ['m_walk0', 'm_fast', 'm_jog', 'm_run', 'm_sprint'], f: ['f_walk0', 'f_fast', 'f_jog', 'f_run', 'f_sprint'] };
+const IDLES = ['_idle0', '_idle2', '_idle1', '_idle3'];
+function gait(name, ph, out) { const c = clips[name]; return sample(name, (ph + c.ph) * c.d, out); }
+function locomotion(m, s, K, dt, speed) {
+	const g = K.sex, id = Math.floor(m.r * 97), leg = K.leg;
+	// standing: breathing, looking round, shifting weight; everybody drifts between takes on their own clock
+	const slot = Math.floor((clock + m.r * 60) / 11), k = smooth(0, .12, ((clock + m.r * 60) / 11) % 1), pick = n => g + IDLES[(id * 7 + n * 5 + (n * n) % 3) % (s.aim > .3 || s.fp ? 2 : 4)];
+	const mv = m.mv, standing = 1 - mv;
+	if (s.zombie) { sample('zidle', clock + m.r * 9, base); if (mv > .01) { m.ph += dt * speed / leg / clips.zwalk.v / clips.zwalk.d * .75; gait('zwalk', m.ph, tmp); mix(base, tmp, mv); if (speed > 2.6) { gait(g + '_limprun', m.ph, tmp); mix(base, tmp, smooth(2.4, 3.6, speed) * mv); } } return; }
+	if (standing > .01) { sample(pick(slot), clock + m.r * 30, base); if (k < 1) { sample(pick(slot - 1), clock + m.r * 30, tmp); mix(base, tmp, 1 - k); } if (s.talk > 0) { sample(g + '_talk', clock + m.r * 30, tmp); mix(base, tmp, s.talk); } }
+	if (mv > .01) {
+		const G = GAITS[g], v = speed / leg, sp = G.map(n => clips[n].v); let i = 0; while (i < 3 && v > sp[i + 1]) i++;
+		const f = smooth(0, 1, (v - sp[i]) / (sp[i + 1] - sp[i])), a = clips[G[i]], b = clips[G[i + 1]];
+		// stride grows with speed: the feet cover exactly the ground that goes by
+		const stride = lerp(a.v * a.d, b.v * b.d, f) * clamp(.55 + .45 * v / Math.max(.01, lerp(a.v, b.v, f)), .5, 1.2); m.ph = (m.ph + dt * v / stride * (m.back ? -1 : 1)) % 1;
+		const first = i === 0 && id % 2 ? g + '_walk1' : G[i], out = standing > .01 ? tmp2 : base;
+		gait(first, m.ph, out); if (f > .01) { gait(G[i + 1], m.ph, tmp); mix(out, tmp, f); }
+		if (m.limp > .02) { gait(speed > 2.4 ? g + '_limprun' : g + '_limp', m.ph, tmp); mix(out, tmp, m.limp); }
+		if (out !== base) mix(base, out, smooth(0, 1, mv));
+	}
+	if (m.crouch > .01) { if (mv < .99) sample('crouch', clock + m.r * 9, tmp); if (mv > .01) { gait('crouchwalk', m.ph * .8, mv < .99 ? tmp2 : tmp); if (mv < .99) mix(tmp, tmp2, mv); } mix(base, tmp, smooth(0, 1, m.crouch)); }
+}
+const tmp2 = newPose();
+
+// where the weapon sits against the body while aiming (metres; x = towards the body's left) and where the other hand holds it
+const HOLD = {
+	pistol: { x: -.045, y: -.03, z: .5, fore: null }, smg: { x: -.13, y: -.1, z: .3, fore: [0, .05, .16] }, shotgun: { x: -.15, y: -.1, z: .27, fore: [0, .055, .25] },
+	rifle: { x: -.15, y: -.1, z: .27, fore: [0, .06, .22] }, sniper: { x: -.15, y: -.1, z: .27, fore: [0, .055, .25] },
+};
+// the supporting hand against the gun: f = where the fingers point, p = where the palm faces (gun space: +z muzzle, +y up, +x its left side)
+const LH = { fore: { f: [-.62, .3, .72], p: [-.15, .97, -.2] }, cup: { f: [-.5, -.15, .85], p: [-.85, .1, -.5] } };
+for (const k in LH) { const L = LH[k], n = Math.hypot(...L.f); L.f = L.f.map(v => v / n); const d = L.p[0] * L.f[0] + L.p[1] * L.f[1] + L.p[2] * L.f[2]; L.p = L.p.map((v, i) => v - L.f[i] * d); const l = Math.hypot(...L.p); L.p = L.p.map(v => v / l); const x = new THREE.Vector3(...L.p).negate(), y = new THREE.Vector3(...L.f).negate(), z = x.clone().cross(y); L.q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)).toArray(); }
+const HF = new Float32Array(4), GF = new Float32Array(4);
+
+// ================================================================ the whole thing, once per drawn body
+// h = model group, s = pose fields, K = { sex, leg, ankle, off, handC } measured from the skeleton that will show it
+export function pose(h, s, K, owner) {
+	const m = state(h); let dt = clock - m.t; m.t = clock; stats.posed++;
+	if (dt > .5) dt = .5; // was not drawn for a while
+	const px = h.position.x, pz = h.position.z, py = h.position.y, yaw = h.rotation.y;
+	// ---- lying: dead, knocked over, or shot in the legs
+	const want = s.dead || s.fall > 0 || s.down;
+	if (m.rag && Math.hypot(px - m.x, pz - m.z) > 1.5 && clock > m.t0 + .05) { RD.drop(m.rag); m.rag = null; m.up = 0; m.first = true; } // moved elsewhere: a new life
+	if (want && !m.rag && !m.up) startFall(h, m, s, K);
+	if (m.rag) { if (lie(h, m, s, K, owner, dt)) return true; }
+	else if (m.up > 0) { m.up -= dt; if (want && (s.dead || s.down)) { m.up = 0; startFall(h, m, s, K); if (lie(h, m, s, K, owner, 0)) return true; } }
+	// ---- how the body really moves, from its change of place
+	if (dt > 1e-4) {
+		let vx = (px - m.x) / dt, vz = (pz - m.z) / dt; if (vx * vx + vz * vz > 900 || m.first) { vx = vz = 0; m.yv = 0; m.yaw = yaw; }
+		const f = 1 - Math.exp(-dt * 14), ox = m.vx, oz = m.vz; m.vx += (vx - m.vx) * f; m.vz += (vz - m.vz) * f;
+		const g = 1 - Math.exp(-dt * 7); m.ax += ((m.vx - ox) / dt - m.ax) * g; m.az += ((m.vz - oz) / dt - m.az) * g;
+		m.yv += (clamp(wrap(yaw - m.yaw) / dt, -9, 9) - m.yv) * (1 - Math.exp(-dt * 9)); m.x = px; m.z = pz; m.first = false;
+	}
+	const cy = Math.cos(yaw), sy = Math.sin(yaw), fwd = m.vx * sy + m.vz * cy, left = m.vx * cy - m.vz * sy, speed = Math.hypot(fwd, left);
+	const e = (r) => 1 - Math.exp(-dt * r);
+	m.mv += ((speed > .22 && !s.air ? 1 : 0) - m.mv) * e(speed > .22 ? 11 : 7);
+	m.aim += ((s.aim || 0) - m.aim) * e(16); m.crouch += (Math.max(s.crouch || 0, s.cower ? 1 : 0) - m.crouch) * e(8); m.limp += ((s.limp ? 1 : 0) - m.limp) * e(5);
+	// ---- legs follow the direction of travel, the chest keeps facing ahead
+	let tgt = 0; if (speed > .3) { const a = Math.atan2(left, fwd); m.back = m.back ? Math.abs(a) > 1.45 : Math.abs(a) > 1.75; tgt = m.back ? wrap(a + Math.PI) : a; tgt = clamp(tgt, -1.45, 1.45); }
+	const dYaw = wrap(yaw - m.yaw); m.yaw = yaw;
+	if (m.mv > .3 || s.air) { m.legYaw += wrap(tgt - m.legYaw) * e(9); m.turnT = 0; }
+	else { // standing: feet stay planted until the body has turned far enough, then step round
+		m.legYaw = clamp(m.legYaw - dYaw, -1.5, 1.5);
+		if (!m.turnT && (Math.abs(m.legYaw) > .85 || Math.abs(m.legYaw) > .25 && Math.abs(m.yv) < .3 && (m.still += dt) > .5)) { m.turnT = 1e-3; m.turnFrom = m.legYaw; m.still = 0; }
+		if (m.turnT) { m.turnT += dt / .42; m.legYaw = m.turnFrom * (1 - smooth(.1, .9, m.turnT)); if (m.turnT >= 1) m.turnT = 0; }
+	}
+	locomotion(m, s, K, dt, speed);
+	// ---- in the air
+	if (s.air) { m.airT += dt; } else { if (m.airT > .28) { m.land = 1; m.landK = clamp(m.airT * 1.1, .35, 1); } m.airT = 0; }
+	m.air += ((s.air && m.airT > .02 ? 1 : 0) - m.air) * e(s.air ? 13 : 16);
+	if (m.air > .01) { sample('jumpUp', .55 + Math.min(m.airT, .5) * 1.1, tmp); mix(base, tmp, m.air); }
+	if (m.land > 0) { m.land -= dt / .5; const k = Math.max(0, m.land); sample('land', (1 - k) * .55, tmp); mix(base, tmp, smooth(0, .5, k) * m.landK * (1 - m.mv * .55)); }
+	// ---- one-off movements: punches, swings, reloading, getting into a car ...
+	if (s.punch > m.lastPunch + .3 || s.punchL > m.lastPunchL + .3) strike(m, s);
+	m.lastPunch = s.punch || 0; m.lastPunchL = s.punchL || 0;
+	if (s.guard > .05) { sample('fists', .87, tmp); mix(base, tmp, clamp(s.guard * 1.6, 0, 1), m.mv > .3 ? UPPER : null); }
+	if (m.act) {
+		const a = m.act; m.actT += dt * (a.speed || 1); const L = a.to - (a.from || 0), t = m.actT;
+		if (t >= L && !a.hold) m.act = null; else { sample(a.clip, Math.min(a.to, (a.from || 0) + t), tmp); const w = Math.min(1, t / (a.in || .08), a.hold ? 1 : (L - t) / (a.out || .18)); mix(base, tmp, clamp(w, 0, 1), a.full && (a.full > 1 || m.mv < .4) ? null : a.mask || UPPER); }
+	}
+	if (m.up > 0) { sample(m.upClip, clips[m.upClip].d * (1 - m.up / m.upD) , tmp); mix(base, tmp, smooth(0, .18, m.up / m.upD)); }
+
+	fk(base, K);
+	// ---- the body leans into speeding up, braking and corners
+	const run = smooth(2, 6, speed), af = m.ax * sy + m.az * cy, al = m.ax * cy - m.az * sy;
+	const leanF = clamp(af * .016, -.16, .2) * (1 - m.air) + (s.lean || 0) * .6, leanS = clamp(-al * .008 - m.yv * speed * .012, -.2, .2) * (1 - m.air);
+	if (!s.fp) { turnBy(0, 1, 0, 0, leanF); turnBy(0, 0, 0, 1, leanS); }
+	if (Math.abs(m.legYaw) > .01) { turnBy(0, 0, 1, 0, m.legYaw); turnBy(B.spine1, 0, 1, 0, -m.legYaw * .55); turnBy(B.spine2, 0, 1, 0, -m.legYaw * .45); }
+	if (m.turnT) { const k = Math.sin(m.turnT * Math.PI), f = m.turnFrom > 0 === m.turnT < .5; const i = f ? B.thighL : B.thighR; turnBy(i, 1, 0, 0, -.42 * k * Math.abs(Math.sin(m.turnT * 2 * Math.PI))); turnBy(i + 1, 1, 0, 0, .75 * k * Math.abs(Math.sin(m.turnT * 2 * Math.PI))); }
+	// ---- hits, recoil: springs
+	spr(m.pitch, dt, 2.6, .5); spr(m.roll, dt, 2.4, .5); spr(m.twist, dt, 3, .5); spr(m.neck, dt, 3.4, .45); spr(m.buckle, dt, 2.2, .7); spr(m.shL, dt, 3.2, .5); spr(m.shR, dt, 3.2, .5); spr(m.kick, dt, 6, .6); spr(m.rise, dt, 4.2, .65);
+	const pt = clamp(m.pitch.x, -.9, .9), rl = clamp(m.roll.x, -.7, .7), tw = clamp(m.twist.x, -.8, .8);
+	turnBy(B.spine, 1, 0, 0, pt * .3); turnBy(B.spine1, 1, 0, 0, pt * .4); turnBy(B.spine2, 1, 0, 0, pt * .3); turnBy(B.spine1, 0, 0, 1, rl); turnBy(B.spine2, 0, 1, 0, tw); turnBy(B.neck, 1, 0, 0, clamp(m.neck.x, -.7, .7));
+	turnBy(B.armL, 0, 0, 1, clamp(m.shL.x, -.8, .8)); turnBy(B.armR, 0, 0, 1, -clamp(m.shR.x, -.8, .8));
+	if (s.handsUp || m.hu > .01) { m.hu = lerp(m.hu || 0, s.handsUp ? 1 : 0, e(7)); const w = m.hu, sh = P[B.armL * 3 + 1], n = Math.sin(clock * 5 + m.r * 9) * .012; reach(B.armL, B.foreL, B.handL, .36, sh + .3 + n, .1, 1, -.4, -.1, w); reach(B.armR, B.foreR, B.handR, -.36, sh + .3 - n, .1, -1, -.4, -.1, w); }
+	if (s.cower || m.co > .01) { m.co = lerp(m.co || 0, s.cower ? 1 : 0, e(6)); const w = m.co, H = B.head * 3; turnBy(B.spine1, 1, 0, 0, .5 * w); turnBy(B.neck, 1, 0, 0, .5 * w); reach(B.armL, B.foreL, B.handL, P[H] + .07, P[H + 1] + .13, P[H + 2] - .02, 1, -.3, .5, w); reach(B.armR, B.foreR, B.handR, P[H] - .07, P[H + 1] + .13, P[H + 2] - .02, -1, -.3, .5, w); }
+	if (s.phone || m.ph1 > .01) { m.ph1 = lerp(m.ph1 || 0, s.phone ? 1 : 0, e(5)); const H = B.head * 3; turnBy(B.head, 0, 0, 1, .12 * m.ph1); reach(B.armR, B.foreR, B.handR, P[H] - .115, P[H + 1] - .01, P[H + 2] + .035, -.6, -1, .15, m.ph1); }
+	if (s.zombie && !s.fp) { const w = .9 * (1 - (m.act ? .6 : 0)), sh = P[B.armL * 3 + 1], n = Math.sin(clock * 2.1 + m.r * 9) * .06; reach(B.armL, B.foreL, B.handL, .16, sh - .04 + n, .55, .6, -1, 0, w * .75); reach(B.armR, B.foreR, B.handR, -.2, sh - .12 - n, .5, -.6, -1, 0, w * .75); }
+	// ---- weapon
+	if (s.grab && K.off) { // a hand on the door
+		const dx = s.grab.x - px, dy = s.grab.y - py, dz = s.grab.z - pz, x = dx * cy - dz * sy, z = dx * sy + dz * cy; m.gw = lerp(m.gw || 0, 1, e(14)); if (x > 0) reach(B.armL, B.foreL, B.handL, x, dy, z, 1, -1, 0, m.gw); else reach(B.armR, B.foreR, B.handR, x, dy, z, -1, -1, 0, m.gw); } else m.gw = 0;
+	if (s.duck > 0) { turnBy(B.spine1, 1, 0, 0, s.duck * .5); turnBy(B.neck, 1, 0, 0, s.duck * .5); turnBy(B.spine1, 0, 0, 1, s.side * s.duck * .5); }
+	m.gun = 0; if (s.gun && !s.zombie) hold(m, s, K, e);
+	else if (s.aim > .05 && !s.zombie && !s.fp) { turnBy(B.spine2, 1, 0, 0, -(s.pitch || 0) * .3 * s.aim); }
+	// ---- head: looks where the eyes want to go
+	if (s.look !== undefined || m.lk) { const a = s.look === undefined ? 0 : clamp(wrap(s.look - yaw), -1.15, 1.15); m.lk = lerp(m.lk || 0, a, e(6)); if (Math.abs(m.lk) < .005) m.lk = 0; turnBy(B.neck, 0, 1, 0, m.lk * .4); turnBy(B.head, 0, 1, 0, m.lk * .5); }
+	// ---- knees give way a little when hit in the legs or landing
+	const drop = clamp(m.buckle.x, 0, .3); plant(h, m, s, K, drop, yaw, e);
+	if (m.up > 0) { const lo = Math.min(P[1] - .1, P[28] - .03, P[40] - .03, P[46] - .06, P[58] - .06, P[52] - .02, P[64] - .02); for (let i = 1; i < NB * 3; i += 3) P[i] -= lo; } // something always touches the ground while getting up
+	finish(h, m, K, dt);
+	return true;
+}
+// behind the wheel: hips at the seat, hands on the wheel at (x y z) in the body's space
+export function seat(h, s, K) {
+	const m = state(h), dt = Math.min(.1, clock - m.t); m.t = clock; m.first = true; if (m.rag) { RD.drop(m.rag); m.rag = null; } m.up = m.fade = 0; m.act = null; stats.posed++;
+	sample('drive', clock + m.r * 9, base); fk(base, K); const dx = P[0], dy = P[1] - .02, dz = P[2]; for (let i = 0; i < NB; i++) { P[i * 3] -= dx; P[i * 3 + 1] -= dy; P[i * 3 + 2] -= dz; }
+	m.st = lerp(m.st || 0, s.steer || 0, 1 - Math.exp(-dt * 10)); if (s.bike) turnBy(B.spine, 1, 0, 0, .35); turnBy(B.spine1, 0, 0, 1, m.st * .08); turnBy(B.neck, 0, 1, 0, -m.st * .35);
+	if (s.bike) { reach(B.thighL, B.calfL, B.footL, .17, -.44, .08, .35, 0, 1); reach(B.thighR, B.calfR, B.footR, -.17, -.44, .08, -.35, 0, 1); } else { reach(B.thighL, B.calfL, B.footL, .13, -.2, .66, .1, 1, .2); reach(B.thighR, B.calfR, B.footR, -.09, -.2, .68, -.1, 1, .2); }
+	const w = s.wheel; if (w) { const a = clamp(m.st * 2.2, -1.1, 1.1), r = s.bike ? .28 : .165, c = Math.cos(a) * r, n = Math.sin(a) * r; reach(B.armL, B.foreL, B.handL, w.x + c, w.y - n + .02, w.z - .06, .7, -1, -.1); reach(B.armR, B.foreR, B.handR, w.x - c, w.y + n + .02, w.z - .06, -.7, -1, -.1); }
+	m.q.set(W); m.p[0] = P[0]; m.p[1] = P[1]; m.p[2] = P[2]; m.gun = 0; m.leftGrip = 0; return true;
+}
+// where the eyes are, in the body's space (height above the feet)
+export const eyes = h => { const m = h.userData.mo; return m?.eye; };
+// what is on screen now fades out of whatever was there before a sudden change (getting up, standing in after a fall)
+function finish(h, m, K, dt) {
+	if (m.fade > 0) { m.fade -= dt / m.fadeD; const w = smooth(0, 1, m.fade); if (w > 0) { for (let i = 0; i < NB; i++) { for (let k = 0; k < 4; k++) QA[k] = m.fromQ[i * 4 + k]; const k = i * 4, d = W[k] * QA[0] + W[k + 1] * QA[1] + W[k + 2] * QA[2] + W[k + 3] * QA[3] < 0 ? -w : w; let l = 0; for (let j = 0; j < 4; j++) { W[k + j] = W[k + j] * (1 - w) + QA[j] * d; l += W[k + j] ** 2; } l = 1 / Math.sqrt(l); for (let j = 0; j < 4; j++) W[k + j] *= l; } for (let k = 0; k < 3; k++) P[k] = lerp(P[k], m.fromP[k], w); } }
+	m.q.set(W); m.p[0] = P[0]; m.p[1] = P[1]; m.p[2] = P[2]; m.eye = P[B.head * 3 + 1] + .06;
+}
+function strike(m, s) {
+	const left = (s.punchL || 0) > (m.lastPunchL || 0) + .3;
+	if (s.zombie) m.act = { clip: 'zbite', from: .35, to: 1.5, speed: 1.35 };
+	else if (s.melee) m.act = s.blade ? (m.combo++ % 2 ? { clip: 'slashB', from: 0, to: .53, speed: 1.25, mask: STRIKE, out: .15 } : { clip: 'slashA', from: 0, to: .43, speed: 1.1, mask: STRIKE, out: .15 }) : { clip: 'swing', from: .2, to: 1.1, speed: 1.6, mask: STRIKE };
+	else { const c = left ? 'jab' : m.combo++ % 2 && !s.guard ? 'jab' : 'cross'; m.act = { clip: c, from: .08, to: c === 'jab' ? .7 : .8, speed: 1.5, full: 1, out: .2 }; }
+	m.actT = 0;
+}
+// shoulders, arms and hands round the weapon. The barrel always points exactly where the shot goes.
+function hold(m, s, K, e) {
+	const H = HOLD[s.gun] || HOLD.rifle, two = !!H.fore, a = m.aim, pitch = clamp(s.pitch || 0, -1.2, 1.2) * a;
+	const rel = s.reload > 0 ? 1 : 0; m.rel = lerp(m.rel || 0, rel, e(rel ? 9 : 6));
+	const ready = two ? Math.max(a, .001) : a; if (!two && a < .01 && m.rel < .01) return;
+	m.gun = 1;
+	const run = smooth(3.4, 5.5, Math.hypot(m.vx, m.vz)) * (1 - a);
+	// bladed stance and the spine sharing the look up and down
+	turnBy(B.spine1, 1, 0, 0, -pitch * .25); turnBy(B.spine2, 1, 0, 0, -pitch * .25); if (two) turnBy(B.spine2, 0, 1, 0, -.42 * ready); turnBy(B.neck, 1, 0, 0, -pitch * .15 + (two ? .1 * a : 0)); if (two) { turnBy(B.neck, 0, 1, 0, .3 * ready); turnBy(B.head, 0, 0, 1, -.1 * a); }
+	const kick = clamp(m.kick.x, -.03, .09), rise = clamp(m.rise.x, -.05, .45), br = Math.sin(clock * 1.7 + m.r * 9) * .004;
+	const cx = 0, cyy = (P[B.armL * 3 + 1] + P[B.armR * 3 + 1]) / 2, cz = (P[B.armL * 3 + 2] + P[B.armR * 3 + 2]) / 2;
+	// barrel direction: aimed / carried low across the body / running, muzzle up / tipped while the magazine is changed
+	let gp = lerp(two ? lerp(-.5, .55, run) : -.9, pitch, a) + rise * (two ? .55 : 1) - m.rel * (two ? -.25 : -.35) , gy = lerp(two ? lerp(.95, .8, run) : 0, 0, a) + m.rel * .3;
+	axis(QA, 0, 1, 0, gy); axis(QB, 1, 0, 0, -gp); qmul(GF, 0, QA, 0, QB, 0);
+	// the grip hand, on an arc round the shoulder
+	const up = Math.sin(pitch), fw = Math.cos(pitch), hz = H.z - kick * (two ? .8 : 1.1) - m.rel * .1;
+	let gx = lerp(two ? -.16 : -.2, H.x, a), gY = cyy + lerp(two ? lerp(-.34, -.22, run) : -.45, H.y * fw + (hz) * up, a) + br - m.rel * .03, gz = cz + lerp(two ? .2 : .1, hz * fw - H.y * up, a);
+	const w = two ? 1 : Math.max(a, m.rel);
+	const gripTo = (hx, hy, hzz) => reach(B.armR, B.foreR, B.handR, hx, hy, hzz, -.55, -1, -.25, w);
+	// hand frame from the gun frame: barrel = along the hand
+	axis(QA, 1, 0, 0, -Math.PI / 2); qmul(HF, 0, GF, 0, QA, 0);
+	rot(v3, 0, HF, 0, 0, -.115, .02); // grip lies this far down the hand
+	const ox = v3[0], oy = v3[1], oz = v3[2]; gripTo(gx - ox, gY - oy, gz - oz);
+	if (K.handC) { qmul(QA, 0, HF, 0, K.handInv, 0); setRot(B.handR, QA.slice(), w); }
+	// real place of the grip after the arm did its best
+	const RX_ = P[B.handR * 3] + ox, RY = P[B.handR * 3 + 1] + oy, RZ = P[B.handR * 3 + 2] + oz;
+	// other hand: under the fore-end, or wrapped round the fingers on a pistol; goes to the belt and back for a fresh magazine
+	const L = two ? LH.fore : LH.cup, px = two ? 0 : .012, pY = two ? H.fore[1] : -.05, pz = two ? H.fore[2] : .0;
+	rot(v3b, 0, GF, 0, px - L.f[0] * .085 - L.p[0] * .035, pY - L.f[1] * .085 - L.p[1] * .035, pz - L.f[2] * .085 - L.p[2] * .035);
+	let lx = RX_ + v3b[0], ly = RY + v3b[1], lz = RZ + v3b[2];
+	if (m.rel > .01) { const t = clock * 1.0 % 1.3 / 1.3, k = smooth(.12, .4, t) * (1 - smooth(.55, .85, t)) * m.rel; const hx = P[0] + .17, hy = P[1] + .02, hz2 = P[2] + .1; rot(v3b, 0, GF, 0, .0, -.16, .05); lx = lerp(lx, RX_ + v3b[0], m.rel); ly = lerp(ly, RY + v3b[1], m.rel); lz = lerp(lz, RZ + v3b[2], m.rel); lx = lerp(lx, hx, k); ly = lerp(ly, hy, k); lz = lerp(lz, hz2, k); }
+	reach(B.armL, B.foreL, B.handL, lx, ly, lz, .8, -1, .1, two ? 1 : Math.max(a, m.rel));
+	if (K.offInv) { const k = (two ? 1 : a) * (1 - m.rel * .8); qmul(QA, 0, GF, 0, L.q, 0); qmul(QC, 0, QA, 0, K.offInv, 0); setRot(B.handL, QC.slice(), k); }
+	m.leftGrip = two ? 1 : a;
+}
+// feet on kerbs and steps, for bodies near the camera; hips sink so the lower foot reaches
+function plant(h, m, s, K, drop, yaw, e) {
+	let dl = 0, dr = 0; const c = Math.cos(yaw), sn = Math.sin(yaw), y0 = h.position.y;
+	if (s.near && ctx && !s.air) {
+		const gr = i => { const x = P[i * 3], z = P[i * 3 + 2]; return clamp(ctx.ground(h.position.x + x * c + z * sn, h.position.z - x * sn + z * c, y0 + .3) - y0, -.32, .32); };
+		dl = gr(B.footL); dr = gr(B.footR);
+	}
+	m.gl = lerp(m.gl || 0, dl, e(16)); m.gr = lerp(m.gr || 0, dr, e(16)); m.gd = lerp(m.gd || 0, Math.min(0, dl, dr), e(10));
+	const low = m.gd - drop; if (Math.abs(low) + Math.abs(m.gl) + Math.abs(m.gr) < .004) return;
+	const lx = P[48], ly = P[49], lz = P[50], rx = P[60], ry = P[61], rz = P[62];
+	for (let i = 0; i < NB; i++) P[i * 3 + 1] += low;
+	QC.set(W.subarray(64, 68)); const fl = QC.slice(), fr = W.slice(80, 84);
+	reach(B.thighL, B.calfL, B.footL, lx, ly + m.gl, lz, .1, 0, 1); reach(B.thighR, B.calfR, B.footR, rx, ry + m.gr, rz, -.1, 0, 1); setRot(B.footL, fl); setRot(B.footR, fr);
+}
+
+// ================================================================ falling, lying, getting up
+function startFall(h, m, s, K) {
+	const hit = m.hit && clock - m.hit.t < .35 ? m.hit : null;
+	if (m.first) { sample('m_idle0', 0, base); fk(base, K); m.q.set(W); m.p.set(P.subarray(0, 3)); }
+	// joint places of what is on screen right now
+	W.set(m.q); P.set(m.p); for (let i = 1; i < NB; i++) { const a = PARENT[i]; rot(P, i * 3, W, a * 4, K.off[i * 3], K.off[i * 3 + 1], K.off[i * 3 + 2]); for (let k = 0; k < 3; k++) P[i * 3 + k] += P[a * 3 + k]; }
+	const push = hit || (() => { const f = (s.fallDir || 1) * 1.6, c = Math.cos(h.rotation.y), n = Math.sin(h.rotation.y); return { x: -n * f, y: 0, z: -c * f, h: 1.3, side: 0, power: 1.6 }; })();
+	m.rag = RD.make(h, P, W, K, { vx: m.vx, vz: m.vz }, push, clock);
+	m.up = 0; m.fade = 0; m.act = null; m.land = 0; m.hit = null; for (const k of ['pitch', 'roll', 'twist', 'neck', 'buckle', 'shL', 'shR', 'kick', 'rise']) { m[k].x = 0; m[k].v = 0; }
+	m.t0 = clock; m.x = h.position.x; m.z = h.position.z; m.upAt = s.fall > 0 ? Math.min(1.35, s.fall * .55) : 0; m.frozen = false;
+}
+function lie(h, m, s, K, owner, dt) {
+	const R = m.rag, up = !s.dead && !s.down && !(s.fall > m.upAt);
+	if (!up) {
+		if (R.asleep && m.frozen) { place(h, R, owner); return true; }
+		if (s.down && !s.dead && clock > (R.squirm || 0)) { R.squirm = clock + .7 + Math.random() * 1.1; RD.squirm(R); } // in pain
+		place(h, R, owner); RD.read(R, h, K, W, P); m.eye = RD.eye(R) - h.position.y; m.q.set(W); m.p.set(P.subarray(0, 3)); m.frozen = R.asleep; m.x = h.position.x; m.z = h.position.z; m.vx = m.vz = m.ax = m.az = 0; return true;
+	}
+	// back on the feet: face the way the body lies, then roll up out of exactly this pose
+	place(h, R, owner); RD.read(R, h, K, W, P); m.q.set(W); m.p.set(P.subarray(0, 3));
+	const f = RD.facing(R); m.upClip = f.back ? 'upBack' : 'upFront'; sample(m.upClip, 0, tmp); fk(tmp, K); const g = { px: P[0], pz: P[2], yaw: wrap(f.dir - Math.atan2(P[B.head * 3] - P[0], P[B.head * 3 + 2] - P[2])) }; W.set(m.q);
+	const old = h.rotation.y, d = g.yaw - old, c = Math.cos(d), n = Math.sin(d);
+	// same picture, new facing
+	axis(QA, 0, 1, 0, -d); const inv = QA.slice(); for (let i = 0; i < NB; i++) qmul(W, i * 4, inv, 0, W, i * 4); m.q.set(W); const x = m.p[0], z = m.p[2]; m.p[0] = x * c - z * n; m.p[2] = x * n + z * c;
+	// stand up from where the hips lie: the recorded move starts with its own offset
+	{ const cg = Math.cos(g.yaw), sg = Math.sin(g.yaw), gx = g.px * cg + g.pz * sg, gz = -g.px * sg + g.pz * cg; h.position.x -= gx; h.position.z -= gz; m.p[0] += g.px; m.p[2] += g.pz; if (owner?.pos) { owner.pos.x = h.position.x; owner.pos.z = h.position.z; } }
+	h.rotation.y = g.yaw; if (owner && owner.yaw !== undefined) owner.yaw = g.yaw; m.yaw = g.yaw; RD.drop(R); m.rag = null; m.legYaw = 0; m.mv = 0;
+	m.eye = .4; m.up = m.upD = Math.max(.5, s.fall > 0 ? s.fall : .9); freeze(m, .32); m.x = h.position.x; m.z = h.position.z;
+	return false;
+}
+// the body's own place follows where it really lies, so bullets, blood and the camera find it
+function place(h, R, owner) { const p = RD.centre(R); h.position.x = p[0]; h.position.z = p[2]; h.position.y = p[1]; if (owner?.pos) { owner.pos.x = p[0]; owner.pos.z = p[2]; if (Math.abs(owner.pos.y - p[1]) > .01) owner.pos.y = p[1]; } }
+
+// ================================================================ output
+export const out = { W, P };
+// K for a skeleton: bones = the 22 THREE.Bone, root = its top object (already turned to face +Z)
+export function measure(bones, sex, ankle = .1) {
+	const off = new Float32Array(NB * 3); bones.forEach((b, i) => { if (i) { off[i * 3] = b.position.x; off[i * 3 + 1] = b.position.y; off[i * 3 + 2] = b.position.z; } });
+	const len = i => Math.hypot(off[i * 3], off[i * 3 + 1], off[i * 3 + 2]);
+	return { sex, off, leg: len(B.calfL) + len(B.footL), ankle, handC: null, handInv: null };
+}

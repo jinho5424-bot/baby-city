@@ -62,7 +62,7 @@ export function createChase(c) {
 		me = { round: st.r, role, mask: 0, busted: false, out: false, prog: 0, t0: c.game.time };
 		const car = new c.Car(role === 'cop' ? 'police' : 'sport', role === 'cop' ? '#141518' : '#b3121a', x + 2.5, z + 8 + idx * 7, Math.PI, {});
 		car.V = { ...car.V, speed: role === 'cop' ? 52 : 50, acc: role === 'cop' ? 14 : 13, grip: 7.5, armorK: .6 }; car.owned = true; car.modeCar = true; car.fuel = 50;
-		me.car = car; p.pos.set(car.pos.x, 0, car.pos.z); c.enterCar(car); car.siren = role === 'cop'; c.snap();
+		me.car = car; p.pos.set(car.pos.x, 0, car.pos.z); c.enterCar(car, true); car.siren = role === 'cop'; c.snap();
 		S.health = 100; c.game.wanted = 0; c.game.heat = 0;
 		c.shield(role === 'cop' ? HEAD + 3 : 5); // the cops have to sit still during the head start
 		c.toast(role === 'rob' ? `🦹 도둑입니다! 돈가방 ${need()}개를 챙겨 탈출하세요` : `👮 경찰입니다! ${HEAD}초 뒤 출동 · 도둑 옆에 붙어 있으면 체포`); c.sfx(role === 'rob' ? 440 : 990);
