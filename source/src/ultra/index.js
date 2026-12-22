@@ -306,7 +306,7 @@ export function createUltra(ctx) {
 				ctx.renewEnv(); return;
 			}
 			S3 = createUltraSky(renderer, { cloudSize: isMobile ? 1024 : 1536 });
-			makeMats(); rain3 = createRain(U, isMobile ? 5000 : 16000); scene.add(rain3.mesh); sea = createSea(U, S3.U, world().island, ctx.waterNormals, isMobile); fire = createFire(U, S3.U, isMobile); scene.add(sea.mesh); fireScene.add(fire.mesh);
+			makeMats(); rain3 = createRain(U, isMobile ? 5000 : 16000); scene.add(rain3.mesh); sea = createSea(U, S3.U, ctx.waterNormals, isMobile); fire = createFire(U, S3.U, isMobile); scene.add(sea.mesh); fireScene.add(fire.mesh);
 			sky.visible = false; stars.visible = false; sky2.visible = false; S3.mesh.userData.ultraSky = true; scene.add(S3.mesh); S3.envMesh.scale.setScalar(500); ctx.skyScene.add(S3.envMesh);
 			const M = world().materials;
 			if (M) { patch(M.road, 'road', street(1)); patch(M.mark, 'mark', street(1)); patch(M.walk, 'walk', street(.8)); patch(M.lot, 'lot', street(.9)); patch(world().glassMat, 'pane', pane); }

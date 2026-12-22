@@ -85,7 +85,7 @@ export function createOcclusion(renderer, boxes) {
 		return b;
 	};
 	return {
-		on: true, show, count: 0,
+		on: true, show, count: 0, boxOf,
 		// fixed: things that never move; moving: calls test(object, x, y, z, radius) for each one
 		// reach: how far from the camera a 120 m piece of the city is still drawn; a wall that is not drawn hides nothing
 		update(camera, fixed, moving, reach) {

@@ -2,41 +2,45 @@
 // The body itself is posed in motion.js (s.swim). The land's outline is asked for in offshore() only.
 import * as THREE from 'three';
 import { world, floorY } from './world.js';
-import { inSpace } from './space.js';
+import { NORTH, SOUTH, BEACH, SURF, surf, groundY } from './land.js';
 
 const V3 = THREE.Vector3, clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
 export const WATER_Y = -.45;
 const FEET = 1.4;      // how far below the surface the feet of a floating person hang
 const DECK = .3;       // top of the pier
 
-// metres past the edge of the sand (negative: on land). The sand slopes down from there
-export function offshore(x, z) {
-	if (inSpace(x)) return -99;
-	const I = world.island; if (!I || x > 1500) return -99; // far east lie the rooms behind the doors
-	return Math.max(I.GX0 - I.BEACH - x, x - I.GX1 - I.BEACH, I.GZ0 - I.BEACH - z, z - I.GZ1 - I.BEACH);
+// metres past the edge of the sand (negative: on land). The sand slopes down from there. With a height y, somebody below a
+// bridge is in the river, without one he is on the bridge
+const past = (R, x, z) => Math.max(R.x0 - BEACH - x, x - R.x1 - BEACH, R.z0 - BEACH - z, z - R.z1 - BEACH);
+export function offshore(x, z, y) {
+	if (!world.island || x > 5000) return -99; // far east lie the rooms behind the doors
+	const s = surf(x, z);
+	if (s === SURF.PATCH) { const g = groundY(x, z); return g > -.13 ? -99 : (-.13 - g) / .157; } // lake and islet: the depth decides, see bedY
+	if (s === SURF.BRIDGE && (y === undefined || y > groundY(x, z) - 1.6) || s === SURF.LAND || s === SURF.ROAD || s === SURF.WALK) return -99;
+	return Math.min(past(NORTH, x, z), past(SOUTH, x, z));
 }
-export const inWater = (x, z) => offshore(x, z) > 2.1;
+export const inWater = (x, z, y) => offshore(x, z, y) > 2.1;
 // the sand under foot; 0 on dry ground, as groundY
-export function bedY(x, z) { const o = offshore(x, z); return o < -6 ? 0 : o < 0 ? -.13 * (o + 6) / 6 : o < 14 ? -.13 - o * .157 : Math.max(-9, -2.33 - (o - 14) * .5); }
+export function bedY(x, z, y) { const o = offshore(x, z, y); return o < -6 ? 0 : o < 0 ? -.13 * (o + 6) / 6 : o < 14 ? -.13 - o * .157 : Math.max(-9, -2.33 - (o - 14) * .5); }
 export function pierBox() { const { X0, X1 } = world.bounds, I = world.island, x = (X0 + X1) / 2, z = I.GZ1 + I.BEACH - 4; return [x, z, x + 4, z + 59.7]; }
 const onPier = (x, z, m = 0) => { if (!world.island) return false; const [a, b, c, d] = pierBox(); return x > a - m && x < c + m && z > b - m && z < d + m; };
 // what a foot stands on, wherever it is
 export function footY(x, z, prevY) {
-	const o = offshore(x, z), y = floorY(x, z, prevY); if (o < -6) return y;
+	const o = offshore(x, z, prevY), y = floorY(x, z, prevY); if (o < -6) return y;
 	if (prevY > DECK - .5 && onPier(x, z, .1)) return Math.max(y, DECK);
-	return y > .01 ? y : bedY(x, z);
+	return y > .01 ? y : bedY(x, z, prevY);
 }
 // height for someone who walks or swims without falling: people (deep = 1.4) and dogs (less)
-export function settle(q, deep = FEET) { const o = offshore(q.x, q.z); if (o < -6) return null; if (onPier(q.x, q.z, .1) && q.y > DECK - .5) { q.y = DECK; return 0; } const b = bedY(q.x, q.z), f = WATER_Y - deep; q.y = Math.max(b, f); return b < f + .1 ? 1 : 0; }
+export function settle(q, deep = FEET) { const o = offshore(q.x, q.z, q.y); if (o < -6) return null; if (onPier(q.x, q.z, .1) && q.y > DECK - .5) { q.y = DECK; return 0; } const b = bedY(q.x, q.z, q.y), f = WATER_Y - deep; q.y = Math.max(b, f); return b < f + .1 ? 1 : 0; }
 // where a body without strength comes to rest: it floats
-export const restY = (x, z, y) => { const g = footY(x, z, y); return inWater(x, z) && g < WATER_Y ? Math.max(g, WATER_Y - .15) : g; };
+export const restY = (x, z, y) => { const g = footY(x, z, y); return inWater(x, z, y) && g < WATER_Y ? Math.max(g, WATER_Y - .15) : g; };
 // 0 dry .. 1 up to the chest
-export const wading = p => { const o = offshore(p.x, p.z); return o < 2 || p.y > WATER_Y ? 0 : clamp((WATER_Y - p.y) / 1.2, 0, 1); };
+export const wading = p => { const o = offshore(p.x, p.z, p.y); return o < 2 || p.y > WATER_Y ? 0 : clamp((WATER_Y - p.y) / 1.2, 0, 1); };
 
 // one step of the player's height in or over deep water. Returns true while the water carries him
 export function float(p, dt, time) {
 	const bed = footY(p.pos.x, p.pos.z, p.pos.y), top = WATER_Y - FEET;
-	if (!inWater(p.pos.x, p.pos.z) || bed > top + .08) { p.swim = false; return false; }
+	if (!inWater(p.pos.x, p.pos.z, p.pos.y) || bed > top + .08) { p.swim = false; return false; }
 	const y = top + Math.sin(time * 1.7) * .035;
 	if (!p.swim) { if (p.pos.y > y + .25) return false; p.swim = true; p.vel.y *= .4; } // still falling towards it
 	p.vel.y += (y - p.pos.y) * 26 * dt; p.vel.y *= Math.exp(-5 * dt); p.onGround = true;

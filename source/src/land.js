@@ -1,0 +1,205 @@
+// The shape of the land and the street network, as plain data: where roads run, where the water is, how high the ground is.
+// No meshes here (regions.js draws it). The old town keeps its coordinates; everything new lies east of it and south of the river.
+//
+// Streets: RX / RZ are the lines, SEGS says which stretches of them exist. A crossing is a node [i, j]; not every pair is one,
+// so never loop over RX x RZ: use NODES, neighbors() and nextNode().
+import { inSpace } from './space.js';
+export const ROAD = 5;      // asphalt half width
+export const WALK = 8;      // sidewalk outer edge from road centre
+export const CURB = .15;
+export const WATER_Y = -.45;
+
+const OLD_X = 13, OLD_Z = 9; // the first lines are the old town's full grid
+export const RX = [...Array.from({ length: OLD_X }, (_, k) => 18 + 56 * k), 1010, 1330, 1530, 1710, 2250];
+export const RZ = [...Array.from({ length: OLD_Z }, (_, k) => 18 + 52 * k), 760, 864, 968, 1072, 1236, 1400];
+export const TOWN = { RX: RX.slice(0, OLD_X), RZ: RZ.slice(0, OLD_Z) };
+export const inTown = (x, z) => x < 760 && z < 520;
+
+// ---------------------------------------------------------------- streets: [line, from, to] in metres
+const X_ROADS = [ // running along x at z = line
+	...TOWN.RZ.map(z => [z, 18, 690]),
+	[18, 690, 1710], [434, 690, 1710], [226, 1330, 1710],
+	[760, 18, 2250], [864, 18, 690], [968, 18, 690], [1072, 18, 2250], [1236, 18, 466], [1400, 18, 1710],
+];
+const Z_ROADS = [ // running along z at x = line
+	...TOWN.RX.map(x => [x, 18, 434]),
+	[1330, 18, 434], [1530, 18, 434], [1710, 18, 434],
+	[130, 434, 760], [690, 434, 760], [1330, 434, 760], [1710, 434, 760], // the bridges
+	[18, 760, 1400], [130, 760, 1072], [242, 760, 1236], [354, 760, 1072], [466, 760, 1400], [578, 760, 1072], [690, 760, 1072],
+	[1010, 760, 1400], [1330, 760, 1400], [1530, 760, 1072], [1710, 760, 1400], [2250, 760, 1072],
+];
+export const BRIDGES = [130, 690, 1330, 1710].map((x, i) => ({ x, z0: 474, z1: 746, name: ['응애대교', '동작교', '한울대교', '푸른대교'][i] }));
+const RISE = 7.5; // deck height over the river
+export function bridgeY(z) { const s = v => v * v * (3 - 2 * v), t = Math.min((z - 474) / 92, (746 - z) / 92); return t <= 0 ? 0 : RISE * s(Math.min(1, t)); }
+
+export const SEGS = []; // { h: runs along x?, line, a, b }: whole stretches
+for (const [line, a, b] of X_ROADS) SEGS.push({ h: true, line, a, b });
+for (const [line, a, b] of Z_ROADS) SEGS.push({ h: false, line, a, b });
+const links = new Map(), key = (i, j) => i * 100 + j; // node -> neighbours by direction: +x, -x, +z, -z
+export const NODES = [];
+const has = (h, line, v) => SEGS.some(s => s.h === h && s.line === line && v >= s.a && v <= s.b);
+RX.forEach((x, i) => RZ.forEach((z, j) => { if (has(true, z, x) && has(false, x, z)) { NODES.push([i, j]); links.set(key(i, j), [null, null, null, null]); } }));
+for (const s of SEGS) {
+	const on = NODES.filter(([i, j]) => s.h ? RZ[j] === s.line && RX[i] >= s.a && RX[i] <= s.b : RX[i] === s.line && RZ[j] >= s.a && RZ[j] <= s.b).sort((p, q) => s.h ? p[0] - q[0] : p[1] - q[1]);
+	for (let n = 1; n < on.length; n++) { const p = on[n - 1], q = on[n], d = s.h ? 0 : 2; links.get(key(...p))[d] = q; links.get(key(...q))[d + 1] = p; }
+}
+export const isNode = (i, j) => links.has(key(i, j));
+export const nextNode = (i, j, d) => links.get(key(i, j))?.[d] || null; // d: 0 = +x, 1 = -x, 2 = +z, 3 = -z
+export const neighbors = (i, j) => (links.get(key(i, j)) || []).filter(Boolean);
+export function nearestNode(x, z) { let b = NODES[0], bd = Infinity; for (const n of NODES) { const d = (RX[n[0]] - x) ** 2 + (RZ[n[1]] - z) ** 2; if (d < bd) { bd = d; b = n; } } return [b[0], b[1]]; }
+// closest point on a street and the crossings at both ends: { x, z, d, ends: [[i, j, dir towards it], ...] }
+export const EDGES = [];
+for (const [i, j] of NODES) for (const d of [0, 2]) { const n = nextNode(i, j, d); if (n) EDGES.push({ a: [i, j], b: n, h: d === 0, x0: RX[i], z0: RZ[j], x1: RX[n[0]], z1: RZ[n[1]] }); }
+export function onStreet(x, z) {
+	let best = null, bd = Infinity;
+	for (const e of EDGES) { const cx = Math.max(e.x0, Math.min(e.x1, x)), cz = Math.max(e.z0, Math.min(e.z1, z)), d = (cx - x) ** 2 + (cz - z) ** 2; if (d < bd) { bd = d; best = { x: cx, z: cz, ends: [[...e.a, e.h ? 1 : 3], [...e.b, e.h ? 0 : 2]], e }; } }
+	return best;
+}
+// which neighbour of a crossing leads to a place by the shortest drive: distances from the goal are worked out once per goal
+const fields = new Map();
+export function wayTo(x, z) {
+	const g = nearestNode(x, z), id = key(...g); let D = fields.get(id); if (D) return D;
+	D = new Map([[id, 0]]); const open = [g];
+	while (open.length) { const n = open.shift(), d = D.get(key(...n)); for (const o of neighbors(...n)) { const e = d + Math.abs(RX[o[0]] - RX[n[0]]) + Math.abs(RZ[o[1]] - RZ[n[1]]), k = key(...o); if (!(D.get(k) <= e)) { D.set(k, e); open.push(o); } } }
+	if (fields.size > 40) fields.clear(); fields.set(id, D); return D;
+}
+export function nextHop(from, x, z, opts = neighbors(...from)) { // opts: the crossings one may drive to from here
+	const D = wayTo(x, z), w = o => D.get(key(...o)) + Math.abs(RX[o[0]] - RX[from[0]]) + Math.abs(RZ[o[1]] - RZ[from[1]]); return opts.reduce((b, o) => w(o) < w(b) ? o : b);
+}
+export const nearestLine = (L, v) => { let b = 0; for (let i = 1; i < L.length; i++) if (Math.abs(L[i] - v) < Math.abs(L[b] - v)) b = i; return b; };
+
+// ---------------------------------------------------------------- land
+export const MAP = { x0: -520, z0: -140, x1: 2660, z1: 2010 }; // everything, with some sea round it
+export const NORTH = { x0: -87, z0: -87, x1: 2600, z1: 487 }, SOUTH = { x0: -87, z0: 726, x1: 2600, z1: 1940 };
+export const BEACH = 26;
+// uneven ground: a grid of heights that is both drawn and walked on. type 'hill' stands on the land, 'lake' is dug into it, 'isle' rises out of the sea
+export const PATCHES = [];
+const noise = (() => { // smooth value noise, the same on every machine
+	const h = (x, y) => { let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; }, s = t => t * t * (3 - 2 * t);
+	const n = (x, y) => { const i = Math.floor(x), j = Math.floor(y), u = s(x - i), v = s(y - j); return (h(i, j) * (1 - u) + h(i + 1, j) * u) * (1 - v) + (h(i, j + 1) * (1 - u) + h(i + 1, j + 1) * u) * v; };
+	return (x, y) => n(x, y) * .55 + n(x * 2.1 + 7, y * 2.1) * .3 + n(x * 4.3, y * 4.3 + 3) * .15;
+})();
+export const landNoise = noise;
+const smooth = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+function patch(p, f) {
+	const nx = Math.round((p.x1 - p.x0) / p.step), nz = Math.round((p.z1 - p.z0) / p.step);
+	Object.assign(p, { nx, nz, h: new Float32Array((nx + 1) * (nz + 1)) });
+	for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) p.h[j * (nx + 1) + i] = f(p.x0 + i * p.step, p.z0 + j * p.step);
+	PATCHES.push(p); return p;
+}
+// the same two triangles per cell as the mesh
+export function patchY(p, x, z) {
+	const u = Math.max(0, Math.min(p.nx - 1e-4, (x - p.x0) / p.step)), v = Math.max(0, Math.min(p.nz - 1e-4, (z - p.z0) / p.step)), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, W = p.nx + 1, k = j * W + i;
+	const h00 = p.h[k], h10 = p.h[k + 1], h01 = p.h[k + W], h11 = p.h[k + W + 1];
+	return a + b <= 1 ? h00 + (h10 - h00) * a + (h01 - h00) * b : h11 + (h01 - h11) * (1 - a) + (h10 - h11) * (1 - b);
+}
+const edge = (p, x, z, w) => smooth(Math.min(x - p.x0, p.x1 - x, z - p.z0, p.z1 - z) / w); // 0 on the rim, so the patch meets the flat land
+
+// 응애산: a wooded mountain with a road winding up to the tower. The road is cut into the slope.
+export const TOWER = { x: 1030, z: 214, y: 0 };
+{
+	const p = { id: 'mount', type: 'hill', name: '응애산', x0: 748, z0: 32, x1: 1318, z1: 416, step: 6 };
+	const raw = (x, z) => { const r = Math.hypot((x - TOWER.x) / 1.35, z - TOWER.z) / 186; return edge(p, x, z, 60) * (112 * Math.pow(Math.max(0, 1 - r), 1.25) + 16 * noise(x / 46, z / 46) + 14 * Math.max(0, noise(x / 95 + 9, z / 95) - .4)); };
+	// climbs from the river road in the south, round the mountain, up to the flat top
+	const path = []; const turns = 1.75, a0 = Math.PI / 2;
+	path.push([1030, 428], [1030, 404]);
+	for (let k = 0; k <= 110; k++) { const t = k / 110, a = a0 + t * turns * Math.PI * 2, R = 168 - 142 * Math.pow(t, .92); path.push([TOWER.x + Math.cos(a) * R * 1.35, TOWER.z + Math.sin(a) * R]); }
+	const L = [0]; for (let i = 1; i < path.length; i++) L.push(L[i - 1] + Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]));
+	const top = 104, len = L.at(-1); TOWER.y = top;
+	p.path = path.map(([x, z], i) => [x, z, CURB + top * smooth(L[i] / len * .94 + .03) * (i < 2 ? 0 : 1)]);
+	// height of the road: as steep as needed, but the same all the way
+	p.path.forEach((q, i) => { q[2] = i < 2 ? CURB : CURB + top * Math.pow((L[i] - L[1]) / (len - L[1]), 1.02); });
+	p.near = (x, z) => { let bd = 1e9, y = 0; for (let i = 1; i < p.path.length; i++) { const a = p.path[i - 1], b = p.path[i], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz))), d = Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z); if (d < bd) { bd = d; y = a[2] + (b[2] - a[2]) * t; } } return [bd, y]; };
+	patch(p, (x, z) => {
+		const flat = smooth((52 - Math.hypot((x - TOWER.x) / 1.15, z - TOWER.z)) / 22), y = CURB + raw(x, z) * (1 - flat) + top * flat, [d, ry] = p.near(x, z);
+		return edge(p, x, z, 7) > .99 || Math.abs(x - 1030) < 14 ? y + (ry - y) * smooth((19 - d) / 9) * (1 - flat) : CURB + (y - CURB) * edge(p, x, z, 7);
+	});
+	p.ledge = y => y; TOWER.y = patchY(p, TOWER.x, TOWER.z);
+}
+// 관악 바위산 in the far south-east, and the army's training hills
+{
+	const p = { id: 'rock', type: 'hill', name: '큰바위산', x0: 1724, z0: 1092, x1: 2588, z1: 1916, step: 9 };
+	patch(p, (x, z) => { const e = edge(p, x, z, 120), n = noise(x / 150 + 3, z / 150), ridge = 1 - Math.abs(noise(x / 210 + 20, z / 210) * 2 - 1); return CURB + e * (150 * Math.pow(ridge, 3) * (.35 + n) + 34 * n + 9 * noise(x / 26, z / 26)); });
+	const q = { id: 'drill', type: 'hill', name: '훈련장', x0: 2260, z0: -68, x1: 2584, z1: 424, step: 6 };
+	patch(q, (x, z) => { const e = edge(q, x, z, 46), n = noise(x / 60 + 40, z / 60); let y = 30 * Math.max(0, n - .32) + 3 * noise(x / 17, z / 17); for (const [cx, cz, r] of [[2350, 60, 13], [2420, 150, 17], [2330, 250, 12], [2480, 310, 15], [2400, 350, 10]]) { const d = Math.hypot(x - cx, z - cz) / r; if (d < 1.5) y += d < 1 ? -4.5 * (1 - d * d) : 1.6 * (1.5 - d); } return CURB + e * Math.max(0, y); });
+}
+// 호수공원
+export const LAKE = { x: 1620, z: 330, rx: 58, rz: 72 };
+patch({ id: 'lake', type: 'lake', name: '호수공원', x0: 1540, z0: 236, x1: 1702, z1: 424, step: 4 }, (x, z) => { const r = Math.hypot((x - LAKE.x) / LAKE.rx, (z - LAKE.z) / LAKE.rz) + (noise(x / 22, z / 22) - .5) * .28; return r > 1.15 ? CURB : CURB - 2.6 * smooth((1.15 - r) / .3); });
+// the cannibals' island, very small, in the western sea
+export const ISLE = { x: -400, z: 250, r: 40 };
+patch({ id: 'isle', type: 'isle', name: '식인종 섬', x0: -466, z0: 184, x1: -334, z1: 316, step: 4 }, (x, z) => { const r = Math.hypot(x - ISLE.x, z - ISLE.z) / ISLE.r + (noise(x / 16 + 5, z / 16) - .5) * .35; return r > 1.45 ? -3 : -3 + 3.9 * smooth((1.45 - r) / .55) + 2.6 * smooth((.62 - Math.hypot(x - ISLE.x - 10, z - ISLE.z + 14) / ISLE.r) / .5); });
+
+// ---------------------------------------------------------------- what the ground is, one value per square metre
+export const SURF = { WATER: 0, LOW: 1, ROAD: 2, LAND: 3, BRIDGE: 4, PIER: 5, WALK: 6, PATCH: 7 };
+const W = MAP.x1 - MAP.x0, H = MAP.z1 - MAP.z0, G = new Uint8Array(W * H);
+function fill(x0, z0, x1, z1, v) { x0 = Math.max(0, Math.round(x0 - MAP.x0)); x1 = Math.min(W, Math.round(x1 - MAP.x0)); for (let z = Math.max(0, Math.round(z0 - MAP.z0)); z < Math.min(H, Math.round(z1 - MAP.z0)); z++) G.fill(v, z * W + x0, z * W + x1); }
+for (const R of [NORTH, SOUTH]) { fill(R.x0 - BEACH - 8, R.z0 - BEACH - 8, R.x1 + BEACH + 8, R.z1 + BEACH + 8, SURF.LOW); fill(R.x0 + 2, R.z0 + 2, R.x1 - 2, R.z1 - 2, SURF.LAND); }
+fill(NORTH.x0, NORTH.z0, 748, NORTH.z1, SURF.LOW); fill(-17, -17, 725, 469, SURF.LAND); // the old town and its green belt
+fill(690, -17, 748, 469, SURF.LAND);
+for (const p of PATCHES) fill(p.x0, p.z0, p.x1, p.z1, SURF.PATCH);
+const old = s => s.line <= (s.h ? 434 : 690) && s.b <= 690 && s.a === 18 && (s.h ? s.line <= 434 : s.b <= 434);
+const span = (s, w, e, v) => { if (old(s)) e = 35; if (s.h) fill(s.a - e, s.line - w, s.b + e, s.line + w, v); else fill(s.line - w, s.a - e, s.line + w, s.b + e, v); };
+for (const s of SEGS) span(s, WALK, WALK, SURF.WALK);
+for (const s of SEGS) span(s, ROAD, ROAD, SURF.ROAD);
+for (const b of BRIDGES) {
+	fill(b.x - WALK + 1, b.z0, b.x + WALK - 1, b.z1, SURF.BRIDGE);
+	for (let z = b.z0; z < b.z1; z++) { const v = G[(z - MAP.z0) * W + b.x + WALK + 6 - MAP.x0]; for (const x of [b.x - WALK, b.x + WALK - 1]) G[(z - MAP.z0) * W + x - MAP.x0] = v; } // no pavement in the air beside the deck
+}
+export function setPier(x0, z0, x1, z1) { fill(x0, z0, x1, z1, SURF.PIER); }
+export const surf = (x, z) => { if (inSpace(x)) return SURF.ROAD; const i = Math.floor(x - MAP.x0), j = Math.floor(z - MAP.z0); return i < 0 || j < 0 || i >= W || j >= H ? 0 : G[j * W + i]; };
+// true on land, bridges and piers; false over water. Lake and island shores follow their real outline
+export function isLand(x, z) { const s = surf(x, z); return s === SURF.PATCH ? patchY(patchAt(x, z), x, z) > WATER_Y : s !== SURF.WATER; }
+// for boats and low flying: open water also runs under the bridges
+export const shoreAt = (x, z) => surf(x, z) !== SURF.BRIDGE && isLand(x, z);
+export const groundUnder = (x, z, y) => { const g = groundY(x, z); return g > 1 && y < g - 1.6 && surf(x, z) === SURF.BRIDGE ? WATER_Y : g; };
+export const patchAt = (x, z) => PATCHES.find(p => x >= p.x0 && x < p.x1 && z >= p.z0 && z < p.z1);
+export const walkable = (x, z) => { const s = surf(x, z); return s === SURF.WALK || s === SURF.ROAD || s === SURF.BRIDGE; };
+export function groundY(x, z) {
+	switch (surf(x, z)) {
+		case SURF.LAND: case SURF.WALK: return CURB;
+		case SURF.BRIDGE: return bridgeY(z) + (Math.abs(x - BRIDGES[0].x) > ROAD && Math.abs(x - BRIDGES[1].x) > ROAD && Math.abs(x - BRIDGES[2].x) > ROAD && Math.abs(x - BRIDGES[3].x) > ROAD ? CURB : 0);
+		case SURF.PIER: return 0;
+		case SURF.PATCH: { const p = patchAt(x, z), y = patchY(p, x, z); return y; }
+		default: return 0;
+	}
+}
+// is there anything but flat ground between two points? (for bullets and the camera)
+export const uneven = (x0, z0, x1, z1) => { const a = Math.min(x0, x1), b = Math.max(x0, x1), c = Math.min(z0, z1), d = Math.max(z0, z1); return PATCHES.some(p => b > p.x0 && a < p.x1 && d > p.z0 && c < p.z1) || BRIDGES.some(q => b > q.x - 8 && a < q.x + 8 && d > q.z0 && c < q.z1); };
+
+// metres to the nearest water, in steps of 8 m: 0 on the water, negative values don't exist
+const S8 = 8, dw = Math.ceil(W / S8), dh = Math.ceil(H / S8), D = new Uint16Array(dw * dh).fill(9999);
+{
+	for (let j = 0; j < dh; j++) for (let i = 0; i < dw; i++) if (!isLand(MAP.x0 + i * S8 + 4, MAP.z0 + j * S8 + 4)) D[j * dw + i] = 0;
+	const at = (i, j) => i < 0 || j < 0 || i >= dw || j >= dh ? 0 : D[j * dw + i];
+	for (let j = 0; j < dh; j++) for (let i = 0; i < dw; i++) D[j * dw + i] = Math.min(D[j * dw + i], at(i - 1, j) + 8, at(i, j - 1) + 8, at(i - 1, j - 1) + 11, at(i + 1, j - 1) + 11);
+	for (let j = dh - 1; j >= 0; j--) for (let i = dw - 1; i >= 0; i--) D[j * dw + i] = Math.min(D[j * dw + i], at(i + 1, j) + 8, at(i, j + 1) + 8, at(i + 1, j + 1) + 11, at(i - 1, j + 1) + 11);
+}
+export const shoreDist = (x, z) => { const i = Math.floor((x - MAP.x0) / S8), j = Math.floor((z - MAP.z0) / S8); return i < 0 || j < 0 || i >= dw || j >= dh ? 0 : D[j * dw + i]; };
+// the closest dry spot, for someone who ended up in the water
+export function toLand(x, z) { if (isLand(x, z)) return [x, z]; for (let r = 4; r < 3000; r += r < 80 ? 4 : 16) for (let k = 0; k < 24; k++) { const a = k / 24 * 6.283, q = x + Math.cos(a) * r, w = z + Math.sin(a) * r; if (isLand(q, w)) return [q + Math.cos(a) * 3, w + Math.sin(a) * 3]; } return [38, 65]; }
+
+// ---------------------------------------------------------------- new blocks between the streets: [kind, name, x0, z0, x1, z1]
+export const DISTRICTS = [
+	['mountain', '응애산', 733, 26, 1322, 426],
+	['palace', '응애궁', 1338, 26, 1522, 218], ['hanok', '한옥마을', 1338, 234, 1522, 426],
+	['campus', '응애대학교', 1538, 26, 1702, 218], ['lakepark', '호수공원', 1538, 234, 1702, 426],
+	['army', '육군 응애부대', 1718, -72, 2250, 426], ['drill', '훈련장', 2250, -72, 2592, 426],
+	['theme', '응애랜드', 698, 768, 1002, 1064], ['cargo', '컨테이너 터미널', 1018, 768, 1322, 1064],
+	['paddy', '황금 들녘', 1338, 768, 1522, 1064], ['farmland', '푸른 과수원', 1538, 768, 1702, 1064], ['village', '시골 마을', 1718, 768, 2242, 1064],
+	['newtown', '신도시 1단지', 26, 1080, 234, 1228], ['newtown', '신도시 2단지', 250, 1080, 458, 1228], ['golf', '응애 골프장', 26, 1244, 458, 1392],
+	['circuit', '응애 서킷', 474, 1080, 1002, 1392], ['wind', '바람 언덕', 1018, 1080, 1322, 1392], ['ranch', '초원 목장', 1338, 1080, 1702, 1392],
+	['airport', '응애국제공항', -60, 1408, 1330, 1920], ['forest', '깊은 숲', 1338, 1408, 1716, 1920], ['rock', '큰바위산', 1718, 1080, 2592, 1920],
+	['island', '식인종 섬', -466, 184, -334, 316],
+];
+const GN = [['tower', '강남대로'], ['plaza2', '강남 광장'], ['tower', '테헤란 거리'], ['mall2', '응애몰'], ['tower', '강남대로'], ['tower', '금융 타운'],
+	['newtown', '한강 아파트'], ['tower', '강남대로'], ['central', '도심 숲 공원'], ['tower', '테헤란 거리'], ['gas2', '주유소 거리'], ['newtown', '강변 아파트'],
+	['villas', '빌라촌'], ['tower', '벤처 타운'], ['tower', '강남대로'], ['villas', '카페 골목'], ['newtown', '그린 아파트'], ['tower', '금융 타운']];
+for (let j = 0; j < 3; j++) for (let i = 0; i < 6; i++) DISTRICTS.push([...GN[j * 6 + i], 26 + 112 * i, 768 + 104 * j, 122 + 112 * i, 856 + 104 * j]);
+export const districtAt = (x, z) => DISTRICTS.find(q => x >= q[2] - 8 && x < q[4] + 8 && z >= q[3] - 8 && z < q[5] + 8);
+
+// 지하철 1호선: street entrance of every station, in order
+export const STATIONS = [
+	{ name: '군부대앞', x: 1700, z: 238 }, { name: '궁궐', x: 1340, z: 205 }, { name: '응애산입구', x: 1052, z: 445 }, { name: '시청', x: 0, z: 0, near: [540, 226] }, { name: '중앙시장', x: 0, z: 0, near: [150, 110] },
+	{ name: '강남', x: 258, z: 780 }, { name: '응애랜드', x: 992, z: 905 }, { name: '서킷', x: 482, z: 1240 }, { name: '국제공항', x: 640, z: 1412 },
+];

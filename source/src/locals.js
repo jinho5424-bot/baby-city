@@ -1,0 +1,106 @@
+// People who belong to one place: soldiers at the army base, and the few islanders on 식인종 섬. They exist only while somebody is near,
+// and everybody online sees the same ones (mobs.js).
+import * as THREE from 'three';
+import { ST } from './mobs.js';
+import { world } from './world.js';
+import { painted } from './regions.js';
+
+const V3 = THREE.Vector3, TAU = Math.PI * 2;
+
+export function createLocals(c, mobs) {
+	const { online, S, game } = c, me = () => c.player();
+	const at = () => { const p = me(); return p.car ? p.car.pos : p.pos; };
+	const cloth = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85, side: THREE.DoubleSide });
+	// one merged piece on the head and one round the waist, on top of whichever body the person has
+	const gear = { army: null, isle: null };
+	const parts = {
+		army: () => [painted([[new THREE.SphereGeometry(.145, 16, 8, 0, TAU, 0, Math.PI * .55), '#4c5638', [0, .09, 0], [0, 0, 0], [1, .92, 1.12]], [new THREE.CylinderGeometry(.152, .16, .03, 16), '#434c31', [0, .075, 0], [0, 0, 0], [1, 1, 1.12]]]), null],
+		isle: () => {
+			const leaf = [], skirt = []; for (let k = 0; k < 9; k++) { const a = (k / 8 - .5) * 2.6; leaf.push([new THREE.ConeGeometry(.03, .26 - Math.abs(a) * .04, 4), ['#c8402a', '#e8b83a', '#3a8a5a'][k % 3], [Math.sin(a) * .12, .24 + Math.cos(a) * .03, -.02], [0, 0, -a * .5]]); }
+			leaf.push([new THREE.TorusGeometry(.125, .02, 6, 16), '#7a4a26', [0, .12, 0], [Math.PI / 2, 0, 0]], [new THREE.CylinderGeometry(.115, .09, .28, 8, 1, false), '#8a5a30', [0, .02, .055], [0, 0, 0], [1, 1, .75]], [new THREE.BoxGeometry(.05, .02, .02), '#f4ead0', [-.045, .06, .145]], [new THREE.BoxGeometry(.05, .02, .02), '#f4ead0', [.045, .06, .145]], [new THREE.BoxGeometry(.09, .03, .02), '#c8402a', [0, -.05, .135]]);
+			for (let k = 0; k < 22; k++) { const a = k / 22 * TAU; skirt.push([new THREE.BoxGeometry(.055, .42, .012), k % 2 ? '#a8a04a' : '#8a8a3a', [Math.sin(a) * .2, -.2, Math.cos(a) * .17], [-Math.cos(a) * .2, a, 0]]); }
+			return [painted(leaf), painted(skirt)];
+		},
+	};
+	function dress(n, k) {
+		if (n.dressed) { for (const m of n.dressed) m.visible = true; return; }
+		const [h, w] = gear[k] ||= parts[k](), u = n.model.userData; n.dressed = [];
+		for (const [g, to] of [[h, u.head], [w, u.hips]]) if (g) { const m = new THREE.Mesh(g, cloth); m.castShadow = true; to.add(m); n.dressed.push(m); }
+	}
+	// players in reach, as positions
+	function people() { const out = [], p = me(); if (!p.dead && !game.ride && !game.inside) out.push({ id: online.id, pos: at(), foot: !p.car }); for (const r of online.remotes()) if (!r.s?.d) out.push({ id: r.id, pos: r.pos, foot: !r.car }); return out; }
+	const nearest = (n, only) => { let b = null, bd = 1e9; for (const h of people()) { if (only && h.id !== only) continue; const d = Math.hypot(h.pos.x - n.pos.x, h.pos.z - n.pos.z); if (d < bd) { bd = d; b = h; } } return [b, bd]; };
+	const turn = (n, a, dt) => { n.yaw += Math.atan2(Math.sin(a - n.yaw), Math.cos(a - n.yaw)) * Math.min(1, dt * 7); };
+
+	// ---------------------------------------------------------------- soldiers: a marching platoon, sentries at the gate, a patrol
+	const look = s => ({ skin: c.MD.SKINS[s % 5], hair: '#1a1814', shirt: '#56603e', pants: '#4a5436', shoes: '#17160f' });
+	const COLS = 4, box = () => { const A = world.army; return [A.x0 + 156, 74, A.x0 + 306, 186]; };
+	const lap = t => { const [a, b, x, z] = box(), W = x - a, H = z - b, L = 2 * (W + H), q = ((t % L) + L) % L; return q < W ? [a + q, b, Math.PI / 2] : q < W + H ? [x, b + q - W, 0] : q < 2 * W + H ? [x - (q - W - H), z, -Math.PI / 2] : [a, z - (q - 2 * W - H), Math.PI]; };
+	const army = {
+		types: [0, 1, 2].map(() => ({ hp: 130, corpse: 9000, bodies: i => i < 12, tint: 'army', twoHand: true, key: s => 'soldier' + s % 5, look })),
+		start(g) {
+			const A = world.army, [gx, gz] = A.gate, n = c.isMobile || c.lite() ? 8 : 16; g.meta = { t: Math.round(game.time) % 500, foe: 0 };
+			for (let k = 0; k < n; k++) mobs.spawn(g, 0, A.x0 + 160, 80 + k, { id: 1 + k }); for (const s of [-1, 1]) mobs.spawn(g, 1, gx - .8, gz + s * 5.6, { id: 30 + s, yaw: -Math.PI / 2 });
+			for (let k = 0; k < 3; k++) mobs.spawn(g, 2, A.x0 + 122, 60 + k * 60, { id: 40 + k });
+		},
+		onHurt(g, n, dmg, by) { g.meta.foe = by; g.angry = 25; g.sendT = 0; return false; },
+		tick(g, dt) { if (!mobs.mine(g)) return; g.meta.t = (g.meta.t || 0) + dt; if (g.meta.foe && (g.angry = (g.angry ?? 25) - dt) <= 0) { g.meta.foe = 0; g.sendT = 0; } },
+		think(g, n, dt) {
+			const m = n.mob, foe = g.meta.foe; n.run = 0; n.aim = 0;
+			if (foe) {
+				const [h, d] = nearest(n, foe); if (h && d < 110) {
+					if (d > 26 || m.clear === false) { m.st = ST.RUN; n.run = 1; mobs.chase(n, h.pos.x, h.pos.z, 4.6, dt); } else { m.st = ST.AIM; n.k = 0; n.aim = 1; turn(n, Math.atan2(h.pos.x - n.pos.x, h.pos.z - n.pos.z), dt); }
+					if ((m.chk = (m.chk || 0) - dt) < 0) { m.chk = .7; m.clear = c.raySolids(new V3(n.pos.x, n.pos.y + 1.4, n.pos.z), new V3((h.pos.x - n.pos.x) / d, 0, (h.pos.z - n.pos.z) / d), d) >= d - 1; } return;
+				}
+			}
+			m.st = 0;
+			if (m.type === 1) { const A = world.army, x = A.gate[0] - .8, z = A.gate[1] + (m.id - 30) * 5.6; if (Math.hypot(x - n.pos.x, z - n.pos.z) > .3) mobs.walk(n, x, z, 1.5, dt); else { n.k = 0; turn(n, -Math.PI / 2, dt); } return; }
+			if (m.type === 2) { const A = world.army, z = A.z0 + 24 + (Math.sin(g.meta.t * .012 + m.id * 2.1) * .5 + .5) * (A.z1 - A.z0 - 48); mobs.walk(n, A.x0 + 122 + (m.id - 41) * .9, z, 1.4, dt); if (Math.abs(z - n.pos.z) < .3) n.k = .6; return; }
+			const k = m.id - 1, row = (k / COLS) | 0, col = k % COLS - (COLS - 1) / 2, [x, z, a] = lap(g.meta.t * 1.35 - row * 1.5), tx = x + Math.cos(a) * col * 1.15, tz = z - Math.sin(a) * col * 1.15, d = Math.hypot(tx - n.pos.x, tz - n.pos.z);
+			mobs.walk(n, tx, tz, d > 1.2 ? 3.4 : 1.4, dt); if (d < 1.2) { turn(n, a, dt); n.walkT = g.meta.t * 1.35 * 3.2; } // everyone in step
+		},
+		local(g, n, dt) {
+			dress(n, 'army'); if (!n.gun) c.npcGun(n); n.gun.visible = !n.dead; const m = n.mob, p = me(); n.aim = m.st & ST.AIM ? 1 : 0;
+			if (!n.aim || p.dead || g.meta.foe !== online.id) return;
+			const d = at().distanceTo(n.pos); if (d > 50 || (m.shootT = (m.shootT ?? .8 + Math.random()) - dt) > 0) return; m.shootT = 1 + Math.random() * 1.4;
+			const from = n.pos.clone().add(new V3(0, 1.4, 0)), to = at().clone().add(new V3((Math.random() - .5) * .8, 1 + Math.random() * .6, (Math.random() - .5) * .8)), dir = to.clone().sub(from).normalize(); if (c.raySolids(from, dir, d) < d - 1) return;
+			c.tracer(from, to); c.muzzleFlash(from.clone().addScaledVector(dir, .5), dir); c.sfxShot('rifle', Math.max(.2, 1 - d / 60), 'rifle', false, from);
+			if (Math.random() < (d < 12 ? .35 : .2)) { if (p.car) p.car.health = Math.max(5, p.car.health - 3); else c.hurtPlayer(5, true, from); }
+		},
+	};
+
+	// ---------------------------------------------------------------- the islanders: dance round the pot until somebody lands
+	const CREW = 6, HOME = 37;
+	const isle = {
+		types: [{ hp: 75, corpse: 9000, tint: 'isle', key: s => 'isle' + s % 5, look: s => ({ skin: c.MD.SKINS[s % 5], hair: '#1a1410', shirt: c.MD.SKINS[s % 5], pants: '#7a6a3a', shoes: c.MD.SKINS[s % 5], longHair: s % 2 === 0 }) }],
+		start(g) { const I = world.isle; for (let k = 0; k < CREW; k++) { const a = k / CREW * TAU; mobs.spawn(g, 0, I.x + 1 + Math.cos(a) * 5, I.z + 1 + Math.sin(a) * 5, { id: 1 + k }); } g.meta = {}; },
+		think(g, n, dt) {
+			const I = world.isle, m = n.mob, [h, d] = nearest(n), on = h && h.foot && h.pos.y < c.groundY(h.pos.x, h.pos.z) + 3 && Math.hypot(h.pos.x - I.x, h.pos.z - I.z) < HOME; n.run = 0;
+			if (on && (d < 24 || m.mad > 0)) { m.mad = 6; m.st = ST.RUN; n.run = 1; if (d > 1.15) mobs.walk(n, h.pos.x + Math.sin(m.id * 2) * .5, h.pos.z + Math.cos(m.id * 2) * .5, 4.7 + m.id % 3 * .35, dt); else { n.k = 0; turn(n, Math.atan2(h.pos.x - n.pos.x, h.pos.z - n.pos.z), dt); } return; }
+			m.mad = (m.mad || 0) - dt; m.st = 0; const a = game.time * .28 + m.id / CREW * TAU, x = I.x + 1 + Math.cos(a) * 4.6, z = I.z + 1 + Math.sin(a) * 4.6; mobs.walk(n, x, z, 2, dt);
+		},
+		local(g, n, dt) {
+			dress(n, 'isle'); const m = n.mob, p = me(); n.punch = Math.max(0, (n.punch || 0) - dt * 2.6);
+			if (!(m.st & ST.RUN)) { n.pos.y += Math.abs(Math.sin(game.time * 5 + m.id)) * .16; return; }
+			if (p.dead || p.car || game.ride || m.biteT > 0 || p.pos.distanceTo(n.pos) > 1.7) return; m.biteT = 1.5; n.punch = 1; c.sfxThud(.5); c.hurtPlayer(4, false, n.pos);
+		},
+	};
+
+	// ---------------------------------------------------------------- open while somebody is near, closed when they leave
+	const places = [{ gid: 'army', kind: army, in: 90, out: 150, d: p => { const A = world.army; return Math.hypot(Math.max(A.x0 - p.x, 0, p.x - A.x1), Math.max(A.z0 - p.z, 0, p.z - A.z1)); } }, { gid: 'isle', kind: isle, in: 150, out: 210, d: p => Math.hypot(p.x - world.isle.x, p.z - world.isle.z) }];
+	let tick = 0, drum = 0, beat = 0, chest = null;
+	function update(dt, off) {
+		const p = at();
+		if ((tick -= dt) <= 0) { tick = .5; for (const q of places) { const d = q.d(p); if (!q.g && !off && d < q.in) q.g = mobs.open(q.gid, q.kind); else if (q.g && (off || d > q.out)) { mobs.close(q.g); q.g = null; } } }
+		const I = world.isle, d = Math.hypot(p.x - I.x, p.z - I.z);
+		if (!chest && d < 200) { chest = new THREE.Mesh(painted([[new THREE.BoxGeometry(.9, .45, .55), '#6a4426', [0, .22, 0]], [new THREE.CylinderGeometry(.275, .275, .9, 12, 1, false, 0, Math.PI), '#7a5030', [0, .45, 0], [0, 0, Math.PI / 2]], ...[-.32, 0, .32].map(x => [new THREE.BoxGeometry(.07, .74, .58), '#d8b040', [x, .36, 0]]), [new THREE.BoxGeometry(.14, .16, .06), '#f0cc58', [0, .42, .29]]]), cloth); chest.position.set(I.x - 7, c.groundY(I.x - 7, I.z - 11), I.z - 11); chest.castShadow = true; c.scene.add(chest); }
+		if (chest) chest.visible = d < 200;
+		if (places[1].g && d < 90 && !me().dead && (drum -= dt) <= 0) { drum = [.42, .21, .21, .42][beat++ % 4]; c.sfxDrum?.(Math.max(.03, .16 * (1 - d / 90)), beat % 4 === 1); }
+		if (d < 40 && !me().car && !game.ride && Math.hypot(p.x - chest.position.x, p.z - chest.position.z) < 2) {
+			const today = new Date().toDateString(); if (S.isleChest === today) return '보물 상자는 비었어요 · 내일 다시 채워집니다';
+			if (c.pressed.has('f')) { S.isleChest = today; S.cash += 5000; c.save(); c.toast(`💰 식인종의 보물 +${c.fmt(5000)}`); c.sfx(1320); return ''; } return '<kbd>F</kbd> 보물 상자 열기';
+		}
+		return '';
+	}
+	return { update, get army() { return places[0].g; }, get isle() { return places[1].g; } };
+}
