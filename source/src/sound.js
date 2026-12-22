@@ -257,7 +257,7 @@ export function createSound(c) {
 		if (G.ride?.D?.kind === 'boat' && !inside) loop('boat', 'car', 'engine', .3, clamp(.45 + Math.abs(G.ride.v ?? G.ride.sp ?? 0) * .022, .45, 1.3), 0, 1600); else quiet('boat');
 		// surroundings
 		const night = c.night?.() || 0, rain = c.rain() || 0, sea = inside || dead ? 0 : c.sea(c.camera.matrixWorld.elements[12], c.camera.matrixWorld.elements[14]), high = clamp(1 - c.camera.matrixWorld.elements[13] / 160, .1, 1);
-		loop('city', 'city', 'loop', (.42 - night * .18) * (1 - sea * .75) * high * (inside ? .35 : 1), 1, 0, inside ? 500 : pc ? 2500 : 9000);
+		loop('city', 'city', 'loop', (.75 - night * .3) * (1 - sea * .75) * high * (inside ? .35 : 1), 1, 0, inside ? 500 : pc ? 2500 : 9000);
 		if (sea > .02 || loops.sea) loop('sea', 'sea', 'loop', sea * .4 * high, 1, 0, 9000);
 		if (rain || loops.rain) loop('rain', 'rain', 'loop', rain ? (rain > 1 ? .5 : .32) * (inside || pc ? .6 : 1) : 0, 1, 0, inside ? 600 : pc ? 1600 : 12000);
 		// footsteps
