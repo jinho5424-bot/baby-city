@@ -18,6 +18,7 @@ import * as LOD from './perf.js';
 import * as AS from './assets.js';
 import { createCraft, CRAFT, craftSpots } from './craft.js';
 import { createLife, addTattoos } from './life.js';
+import { createLiving } from './living.js';
 import { createFun } from './fun.js';
 import { createOnline } from './online.js';
 import { createNetPlay } from './netplay.js';
@@ -46,7 +47,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release
-const GAME_VERSION = 'v1.16.1 「비싼 총」';
+const GAME_VERSION = 'v1.18.0 「집과 강아지」';
 $('ver').textContent = GAME_VERSION;
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
 function checkUpdate() {
@@ -447,6 +448,7 @@ const tut = { on: false, i: 0, look: 0, walk: 0, run: 0, jumps: 0, views: 0, hit
 // realistic people/weapons/props are downloaded on demand; low-end machines keep the light procedural models
 const useRealModels = () => (S.real || 'auto') === 'on' || ((S.real || 'auto') === 'auto' && !isLow());
 let fun = null; // minigames + big heist (fun.js)
+let living = null; // home interiors, fight club, dogs, fishing (living.js)
 let life = null; // clothes, barber/tattoo, businesses, stocks (life.js)
 let craft = null; // boats, yacht, helicopter, plane (craft.js)
 function buildEverything() {
@@ -476,6 +478,20 @@ function buildEverything() {
 	drawStaticMap();
 	// markers
 	setupUnderworld();
+	living = createLiving({
+		scene, camera, S, $, game, npcs, keys, pressed, mouse, touchState, toast, fmt, save, Human, phonePage, phoneBtn, setWaypoint, sleep, openShop, closeShop, closePhone, skill, skillUp, buffM, selectWeapon,
+		get isTouch() { return isTouch; }, player: () => player, night: () => night.value, real: useRealModels, tone: sfxTone, thud: sfxThud, blood: bloodPuff,
+		reopen: k => { const st = $('shopList').scrollTop; openShop(k); $('shopList').scrollTop = st; },
+		openApp: id => { openPhone(); phoneApp(id); }, openMini: k => fun.openMini(k), snap: () => { camState.snap = true; },
+		showAvatar: () => { AS.wantAvatarIdx(player.model, S.avatar ?? 0); player.model.visible = true; },
+		remotes: () => online.on ? online.remotes() : [], houses: () => HOUSES.filter(h => S.houses?.includes(h.id)),
+		petKill: n => { n.dead = true; n.deadT = 0; n.k = 0; bloodPool(n.pos); gangKill(n); },
+		addMarker: (pos, col, k) => markers.push(makeMarker(pos, col, k)),
+		setFar: f => { camera.far = f; camera.updateProjectionMatrix(); },
+		hideCity: () => { for (const n of npcs) { n.model.visible = false; AS.wantAvatar(n.model, false); } for (const c of cars) c.obj.visible = false; },
+		touchLabels: l => { $('fireBtn').textContent = l?.fire || '사격'; $('aimBtn').textContent = l?.aim || '조준'; if (!l) $('aimBtn').classList.remove('lit'); },
+	});
+	living.placeSpots([...Object.values(world.pois).filter(q => q && q.x != null), ...world.stores, ...HOUSES, ...GARAGES]);
 	setupTurfs();
 	for (const st of world.stores) markers.push(makeMarker(st, 0x3ad07a, 'store'));
 	for (const [k, label, col] of [['crime', '불법 의뢰', 0xd23cff], ['realty', '부동산', 0x9fd7ff], ['dealer', '차량 구매', 0xe7ca79], ['gunshop', '총기 상점', 0xe7ca79], ['work', '배달 일', 0x7fe0a0], ['home', '집 · 저장', 0x9fd7ff], ['garage', '차량 수리', 0xe7ca79], ['hospital', '병원', 0xff8a8a]]) {
@@ -826,7 +842,7 @@ class Human {
 			this.model.rotation.x = -f * Math.PI / 2 * (this.fallDir || 1);
 			this.model.position.y += f * .15;
 		}
-		MD.poseHuman(this.model, { t: this.walkT, k: this.k, run: this.run, aim: this.aim, pitch: extra.pitch, twoHand: extra.twoHand, punch: this.punch, air: !this.onGround, sit: extra.sit });
+		MD.poseHuman(this.model, { t: this.walkT, k: this.k, run: this.run, aim: this.aim, pitch: extra.pitch, twoHand: extra.twoHand, punch: this.punch, punchL: this.punchL, guard: this.guard, lean: this.lean, air: !this.onGround, sit: extra.sit });
 		if (this.model.userData.rig) AS.syncAvatar(this.model);
 	}
 }
@@ -1208,7 +1224,7 @@ const APPS = [
 	['ins', '🛡️', '보험'], ['valet', '🚗', '차 호출'], ['auto', '🧭', '자율주행'], ['drone', '🛸', '드론'],
 	['jobs', '💼', '일자리'], ['taxi', '🚕', '택시'], ['map', '🗺️', '지도'], ['msg', '💬', '메시지'],
 	['biz', '🏢', '사업'], ['stock', '📈', '주식'], ['race', '🏁', '레이스'], ['bank', '🏦', '은행'], ['lawyer', '⚖️', '변호사'], ['ammo', '📦', '탄약 배달'], ['cam', '📷', '카메라'],
-	['skills', '💪', '능력치'], ['turf', '🏴', '갱단 구역'], ['set', '⚙️', '설정'],
+	['pet', '🐶', '반려견'], ['skills', '💪', '능력치'], ['turf', '🏴', '갱단 구역'], ['set', '⚙️', '설정'],
 ];
 function openPhone() { hookPhoneOnline(); uiOpen = 'phone'; document.exitPointerLock?.(); $('phone').hidden = false; phoneHome(); }
 function closePhone() { $('phone').hidden = true; uiOpen = null; lockPointer(); }
@@ -1242,7 +1258,8 @@ function bringCar(c) {
 	c.sync();
 }
 function phoneApp(id) {
-	if (life?.app(id)) return;
+	if (life?.app(id) || living?.app(id)) return;
+	if (game.inside && ['ins', 'valet', 'auto', 'drone', 'taxi', 'race', 'jobs', 'cam'].includes(id)) { toast('밖에 나가서 쓸 수 있어요'); return; }
 	if (id === 'race') { closePhone(); fun.startRace(); return; }
 	if (id === 'ins') {
 		const sc = phonePage('응애 손해보험', '어디서든 출동합니다. 정비소까지 갈 필요 없어요.');
@@ -1368,7 +1385,7 @@ function selectWeapon(i) {
 }
 
 function updatePlayerFoot(dt) {
-	if (game.hiding) { player.vel?.set(0, 0, 0); return; }
+	if (game.hiding || game.fishing) { player.vel?.set(0, 0, 0); return; }
 	const p = player;
 	const stickOn = isTouch && touchState.stickId !== null;
 	const fwdIn = stickOn ? -touchState.my : (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0), strafe = stickOn ? touchState.mx : (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
@@ -1410,7 +1427,8 @@ function updatePlayerFoot(dt) {
 	p.k = lerp(p.k, Math.min(1, moving / 2.4), 1 - Math.exp(-10 * dt));
 	p.run = lerp(p.run, moving > 4 ? 1 : 0, 1 - Math.exp(-6 * dt));
 	p.walkT += dt * moving * 2.9;
-	if (aiming || S.view === 'first') p.yaw = p.camYaw;
+	if (game.fight && game.faceYaw != null) p.yaw += wrapA(game.faceYaw - p.yaw) * Math.min(1, dt * 14);
+	else if (aiming || S.view === 'first') p.yaw = p.camYaw;
 	else if (moving > .3) p.yaw += wrapA(Math.atan2(p.vel.x, p.vel.z) - p.yaw) * Math.min(1, dt * 10);
 	p.aim = lerp(p.aim, aiming && !isMelee(weapon()) ? 1 : 0, 1 - Math.exp(-14 * dt));
 	p.punch = Math.max(0, p.punch - dt * 2.5);
@@ -1558,12 +1576,14 @@ function aimRay() {
 function updateWeapon(dt, aiming, inCar = false) {
 	const p = player, w = weapon(), am = S.ammo[p.weapon];
 	p.fireT -= dt;
+	if (game.fight) return; // the fight club handles punches itself
 	if (p.reload > 0) { p.reload -= dt; if (p.reload <= 0) { const need = w.cap - am.mag, take = Math.min(need, am.res); am.mag += take; am.res -= take; } }
 	{ const owned = S.weapons.map((o, i) => o ? i : -1).filter(i => i >= 0);
 	  for (let n = 1; n <= 10; n++) if (pressed.has(String(n % 10)) && owned[n - 1] !== undefined) selectWeapon(owned[n - 1]); }
 	if (pressed.has('q') && !inCar) cycleWeapon(-1);
 	if (pressed.has('e') && !inCar) cycleWeapon(1);
 	if (pressed.has('tab')) cycleWeapon(1);
+	if (game.inside) return; // no shooting indoors
 	if (pressed.has('r') && w.cap && am.mag < w.cap && am.res > 0 && p.reload <= 0) { p.reload = w.reloadT || (w.base === 'shotgun' ? 1.6 : 1.3); sfxTone(300, .08, 'square', .05); }
 	if (inCar && isMelee(weapon())) return; // no punching out of the window
 	const trigger = w.auto ? mouse.left : mouse.clicked;
@@ -1650,7 +1670,7 @@ function impact(h, dir, dmg) {
 	if (h.kind === 'npc') {
 		const n = h.npc;
 		const zone = hitZone(n, h.point);
-		n.hp -= dmg * ({ head: 3, torso: 1, arm: .6, leg: .7 })[zone];
+		n.hp -= dmg * ({ head: 3, torso: 1, arm: .6, leg: .7 })[zone]; living?.pets.sic(n);
 		bloodPuff(h.point, 5);
 		if (n.hp <= 0) { n.fallDir = dir.x * Math.sin(n.yaw) + dir.z * Math.cos(n.yaw) > 0 ? -1 : 1; killNPC(n); }
 		else {
@@ -1709,7 +1729,7 @@ function melee(w = MD.WEAPONS[0]) {
 		if (n.dead) continue;
 		const d = n.pos.clone().sub(player.pos); d.y = 0;
 		if (d.length() < w.range && d.normalize().dot(f) > .5) {
-			n.hp -= w.dmg * buffM('dmg') * (1 + skill('strength') * .6); skillUp('strength', .6); sfxThud(.6); n.fall = 1.2; n.fallDir = 1; n.yaw = yaw + Math.PI;
+			n.hp -= w.dmg * buffM('dmg') * (1 + skill('strength') * .6); skillUp('strength', .6); sfxThud(.6); n.fall = 1.2; n.fallDir = 1; n.yaw = yaw + Math.PI; living?.pets.sic(n);
 			if (w.blade) bloodPuff(n.pos.clone().add(new V3(0, 1.2, 0)), 6);
 			if (n.hp <= 0) killNPC(n); else n.flee = 8;
 			crime(.8); return;
@@ -2066,7 +2086,7 @@ function updateCamera(dt) {
 		const aim = p.aim;
 		const piv = p.pos.clone().add(new V3(0, 1.55 + (p.onGround ? 0 : 0), 0));
 		const right = new V3(-Math.cos(yaw), 0, Math.sin(yaw));
-		const shoulder = lerp(.45, .7, aim), dist = lerp(3.4, 2.1, aim);
+		const shoulder = game.fight ? 1 : lerp(.45, .7, aim), dist = game.fight ? 3 : lerp(3.4, 2.1, aim);
 		const pivS = piv.clone().addScaledVector(right, shoulder);
 		const back = look.clone().negate();
 		const d = raySolids(pivS, back, dist);
@@ -2124,7 +2144,7 @@ function interactions(dt) {
 		else if (near(world.pois.dealer)) { prompt = '<kbd>F</kbd> HARBOR MOTORS · 차량 구매'; if (pressed.has('f')) openShop('cars'); }
 		else if (near(world.pois.gunshop)) { prompt = '<kbd>F</kbd> 총포사 · 무기·탄약·파츠'; if (pressed.has('f')) openShop('guns'); }
 		else if (near(world.pois.work)) { prompt = game.heist ? '불법 의뢰를 먼저 끝내세요' : game.job ? '배달 중 · 주황색 표시로 이동' : '<kbd>F</kbd> 배달 일 받기'; if (pressed.has('f') && !game.job && !game.heist) startJob(); }
-		else if (near(world.pois.home)) { prompt = '<kbd>F</kbd> 집 · 휴식하고 저장'; if (pressed.has('f')) sleep(); }
+		else if (living && (cp = living.homePrompt(near))) prompt = cp;
 		else if (near(world.pois.crime)) { prompt = game.heist ? `진행 중 · ${game.heist.title}` : game.job ? '배달을 먼저 끝내세요' : '<kbd>F</kbd> 뒷골목 브로커 · 불법 의뢰'; if (pressed.has('f') && !game.heist && !game.job) openShop('crime'); }
 		else if (world.stores.some(st => near(st))) { prompt = '<kbd>F</kbd> 편의점 · 응애24'; if (pressed.has('f')) openShop('store'); }
 		else if (near(world.pois.rangeLine, 4) && !game.rangeCh) { prompt = `<kbd>R</kbd> 사격 챌린지 30초 (최고 ${S.rangeBest || 0}발)`; if (pressed.has('r')) fun.startRange(); }
@@ -2132,13 +2152,15 @@ function interactions(dt) {
 		else if (near(world.pois.clothes)) { prompt = '<kbd>F</kbd> 하버 부티크 · 의류 매장'; if (pressed.has('f')) openShop('clothes'); }
 		else if (near(world.pois.barber)) { prompt = '<kbd>F</kbd> 바버샵 · 미용실 & 타투'; if (pressed.has('f')) openShop('barber'); }
 		else if (near(world.pois.realty)) { prompt = '<kbd>F</kbd> 하버 부동산 · 집·차고 구매'; if (pressed.has('f')) openShop('homes'); }
-		else if (HOUSES.some(h => S.houses?.includes(h.id) && near(h))) { prompt = '<kbd>F</kbd> 내 집 · 휴식하고 저장'; if (pressed.has('f')) sleep(); }
 		else if (craft && (cp = craft.prompt())) prompt = cp;
+		else if (living && (cp = living.prompt(near))) prompt = cp;
 		else if (c && c.wrecked) prompt = `${c.V.name} · 완전히 부서졌습니다`;
 		else if (c) {
 			prompt = `<kbd>F</kbd> ${c.police ? '경찰차 탈취' : c.owned || !c.driver ? '탑승' : '차량 탈취'} · ${c.V.name}`;
 			if (pressed.has('f')) enterCar(c);
 		}
+		if (game.inside || game.fishing) return; // just walked through a door or cast a line
+		if (!prompt && living) prompt = living.petPrompt();
 	}
 	// job delivery
 	if (game.job) {
@@ -2160,6 +2182,9 @@ function interactions(dt) {
 		else prompt = '연료 가득';
 		break;
 	}
+	showPrompt(prompt);
+}
+function showPrompt(prompt) {
 	const el = $('prompt');
 	if (prompt) { el.innerHTML = prompt; el.hidden = false; } else el.hidden = true;
 	// phones: an R-action in the prompt (정비소, 수리 ...) gets its own big on-screen button, also while driving
@@ -2233,12 +2258,12 @@ function setupUnderworld() {
 	for (const h of HOUSES) { const m = makeMarker(new V3(h.x, 0, h.z), 0x9fd7ff, 'house'); m.group.visible = !!S.houses?.includes(h.id); h.marker = m; markers.push(m); }
 }
 function homesShop(list) {
-	$('shopTitle').textContent = '하버 부동산'; $('shopSub').textContent = '집에서는 F로 휴식·저장. 차고를 사면 산 차가 그 앞에 주차됩니다. 지도에 모두 표시됩니다.';
+	$('shopTitle').textContent = '하버 부동산'; $('shopSub').textContent = '집에 들어가서 가구로 꾸밀 수 있어요. 차고를 사면 산 차가 그 앞에 주차됩니다. 지도에 모두 표시됩니다.';
 	S.houses ||= [];
 	for (const h of HOUSES) {
 		const own = S.houses.includes(h.id);
 		const b = document.createElement('button'); b.className = 'item';
-		b.innerHTML = `<span class="sw" style="background:#9fd7ff"></span><span class="d"><strong>${h.name}${own ? ' · 보유 중' : ''}</strong><small>${own ? '지도에서 하늘색 점을 찾아가세요' : '휴식·저장 가능'}</small></span><em>${own ? '—' : fmt(h.price)}</em>`;
+		b.innerHTML = `<span class="sw" style="background:#9fd7ff"></span><span class="d"><strong>${h.name}${own ? ' · 보유 중' : ''}</strong><small>${own ? '지도에서 하늘색 점을 찾아가세요' : '들어가서 꾸미기 · 휴식·저장'}</small></span><em>${own ? '—' : fmt(h.price)}</em>`;
 		b.disabled = own || S.cash < h.price;
 		b.onclick = () => { if (own || S.cash < h.price) return; S.cash -= h.price; S.houses.push(h.id); h.marker.group.visible = true; toast(`${h.name} 구매 완료!`); sfxTone(880, .15, 'sine', .1); save(); openShop('homes'); };
 		list.append(b);
@@ -2336,6 +2361,7 @@ function openShop(kind) {
 	uiOpen = 'shop'; document.exitPointerLock?.();
 	$('shop').hidden = false;
 	const list = $('shopList'); list.replaceChildren();
+	if (living?.shop(kind, list)) return;
 	if (kind === 'crime') { crimeShop(list); return; }
 	if (kind === 'store') { storeShop(list); return; }
 	if (kind === 'homes') { homesShop(list); life?.bizSection(list); return; }
@@ -2427,6 +2453,7 @@ function die(title, sub, arrested = false) {
 	setTimeout(() => {
 		S.cash -= fee; S.health = 100; game.wanted = 0; game.heat = 0; game.bust = 0;
 		for (const c of [...cars]) if (c.police) c.remove();
+		living?.forceOut();
 		const h = arrested ? world.pois.garage : world.pois.hospital;
 		player.pos.set(h.x, CURB, h.z + 1.5); player.vel.set(0, 0, 0); player.dead = false; player.model.rotation.x = 0;
 		player.camYaw = 0; camState.snap = true;
@@ -2563,6 +2590,7 @@ function mapPlaces() {
 	for (const g of gasStations()) add(g, '#ff5a5a', '주유소 OIL 24', 'gas');
 	if (world.island) { const cs = craftSpots(); add(cs.speedboat.board, '#5ad0ff', '마리나 · 보트·요트', 'boat'); add(cs.heli.board, '#5ad0ff', '헬기장', 'heli'); add(cs.plane.board, '#5ad0ff', '비행장 · 경비행기', 'plane'); add(cs.jet.board, '#ff5a5a', 'F-22 랩터', 'plane'); add(cs.bomber.board, '#ff5a5a', 'B-2 폭격기', 'plane'); }
 	for (const h of HOUSES) if (S.houses?.includes(h.id)) add(h, '#9fd7ff', h.name, 'home');
+	for (const q of living?.places() || []) out.push(q);
 	for (const gr of GARAGES) add(gr, S.garages?.includes(gr.id) ? '#ffd23a' : '#8a8a8a', S.garages?.includes(gr.id) ? gr.name + ' (보유)' : gr.name, 'garage');
 	return out;
 }
@@ -2578,7 +2606,7 @@ function setWaypoint(x, z) {
 const mm = $('minimap'), mg = mm.getContext('2d');
 function drawMinimap() {
 	const W = mm.width, Hh = mm.height, s = 2.2; // px per metre on minimap canvas
-	const p = player.car ? player.car.pos : player.pos;
+	const p = player.car ? player.car.pos : game.inside ? game.inside.back : player.pos;
 	const rot = (player.car ? player.car.a + camState.carYawOff : player.camYaw) - Math.PI;
 	mg.save();
 	mg.clearRect(0, 0, W, Hh);
@@ -2654,14 +2682,14 @@ function drawBigMap() {
 	};
 	const places = mapPlaces();
 	// important ones first so their labels win
-	const prio = { car: 0, gun: 1, realty: 2, crime: 3, garage: 4, home: 5, hosp: 6, work: 7, fix: 8, gas: 9, barber: 10, store: 11 };
+	const prio = { car: 0, gun: 1, realty: 2, crime: 3, garage: 4, home: 5, hosp: 6, work: 7, fix: 8, gas: 9, barber: 10, fight: 5, pet: 5, fish: 5, store: 11 };
 	places.sort((a, b) => prio[a.k] - prio[b.k]);
 	for (const q of places) icon(q.x, q.z, q.col, q.label, q.k === 'store' ? 4.5 : 6.5);
 	if (game.job) icon(game.job.target.x, game.job.target.z, '#ff9a3a', '배달지', 7);
 	if (game.heist) icon(game.heist.target.x, game.heist.target.z, '#d23cff', '의뢰 목표', 7);
 	if (S.waypoint) icon(S.waypoint.x, S.waypoint.z, '#ff4fd8', '목적지', 8);
 	if (game.gig) { const st = game.gig.stops[game.gig.i]; icon(st.x, st.z, '#4adfff', game.gig.T.title, 8); }
-	const p = player.car ? player.car.pos : player.pos;
+	const p = player.car ? player.car.pos : game.inside ? game.inside.back : player.pos;
 	{ // player arrow, north-up
 		const [mx, my] = toM(p.x, p.z), a = player.car ? player.car.a : player.yaw;
 		g.save(); g.translate(mx, my); g.rotate(Math.PI - a);
@@ -2669,7 +2697,7 @@ function drawBigMap() {
 		g.beginPath(); g.moveTo(0, -11); g.lineTo(8, 8); g.lineTo(0, 4); g.lineTo(-8, 8); g.closePath(); g.stroke(); g.fill(); g.restore();
 	}
 	// legend
-	const leg = [['#ffd23a', '자동차 매장·내 차고'], ['#e7ca79', '정비소 (차 타고 가기)'], ['#ff7a3a', '총포사'], ['#9fd7ff', '부동산·내 집'], ['#d23cff', '뒷골목 브로커'], ['#3ad07a', '편의점 응애24'], ['#7fe0a0', '배달 일'], ['#ff8a8a', '병원'], ['#ff5a5a', '주유소'], ['#8a8a8a', '차고 (매물)'], ['#ff4fd8', '목적지']];
+	const leg = [['#ffd23a', '자동차 매장·내 차고'], ['#e7ca79', '정비소 (차 타고 가기)'], ['#ff7a3a', '총포사'], ['#9fd7ff', '부동산·내 집'], ['#d23cff', '뒷골목 브로커'], ['#3ad07a', '편의점 응애24'], ['#7fe0a0', '배달 일'], ['#ff8a8a', '병원'], ['#ff5a5a', '주유소'], ['#8a8a8a', '차고 (매물)'], ['#ff5a5a', '격투장'], ['#ffb0d8', '펫샵'], ['#5ad0ff', '낚시점·마리나'], ['#ff4fd8', '목적지']];
 	const lw = 150, lh = 16 * leg.length + 30;
 	g.fillStyle = 'rgba(10,18,17,.82)'; g.beginPath(); g.roundRect?.(8, 8, lw, lh, 8); g.fill();
 	txt('범례 · 지도를 눌러 목적지', 16, 20, '#e7ca79', 10, 800);
@@ -2696,8 +2724,8 @@ function updateHUD(dt) {
 	$('stars').classList.toggle('flash', game.crimeFlash > 0 && Math.floor(game.time * 6) % 2 === 0);
 	$('wantedText').textContent = game.wanted ? (game.escape > .05 ? '시야에서 벗어남 · 수배 해제 중' : `경찰 수배 ${game.wanted}단계`) : '수배 없음';
 	$('escapeBar').hidden = !game.wanted; $('escape').style.width = game.escape * 100 + '%';
-	$('loc').textContent = districtName(player.pos.x, player.pos.z);
-	$('speedo').hidden = !player.car; $('controls').hidden = !!player.car || tut.on;
+	$('loc').textContent = game.inside ? game.inside.name : districtName(player.pos.x, player.pos.z);
+	$('speedo').hidden = !player.car; $('controls').hidden = !!player.car || tut.on || !!game.inside;
 	if (player.car) { $('kmh').textContent = Math.round(Math.abs(player.car.vf) * 3.6); $('gearHud').textContent = player.car.ap || player.car.taxi ? 'A' : (player.car.gear || 'D'); $('carname').textContent = player.car.V.name + (player.car.health < 40 ? ' · 엔진 손상' : '') + (player.car.V.nitro ? ` · 니트로 ${Math.round((player.car.nos ?? 1) * 100)}%` : '') + ` · 연료 ${Math.round(carFuel(player.car) / tankSize(player.car) * 100)}%` + (radio.st >= 0 ? ` · 📻 ${RADIO[radio.st].name}` : ''); }
 	const scoped = S.view === 'first' && mouse.right && weapon().scope && !player.car;
 	const showCross = (player.car ? !isMelee(weapon()) : true) && (S.view === 'third' || isMelee(weapon()) || !mouse.right || !!player.car);
@@ -2715,6 +2743,7 @@ function updateHUD(dt) {
 	else if (game.job) obj = `<b>배달 업무</b>${game.job.target.name}까지 이동하세요 · 보수 ${fmt(game.job.pay)}`;
 	else if (game.wanted) obj = `<b>경찰 추격</b>경찰의 시야에서 벗어나 숨으세요. 미니맵의 깜박이는 점이 경찰입니다.`;
 	else obj = `<b>자유 탐험</b>시장(초록 표시)에서 배달 일을 받거나 차량 상점에서 차를 사 보세요.`;
+	if (game.inside) obj = game.inside.kind === 'home' ? `<b>${game.inside.name}</b>R로 가구를 사서 꾸미세요. 가구 앞에서 F로 사용, R로 옮기기.` : '<b>지하 격투장</b>베팅 책상에서 상대를 고르고 철창 안에서 싸우세요.';
 	if (game.gig) { const st = game.gig.stops[game.gig.i]; obj = `<b>${game.gig.T.title}</b>${st.label}${st.name ? ' · ' + st.name : ''} (${game.gig.i + 1}/${game.gig.stops.length}) · 파란 표시`; }
 	if (player.car?.taxi) obj = `<b>택시 이동 중</b>요금 약 ${fmt(Math.max(3, Math.round(3 + (player.car.dist || 0) / 1609 * 2.5)))} · F로 하차`;
 	if (game.funTxt) obj = `<b>도전</b>${game.funTxt}`;
@@ -3110,6 +3139,7 @@ const skill = k => (S.skills?.[k] || 0) / 100;
 
 // ---------------------------------------------------------------- developer tools (admin only)
 function devTeleport(x, z) {
+	living?.forceOut();
 	const y = groundY(x, z) + .1;
 	if (player.car) { const c = player.car; c.pos.set(x, 0, z); c.vel.set(0, 0); c.vf = 0; c.sync(); }
 	else { player.pos.set(x, y, z); player.vel?.set(0, 0, 0); }
@@ -3298,6 +3328,7 @@ $('tutSkip').onclick = () => { tut.on = false; $('tut').hidden = true; S.tutoria
 const photo = { active: false, tracer: null, ptScene: null, samples: 0, drag: false, saved: null };
 async function enterPhoto() {
 	if (photo.active) return;
+	if (game.inside) { toast('포토 모드는 밖에서 쓸 수 있어요'); return; }
 	photo.active = true; tut.photo = true;
 	for (const n of npcs) if (n.model.userData.show === 'far') LOD.showHuman(n.model, 'near'); // the ray tracer can't read skinned meshes
 	$('photoBar').hidden = false; $('hud').hidden = true; $('photoInfo').textContent = '장면 준비 중… (몇 초 걸립니다)';
@@ -3512,12 +3543,17 @@ function step(dt) {
 	if (game.ride && player.dead) craft.leave(true);
 	if (craft && !game.ride) craft.update(dt);
 	updateRadio();
+	if (game.inside) { stepInside(dt); return; }
 	if (TURFS.length) updateTurf(dt);
 	if (!player.dead) {
 		if (game.drone) { updateDrone(dt); if (player.car) { player.car.throttle = 0; player.car.hand = true; } }
-		else if (game.ride) { craft.update(dt); $('prompt').hidden = true; if ($('actBtn')) $('actBtn').hidden = true; }
-		else { if (player.car) updatePlayerCar(dt); else updatePlayerFoot(dt); interactions(dt); }
-		if (pressed.has('t') && !game.drone && !game.ride) openPhone();
+		else if (game.ride) { const fp = game.fishing ? '' : living.fishing.prompt(); if (game.fishing) living.fishing.update(dt); craft.update(dt); showPrompt(game.ride && !game.fishing ? fp : ''); }
+		else {
+			if (player.car) updatePlayerCar(dt); else updatePlayerFoot(dt);
+			if (game.fishing) { living.fishing.update(dt); showPrompt(''); } else interactions(dt);
+			if (game.inside) { updateCamera(dt); updateHUD(dt); return; } // walked through a door this frame
+		}
+		if (pressed.has('t') && !game.drone && !game.ride && !game.fishing) openPhone();
 	} else { player.deadT += dt; player.k = 0; player.pose(); }
 	for (const c of cars) {
 		if (c.ai) {
@@ -3538,6 +3574,7 @@ function step(dt) {
 	}
 	camera.getWorldDirection(camFwd);
 	for (const n of npcs) updateNPC(n, dt);
+	living.update(dt);
 	updatePolice(dt);
 	for (const tg of world.targets) if (tg.reset > 0) { tg.reset -= dt; if (tg.reset <= 0) { tg.hp = 3; setTarget(tg, true); } }
 	updateEffects(dt);
@@ -3575,6 +3612,22 @@ function step(dt) {
 		m.beamMat.opacity = clamp((d - 4) / 30, 0, 1) * .28;
 		m.ring.rotation.z += dt; m.ring.scale.setScalar(1 + Math.sin(game.time * 3) * .08);
 	}
+}
+// inside a home or the fight club: the city stands still and is not drawn
+function stepInside(dt) {
+	if (!player.dead) updatePlayerFoot(dt);
+	showPrompt(living.interact(dt));
+	if (!game.inside) return; // left through the door
+	if (pressed.has('t') && !game.fight) openPhone();
+	living.update(dt);
+	updateEffects(dt);
+	if (weather.drops) weather.drops.visible = false;
+	living.light({ sun, hemi, scene, renderer, lamps: lampLights, fx: fxLight });
+	headL.intensity = 0;
+	updateCamera(dt); updateViewModel(dt); updateHUD(dt); updateTouchUI();
+	if ((game.mmT = (game.mmT || 0) + 1) % 2 === 0) drawMinimap();
+	if (Math.floor(game.time / 30) !== Math.floor((game.time - dt) / 30)) save();
+	if (audio.engine) { audio.engine.g.gain.setTargetAtTime(0, audio.ctx.currentTime, .1); audio.siren.g.gain.setTargetAtTime(0, audio.ctx.currentTime, .1); }
 }
 // distance culling for the big island: static chunks (120 m) beyond the view range are skipped
 let chunkObjs = null;
@@ -3733,7 +3786,7 @@ function updateTouchUI() {
 	if (!rk) pad.dataset.rk = '';
 	if (rk && isTouch) wheelUpdate(1 / 60);
 	pad.hidden = !!uiOpen || photo.active || !game.started;
-	if (player && isMelee(weapon()) && mouse.right) { mouse.right = false; $('aimBtn')?.classList.remove('lit'); }
+	if (player && !game.fight && isMelee(weapon()) && mouse.right) { mouse.right = false; $('aimBtn')?.classList.remove('lit'); }
 }
 // ================================================================ start
 function startGame() {
@@ -3803,9 +3856,9 @@ function drawChat() {
 setInterval(drawChat, 1000);
 const online = createOnline({
 	scene, camera,
-	getLocal: () => { const p = player, c = p?.car; return p ? { p: [(c || p).pos.x, (c ? c.pos.y : p.pos.y), (c || p).pos.z], yaw: p.yaw, k: p.k, run: p.run, aim: p.aim, ground: p.onGround, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, x: netplay.stateExtra(), car: c ? { type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, a: c.a, vf: c.vf, steer: c.steerA } : null } : { p: [0, 0, 0] }; },
+	getLocal: () => { const p = player, c = p?.car; const q = c ? c.pos : game.inside ? game.inside.back : p?.pos; return p ? { p: [q.x, q.y, q.z], yaw: p.yaw, k: p.k, run: p.run, aim: p.aim, ground: p.onGround, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, x: { ...netplay.stateExtra(), pt: living?.petTag() }, car: c ? { type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, a: c.a, vf: c.vf, steer: c.steerA } : null } : { p: [0, 0, 0] }; },
 	onHit: (dmg, from, inCar, fromId) => {
-		if (player.dead) return;
+		if (player.dead || game.inside) return;
 		game.pvp = { id: fromId, name: from, t: game.time };
 		if (inCar && player.car) { const c = player.car; c.health = Math.max(0, c.health - dmg * .9 * (c.V.armorK || 1)); }
 		else { hurtPlayer(dmg, true); bloodPuff(player.pos.clone().add(new V3(0, 1.3, 0)), 4); }
@@ -3893,4 +3946,4 @@ window.eungaeOnline.subscribe = window.eungaeOnline.on_;
 
 // debug/testing hooks
 window.__game = { AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, TURFS: () => TURFS, placeNPC, RXZ: [RX, RZ] };
-window.__craftSpots = craftSpots; window.__life = () => life; window.__fun = () => fun;
+window.__craftSpots = craftSpots; window.__life = () => life; window.__living = () => living; window.__fun = () => fun;
