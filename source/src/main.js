@@ -51,6 +51,8 @@ import { createUltra } from './ultra/index.js';
 import { initOffline } from './offline.js';
 import { fastAO, finalGrade, createFpsMeter } from './post.js';
 import { createImpact } from './impact.js';
+import { createWeather, WX } from './weather.js';
+import { createDisasters } from './disasters.js';
 import { createExplosives } from './explosives.js';
 import { createDevItems } from './devitems.js';
 import { whichCode, DEV_ID } from './codes.js';
@@ -137,6 +139,16 @@ scene.fog = new THREE.FogExp2(0xbfd1e5, .0009);
 const sky = new Sky(); sky.scale.setScalar(3500); sky.userData.skip = true; sky.renderOrder = 1; // after the city: only the visible part of the sky is computed
 scene.add(sky);
 const skyU = sky.material.uniforms;
+// heavy weather: a lid of dark, slowly drifting cloud (ultra has its own sky)
+const skyDark = { value: 0 }, skyMove = { value: 0 }; Object.assign(skyU, { uDark: skyDark, uMove: skyMove });
+sky.material.fragmentShader = `uniform float uDark, uMove;
+	float ch(vec2 p) { p = fract(p * vec2(.1031, .1130)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+	float cn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(ch(i), ch(i + vec2(1., 0.)), f.x), mix(ch(i + vec2(0., 1.)), ch(i + 1.), f.x), f.y); }
+	` + sky.material.fragmentShader.replace('gl_FragColor = vec4( retColor, 1.0 );', `if (uDark > .01) {
+		vec3 cd = normalize(vWorldPosition - cameraPosition); vec2 cp = cd.xz / (max(cd.y, 0.) + .16) * 1.6 + uMove; float n = cn(cp) * .5 + cn(cp * 2.3 + uMove) * .3 + cn(cp * 5.1 + 7.) * .2;
+		float lum = dot(retColor, vec3(.3, .5, .2)); retColor = mix(retColor, vec3(.80, .86, .92) * min(lum, .85) * mix(.62, .16 + .5 * n, smoothstep(-.02, .22, cd.y)), uDark);
+	}
+	gl_FragColor = vec4( retColor, 1.0 );`);
 skyU.turbidity.value = 5; skyU.rayleigh.value = 1.4; skyU.mieCoefficient.value = .004; skyU.mieDirectionalG.value = .82;
 const skyScene = new THREE.Scene(); const sky2 = new Sky(); sky2.material = sky.material; sky2.scale.setScalar(1000); skyScene.add(sky2);
 const pmrem = new THREE.PMREMGenerator(renderer);
@@ -366,7 +378,7 @@ function audioInit() {
 let sirenCar = null; // the closest police car with its siren on
 const sexes = new WeakMap(); // a person's voice matches the body they first showed
 const snd = createSound({
-	audio, S, camera, get cars() { return cars; }, get npcs() { return npcs; }, get game() { return game; }, get isMobile() { return isMobile; }, player: () => player, night: () => night.value, rain: () => WX[S.weather || 'clear'].rain,
+	audio, S, camera, get cars() { return cars; }, get npcs() { return npcs; }, get game() { return game; }, get isMobile() { return isMobile; }, player: () => player, night: () => night.value, rain: () => weather.kind.rain, storm: () => disasters.sound(),
 	blocked: () => blockedNow,
 	siren: () => sirenCar,
 	remotes: () => online?.on ? online.remotes() : [],
@@ -377,6 +389,8 @@ const snd = createSound({
 	},
 	ground(x, z) {
 		if (SP.inSpace(x)) return 'grass';
+		if (disasters.water > -.3 && disasters.depth({ x, y: groundY(x, z), z }) > .06) return 'water';
+		if (weather.st.snow > .4) return 'gravel';
 		const s = surf(x, z); if (s === SURF.ROAD || s === SURF.WALK || s === SURF.BRIDGE || s === SURF.PIER) return 'hard';
 		if (s === SURF.LOW) return 'gravel'; if (s === SURF.PATCH) return 'grass';
 		const D = districtAt(x, z); if (D) return SOFT.has(D[0]) ? 'grass' : 'hard';
@@ -717,7 +731,7 @@ class Car {
 			else if (this.gear === 'R' && th > 0) { if (vf > -12) vf -= (vf > 0 ? Math.max(V.acc * .55, 15) : V.acc * .55) * th * dt; }
 			else vf -= Math.sign(vf) * Math.min(Math.abs(vf), 1.8 * dt); // coasting / engine braking
 			if (br > 0) {
-				vf -= Math.sign(vf) * Math.min(Math.abs(vf), (V.brake || 20) * br * dt);
+				vf -= Math.sign(vf) * Math.min(Math.abs(vf), (V.brake || 20) * weather.brakes() * br * dt);
 				if (V.airbrake && vf > 25) vf -= vf * .12 * V.airbrake * dt;
 				if (V.chute && vf > 42) vf -= vf * .9 * dt;
 			}
@@ -770,6 +784,7 @@ class Car {
 			this.tilt = lerp(this.tilt || 0, k, 1 - Math.exp(-12 * dt)); if (Math.abs(this.tilt) < .002 && !hill) this.tilt = 0;
 			if (Math.abs(this.tilt) > .03 && !this.parked && !(this.hand && Math.abs(vf) < 3) && this.driver) { const g = 7 * Math.sin(this.tilt) * dt; this.vel.x -= w.x * g; this.vel.y -= w.y * g; }
 		}
+		disasters.car(this, dt);
 		this.sync(dt);
 	}
 	collideWorld() {
@@ -1562,7 +1577,7 @@ function updatePlayerFoot(dt) {
 	if (running && (keys.has('w') || touchState.stickId != null)) skillUp('stamina', dt * .03);
 	if (wish.lengthSq() > 0) wish.normalize().multiplyScalar(stickOn && !running ? Math.max(.35, stickMag) : 1);
 	if (p.haul) { haulOut(p, dt); return; }
-	const wade = SW.wading(p.pos), pace = p.swim ? (running ? 2.7 * (1 + skill('stamina') * .2) : 1.35) * (S.admin && S.devRun ? 3 : 1) : speed * (1 - .6 * wade);
+	const wade = Math.max(SW.wading(p.pos), disasters.wade(p.pos)), pace = p.swim ? (running ? 2.7 * (1 + skill('stamina') * .2) : 1.35) * (S.admin && S.devRun ? 3 : 1) : speed * (1 - .6 * wade);
 	const jetOn = S.admin && S.devJet && !p.onGround, accel = p.swim ? 2.6 : p.onGround ? 14 : jetOn ? 5 : 3;
 	p.vel.x = lerp(p.vel.x, wish.x * pace * (jetOn ? 3 : 1), 1 - Math.exp(-accel * dt));
 	p.vel.z = lerp(p.vel.z, wish.z * pace * (jetOn ? 3 : 1), 1 - Math.exp(-accel * dt));
@@ -1724,7 +1739,7 @@ function updatePlayerCar(dt) {
 		const manual = ['w', 's', 'a', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].some(k => keys.has(k)) || (isTouch && wheel.id !== null && Math.abs(wheelSteer()) > .12);
 		if (manual) { c.ap = null; c.nosOn = false; toast('자율주행 해제'); }
 		else if (c.ap.mode === 'wild') {
-			c.wet = wetGrip(); c.hand = false; c.brakeIn = 0;
+			c.wet = weather.grip(); c.hand = false; c.brakeIn = 0;
 			wild.drive(c, dt); burnFuel(c, dt);
 			if (c.nosOn) camState.shake = Math.max(camState.shake || 0, .25);
 			if (Math.abs(c.vf) > 14 && Math.abs(c.vf * c.steerA) > 2.6 && rand() < dt * 30) smoke(c.pos.clone().add(new V3(-Math.sin(c.a) * c.V.L * .4, .3, -Math.cos(c.a) * c.V.L * .4)), 0xdddddd, 1.4, 1.2); // tyres
@@ -1776,7 +1791,7 @@ function updatePlayerCar(dt) {
 	const st = clamp((keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0) + (isTouch ? wheelSteer() : 0), -1, 1);
 	c.steer = lerp(c.steer, st, 1 - Math.exp(-(isTouch && S.steerMode !== 'arrows' ? 14 : 8) * dt));
 	c.hand = keys.has(' ') || c.gear === 'P';
-	c.wet = wetGrip();
+	c.wet = weather.grip();
 	// nitro: tank refills over ~12 s, burns in ~3 s
 	if (c.V.nitro) {
 		c.nos = Math.min(1, (c.nos ?? 1) + dt / 12);
@@ -2842,9 +2857,9 @@ function updateSky(dt) {
 	const ld = el > -.02 ? sunDir : moonDir;
 	const warm = clamp(el * 3, 0, 1);
 	sun.color.setRGB(1, lerp(.62, .96, warm), lerp(.38, .9, warm));
-	updateWeather(dt);
-	const wx = WX[S.weather || 'clear'];
-	sun.intensity = (el > -.02 ? 3.6 * clamp(el * 6, 0, 1) : .35) * wx.sun * (weather.flash > 0 ? 1 : 1);
+	const wx = weather.update(dt);
+	if (player) disasters.update(dt);
+	sun.intensity = (el > -.02 ? 3.6 * clamp(el * 6, 0, 1) : .35) * wx.sun ;
 	if (el <= -.02) sun.color.setRGB(.55, .65, 1);
 	// shadow frustum follows the camera target, snapped to texels to avoid shimmering
 	const focus = player ? (player.car ? player.car.pos : player.pos) : new V3();
@@ -2855,16 +2870,16 @@ function updateSky(dt) {
 	sun.position.set(fx, fy, fz).addScaledVector(ld, 200);
 	hemi.intensity = .12 + night.value * .35;
 	hemi.color.setRGB(lerp(.7, .2, night.value), lerp(.8, .26, night.value), lerp(1, .5, night.value));
-	scene.environmentIntensity = lerp(1, .12, night.value);
+	scene.environmentIntensity = lerp(1, .12, night.value) * (1 - .4 * wx.dark); skyDark.value = wx.dark * .95; skyMove.value += dt * (.004 + .03 * wx.wind);
 	renderer.toneMappingExposure = lerp(.95, 1.35, night.value);
 	// fog colour follows sky
 	const fogDay = new THREE.Color(0xb4c8dc), fogDusk = new THREE.Color(0xd8a27a), fogNight = new THREE.Color(0x0a0f1a);
 	const fc = fogDay.clone().lerp(fogDusk, clamp(1 - Math.abs(el - .03) * 9, 0, 1) * .7).lerp(fogNight, night.value);
-	fc.lerp(new THREE.Color(0x8a939c).multiplyScalar(day * .9 + .1), wx.grey);
+	fc.lerp(new THREE.Color(0x8a939c).multiplyScalar((day * .9 + .1) * (1 - .45 * wx.dark)), wx.grey);
 	scene.fog.color.copy(fc);
 	scene.fog.density = .0009 * wx.fog;
 	skyU.turbidity.value = 5 + wx.grey * 12; skyU.rayleigh.value = 1.4 * (1 - wx.grey * .6);
-	hemi.intensity += weather.flash * 6;
+	hemi.intensity += weather.st.flash * 6;
 	stars.material.opacity = clamp(night.value * 1.2 - .2, 0, 1);
 	stars.position.copy(camera.position);
 	sky.position.copy(camera.position);
@@ -2874,7 +2889,7 @@ function updateSky(dt) {
 		water.material.uniforms.time.value += dt * .5;
 		water.material.uniforms.waterColor.value.setRGB(lerp(.04, .01, night.value), lerp(.2, .04, night.value), lerp(.26, .07, night.value));
 	}
-	ultra?.update(dt, { S, sunDir, moonDir, ld, night: night.value, wx, flash: weather.flash, drops: weather.drops, inside: !!game.inside, aim: mouse.right && !player?.car && !uiOpen, space: SP.inSpace(camera.position.x) });
+	ultra?.update(dt, { S, sunDir, moonDir, ld, night: night.value, wx, flash: weather.st.flash, drops: weather.st.drops, wind: weather.st.wind, snow: weather.st.snow, inside: !!game.inside, aim: mouse.right && !player?.car && !uiOpen, space: SP.inSpace(camera.position.x) });
 	// environment map regeneration when the sun moved noticeably
 	envTimer -= dt;
 	if (!envRT || (envTimer < 0 && sunDir.distanceTo(lastEnvSun) > .045)) {
@@ -2882,13 +2897,13 @@ function updateSky(dt) {
 		lastEnvSun.copy(sunDir);
 		const old = envRT;
 		cityEnv.day.value = 1 - night.value;
-		envRT = pmrem.fromScene(skyScene, 0, .1, 2000);
+		const lid = skyDark.value; skyDark.value = 0; envRT = pmrem.fromScene(skyScene, 0, .1, 2000); skyDark.value = lid; // the light is dimmed by environmentIntensity instead
 		scene.environment = envRT.texture;
 		old?.dispose();
 	}
 	// street lamps & signs
-	world.lampMat.emissiveIntensity = night.value * 25;
-	for (const m of world.signMats || []) m.emissiveIntensity = .15 + night.value * 1.6;
+	world.lampMat.emissiveIntensity = night.value * 25 * disasters.power;
+	for (const m of world.signMats || []) m.emissiveIntensity = .15 + night.value * 1.6 * disasters.power;
 	updateLampLights();
 }
 const _lampSort = [];
@@ -2903,7 +2918,7 @@ function updateLampLights() {
 		_lampSort.sort((a, b) => a[0] - b[0]);
 		lampLights.forEach((L, i) => { if (_lampSort[i]) L.position.copy(_lampSort[i][1]).add(new V3(0, -.3, 0)); });
 	}
-	lampLights.forEach(L => L.intensity = n * (ultra?.on ? 62 : 90));
+	lampLights.forEach(L => L.intensity = n * (ultra?.on ? 62 : 90) * disasters.power);
 	const on = n > .08;
 	if (on !== nightLightsOn) { // toggled only at dusk / dawn (each toggle recompiles shaders once)
 		nightLightsOn = on;
@@ -2977,7 +2992,7 @@ function drawMinimap() {
 	if (game.job) icon(game.job.target.x, game.job.target.z, '#ff9a3a', 9);
 	if (game.heist) icon(game.heist.target.x, game.heist.target.z, '#d23cff', 9);
 	if (tutMarker?.group.visible) icon(tutMarker.pos.x, tutMarker.pos.z, '#4ad0ff', 9);
-	for (const q of modes.icons()) { if (q.area) { const [ax, ay] = toMap(q.x, q.z); mg.fillStyle = q.col + '40'; mg.strokeStyle = q.col; mg.lineWidth = 3; mg.beginPath(); mg.arc(ax, ay, q.area * s, 0, 7); mg.fill(); mg.stroke(); } icon(q.x, q.z, q.col, q.r, !q.near); }
+	for (const q of [...modes.icons(), ...disasters.icons()]) { if (q.area) { const [ax, ay] = toMap(q.x, q.z); mg.fillStyle = q.col + '40'; mg.strokeStyle = q.col; mg.lineWidth = 3; mg.beginPath(); mg.arc(ax, ay, q.area * s, 0, 7); mg.fill(); mg.stroke(); } icon(q.x, q.z, q.col, q.r, !q.near); }
 	if (online.on) for (const r of online.remotes()) if (!modes.hidden(r)) icon(r.pos.x, r.pos.z, netplay.sameCrew(r) ? '#5dff9a' : '#38e8ff', 6);
 	// player arrow
 	mg.save(); mg.translate(W / 2, Hh / 2);
@@ -3030,7 +3045,7 @@ function drawBigMap() {
 	if (online.on) for (const r of online.remotes()) if (!modes.hidden(r)) icon(r.pos.x, r.pos.z, netplay.sameCrew(r) ? '#5dff9a' : '#38e8ff', r.name, 7);
 	if (game.job) icon(game.job.target.x, game.job.target.z, '#ff9a3a', '배달지', 7);
 	if (game.heist) icon(game.heist.target.x, game.heist.target.z, '#d23cff', '의뢰 목표', 7);
-	for (const q of modes.icons()) { if (q.area) { const [ax, ay] = toM(q.x, q.z); g.fillStyle = q.col + '40'; g.beginPath(); g.arc(ax, ay, q.area * k, 0, 7); g.fill(); } icon(q.x, q.z, q.col, q.label, q.r); }
+	for (const q of [...modes.icons(), ...disasters.icons()]) { if (q.area) { const [ax, ay] = toM(q.x, q.z); g.fillStyle = q.col + '40'; g.beginPath(); g.arc(ax, ay, q.area * k, 0, 7); g.fill(); } icon(q.x, q.z, q.col, q.label, q.r); }
 	if (S.waypoint) icon(S.waypoint.x, S.waypoint.z, '#ff4fd8', '목적지', 8);
 	if (game.gig) { const st = game.gig.stops[game.gig.i]; icon(st.x, st.z, '#4adfff', game.gig.T.title, 8); }
 	{ // player arrow, north-up
@@ -3101,7 +3116,7 @@ function updateHUD(dt) {
 // ================================================================ pause menu & settings
 function openPause() {
 	uiOpen = 'pause'; $('pause').hidden = false; document.exitPointerLock?.();
-	$('ridersSel').value = S.riders || 'normal'; $('qPause').value = S.quality; $('realPause').value = S.real || 'auto'; $('viewSel').value = S.view; $('sens').value = S.sens; $('fov').value = S.fov; $('volSfx').value = S.volSfx ?? 1; $('volMusic').value = S.volMusic ?? 1; $('flyInv').value = S.flyInvert ? 'on' : 'off'; $('tod').value = Math.floor(S.clock); $('timeSpeed').value = S.timeSpeed; $('runMode').value = S.runMode || 'button'; $('wheelSens').value = S.wheelSens || 1.6; $('wheelSensV').textContent = (S.wheelSens || 1.6).toFixed(1); $('orientSel').value = S.orient || 'landscape'; $('autoResSel').value = S.autoRes === false ? 'off' : 'on';
+	$('disSel').value = S.disasters || 'on'; $('ridersSel').value = S.riders || 'normal'; $('qPause').value = S.quality; $('realPause').value = S.real || 'auto'; $('viewSel').value = S.view; $('sens').value = S.sens; $('fov').value = S.fov; $('volSfx').value = S.volSfx ?? 1; $('volMusic').value = S.volMusic ?? 1; $('flyInv').value = S.flyInvert ? 'on' : 'off'; $('tod').value = Math.floor(S.clock); $('timeSpeed').value = S.timeSpeed; $('runMode').value = S.runMode || 'button'; $('wheelSens').value = S.wheelSens || 1.6; $('wheelSensV').textContent = (S.wheelSens || 1.6).toFixed(1); $('orientSel').value = S.orient || 'landscape'; $('autoResSel').value = S.autoRes === false ? 'off' : 'on';
 	$('fpsSel').value = S.showFps ? 'on' : 'off';
 	$('uRTSel').value = S.uRT === false ? 'off' : 'on'; $('uShaftSel').value = S.uShaft === false ? 'off' : 'on'; $('uLensSel').value = S.uLens === false ? 'off' : 'on'; showUltraRows();
 	updateAdminBadge();
@@ -3143,40 +3158,14 @@ $('codeGo').onclick = async () => {
 $('codeIn').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') $('codeGo').click(); });
 $('codeIn').addEventListener('keyup', e => e.stopPropagation());
 
-// ================================================================ weather (clear/cloudy/rain/fog/storm)
-const WX = {
-	clear: { name: '맑음', sun: 1, fog: 1, grey: 0, rain: 0 },
-	cloudy: { name: '흐림', sun: .55, fog: 1.6, grey: .45, rain: 0 },
-	rain: { name: '비', sun: .35, fog: 2.6, grey: .7, rain: 1 },
-	fog: { name: '안개', sun: .45, fog: 9, grey: .8, rain: 0 },
-	storm: { name: '폭풍', sun: .2, fog: 3.5, grey: .9, rain: 2 },
-};
-const weather = { t: 0, flash: 0, drops: null };
-function setWeather(k) { S.weather = k; weather.t = 600 + rand() * 900; toast(`날씨: ${WX[k].name}`); }
-function updateWeather(dt) {
-	S.weather ||= 'clear';
-	if (!(S.admin && S.devWx)) weather.t -= dt * (S.timeSpeed || 1);
-	if (weather.t <= 0) { const r = rand(), k = r < .45 ? 'clear' : r < .65 ? 'cloudy' : r < .82 ? 'rain' : r < .92 ? 'fog' : 'storm'; if (k !== S.weather) setWeather(k); else weather.t = 600 + rand() * 900; }
-	const wx = WX[S.weather];
-	// rain: a box of streaks that follows the camera
-	if (wx.rain && !weather.drops) {
-		const N = isMobile ? 1500 : 4000, pos = new Float32Array(N * 6);
-		for (let i = 0; i < N; i++) { const x = (rand() - .5) * 60, y = rand() * 30, z = (rand() - .5) * 60; pos.set([x, y, z, x + .05, y - .6, z], i * 6); }
-		const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-		weather.drops = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xaebfd0, transparent: true, opacity: .35, depthWrite: false }));
-		weather.drops.frustumCulled = false; weather.drops.userData.skip = true; scene.add(weather.drops);
-	}
-	if (weather.drops) {
-		weather.drops.visible = !!wx.rain && !photo.active;
-		const a = weather.drops.geometry.attributes.position, arr = a.array, fall = 22 * dt * (wx.rain > 1 ? 1.4 : 1);
-		for (let i = 1; i < arr.length; i += 6) { arr[i] -= fall; arr[i + 3] -= fall; if (arr[i] < 0) { arr[i] += 30; arr[i + 3] += 30; } }
-		a.needsUpdate = true; weather.drops.position.set(camera.position.x, camera.position.y - 12, camera.position.z);
-	}
-	// storm lightning + thunder
-	weather.flash = Math.max(0, weather.flash - dt * 4);
-	if (wx.rain > 1 && rand() < dt * .08) { weather.flash = 1; setTimeout(() => { if (!snd.thunder()) sfxBoom?.(.35); }, 400 + rand() * 1800); }
+// ================================================================ weather and disasters
+let sosT = 0;
+function sosAlert(title, text) { // like the emergency messages phones get
+	$('sosTitle').textContent = title; $('sosText').textContent = text; $('sos').classList.add('show'); clearTimeout(sosT); sosT = setTimeout(() => $('sos').classList.remove('show'), 9000);
+	msgLog.unshift([S.clock, `🚨 ${title} · ${text}`]); msgLog.length = Math.min(msgLog.length, 40);
+	if (!snd.alarm()) for (let i = 0; i < 6; i++) setTimeout(() => sfxTone(i % 2 ? 960 : 770, .3, 'square', .05), i * 320);
 }
-const wetGrip = () => (WX[S.weather || 'clear'].rain ? .78 : 1);
+function setWeather(k) { weather.set(k); } // weather and disasters are made further down, next to the characters' brains
 
 // ================================================================ fuel & gas stations
 const TANK_BASE = { bike: 15, superbike: 18, scooter: 7, cruiser: 19, hyper: 80, hyperEV: 90, hyperTrack: 75, pickup: 90, offroad: 110, police: 70 };
@@ -3527,6 +3516,7 @@ $('qPause').onchange = e => { S.quality = e.target.value; DR.scale = 1; DR.level
 $('uRTSel').onchange = e => { S.uRT = e.target.value === 'on'; save(); };
 $('uLensSel').onchange = e => { S.uLens = e.target.value === 'on'; save(); };
 $('uShaftSel').onchange = e => { S.uShaft = e.target.value === 'on'; save(); };
+$('disSel').onchange = e => { S.disasters = e.target.value; save(); };
 $('ridersSel').onchange = e => { S.riders = e.target.value; save(); };
 $('realPause').onchange = e => { S.real = e.target.value; save(); toast('다음에 게임을 시작할 때 적용됩니다'); };
 $('viewSel').onchange = e => { S.view = e.target.value; };
@@ -3927,7 +3917,7 @@ function step(dt) {
 	for (const tg of world.targets) if (tg.reset > 0) { tg.reset -= dt; if (tg.reset <= 0) { tg.hp = 3; setTarget(tg, true); } }
 	updateEffects(dt);
 	fxi.recoil.update(dt);
-	updateCamera(dt);
+	updateCamera(dt); disasters.camera();
 	if (!player.car && !game.ride && !game.drone) fxi.recoil.camera();
 	updateViewModel(dt);
 	updateTutorial(dt);
@@ -3973,7 +3963,7 @@ function stepInside(dt) {
 	if (pressed.has('t') && !game.fight) openPhone();
 	living.update(dt);
 	updateEffects(dt);
-	if (weather.drops) weather.drops.visible = false;
+	weather.hideAir();
 	living.light({ sun, hemi, scene, renderer, lamps: lampLights, fx: fxLight });
 	headL.intensity = 0;
 	updateCamera(dt); updateViewModel(dt); updateHUD(dt); updateTouchUI();
@@ -4286,7 +4276,7 @@ setInterval(drawChat, 1000);
 const r1 = v => Math.round(v * 10) / 10;
 const online = createOnline({
 	scene, camera, makeCraft, ride: (k, h) => boarding.ride(k, h), avDist: () => useRealModels() ? avDist() : 0, makeChute, airTick: (r, dt) => craft?.remote(r, dt), airGone: o => craft?.dropFx(o),
-	getLocal: () => { const p = player, c = p?.car; const q = c ? c.pos : game.inside ? game.inside.back : p?.pos; return p ? { p: [q.x, q.y, q.z], yaw: p.yaw, k: p.k, run: p.run, aim: p.aim, ground: p.onGround, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, x: { av: S.armor > 0 ? S.vest : 0, bd: S.avatar ?? 0, pn: p.punch > .05 ? r1(p.punch) : undefined, rl: p.reload > 0 ? 1 : undefined, fl: p.fall > 0 ? r1(p.fall) : undefined, ...netplay.stateExtra(), ...modes.stateExtra(), sp: guard.on && !p.dead ? 1 : undefined, sw: p.swim && !p.dead ? 1 : undefined, pt: living?.petTag(), cr: airState(), ch: craft?.eject.open ? 1 : undefined }, car: c ? { pedal: c.V.light && c.throttle > 0, type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, a: c.a, vf: c.vf, steer: c.steerA, siren: c.siren } : null } : { p: [0, 0, 0] }; },
+	getLocal: () => { const p = player, c = p?.car; const q = c ? c.pos : game.inside ? game.inside.back : p?.pos; return p ? { p: [q.x, q.y, q.z], yaw: p.yaw, k: p.k, run: p.run, aim: p.aim, ground: p.onGround, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, x: { av: S.armor > 0 ? S.vest : 0, bd: S.avatar ?? 0, pn: p.punch > .05 ? r1(p.punch) : undefined, rl: p.reload > 0 ? 1 : undefined, fl: p.fall > 0 ? r1(p.fall) : undefined, ...netplay.stateExtra(), ...modes.stateExtra(), sp: guard.on && !p.dead ? 1 : undefined, sw: p.swim && !p.dead ? 1 : undefined, wz: weather.wire(), pt: living?.petTag(), cr: airState(), ch: craft?.eject.open ? 1 : undefined }, car: c ? { pedal: c.V.light && c.throttle > 0, type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, a: c.a, vf: c.vf, steer: c.steerA, siren: c.siren } : null } : { p: [0, 0, 0] }; },
 	onHit: (dmg, from, inCar, fromId, push) => {
 		if (player.dead || game.inside || guard.on) return;
 		if (push) { // run over by another player's car; the driver may not have seen us get into a car or hide yet
@@ -4366,6 +4356,16 @@ function blockedWhy() { // things that would clash with a mode that moves you an
 	if (game.hiding || game.wanted) return '수배부터 푸세요';
 	return '';
 }
+const weather = createWeather({
+	S, scene, camera, toast, snd, boom: v => sfxBoom(v), player: () => player, isMobile, low: isLow, ultra: () => !!ultra?.on, photo, night: () => night.value, alert: sosAlert,
+	online: { get on() { return online.on; }, remotes: () => online.remotes() }, calm: () => tut.on, inside: () => !!game.inside, away: () => SP.inSpace(camera.position.x),
+	spot: k => { const [i, j] = TOWN_NODES[Math.floor(k * TOWN_NODES.length)]; return { x: RX[i], z: RZ[j] }; }, // online disasters start where most people are
+});
+const TOWN_NODES = NODES.filter(([i, j]) => RX[i] < 700 && RZ[j] > 60 && RZ[j] < 1000);
+const disasters = createDisasters({
+	S, game, scene, camera, W: weather, normals: T.waterNormals(), ultraOn: () => !!ultra?.on, player: () => player, cars, npcs, fxi: () => fxi, snd, thud: sfxThud, smoke, hurt: hurtPlayer, knock: knockPlayer, bodyHit: MO.bodyHit, killNPC, scare,
+	waterFx, splash: sfxSplash, toast, inside: () => !!game.inside, away: () => SP.inSpace(camera.position.x), isMobile, night: () => night.value,
+});
 const ai = createAI({
 	game, npcs, cars, camera, scene, S, MD, isMobile, player: () => player, gunOut: () => !['fist', 'melee'].includes(weapon().base), firstPerson: () => S.view === 'first',
 	nearestNode, neighbors, nodeXZ, signalGreen, spawnTraffic, placeNPC, civFight, addWanted, npcGun, tracer, muzzleFlash, sfxShot, hurtPlayer, groundY, voice: AIVOICE,
@@ -4489,7 +4489,7 @@ window.eungaeOnline.subscribe = window.eungaeOnline.on_;
 if (isMobile) RD.setCap(3); // bodies falling at the same time
 // feet of someone whose body is on the surface (a developer, here or on another screen) stay up there too; motion.js asks from .3 above
 MO.init({ ground: (x, z, y) => { const g = SW.footY(x, z, y); return g < SW.WATER_Y && y > SW.WATER_Y + .25 && SW.offshore(x, z, y) > 0 ? SW.WATER_Y : g; }, rest: SW.restY, wet: SW.inWater, solids: (x, z, r) => solidsNear(x, z, r), cars: (x, z) => { const l = []; for (const c of cars) if (!c.V.bike && Math.abs(c.pos.x - x) < 5 && Math.abs(c.pos.z - z) < 5) l.push({ x: c.pos.x, y: c.pos.y, z: c.pos.z, c: Math.cos(c.a), s: Math.sin(c.a), w: c.V.W / 2, l: c.V.L / 2, h: c.V.H * .62 }); return l; } });
-window.__game = { occlusion, riders, boarding, bombs, dev, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, exitCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
+window.__game = { weather, disasters, occlusion, riders, boarding, bombs, dev, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, exitCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
 Object.defineProperty(window.__game, 'cullChunks', { get: () => cullChunks });
 window.__game.ultra = () => ultra;
 window.__craftSpots = craftSpots; window.__life = () => life; window.__living = () => living; window.__fun = () => fun;

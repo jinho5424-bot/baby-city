@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { Pass, FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { createUltraSky, sunTransmittance, SKY_LOOKUP } from './sky.js';
 import { WET } from './wet.js';
+import { SNOW } from '../snowcover.js';
 import { createRain } from './rain.js';
 import { createSea } from './sea.js';
 import { createFire } from './fire.js';
@@ -33,7 +34,7 @@ export function createUltra(ctx) {
 	};
 	const lastSun = new THREE.Vector3(), clearC = new THREE.Color(), fireScene = new THREE.Scene();
 	const U = {
-		uWet: { value: 0 }, uRainNow: { value: 0 }, uWTime: { value: 0 },
+		uWet: { value: 0 }, uRainNow: { value: 0 }, uWTime: { value: 0 }, uRainV: { value: new THREE.Vector3(1.1, -11, .5) }, uRainO: { value: new THREE.Vector3() }, uSnow: { value: SNOW },
 		uNodes: { value: one }, uTris: { value: one }, uKeyDir: { value: new THREE.Vector3(0, 1, 0) }, uKeyCol: { value: new THREE.Color() }, uAmbUp: { value: new THREE.Color() }, uAmbLow: { value: new THREE.Color() }, uRtNight: { value: 0 },
 		uRT: { value: 0 }, uCamW: { value: new THREE.Matrix4() }, uProj: { value: new THREE.Matrix4() }, uView: { value: new THREE.Matrix4() }, uCamP: { value: new THREE.Vector3() }, uTan: { value: new THREE.Vector2() }, uRes: { value: new THREE.Vector2(1, 1) },
 		tColor: { value: null }, tGrab: { value: null }, tTrace: { value: null }, tShaft: { value: null }, tDepth: { value: null }, tFire: { value: null }, uFire: { value: 0 },
@@ -240,7 +241,7 @@ export function createUltra(ctx) {
 				float uPd = puddleAt(vUW.xz) * uUp * ${amount.toFixed(2)}, uW = max(uWet * .85 * uUp, uPd);
 				diffuseColor.rgb *= mix(1., .5, uW); roughnessFactor = mix(roughnessFactor, mix(.38, .05, uPd), uW);`)
 			.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize(mix(normal, nonPerturbedNormal, uPd * .96));')
-			.replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n radiance *= 1. - .9 * uW; // the traced mirror image takes its place')
+			.replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n uPd *= 1. - snowK; uW *= 1. - snowK; radiance *= 1. - .9 * uW; // the traced mirror image takes its place')
 			.replace('#include <opaque_fragment>', `#include <opaque_fragment>
 				float uF = pow(1. - clamp(dot(normalize(vViewPosition), nonPerturbedNormal), 0., 1.), 4.);
 				gl_FragColor.a = 1. - clamp(mix(uW * (.035 + .60 * uF), .05 + .95 * uF, uPd) * step(.02, uW), 0., .96);`);
@@ -334,7 +335,7 @@ export function createUltra(ctx) {
 			if (!bvh && world().materials) api.buildCity();
 			if (--sweepT < 0) { sweepT = 20; sweep(); }
 			const { sunDir, night, wx, S } = st, day = 1 - night, el = sunDir.y, haze = 1 + wx.grey * 1.5 + (wx.fog > 5 ? 4 : 0);
-			const cover = { clear: .27, cloudy: .66, rain: .95, fog: .7, storm: 1 }[S.weather || 'clear'], dark = { rain: .75, storm: 1, cloudy: .25 }[S.weather] || 0;
+			const { cover, dark } = wx;
 			if (lastSun.distanceToSquared(sunDir) > .01) S3.jump(); // the clock was moved: new clouds at once
 			lastSun.copy(sunDir);
 			const all = S3.update(dt, { sun: sunDir, moon: st.moonDir, night, grey: wx.grey * .9, haze, cover, dark, flash: st.flash });
@@ -345,7 +346,8 @@ export function createUltra(ctx) {
 			renderer.toneMappingExposure = lerp(lerp(1.35, 1.05, sstep(el, .02, .35)), 1.55, night) * (1 + wx.grey * .25);
 			scene.fog.density = 0; // the haze is added per pixel afterwards, in the colour of the sky behind it
 			// streets get wet quickly and dry slowly; a few puddles are always left, more at night
-			const rain = Math.min(1.3, wx.rain), base = lerp(.06, .30, night) + (S.weather === 'fog' ? .2 : 0);
+			const rain = Math.min(1.3, wx.rain), base = (lerp(.06, .30, night) + (S.weather === 'fog' ? .2 : 0)) * (1 - st.snow);
+			U.uRainV.value.set(1.1 + st.wind.x * .7, -11, .5 + st.wind.z * .7); U.uRainO.value.addScaledVector(U.uRainV.value, dt);
 			if (all) wet = rain ? 1 : base; else wet += rain ? dt / 25 * (wet < 1) : (wet > base ? -dt / 240 : dt / 60);
 			U.uWet.value = clamp(wet, 0, 1); U.uRainNow.value += (rain - U.uRainNow.value) * Math.min(1, dt * 2 + (all ? 1 : 0)); U.uWTime.value += dt; sea.update(camera, dt, wx, !st.inside && !st.space); fire.update(dt); rain3.mesh.visible = U.uRainNow.value > .01 && !st.inside; if (st.drops) st.drops.visible = false;
 			// light for traced surfaces

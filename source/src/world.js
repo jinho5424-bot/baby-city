@@ -151,6 +151,7 @@ function makeMaterials(night) {
 		wire: std({ color: 0xffffff, roughness: .8, vertexColors: true }),
 		balcony: std({ transparent: true, opacity: .45, roughness: .08, metalness: .2, vertexColors: true }),
 	};
+	M.road.defines.SNOW_ROAD = M.mark.defines.SNOW_ROAD = ''; // cars keep it half clear (snowcover.js)
 	return M;
 }
 

@@ -47,9 +47,9 @@ export function createNature(U, light) {
 		const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
 		const r = new Float32Array(count * 4); for (let i = 0; i < r.length; i++) r[i] = Math.random(); g.setAttribute('seed', new THREE.InstancedBufferAttribute(r, 4)); g.instanceCount = count;
 		const m = new THREE.ShaderMaterial({
-			side: THREE.DoubleSide, uniforms: { uWTime: U.uWTime, uWind, uMap, tLawn, uLampG, uKeyDir: U.uKeyDir, uKeyCol: U.uKeyCol, uAmbUp: U.uAmbUp, uAmbLow: U.uAmbLow, uShadowMap: U.uShadowMap, uShadowM: U.uShadowM, uShadowOn: U.uShadowOn, uLampP: U.uLampP, uLampC: U.uLampC, uWet: U.uWet },
+			side: THREE.DoubleSide, uniforms: { uWTime: U.uWTime, uWind, uMap, tLawn, uLampG, uKeyDir: U.uKeyDir, uKeyCol: U.uKeyCol, uAmbUp: U.uAmbUp, uAmbLow: U.uAmbLow, uShadowMap: U.uShadowMap, uShadowM: U.uShadowM, uShadowOn: U.uShadowOn, uLampP: U.uLampP, uLampC: U.uLampC, uWet: U.uWet, uSnow: U.uSnow },
 			vertexShader: '#include <common>\n#include <packing>\n' + /* glsl */`
-				attribute vec4 seed; uniform float uWTime, uShadowOn, uLampG, uWet; uniform vec3 uWind, uKeyDir, uKeyCol, uAmbUp, uAmbLow, uLampC[${nl}]; uniform vec4 uMap, uLampP[${nl}]; uniform sampler2D tLawn; uniform highp sampler2D uShadowMap; uniform mat4 uShadowM; varying vec3 vC;
+				attribute vec4 seed; uniform vec4 uSnow; uniform float uWTime, uShadowOn, uLampG, uWet; uniform vec3 uWind, uKeyDir, uKeyCol, uAmbUp, uAmbLow, uLampC[${nl}]; uniform vec4 uMap, uLampP[${nl}]; uniform sampler2D tLawn; uniform highp sampler2D uShadowMap; uniform mat4 uShadowM; varying vec3 vC;
 				void main() {
 					const float B = ${box.toFixed(1)}; gl_Position = vec4(0., 0., 2., 1.); vC = vec3(0.);
 					vec2 p = mod(seed.xy * B - cameraPosition.xz + B * .5, B) - B * .5 + cameraPosition.xz; float d = distance(p, cameraPosition.xz), grow = smoothstep(B * .5, B * .36, d);
@@ -60,7 +60,8 @@ export function createNature(U, light) {
 					vec2 lean = o * (.35 + .5 * seed.w) * y * y * h + uWind.xy * uWind.z * gust * y * y * h * .9;
 					q.xz += o * (.02 + .09 * fract(seed.w * 5.1 + position.z * .61)) + side * position.x * max(.0045, d * .0009) + lean; q.y += y * h * (1. - .3 * dot(lean, lean) / (h * h + 1e-4));
 					float lit = 1.; vec3 c = (uShadowM * vec4(p.x, q.y + .05, p.y, 1.)).xyz; if (uShadowOn > .5 && all(greaterThan(c.xy, vec2(0.))) && all(lessThan(c.xy, vec2(1.)))) lit = step(c.z - .003, unpackRGBAToDepth(texture2D(uShadowMap, c.xy)));
-					vec3 alb = l.rgb * mix(vec3(.050, .085, .020), vec3(.13, .19, .050), y) * (.75 + .5 * fract(seed.w * 3.7)); alb = mix(alb, alb.ggg * vec3(1.35, 1.05, .5), step(.93, fract(seed.z * 11.))) * mix(1., .75, uWet);
+					vec3 alb = l.rgb * mix(vec3(.050, .085, .020), vec3(.13, .19, .050), y) * (.75 + .5 * fract(seed.w * 3.7)); alb = mix(alb, alb.ggg * vec3(1.35, 1.05, .5), step(.93, fract(seed.z * 11.))) * mix(1., .75, uWet); alb = mix(alb, vec3(.72, .77, .84), uSnow.x * .85); // bent down and white under snow
+					q.y -= y * h * .55 * uSnow.x;
 					vec3 V = normalize(cameraPosition - q); float through = pow(max(0., dot(-V, uKeyDir)), 4.) * y; // blades glow when the sun is behind them
 					vec3 e = uKeyCol * .3183 * lit * (max(.15, uKeyDir.y) + through * 1.6) + mix(uAmbLow, uAmbUp, .6 + .4 * y);
 					for (int i = 0; i < ${nl}; i++) if (uLampP[i].w > 0.) { vec3 t = uLampP[i].xyz - q; float r2 = dot(t, t); e += uLampC[i] * uLampG * .3183 * max(0., t.y) / sqrt(r2) / (r2 + 1.) * smoothstep(900., 80., r2); }
@@ -73,7 +74,7 @@ export function createNature(U, light) {
 	return {
 		meshes, trees, survey, uWind,
 		update(r, cam, wx, air, show) {
-			const want = .35 + .45 * Math.min(1, wx.rain) + (wx.rain > 1 ? .7 : 0); uWind.value.z += (want - uWind.value.z) * .01; uLampG.value = air > 0 ? 1 / (air * .22) : 0;
+			const want = .35 + .45 * Math.min(1, wx.rain) + (wx.rain > 1 ? .7 : 0) + wx.wind * 1.2; uWind.value.z += (want - uWind.value.z) * .01; uLampG.value = air > 0 ? 1 / (air * .22) : 0;
 			show = show && cam.position.y < 45 && ground.children.length > 0; for (const m of meshes) m.visible = show; if (!show) return;
 			const { x, z } = cam.position; if (Math.hypot(x - centre.x, z - centre.y) < 28) return; centre.set(x, z);
 			plan.position.set(x, 200, z); plan.lookAt(x, 0, z); plan.updateMatrixWorld(); uMap.value.x = x; uMap.value.y = z;
