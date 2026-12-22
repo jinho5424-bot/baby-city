@@ -102,6 +102,7 @@ export function createClutter() {
 		const groups = new Map(); at.forEach((p, i) => { const k = Math.round((p.x - 18) / 56) + ',' + Math.round((p.z - 18) / 52); let g = groups.get(k); if (!g) groups.set(k, g = { x: 0, z: 0, i: [] }); g.i.push(i); g.x += p.x; g.z += p.z; });
 		for (const g of groups.values()) { g.x /= g.i.length; g.z /= g.i.length; }
 		im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.frustumCulled = false; streams.push({ im, all: im.instanceMatrix.array.slice(), groups: [...groups.values()], last: '' });
+		const q = streams.at(-1); im.userData.src = q.all; im.userData.redraw = () => { q.last = ''; }; // to move or hide one piece, change src and redraw
 	}
 	function updateStreams(all) {
 		for (const s of streams) {
