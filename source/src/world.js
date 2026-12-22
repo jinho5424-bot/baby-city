@@ -160,7 +160,7 @@ function makeWindowGlass(night) {
 		s.uniforms.uNight = night;
 		s.fragmentShader = 'uniform float uNight;\n' + s.fragmentShader
 			.replace('#include <color_fragment>', '')
-			.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#ifdef USE_INSTANCING_COLOR\n totalEmissiveRadiance += vColor.rgb * uNight * 2.2;\n diffuseColor.rgb = mix(diffuseColor.rgb, vColor.rgb*.25, step(.01, uNight*vColor.r));\n#endif');
+			.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#ifdef USE_COLOR\n totalEmissiveRadiance += vColor.rgb * uNight * 1.3;\n diffuseColor.rgb = mix(diffuseColor.rgb, vColor.rgb*.25, step(.01, uNight*vColor.r));\n#endif');
 	};
 	return m;
 }

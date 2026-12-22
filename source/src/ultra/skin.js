@@ -40,8 +40,7 @@ export const rooms = (s, U) => {
 			return vec4(c, 1. / (1. + .28 * dot(q - vec3(0., .9, lo.z * .5), q - vec3(0., .9, lo.z * .5))) * 1.5);
 		}
 		void main() {`)
-		.replace('#ifdef USE_INSTANCING_COLOR\n totalEmissive', '#ifdef USE_COLOR\n totalEmissive') // three.js only tells the vertex shader about instance colours
-		.replace('totalEmissiveRadiance += vColor.rgb * uNight * 2.2;', /* glsl */`
+		.replace('totalEmissiveRadiance += vColor.rgb * uNight * 1.3;', /* glsl */`
 			float near = 1. - smoothstep(55., 90., vViewPosition.z); vec4 rm = vec4(.36, .34, .30, .8); float drape = 0.;
 			if (near > 0.) {
 				rm = mix(rm, roomAt(vPP, normalize(vPV)), near);
