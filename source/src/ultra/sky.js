@@ -100,7 +100,7 @@ function noise3D(N = 64) {
 
 export function createUltraSky(renderer, { cloudSize = 1536, tiles = 8 } = {}) {
 	const half = (w, h, wrap) => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: wrap, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
-	const lut = half(256, 128, THREE.RepeatWrapping);
+	const lut = half(256, 128, THREE.RepeatWrapping), lutHeld = half(256, 128, THREE.RepeatWrapping);
 	const clouds = [0, 1, 2].map(() => half(cloudSize, cloudSize, THREE.ClampToEdgeWrapping));
 	const noise = noise3D();
 	const U = {
@@ -109,6 +109,9 @@ export function createUltraSky(renderer, { cloudSize = 1536, tiles = 8 } = {}) {
 		uNoise: { value: noise }, uCover: { value: .4 }, uCloudT: { value: 0 }, uCloudSun: { value: new THREE.Vector3(0, 1, 0) }, uCloudCol: { value: new THREE.Color() }, uFlash: { value: 0 }, uTime: { value: 0 }, uDark: { value: 0 },
 	};
 	const pick = (...k) => Object.fromEntries(k.map(n => [n, U[n]]));
+	// a dome picture is painted over many frames: weather, light and time stand still while it is, or its tiles would not fit together
+	const HELD = ['uCover', 'uCloudT', 'uCloudSun', 'uCloudCol', 'uDark', 'uNight'], held = Object.fromEntries(HELD.map(n => [n, { value: U[n].value.clone?.() ?? U[n].value }]));
+	const hold = () => { for (const n of HELD) { const v = U[n].value; if (v.isVector3 || v.isColor) held[n].value.copy(v); else held[n].value = v; } draw(lutMat, lutHeld); };
 	const quad = new FullScreenQuad();
 	const lutMat = new THREE.ShaderMaterial({
 		depthTest: false, depthWrite: false, uniforms: pick('uHaze', 'uSun', 'uGrey', 'uNight', 'uFlash'), vertexShader: QUAD_VS,
@@ -144,10 +147,10 @@ export function createUltraSky(renderer, { cloudSize = 1536, tiles = 8 } = {}) {
 		}`,
 	});
 	const cloudMat = new THREE.ShaderMaterial({
-		depthTest: false, depthWrite: false, uniforms: pick('uSkyLut', 'uNoise', 'uCover', 'uCloudT', 'uCloudSun', 'uCloudCol', 'uDark', 'uNight', 'uFlash'), vertexShader: QUAD_VS,
+		depthTest: false, depthWrite: false, uniforms: { ...pick('uNoise'), uSkyLut: { value: lutHeld.texture }, ...held }, vertexShader: QUAD_VS,
 		fragmentShader: LUT_UV + /* glsl */`
 		precision highp sampler3D;
-		uniform sampler3D uNoise; uniform float uCover, uCloudT, uDark, uNight, uFlash; uniform vec3 uCloudSun, uCloudCol; varying vec2 vUv;
+		uniform sampler3D uNoise; uniform float uCover, uCloudT, uDark, uNight; uniform vec3 uCloudSun, uCloudCol; varying vec2 vUv;
 		const float R0 = 6360e3, LO = 1300., HI = 3300.;
 		float remap(float v, float a, float b) { return clamp((v - a) / (b - a), 0., 1.); }
 		float density(vec3 p, float h, bool fine) {
@@ -189,7 +192,6 @@ export function createUltraSky(renderer, { cloudSize = 1536, tiles = 8 } = {}) {
 					float beer = exp(-od) + .45 * exp(-od * .28) + .2 * exp(-od * .08), powder = 1. - .75 * exp(-dn * 6.);
 					vec3 S = uCloudCol * beer * ph * powder * 6. + amb * mix(.35, 1.1, h);
 					S *= mix(1., .42, uDark * (1. - h * .4));
-					S += vec3(.6, .7, 1.) * uFlash * .5;
 					float a = exp(-dn * .035 * s);
 					sum += T * (1. - a) * S; far += T * (1. - a) * t; wsum += T * (1. - a); T *= a;
 				}
@@ -205,7 +207,7 @@ export function createUltraSky(renderer, { cloudSize = 1536, tiles = 8 } = {}) {
 	const skyFrag = env => /* glsl */`
 		${SKY_LOOKUP}
 		precision highp sampler3D;
-		uniform sampler3D uNoise; uniform vec3 uSun, uMoon; uniform float uHaze, uNight, uTime, uGrey; uniform vec3 uSunDisk; varying vec3 vD;
+		uniform sampler3D uNoise; uniform vec3 uSun, uMoon; uniform float uHaze, uNight, uTime, uGrey, uFlash; uniform vec3 uSunDisk; varying vec3 vD;
 		float h13(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 		vec3 starField(vec3 d, float px) {
 			vec3 sum = vec3(0.);
@@ -249,16 +251,16 @@ export function createUltraSky(renderer, { cloudSize = 1536, tiles = 8 } = {}) {
 				c += uSunDisk * horizon * (limb * (1. - smoothstep(1. - 1.5 * px / sr, 1., a / sr)) * 70. + .8 * exp(-a * 60.) + .08 * exp(-a * 14.)) * (1. - uGrey * .97);
 			}`}
 			vec4 k = cloudAt(d);
-			c = c * k.a + k.rgb;
+			c = c * k.a + k.rgb + vec3(.6, .7, 1.) * uFlash * .5 * (1. - k.a); // lightning lights up the clouds at once
 			gl_FragColor = vec4(min(c, vec3(80.)), 1.);
 		}`;
 	const sunDisk = { value: new THREE.Color() };
 	const mk = env => new THREE.ShaderMaterial({
-		side: THREE.BackSide, depthWrite: false, uniforms: { ...U, uSunDisk: sunDisk }, fragmentShader: skyFrag(env),
-		vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * vec4(mat3(modelViewMatrix) * position, 1.); gl_Position = p.xyww; }',
+		side: THREE.DoubleSide, depthWrite: false, uniforms: { ...U, uSunDisk: sunDisk }, fragmentShader: skyFrag(env),
+		vertexShader: 'varying vec3 vD; void main(){ vD = transpose(mat3(viewMatrix)) * vec3((position.xy + vec2(projectionMatrix[2][0], projectionMatrix[2][1])) / vec2(projectionMatrix[0][0], projectionMatrix[1][1]), -1.); gl_Position = vec4(position.xy, 1., 1.); }', // one sheet at the far end: no edges, whichever way the camera looks
 	});
-	const mesh = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), mk(false)); mesh.frustumCulled = false; mesh.userData.skip = true; mesh.renderOrder = 5; // after the city: hidden sky costs nothing
-	const envMesh = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), mk(true)); envMesh.frustumCulled = false;
+	const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mk(false)); mesh.frustumCulled = false; mesh.userData.skip = true; mesh.renderOrder = 5; // after the city: hidden sky costs nothing
+	const envMesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mk(true)); envMesh.frustumCulled = false;
 
 	const draw = (mat, rt) => { const old = renderer.getRenderTarget(), ac = renderer.autoClear; renderer.autoClear = false; quad.material = mat; renderer.setRenderTarget(rt); quad.render(renderer); renderer.setRenderTarget(old); renderer.autoClear = ac; };
 	let slot = 0, tile = -1, order = [], lutKey = '';
@@ -284,7 +286,8 @@ export function createUltraSky(renderer, { cloudSize = 1536, tiles = 8 } = {}) {
 			if (day) U.uCloudCol.value.setRGB(Tc[0] * 3.4 * f, Tc[1] * 3.4 * f, Tc[2] * 3.4 * f); else U.uCloudCol.value.setRGB(.10, .12, .17);
 			const key = [st.sun.x, st.sun.y, st.grey, st.haze, st.night, st.flash].map(v => v.toFixed(3)).join();
 			if (key !== lutKey) { lutKey = key; draw(lutMat, lut); }
-			if (jump) { for (const c of clouds) full(c); tile = 0; slot = 0; return true; }
+			if (jump) { hold(); for (const c of clouds) full(c); tile = 0; slot = 0; return true; }
+			if (!tile) hold();
 			const next = clouds[(slot + 2) % 3], s = cloudSize / tiles, i = order[tile];
 			next.scissorTest = true; next.scissor.set((i % tiles) * s, Math.floor(i / tiles) * s, s, s);
 			draw(cloudMat, next);
@@ -293,6 +296,6 @@ export function createUltraSky(renderer, { cloudSize = 1536, tiles = 8 } = {}) {
 			return false;
 		},
 		jump() { tile = -1; },
-		dispose() { lut.dispose(); clouds.forEach(c => c.dispose()); noise.dispose(); lutMat.dispose(); cloudMat.dispose(); mesh.material.dispose(); envMesh.material.dispose(); quad.dispose(); },
+		dispose() { lut.dispose(); lutHeld.dispose(); clouds.forEach(c => c.dispose()); noise.dispose(); lutMat.dispose(); cloudMat.dispose(); mesh.material.dispose(); envMesh.material.dispose(); quad.dispose(); },
 	};
 }

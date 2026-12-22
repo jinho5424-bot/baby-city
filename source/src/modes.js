@@ -3,6 +3,7 @@ import { createMobs } from './mobs.js';
 import { createBounty } from './bounty.js';
 import { createZombie } from './zombie.js';
 import { createChase } from './chase.js';
+import { createLocals } from './locals.js';
 
 export function createModes(c) {
 	const $ = id => document.getElementById(id);
@@ -10,7 +11,7 @@ export function createModes(c) {
 	const mobs = createMobs(c);
 	c.busy = except => zombie?.run && except !== 'zombie' ? 'zombie' : chase?.state && except !== 'chase' ? 'chase' : except && except !== 'bounty' && bounty?.target ? 'bounty' : null;
 	let bounty = null, zombie = null, chase = null;
-	bounty = createBounty(c, mobs); zombie = createZombie(c, mobs); chase = createChase(c);
+	bounty = createBounty(c, mobs); zombie = createZombie(c, mobs); chase = createChase(c); const locals = createLocals(c, mobs);
 
 	// ---------------------------------------------------------------- on-screen card
 	const box = $('modeHud'), el = {}; for (const k of ['Img', 'Title', 'Big', 'Bars', 'Line', 'Sub', 'Hp', 'Map']) el[k] = $('mode' + k);
@@ -31,14 +32,15 @@ export function createModes(c) {
 
 	let pageT = 0;
 	return {
-		mobs, bounty, zombie, chase,
+		mobs, bounty, zombie, chase, locals,
 		// before the world step; returns the prompt to show, if any
 		update(dt) {
 			mobs.update(dt);
 			const a = zombie.update(dt), b = chase.update(dt), d = zombie.run || chase.state ? '' : c.game.inside ? '' : bounty.update(dt);
+			const e = c.game.inside ? '' : locals.update(dt, !!zombie.run || !!chase.state);
 			hud(dt);
 			if ((pageT -= dt) <= 0) { pageT = .4; bounty.drawPage(); }
-			return a || b || d;
+			return a || b || d || e;
 		},
 		mobTick: mobs.tick,
 		app(id) { if (id === 'bounty') bounty.app(); else if (id === 'zombie') zombie.app(); else if (id === 'chase') chase.app(); else return false; return true; },

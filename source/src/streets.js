@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { plan, seedOf } from './floorplan.js';
 import { createClutter, boxOf } from './clutter.js';
+import { STATIONS } from './land.js';
 
 // walls and pavement per kind of lot
 export const LOOK = {
@@ -93,7 +94,7 @@ export function dressCity({ B, boxAt, addInst, solid, rnd, RX, RZ, ROAD, CURB },
 	const grid = new Map(), cellOf = v => Math.floor(v / 8);
 	const block = s => { for (let i = cellOf(s.x0 - 1); i <= cellOf(s.x1 + 1); i++) for (let j = cellOf(s.z0 - 1); j <= cellOf(s.z1 + 1); j++) { const k = i * 1000 + j; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(s); } };
 	world.solids.forEach(block);
-	const clear = []; for (const b of world.buildings) clear.push([b.door.x, b.door.z, 2.3]); for (const k in world.pois) if (world.pois[k]?.x != null) clear.push([world.pois[k].x, world.pois[k].z, 3]);
+	const clear = []; for (const b of world.buildings) clear.push([b.door.x, b.door.z, 2.3]); for (const s of STATIONS) clear.push([s.x, s.z, 1.8]); for (const k in world.pois) if (world.pois[k]?.x != null) clear.push([world.pois[k].x, world.pois[k].z, 3]);
 	for (const L of world.lots) { clear.push([(L.x0 + L.x1) / 2, L.z1 + 1.5, 2.6], [L.x0 + 4, L.z1 + 1.6, 2], [L.x1 - 4, L.z1 + 1.6, 2]); if (L.special === 'dealer') clear.push([L.x0 + 18, L.z0 + 27, 19]); if (L.special === 'gas') clear.push([L.x0 + 15, L.z0 + 21, 14]); if (L.special === 'range') clear.push([L.x0 + 31, L.z0 + 16, 15]); }
 	const free = (x, z, r) => !clear.some(([a, b, q]) => Math.hypot(a - x, b - z) < q + r * .5) && !(grid.get(cellOf(x) * 1000 + cellOf(z)) || []).some(s => x > s.x0 - r && x < s.x1 + r && z > s.z0 - r && z < s.z1 + r);
 	// put(kind): returns false when the spot is taken. Only pieces with a collision box block people and cars.
@@ -224,5 +225,6 @@ export function dressCity({ B, boxAt, addInst, solid, rnd, RX, RZ, ROAD, CURB },
 	(world.signMats ??= []).push(lit);
 	const chunked = (store, m, hide) => { for (const k in store) { const g = mergeGeometries(store[k], false), o = new THREE.Mesh(g, m), [ix, iz] = k.split(',').map(Number); o.receiveShadow = true; o.userData.static = true; o.userData.chunk = new THREE.Vector3(ix * 120 + 60, 0, iz * 120 + 60); if (hide) o.userData.lod = { near: g, far: g, at: 999, hide }; scene.add(o); } };
 	chunked(signs, lit); chunked(grime, dirt, 150);
+	for (const a of world.regions?.later || []) clutter.add(...a); // things the new districts asked for
 	clutter.build(scene); world.clutter = clutter;
 }

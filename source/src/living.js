@@ -8,6 +8,7 @@ import { createFight } from './fight.js';
 import { createPets } from './pets.js';
 import { createFishing } from './fishing.js';
 import { createBuildings } from './buildings.js';
+import { createMetro } from './metro.js';
 
 const V3 = THREE.Vector3;
 
@@ -27,8 +28,8 @@ export function createLiving(base) {
 	}));
 	const spots = {};
 	const fishing = createFishing(ctx); ctx.pier = fishing.pier;
-	const pets = ctx.pets = createPets(ctx), home = createHome(ctx), fight = createFight(ctx), bldg = createBuildings(ctx, home);
-	const rooms = { home, fight, bldg }, room = () => rooms[game.inside.kind];
+	const pets = ctx.pets = createPets(ctx), home = createHome(ctx), fight = createFight(ctx), bldg = createBuildings(ctx, home), metro = createMetro(ctx);
+	const rooms = { home, fight, bldg, metro }, room = () => rooms[game.inside.kind];
 
 	// ------------------------------------------------ places in town
 	function placeSpots(taken) {
@@ -103,7 +104,7 @@ export function createLiving(base) {
 			if (pressed.has('f')) { if (k === 'fight') { if (game.wanted) toast('수배 중에는 들여보내 주지 않아요'); else fight.enter(new V3(spots.fight.x, 0, spots.fight.z + .8)); } else base.openShop(k === 'pet' ? 'petshop' : 'fishshop'); }
 			return t;
 		}
-		return fishing.prompt();
+		return metro.prompt() || fishing.prompt();
 	}
 	function petPrompt() { if (!pets.canPet()) return ''; if (pressed.has('r')) pets.pet(); return `<kbd>R</kbd> ${pets.rec().name} 쓰다듬기`; }
 	const interact = dt => { return room().interact(dt); };
@@ -118,7 +119,7 @@ export function createLiving(base) {
 		if (!game.inside && (tick = (tick + 1) % 30) === 0) for (const k in spots) spots[k].group.visible = Math.hypot(spots[k].x - camera.position.x, spots[k].z - camera.position.z) < 160;
 	}
 	return {
-		placeSpots, spots, homePrompt, prompt, petPrompt, enterPrompt: bldg.enterPrompt, roofPrompt: bldg.roofPrompt, interact, shop, update, leave, light, home, fight, pets, fishing, bldg,
+		placeSpots, spots, homePrompt, prompt, petPrompt, enterPrompt: bldg.enterPrompt, roofPrompt: bldg.roofPrompt, interact, shop, update, leave, light, home, fight, pets, fishing, bldg, metro,
 		forceOut() { fishing.stop(); if (game.inside) leave(); },
 		app(id) { if (id === 'pet') { pets.app(); return true; } return false; },
 		petTag: () => pets.dog && pets.dog.m.visible ? pets.rec()?.breed : undefined,

@@ -198,3 +198,10 @@ export function carLod(g, far) {
 	if (u.isFar !== far) setCar(u, far);
 }
 function setCar(u, far) { u.isFar = far; u.far.visible = far; u.body.visible = !far; for (const w of u.wheels) w.pivot.visible = !far; }
+
+// radius of the biggest copy in an instanced mesh
+export function biggest(im) {
+	const g = im.geometry, m = new THREE.Matrix4(); if (!g.boundingSphere) g.computeBoundingSphere();
+	let s = 0; for (let i = 0; i < im.count; i++) { im.getMatrixAt(i, m); s = Math.max(s, m.getMaxScaleOnAxis()); }
+	return g.boundingSphere.radius * s;
+}

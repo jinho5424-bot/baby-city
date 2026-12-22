@@ -3,7 +3,7 @@
 // take, and what happens when somebody on two small wheels is hit.
 // A rider is an ordinary pedestrian (npcs) with n.bike set: he can be shot, hit and heard like everyone else, and once he is
 // off the bike he is a pedestrian again. The bike is an ordinary Car with V.light, car.riders and ai.mode 'rider'.
-import { RX, RZ, ROAD } from './world.js';
+import { RX, RZ, ROAD, EDGES, onStreet, surf, SURF } from './world.js';
 
 const EDGE = 4.25, PAVE = 7.1; // distance from the middle of the road: along the kerb, on the pavement
 const KICKS = ['#16b364', '#7b3ff2', '#f4c20d', '#e8e8e8', '#ff5a36', '#1b1d22'], BIKES = ['#1f9d55', '#e9ecef', '#2a62b0', '#b3121a', '#20242a'];
@@ -76,9 +76,9 @@ export function createRiders(c) {
 	// ------------------------------------------------------------ where they ride
 	const nodeOf = (i, j) => [RX[i], RZ[j]];
 	function place(k, near) { // onto a street 95 to 170 m away, sooner in front of a driver than behind
-		const p = here(), P = c.player(), f = P.car && Math.abs(P.car.vf) > 5 ? P.car.fwd : null; let best = null, bs = -1e9;
-		for (let t = 0; t < 40; t++) {
-			const i = (rand() * RX.length) | 0, j = (rand() * RZ.length) | 0, nb = c.neighbors(i, j), o = nb[(rand() * nb.length) | 0]; if (!o) continue;
+		const p = here(), P = c.player(), f = P.car && Math.abs(P.car.vf) > 5 ? P.car.fwd : null; let best = null, bs = -1e9; const E = EDGES.filter(e => Math.hypot(Math.max(e.x0 - p.x, 0, p.x - e.x1), Math.max(e.z0 - p.z, 0, p.z - e.z1)) < 260);
+		for (let t = 0; t < 40 && E.length; t++) {
+			const e = E[(rand() * E.length) | 0], [[i, j], o] = rand() < .5 ? [e.a, e.b] : [e.b, e.a];
 			const [ax, az] = nodeOf(i, j), [bx, bz] = nodeOf(...o), q = .25 + rand() * .5, x = ax + (bx - ax) * q, z = az + (bz - az) * q, dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz);
 			if (d < (near || 95)) continue;
 			const s = -Math.max(0, d - 170) + (f ? (dx * f.x + dz * f.y) / d * 60 - Math.abs(dx * f.y - dz * f.x) * .5 : 0) + rand() * 40;
@@ -106,7 +106,7 @@ export function createRiders(c) {
 		if (!k.riders?.length) { free(k); return; }
 		let [ax, az] = nodeOf(...a.from), [bx, bz] = nodeOf(...a.to), len = Math.hypot(bx - ax, bz - az) || 1, dx = (bx - ax) / len, dz = (bz - az) / len, along = (px - ax) * dx + (pz - az) * dz;
 		if (len - along < 2.5 && !a.dash) { // red light? what red light
-			const o = c.neighbors(...a.to).filter(n => n[0] !== a.from[0] || n[1] !== a.from[1]), straight = o.find(n => n[0] - a.to[0] === a.to[0] - a.from[0] && n[1] - a.to[1] === a.to[1] - a.from[1]);
+			const o = c.neighbors(...a.to).filter(n => n[0] !== a.from[0] || n[1] !== a.from[1]), straight = o.find(n => Math.sign(n[0] - a.to[0]) === Math.sign(a.to[0] - a.from[0]) && Math.sign(n[1] - a.to[1]) === Math.sign(a.to[1] - a.from[1]));
 			const n = straight && rand() < .6 ? straight : o.length ? pick(o) : a.from; a.from = a.to; a.to = n; if (rand() < .2) a.off = a.off === EDGE ? PAVE : EDGE;
 			[ax, az] = nodeOf(...a.from); [bx, bz] = nodeOf(...a.to); len = Math.hypot(bx - ax, bz - az) || 1; dx = (bx - ax) / len; dz = (bz - az) / len; along = (px - ax) * dx + (pz - az) * dz;
 		}
@@ -192,7 +192,7 @@ export function createRiders(c) {
 		for (const q of c.poi()) {
 			if (used.length >= (c.isMobile ? 5 : 9)) break; if (!q || used.some(u => Math.hypot(u.x - q.x, u.z - q.z) < 45)) continue;
 			let best = null, bd = 60; // the nearest free piece of pavement along a street running north to south
-			for (const x of RX) for (const s of [-1, 1]) for (let t = -4; t <= 4; t++) { const px = x + s * (ROAD + 1.05), pz = q.z + t * 3.1, d = Math.hypot(px - q.x, pz - q.z); if (d < bd && d > 3 && !RZ.some(z => Math.abs(z - pz) < 13) && pz > RZ[0] && pz < RZ.at(-1) && empty(px, pz) && empty(px, pz + 1)) { bd = d; best = { x: px, z: pz, s }; } }
+			for (const x of RX) for (const s of [-1, 1]) for (let t = -4; t <= 4; t++) { const px = x + s * (ROAD + 1.05), pz = q.z + t * 3.1, d = Math.hypot(px - q.x, pz - q.z); if (d < bd && d > 3 && surf(px, pz) === SURF.WALK && !RZ.some(z => Math.abs(z - pz) < 13) && pz > RZ[0] && pz < RZ.at(-1) && empty(px, pz) && empty(px, pz + 1)) { bd = d; best = { x: px, z: pz, s }; } }
 			if (!best) continue; used.push(q);
 			['kick', 'bicycle'].forEach((kind, i) => { const k = new c.Car(kind, kind === 'kick' ? '#16b364' : '#e9ecef', best.x, best.z + i, best.s * Math.PI / 2 + .12, {}); k.pos.y = c.groundY(k.pos.x, k.pos.z); k.hand = true; k.shared = true; k.sync(); });
 		}
@@ -200,12 +200,13 @@ export function createRiders(c) {
 	}
 	// one on the player's own street, D metres ahead
 	function ahead(kind, D, side, off) {
-		const P = c.player(), p = here(), f = P.car ? P.car.fwd : { x: Math.sin(P.camYaw), y: Math.cos(P.camYaw) }, X = Math.abs(f.x) > Math.abs(f.y), L = X ? RZ : RX, across = X ? p.z : p.x;
-		const l = L.reduce((b, v, i) => Math.abs(v - across) < Math.abs(L[b] - across) ? i : b, 0), M = X ? RX : RZ, sg = Math.sign(X ? f.x : f.y) || 1;
-		let w = clamp((X ? p.x : p.z) + sg * D, M[0] + 14, M.at(-1) - 14); const n = M.reduce((b, v) => Math.abs(v - w) < Math.abs(b - w) ? v : b, M[0]); if (Math.abs(n - w) < 13) w = n + (w < n ? -13 : 13); // not on a junction
-		const m = clamp(M.findIndex(v => v > w), 1, M.length - 1), pair = sg > 0 ? [m - 1, m] : [m, m - 1];
+		const P = c.player(), p = here(), f = P.car ? P.car.fwd : { x: Math.sin(P.camYaw), y: Math.cos(P.camYaw) }, X = Math.abs(f.x) > Math.abs(f.y), sg = Math.sign(X ? f.x : f.y) || 1;
+		const line = onStreet(p.x, p.z), v = X ? line.z : line.x, near = (a, b, t) => Math.max(a - t, 0, t - b);
+		let e = null, bd = 60, w = (X ? p.x : p.z) + sg * D; // the block of this street that lies D metres on
+		for (const q of EDGES) if (q.h === X && (X ? q.z0 : q.x0) === v) { const d = X ? near(q.x0, q.x1, w) : near(q.z0, q.z1, w); if (d < bd) { bd = d; e = q; } } if (!e) return null;
+		w = X ? clamp(w, e.x0 + 13, e.x1 - 13) : clamp(w, e.z0 + 13, e.z1 - 13); // not on a junction
 		const k = slots.find(k => k.type === kind && k !== P.car && k.pos.distanceTo(p) > 85) || (slots.length < 26 ? make(kind) : null); if (!k) return null; stow(k);
-		put(k, { from: X ? [pair[0], l] : [l, pair[0]], to: X ? [pair[1], l] : [l, pair[1]], x: X ? w : L[l], z: X ? L[l] : w, a: X ? sg * Math.PI / 2 : sg > 0 ? 0 : Math.PI }, side, off);
+		put(k, { from: sg > 0 ? e.a : e.b, to: sg > 0 ? e.b : e.a, x: X ? w : v, z: X ? v : w, a: X ? sg * Math.PI / 2 : sg > 0 ? 0 : Math.PI }, side, off);
 		if (!seat(k)) { stow(k); return null; } k.ai.at = side * off; return k;
 	}
 	// nobody has crossed the driver's way for a while: somebody is waiting at the kerb further on
@@ -214,7 +215,7 @@ export function createRiders(c) {
 		if (L0(p, f) > 4.6 || slots.some(k => k.riders?.length && k.ai && !k.ai.dash && (q => q > 15 && q < 90)((k.pos.x - p.x) * f.x + (k.pos.z - p.z) * f.y) && Math.abs((k.pos.x - p.x) * f.y - (k.pos.z - p.z) * f.x) < 9)) return;
 		const k = ahead(rand() < .55 ? 'kick' : 'bicycle', clamp(v * 3.2 + 28, 62, 130), rand() < .5 ? 1 : -1, rand() < .5 ? PAVE : EDGE); if (k) { k.ai.v = 1.5 + rand() * 2.5; k.vf = 0; k.vel.set(0, 0); }
 	}
-	const L0 = (p, f) => { const X = Math.abs(f.x) > Math.abs(f.y), L = X ? RZ : RX, q = X ? p.z : p.x; return Math.max(f.x, f.y, -f.x, -f.y) < .95 ? 99 : Math.min(...L.map(v => Math.abs(v - q))); }; // how far off the middle of a street; 99 while turning
+	const L0 = (p, f) => { if (Math.max(f.x, f.y, -f.x, -f.y) < .95) return 99; const s = onStreet(p.x, p.z), X = Math.abs(f.x) > Math.abs(f.y); return s.e.h !== X ? 99 : Math.abs(X ? p.z - s.z : p.x - s.x); }; // how far off the middle of a street; 99 while turning
 	// admin: one in front of the player, about to go
 	function summon(kind) {
 		const P = c.player(), fast = P.car && Math.abs(P.car.vf) > 6, k = ahead(kind, fast ? P.car.vf * 2.6 + 16 : 22, 1, EDGE); if (!k) return false;

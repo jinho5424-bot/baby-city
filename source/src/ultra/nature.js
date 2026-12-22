@@ -31,10 +31,12 @@ export function createNature(U, light) {
 	const plan = new THREE.OrthographicCamera(-SPAN / 2, SPAN / 2, SPAN / 2, -SPAN / 2, 1, 400), ground = new THREE.Scene(), centre = new THREE.Vector2(1e6, 0), clearC = new THREE.Color();
 	plan.up.set(0, 0, -1); ground.matrixWorldAutoUpdate = false;
 	const lawn = new THREE.ShaderMaterial({ vertexColors: true, side: THREE.DoubleSide, vertexShader: 'varying vec3 vC; varying float vY; void main(){ vC = color; vec4 w = modelMatrix * vec4(position, 1.); vY = w.y; gl_Position = projectionMatrix * viewMatrix * w; }', fragmentShader: 'varying vec3 vC; varying float vY; void main(){ gl_FragColor = vec4(vC, vY + 2.); }' });
+	// the fields of the new districts are painted in many colours: only the green ones grow grass
+	const meadow = new THREE.ShaderMaterial({ vertexColors: true, side: THREE.DoubleSide, vertexShader: lawn.vertexShader, fragmentShader: 'varying vec3 vC; varying float vY; void main(){ gl_FragColor = vC.g > vC.r * 1.15 ? vec4(vC * vec3(4.4, 3.2, 8.), vY + 2.) : vec4(0.); }' });
 	const block = new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexShader: '#include <common>\nvoid main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'void main(){ gl_FragColor = vec4(0.); }' });
 	function survey(scene, world) {
 		ground.clear(); const M = world.materials;
-		scene.traverse(o => { if (!o.isMesh || o.isInstancedMesh || !o.userData.static) return; const m = new THREE.Mesh(o.geometry, o.material === M.grass ? lawn : block); m.matrixAutoUpdate = false; m.matrixWorld.copy(o.matrixWorld); m.matrix.copy(o.matrixWorld); ground.add(m); });
+		scene.traverse(o => { if (!o.isMesh || o.isInstancedMesh || !o.userData.static) return; const m = new THREE.Mesh(o.geometry, o.material === M.grass ? lawn : o.material === M.field ? meadow : block); m.matrixAutoUpdate = false; m.matrixWorld.copy(o.matrixWorld); m.matrix.copy(o.matrixWorld); ground.add(m); });
 		centre.x = 1e6;
 	}
 	const uMap = { value: new THREE.Vector4(0, 0, 1 / SPAN, 0) }, tLawn = { value: rt.texture }, uLampG = { value: 0 }, meshes = [];
@@ -77,6 +79,6 @@ export function createNature(U, light) {
 			plan.position.set(x, 200, z); plan.lookAt(x, 0, z); plan.updateMatrixWorld(); uMap.value.x = x; uMap.value.y = z;
 			const old = r.getRenderTarget(), a = r.getClearAlpha(), ac = r.autoClear; r.getClearColor(clearC); r.setClearColor(0, 0); r.autoClear = true; r.setRenderTarget(rt); r.render(ground, plan); r.setRenderTarget(old); r.setClearColor(clearC, a); r.autoClear = ac;
 		},
-		dispose() { for (const im of given) im.customDepthMaterial = undefined; for (const d of depths.values()) d.dispose(); rt.dispose(); lawn.dispose(); block.dispose(); for (const m of meshes) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); } ground.clear(); },
+		dispose() { for (const im of given) im.customDepthMaterial = undefined; for (const d of depths.values()) d.dispose(); rt.dispose(); lawn.dispose(); meadow.dispose(); block.dispose(); for (const m of meshes) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); } ground.clear(); },
 	};
 }
