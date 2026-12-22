@@ -57,7 +57,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v1.33.0 「층층마다」';
+const GAME_VERSION = 'v1.33.1 「마우스 꽉」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
@@ -396,19 +396,38 @@ function keyOf(e) {
 	if (/^Arrow/.test(c)) return c.toLowerCase();
 	return (e.key || '').toLowerCase();
 }
-// Pointer lock: Safari/embedded browsers can refuse it (or it fails outside a click). Never leave an unhandled rejection,
-// and fall back to "hold a mouse button and drag to look" when it is unavailable.
+// Mouse lock. While playing, the cursor belongs to the game; only ESC (or opening a window) frees it.
+// Browsers refuse a lock request that has no recent click or key press behind it (the town takes seconds to build after
+// "start"), and for about a second after ESC. A refusal is therefore normal: retry while the click still counts, then wait
+// for the next click or movement key (#lockHint says so). Only a browser that refuses clicks too, and never locked once,
+// gets the "hold a mouse button and drag to look" fallback, and every click there tries the lock again.
+const plock = { ever: false, tries: 0, badClicks: 0, timer: 0, lostT: -1e9, escT: -1e9, prev: 0, prevT: 0, frameMs: 16 };
+const wantsLock = () => !isTouch && game.started && !uiOpen && !photo.active && $('chatBar').hidden && !blockedNow;
 function lockPointer() {
-	if (isTouch || !canvas.requestPointerLock) { mouse.noLock = !isTouch; return; }
-	try {
-		const r = canvas.requestPointerLock();
-		r?.catch?.(() => { if (!mouse.locked) noLockFallback(); });
-	} catch { noLockFallback(); }
+	plock.tries = 0;
+	requestLock();
 }
-function noLockFallback() {
-	if (isTouch || mouse.noLock) return;
-	mouse.noLock = true;
-	if (game.started) toast('마우스를 누른 채 끌어서 둘러보세요');
+function requestLock() {
+	clearTimeout(plock.timer); plock.timer = 0;
+	if (isTouch) { mouse.noLock = false; return; }
+	if (!canvas.requestPointerLock) { mouse.noLock = true; return; }
+	if (document.pointerLockElement === canvas) return;
+	// a window was closed with ESC: a lock taken while that key is still down is dropped at once, which would open the menu
+	if (keys.has('escape') && performance.now() - plock.escT < 1000) { plock.timer = setTimeout(() => { plock.timer = 0; if (wantsLock()) requestLock(); }, 60); return; }
+	try { canvas.requestPointerLock()?.catch?.(lockRefused); } catch { lockRefused(); }
+}
+function lockRefused() { // can be called twice for one refusal (promise and event)
+	if (plock.timer || mouse.locked || mouse.noLock || !wantsLock()) return;
+	if (navigator.userActivation && !navigator.userActivation.isActive) return; // needs a new click or key press
+	if (++plock.tries <= 5) { plock.timer = setTimeout(() => { plock.timer = 0; if (wantsLock()) requestLock(); }, 350); return; }
+	if (!plock.ever && ++plock.badClicks >= 2) { mouse.noLock = true; toast('마우스를 누른 채 끌어서 둘러보세요'); }
+}
+setInterval(() => { $('lockHint').hidden = !wantsLock() || mouse.locked || mouse.noLock || !!plock.timer; }, 250);
+// Some browsers report a single huge jump while the mouse is locked, which would throw the view around.
+function mouseSpike(e) {
+	const now = performance.now(), m = Math.hypot(e.movementX, e.movementY), prev = now - plock.prevT < 120 ? plock.prev : 0;
+	plock.prev = m; plock.prevT = now;
+	return m > clamp(plock.frameMs * 12, 250, 700) && m > prev * 5;
 }
 addEventListener('keydown', e => {
 	if (e.isComposing && e.keyCode === 229 && !e.code) return;
@@ -416,7 +435,8 @@ addEventListener('keydown', e => {
 	if (['tab', ' ', 'arrowup', 'arrowdown'].includes(k) && game.started) e.preventDefault();
 	if (!keys.has(k)) pressed.add(k);
 	keys.add(k);
-	if (k === 'escape') onEscape();
+	if (k === 'escape') { if (!e.repeat) { plock.escT = performance.now(); onEscape(); } }
+	else if (!e.repeat && !mouse.locked && !mouse.noLock && /^([wasd ]|arrow.+)$/.test(k) && wantsLock()) lockPointer();
 });
 addEventListener('keyup', e => {
 	const k = keyOf(e);
@@ -432,6 +452,7 @@ canvas.addEventListener('mousedown', e => {
 	if (isTouch) return;
 	if (!mouse.locked && !mouse.noLock) { lockPointer(); return; }
 	if (mouse.noLock) {
+		lockPointer();
 		// fallback without pointer lock: drag to look, a click without dragging fires once (on mouseup)
 		mouse.drag = true; mouse.dragDist = 0;
 		if (e.button === 2) mouse.right = true;
@@ -446,15 +467,22 @@ addEventListener('mouseup', e => {
 });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('mousemove', e => {
+	if (mouse.locked && !isTouch && mouseSpike(e)) return;
 	if (mouse.locked || photo.drag || (mouse.noLock && mouse.drag && game.started && !uiOpen)) { mouse.dx += e.movementX; mouse.dy += e.movementY; mouse.lastMove = performance.now(); if (mouse.drag) mouse.dragDist = (mouse.dragDist || 0) + Math.abs(e.movementX) + Math.abs(e.movementY); }
 });
 canvas.addEventListener('wheel', e => { if (game.started && !uiOpen) { const dir = Math.sign(e.deltaY); cycleWeapon(dir); } }, { passive: true });
-document.addEventListener('pointerlockerror', () => { if (!mouse.locked) noLockFallback(); });
+document.addEventListener('pointerlockerror', lockRefused);
 document.addEventListener('pointerlockchange', () => {
 	if (isTouch) { if (document.pointerLockElement) document.exitPointerLock(); return; }
 	mouse.locked = document.pointerLockElement === canvas;
-	if (mouse.locked) mouse.noLock = false;
-	if (!mouse.locked && game.started && !uiOpen && !photo.active && !game.fading) openPause();
+	mouse.dx = mouse.dy = 0;
+	if (mouse.locked) {
+		mouse.noLock = mouse.drag = false; plock.ever = true; plock.badClicks = 0;
+		if (!wantsLock()) document.exitPointerLock(); // a window opened before the lock arrived (phone -> map)
+		return;
+	}
+	mouse.left = mouse.right = false; plock.lostT = performance.now();
+	if (wantsLock() && !game.fading) openPause();
 });
 function onEscape() {
 	if (!game.started) return;
@@ -462,10 +490,10 @@ function onEscape() {
 	if (uiOpen === 'shop') { closeShop(); return; }
 	if (uiOpen === 'mini') { fun.closeMini(); return; }
 	if (uiOpen === 'phone') { closePhone(); return; }
-	if (uiOpen === 'map') { $('bigmap').hidden = true; uiOpen = null; return; }
+	if (uiOpen === 'map') { closeBigMap(); return; }
 	if (uiOpen === 'net') { closeNet(); return; }
 	if (uiOpen === 'padedit') { padEditor.close(false); return; }
-	if (uiOpen === 'pause') { closePause(); return; }
+	if (uiOpen === 'pause') { if (performance.now() - plock.lostT > 300) closePause(); return; } // the ESC that freed the mouse may arrive as a key too
 	openPause();
 }
 
@@ -2928,7 +2956,7 @@ function updateHUD(dt) {
 
 // ================================================================ pause menu & settings
 function openPause() {
-	uiOpen = 'pause'; $('pause').hidden = false;
+	uiOpen = 'pause'; $('pause').hidden = false; document.exitPointerLock?.();
 	$('qPause').value = S.quality; $('realPause').value = S.real || 'auto'; $('avatarSel').value = S.avatar ?? 0; $('viewSel').value = S.view; $('sens').value = S.sens; $('fov').value = S.fov; $('flyInv').value = S.flyInvert ? 'on' : 'off'; $('tod').value = Math.floor(S.clock); $('timeSpeed').value = S.timeSpeed; $('runMode').value = S.runMode || 'button'; $('wheelSens').value = S.wheelSens || 1.6; $('wheelSensV').textContent = (S.wheelSens || 1.6).toFixed(1); $('orientSel').value = S.orient || 'landscape'; $('autoResSel').value = S.autoRes === false ? 'off' : 'on';
 	updateAdminBadge();
 }
@@ -3662,6 +3690,7 @@ function frame(now) {
 	requestAnimationFrame(frame);
 	const raw = now - last;
 	const dt = Math.min(.05, raw / 1000); last = now;
+	plock.frameMs = raw;
 	syncViewport(); applyOrient();
 	if (!game.started || online.blocked) return;
 	online.update(dt); updateGuard();
