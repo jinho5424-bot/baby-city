@@ -74,6 +74,7 @@ export function createOnline(ctx) {
 		const obj = MD.makeVehicle(c.t, c.col || MD.VEHICLES[c.t].color, { police: c.t === 'police' });
 		registerCar(obj);
 		const u = obj.userData;
+		if (MD.VEHICLES[c.t].light) { ctx.scene.add(obj); r.car = { obj, a: c.a, vf: 0, throttle: 0, driver: 'npc', V: MD.VEHICLES[c.t] }; return; } // his own body rides it
 		const occ = MD.makeOccupant(r.look); if (u.seat) occ.position.set(...MD.riderAt(u, u.V)); (u.body || obj).add(occ);
 		ctx.scene.add(obj);
 		r.car = { obj, a: c.a, vf: 0, V: MD.VEHICLES[c.t] };
@@ -230,7 +231,7 @@ export function createOnline(ctx) {
 			const m = { i: id, u: pid, n: name, p: L.p.map(r2), y: r2(L.yaw), k: r2(L.k), r: r2(L.run), a: r2(L.aim), g: L.ground ? 1 : 0, w: L.weapon, wb: L.weaponBase, pc: r2(L.pitch), d: L.dead ? 1 : 0, h: Math.round(L.health), l: myLook() };
 			if (ctx.isAdmin?.()) m.ad = 1;
 			if (L.x) Object.assign(m, L.x);
-			if (L.car) m.c = { t: L.car.type, col: L.car.color, sr: L.car.siren ? 1 : 0, a: r2(L.car.a), vf: r2(L.car.vf), st: r2(L.car.steer || 0) };
+			if (L.car) m.c = { t: L.car.type, col: L.car.color, sr: L.car.siren ? 1 : 0, a: r2(L.car.a), vf: r2(L.car.vf), st: r2(L.car.steer || 0) }; if (L.car?.pedal) m.c.th = 1;
 			pub(cli, base + 's', m);
 		}
 		// animate remotes
@@ -254,7 +255,8 @@ export function createOnline(ctx) {
 				o.position.copy(r.pos); o.rotation.set(0, r.car.a, 0);
 				for (const w of u.wheels || []) { w.spin.rotation.x += (c.vf || 0) / (r.car.V.wr || .33) * dt; if (w.front) w.pivot.rotation.y = (c.st || 0) * .5; }
 				if (u.siren) { const on = c.sr && Math.floor(now / 170) % 2; u.siren.r.emissiveIntensity = c.sr ? (on ? 12 : .5) : 0; u.siren.b.emissiveIntensity = c.sr ? (on ? .5 : 12) : 0; }
-				r.model.visible = false; o.userData.camD = cam.distanceTo(r.pos); carLod(o, cam.distanceTo(r.pos) > 50);
+				r.model.visible = false; if (r.car.V.light) { const q = r.car; q.vf = c.vf || 0; q.throttle = c.th || 0; q.steerA = (c.st || 0) * .5 / (1 + Math.abs(q.vf) * .035); const want = Math.max(-.6, Math.min(.6, q.vf * q.vf * Math.tan(q.steerA) / q.V.wb * -.021)); q.roll = (q.roll || 0) + (want - (q.roll || 0)) * (1 - Math.exp(-6 * dt)); for (const w of u.wheels) if (w.front) w.pivot.rotation.y = q.steerA; u.move(q, dt); r.model.visible = true; ctx.ride?.(q, r.model); }
+				o.userData.camD = cam.distanceTo(r.pos); carLod(o, cam.distanceTo(r.pos) > 50);
 				r.tagY = (r.car.V.H || 1.5) + .5;
 			} else {
 				r.yaw = lerpA(r.yaw, m.y ?? r.yaw, 1 - Math.exp(-14 * dt));

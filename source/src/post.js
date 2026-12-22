@@ -27,6 +27,34 @@ const swap = (s, from, to, n = 1) => {
 	THREE.ShaderChunk.lights_fragment_begin = s;
 }
 
+// ---------------------------------------------------------------- soft sun shadows: 4 reads instead of 16
+// The soft shadow is a 4x4 block of compared depths with weights (1-f, 1, 1, f) each way. The graphics chip compares and
+// blends 2x2 texels in one read, so four reads at the right places add up to exactly those weights.
+// three-patch.mjs gives the shadow map the depth texture this reads.
+{
+	let s = THREE.ShaderChunk.shadowmap_pars_fragment;
+	s = swap(s, 'uniform sampler2D directionalShadowMap[ NUM_DIR_LIGHT_SHADOWS ];', `#ifdef SHADOWMAP_TYPE_PCF_SOFT
+		uniform highp sampler2DShadow directionalShadowMap[ NUM_DIR_LIGHT_SHADOWS ];
+		#else
+		uniform sampler2D directionalShadowMap[ NUM_DIR_LIGHT_SHADOWS ];
+		#endif`);
+	const at = s.lastIndexOf('#endif');
+	THREE.ShaderChunk.shadowmap_pars_fragment = s.slice(0, at) + `
+	#ifdef SHADOWMAP_TYPE_PCF_SOFT
+	float getShadow( highp sampler2DShadow shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, vec4 shadowCoord ) {
+		shadowCoord.xyz /= shadowCoord.w;
+		shadowCoord.z += shadowBias;
+		if ( shadowCoord.x < 0.0 || shadowCoord.x > 1.0 || shadowCoord.y < 0.0 || shadowCoord.y > 1.0 || shadowCoord.z > 1.0 ) return 1.0;
+		vec2 f = fract( shadowCoord.xy * shadowMapSize + 0.5 ), uv = shadowCoord.xy * shadowMapSize - f;
+		vec2 wa = 2.0 - f, wb = 1.0 + f, a = ( uv - 1.0 + 1.0 / wa ) / shadowMapSize, b = ( uv + 1.0 + f / wb ) / shadowMapSize;
+		float z = shadowCoord.z, shadow = ( wa.x * wa.y * texture( shadowMap, vec3( a, z ) ) + wb.x * wa.y * texture( shadowMap, vec3( b.x, a.y, z ) )
+			+ wa.x * wb.y * texture( shadowMap, vec3( a.x, b.y, z ) ) + wb.x * wb.y * texture( shadowMap, vec3( b, z ) ) ) / 9.0;
+		return mix( 1.0, shadow, shadowIntensity );
+	}
+	#endif
+` + s.slice(at);
+}
+
 // ---------------------------------------------------------------- ambient occlusion
 // The stock pass, reading depth from the finished picture, rebuilds the surface direction from 9 depth reads for the
 // centre and again for each of the 16 blur samples. Here it is worked out once per pixel into a texture both steps read.
