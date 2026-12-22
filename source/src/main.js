@@ -576,7 +576,7 @@ function buildEverything() {
 		beep: f => sfxTone(f, .12, 'sine', .08), hits: () => tut.hits, rot: () => touchRot, crimePoi: () => world.pois.crime,
 		setUi: v => { uiOpen = v; if (v) document.exitPointerLock?.(); else lockPointer(); },
 	});
-	life = createLife({ S, $, fmt, toast, save, applyLook, phonePage, phoneBtn, reopen: k => { const st = $('shopList').scrollTop; openShop(k); $('shopList').scrollTop = st; } });
+	life = createLife({ S, $, fmt, toast, save, applyLook, bodies: () => useRealModels() ? AS : null, wear: i => AS.wantAvatarIdx(player.model, i), shopOpen: () => uiOpen === 'shop', phonePage, phoneBtn, reopen: k => { const st = $('shopList').scrollTop; openShop(k); $('shopList').scrollTop = st; } });
 	drawStaticMap();
 	// markers
 	setupUnderworld();
@@ -2263,7 +2263,7 @@ function interactions(dt) {
 		else if (world.stores.some(st => near(st))) { prompt = '<kbd>F</kbd> 편의점 · 응애24'; if (pressed.has('f')) openShop('store'); }
 		else if (near(world.pois.rangeLine, 4) && !game.rangeCh) { prompt = `<kbd>R</kbd> 사격 챌린지 30초 (최고 ${S.rangeBest || 0}발)`; if (pressed.has('r')) fun.startRange(); }
 		else if (near(world.pois.arcade)) { prompt = '<kbd>F</kbd> 오락실 · 볼링 & 스크린 골프'; if (pressed.has('f')) openShop('arcade'); }
-		else if (near(world.pois.clothes)) { prompt = '<kbd>F</kbd> 하버 부티크 · 의류 매장'; if (pressed.has('f')) openShop('clothes'); }
+		else if (world.clothesShops.some(q => near(q))) { prompt = '<kbd>F</kbd> 옷가게 · 캐릭터·옷 바꾸기'; if (pressed.has('f')) openShop('clothes'); }
 		else if (near(world.pois.barber)) { prompt = '<kbd>F</kbd> 바버샵 · 미용실 & 타투'; if (pressed.has('f')) openShop('barber'); }
 		else if (near(world.pois.realty)) { prompt = '<kbd>F</kbd> 하버 부동산 · 집·차고 구매'; if (pressed.has('f')) openShop('homes'); }
 		else if (craft && (cp = craft.prompt())) prompt = cp;
@@ -2744,7 +2744,7 @@ function mapPlaces() {
 	add(P.hospital, '#ff8a8a', '병원', 'hosp');
 	add(P.garage, '#e7ca79', '정비소', 'fix');
 	add(P.barber, '#e7a0d0', '바버샵 · 미용실·타투', 'barber');
-	add(P.clothes, '#e7a0d0', '의류 매장', 'barber');
+	for (const q of world.clothesShops) add(q, '#e7a0d0', '옷가게 · 캐릭터 변경', 'barber');
 	add(P.home, '#9fd7ff', '내 집 (기본)', 'home');
 	for (const st of world.stores) add(st, '#3ad07a', '응애24', 'store');
 	for (const g of gasStations()) add(g, '#ff5a5a', '주유소 OIL 24', 'gas');
@@ -2918,7 +2918,7 @@ function updateHUD(dt) {
 // ================================================================ pause menu & settings
 function openPause() {
 	uiOpen = 'pause'; $('pause').hidden = false; document.exitPointerLock?.();
-	$('qPause').value = S.quality; $('realPause').value = S.real || 'auto'; $('avatarSel').value = S.avatar ?? 0; $('viewSel').value = S.view; $('sens').value = S.sens; $('fov').value = S.fov; $('volSfx').value = S.volSfx ?? 1; $('volMusic').value = S.volMusic ?? 1; $('flyInv').value = S.flyInvert ? 'on' : 'off'; $('tod').value = Math.floor(S.clock); $('timeSpeed').value = S.timeSpeed; $('runMode').value = S.runMode || 'button'; $('wheelSens').value = S.wheelSens || 1.6; $('wheelSensV').textContent = (S.wheelSens || 1.6).toFixed(1); $('orientSel').value = S.orient || 'landscape'; $('autoResSel').value = S.autoRes === false ? 'off' : 'on';
+	$('qPause').value = S.quality; $('realPause').value = S.real || 'auto'; $('viewSel').value = S.view; $('sens').value = S.sens; $('fov').value = S.fov; $('volSfx').value = S.volSfx ?? 1; $('volMusic').value = S.volMusic ?? 1; $('flyInv').value = S.flyInvert ? 'on' : 'off'; $('tod').value = Math.floor(S.clock); $('timeSpeed').value = S.timeSpeed; $('runMode').value = S.runMode || 'button'; $('wheelSens').value = S.wheelSens || 1.6; $('wheelSensV').textContent = (S.wheelSens || 1.6).toFixed(1); $('orientSel').value = S.orient || 'landscape'; $('autoResSel').value = S.autoRes === false ? 'off' : 'on';
 	$('fpsSel').value = S.showFps ? 'on' : 'off';
 	updateAdminBadge();
 }
@@ -3281,8 +3281,6 @@ const admin = createAdmin({
 });
 updateAdminBadge();
 $('qPause').onchange = e => { S.quality = e.target.value; DR.scale = 1; DR.level = 0; DR.wait = 4; DR.hold = 0; setupPost(); save(); };
-$('avatarSel').innerHTML = AS.PEOPLE_LABELS.map((l, i) => `<option value="${i}">${l}</option>`).join('');
-$('avatarSel').onchange = e => { S.avatar = +e.target.value; save(); };
 $('realPause').onchange = e => { S.real = e.target.value; save(); toast('다음에 게임을 시작할 때 적용됩니다'); };
 $('viewSel').onchange = e => { S.view = e.target.value; };
 $('sens').oninput = e => S.sens = +e.target.value;
