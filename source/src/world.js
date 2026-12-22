@@ -18,6 +18,7 @@ export const ZONE_X = 2000; // beyond this x there is no island, only the indoor
 export const world = {
 	zone: null, // { solids, h }
 	solids: [],    // {x0,z0,x1,z1,h,kind}
+	walls: [],     // big opaque boxes made with boxAt(): what is behind them is not drawn (occlude.js)
 	lots: [],
 	buildings: [], // everything with a door: { name, type, x0, z0, x1, z1, door, out, roof: { x, y, z, yaw } }
 	pois: {},      // named interaction points
@@ -56,9 +57,12 @@ function lotAt(i, j) {
 
 // ---------------------------------------------------------------- geometry batching
 const col = new THREE.Color();
+const SEE_THROUGH = new Set(['glassFront', 'balcony', 'wire', 'water']);
 class Batch {
 	constructor() { this.g = {}; }
 	add(key, geo, color) {
+		const b = geo.userData.box;
+		if (b && !SEE_THROUGH.has(key) && b.x1 - b.x0 > 3 && b.z1 - b.z0 > 3 && b.y1 - b.y0 > 2.5) world.walls.push(b);
 		geo = MD.clean(geo);
 		const n = geo.attributes.position.count;
 		const c = new Float32Array(n * 3);
@@ -109,7 +113,8 @@ function worldUV(geo, scale = 4) {
 function boxAt(x0, y0, z0, x1, y1, z1, uvScale = 4) {
 	const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0);
 	g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
-	return worldUV(g.ni(), uvScale);
+	const out = worldUV(g.ni(), uvScale); out.userData.box = { x0, y0, z0, x1, y1, z1 };
+	return out;
 }
 function planeAt(x0, z0, x1, z1, y = 0, uvScale = 4) {
 	const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0);
@@ -231,20 +236,24 @@ export function buildWorld(scene, env) {
 
 	// ----- street furniture along sidewalks
 	let lampN = 0;
+	const inStreet = (A, v) => A.some(q => Math.abs(q - v) < ROAD + .6); // no lamp or tree in the middle of a crossing
 	for (const z of RZ) for (let x = X0 + 10; x < X1 - 5; x += 26) {
 		if (RX.some(rx => Math.abs(rx - x) < 13)) continue;
 		for (const s of [-1, 1]) {
 			const lx = x + (s > 0 ? 13 : 0), lz = z + s * (ROAD + .7);
-			addInst('lamp', lx, CURB, lz, s > 0 ? Math.PI : 0);
-			world.lamps.push(new THREE.Vector3(lx, 6, lz - s * 1.45));
-			solid(lx - .15, lz - .15, lx + .15, lz + .15, 6, 'pole');
-			if (lampN++ % 3 === 0) { addInst('tree', lx + 6, CURB, z + s * 6.6, rnd() * 6, .8 + rnd() * .3); solid(lx + 5.8, z + s * 6.6 - .2, lx + 6.2, z + s * 6.6 + .2, 3, 'trunk'); }
+			if (!inStreet(RX, lx)) {
+				addInst('lamp', lx, CURB, lz, s > 0 ? Math.PI : 0);
+				world.lamps.push(new THREE.Vector3(lx, 6, lz - s * 1.45));
+				solid(lx - .15, lz - .15, lx + .15, lz + .15, 6, 'pole');
+			}
+			if (lampN++ % 3 === 0) { const turn = rnd() * 6, size = .8 + rnd() * .3; if (inStreet(RX, lx + 6)) continue; addInst('tree', lx + 6, CURB, z + s * 6.6, turn, size); solid(lx + 5.8, z + s * 6.6 - .2, lx + 6.2, z + s * 6.6 + .2, 3, 'trunk'); }
 		}
 	}
 	for (const x of RX) for (let z = Z0 + 10; z < Z1 - 5; z += 26) {
 		if (RZ.some(rz => Math.abs(rz - z) < 13)) continue;
 		for (const s of [-1, 1]) {
 			const lx = x + s * (ROAD + .7), lz = z + (s > 0 ? 13 : 0);
+			if (inStreet(RZ, lz)) continue;
 			addInst('lamp', lx, CURB, lz, s > 0 ? -Math.PI / 2 : Math.PI / 2);
 			world.lamps.push(new THREE.Vector3(lx - s * 1.45, 6, lz));
 			solid(lx - .15, lz - .15, lx + .15, lz + .15, 6, 'pole');
