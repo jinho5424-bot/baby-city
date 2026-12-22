@@ -138,6 +138,7 @@ body.touch #onBadge{top:calc(54px + var(--sat))}
 .netp{max-height:86vh;overflow:auto;width:min(560px,94vw)}.netp h3{margin:12px 0 6px;font-size:15px}.netp .row{display:flex!important;justify-content:space-between;align-items:center;gap:8px;margin:4px 0;padding:4px 0}.netp .row>span:first-child{flex:1;min-width:0;text-align:left}.netp .row small{display:block}.netp .btn{width:auto;display:inline-block;margin:4px 4px 0 0}
 .netp .dim{opacity:.7;font-size:12px}.netp .btn.sm{padding:4px 10px;font-size:13px;flex:none}.netp input{padding:6px 8px;border-radius:6px;border:1px solid #ffffff30;background:#0008;color:#fff;font-size:16px;flex:1}
 #chatBar #chatMode{background:#3a4b5a;padding:0 10px}
+#lockHint{position:fixed;left:50%;top:58%;transform:translateX(-50%);padding:12px 20px;font:700 15px system-ui;white-space:nowrap}
 #ver{position:fixed;right:calc(6px + var(--sar));bottom:calc(3px + var(--sab));font:600 10px system-ui;color:#ffffff80;text-shadow:0 1px 2px #000;pointer-events:none;z-index:101}
 #mapClose{align-self:center;font-size:16px;padding:10px 28px}
 .bigmap canvas{max-width:calc(94 * var(--vw));max-height:calc(86 * var(--vh));border-radius:10px;box-shadow:0 10px 40px #000}
@@ -247,6 +248,7 @@ body.pui #modeHud{top:calc(236px + var(--sat))}
 	<div id="scopeOv" hidden><i></i></div>
 	<div class="prompt glass" id="prompt" hidden></div>
 	<div class="toast glass" id="toast"></div>
+	<div class="glass" id="lockHint" hidden>🖱️ 화면을 클릭하면 마우스가 게임에 고정돼요 · 풀 때는 ESC</div>
 	<div class="speedo glass" id="speedo" hidden><b id="gearHud" class="gearHud">P</b><strong id="kmh">0</strong><span>KM/H</span><div class="small" id="carname"></div></div>
 	<div class="controls glass" id="controls">
 		<div><span>이동 / 달리기 / 점프</span><span><kbd>WASD</kbd><kbd>SHIFT</kbd><kbd>SPACE</kbd></span></div>
