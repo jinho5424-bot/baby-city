@@ -134,7 +134,7 @@ export function createBounty(c, mobs) {
 		m.shootT = 1.2 + Math.random() * 1.3;
 		const from = n.pos.clone().add(new V3(0, 1.4, 0)), to = pp().clone().add(new V3((Math.random() - .5) * .8, 1 + Math.random() * .6, (Math.random() - .5) * .8)), dir = to.clone().sub(from).normalize();
 		if (c.raySolids(from, dir, d) < d - 1) return;
-		c.tracer(from, to); c.muzzleFlash(from.clone().addScaledVector(dir, .5), dir); c.sfxShot('pistol', Math.max(.2, 1 - d / 60));
+		c.tracer(from, to); c.muzzleFlash(from.clone().addScaledVector(dir, .5), dir); c.sfxShot('pistol', Math.max(.2, 1 - d / 60), 'pistol', false, from);
 		if (Math.random() < (d < 12 ? .42 : .24)) { if (p.car) p.car.health = Math.max(5, p.car.health - 3); else c.hurtPlayer(5 + g.target.stars, true); }
 	}
 

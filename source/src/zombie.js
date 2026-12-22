@@ -55,11 +55,11 @@ export function createZombie(c, mobs) {
 	function local(g, n, dt) {
 		const m = n.mob, p = c.player(), T = m.T;
 		n.aim = .85; n.punch = Math.max(0, n.punch - dt * 2.4);
-		if ((m.groanT = (m.groanT ?? Math.random() * 9) - dt) < 0) { m.groanT = 6 + Math.random() * 9; const d = n.pos.distanceTo(c.camera.position); if (d < 28) c.groan((m.seed % 5) * 6 + (T.scale > 1.2 ? -28 : 0), 1 - d / 28); }
+		if ((m.groanT = (m.groanT ?? Math.random() * 9) - dt) < 0) { m.groanT = 6 + Math.random() * 9; const d = n.pos.distanceTo(c.camera.position); if (d < 28) c.groan((m.seed % 5) * 6 + (T.scale > 1.2 ? -28 : 0), 1 - d / 28, n); }
 		if (p.dead || m.biteT > 0) return;
 		const q = pp(), reach = (p.car ? 2.3 : 1.35) * (T.scale || 1);
 		if (Math.hypot(q.x - n.pos.x, q.z - n.pos.z) > reach || Math.abs(q.y - n.pos.y) > 1.9) return;
-		m.biteT = 1.05; n.punch = 1;
+		m.biteT = 1.05; n.punch = 1; c.groan(T.scale > 1.2 ? -28 : 0, 1, n, 'attack');
 		if (p.car) { p.car.health = Math.max(0, p.car.health - T.dmg * .6 * (p.car.V.armorK || 1)); c.sfxThud(.5); } else { c.hurtPlayer(T.dmg * (.85 + (g.meta.w || 1) * .04)); c.sfxThud(.35); }
 	}
 	// out of sight on a pavement, 34-58 m from somebody who is still standing and never close to anyone
@@ -147,6 +147,7 @@ export function createZombie(c, mobs) {
 		if (!run) return;
 		const kills = run.grp.meta.k?.[online.id] || 0, pay = kills * KILL_PAY;
 		if (pay) S.cash += pay;
+		if (kills) c.score('zom', kills);
 		S.zBest = Math.max(S.zBest || 0, run.paid);
 		mobs.close(run.grp); run = null; showCrate(false);
 		restoreCity(); takeBack(); c.save();

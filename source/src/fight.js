@@ -131,7 +131,7 @@ export function createFight(ctx) {
 		f.st = Math.min(100, f.st + dt * (p.guard > .5 ? 12 : 26)); f.comboT -= dt; if (f.comboT < 0) f.combo = 0;
 		if (live && mouse.clicked && p.fireT <= 0) {
 			const w = f.armed ? MD.WEAPONS[p.weapon] : MD.WEAPONS[0];
-			if (f.st < 9) say('숨이 차요', .5); else { p.fireT = f.armed ? w.rate * .9 : .34; f.st -= f.armed ? 14 : 9; f.combo++; f.comboT = 1.1; f.drop = .3; if (!f.armed && f.combo % 2 === 0) p.punchL = 1; else p.punch = 1; f.land = .11; ctx.tone(160, .05, 'triangle', .07); }
+			if (f.st < 9) say('숨이 차요', .5); else { p.fireT = f.armed ? w.rate * .9 : .34; f.st -= f.armed ? 14 : 9; f.combo++; f.comboT = 1.1; f.drop = .3; if (!f.armed && f.combo % 2 === 0) p.punchL = 1; else p.punch = 1; f.land = .11; if (!ctx.swing(f.armed && w.blade)) ctx.tone(160, .05, 'triangle', .07); }
 		}
 		if (f.land > 0 && (f.land -= dt) <= 0 && live) playerHit();
 		p.guard = lerp(p.guard || 0, live && mouse.right && f.drop <= 0 && f.st > 3 ? 1 : f.phase === 'over' ? 0 : .35, 1 - Math.exp(-16 * dt)); p.punchL = Math.max(0, (p.punchL || 0) - dt * 2.5);

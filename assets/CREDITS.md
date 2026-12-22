@@ -24,8 +24,8 @@ Everything was trimmed, levelled and converted to MP3; some effects are layered 
 | hits.mp3 — glass | Glass Break, Till Behrend | CC0 | https://opengameart.org/content/glass-break |
 | hits.mp3 — crash layers | Metal Impact Sounds, BMacZero | CC0 | https://opengameart.org/content/metal-impact-sounds |
 | hits.mp3 — crash layer | Crash Collision, qubodup | CC0 | https://opengameart.org/content/crash-collision |
-| hits.mp3 — explosions | 2 High Quality Explosions, Michel Baradari | CC-BY 3.0 | https://opengameart.org/content/2-high-quality-explosions |
-| steps.mp3 | Footsteps on different surfaces, congusbongus; from recordings by swuing, EminYILDIRIM (CC-BY 3.0) and Ali_6868 (CC0) on freesound.org | CC-BY 3.0 | https://opengameart.org/content/footsteps-on-different-surfaces |
+| blast.mp3 — low layer | 2 High Quality Explosions, Michel Baradari | CC-BY 3.0 | https://opengameart.org/content/2-high-quality-explosions |
+| steps.mp3 — gravel, water | Footsteps on different surfaces, congusbongus; from recordings by swuing, EminYILDIRIM (CC-BY 3.0) and Ali_6868 (CC0) on freesound.org | CC-BY 3.0 | https://opengameart.org/content/footsteps-on-different-surfaces |
 | car.mp3 — engine | Car Engine Loop, qubodup | CC-BY 3.0 | https://opengameart.org/content/car-engine-loop-96khz-4s |
 | car.mp3 — tyres | Car tire squeal skid loop, audible-edge (Tom Haigh) | CC-BY 3.0 | https://opengameart.org/content/car-tire-squeal-skid-loop |
 | car.mp3 — engine start | Car engine start 01, looneybits | CC0 | https://opengameart.org/content/car-engine-start-01 |
@@ -68,5 +68,34 @@ Everything was trimmed, levelled and converted to MP3; some effects are layered 
 | human.mp3 — women's pain and death | Woman in Pain 1 and 2, silversatyr | CC-BY 4.0 | https://freesound.org/people/silversatyr/ |
 | air.mp3 — jet | Jet Plane Wind Noise Loop of a KC-135 Stratotanker 4, qubodup | CC0 | https://freesound.org/people/qubodup/sounds/162414/ |
 | air.mp3 — propeller | Airplane inside ambient - cessna 414 condenser, Daveshu88 | CC0 | https://freesound.org/people/Daveshu88/sounds/325845/ |
+| steps.mp3 — road | Footsteps on concrete, florianreichelt | CC0 | https://freesound.org/people/florianreichelt/sounds/459964/ |
+| steps.mp3 — grass | Footsteps_Grass_1.wav, SilentStrikeZ | CC0 | https://freesound.org/people/SilentStrikeZ/sounds/389625/ |
+| steps.mp3 — indoors | Footsteps on wooden flooring.wav, Rickmk2 | CC0 | https://freesound.org/people/Rickmk2/sounds/164315/ |
+| blast.mp3 — explosions | Explosion_Debris_Short_Stereo.wav, Nox_Sound | CC0 | https://freesound.org/people/Nox_Sound/sounds/560510/ |
+| blast.mp3 — explosions | Bomb Explosion, LilMati | CC0 | https://freesound.org/people/LilMati/sounds/523365/ |
+| blast.mp3 — explosions | Explosion and Rubble/Debris, deleted_user_1887925 | CC0 | https://freesound.org/people/deleted_user_1887925/sounds/132929/ |
+| moto.mp3 — motorcycle | Ducati Panigale V4.wav, rsn267 | CC0 | https://freesound.org/people/rsn267/sounds/584115/ |
+| truck.mp3 — truck and van engine | Bus Motor/Engine Sound Loop, qubodup | CC0 | https://freesound.org/people/qubodup/sounds/54909/ |
+| sport.mp3 — sports car engine | S63 AMG V8 Engine Revs, marcelweiss | CC0 | https://freesound.org/people/marcelweiss/sounds/505321/ |
+| animal.mp3 — dogs | LBS_FX DOG Small Alert Bark001.wav, LittleBigSounds | CC0 | https://freesound.org/people/LittleBigSounds/sounds/163459/ |
+| animal.mp3 — dogs | Single Dog Bark, kwahmah_02 | CC0 | https://freesound.org/people/kwahmah_02/sounds/277058/ |
+| animal.mp3 — dogs | Dog_Barking.wav, ken788 | CC0 | https://freesound.org/people/ken788/sounds/386766/ |
+| animal.mp3 — dogs | Dog_Bark_Agressive.wav, ivolipa | CC0 | https://freesound.org/people/ivolipa/sounds/332176/ |
+| animal.mp3 — dogs | dog_growling_mono_4824.wav, Mystikuum | CC0 | https://freesound.org/people/Mystikuum/sounds/401820/ |
+| zombie.mp3 | groaning.mp3, Philip_Daniels | CC0 | https://freesound.org/people/Philip_Daniels/sounds/244320/ |
+| zombie.mp3 | Burp Monster Zombie groan moan, EricsSoundschmiede | CC0 | https://freesound.org/people/EricsSoundschmiede/sounds/463721/ |
+| zombie.mp3 | Zombie Attack, soykevin | CC0 | https://freesound.org/people/soykevin/sounds/213509/ |
+| zombie.mp3 | Zombie, nanity05 | CC0 | https://freesound.org/people/nanity05/sounds/193759/ |
+| zombie.mp3 | Zombie Hit 1.wav, tonsil5 | CC0 | https://freesound.org/people/tonsil5/sounds/555420/ |
+| foley.mp3 — swings | Whoosh, qubodup | CC0 | https://freesound.org/people/qubodup/sounds/60013/ |
+| foley.mp3 — swings | Swing Woosh, Jofae | CC0 | https://freesound.org/people/Jofae/sounds/389590/ |
+| foley.mp3 — till | Cash Register Purchase, Zott820 | CC0 | https://freesound.org/people/Zott820/sounds/209578/ |
+| foley.mp3 — parachute | Parachute Opening 2 Options, 2create | CC0 | https://freesound.org/people/2create/sounds/620310/ |
+| foley.mp3 — water | Foley_Natural_Water_Jump_Mono.wav, Nox_Sound | CC0 | https://freesound.org/people/Nox_Sound/sounds/585744/ |
+| foley.mp3 — water | POOL SWIMMING R-L, tbsounddesigns | CC0 | https://freesound.org/people/tbsounddesigns/sounds/530158/ |
+| nature.mp3 — birds | Park ambience - mostly birds, Mafon2 | CC0 | https://freesound.org/people/Mafon2/sounds/274175/ |
+| nature.mp3 — crickets | crickets, FreethinkerAnon | CC0 | https://freesound.org/people/FreethinkerAnon/sounds/129678/ |
+| air.mp3 — propeller layer | Propeller Plane, clif_creates | CC0 | https://freesound.org/people/clif_creates/sounds/251971/ |
+| sport.mp3 — electric motor | Some sounds, Ziph | CC0 | https://opengameart.org/content/some-sounds-0 |
 
 **Other spoken English lines** (`v-*.mp3`) are synthetic speech, not recordings of people: generated with Kokoro-82M (hexgrad, Apache License 2.0) through kokoro-onnx (MIT), then processed.
