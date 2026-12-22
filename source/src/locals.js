@@ -89,9 +89,9 @@ export function createLocals(c, mobs) {
 	// ---------------------------------------------------------------- open while somebody is near, closed when they leave
 	const places = [{ gid: 'army', kind: army, in: 90, out: 150, d: p => { const A = world.army; return Math.hypot(Math.max(A.x0 - p.x, 0, p.x - A.x1), Math.max(A.z0 - p.z, 0, p.z - A.z1)); } }, { gid: 'isle', kind: isle, in: 150, out: 210, d: p => Math.hypot(p.x - world.isle.x, p.z - world.isle.z) }];
 	let tick = 0, drum = 0, beat = 0, chest = null;
-	function update(dt, off) {
+	function update(dt) {
 		const p = at();
-		if ((tick -= dt) <= 0) { tick = .5; for (const q of places) { const d = q.d(p); if (!q.g && !off && d < q.in) q.g = mobs.open(q.gid, q.kind); else if (q.g && (off || d > q.out)) { mobs.close(q.g); q.g = null; } } }
+		if ((tick -= dt) <= 0) { tick = .5; for (const q of places) { const d = q.d(p); if (!q.g && d < q.in) q.g = mobs.open(q.gid, q.kind); else if (q.g && d > q.out) { mobs.close(q.g); q.g = null; } } }
 		const I = world.isle, d = Math.hypot(p.x - I.x, p.z - I.z);
 		if (!chest && d < 200) { chest = new THREE.Mesh(painted([[new THREE.BoxGeometry(.9, .45, .55), '#6a4426', [0, .22, 0]], [new THREE.CylinderGeometry(.275, .275, .9, 12, 1, false, 0, Math.PI), '#7a5030', [0, .45, 0], [0, 0, Math.PI / 2]], ...[-.32, 0, .32].map(x => [new THREE.BoxGeometry(.07, .74, .58), '#d8b040', [x, .36, 0]]), [new THREE.BoxGeometry(.14, .16, .06), '#f0cc58', [0, .42, .29]]]), cloth); chest.position.set(I.x - 7, c.groundY(I.x - 7, I.z - 11), I.z - 11); chest.castShadow = true; c.scene.add(chest); }
 		if (chest) chest.visible = d < 200;

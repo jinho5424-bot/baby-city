@@ -1,17 +1,14 @@
-// Bounty hunting, cops and robbers, zombie nights: one place that main.js talks to.
+// Bounty hunting and the people of the army base and the island: one place that main.js talks to.
 import { createMobs } from './mobs.js';
 import { createBounty } from './bounty.js';
-import { createZombie } from './zombie.js';
-import { createChase } from './chase.js';
 import { createLocals } from './locals.js';
 
 export function createModes(c) {
 	const $ = id => document.getElementById(id);
-	const { online, S } = c;
-	const mobs = createMobs(c);
-	c.busy = except => zombie?.run && except !== 'zombie' ? 'zombie' : chase?.state && except !== 'chase' ? 'chase' : except && except !== 'bounty' && bounty?.target ? 'bounty' : null;
-	let bounty = null, zombie = null, chase = null;
-	bounty = createBounty(c, mobs); zombie = createZombie(c, mobs); chase = createChase(c); const locals = createLocals(c, mobs);
+	const { S } = c;
+	const mobs = createMobs(c), bounty = createBounty(c, mobs), locals = createLocals(c, mobs);
+	// zombie mode (removed in v2.3.0) lent these guns; a game closed in the middle of it still has them
+	if (S.zLoan) { for (const i of S.zLoan) S.weapons[i] = false; S.zLoan = null; }
 
 	// ---------------------------------------------------------------- on-screen card
 	const box = $('modeHud'), el = {}; for (const k of ['Img', 'Title', 'Big', 'Bars', 'Line', 'Sub', 'Hp', 'Map']) el[k] = $('mode' + k);
@@ -19,7 +16,7 @@ export function createModes(c) {
 	const put = (k, v, f) => { if (shown[k] !== v) { shown[k] = v; f(v); } };
 	el.Img.onerror = () => { el.Img.hidden = true; };
 	function hud(dt) {
-		const h = zombie.hud() || chase.hud() || bounty.hud();
+		const h = bounty.hud();
 		put('on', !!h, v => { box.hidden = !v; document.body.classList.toggle('mode', v); }); if (!h) return;
 		put('img', h.img || '', v => { el.Img.hidden = !v; if (v) el.Img.src = v; });
 		put('title', h.title, v => el.Title.textContent = v); put('big', h.big, v => el.Big.textContent = v);
@@ -32,42 +29,34 @@ export function createModes(c) {
 
 	let pageT = 0;
 	return {
-		mobs, bounty, zombie, chase, locals,
+		mobs, bounty, locals,
 		// before the world step; returns the prompt to show, if any
 		update(dt) {
 			mobs.update(dt);
-			const a = zombie.update(dt), b = chase.update(dt), d = zombie.run || chase.state ? '' : c.game.inside ? '' : bounty.update(dt);
-			const e = c.game.inside ? '' : locals.update(dt, !!zombie.run || !!chase.state);
+			const a = c.game.inside ? '' : bounty.update(dt), b = c.game.inside ? '' : locals.update(dt);
 			hud(dt);
 			if ((pageT -= dt) <= 0) { pageT = .4; bounty.drawPage(); }
-			return a || b || d || e;
+			return a || b;
 		},
 		mobTick: mobs.tick,
-		app(id) { if (id === 'bounty') bounty.app(); else if (id === 'zombie') zombie.app(); else if (id === 'chase') chase.app(); else return false; return true; },
-		// the world keeps running behind the phone while one of these is on
-		get live() { return !!zombie.run || chase.state?.ph === 'run' || !!bounty.group; },
-		get quietCity() { return !!zombie.run || chase.state?.ph === 'run'; },
-		noCrime: () => !!zombie.run || chase.state?.ph === 'run' || !!bounty.suspect() && bounty.suspect().pos.distanceTo(c.player().pos) < 90,
-		onDie: () => zombie.onDie() || chase.onDie(),
-		onKilledBy: id => { if (!zombie.run && chase.state?.ph !== 'run') bounty.onKilledBy(id); },
-		friendly: r => zombie.friendly(r) || chase.friendly(r),
-		hidden: r => chase.hidden(r),
-		onEvent: m => bounty.onEvent(m) || zombie.onEvent(m) || chase.onEvent(m),
+		app(id) { if (id !== 'bounty') return false; bounty.app(); return true; },
+		// the world keeps running behind the phone during a bounty hunt
+		get live() { return !!bounty.group; },
+		noCrime: () => !!bounty.suspect() && bounty.suspect().pos.distanceTo(c.player().pos) < 90,
+		onKilledBy: bounty.onKilledBy,
+		onEvent: m => bounty.onEvent(m),
 		onGame: mobs.onGame,
-		onStatus(st) { if (st === 'on') bounty.onOnline(); else if (chase.state && !chase.state.solo) chase.end('연결이 끊겨 판이 끝났습니다'); },
+		onStatus(st) { if (st === 'on') bounty.onOnline(); },
 		stateExtra() {
 			const x = {};
 			if (bounty.target) x.bh = bounty.target.id;
 			if (S.headBounty) x.hb = S.headBounty;
-			if (c.game.wanted >= 3 && !zombie.run && !chase.state) x.wl = c.game.wanted;
-			if (zombie.run) x.zg = zombie.run.gid;
-			return Object.assign(x, chase.extra());
+			if (c.game.wanted >= 3) x.wl = c.game.wanted;
+			return x;
 		},
 		tag(r) {
-			const role = chase.role(r); if (role) return { text: (role === 'cop' ? '👮 ' : '🦹 ') + r.name, color: role === 'cop' ? '#7fb8ff' : '#ff8a7a' };
-			if (zombie.friendly(r)) return { text: (r.s?.d ? '💀 ' : '') + r.name, color: r.s?.d ? '#ff6a5a' : '#b6ff4a' };
 			const p = bounty.playerPrice(r); return p ? { text: `🎯${r.name} ${c.fmt(p)}`, color: '#ff8a7a' } : null;
 		},
-		icons: () => [...zombie.icons(), ...chase.icons(), ...bounty.icons()],
+		icons: () => bounty.icons(),
 	};
 }

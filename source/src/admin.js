@@ -3,10 +3,10 @@
 // main.js passes in what the controls act on through c; things that are built late (craft, life, living) are getters there.
 import { CRAFT } from './craft.js';
 import { MILITARY, PAINTS as AIR_PAINTS, upgradesFor } from './military.js';
-import { BREEDS, MAX_LV } from './pets.js';
 import { FISH, RODS } from './fishing.js';
 import { FIGHTERS } from './fight.js';
-import { BUSINESSES, STOCKS, CLOTHES, TATTOOS } from './life.js';
+import { STOCKS, CLOTHES, TATTOOS } from './life.js';
+import { BUSINESSES } from './business.js';
 import { VESTS } from './armor.js';
 import { AMOUNT } from './riders.js';
 
@@ -84,9 +84,7 @@ export function createAdmin(c) {
 	const giveCar = t => { S.cars.push(t); return c.spawnOwned(t, S.cars.length - 1); };
 	const maxAir = t => { const m = (S.craftMods ||= {})[t] ||= {}; for (const U of upgradesFor(t)) m[U.id] = U.n; c.craft.retune(t); };
 	const showMarks = () => { for (const h of c.HOUSES) h.marker.group.visible = S.houses.includes(h.id); for (const g of c.GARAGES) g.marker.group.visible = S.garages.includes(g.id); };
-	const dogs = () => S.pets.list;
-	const addDog = id => { dogs().push({ breed: id, name: BREEDS[id].name.slice(0, 8), lv: MAX_LV, xp: 0, hunger: 100, mood: 100 }); if (S.pets.active < 0) { S.pets.active = 0; S.pets.stay = false; } };
-	const people = () => c.npcs.filter(n => !n.dead && !n.mob && !n.cop && !n.off);
+	const people = () => c.npcs.filter(n => !n.dead && !n.mob && !n.cop);
 	const near = r => people().filter(n => n.pos.distanceTo(me().pos) < r);
 	function giveAll() {
 		S.weapons = S.weapons.map(() => true); S.att = {}; c.WEAPONS.forEach((w, i) => { if (w.cap) S.att[i] = partsFor(w); gunFull(i); }); c.refreshAtts();
@@ -94,7 +92,7 @@ export function createAdmin(c) {
 		S.houses = c.HOUSES.map(h => h.id); S.garages = c.GARAGES.map(g => g.id); showMarks();
 		for (const t in c.VEHICLES) if (forSale(t) && !S.cars.includes(t)) giveCar(t);
 		c.craft.giveAll(); for (const t in MILITARY) maxAir(t);
-		S.biz = BUSINESSES.map(b => b.id); for (const id in BREEDS) if (!dogs().some(d => d.breed === id)) addDog(id);
+		S.biz = BUSINESSES.map(b => b.id);
 		S.rod = RODS.length - 1; S.bait = Math.max(S.bait, 99); c.maxSkills(); S.cash = CASH_MAX; toast('🎁 전부 받았습니다');
 	}
 	function heal() {
@@ -194,14 +192,11 @@ export function createAdmin(c) {
 			sec('차고'); for (const g of c.GARAGES) btn(g.name, () => { flip(S.garages, g.id); showMarks(); }, { on: S.garages.includes(g.id) });
 			sec('사업'); btn('🏢 사업 전부', () => { S.biz = BUSINESSES.map(b => b.id); toast('사업체를 전부 받았습니다'); });
 			for (const b of BUSINESSES) btn(b.name, () => flip(S.biz, b.id), { on: S.biz.includes(b.id), sub: `시간당 ${fmt(b.hr)}` });
-			const pot = BUSINESSES.reduce((a, b) => a + (S.biz.includes(b.id) ? b.hr * 48 : 0), 0); btn('💵 수익 48시간치 채우기', () => { S.bizPot = pot; toast('휴대폰 사업 앱에서 받으세요'); }, { off: !pot });
+			btn('⬆️ 가진 사업 풀업', () => { for (const id of S.biz) c.biz.max(id); toast('가진 사업체가 모두 최고 단계가 됐어요'); }, { off: !S.biz.length }); btn('💵 수익 48시간치 채우기', () => { c.biz.fill(); toast('휴대폰 사업 앱에서 받으세요'); }, { off: !S.biz.length });
+			for (const [k, t] of [['rush', '🔥 손님 폭주'], ['broke', '🔧 고장'], ['rob', '🚨 강도']]) btn(t, () => { c.biz.event(k); }, { off: !S.biz.length, close: k === 'rob' });
 			sec('주식'); const k = c.life.market();
 			btn('📈 전부 2배로', () => { for (const s of STOCKS) k.px[s.id] = Math.min(1e6, Math.round(k.px[s.id] * 200) / 100); toast('모든 주식이 2배가 됐어요'); }); btn('📉 전부 반값', () => { for (const s of STOCKS) k.px[s.id] = Math.max(.5, Math.round(k.px[s.id] * 50) / 100); toast('모든 주식이 반값이 됐어요'); });
 			for (const s of STOCKS) btn(`${s.name} 100주`, () => { k.hold[s.id] += 100; toast(`${s.name} 100주를 받았습니다`); }, { sub: `$${k.px[s.id].toFixed(2)} · ${k.hold[s.id]}주 보유` });
-			sec('강아지', '레벨 10으로 데려와요. 이름은 휴대폰 반려견 앱에서 바꿔요.');
-			for (const id in BREEDS) btn(BREEDS[id].name, () => addDog(id), { on: dogs().some(d => d.breed === id), off: dogs().some(d => d.breed === id) });
-			btn('🦴 전부 레벨 최대·배부르게', () => { for (const d of dogs()) Object.assign(d, { lv: MAX_LV, hunger: 100, mood: 100 }); toast('강아지들이 신났어요'); }, { off: !dogs().length });
-			dogs().forEach((d, i) => btn(`${d.name} ${S.pets.active === i ? '쉬게 하기' : '데리고 다니기'}`, () => { S.pets.active = S.pets.active === i ? -1 : i; S.pets.stay = false; }, { on: S.pets.active === i }));
 			sec('낚시·격투장');
 			RODS.forEach((r, i) => { if (r) btn(r.name, () => { S.rod = i; }, { on: S.rod === i }); });
 			btn('🪱 미끼 +50', () => { S.bait += 50; }, { sub: `지금 ${S.bait}개` });
@@ -223,7 +218,7 @@ export function createAdmin(c) {
 			sec('시민');
 			btn('👥 15명 모으기', () => people().slice(0, 15).forEach((n, k) => n.pos.set(me().pos.x + Math.cos(k) * (4 + k * .4), c.CURB, me().pos.z + Math.sin(k) * (4 + k * .4))), { close: true });
 			btn('😱 겁주기', () => c.scare(me().pos, 60), { close: true }); btn('😡 주변 시민이 덤비게', () => near(40).forEach(n => { n.flee = 0; n.hostile = 40; }), { close: true }); btn('🕊 싸움 전부 멈추기', () => { for (const n of people()) n.hostile = 0; toast('모두 진정했어요'); });
-			btn('💚 쓰러진 시민 살리기', () => { for (const n of c.npcs) if (n.dead && !n.mob && !n.cop && !n.off) c.placeNPC(n, me().pos); toast('시민이 다시 돌아다녀요'); });
+			btn('💚 쓰러진 시민 살리기', () => { for (const n of c.npcs) if (n.dead && !n.mob && !n.cop) c.placeNPC(n, me().pos); toast('시민이 다시 돌아다녀요'); });
 			sec('킥라니·자라니', '운전 중에 누르면 저 앞에서 튀어나와요.');
 			select('나오는 횟수', Object.keys(AMOUNT).map(k => [k, AMOUNT[k][0]]), () => S.riders || 'normal', v => { S.riders = v; });
 			for (const [k, t] of [['kick', '🛴 킥라니 소환'], ['bicycle', '🚲 자라니 소환']]) btn(t, () => { if (!c.riders().summon(k)) toast('지금은 탈 사람이 없어요. 잠시 뒤에 다시 눌러 주세요'); }, { close: true });
@@ -246,14 +241,13 @@ export function createAdmin(c) {
 		job() {
 			const busy = () => { if (game.heist || game.job || game.gig) { toast('하던 일을 먼저 끝내세요'); return true; } return me().dead; };
 			sec('게임 모드', '휴대폰 앱이 열려요. 친구가 접속해 있으면 같이 할 수 있어요.');
-			btn('🎯 현상금 사냥', () => c.phone('bounty'), { close: true }); btn('🚓 경찰과 도둑', () => c.phone('chase'), { close: true }); btn('🧟 좀비 모드', () => c.phone('zombie'), { close: true });
-			btn('🧟 좀비 바로 시작', () => c.modes.zombie.start(), { close: true, off: !!c.modes.zombie.run }); tog('zNight', '매일 밤 좀비');
+			btn('🎯 현상금 사냥', () => c.phone('bounty'), { close: true });
 			btn('🏁 레이스', () => { if (!busy()) { onFoot(); c.phone('race'); } }, { close: true, sub: '차가 있어야 해요' });
 			sec('불법 의뢰'); for (const q of c.CRIMES) btn(q.title, () => { if (!busy()) c.startHeist(q); }, { close: true, sub: fmt(q.pay) }); btn('💼 대형 강도 계획', () => c.openShop('plan'), { close: true });
 			sec('일자리'); for (const g of c.GIG_TYPES) btn(g.title, () => { if (!busy()) c.startGig(g.id); }, { close: true, sub: g.car ? '차에 타고 시작' : '' }); btn('배달', () => { if (!busy()) c.startJob(); }, { close: true });
 			btn('🛑 하던 일 전부 취소', c.cancelJobs);
 			sec('가게 바로 열기', '어디서든 열려요.');
-			for (const [k, t] of [['cars', '자동차 매장'], ['guns', '총포사'], ['store', '응애24'], ['homes', '부동산·사업'], ['clothes', '의류 매장'], ['barber', '미용실·타투'], ['crime', '뒷골목 브로커'], ['air', '공군기지 격납고'], ['petshop', '펫샵'], ['fishshop', '낚시점'], ['arcade', '볼링·골프']]) btn(t, () => c.openShop(k), { close: true });
+			for (const [k, t] of [['cars', '자동차 매장'], ['guns', '총포사'], ['store', '응애24'], ['homes', '부동산·사업'], ['clothes', '의류 매장'], ['barber', '미용실·타투'], ['crime', '뒷골목 브로커'], ['air', '공군기지 격납고'], ['fishshop', '낚시점'], ['arcade', '볼링·골프']]) btn(t, () => c.openShop(k), { close: true });
 			btn('정비소', () => c.openShop('tune'), { close: true, off: me().car?.ownIdx == null, sub: '내 차에 타고 있을 때' });
 		},
 		net() {
