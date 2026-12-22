@@ -93,6 +93,16 @@ export function createTraffic(A) {
 			if (calm) {
 				// a siren close by: pull over to the right and let it through
 				for (const o of sirens) if (o !== k) { const ox = o.pos.x - px, oz = o.pos.z - pz, a = ox * dx + oz * dz, s = Math.abs(ox * dz - oz * dx); if (s < 7 && a < 14 && a > -42 && Math.abs(o.vf) > 5 && remain > 16) { lane = 3.7; v = Math.min(v, 3); ai.queue = true; ai.pass = 0; } }
+				// a madman at full speed (the player's 미친운전): hug the kerb, and don't pull out in front of it
+				const W = p.car?.ap?.mode === 'wild' && p.car !== k && Math.abs(p.car.vf) > 9 ? p.car : null;
+				if (W) {
+					const f = W.fwd, sp = W.vf, wx = px - W.pos.x, wz = pz - W.pos.z, para = Math.abs(f.x * dx + f.y * dz), ahead = wx * f.x + wz * f.y;
+					if (para > .85) { if (ahead > -8 && ahead < sp * 3.5 + 15 && Math.abs(wx * f.y - wz * f.x) < 9) { lane = 3.2; if (!(ai.pass > 0)) ai.block = 0; } }
+					else if (para < .4 && remain > WALK + 1.5 && remain < 40) {
+						const jx = bx - W.pos.x, jz = bz - W.pos.z, ja = jx * f.x + jz * f.y;
+						if (ja > -6 && ja < sp * 3.5 + 15 && Math.abs(jx * f.y - jz * f.x) < 8) { v = Math.min(v, Math.max(0, (remain - (WALK + 3)) * 1.2)); ai.queue = true; }
+					}
+				}
 				// whatever is in front
 				let lead = null, gap = 1e9;
 				for (const o of cars) {
