@@ -57,6 +57,7 @@ export function createLife(ctx) {
 		head(list, '캐릭터');
 		const grid = document.createElement('div'); grid.className = 'charGrid'; list.append(grid);
 		real.PEOPLE_LABELS.forEach((name, i) => {
+			if (i >= real.CITIZENS.length) return; // no police or army uniforms for sale
 			const b = document.createElement('button'), on = i === (S.avatar ?? 0);
 			b.className = on ? 'on' : ''; b.innerHTML = `<img src="${assetUrl(`assets/mugs/${String(i).padStart(2, '0')}.webp`)}" alt="" loading="lazy">${on ? '지금 나' : name}`;
 			b.onclick = async () => {

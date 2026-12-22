@@ -51,7 +51,7 @@ export function createAI(c) {
 		if (talk >= 2 && !force) return;
 		const p = c.player(); if (!p || (n.pos.x - p.pos.x) ** 2 + (n.pos.z - p.pos.z) ** 2 > 1600) return;
 		n.sayT = game.time + 2.5 + rand() * 2.5; talk++;
-		try { c.voice.fn(n, kind); } catch (e) { console.warn('voice', e); }
+		try { const w = c.voice.fn(n, kind); n.model.userData.talkT = performance.now() / 1000 + (typeof w === 'string' && w ? .5 + w.length * .11 : 1.3); } catch (e) { console.warn('voice', e); }
 	}
 	// anything that cost health since the last look: bullets, fists, cars, blasts
 	function feel(n) {
