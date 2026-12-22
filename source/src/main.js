@@ -17,6 +17,7 @@ import * as T from './tex.js';
 import * as MD from './models.js';
 import * as LOD from './perf.js';
 import * as AS from './assets.js';
+import * as AR from './armor.js';
 import { createCraft, CRAFT, craftSpots } from './craft.js';
 import { createLife, addTattoos } from './life.js';
 import { createLiving } from './living.js';
@@ -49,11 +50,12 @@ function load() {
 	try { const j = localStorage.getItem(SAVE_KEY); hadSave = !!j; Object.assign(S, JSON.parse(j || '{}')); } catch { }
 	// older saves have fewer weapon slots
 	MD.WEAPONS.forEach((w, i) => { if (S.weapons[i] === undefined) S.weapons[i] = false; if (!S.ammo[i]) S.ammo[i] = { mag: w.cap, res: w.reserve }; });
+	AR.migrate(S);
 }
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v1.24.0 「현상금 사냥」';
+const GAME_VERSION = 'v1.27.0 「스폰킬 금지」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
@@ -1499,14 +1501,16 @@ function updatePlayerFoot(dt) {
 	p.pose({ pitch: p.camPitch, twoHand: !['pistol', 'melee'].includes(weapon().base) });
 	p.model.userData.head.visible = S.view !== 'first';
 	AS.wantAvatarIdx(p.model, S.avatar ?? 0);
+	AR.showVest(p.model, S.armor > 0 ? S.vest : 0);
 	p.model.visible = true;
 }
 
 function hurtPlayer(d, shot = false) {
 	if (player.dead || guard.on || (S.admin && S.god)) return;
-	if (shot) { const r = rand(); if (r < .2) { game.armHurtT = 5; toast('팔에 맞았습니다 · 잠시 총을 못 씁니다'); } else if (r < .4) { game.legHurtT = 14; toast('다리에 맞았습니다 · 절뚝거립니다'); } }
+	if (shot && !AR.blocksLimb(S, rand())) { const r = rand(); if (r < .2) { game.armHurtT = 5; toast('팔에 맞았습니다 · 잠시 총을 못 씁니다'); } else if (r < .4) { game.legHurtT = 14; toast('다리에 맞았습니다 · 절뚝거립니다'); } }
 	d *= buffM('tough');
-	if (S.armor > 0) { const a = Math.min(S.armor, d * .6); S.armor -= a; d -= a; }
+	const hit = AR.soak(S, d); d = hit.d;
+	if (hit.broke) { toast('방탄복이 부서졌습니다 · 편의점에서 수리하세요'); sfxThud(.8); }
 	S.health = Math.max(0, S.health - d);
 	game.hurt = Math.min(1, game.hurt + d / 40);
 	if (S.health <= 0) die('의식을 잃었습니다', '병원으로 이송됩니다');
@@ -2298,7 +2302,6 @@ const STORE_ITEMS = [
 	{ name: '아이스 커피', price: 7, d: '사격 정확도 2배 · 120초', use: () => buff('acc', .5, 120) },
 	{ name: '진통제', price: 40, d: '받는 피해 -30% · 60초', use: () => buff('tough', .7, 60) },
 	{ name: '구급상자', price: 60, d: '체력 완전 회복', use: () => heal(100) },
-	{ name: '방탄조끼', price: 500, d: '방어도 100 · 총알 피해의 60% 흡수', use: () => { S.armor = 100; } },
 ];
 const BUFF_NAME = { dmg: '공격력', spd: '속도', acc: '정확도', tough: '맷집' };
 function heal(n) { S.health = Math.min(100, S.health + n); }
@@ -2308,17 +2311,35 @@ function buffM(k) { const b = game.buffs?.[k]; return b && b.t > game.time ? b.m
 function buffText() {
 	const out = [];
 	for (const k in game.buffs || {}) { const b = game.buffs[k]; if (b.t > game.time) out.push(`${BUFF_NAME[k]} ${k === 'acc' || k === 'tough' ? '' : '+' + Math.round((b.m - 1) * 100) + '% '}${Math.ceil(b.t - game.time)}초`); }
-	if (S.armor > 0) out.push(`방탄 ${Math.round(S.armor)}`);
 	return out.join(' · ');
 }
 function storeShop(list) {
-	$('shopTitle').textContent = '응애24 편의점'; $('shopSub').textContent = '먹으면 바로 효과가 납니다. 효과는 화면 위 목표 칸에 표시돼요.';
+	$('shopTitle').textContent = '응애24 편의점'; $('shopSub').textContent = '먹으면 바로 효과가 납니다. 방탄복은 비쌀수록 튼튼하고, 부서져도 수리할 수 있어요.';
 	for (const it of STORE_ITEMS) {
 		const b = document.createElement('button'); b.className = 'item';
 		b.innerHTML = `<span class="sw" style="background:#3ad07a"></span><span class="d"><strong>${it.name}</strong><small>${it.d}</small></span><em>${fmt(it.price)}</em>`;
 		b.disabled = S.cash < it.price;
-		b.onclick = () => { if (S.cash < it.price) return; S.cash -= it.price; it.use(); toast(`${it.name} · ${it.d}`); sfxTone(660, .08, 'sine', .08); save(); openShop('store'); };
+		b.onclick = () => { if (S.cash < it.price) return; S.cash -= it.price; it.use(); toast(`${it.name} · ${it.d}`); sfxTone(660, .08, 'sine', .08); save(); reopenStore(); };
 		list.append(b);
+	}
+	vestShelf(list);
+}
+const reopenStore = () => { const st = $('shopList').scrollTop; openShop('store'); $('shopList').scrollTop = st; };
+function vestShelf(list) {
+	const row = (color, title, d, price, off, act) => {
+		const b = document.createElement('button'); b.className = 'item';
+		b.innerHTML = `<span class="sw" style="background:${color}"></span><span class="d"><strong>${title}</strong><small>${d}</small></span><em>${price}</em>`;
+		b.disabled = off; b.onclick = () => { act(); save(); reopenStore(); }; list.append(b);
+	};
+	for (let lv = 1; lv < AR.VESTS.length; lv++) {
+		const v = AR.VESTS[lv], title = `🦺 Lv.${lv} ${v.name}`;
+		if (!AR.owns(S, lv)) {
+			row(v.color, title, AR.vestText(v), fmt(v.price), S.cash < v.price, () => { if (S.cash < v.price) return; S.cash -= v.price; AR.buy(S, lv); toast(`Lv.${lv} ${v.name} 착용 · 피해 ${Math.round(v.absorb * 100)}% 흡수`); sfxTone(520, .15, 'triangle', .1); });
+			continue;
+		}
+		const worn = S.vest === lv, left = Math.ceil(AR.left(S, lv)), cost = AR.repairCost(S, lv);
+		row(v.color, title + (worn ? ' · 착용 중' : ''), `${AR.vestText(v)}<br>남은 내구도 ${left} / ${v.max}`, worn ? '벗기' : '입기', false, () => { AR.wear(S, worn ? 0 : lv); toast(worn ? '방탄복을 벗었습니다' : `Lv.${lv} ${v.name} 착용`); sfxTone(440, .1, 'triangle', .08); });
+		if (cost > 0) row(v.color, `🔧 Lv.${lv} 수리`, `${v.name} 내구도를 가득 채웁니다`, fmt(cost), S.cash < cost, () => { if (S.cash < cost) return; S.cash -= cost; AR.repair(S, lv); toast(`${v.name} 수리 완료`); sfxTone(620, .12, 'triangle', .1); });
 	}
 }
 
@@ -2825,6 +2846,8 @@ function updateHUD(dt) {
 	$('wname').textContent = player.car ? player.car.V.name : w.name;
 	$('ammo').textContent = player.car ? `차체 ${Math.round(player.car.health)}%` : w.cap ? (player.reload > 0 ? '재장전…' : `${am.mag} / ${am.res}`) : '—';
 	$('hp').style.width = S.health + '%'; $('hpv').textContent = Math.round(S.health);
+	$('armorBox').hidden = !S.vest;
+	if (S.vest) { const v = AR.VESTS[S.vest]; $('armorName').textContent = `방탄복 Lv.${S.vest}`; $('armorV').textContent = S.armor > 0 ? `${Math.ceil(S.armor)} / ${v.max}` : '파손'; $('armorBar').style.width = S.armor / v.max * 100 + '%'; }
 	if ($('needs')) $('needs').textContent = `🍙 ${Math.round(S.hunger ?? 100)} · ⚡ ${Math.round(S.energy ?? 100)} · ${WX[S.weather || 'clear'].name}`;
 	$('hp').style.background = S.health < 30 ? 'linear-gradient(90deg,#d0533f,#e88a5a)' : '';
 	game.crimeFlash = Math.max(0, game.crimeFlash - dt);
@@ -4025,7 +4048,7 @@ function drawChat() {
 setInterval(drawChat, 1000);
 const online = createOnline({
 	scene, camera,
-	getLocal: () => { const p = player, c = p?.car; const q = c ? c.pos : game.inside ? game.inside.back : p?.pos; return p ? { p: [q.x, q.y, q.z], yaw: p.yaw, k: p.k, run: p.run, aim: p.aim, ground: p.onGround, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, x: { ...netplay.stateExtra(), ...modes.stateExtra(), sp: guard.on && !p.dead ? 1 : undefined, pt: living?.petTag() }, car: c ? { type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, a: c.a, vf: c.vf, steer: c.steerA, siren: c.siren } : null } : { p: [0, 0, 0] }; },
+	getLocal: () => { const p = player, c = p?.car; const q = c ? c.pos : game.inside ? game.inside.back : p?.pos; return p ? { p: [q.x, q.y, q.z], yaw: p.yaw, k: p.k, run: p.run, aim: p.aim, ground: p.onGround, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, x: { av: S.armor > 0 ? S.vest : 0, ...netplay.stateExtra(), ...modes.stateExtra(), sp: guard.on && !p.dead ? 1 : undefined, pt: living?.petTag() }, car: c ? { type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, a: c.a, vf: c.vf, steer: c.steerA, siren: c.siren } : null } : { p: [0, 0, 0] }; },
 	onHit: (dmg, from, inCar, fromId, push) => {
 		if (player.dead || game.inside || guard.on) return;
 		if (push) { // run over by another player's car; the driver may not have seen us get into a car or hide yet
@@ -4103,6 +4126,8 @@ function updateOnlineUI() {
 	const label = !door.supported && S.onlineMode !== 'offline' ? '이 주소에서는 온라인을 쓸 수 없어요 (https 주소로 열기)' : { locked: lobby?.waiting ? '⏳ 승인 기다리는 중 · 지금은 오프라인' : '승인되지 않음 · 지금은 오프라인', off: '오프라인', connecting: '접속 중…', on: `접속됨 · 온라인 ${online.players().length + 1}명`, fail: '네트워크 오류 (인터넷 확인 후 다시 시도)', lost: '네트워크 오류 · 다시 접속 중…' }[st] || st;
 	if ($('onStatus')) $('onStatus').textContent = label;
 	if ($('onList')) $('onList').textContent = on ? '접속자: ' + [online.name + ' (나)', ...online.players()].join(', ') : '';
+	const oi = $('ownerInfo'); oi.hidden = !door.isOwner && !S.admin;
+	oi.textContent = !door.isOwner ? '👑 이 기기에는 주인 코드가 없어서 승인 요청이 안 떠요 (코드 칸에 넣기)' : lobby?.watching ? '👑 승인 담당 기기 · 요청이 오면 화면 위에 떠요' : '👑 승인 담당 기기 · 연결 중…';
 	const b = $('onBadge'); if (b) { b.hidden = !on; b.textContent = `🌐 온라인 ${online.players().length + 1}명`; }
 	const cb = $('chatBtn'); if (cb) cb.hidden = !on;
 	const nb = $('netBtn'); if (nb) nb.hidden = !on;
@@ -4149,12 +4174,20 @@ async function answerKnock(yes) {
 	const ok = await lobby.answer(a.rid, yes);
 	toast(!ok ? '⚠️ 네트워크 오류 · 잠시 후 다시 눌러 주세요' : yes ? `✅ ${a.name}님을 승인했습니다` : `${a.name}님을 거절했습니다`);
 }
+// while playing on a computer the mouse is locked to the view, so the popup is also answered with keys
+addEventListener('keydown', e => {
+	if ($('knock').hidden || e.repeat || e.isComposing || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) return;
+	const yes = e.code === 'KeyO', no = e.code === 'Backspace';
+	if (!yes && !no) return;
+	e.preventDefault(); e.stopImmediatePropagation(); answerKnock(yes);
+}, true);
 $('knockYes').onclick = () => answerKnock(true);
 $('knockNo').onclick = () => answerKnock(false);
 const lobby = createLobby({
 	brokers: BROKERS,
 	onGranted: () => { toast('✅ 승인됐어요! 온라인으로 바꿉니다'); sfxTone(1320, .12, 'sine', .08); if (onlineWant) goOnline(); },
 	onDenied: () => { chatLine('🌐 온라인 승인이 거절됐습니다 · 오프라인으로 계속합니다'); toast('온라인 승인이 거절됐어요'); updateOnlineUI(); },
+	onWatch: () => updateOnlineUI(),
 	onAsks: list => { if (list.length > asking.length) sfxTone(990, .12, 'sine', .08); asking = list; drawKnock(); },
 });
 async function becomeOwner(code) {
