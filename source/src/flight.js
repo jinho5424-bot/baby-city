@@ -141,7 +141,7 @@ export function createFlight(ctx) {
 		}
 		const sh = (ctx.game.shake || 0) * .5 + u.kick * .06; if (sh > .01) camera.position.add(new V3(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(sh));
 		camera.lookAt(look.add(camera.position)); camera.rotateZ(-u.roll * (first ? .85 : .16));
-		cs.fov = snap ? ctx.S.fov : camera.fov; camera.fov = lerp(cs.fov, Math.min(110, ctx.S.fov * (1 + fast * .1 + u.kick * .16)), ease(6, dt)); camera.updateProjectionMatrix();
+		cs.fov = snap ? ctx.S.fov : camera.fov; camera.fov = lerp(cs.fov, Math.min(110, ctx.S.fov * (1 + fast * .1 + u.kick * .16)), ease(6, dt)); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); // the marks below are placed with this frame's camera
 		hud(u);
 	}
 	// ---------------------------------------------------------------- aim ring (where you point) and nose mark (where the aircraft points)
@@ -151,14 +151,17 @@ export function createFlight(ctx) {
 		np.copy(u.D.kind === 'heli' ? dirOf(u.a, cs.p) : dirOf(u.a, u.pitch)).multiplyScalar(600).add(camera.position).project(camera);
 		const vis = np.z < 1 && Math.abs(np.x) < 1 && Math.abs(np.y) < 1; nose.hidden = !vis;
 		if (vis) { nose.style.left = (np.x + 1) * 50 + '%'; nose.style.top = (1 - np.y) * 50 + '%'; }
+		drawLock(locked);
 		bar.style.width = Math.round(u.boost * 100) + '%'; bar.parentNode.classList.toggle('on', u.boosting);
 	}
 	const mark = document.getElementById('flyLock');
-	function lock(t) {
+	let locked = null;
+	const lock = t => { locked = t; };
+	function drawLock(t) {
 		if (t) np.copy(t.pos).setY(t.pos.y + 1).project(camera);
 		mark.hidden = !t || np.z > 1; if (!mark.hidden) { mark.style.left = (np.x + 1) * 50 + '%'; mark.style.top = (1 - np.y) * 50 + '%'; }
 	}
-	function off(u) { box.hidden = true; mark.hidden = true; if (u) u.obj.visible = true; }
+	function off(u) { box.hidden = true; mark.hidden = true; locked = null; if (u) u.obj.visible = true; }
 
 	// guns and missiles go where the ring is, as long as the nose is roughly there too
 	function aimDir(u, f) { const a = dirOf(u.aimA, u.aimP); return a.angleTo(f) < .2 ? a : f.clone(); }

@@ -761,7 +761,7 @@ export function buildWorld(scene, env) {
 		let x = AB.x0 + 62;
 		for (const [t, w] of park) {
 			const cx = x + w / 2, cz = t === 'b52' || t === 'b1b' ? AB.z1 - 21 : AB.z1 - 17; x += w + 4;
-			slots[t] = { x: cx, z: cz, a: Math.PI, board: { x: cx + 3, z: cz } };
+			slots[t] = { x: cx, z: cz, a: Math.PI, board: { x: cx + 3, z: AB.z1 - 1.5 } };
 			B.add('mark', planeAt(cx - .12, apZ - 3, cx + .12, cz + 5, .022), YEL);
 		}
 		for (let lx = AB.x0; lx <= AB.x1; lx += 30) for (const z of [AB.z0 - .6, AB.z0 + 18.6]) B.add('sign', boxAt(lx - .15, 0, z - .15, lx + .15, .35, z + .15), 0xffe9a0); // runway lights
