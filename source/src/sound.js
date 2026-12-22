@@ -254,8 +254,14 @@ export function createSound(c) {
 			loop('c' + i, 'car', 'engine', h.g * (.1 + Math.min(.16, v * .012)), (.42 + (v % 13) * .045 + v * .012) * pitch(q), h.pan, Math.min(muffle(h.d), 900 + v * 130));
 		});
 		const cop = c.siren?.(); if (cop && !inside) { const h = hear(cop.pos, 12, 260); loop('siren', 'siren', 'wail', h.g * .5, 1, h.pan, muffle(h.d * .7)); } else quiet('siren');
-		const heli = !inside && (G.heli?.pos || (G.ride?.D?.kind === 'heli' && p.pos));
-		if (heli) { const h = hear(heli, 22, 300), own = heli === p.pos; loop('heli', 'car', 'heli', own ? .4 : h.g * .7, 1, own ? 0 : h.pan, own ? 3000 : muffle(h.d * .6)); } else quiet('heli');
+		// aircraft: your own (louder and higher with the throttle), or the police helicopter
+		const R = !inside && G.ride, own = R && (R.D?.kind === 'heli' || R.D?.kind === 'plane') ? R : null, thr = clamp(own?.D.kind === 'heli' ? own.rpm || 0 : own?.thr || 0, 0, 1), boost = own?.kick || 0;
+		const heli = !inside && !own && G.heli?.pos;
+		if (heli) { const h = hear(heli, 22, 300); loop('heli', 'car', 'heli', h.g * .7, 1, h.pan, muffle(h.d * .6)); }
+		else if (own?.D.kind === 'heli') loop('heli', 'car', 'heli', thr * .5, .55 + thr * .5, 0, 5000); else quiet('heli');
+		const prop = own?.D.name === '경비행기';
+		if (own?.D.kind === 'plane' && !prop) loop('jet', 'air', 'jet', .16 + thr * .26 + boost * .15, .7 + thr * .4 + boost * .2, 0, 2500 + thr * 8000 + boost * 4000); else quiet('jet');
+		if (prop) loop('prop', 'air', 'prop', .22 + thr * .25, .65 + thr * .45 + boost * .1, 0, 6000); else quiet('prop');
 		if (G.ride?.D?.kind === 'boat' && !inside) loop('boat', 'car', 'engine', .3, clamp(.45 + Math.abs(G.ride.v ?? G.ride.sp ?? 0) * .022, .45, 1.3), 0, 1600); else quiet('boat');
 		// surroundings
 		const night = c.night?.() || 0, rain = c.rain() || 0, sea = inside || dead ? 0 : c.sea(c.camera.matrixWorld.elements[12], c.camera.matrixWorld.elements[14]), high = clamp(1 - c.camera.matrixWorld.elements[13] / 160, .1, 1);
@@ -299,8 +305,9 @@ export function createSound(c) {
 		if (tune.st >= 0) tune.i = (Math.random() * STATIONS[tune.st].tracks.length) | 0;
 		return tune.st < 0 ? null : STATIONS[tune.st].name;
 	}
+	const flying = () => { const k = c.game.ride?.D?.kind; return k === 'heli' ? !!packs.get('car')?.buf : k === 'plane' && !!packs.get('air')?.buf; }; // the recording covers this aircraft
 	const station = () => tune.st < 0 ? '' : STATIONS[tune.st].name;
 	const info = () => ({ state: ctx?.state, packs: [...packs].map(([n, p]) => n + (p.buf ? '' : '…')), loops: Object.keys(loops), live: live.size, radio: tune.st < 0 ? null : musicEl?.src.split('/').pop(), radioTime: musicEl?.currentTime, gear, rpm });
 
-	return { init, update, volume, shot, reload, dry, thud, crash, boom, thunder, at, horn, door, voice, radioNext, station, info, need, has: n => !!packs.get(n)?.buf };
+	return { init, update, volume, shot, reload, dry, thud, crash, boom, thunder, at, horn, door, voice, radioNext, station, flying, info, need, has: n => !!packs.get(n)?.buf };
 }

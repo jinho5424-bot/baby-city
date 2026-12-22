@@ -59,5 +59,7 @@ Everything was trimmed, levelled and converted to MP3; some effects are layered 
 | human.mp3 — swearing | vulgar 4 go fuck yrself, cognito perceptu | CC0 | https://freesound.org/people/cognito%20perceptu/sounds/155107/ |
 | human.mp3 — women's pain | pain: ouch, AmeAngelofSin (https://freesound.org/people/AmeAngelofSin/) | CC-BY 4.0 | https://freesound.org/people/AmeAngelofSin/sounds/234039/ |
 | human.mp3 — women's pain and death | Woman in Pain 1 and 2, silversatyr | CC-BY 4.0 | https://freesound.org/people/silversatyr/ |
+| air.mp3 — jet | Jet Plane Wind Noise Loop of a KC-135 Stratotanker 4, qubodup | CC0 | https://freesound.org/people/qubodup/sounds/162414/ |
+| air.mp3 — propeller | Airplane inside ambient - cessna 414 condenser, Daveshu88 | CC0 | https://freesound.org/people/Daveshu88/sounds/325845/ |
 
 **Other spoken English lines** (`v-*.mp3`) are synthetic speech, not recordings of people: generated with Kokoro-82M (hexgrad, Apache License 2.0) through kokoro-onnx (MIT), then processed.
