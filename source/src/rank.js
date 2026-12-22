@@ -7,17 +7,16 @@ const num = v => Number.isFinite(+v) ? Math.min(1e13, Math.max(0, Math.floor(+v)
 // c: { online, S, fmt, worth() total wealth, open(), close(), save() }
 export function createRank(c) {
 	const { online, S, fmt } = c, st = S.score ||= {};
-	for (const k of ['npc', 'pvp', 'pd', 'zom', 'race']) st[k] ||= 0;
+	for (const k of ['npc', 'pvp', 'pd', 'race']) st[k] ||= 0;
 	const n0 = n => n.toLocaleString('en-US');
 	const TABS = [
 		{ k: 'w', name: '💰 돈', sub: '현금, 저축, 주식, 차, 집, 사업체, 비행기를 모두 더한 재산이에요.', show: r => fmt(r.w), small: r => `현금 ${fmt(r.m)}` },
 		{ k: 'pk', name: '⚔️ 플레이어 킬', sub: '온라인에서 다른 플레이어를 쓰러뜨린 수예요.', show: r => n0(r.pk) + '킬', small: r => n0(r.pd) + '데스' },
 		{ k: 'nk', name: '🔫 NPC 킬', sub: '시민, 갱단, 경찰을 쓰러뜨린 수예요.', show: r => n0(r.nk) + '킬' },
-		{ k: 'zk', name: '🧟 좀비', sub: '좀비 모드에서 처치한 수예요.', show: r => n0(r.zk) + '마리', small: r => r.zw ? `최고 웨이브 ${r.zw}` : '' },
 		{ k: 'b', name: '🎯 현상금', sub: '수배범을 잡은 수예요.', show: r => n0(r.b) + '명' },
 		{ k: 'rc', name: '🏁 레이스', sub: '둘 이상 달린 레이스에서 1등한 수예요.', show: r => n0(r.rc) + '승' },
 	];
-	const FIELDS = ['w', 'm', 'pk', 'pd', 'nk', 'zk', 'zw', 'b', 'rc'];
+	const FIELDS = ['w', 'm', 'pk', 'pd', 'nk', 'b', 'rc'];
 
 	const all = new Map(); // browser id -> record
 	let served = new Map(), tab = 'w', lastSent = '', sentAt = -1e9, drawn = '';
@@ -28,7 +27,7 @@ export function createRank(c) {
 		if (all.size > MAX) for (const [u] of [...all].sort((a, b) => a[1].t - b[1].t).slice(0, all.size - MAX)) all.delete(u);
 		try { localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(all))); } catch { }
 	};
-	const mine = () => clean({ n: online.name || S.onlineName || '나', w: c.worth(), m: S.cash, pk: st.pvp, pd: st.pd, nk: st.npc, zk: st.zom, zw: S.zBest, b: S.bountyWins, rc: st.race, ad: S.admin, t: Date.now() });
+	const mine = () => clean({ n: online.name || S.onlineName || '나', w: c.worth(), m: S.cash, pk: st.pvp, pd: st.pd, nk: st.npc, b: S.bountyWins, rc: st.race, ad: S.admin, t: Date.now() });
 
 	function publish() {
 		if (!online.on) return;
