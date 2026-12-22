@@ -41,6 +41,7 @@ import { createNames } from './names.js';
 import { createRank } from './rank.js';
 import { world, buildWorld, buildGrid, solidsNear, groundY, floorY, collideRoof, raySolids, rayBox, districtName, RX, RZ, ROAD, WALK, CURB } from './world.js';
 import { initNotes } from './notes.js';
+import { createUltra } from './ultra/index.js';
 import { initOffline } from './offline.js';
 import { fastAO, finalGrade, createFpsMeter } from './post.js';
 import { createImpact } from './impact.js';
@@ -77,7 +78,7 @@ function stripDev() { MD.WEAPONS.forEach((w, i) => { if (w.dev && !S.admin) S.we
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v1.51.0 「버그 대청소」';
+const GAME_VERSION = 'v1.52.0 「버그 대청소」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -231,6 +232,7 @@ const QUALITY = {
 const isLow = () => S.quality === 'low' || S.quality === 'min';
 // drawing buffer pixels per CSS pixel before dynamic resolution
 const basePR = () => { const p = (QUALITY[S.quality] || QUALITY.low).pr; return isMobile ? (S.quality === 'low' ? 1 : Math.min(p, 2)) : p; };
+let ultra = null; // see ultra/index.js
 function setupPost() {
 	if (!QUALITY[S.quality]) S.quality = 'low';
 	const q = { ...QUALITY[S.quality] };
@@ -241,6 +243,9 @@ function setupPost() {
 	renderer.setSize(innerWidth, innerHeight, false);
 	viewW = viewH = 0;
 	composer?.dispose();
+	ultra ||= createUltra({ renderer, scene, camera, sun, hemi, sky, sky2, skyScene, stars, lampLights, headL, headT, fxLight, isMobile, world, cars, renewEnv() { envTimer = -1; lastEnvSun.set(0, -2, 0); } });
+	ultra.setMode(S.quality === 'ultra');
+	const [uGrab, uLight] = ultra.on ? ultra.passes() : [];
 	const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
 	if (q.ao) { rt.depthTexture = new THREE.DepthTexture(1, 1); rt.depthTexture.type = THREE.UnsignedIntType; }
 	composer = new EffectComposer(renderer, rt);
@@ -248,6 +253,7 @@ function setupPost() {
 	composer.setSize(innerWidth, innerHeight);
 	renderPass = new RenderPass(scene, camera);
 	composer.addPass(renderPass);
+	if (uGrab) composer.addPass(uGrab);
 	if (q.ao) {
 		gtao = new GTAOPass(scene, camera, innerWidth, innerHeight);
 		gtao.output = GTAOPass.OUTPUT.Default;
@@ -259,8 +265,9 @@ function setupPost() {
 		fastAO(gtao, S.quality === 'ultra' ? 1 : .75);
 		composer.addPass(gtao);
 	} else gtao = null;
-	if (q.bloom) { bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .22, .55, .95); composer.addPass(bloom); } else bloom = null;
-	grade = new ShaderPass(finalGrade()); composer.addPass(grade); // tone mapping + grade
+	if (uLight) composer.addPass(uLight);
+	if (q.bloom) { bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), ultra.on ? .30 : .22, ultra.on ? .75 : .55, ultra.on ? 1 : .95); composer.addPass(bloom); } else bloom = null;
+	grade = new ShaderPass(ultra.on ? ultra.grade() : finalGrade()); composer.addPass(grade); // tone mapping + grade
 	// phones have tiny dense pixels: SMAA buys little there, skip it
 	if (q.smaa && !isMobile) { smaa = new SMAAPass(innerWidth * q.pr, innerHeight * q.pr); composer.addPass(smaa); } else smaa = null;
 	// shadows
@@ -2756,6 +2763,7 @@ function updateSky(dt) {
 		water.material.uniforms.time.value += dt * .5;
 		water.material.uniforms.waterColor.value.setRGB(lerp(.04, .01, night.value), lerp(.2, .04, night.value), lerp(.26, .07, night.value));
 	}
+	ultra?.update(dt, { S, sunDir, moonDir, ld, night: night.value, wx, flash: weather.flash, drops: weather.drops, inside: !!game.inside });
 	// environment map regeneration when the sun moved noticeably
 	envTimer -= dt;
 	if (!envRT || (envTimer < 0 && sunDir.distanceTo(lastEnvSun) > .045)) {
@@ -2784,7 +2792,7 @@ function updateLampLights() {
 		_lampSort.sort((a, b) => a[0] - b[0]);
 		lampLights.forEach((L, i) => { if (_lampSort[i]) L.position.copy(_lampSort[i][1]).add(new V3(0, -.3, 0)); });
 	}
-	lampLights.forEach(L => L.intensity = n * 90);
+	lampLights.forEach(L => L.intensity = n * (ultra?.on ? 62 : 90));
 	const on = n > .08;
 	if (on !== nightLightsOn) { // toggled only at dusk / dawn (each toggle recompiles shaders once)
 		nightLightsOn = on;
@@ -3008,7 +3016,11 @@ function openPause() {
 	uiOpen = 'pause'; $('pause').hidden = false; document.exitPointerLock?.();
 	$('qPause').value = S.quality; $('realPause').value = S.real || 'auto'; $('viewSel').value = S.view; $('sens').value = S.sens; $('fov').value = S.fov; $('volSfx').value = S.volSfx ?? 1; $('volMusic').value = S.volMusic ?? 1; $('flyInv').value = S.flyInvert ? 'on' : 'off'; $('tod').value = Math.floor(S.clock); $('timeSpeed').value = S.timeSpeed; $('runMode').value = S.runMode || 'button'; $('wheelSens').value = S.wheelSens || 1.6; $('wheelSensV').textContent = (S.wheelSens || 1.6).toFixed(1); $('orientSel').value = S.orient || 'landscape'; $('autoResSel').value = S.autoRes === false ? 'off' : 'on';
 	$('fpsSel').value = S.showFps ? 'on' : 'off';
+	$('uRTSel').value = S.uRT === false ? 'off' : 'on'; $('uShaftSel').value = S.uShaft === false ? 'off' : 'on'; showUltraRows();
 	updateAdminBadge();
+}
+function showUltraRows() { // switches for the heavy ultra effects; automatic resolution never touches ultra on a computer
+	document.querySelectorAll('.ultraRow').forEach(r => r.hidden = !ultra?.on); $('autoResRow').hidden = S.quality === 'ultra' && !isMobile;
 }
 function closePause() { $('pause').hidden = true; uiOpen = null; lockPointer(); save(); }
 $('resume').onclick = closePause;
@@ -3379,7 +3391,9 @@ const admin = createAdmin({
 	cancelJobs: () => { endHeist(false, '의뢰를 취소했습니다'); endGig(false); endEvent(false, ''); if (game.job) { game.job = null; jobMarker.group.visible = false; } toast('하던 일을 모두 취소했습니다'); },
 });
 updateAdminBadge();
-$('qPause').onchange = e => { S.quality = e.target.value; DR.scale = 1; DR.level = 0; DR.wait = 4; DR.hold = 0; setupPost(); save(); };
+$('qPause').onchange = e => { S.quality = e.target.value; DR.scale = 1; DR.level = 0; DR.wait = 4; DR.hold = 0; setupPost(); showUltraRows(); save(); };
+$('uRTSel').onchange = e => { S.uRT = e.target.value === 'on'; save(); };
+$('uShaftSel').onchange = e => { S.uShaft = e.target.value === 'on'; save(); };
 $('realPause').onchange = e => { S.real = e.target.value; save(); toast('다음에 게임을 시작할 때 적용됩니다'); };
 $('viewSel').onchange = e => { S.view = e.target.value; };
 $('sens').oninput = e => S.sens = +e.target.value;
@@ -3648,7 +3662,7 @@ function drawFrame(now, raw) {
 	// a running mode does not stop while the phone, map or online panel is open
 	const live = modes.live && (uiOpen === 'phone' || uiOpen === 'map' || uiOpen === 'net' || uiOpen === 'admin' || uiOpen === 'rank');
 	if ((!uiOpen || live) && !photo.active) game.modePrompt = modes.update(dt);
-	if (S.autoRes !== false) dynRes(raw);
+	if (S.autoRes !== false && (S.quality !== 'ultra' || isMobile)) dynRes(raw); // ultra keeps full sharpness
 	fitView();
 	if (photo.active) { names.place(false); snd.update(dt, true); updateTouchUI(); if (pressed.has('p')) exitPhoto(); pressed.clear(); mouse.clicked = false; renderPhoto(); return; }
 	if (!uiOpen || live) { if (live) { pressed.clear(); mouse.left = mouse.clicked = false; } step(live ? dt : slowMo(dt)); if (live) $('prompt').hidden = true; } else updateTouchUI();
@@ -3831,7 +3845,7 @@ function render(dt) {
 	updateWaterMode();
 	// shadows are redrawn every other frame (every third when the device struggles); the sun moves slowly
 	renderer.shadowMap.autoUpdate = false; if ((render.f = (render.f || 0) + 1) % (DR.level ? 3 : 2) === 0) renderer.shadowMap.needsUpdate = true;
-	grade.uniforms.time.value = game.time; grade.uniforms.toneMappingExposure.value = renderer.toneMappingExposure;
+	grade.uniforms.time.value = game.time; grade.uniforms.toneMappingExposure.value = renderer.toneMappingExposure; grade.uniforms.px?.value.set(1 / renderer.domElement.width, 1 / renderer.domElement.height);
 	renderer.info.autoReset = false; renderer.info.reset();
 	composer.render(dt);
 }
@@ -4298,4 +4312,5 @@ if (isMobile) RD.setCap(3); // bodies falling at the same time
 MO.init({ ground: (x, z, y) => floorY(x, z, y), solids: (x, z, r) => solidsNear(x, z, r), cars: (x, z) => { const l = []; for (const c of cars) if (!c.V.bike && Math.abs(c.pos.x - x) < 5 && Math.abs(c.pos.z - z) < 5) l.push({ x: c.pos.x, y: c.pos.y, z: c.pos.z, c: Math.cos(c.a), s: Math.sin(c.a), w: c.V.W / 2, l: c.V.L / 2, h: c.V.H * .62 }); return l; } });
 window.__game = { bombs, dev, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
 Object.defineProperty(window.__game, 'cullChunks', { get: () => cullChunks });
+window.__game.ultra = () => ultra;
 window.__craftSpots = craftSpots; window.__life = () => life; window.__living = () => living; window.__fun = () => fun;
