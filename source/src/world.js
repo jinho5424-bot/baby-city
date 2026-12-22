@@ -8,7 +8,7 @@ import { farProp } from './perf.js';
 import { LOOK, dressCity } from './streets.js';
 import { buildRegions } from './regions.js';
 import { ROAD, WALK, CURB, WATER_Y, TOWN, BRIDGES, bridgeY, groundY, surf, SURF, setPier, uneven, districtAt } from './land.js';
-export { RX, RZ, ROAD, WALK, CURB, WATER_Y, TOWN, NODES, isNode, neighbors, nextNode, nearestNode, onStreet, nearestLine, groundY, isLand, shoreDist, toLand, surf, SURF, walkable, MAP } from './land.js';
+export { RX, RZ, ROAD, WALK, CURB, WATER_Y, TOWN, NODES, isNode, neighbors, nextNode, nearestNode, onStreet, nearestLine, groundY, isLand, shoreDist, toLand, surf, SURF, walkable, shoreAt, groundUnder, nextHop, EDGES, SEGS, DISTRICTS, STATIONS, districtAt, MAP } from './land.js';
 
 // The old town: a full grid in the north-west corner. The rest of the land (land.js) is drawn by regions.js.
 const { RX, RZ } = TOWN;

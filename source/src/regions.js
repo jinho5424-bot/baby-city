@@ -213,7 +213,7 @@ export function buildRegions(tools) {
 	for (let x = -60; x < 2560; x += 26) for (const z of [742, 480]) { if (z < 500 && x < 800 || BRIDGES.some(b => Math.abs(b.x - x) < 14)) continue; addInst('tree', x + rnd() * 8, CURB, z + (z > 600 ? -6 : 0) + rnd() * 5, rnd() * 6, .9 + rnd() * .4); if (rnd() < .4) tools.bench(x + 12, z > 600 ? 733 : 484, z > 600 ? Math.PI : 0); }
 
 	// ---------------------------------------------------------------- districts
-	const movers = [], later = [], kinds = {}, mats = {}, hide = {}; world.landmarks = [];
+	const movers = [], later = [], kinds = {}, mats = {}, hide = {}; world.landmarks = []; world.mountainRoad = PATCHES.find(p => p.path).path;
 	const landmark = (name, x, z) => world.landmarks.push({ name, x, z });
 	mats.fir = new THREE.MeshStandardMaterial({ map: leafCard(0), alphaTest: .5, side: THREE.DoubleSide, roughness: .95 });
 	mats.oak = new THREE.MeshStandardMaterial({ map: leafCard(1), alphaTest: .5, side: THREE.DoubleSide, roughness: .95 });

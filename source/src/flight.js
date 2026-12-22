@@ -4,7 +4,7 @@
 //  - W full speed, nothing = cruise, S slow down (slower = tighter turns), SHIFT / N = boost
 //  - close to the ground the nose is held up, unless S is held to land
 import * as THREE from 'three';
-import { groundY, world } from './world.js';
+import { groundY, world, MAP } from './world.js';
 
 const V3 = THREE.Vector3;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -14,7 +14,7 @@ const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
 export const dirOf = (a, p, out = new V3()) => out.set(Math.sin(a) * Math.cos(p), Math.sin(p), Math.cos(a) * Math.cos(p));
 const LEAD = 3.4;      // how hard the nose chases the aim point (1/s)
 const AIM_MAX = .95;   // the aim point stays within this angle of the nose, so the camera never swings round
-const RANGE = 2600;    // metres from the town before the aircraft is turned back
+const RANGE = 3600;    // metres from the town before the aircraft is turned back
 export const BOOST_T = 7; // seconds of boost in a full tank
 
 // ctx: craft.js context plus { place, crash, hits(p, r), ground(p), avionics, sight(u): bomb sight data or null }
@@ -51,7 +51,7 @@ export function createFlight(ctx) {
 		u.wa = lerp(u.wa, clamp((u.aimA - u.a) * LEAD, -rate, rate), k); u.wp = lerp(u.wp, clamp((u.aimP - u.pitch) * LEAD, -pRate, pRate), k);
 	}
 	function turnBack(u, dt) {
-		const { X0, X1, Z0, Z1 } = world.bounds, dx = (X0 + X1) / 2 - u.pos.x, dz = (Z0 + Z1) / 2 - u.pos.z;
+		const dx = (MAP.x0 + MAP.x1) / 2 - u.pos.x, dz = (MAP.z0 + MAP.z1) / 2 - u.pos.z;
 		if (Math.hypot(dx, dz) < RANGE) { u.back = false; return; }
 		if (!u.back) { u.back = true; ctx.toast('마을에서 너무 멀어졌어요 · 마을 쪽으로 돌아갑니다'); }
 		u.aimA += wrapA(Math.atan2(dx, dz) - u.aimA) * ease(4, dt);

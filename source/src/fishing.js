@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as MD from './models.js';
-import { world } from './world.js';
+import { world, isLand, shoreDist } from './world.js';
 
 const V3 = THREE.Vector3;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -69,11 +69,12 @@ export function createFishing(ctx) {
 	const pier = () => { const { X0, X1 } = world.bounds, I = world.island, px = (X0 + X1) / 2, pz = I.GZ1 + I.BEACH - 4; return [px, pz, px + 4, pz + 60]; };
 	function spot() { // { kind, dir } where the player could cast from, or null
 		const p = ctx.player(), I = world.island; if (!I) return null;
-		if (game.ride) { const u = game.ride; if (u.D.kind !== 'boat') return null; const far = Math.max(I.GX0 - I.BEACH - u.pos.x, u.pos.x - I.GX1 - I.BEACH, I.GZ0 - I.BEACH - u.pos.z, u.pos.z - I.GZ1 - I.BEACH) > 70; return { kind: far ? 'd' : 'p', dir: new V3(Math.cos(u.a), 0, -Math.sin(u.a)), slow: Math.abs(u.v) < 2 }; }
+		if (game.ride) { const u = game.ride; if (u.D.kind !== 'boat') return null; let far = true; for (let k = 0; k < 16 && far; k++) for (const r of [30, 70]) if (isLand(u.pos.x + Math.cos(k * .393) * r, u.pos.z + Math.sin(k * .393) * r)) far = false; return { kind: far ? 'd' : 'p', dir: new V3(Math.cos(u.a), 0, -Math.sin(u.a)), slow: Math.abs(u.v) < 2 }; }
 		const [x0, z0, x1, z1] = pier(), { x, z } = p.pos;
 		if (x > x0 - .6 && x < x1 + .6 && z > z0 + 8 && z < z1 + 2) return { kind: 'p', dir: z > z1 - 5 ? new V3(0, 0, 1) : new V3(x < x0 + 2 ? -1 : 1, 0, 0) };
-		const e = [[x - (I.GX0 - I.BEACH), -1, 0], [I.GX1 + I.BEACH - x, 1, 0], [z - (I.GZ0 - I.BEACH), 0, -1], [I.GZ1 + I.BEACH - z, 0, 1]].sort((a, b) => a[0] - b[0])[0];
-		return e[0] < 9 && e[0] > -8 ? { kind: 's', dir: new V3(e[1], 0, e[2]) } : null;
+		if (shoreDist(x, z) > 26) return null; // the nearest water, tried in every direction
+		for (const r of [4, 8, 12]) for (let k = 0; k < 16; k++) { const dx = Math.cos(k * .393), dz = Math.sin(k * .393); if (!isLand(x + dx * r, z + dz * r)) return { kind: 's', dir: new V3(dx, 0, dz) }; }
+		return null;
 	}
 	function prompt() {
 		const s = spot(); if (!s) return '';

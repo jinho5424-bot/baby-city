@@ -54,6 +54,17 @@ export function onStreet(x, z) {
 	for (const e of EDGES) { const cx = Math.max(e.x0, Math.min(e.x1, x)), cz = Math.max(e.z0, Math.min(e.z1, z)), d = (cx - x) ** 2 + (cz - z) ** 2; if (d < bd) { bd = d; best = { x: cx, z: cz, ends: [[...e.a, e.h ? 1 : 3], [...e.b, e.h ? 0 : 2]], e }; } }
 	return best;
 }
+// which neighbour of a crossing leads to a place by the shortest drive: distances from the goal are worked out once per goal
+const fields = new Map();
+export function wayTo(x, z) {
+	const g = nearestNode(x, z), id = key(...g); let D = fields.get(id); if (D) return D;
+	D = new Map([[id, 0]]); const open = [g];
+	while (open.length) { const n = open.shift(), d = D.get(key(...n)); for (const o of neighbors(...n)) { const e = d + Math.abs(RX[o[0]] - RX[n[0]]) + Math.abs(RZ[o[1]] - RZ[n[1]]), k = key(...o); if (!(D.get(k) <= e)) { D.set(k, e); open.push(o); } } }
+	if (fields.size > 40) fields.clear(); fields.set(id, D); return D;
+}
+export function nextHop(from, x, z, opts = neighbors(...from)) { // opts: the crossings one may drive to from here
+	const D = wayTo(x, z), w = o => D.get(key(...o)) + Math.abs(RX[o[0]] - RX[from[0]]) + Math.abs(RZ[o[1]] - RZ[from[1]]); return opts.reduce((b, o) => w(o) < w(b) ? o : b);
+}
 export const nearestLine = (L, v) => { let b = 0; for (let i = 1; i < L.length; i++) if (Math.abs(L[i] - v) < Math.abs(L[b] - v)) b = i; return b; };
 
 // ---------------------------------------------------------------- land
@@ -135,6 +146,9 @@ export function setPier(x0, z0, x1, z1) { fill(x0, z0, x1, z1, SURF.PIER); }
 export const surf = (x, z) => { const i = Math.floor(x - MAP.x0), j = Math.floor(z - MAP.z0); return i < 0 || j < 0 || i >= W || j >= H ? 0 : G[j * W + i]; };
 // true on land, bridges and piers; false over water. Lake and island shores follow their real outline
 export function isLand(x, z) { const s = surf(x, z); return s === SURF.PATCH ? patchY(patchAt(x, z), x, z) > WATER_Y : s !== SURF.WATER; }
+// for boats and low flying: open water also runs under the bridges
+export const shoreAt = (x, z) => surf(x, z) !== SURF.BRIDGE && isLand(x, z);
+export const groundUnder = (x, z, y) => { const g = groundY(x, z); return g > 1 && y < g - 1.6 && surf(x, z) === SURF.BRIDGE ? WATER_Y : g; };
 export const patchAt = (x, z) => PATCHES.find(p => x >= p.x0 && x < p.x1 && z >= p.z0 && z < p.z1);
 export const walkable = (x, z) => { const s = surf(x, z); return s === SURF.WALK || s === SURF.ROAD || s === SURF.BRIDGE; };
 export function groundY(x, z) {
