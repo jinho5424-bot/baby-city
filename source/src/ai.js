@@ -1,0 +1,312 @@
+// Everyday brains: what people notice, how they decide, how they get around. Fighters are in squad.js, drivers in traffic.js.
+// Full thinking happens only near the camera; people further away run the same walk in bigger, rarer steps.
+import * as THREE from 'three';
+import { solidsNear, raySolids, groundY, RX, RZ, ROAD } from './world.js';
+import { createSquad } from './squad.js';
+import { createTraffic } from './traffic.js';
+
+const V3 = THREE.Vector3, rand = Math.random;
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
+const LINES_X = RX.flatMap(x => [x - ROAD - 1.6, x + ROAD + 1.6]), LINES_Z = RZ.flatMap(z => [z - ROAD - 1.6, z + ROAD + 1.6]);
+const LO_X = RX[0] - 12, HI_X = RX.at(-1) + 12, LO_Z = RZ[0] - 12, HI_Z = RZ.at(-1) + 12;
+const KERB = ROAD + .55; // where people stop to wait for the lights
+
+export function createAI(c) {
+	const { game, npcs, cars, camera } = c;
+	const target = () => { const p = c.player(); return p.car ? p.car.pos : p.pos; };
+
+	// ---------------------------------------------------------------- who is where: one grid per few frames, shared by everybody
+	const CELL = 12, cells = new Map(), key = (x, z) => Math.floor(x / CELL) * 4096 + Math.floor(z / CELL);
+	let gridT = 0;
+	function regrid() {
+		for (const l of cells.values()) l.length = 0;
+		for (const n of npcs) { if (n.dead || n.off) continue; const k = key(n.pos.x, n.pos.z); let l = cells.get(k); if (!l) cells.set(k, l = []); l.push(n); }
+	}
+	function near(x, z, r, fn) {
+		const x0 = Math.floor((x - r) / CELL), x1 = Math.floor((x + r) / CELL), z0 = Math.floor((z - r) / CELL), z1 = Math.floor((z + r) / CELL), r2 = r * r;
+		for (let i = x0; i <= x1; i++) for (let j = z0; j <= z1; j++) {
+			const l = cells.get(i * 4096 + j);
+			if (l) for (const n of l) { const dx = n.pos.x - x, dz = n.pos.z - z; if (dx * dx + dz * dz < r2 && !n.dead) fn(n, dx, dz); }
+		}
+	}
+
+	// ---------------------------------------------------------------- senses
+	const _o = new V3(), _d = new V3();
+	function sees(ax, ay, az, bx, by, bz) { // is the straight line free of walls?
+		_o.set(ax, ay, az); _d.set(bx - ax, by - ay, bz - az);
+		const d = _d.length(); if (d < .5) return true;
+		return raySolids(_o, _d.multiplyScalar(1 / d), d) >= d - .5;
+	}
+	const mind = n => n.mind ||= { t: rand() * .5, act: 'walk', actT: 0, off: (rand() - .5) * .5, brave: rand(), tx: 0, tz: 0 };
+	const setAct = (n, act, sec) => { const m = mind(n); m.act = act; m.actT = sec; };
+	const isGang = n => !!(n.gang || n.coopGang || n.robber);
+	function relax(n) { n.crouch = 0; n.handsUp = 0; n.cower = 0; n.phone = 0; n.aim = 0; }
+	function reset(n) { relax(n); n.mind = null; n.squad = null; n.hpSeen = undefined; }
+
+	// ---------------------------------------------------------------- voices (sound.js plays them): never a choir
+	let talk = 0;
+	function say(n, kind, force) {
+		if (!c.voice.fn || game.time < (n.sayT || 0) && !force) return;
+		if (talk >= 2 && !force) return;
+		const p = c.player(); if (!p || (n.pos.x - p.pos.x) ** 2 + (n.pos.z - p.pos.z) ** 2 > 1600) return;
+		n.sayT = game.time + 2.5 + rand() * 2.5; talk++;
+		try { c.voice.fn(n, kind); } catch (e) { console.warn('voice', e); }
+	}
+	// anything that cost health since the last look: bullets, fists, cars, blasts
+	function feel(n) {
+		const lost = (n.hpSeen ?? n.hp) - n.hp; n.hpSeen = n.hp;
+		if (lost <= .5 || lost > 5000) return;
+		if (n.dead) { say(n, 'death', true); return; }
+		say(n, lost > 45 || rand() < .25 ? 'hurt' : 'swear', true);
+		if (rand() < .7) n.curse = game.time + 1 + rand(); // and once more when the first shock is over
+		n.hitT = game.time;
+		if (n.cop) c.addWanted(0, 'shoot-police');
+		const m = mind(n), t = target(); m.tx = t.x; m.tz = t.z;
+		if (!n.armed || n.armHurt) { relax(n); m.act = 'walk'; n.flee = Math.max(n.flee, 8); }
+	}
+
+	// ---------------------------------------------------------------- noises: everybody in earshot decides for himself
+	// kind: 'gun' | 'blast' | 'horn' | 'crash'
+	let lastNoise = { t: -9, x: 0, z: 0, r: 0 };
+	function noise(p, r = 30, kind = 'gun') {
+		if (kind !== 'horn' && game.time - lastNoise.t < .35 && lastNoise.r >= r && Math.hypot(p.x - lastNoise.x, p.z - lastNoise.z) < 6) return; // the same burst of fire
+		if (kind !== 'horn') lastNoise = { t: game.time, x: p.x, z: p.z, r };
+		near(p.x, p.z, r, (n, dx, dz) => {
+			if (n.mob || n.cop || n.down || n.waitHelp) return;
+			const d = Math.hypot(dx, dz), m = mind(n);
+			if (kind === 'horn') { // a car behind you: step aside, don't panic
+				if (d < 9 && !isGang(n)) { n.dir = (n.horiz ? dx : dz) >= 0 ? 1 : -1; m.hurry = game.time + 3; if (rand() < .2) say(n, 'driver'); }
+				return;
+			}
+			m.tx = p.x; m.tz = p.z;
+			if (isGang(n)) { if (n.armed && !n.armHurt && d < 26) n.hostile = Math.max(n.hostile || 0, 20); return; }
+			if (n.thief) return;
+			if (n.armed && !n.armHurt && d < 16 && kind === 'gun') { n.hostile = Math.max(n.hostile || 0, 14); return; } // too close to run
+			if (n.flee > 2 || m.act === 'cower') { n.flee = Math.max(n.flee, m.act === 'cower' ? 0 : 5); return; }
+			m.react = { t: .12 + rand() * .45, kind, d };
+		});
+	}
+	function react(n, m, r) {
+		if (kindFar(r) && m.brave > .45) { setAct(n, 'watch', 4 + rand() * 5); m.film = m.brave > .7; return; } // far enough to stare, some hold up a phone
+		if (r.d < 7 && m.brave < .3) { setAct(n, 'cower', 5 + rand() * 4); say(n, 'surrender'); return; }
+		runAway(n, m);
+	}
+	const kindFar = r => r.d > (r.kind === 'blast' ? 45 : 27);
+	function runAway(n, m, sec = 7 + rand() * 5) {
+		m.act = 'walk'; relax(n); n.flee = Math.max(n.flee, sec); m.ran = true;
+		const away = Math.sign(n.horiz ? n.pos.x - m.tx : n.pos.z - m.tz); if (away) n.dir = away;
+		if (rand() < .4) say(n, 'scream');
+	}
+
+	// ---------------------------------------------------------------- walking anywhere (off the pavement lines)
+	function step(n, x, z, sp, dt, face) {
+		const dx = x - n.pos.x, dz = z - n.pos.z, d = Math.hypot(dx, dz);
+		const yaw = face ?? Math.atan2(dx, dz);
+		if (d > .05 || face !== undefined) n.yaw += wrapA(yaw - n.yaw) * Math.min(1, dt * 9);
+		if (d > .05) { const s = Math.min(sp * dt, d); n.pos.x += dx / d * s; n.pos.z += dz / d * s; n.k = 1; n.walkT += dt * sp * 3.4; } else n.k = 0;
+		n.collide(.34); n.pos.y = groundY(n.pos.x, n.pos.z);
+		return d;
+	}
+	// towards a point that may be behind something: straight if free, round small things, along the streets if a block is in the way
+	function go(n, x, z, sp, dt, face) {
+		const m = n.nav ||= { t: 0 }, d = Math.hypot(x - n.pos.x, z - n.pos.z);
+		if (Math.hypot(x - (m.gx ?? 1e9), z - (m.gz ?? 1e9)) > 3) { m.gx = x; m.gz = z; m.t = 0; }
+		if ((m.t -= dt) <= 0) {
+			m.t = .5 + rand() * .25;
+			m.clear = d < 1.5 || d < 70 && sees(n.pos.x, 1, n.pos.z, x, 1, z);
+			if (Math.hypot(n.pos.x - (m.lx ?? 1e9), n.pos.z - (m.lz ?? 1e9)) < sp * .15 && d > .6) {
+				m.stuck = (m.stuck || 0) + 1; if (m.stuck % 3 === 1) m.way = rand() < .5 ? -1 : 1;
+				m.side = m.way * (1.1 + rand() * .7); m.sideT = .4 + rand() * .3 + m.stuck * .1;
+				if (m.stuck > 5) { m.node = null; m.stuck = 0; }
+			} else if (!(m.sideT > 0)) m.stuck = 0;
+			m.lx = n.pos.x; m.lz = n.pos.z;
+		}
+		if (m.sideT > 0) { m.sideT -= dt; const a = Math.atan2(x - n.pos.x, z - n.pos.z) + m.side; step(n, n.pos.x + Math.sin(a) * 3, n.pos.z + Math.cos(a) * 3, sp, dt, face); return d; }
+		if (m.clear) { m.node = null; step(n, x, z, sp, dt, face); return d; }
+		if (!m.node) m.node = c.nearestNode(n.pos.x, n.pos.z);
+		let N = c.nodeXZ(...m.node);
+		if (Math.hypot(N.x - n.pos.x, N.y - n.pos.z) < 4) {
+			const w = o => { const q = c.nodeXZ(...o); return Math.hypot(q.x - x, q.y - z); };
+			m.node = c.neighbors(...m.node).reduce((b, o) => w(o) < w(b) ? o : b); N = c.nodeXZ(...m.node);
+		}
+		step(n, N.x, N.y, sp, dt); return d;
+	}
+	// back onto the pavement network after moving freely
+	function rejoin(n) {
+		let best = 1e9;
+		for (const l of LINES_X) { const d = Math.abs(n.pos.x - l); if (d < best) { best = d; n.horiz = false; n.line = l; } }
+		for (const l of LINES_Z) { const d = Math.abs(n.pos.z - l); if (d < best) { best = d; n.horiz = true; n.line = l; } }
+		return best;
+	}
+	// may a pedestrian step onto this road now? cars on an x-road travel along z and the other way round
+	const mayCross = n => c.signalGreen(n.horiz ? 'z' : 'x') === 'r';
+
+	function walk(n, m, dt) {
+		const fleeing = n.flee > 0, side = n.horiz ? n.pos.z : n.pos.x;
+		const lane = n.line + (n.robber || n.thief ? 0 : m.off + (n.dir > 0 ? .25 : -.25));
+		if (Math.abs(side - n.line) > 2.5) { // off the network: walk back to it first
+			if (Math.abs(side - n.line) > 12 || !m.back) { rejoin(n); m.back = true; }
+			const sp = fleeing ? 4.4 : 1.2; n.run = fleeing ? 1 : 0;
+			go(n, n.horiz ? n.pos.x + n.dir * .5 : n.line, n.horiz ? n.line : n.pos.z + n.dir * .5, sp, dt); return;
+		}
+		m.back = false;
+		let sp = n.speed * (n.legHits ? .45 : 1) * (game.time < (m.hurry || 0) ? 2.4 : 1);
+		if (fleeing) {
+			n.flee -= dt; sp = n.legHits ? 1.2 : 4.6; n.run = n.legHits ? 0 : 1;
+			if (n.thief) { const t = target(); m.tx = t.x; m.tz = t.z; }
+			// running into the danger instead of away from it? turn round
+			const ahead = ((n.horiz ? m.tx - n.pos.x : m.tz - n.pos.z)) * n.dir, off = Math.abs(n.horiz ? m.tz - n.pos.z : m.tx - n.pos.x);
+			if (ahead > 0 && ahead < 28 && off < 9 && game.time > (m.turnT || 0)) { n.dir *= -1; m.turnT = game.time + 2; }
+			if (n.flee <= 0) calmDown(n, m);
+		} else n.run = 0;
+		const prev = n.horiz ? n.pos.x : n.pos.z;
+		let cur = prev + n.dir * sp * dt;
+		// kerb: wait for the lights (not when running for your life)
+		if (!fleeing) {
+			const roads = n.horiz ? RX : RZ, i = clamp(Math.round((cur - roads[0]) / (roads[1] - roads[0])), 0, roads.length - 1), R = roads[i];
+			const a = Math.abs(prev - R), b = Math.abs(cur - R);
+			if (b < KERB) {
+				if (a >= KERB && !mayCross(n) && (m.wait = (m.wait || 0) + dt) < 30) { n.k = 0; turn(n, dt); return; }
+				m.wait = 0; cur = prev + n.dir * Math.max(sp, 1.35) * dt; // on the road nobody dawdles
+			}
+		}
+		// crossings of two pavements: maybe turn. Someone running picks the way that leads furthest from the danger
+		const cross = n.horiz ? LINES_X : LINES_Z;
+		for (const l of cross) if ((prev - l) * (cur - l) <= 0 && prev !== l) {
+			if (fleeing) {
+				const far = (dx, dz) => Math.hypot(l0x + dx - m.tx, l0z + dz - m.tz) + rand() * 5;
+				const l0x = n.horiz ? l : n.line, l0z = n.horiz ? n.line : l;
+				const on = n.horiz ? far(n.dir * 15, 0) : far(0, n.dir * 15), A = n.horiz ? far(0, 15) : far(15, 0), B = n.horiz ? far(0, -15) : far(-15, 0);
+				if (Math.max(A, B) <= on) break;
+				n.dir = A > B ? 1 : -1;
+			} else { if (rand() >= .35) break; n.dir = rand() > .5 ? 1 : -1; }
+			n.horiz = !n.horiz; n.line = l;
+			if (n.horiz) n.pos.z += clamp(l - n.pos.z, -.3, .3); else n.pos.x += clamp(l - n.pos.x, -.3, .3);
+			turn(n, dt); n.k = 1; return;
+		}
+		// step round the player and keep to one side, so people pass each other instead of walking through
+		let want = lane;
+		const p = c.player();
+		if (!p.car && !fleeing) {
+			const ax = ((n.horiz ? p.pos.x : p.pos.z) - prev) * n.dir, s2 = (n.horiz ? p.pos.z : p.pos.x) - side;
+			if (ax > -.3 && ax < 2.2 && Math.abs(s2) < .8 && Math.abs(p.pos.y - n.pos.y) < 1.5) want = side - (s2 >= 0 ? 1 : -1) * .9;
+		}
+		const ds = clamp(want - side, -sp * dt * .8, sp * dt * .8);
+		if (n.horiz) { n.pos.x = cur; n.pos.z += ds; if (cur < LO_X) n.dir = 1; else if (cur > HI_X) n.dir = -1; }
+		else { n.pos.z = cur; n.pos.x += ds; if (cur < LO_Z) n.dir = 1; else if (cur > HI_Z) n.dir = -1; }
+		n.pos.y = groundY(n.pos.x, n.pos.z);
+		turn(n, dt); n.k = 1; n.walkT += dt * sp * 3.6;
+	}
+	function turn(n, dt) {
+		const yaw = n.horiz ? (n.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (n.dir > 0 ? 0 : Math.PI);
+		n.yaw += wrapA(yaw - n.yaw) * Math.min(1, dt * 8);
+	}
+	const face = (n, x, z, dt) => { n.yaw += wrapA(Math.atan2(x - n.pos.x, z - n.pos.z) - n.yaw) * Math.min(1, dt * 7); };
+	function calmDown(n, m) {
+		n.flee = 0; n.run = 0;
+		if (m.ran && rand() < .35 && !n.legHits) { setAct(n, 'call', 5 + rand() * 4); say(n, 'call'); }
+		m.ran = false;
+	}
+
+	// ---------------------------------------------------------------- calm people look around a few times a second
+	const wounded = [];
+	function think(n, m) {
+		const p = c.player(), t = target(), dx = t.x - n.pos.x, dz = t.z - n.pos.z, d = Math.hypot(dx, dz);
+		if (!p.dead && !p.car && d < 13 && !game.inside && Math.abs(p.pos.y - n.pos.y) < 2.4 && c.gunOut() && p.aim > .5 && n.flee <= 0) {
+			const off = Math.abs(wrapA(Math.atan2(-dx, -dz) - (c.firstPerson() ? p.camYaw : p.yaw)));
+			if (off < .16 && sees(n.pos.x, 1.4, n.pos.z, t.x, 1.4, t.z)) { // a gun pointed right at you
+				if (m.act !== 'hands') say(n, 'surrender');
+				m.tx = t.x; m.tz = t.z; setAct(n, 'hands', 1.6 + rand()); return;
+			}
+		}
+		if (m.act !== 'walk' || n.flee > 0 || n.waitHelp) return;
+		// somebody is lying there: go and help, once it is quiet
+		if (game.time - lastNoise.t > 6 && m.brave > .35) for (const w of wounded) {
+			if (w === n || !(w.down || w.dead) || (w.aid || 0) >= 2 || w.mob || w.cop) continue;
+			if (Math.hypot(w.pos.x - n.pos.x, w.pos.z - n.pos.z) < 13) { w.aid = (w.aid || 0) + 1; m.help = w; setAct(n, 'aid', 16); return; }
+		}
+	}
+	function act(n, m, dt) {
+		m.actT -= dt;
+		const done = m.actT <= 0;
+		n.k = 0; n.run = 0;
+		if (m.act === 'hands') { n.handsUp = 1; face(n, m.tx, m.tz, dt); if (done) { relax(n); runAway(n, m); } return; }
+		if (m.act === 'cower') {
+			n.cower = 1; const t = target();
+			if (done) { if (Math.hypot(t.x - n.pos.x, t.z - n.pos.z) < 9 && game.time - lastNoise.t < 5) m.actT = 1.5; else { relax(n); runAway(n, m); } }
+			return;
+		}
+		if (m.act === 'watch') {
+			n.phone = m.film ? .5 : 0; face(n, m.tx, m.tz, dt);
+			const t = target(); if (Math.hypot(t.x - n.pos.x, t.z - n.pos.z) < 16 && game.time - lastNoise.t < 4) { runAway(n, m); return; }
+			if (done) { relax(n); m.act = 'walk'; }
+			return;
+		}
+		if (m.act === 'call') { n.phone = 1; if (done) { relax(n); m.act = 'walk'; } return; }
+		if (m.act === 'aid') {
+			const w = m.help, gone = !w || !(w.down || w.dead) || done;
+			if (gone || game.time - lastNoise.t < 1) { if (w) w.aid = Math.max(0, (w.aid || 1) - 1); m.help = null; relax(n); m.act = 'walk'; return; }
+			const d = Math.hypot(w.pos.x - n.pos.x, w.pos.z - n.pos.z);
+			if (d > 1.3) { go(n, w.pos.x, w.pos.z, 2.6, dt); n.run = 1; m.actT = Math.min(m.actT, 12); m.kneel = 0; return; }
+			face(n, w.pos.x, w.pos.z, dt); m.kneel = (m.kneel || 0) + dt;
+			if (w.dead) { n.phone = 1; if (m.kneel > 7) m.actT = 0; }
+			else { n.crouch = 1; if (m.kneel > 6) { w.down = false; w.legHits = 1; w.hp = Math.max(w.hp, 45); w.hpSeen = w.hp; w.fall = 0; w.deadT = 0; w.model.rotation.x = 0; } } // back on their feet, limping
+			return;
+		}
+		m.act = 'walk';
+	}
+
+	// ---------------------------------------------------------------- one person, called from updateNPC (alive, standing)
+	function live(n, dt) {
+		const m = mind(n);
+		if (n.curse && game.time > n.curse) { n.curse = 0; if (n.hp > 0) say(n, 'swear'); }
+		if (m.dodge) { // jumping out of a car's way
+			m.dodge.t -= dt; n.run = 1; relax(n); step(n, n.pos.x + m.dodge.x * 3, n.pos.z + m.dodge.z * 3, 5.2, dt);
+			if (m.dodge.t <= 0) { m.dodge = null; n.run = 0; }
+			return;
+		}
+		if (n.cop) { squad.cop(n, dt); return; }
+		if (n.hostile > 0 && n.armed) {
+			if (isGang(n) ? squad.fight(n, dt) : c.civFight(n, dt)) return;
+			relax(n); n.squad = null; rejoin(n);
+		}
+		if (n.squad) squad.drop(n); // called off
+		if (m.react) { if ((m.react.t -= dt) <= 0) { const r = m.react; m.react = null; if (!n.waitHelp) react(n, m, r); } }
+		if ((m.t -= dt) <= 0) { const far = (n.pos.x - camera.position.x) ** 2 + (n.pos.z - camera.position.z) ** 2 > 1600; m.t = far ? 1.2 : .22 + rand() * .1; if (!isGang(n)) think(n, m); }
+		if (n.flee > 0 && m.act !== 'walk' && m.act !== 'cower') { relax(n); m.act = 'walk'; }
+		if (n.waitHelp) { n.k = 0; n.run = 0; const t = target(); if (Math.hypot(t.x - n.pos.x, t.z - n.pos.z) < 14) face(n, t.x, t.z, dt); return; }
+		if (m.act !== 'walk') act(n, m, dt); else walk(n, m, dt);
+	}
+	// how many frames this person may skip: everything within sight runs every frame, the unseen crowd in turns
+	const stride = (n, dc) => n.cop || n.hostile > 0 || n.mind?.dodge || dc < 40 || n.model.visible ? 1 : dc < 110 ? 4 : 8;
+
+	// ---------------------------------------------------------------- once per frame, before everybody moves
+	function frame(dt) {
+		if ((gridT -= dt) <= 0) { gridT = .12; regrid(); wounded.length = 0; for (const n of npcs) if ((n.down || n.dead && n.deadT < 60) && !n.mob) wounded.push(n); }
+		talk = Math.max(0, talk - dt * 1.4);
+		traffic.frame(dt);
+		squad.frame(dt);
+		// a fast car: whoever stands in its path and sees it coming jumps aside
+		for (const k of cars) {
+			const v = Math.hypot(k.vel.x, k.vel.y); if (v < 6 || k.wrecked) continue;
+			if (k !== c.player().car && k.ai?.mode === 'traffic' && !(k.ai.panic > 0)) continue; // ordinary drivers brake for people
+			if (Math.abs(k.pos.x - camera.position.x) > 90 || Math.abs(k.pos.z - camera.position.z) > 90) continue;
+			const ux = k.vel.x / v, uz = k.vel.y / v, reach = Math.min(26, v * .95), w = k.V.W / 2 + .75;
+			near(k.pos.x + ux * reach * .5, k.pos.z + uz * reach * .5, reach * .5 + 2, n => {
+				if (n.mob || n.down || n.fall > 0 || n.legHits) return;
+				const dx = n.pos.x - k.pos.x, dz = n.pos.z - k.pos.z, along = dx * ux + dz * uz, side = dx * -uz + dz * ux;
+				if (along < 1 || along > reach || Math.abs(side) > w) return;
+				const m = mind(n); if (m.dodge || game.time < (m.dodgeT || 0)) return;
+				m.dodgeT = game.time + 1.6;
+				if (rand() > (v > 26 ? .4 : .75)) return; // froze
+				const s = side >= 0 ? 1 : -1; m.dodge = { x: -uz * s, z: ux * s, t: .5 }; m.tx = k.pos.x; m.tz = k.pos.z;
+				if (rand() < .6) say(n, 'swear');
+			});
+		}
+	}
+
+	const A = { c, near, sees, say, go, step, face, relax, reset, rejoin, target, mind, noise, feel, live, stride, frame, isGang, clamp, wrapA, rand, solidsNear, lastNoise: () => lastNoise };
+	const squad = A.squad = createSquad(A), traffic = A.traffic = createTraffic(A);
+	return A;
+}
