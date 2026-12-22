@@ -19,6 +19,7 @@ import * as LOD from './perf.js';
 import * as AS from './assets.js';
 import * as AR from './armor.js';
 import { createCraft, makeCraft, CRAFT, craftSpots } from './craft.js';
+import { makeChute } from './eject.js';
 import { hangarShop } from './hangar.js';
 import { createLife, addTattoos } from './life.js';
 import { createCityView } from './cityview.js';
@@ -59,7 +60,11 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
+<<<<<<< HEAD
 const GAME_VERSION = 'v1.35.0 「눈치 백단」';
+=======
+const GAME_VERSION = 'v1.34.2 「실전 비행」';
+>>>>>>> wip-real
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
@@ -539,13 +544,14 @@ function buildEverything() {
 		hurt: n => { if (!(S.admin && S.god)) S.health = Math.max(1, S.health - n); },
 		placePlayer: q => { player.pos.set(q.x, groundY(q.x, q.z), q.z); player.vel?.set(0, 0, 0); },
 		setSpeedInfo: h => { game.objOverride = h; },
-		mouse, blast, gunRay,
+		mouse, blast, gunRay, boomFx: blastFx, hurtAir: d => hurtPlayer(d), tone: sfxTone, boom: sfxBoom, thud: sfxThud, smoke, flame: fireBlob, smokeTex, flashTex, day: () => 1 - night.value,
+		remotes: () => online.on ? online.remotes() : [], myId: () => online.id, emit: m => online.emit(m),
 		attack: () => guard.drop(),
 		openHangar: t => { hangarAt = t || null; openShop('air'); },
 		// what a guided missile may chase
 		targets: () => [
-			...(game.heli ? [{ pos: game.heli.pos, foe: true, gone: () => !game.heli }] : []),
-			...online.remotes().filter(r => !r.s?.d && !friendly(r)).map(r => ({ pos: r.pos, foe: true, gone: () => !!r.s?.d })),
+			...(game.heli ? [{ pos: game.heli.pos, foe: true, air: true, gone: () => !game.heli }] : []),
+			...online.remotes().filter(r => !r.s?.d && !friendly(r)).map(r => ({ pos: r.pos, id: r.id, foe: true, air: !!r.air, gone: () => !!r.s?.d })),
 			...cars.filter(c => !c.wrecked && !c.owned && c !== player.car).map(c => ({ pos: c.pos, foe: c.police, gone: () => c.wrecked })),
 		],
 		hitTest: (q, r) => (game.heli && game.heli.pos.distanceTo(q) < r + 2) || online.remotes().some(o => !o.s?.d && !friendly(o) && o.pos.distanceTo(q) < r + (o.air ? 4 : 0)) || npcs.some(n => !n.dead && n.pos.distanceTo(q) < r) || cars.some(o => !o.wrecked && o !== player.car && o.pos.distanceTo(q) < r + 1),
@@ -1238,7 +1244,8 @@ const APPS = [
 	['biz', '🏢', '사업'], ['stock', '📈', '주식'], ['race', '🏁', '레이스'], ['bank', '🏦', '은행'], ['lawyer', '⚖️', '변호사'], ['ammo', '📦', '탄약 배달'], ['cam', '📷', '카메라'],
 	['pet', '🐶', '반려견'], ['skills', '💪', '능력치'], ['turf', '🏴', '갱단 구역'], ['set', '⚙️', '설정'],
 ];
-function openPhone() { hookPhoneOnline(); keys.clear(); mouse.left = mouse.right = false; $('aimBtn')?.classList.remove('lit'); uiOpen = 'phone'; document.exitPointerLock?.(); $('phone').hidden = false; phoneHome(); }
+const unAim = () => { for (const id of ['aimBtn', 'flySight']) $(id)?.classList.remove('lit'); };
+function openPhone() { hookPhoneOnline(); keys.clear(); mouse.left = mouse.right = false; unAim(); uiOpen = 'phone'; document.exitPointerLock?.(); $('phone').hidden = false; phoneHome(); }
 function closePhone() { $('phone').hidden = true; uiOpen = null; lockPointer(); }
 function phoneClock() { const h = Math.floor(S.clock / 60), m = Math.floor(S.clock % 60); return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`; }
 function phoneHome() {
@@ -2159,7 +2166,8 @@ function updateCamera(dt) {
 		const aim = p.aim;
 		const piv = p.pos.clone().add(new V3(0, 1.55 + (p.onGround ? 0 : 0), 0));
 		const right = new V3(-Math.cos(yaw), 0, Math.sin(yaw));
-		const shoulder = game.fight ? 1 : lerp(.45, .7, aim), dist = game.fight ? 3 : lerp(3.4, 2.1, aim);
+		const chute = craft?.eject.open, shoulder = game.fight ? 1 : chute ? 0 : lerp(.45, .7, aim), dist = game.fight ? 3 : chute ? 12 : lerp(3.4, 2.1, aim); // far enough back to see the parachute
+		if (chute) piv.y += 2.4;
 		const pivS = piv.clone().addScaledVector(right, shoulder);
 		const back = look.clone().negate();
 		const d = raySolids(pivS, back, dist);
@@ -3684,6 +3692,7 @@ function step(dt) {
 	game.funTxt = fun?.update(dt) || '';
 	life?.update(dt * (S.timeSpeed ?? 1));
 	if (game.ride && player.dead) craft.leave(true);
+	if (player.dead && craft?.eject.on) craft.eject.end();
 	if (craft && !game.ride) craft.update(dt);
 	updateRadio();
 	if (game.inside) { stepInside(dt); return; }
@@ -3691,6 +3700,7 @@ function step(dt) {
 	if (!player.dead) {
 		if (game.drone) { updateDrone(dt); if (player.car) { player.car.throttle = 0; player.car.hand = true; } }
 		else if (game.ride) { const fp = game.fishing ? '' : living.fishing.prompt(); if (game.fishing) living.fishing.update(dt); craft.update(dt); showPrompt(game.ride && !game.fishing ? fp : ''); }
+		else if (craft?.eject.on) { craft.eject.step(dt); showPrompt(craft.eject.open ? '낙하산 · 이동 키로 내릴 곳을 고르세요' : '<kbd>SPACE</kbd> 낙하산 펴기'); }
 		else {
 			if (player.car) updatePlayerCar(dt); else updatePlayerFoot(dt);
 			if (game.fishing) { living.fishing.update(dt); showPrompt(''); } else interactions(dt);
@@ -3831,7 +3841,7 @@ function setTouchMode(on) {
 	if (forcedInput || on === isTouch || uiOpen === 'padedit') return;
 	isTouch = on;
 	document.body.classList.toggle('touch', on);
-	mouse.left = mouse.right = mouse.drag = photo.drag = false; $('aimBtn')?.classList.remove('lit');
+	mouse.left = mouse.right = mouse.drag = photo.drag = false; unAim();
 	if (on) {
 		applyOrient();
 		if (game.started) setupTouch();
@@ -3977,16 +3987,16 @@ function updateTouchUI() {
 	if (rk && pad.dataset.rk !== game.ride.type) {
 		const ty = pad.dataset.rk = game.ride.type;
 		$('flyUp').hidden = $('flyDn').hidden = rk === 'plane'; // a plane is steered with the stick alone
-		$('flyFire').hidden = CRAFT[ty].weapon !== 'jet'; $('flyFire').textContent = rk === 'heli' ? '🚀 로켓' : '🚀 미사일';
+		$('flyFlare').hidden = !CRAFT[ty].plate; $('flySight').hidden = $('flyCarpet').hidden = CRAFT[ty].weapon !== 'bomb'; $('flyFire').hidden = CRAFT[ty].weapon !== 'jet'; $('flyFire').textContent = rk === 'heli' ? '🚀 로켓' : '🚀 미사일';
 	}
 	if (flying) $('nosBtn').hidden = false; else if (!player?.car) $('nosBtn').hidden = true;
 	const fireTxt = rk && CRAFT[game.ride.type].weapon === 'bomb' ? '폭탄' : '사격'; if ($('fireBtn').textContent !== fireTxt) $('fireBtn').textContent = fireTxt;
 	if (pad.dataset.fl !== '' + flying) { pad.dataset.fl = flying; $('nosBtn').textContent = flying ? '부스트' : '니트로'; }
-	if (!rk) pad.dataset.rk = '';
+	if (!rk && pad.dataset.rk) { pad.dataset.rk = ''; if ($('flySight').classList.contains('lit')) { $('flySight').classList.remove('lit'); mouse.right = false; } }
 	if (rk && isTouch) wheelUpdate(1 / 60);
 	pad.hidden = !!uiOpen || photo.active || !game.started;
 	padEditor.update();
-	if (player && !game.fight && isMelee(weapon()) && mouse.right) { mouse.right = false; $('aimBtn')?.classList.remove('lit'); }
+	if (player && !game.fight && isMelee(weapon()) && mouse.right && !game.ride) { mouse.right = false; unAim(); }
 }
 // ================================================================ start
 function startGame() {
@@ -4057,8 +4067,8 @@ function drawChat() {
 }
 setInterval(drawChat, 1000);
 const online = createOnline({
-	scene, camera, makeCraft,
-	getLocal: () => { const p = player, c = p?.car; const q = c ? c.pos : game.inside ? game.inside.back : p?.pos; return p ? { p: [q.x, q.y, q.z], yaw: p.yaw, k: p.k, run: p.run, aim: p.aim, ground: p.onGround, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, x: { av: S.armor > 0 ? S.vest : 0, ...netplay.stateExtra(), ...modes.stateExtra(), sp: guard.on && !p.dead ? 1 : undefined, pt: living?.petTag(), cr: airState() }, car: c ? { type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, a: c.a, vf: c.vf, steer: c.steerA, siren: c.siren } : null } : { p: [0, 0, 0] }; },
+	scene, camera, makeCraft, makeChute, airTick: (r, dt) => craft?.remote(r, dt), airGone: o => craft?.dropFx(o),
+	getLocal: () => { const p = player, c = p?.car; const q = c ? c.pos : game.inside ? game.inside.back : p?.pos; return p ? { p: [q.x, q.y, q.z], yaw: p.yaw, k: p.k, run: p.run, aim: p.aim, ground: p.onGround, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, x: { av: S.armor > 0 ? S.vest : 0, ...netplay.stateExtra(), ...modes.stateExtra(), sp: guard.on && !p.dead ? 1 : undefined, pt: living?.petTag(), cr: airState(), ch: craft?.eject.open ? 1 : undefined }, car: c ? { type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, a: c.a, vf: c.vf, steer: c.steerA, siren: c.siren } : null } : { p: [0, 0, 0] }; },
 	onHit: (dmg, from, inCar, fromId, push) => {
 		if (player.dead || game.inside || guard.on) return;
 		if (push) { // run over by another player's car; the driver may not have seen us get into a car or hide yet
@@ -4084,11 +4094,13 @@ const online = createOnline({
 	shotFx: (a, b, base, d) => { if (d > 220) return; tracer(a, b); muzzleFlash(a, b.clone().sub(a).normalize()); sfxShot(base === 'fist' || base === 'melee' ? 'pistol' : base, clamp(1 - d / 150, .08, .8)); },
 });
 function airEvent(m) {
+	if (m.t === 'msl' || m.t === 'flare') { craft?.remoteEvent(m); return true; }
+	if (m.t === 'sonic') { const q = Array.isArray(m.p) ? m.p.map(Number) : [], d = q.length === 3 ? camera.position.distanceTo(new V3(...q)) : 1e9; if (d < 900) sfxBoom(clamp(1 - d / 900, .1, .7)); return true; }
 	if (m.t !== 'boom') return false;
 	const q = Array.isArray(m.p) ? m.p.map(Number) : []; if (q.length === 3 && q.every(Number.isFinite)) { const p = new V3(...q); if (p.distanceTo(camera.position) < 900) blastFx(p, clamp(+m.r || 10, 4, 45)); }
 	return true;
 }
-const airState = () => { const u = game.ride; return u && u.D.kind !== 'boat' ? [u.type, +u.pitch.toFixed(2), +u.roll.toFixed(2), S.craftMods?.[u.type]?.color || '', +(u.thr || 0).toFixed(1)] : undefined; };
+const airState = () => { const u = game.ride; return u && u.D.kind !== 'boat' ? [u.type, +u.pitch.toFixed(2), +u.roll.toFixed(2), S.craftMods?.[u.type]?.color || '', +(u.thr || 0).toFixed(1), ...craft.state] : undefined; };
 const netplay = createNetPlay({
 	online, S, save, toast, chatLine, fmt, V3, player: () => player, npcs, makeMarker, markers, setWaypoint, RX, RZ, CURB, groundY, npcGun, game,
 	sfx: f => sfxTone(f, .1, 'sine', .07), close: () => closeNet(), openMode: id => { openPhone(); phoneApp(id); },
