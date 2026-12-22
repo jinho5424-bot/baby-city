@@ -2,6 +2,8 @@
 // Each breed is one skinned mesh (about 4k triangles, one draw call) grown at runtime from a list of capsules.
 import * as THREE from 'three';
 import { groundY, solidsNear, CURB } from './world.js';
+import { footY, offshore, WATER_Y } from './swim.js';
+const ground = q => offshore(q.x, q.z) < -6 ? groundY(q.x, q.z) : Math.max(footY(q.x, q.z, q.y), WATER_Y - .42); // dogs paddle
 
 const V3 = THREE.Vector3;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -162,7 +164,7 @@ export function createPets(ctx) {
 	function toHeel() {
 		const p = ctx.player(); if (!dog || !p) return;
 		const a = p.yaw; dog.pos.set(p.pos.x - Math.sin(a) * 1.3 + Math.cos(a) * .8, 0, p.pos.z - Math.cos(a) * 1.3 - Math.sin(a) * .8);
-		push(dog.pos); onPier(p); dog.pos.y = groundY(dog.pos.x, dog.pos.z); dog.yaw = a;
+		push(dog.pos); onPier(p); dog.pos.y = ground(dog.pos); dog.yaw = a;
 	}
 	function push(q, r = .24) {
 		let hit = false;
@@ -215,7 +217,7 @@ export function createPets(ctx) {
 			if (push(dog.pos) && !target) { dog.stuck = (dog.stuck || 0) + dt; if (dog.stuck > 2 && d > 4) { dog.stuck = 0; toHeel(); } } else dog.stuck = 0;
 		}
 		onPier(p);
-		dog.pos.y = lerp(dog.pos.y, groundY(dog.pos.x, dog.pos.z), Math.min(1, dt * 14));
+		dog.pos.y = lerp(dog.pos.y, ground(dog.pos), Math.min(1, dt * 14));
 		if (target && d < 1.25 && biteT <= 0) {
 			biteT = .95; dog.bite = 1; const n = target;
 			n.hp -= dmg(r); n.fall = Math.max(n.fall || 0, .9); n.fallDir = 1; n.shootT = (n.shootT || 0) + 1.2;
@@ -248,7 +250,7 @@ export function createPets(ctx) {
 			if (d > 25) o.pos.set(gx, 0, gz);
 			o.sp = lerp(o.sp, d > .5 ? Math.min(9.5, d * 3) : 0, 1 - Math.exp(-7 * dt));
 			if (o.sp > .1) { o.yaw += wrapA(Math.atan2(dx, dz) - o.yaw) * Math.min(1, dt * 9); o.pos.x += Math.sin(o.yaw) * o.sp * dt; o.pos.z += Math.cos(o.yaw) * o.sp * dt; }
-			o.pos.y = groundY(o.pos.x, o.pos.z); o.k = Math.min(1, o.sp / 1.6); o.run = o.sp > 5.2 ? 1 : 0; o.sit = lerp(o.sit, o.sp < .2 ? 1 : 0, dt * 3); o.t += dt * o.sp * 3 / BREEDS[br].scale;
+			o.pos.y = ground(o.pos); o.k = Math.min(1, o.sp / 1.6); o.run = o.sp > 5.2 ? 1 : 0; o.sit = lerp(o.sit, o.sp < .2 ? 1 : 0, dt * 3); o.t += dt * o.sp * 3 / BREEDS[br].scale;
 			draw(o, .5);
 		}
 		for (const [id, o] of others) if (!seen.has(id)) { scene.remove(o.m); others.delete(id); }

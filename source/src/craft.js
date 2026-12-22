@@ -7,12 +7,12 @@ import { MILITARY, tuned, makeMilitary } from './military.js';
 import { createAirFx, SOUND } from './airfx.js';
 import { createAvionics } from './avionics.js';
 import { createEject } from './eject.js';
+import { WATER_Y, footY, inWater } from './swim.js';
 
 const V3 = THREE.Vector3;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
-const WATER_Y = -.45;
 
 export const CRAFT = {
 	speedboat: { name: '스피드보트', kind: 'boat', price: 18000, max: 30, acc: 9, turn: 1.1, L: 6.5, cam: [9, 3.2] },
@@ -187,8 +187,8 @@ export function createCraft(ctx) {
 				const [a, b, c, d] = pierBox(), side = new V3(Math.cos(u.a), 0, -Math.sin(u.a));
 				let spot = null;
 				for (const s of [1, -1]) for (const r of [u.D.L * .2 + 3, u.D.L * .2 + 6, 10]) { const q = u.pos.clone().addScaledVector(side, s * r); if ((q.x > a && q.x < c && q.z > b && q.z < d) || isLand(q.x, q.z, -10)) { spot = q; break; } }
-				if (!spot) { ctx.toast('물 위에서는 내릴 수 없어요 · 부두나 해변 가까이 가세요'); return; }
-				p.pos.set(spot.x, .3, spot.z);
+				if (!spot && Math.abs(u.v) > 6) { ctx.toast('속도를 줄인 뒤 내리세요'); return; }
+				if (spot) p.pos.set(spot.x, .3, spot.z); else p.pos.copy(u.pos).addScaledVector(side, u.D.L * .2 + 1.6).setY(WATER_Y + .1); // over the side, for a swim
 			} else {
 				if (u.air && u.pos.y - groundY(u.pos.x, u.pos.z) > 6) { // in the air: a second press bails out
 					if (ctx.game.time - (u.ejectT || -9) > 2) { u.ejectT = ctx.game.time; ctx.toast('F를 한 번 더 누르면 비상 탈출해요'); return; }
@@ -246,7 +246,7 @@ export function createCraft(ctx) {
 	const flies = u => u.D.kind !== 'boat';
 	const fx = createAirFx(ctx);
 	const avionics = createAvionics(Object.assign(Object.create(ctx), { threats: () => shells.filter(s => s.lock?.me), painted: () => ctx.remotes().some(r => r.s?.cr?.[6] === ctx.myId()) }));
-	const eject = createEject(Object.assign(Object.create(ctx), { floorY, onLand: q => isLand(q.x, q.z), fire: q => ctx.flame(q, 2.2, .35, new V3(0, -9, 0)), shore: p => { const I = world.island; p.pos.x = clamp(p.pos.x, I.GX0, I.GX1); p.pos.z = clamp(p.pos.z, I.GZ0, I.GZ1); p.pos.y = groundY(p.pos.x, p.pos.z); p.collide(); } }));
+	const eject = createEject(Object.assign(Object.create(ctx), { floorY: (x, z, y) => inWater(x, z) ? Math.max(footY(x, z, y), WATER_Y - .9) : footY(x, z, y), onLand: q => isLand(q.x, q.z), fire: q => ctx.flame(q, 2.2, .35, new V3(0, -9, 0)) }));
 	const flight = createFlight(Object.assign(Object.create(ctx), {
 		hits: hitsSolid, onLand: q => isLand(q.x, q.z), crash: u => crash(u), avionics, sight: u => u.D.weapon === 'bomb' && u.air && ctx.mouse.right && u.aimPt ? u.aimPt : null,
 		ground: q => Math.max(groundY(q.x, q.z), isLand(q.x, q.z) ? 0 : WATER_Y + .3),
