@@ -6,6 +6,7 @@ import * as T from './tex.js';
 import * as MD from './models.js';
 import { farProp } from './perf.js';
 import { LOOK, dressCity } from './streets.js';
+import { inSpace } from './space.js';
 
 // the original town is the north-west corner; the grid continues east and south to an island ringed by sea
 export const RX = Array.from({ length: 13 }, (_, k) => 18 + 56 * k);
@@ -960,6 +961,7 @@ function targetTexture() {
 
 // ---------------------------------------------------------------- helpers for gameplay
 export function districtName(x, z) {
+	if (inSpace(x)) return '개발자 공간';
 	for (const L of world.lots) if (x >= L.x0 - 8 && x <= L.x1 + 8 && z >= L.z0 - 8 && z <= L.z1 + 8) {
 		if (L.name) return L.name;
 		return ({ dealer: '항구 모터스', market: '중앙 시장', park: '꽃길 공원', garage: '정비 골목', hospital: '하버 병원', range: '하버 사격장', harbor: '항구 창고', home: '우리 집', homes: '주택가' })[L.special] || '응애마을';
@@ -984,6 +986,7 @@ export function buildGrid() {
 }
 const seen = new Set();
 export function solidsNear(x, z, r = 2) {
+	if (inSpace(x)) return [];
 	if (x > ZONE_X) return world.zone ? world.zone.solids : [];
 	const out = [];
 	seen.clear();
@@ -999,6 +1002,7 @@ const CLOTHES_SHOPS = ['옷가게', '의류']; // any building with one of these
 function mallDoor(name, b) { if (name === '오락실' && !world.pois.arcade) world.pois.arcade = b.door; }
 
 export function groundY(x, z) {
+	if (inSpace(x)) return 0;
 	const onRoad = RX.some(rx => Math.abs(x - rx) < ROAD) || RZ.some(rz => Math.abs(z - rz) < ROAD);
 	if (onRoad) return 0;
 	const { X0, X1, Z0, Z1 } = world.bounds;
@@ -1060,7 +1064,7 @@ export function raySolids(o, d, maxD) {
 		}
 		if (t > best) break;
 	}
-	if (world.zone && o.x > ZONE_X && d.y > 0) { const tc = (world.zone.h - .1 - o.y) / d.y; if (tc < best) best = Math.max(0, tc); } // ceiling
+	if (world.zone && o.x > ZONE_X && !inSpace(o.x) && d.y > 0) { const tc = (world.zone.h - .1 - o.y) / d.y; if (tc < best) best = Math.max(0, tc); } // ceiling
 	// ground plane
 	if (d.y < 0) { const tg = (o.y - 0) / -d.y; if (tg < best) best = tg; }
 	return best;

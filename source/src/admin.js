@@ -115,6 +115,11 @@ export function createAdmin(c) {
 			number('현금 ($)', () => S.cash, v => { S.cash = v; }); number('은행 예금 ($)', () => S.savings || 0, v => { S.savings = v; });
 			sec('켜고 끄기');
 			tog('god', '무적', '체력·차가 안 닳음'); tog('noWanted', '수배 안 받기'); tog('infHunger', '배고픔 무한'); tog('infEnergy', '피로 무한'); tog('infArmor', '방탄복 무한', '입은 방탄복이 안 닳음'); tog('devRun', '초고속 달리기'); tog('devJump', '슈퍼 점프');
+			sec('🌊 개발자 능력', '관리자 모드를 끄면 사라져요.');
+			tog('devWater', '물 위 걷기', '차로도 바다 위를 달려요'); tog('devGhost', '벽 통과', '건물과 차를 그냥 지나가요');
+			btn('✨ 보는 곳으로 순간이동', c.blink, { close: true, sub: '화면 한가운데로 가요' });
+			sec('🌌 개발자 공간', '아무것도 없는 땅이 끝없이 이어져요. 타고 있던 차도 같이 가요.');
+			const out = c.inSpace(); btn(out ? '🏠 마을로 돌아가기' : '🌌 들어가기', () => { if (game.drone) c.endDrone(); leaveAir(); out ? c.leaveSpace() : c.enterSpace(); }, { close: true });
 			sec('몸 상태');
 			slider('체력', () => S.health, v => { S.health = Math.max(1, v); }, 1, 100); slider('배고픔', () => S.hunger ?? 100, v => { S.hunger = v; }, 0, 100); slider('피로', () => S.energy ?? 100, v => { S.energy = v; }, 0, 100);
 			sec('능력치'); S.skills ||= {};

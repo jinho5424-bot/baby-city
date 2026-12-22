@@ -2,6 +2,7 @@
 // The body itself is posed in motion.js (s.swim). The land's outline is asked for in offshore() only.
 import * as THREE from 'three';
 import { world, floorY } from './world.js';
+import { inSpace } from './space.js';
 
 const V3 = THREE.Vector3, clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
 export const WATER_Y = -.45;
@@ -10,6 +11,7 @@ const DECK = .3;       // top of the pier
 
 // metres past the edge of the sand (negative: on land). The sand slopes down from there
 export function offshore(x, z) {
+	if (inSpace(x)) return -99;
 	const I = world.island; if (!I || x > 1500) return -99; // far east lie the rooms behind the doors
 	return Math.max(I.GX0 - I.BEACH - x, x - I.GX1 - I.BEACH, I.GZ0 - I.BEACH - z, z - I.GZ1 - I.BEACH);
 }
