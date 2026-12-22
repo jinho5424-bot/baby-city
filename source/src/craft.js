@@ -2,6 +2,7 @@
 // Kept apart from models.js so the realistic-model work there is untouched.
 import * as THREE from 'three';
 import { world, groundY, solidsNear, CURB, RZ } from './world.js';
+import { createFlight } from './flight.js';
 
 const V3 = THREE.Vector3;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -12,10 +13,11 @@ const WATER_Y = -.45;
 export const CRAFT = {
 	speedboat: { name: '스피드보트', kind: 'boat', price: 18000, max: 30, acc: 9, turn: 1.1, L: 6.5, cam: [9, 3.2] },
 	yacht: { name: '럭셔리 요트', kind: 'boat', price: 280000, max: 15, acc: 3, turn: .45, L: 20, cam: [24, 8] },
-	heli: { name: '헬리콥터', kind: 'heli', price: 450000, max: 42, L: 11, cam: [15, 5] },
-	plane: { name: '경비행기', kind: 'plane', price: 650000, max: 75, L: 9, cam: [17, 4.5] },
-	jet: { name: 'F-22 랩터', kind: 'plane', price: 3500000, max: 175, acc: .35, vto: 48, turnK: 1.9, L: 19, cam: [24, 6], weapon: 'jet' },
-	bomber: { name: 'B-2 폭격기', kind: 'plane', price: 8000000, max: 110, acc: .22, vto: 40, turnK: .9, L: 21, cam: [52, 15], weapon: 'bomb' },
+	// flying: m/s and rad/s. cruise = hands off, min = holding S, eye = [height, metres ahead] of the cockpit camera
+	heli: { name: '헬리콥터', kind: 'heli', price: 450000, max: 75, boost: 105, climb: 19, turn: 1.9, resp: 7, L: 11, cam: [16, 5], eye: [2.1, 2.6] },
+	plane: { name: '경비행기', kind: 'plane', price: 650000, min: 32, cruise: 75, max: 115, boost: 150, acc: 34, vto: 24, turn: 1.5, pitchR: 1.3, resp: 7, bank: 1.05, L: 9, cam: [17, 4.5], eye: [2.7, 2.4] },
+	jet: { name: 'F-22 랩터', kind: 'plane', price: 3500000, min: 75, cruise: 170, max: 290, boost: 400, acc: 85, vto: 42, turn: 1.75, pitchR: 1.6, resp: 8, bank: 1.25, L: 19, cam: [25, 6], eye: [3, 7.5], weapon: 'jet' },
+	bomber: { name: 'B-2 폭격기', kind: 'plane', price: 8000000, min: 55, cruise: 120, max: 190, boost: 250, acc: 50, vto: 38, turn: 1, pitchR: .9, resp: 5, bank: .85, L: 21, cam: [46, 13], eye: [4, 9], weapon: 'bomb' },
 };
 
 // ---------------------------------------------------------------- models
@@ -167,15 +169,20 @@ export function createCraft(ctx) {
 	}
 	const HELP = {
 		boat: '보트 · 가속/후진: W·S (엑셀·브레이크) · 방향: A·D (운전대) · 부두·해변에서 F로 내리기',
-		heli: '헬기 · 상승: SPACE · 하강: C · 앞뒤: W·S · 회전: A·D (운전대) · 땅에 내려서 F',
-		plane: '비행기 · 출력: W·S (엑셀·브레이크) · 기수 올림/내림: SPACE·C · 선회: A·D (운전대) · 활주로에서 이륙',
-		jet: 'F-22 랩터 · 출력: W·S · 기수: SPACE·C · 선회: A·D · 기관포: 좌클릭/사격 · 미사일: X',
-		bomb: 'B-2 폭격기 · 출력: W·S · 기수: SPACE·C · 선회: A·D · 폭탄 투하: X (누르고 있으면 연속)',
+		heli: '마우스로 방향 · W·S 앞뒤 · SPACE 상승 · C 하강 · SHIFT 부스트 · 손을 떼면 제자리 비행',
+		plane: '마우스로 가리키는 곳으로 날아가요 · W 가속 · S 감속·착륙 · SHIFT 부스트 · 속도가 붙으면 저절로 이륙',
+		jet: '마우스로 조준한 곳으로 날아가요 · W 가속 · S 감속·착륙 · SHIFT 부스트 · 좌클릭 기관포 · X 미사일',
+		bomb: '마우스로 가리키는 곳으로 날아가요 · W 가속 · S 감속·착륙 · SHIFT 부스트 · X 폭탄 (빨간 원에 떨어져요)',
+	};
+	const TOUCH_HELP = {
+		heli: '왼쪽 스틱: 앞뒤·회전 · 상승/하강 버튼 · 화면을 끌어도 방향이 바뀌어요 · 손을 떼면 제자리 비행',
+		plane: '왼쪽 스틱으로 조종 · 엑셀을 누르면 저절로 이륙 · 브레이크를 누르고 있으면 착륙 · 부스트로 더 빨리',
 	};
 	function board_(u) {
 		const g = ctx.game;
 		g.ride = u; u.thr = 0; ctx.player().model.visible = false; ctx.player().vm.group.visible = false; ctx.camState.snap = true;
-		ctx.toast(HELP[u.D.weapon] || HELP[u.D.kind]);
+		if (flies(u)) flight.reset(u);
+		ctx.toast(ctx.isTouch && TOUCH_HELP[u.D.kind] || HELP[u.D.weapon] || HELP[u.D.kind]);
 	}
 	function leave(force = false) {
 		const u = ctx.game.ride; if (!u) return;
@@ -190,16 +197,17 @@ export function createCraft(ctx) {
 			} else {
 				if (u.air || Math.abs(u.v) > 3 || u.vel.length() > 3) { ctx.toast('완전히 착륙한 뒤 내리세요'); return; }
 				const side = new V3(Math.cos(u.a), 0, -Math.sin(u.a)); p.pos.copy(u.pos).addScaledVector(side, k === 'plane' ? 6.5 : 3); p.pos.y = groundY(p.pos.x, p.pos.z);
+				if (u.pos.y > p.pos.y + 1) p.pos.copy(u.pos).setY(u.pos.y + .3); // parked on a roof
 			}
 		}
-		p.vel?.set(0, 0, 0); p.model.visible = true; p.yaw = p.camYaw = u.a; ctx.game.ride = null; ctx.camState.snap = true; ctx.game.objOverride = null;
+		p.vel?.set(0, 0, 0); p.model.visible = true; p.yaw = p.camYaw = u.a; flight.off(u); ring.visible = false; ctx.game.ride = null; ctx.camState.snap = true; ctx.game.objOverride = null;
 	}
 	const input = () => {
-		const K = ctx.keys, ts = ctx.touchState;
-		const steer = clamp((K.has('d') || K.has('arrowright') ? 1 : 0) - (K.has('a') || K.has('arrowleft') ? 1 : 0) + (ctx.isTouch ? ctx.wheelSteer() : 0), -1, 1);
-		const fwd = (K.has('w') || K.has('arrowup') ? 1 : 0) - (K.has('s') || K.has('arrowdown') ? 1 : 0);
-		const up = (K.has(' ') ? 1 : 0) - (K.has('c') || K.has('shift') ? 1 : 0);
-		return { steer, fwd, up, sx: ts.stickId != null ? ts.mx : 0, sy: ts.stickId != null ? ts.my : 0 };
+		const K = ctx.keys;
+		return {
+			steer: clamp((K.has('d') || K.has('arrowright') ? 1 : 0) - (K.has('a') || K.has('arrowleft') ? 1 : 0) + (ctx.isTouch ? ctx.wheelSteer() : 0), -1, 1),
+			fwd: (K.has('w') || K.has('arrowup') ? 1 : 0) - (K.has('s') || K.has('arrowdown') ? 1 : 0),
+		};
 	};
 	function updateBoat(u, dt, inp) {
 		const D = u.D, tgt = inp.fwd > 0 ? D.max : inp.fwd < 0 ? -D.max * .3 : 0;
@@ -214,34 +222,34 @@ export function createCraft(ctx) {
 		u.roll = lerp(u.roll, inp.steer * clamp(Math.abs(u.v) / D.max, 0, 1) * (u.type === 'yacht' ? .04 : .18) + Math.sin(u.t * .9) * .02, 1 - Math.exp(-3 * dt));
 		ctx.setSpeedInfo(`<b>${D.name}</b>${Math.round(Math.abs(u.v) * 3.6)} km/h`);
 	}
-	function updateHeli(u, dt, inp) {
-		const ground = Math.max(groundY(u.pos.x, u.pos.z), isLand(u.pos.x, u.pos.z) ? 0 : WATER_Y + .3);
-		u.rpm = clamp(u.rpm + (inp.up > 0 || u.air ? 1 : -.4) * dt / 2.5, 0, 1);
-		const lift = u.rpm > .85 ? inp.up : Math.min(0, inp.up) - (u.air ? 1 : 0);
-		u.vel.y = lerp(u.vel.y, lift * 9 - (u.rpm < .85 && u.air ? 6 : 0), 1 - Math.exp(-2.5 * dt));
-		const mz = clamp(inp.fwd - inp.sy, -1, 1), mx = clamp(inp.sx, -1, 1);
-		const f = new V3(Math.sin(u.a), 0, Math.cos(u.a)), r = new V3(-Math.cos(u.a), 0, Math.sin(u.a));
-		if (u.air) {
-			u.a -= (inp.steer * 1.4) * dt;
-			const want = f.clone().multiplyScalar(mz * u.D.max).addScaledVector(r, mx * 14);
-			u.vel.x = lerp(u.vel.x, want.x, 1 - Math.exp(-.9 * dt)); u.vel.z = lerp(u.vel.z, want.z, 1 - Math.exp(-.9 * dt));
-		} else { u.vel.x *= Math.exp(-6 * dt); u.vel.z *= Math.exp(-6 * dt); }
-		if (u.pos.y - ground < 8 && u.vel.y < -3.5) u.vel.y = -3.5; // auto flare near the ground
-		const next = u.pos.clone().addScaledVector(u.vel, dt);
-		if (hitsSolid(next, 3.5)) { if (u.vel.length() > 12) { ctx.shake(.6); ctx.toast('쿵! 건물에 부딪혔어요'); } u.vel.multiplyScalar(-.3); }
-		else u.pos.copy(next);
-		if (u.pos.y <= ground) { if (u.vel.y < -7) { ctx.shake(.7); ctx.toast('거친 착륙!'); ctx.hurt?.(15); } u.pos.y = ground; u.vel.y = Math.max(0, u.vel.y); u.air = false; } else if (u.pos.y > ground + .4) u.air = true;
-		u.pos.y = Math.min(u.pos.y, 700);
-		u.pitch = lerp(u.pitch, -mz * .22 * (u.air ? 1 : 0), 1 - Math.exp(-3 * dt)); u.roll = lerp(u.roll, (mx * .2 + inp.steer * .12) * (u.air ? 1 : 0), 1 - Math.exp(-3 * dt));
-		u.obj.userData.rotor.rotation.y += u.rpm * 32 * dt; u.obj.userData.tail.rotation.x += u.rpm * 40 * dt;
-		ctx.setSpeedInfo(`<b>${u.D.name}</b>${u.rpm < .85 ? `시동 ${Math.round(u.rpm * 100)}% · SPACE로 상승` : `고도 ${Math.round(u.pos.y - ground)}m · ${Math.round(Math.hypot(u.vel.x, u.vel.z) * 3.6)} km/h`}`);
+	const flies = u => u.D.kind !== 'boat';
+	const flight = createFlight(Object.assign(Object.create(ctx), {
+		hits: hitsSolid, onLand: q => isLand(q.x, q.z), crash: u => crash(u),
+		ground: q => Math.max(groundY(q.x, q.z), isLand(q.x, q.z) ? 0 : WATER_Y + .3),
+	}));
+	const boostTxt = u => ` · 부스트 ${Math.round(u.boost * 100)}%`;
+	function updateHeli(u, dt) {
+		flight.heli(u, dt);
+		spin(u, dt);
+		ctx.setSpeedInfo(`<b>${u.D.name}</b>${!u.air ? 'SPACE(상승 버튼)로 이륙' : `고도 ${Math.round(u.pos.y - groundY(u.pos.x, u.pos.z))}m · ${Math.round(u.v * 3.6)} km/h${boostTxt(u)}`}`);
 	}
+	function spin(u, dt) { u.obj.userData.rotor.rotation.y += u.rpm * 32 * dt; u.obj.userData.tail.rotation.x += u.rpm * 40 * dt; }
 	function crash(u) {
 		ctx.blast?.(u.pos.clone(), u.D.weapon ? 18 : 10, u.D.weapon ? 400 : 200);
 		ctx.shake(1); ctx.toast(`💥 추락! ${u.D.name}이(가) 격납고로 돌아갔어요`); ctx.hurt?.(40);
 		leave(true); respawn(u.type); ctx.placePlayer?.(craftSpots()[u.type].board);
 	}
 	// ---- weapons: F-22 cannon + missiles, B-2 bombs (very strong on purpose)
+	const ring = new THREE.Mesh(new THREE.RingGeometry(.86, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff3b2a, transparent: true, opacity: .85, depthWrite: false, depthTest: false, side: THREE.DoubleSide, toneMapped: false, fog: false }));
+	ring.visible = false; ring.renderOrder = 8; scene.add(ring);
+	const bombV = (u, f) => { const v = f.clone().multiplyScalar(u.v * .9); v.y = Math.min(v.y, 0); return v; };
+	// where a bomb dropped right now would land
+	function bombSight(u, f) {
+		ring.visible = u.air; if (!u.air) return;
+		const v = bombV(u, f), h = Math.max(0, u.pos.y), t = (v.y + Math.sqrt(v.y * v.y + 2 * BOMB_G * h)) / BOMB_G;
+		const x = u.pos.x + v.x * t, z = u.pos.z + v.z * t; ring.position.set(x, groundY(x, z) + .3, z); ring.scale.setScalar(14 + h * .03);
+	}
+	const BOMB_G = 22;
 	const shells = [];
 	const shellGeo = { missile: new THREE.CylinderGeometry(.18, .18, 2.2, 8).rotateX(Math.PI / 2), bomb: new THREE.CapsuleGeometry(.45, 1.6, 4, 8).rotateX(Math.PI / 2) };
 	const shellMat = new THREE.MeshStandardMaterial({ color: 0x9aa0a6, roughness: .4, metalness: .6, emissive: 0x331100 });
@@ -250,16 +258,16 @@ export function createCraft(ctx) {
 		u.gunT = (u.gunT || 0) - dt; u.shotT = (u.shotT || 0) - dt;
 		u.reloadT = (u.reloadT || 0) + dt; if (u.reloadT > (D.weapon === 'bomb' ? 1.5 : 4)) { u.reloadT = 0; u.ammo = Math.min(D.weapon === 'bomb' ? 40 : 8, (u.ammo ?? (D.weapon === 'bomb' ? 40 : 8)) + 1); }
 		u.ammo ??= D.weapon === 'bomb' ? 40 : 8;
-		const nose = u.pos.clone().addScaledVector(f, D.L * .55).add(new V3(0, 1.8, 0));
+		const aim = flight.aimDir(u, f), nose = u.pos.clone().addScaledVector(f, D.L * .55).add(new V3(0, 1.8, 0));
 		if (D.weapon === 'jet' && ctx.mouse?.left && u.gunT <= 0) {
 			u.gunT = .045;
-			for (const sd of [-1, 1]) { const d = f.clone().add(new V3((Math.random() - .5) * .012, (Math.random() - .5) * .012, (Math.random() - .5) * .012)).normalize(); ctx.gunRay?.(nose.clone().add(new V3(Math.cos(u.a) * sd * .6, 0, -Math.sin(u.a) * sd * .6)), d, 160, 700); }
+			for (const sd of [-1, 1]) { const d = aim.clone().add(new V3((Math.random() - .5) * .012, (Math.random() - .5) * .012, (Math.random() - .5) * .012)).normalize(); ctx.gunRay?.(nose.clone().add(new V3(Math.cos(u.a) * sd * .6, 0, -Math.sin(u.a) * sd * .6)), d, 160, 700); }
 		}
 		const want = ctx.pressed.has('x') || (D.weapon === 'bomb' && ctx.keys.has('x'));
 		if (want && u.shotT <= 0 && u.ammo > 0) {
 			u.ammo--;
-			if (D.weapon === 'jet') { u.shotT = .35; fireShell('missile', nose, f.clone().multiplyScalar(u.v + 190)); }
-			else { u.shotT = .18; const v = f.clone().multiplyScalar(u.v * .9); v.y = Math.min(v.y, 0); fireShell('bomb', u.pos.clone().add(new V3(0, .5, 0)), v); }
+			if (D.weapon === 'jet') { u.shotT = .35; fireShell('missile', nose, aim.clone().multiplyScalar(u.v + 190)); }
+			else { u.shotT = .18; fireShell('bomb', u.pos.clone().add(new V3(0, .5, 0)), bombV(u, f)); }
 		}
 	}
 	function fireShell(kind, p, v) {
@@ -269,64 +277,41 @@ export function createCraft(ctx) {
 	function updateShells(dt) {
 		for (let i = shells.length - 1; i >= 0; i--) {
 			const s = shells[i]; s.t += dt;
-			if (s.kind === 'bomb') s.v.y -= 22 * dt; else s.v.multiplyScalar(1 + dt * .4);
-			s.p.addScaledVector(s.v, dt); s.m.position.copy(s.p); s.m.lookAt(s.p.clone().add(s.v));
-			const ground = Math.max(groundY(s.p.x, s.p.z), isLand(s.p.x, s.p.z) ? 0 : WATER_Y);
-			const boom = s.p.y <= ground + .3 || hitsSolid(s.p, .5) || (s.t > .15 && ctx.hitTest?.(s.p, s.kind === 'bomb' ? 3 : 4)) || s.t > (s.kind === 'bomb' ? 20 : 6);
+			if (s.kind === 'bomb') s.v.y -= BOMB_G * dt; else s.v.multiplyScalar(1 + dt * .4);
+						// short steps: a missile covers 20 m in one slow frame
+			let boom = s.t > (s.kind === 'bomb' ? 20 : 6), ground = 0; const n = Math.max(1, Math.ceil(s.v.length() * dt / 4));
+			for (let k = 0; k < n && !boom; k++) {
+				s.p.addScaledVector(s.v, dt / n); ground = Math.max(groundY(s.p.x, s.p.z), isLand(s.p.x, s.p.z) ? 0 : WATER_Y);
+				boom = s.p.y <= ground + .3 || hitsSolid(s.p, .5) || (s.t > .15 && ctx.hitTest?.(s.p, s.kind === 'bomb' ? 3 : 4));
+			}
+			s.m.position.copy(s.p); s.m.lookAt(s.p.clone().add(s.v));
 			if (boom) { if (s.p.y <= ground + .3) s.p.y = ground + .3; ctx.blast?.(s.p.clone(), s.kind === 'bomb' ? 28 : 16, s.kind === 'bomb' ? 900 : 450); scene.remove(s.m); shells.splice(i, 1); }
 		}
 	}
-	function updatePlane(u, dt, inp) {
-		const D = u.D, ground = Math.max(groundY(u.pos.x, u.pos.z), isLand(u.pos.x, u.pos.z) ? 0 : WATER_Y);
-		u.thr = clamp(u.thr + inp.fwd * dt * .6, 0, 1);
-		u.v += ((u.thr * D.max - u.v) * (D.acc || .18) - (u.air ? Math.sin(u.pitch) * 9.8 : 0) - (!u.air && inp.fwd < 0 ? 12 : 0)) * dt;
-		u.v = Math.max(0, u.v);
-		const pitchIn = clamp(inp.up + inp.sy, -1, 1), rollIn = clamp(inp.steer + inp.sx, -1, 1);
-		if (!u.air) {
-			u.a -= rollIn * clamp(u.v / 8, 0, 1) * .6 * dt; u.roll = lerp(u.roll, 0, 1 - Math.exp(-5 * dt));
-			const vto = D.vto || 30;
-			u.pitch = lerp(u.pitch, u.v > vto - 2 ? Math.max(0, pitchIn) * .3 : 0, 1 - Math.exp(-3 * dt));
-			if (u.v > vto && pitchIn > 0) u.air = true;
-		} else {
-			u.roll = lerp(u.roll, rollIn * .9, 1 - Math.exp(-2 * dt));
-			u.pitch = clamp(u.pitch + pitchIn * .5 * (D.turnK || 1) * dt * clamp(u.v / 35, .3, 1), -.75, .7);
-			if (u.v < (D.vto || 30) * .8) u.pitch = lerp(u.pitch, -.5, 1 - Math.exp(-.8 * dt)); // stall: nose drops
-			u.a -= Math.tan(u.roll) * 9.8 * (D.turnK || 1) / Math.max(u.v, 20) * dt * (D.turnK > 1 ? 2.2 : 1);
-		}
-		const f = new V3(Math.sin(u.a) * Math.cos(u.pitch), Math.sin(u.pitch), Math.cos(u.a) * Math.cos(u.pitch));
-		const stall = (D.vto || 30) * .8, sink = u.air && u.v < stall ? (stall - u.v) * .4 : 0;
-		const next = u.pos.clone().addScaledVector(f, u.v * dt); next.y -= sink * dt;
-		if (hitsSolid(next, 2.5)) { crash(u); return; }
-		u.pos.copy(next);
-		if (u.pos.y <= ground) {
-			const vy = u.v * Math.sin(u.pitch) - sink;
-			if (u.air && (vy < -9 || Math.abs(u.roll) > .6)) { crash(u); return; }
-			if (u.air) ctx.toast('착륙!');
-			u.pos.y = ground; u.air = false; u.pitch = Math.max(0, u.pitch) * .5;
-			if (!isLand(u.pos.x, u.pos.z)) { u.v *= Math.exp(-3 * dt); }
-		}
-		u.pos.y = Math.min(u.pos.y, 900);
+	function updatePlane(u, dt) {
+		const D = u.D, f = flight.plane(u, dt); if (!f) return; // crashed
 		if (u.obj.userData.prop) u.obj.userData.prop.rotation.z += (u.thr * 40 + 3) * dt;
-		if (u.obj.userData.glow) u.obj.userData.glow.color.setHSL(.07, 1, .3 + u.thr * .35);
+		if (u.obj.userData.glow) u.obj.userData.glow.color.setHSL(.07, 1, .3 + u.thr * .3 + u.kick * .3);
+		if (D.weapon === 'bomb') bombSight(u, f);
 		weapons(u, dt, f);
-		ctx.setSpeedInfo(`<b>${D.name}</b>출력 ${Math.round(u.thr * 100)}% · ${Math.round(u.v * 3.6)} km/h${u.air ? ` · 고도 ${Math.round(u.pos.y - ground)}m` : u.v > (D.vto || 30) - 10 ? ' · SPACE로 이륙' : ''}${D.weapon === 'jet' ? ` · 미사일 ${u.ammo ?? 8}` : D.weapon === 'bomb' ? ` · 폭탄 ${u.ammo ?? 40}` : ''}`);
+		ctx.setSpeedInfo(`<b>${D.name}</b>${u.air ? `${Math.round(u.v * 3.6)} km/h · 고도 ${Math.round(u.pos.y - groundY(u.pos.x, u.pos.z))}m${boostTxt(u)}` : `W(엑셀)를 누르고 있으면 이륙 · ${Math.round(u.v * 3.6)} km/h`}${D.weapon === 'jet' ? ` · 미사일 ${u.ammo ?? 8}` : D.weapon === 'bomb' ? ` · 폭탄 ${u.ammo ?? 40}` : ''}`);
 	}
 	function update(dt) {
 		updateShells(dt);
-		for (const t in units) { const u = units[t]; u.t += dt; if (u !== ctx.game.ride) { if (u.D.kind === 'heli') { u.rpm = Math.max(0, u.rpm - dt * .3); u.obj.userData.rotor.rotation.y += u.rpm * 32 * dt; } place(u); } }
+		for (const t in units) { const u = units[t]; u.t += dt; if (u !== ctx.game.ride) { if (u.D.kind === 'heli') { u.rpm = Math.max(0, u.rpm - dt * .3); spin(u, dt); } place(u); } }
 		const u = ctx.game.ride; if (!u) return;
 		if (ctx.pressed.has('f')) { ctx.pressed.delete('f'); leave(); if (!ctx.game.ride) return; }
-		const inp = input();
-		if (u.D.kind === 'boat') updateBoat(u, dt, inp); else if (u.D.kind === 'heli') updateHeli(u, dt, inp); else updatePlane(u, dt, inp);
+		if (u.D.kind === 'boat') updateBoat(u, dt, input()); else if (u.D.kind === 'heli') updateHeli(u, dt); else updatePlane(u, dt);
+		if (ctx.game.ride !== u) return; // crashed
 		place(u);
-		const p = ctx.player(); p.pos.set(u.pos.x, Math.max(u.pos.y, 0), u.pos.z);
+		const p = ctx.player(); p.pos.set(u.pos.x, Math.max(u.pos.y, 0), u.pos.z); p.yaw = u.a; p.camYaw = flies(u) ? u.aimA : u.a; // the minimap turns with it
 	}
 	// chase camera
 	const camPos = new V3();
 	function camera_(dt, yawOff, snap) {
 		const u = ctx.game.ride; if (!u) return false;
-		const [dist, h] = u.D.cam, yaw = u.a + yawOff, pit = u.D.kind === 'plane' && u.air ? u.pitch * .6 : 0;
-		const back = new V3(-Math.sin(yaw) * Math.cos(pit), -Math.sin(pit), -Math.cos(yaw) * Math.cos(pit));
+		if (flies(u)) { flight.view(dt, snap); return true; }
+		const [dist, h] = u.D.cam, yaw = u.a + yawOff, back = new V3(-Math.sin(yaw), 0, -Math.cos(yaw));
 		const want = u.pos.clone().addScaledVector(back, dist); want.y += h;
 		want.y = Math.max(want.y, groundY(want.x, want.z) + .8);
 		camPos.lerp(want, snap ? 1 : 1 - Math.exp(-6 * dt));
@@ -334,5 +319,5 @@ export function createCraft(ctx) {
 		camera.lookAt(u.pos.x, u.pos.y + h * .45, u.pos.z);
 		return true;
 	}
-	return { init, prompt, update, camera: camera_, leave, respawn, units, owned, giveAll: () => { ctx.S.crafts = Object.fromEntries(Object.keys(CRAFT).map(k => [k, 1])); } };
+	return { init, prompt, update, camera: camera_, sound: () => ctx.game.ride && flies(ctx.game.ride) ? flight.sound(ctx.game.ride) : null, leave, respawn, units, owned, giveAll: () => { ctx.S.crafts = Object.fromEntries(Object.keys(CRAFT).map(k => [k, 1])); } };
 }
