@@ -200,7 +200,7 @@ export function createSquad(A) {
 	function cop(n, dt) {
 		const o = n.cop, car = o.car, gone = car.wrecked || !cars.includes(car) || car === c.player().car || !!car.owned;
 		const t = A.target(), dP = Math.hypot(t.x - n.pos.x, t.z - n.pos.z), p = c.player();
-		const back = !game.wanted || p.dead || dP > 62 || p.car && dP > 30 && Math.abs(p.car.vf) > 6;
+		const back = !game.wanted || p.dead || game.ride || dP > 62 || p.car && dP > 30 && Math.abs(p.car.vf) > 6;
 		if (!back) {
 			n.hostile = 1;
 			if (n.armHurt) { // disarmed: stay down behind the car
@@ -239,7 +239,7 @@ export function createSquad(A) {
 	function patrol(car, d, clear) {
 		if (car.parked) return true;
 		const p = c.player();
-		if (p.car || p.dead || game.hiding || game.inside || d > 27 || Math.abs(car.vf) > 2.5 || !clear) return false;
+		if (p.car || p.dead || game.ride || game.hiding || game.inside || d > 27 || Math.abs(car.vf) > 2.5 || !clear) return false;
 		return getOut(car);
 	}
 	const seesPlayer = () => npcs.some(n => n.cop && !n.dead && n.squad?.sees);
