@@ -30,7 +30,7 @@ function browserId() {
 }
 
 export function createOnline(ctx) {
-	// ctx: { scene, camera, getLocal(), onHit(dmg, fromName, inCar, fromId, push: [vx, vz] when run over by a car), onChat(line), onStatus(), isAdmin(), onNetError(text), shotFx(a, b, base, dist) }
+	// ctx: { scene, camera, getLocal(), onHit(dmg, fromName, inCar, fromId, push: [vx, vz] when run over by a car), onChat(line), onStatus(), isAdmin(), onNetError(text), onBlocked() when online.blocked may have changed, shotFx(a, b, base, dist) }
 	const id = Math.random().toString(36).slice(2, 10);
 	const remotes = new Map();
 	const games = new Set(); // extra topics for the members of one game (zombie horde, bounty target)
@@ -38,8 +38,10 @@ export function createOnline(ctx) {
 	const pid = browserId();
 	const bans = new Map(), pidOf = new Map(); // pid -> { b, t, n }, session id -> pid
 	try { for (const [u, v] of Object.entries(JSON.parse(store.get(BAN_KEY)) || {})) if (PID_RE.test(u) && v && Number.isFinite(v.t)) bans.set(u, v); } catch { }
-	let banSeen = new Set(), banCheckAt = -Infinity, attempt = 0, errShown = false;
+	let banSeen = new Set(), attempt = 0, errShown = false;
 	const isBanned = u => !!bans.get(u)?.b;
+	// This browser may not play at all, online or offline. Without the world key a lifted ban could never be read, so it does not count then.
+	const blocked = () => isBanned(pid) && door.open && !ctx.isAdmin?.();
 	const netError = text => { if (!errShown) { errShown = true; ctx.onNetError?.(text); } };
 	const myLook = () => ({ shirt: SHIRTS[hash(name) % SHIRTS.length] });
 
@@ -115,6 +117,7 @@ export function createOnline(ctx) {
 		const cur = bans.get(u); if (cur && cur.t >= m.t) return;
 		bans.set(u, { b: m.b ? 1 : 0, t: m.t, n: String(m.n || '').slice(0, 12) });
 		store.set(BAN_KEY, JSON.stringify(Object.fromEntries(bans)));
+		if (u === pid) ctx.onBlocked?.();
 		if (!m.b) return;
 		if (u === pid) { if (cli) checkSelf(); }
 		else for (const r of [...remotes.values()]) if (pidOf.get(r.id) === u) { ctx.onChat?.(`🌐 ${r.name}님이 나갔습니다`); dropRemote(r); }
@@ -129,7 +132,7 @@ export function createOnline(ctx) {
 	function checkSelf() {
 		if (!isBanned(pid)) return;
 		if (ctx.isAdmin?.()) { setBan(pid, name, false); return; }
-		const c = cli; cli = null; c?.close(); banCheckAt = performance.now();
+		const c = cli; cli = null; c?.close();
 		for (const r of [...remotes.values()]) dropRemote(r);
 		status = 'lost'; netError('연결이 끊겼습니다 · 다시 접속 중…'); ctx.onStatus?.();
 	}
@@ -149,13 +152,7 @@ export function createOnline(ctx) {
 		const root = ROOT + await door.topic(room) + '/';
 		if (stale()) return false;
 		base = root;
-		// while banned, ask the broker at most once a minute whether the ban was lifted
-		if (isBanned(pid) && !ctx.isAdmin?.() && performance.now() - banCheckAt < 60000) {
-			await sleep(1500);
-			if (stale()) return false;
-			status = 'fail'; netError('온라인에 접속하지 못했습니다'); ctx.onStatus?.();
-			return false;
-		}
+		if (blocked()) { status = 'fail'; netError('온라인에 접속하지 못했습니다'); ctx.onStatus?.(); return false; } // recheck() notices when the ban is lifted
 		for (const url of BROKERS) {
 			const c = new Mqtt(url, { clientId: 'ec-' + id + '-' + Math.random().toString(36).slice(2, 6), will: { topic: root + 'e', payload: await door.seal(root + 'e', { i: id, t: 'bye' }) } });
 			try { await c.connect(); } catch (e) { lastErr = e.message; continue; }
@@ -174,11 +171,11 @@ export function createOnline(ctx) {
 			c.onclose = () => { if (cli === c) { cli = null; status = 'lost'; for (const r of [...remotes.values()]) dropRemote(r); netError('연결이 끊겼습니다 · 다시 접속 중…'); ctx.onStatus?.(); } };
 			// read the ban list before showing up in the room
 			c.subscribe(root + 'b/+');
-			const until = performance.now() + (isBanned(pid) ? 3000 : 800);
+			const until = performance.now() + 800;
 			while (performance.now() < until && !(banSeen.has(pid))) await sleep(50);
 			if (stale()) { c.close(); return false; }
 			if (!c.connected) { lastErr = 'closed'; continue; }
-			if (isBanned(pid) && !ctx.isAdmin?.()) { c.close(); banCheckAt = performance.now(); break; }
+			if (isBanned(pid) && !ctx.isAdmin?.()) { c.close(); break; }
 			cli = c; errShown = false; checkSelf();
 			c.subscribe(root + 's'); c.subscribe(root + 'e'); for (const g of games) c.subscribe(root + 'g/' + g);
 			// public brokers may forget retained messages: admins put missing entries back
@@ -189,6 +186,20 @@ export function createOnline(ctx) {
 			return true;
 		}
 		status = 'fail'; netError('온라인에 접속하지 못했습니다'); ctx.onStatus?.();
+		return false;
+	}
+	// read this browser's own ban without joining: for offline players, and to notice a lifted ban. true when the server was reached
+	async function recheck(rm) {
+		await door.ready;
+		if (cli || !door.open) return false;
+		const topic = ROOT + await door.topic(cleanRoom(rm)) + '/b/' + pid;
+		for (const url of BROKERS) {
+			const c = new Mqtt(url, { clientId: 'eb-' + Math.random().toString(36).slice(2, 12) });
+			try { await c.connect(); } catch { continue; }
+			c.onmessage = async (t, bytes) => { const m = t === topic && await door.unseal(t, bytes); if (m) applyBan(pid, m); };
+			c.subscribe(topic); await sleep(2000); c.close();
+			return true;
+		}
 		return false;
 	}
 	function leave(silent) {
@@ -276,7 +287,8 @@ export function createOnline(ctx) {
 	}
 
 	return {
-		id, connect, leave, update, rayHit,
+		id, connect, leave, update, rayHit, recheck,
+		get blocked() { return blocked(); },
 		get on() { return !!cli; }, get status() { return status; }, get room() { return room; }, get name() { return name; }, get error() { return lastErr; },
 		nameTag,
 		subGame: g => { games.add(g); cli?.subscribe(base + 'g/' + g); }, unsubGame: g => { games.delete(g); cli?.unsubscribe(base + 'g/' + g); },

@@ -52,7 +52,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v1.24.0 「현상금 사냥」';
+const GAME_VERSION = 'v1.26.0 「다 같이 새로」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
@@ -60,11 +60,30 @@ function checkUpdate() {
 	if (!/^https?:/.test(location.protocol)) return;
 	fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
 		if (!j?.version || j.version === GAME_VERSION) return;
-		const b = $('updBtn'); b.textContent = `새 버전 ${j.version} · 눌러서 업데이트`; b.hidden = false;
+		const b = $('updBtn'), auto = !updTimer && mayAutoUpdate(j.version);
+		b.hidden = false;
+		if (updTimer) return;
+		b.textContent = `새 버전 ${j.version} · ${auto ? '저장하고 곧 업데이트해요' : '눌러서 업데이트'}`;
+		if (auto) updTimer = setTimeout(() => { noteAutoUpdate(j.version); updateNow(); }, game.started ? 5000 : 500);
 	}).catch(() => { });
 }
-$('updBtn').onclick = () => { save(); location.replace(location.pathname + '?v=' + Date.now()); };
-checkUpdate(); setInterval(checkUpdate, 5 * 60e3);
+// Everyone moves to a new version at once. If the reload still brings the old page (a stale cache), try again later, three times at most.
+let updTimer = 0;
+const UPD_KEY = 'eungae-auto-update', UPD_TRIES = 3, UPD_WAIT = 2 * 60e3;
+const updState = () => { try { return JSON.parse(sessionStorage.getItem(UPD_KEY)) || {}; } catch { return {}; } };
+function mayAutoUpdate(v) {
+	try { sessionStorage.setItem(UPD_KEY + '-test', '1'); } catch { return false; } // no memory of earlier tries could mean endless reloads
+	const s = updState();
+	return s.v !== v || (s.n < UPD_TRIES && Date.now() - s.at > UPD_WAIT);
+}
+function noteAutoUpdate(v) { const s = updState(); sessionStorage.setItem(UPD_KEY, JSON.stringify({ v, n: s.v === v ? s.n + 1 : 1, at: Date.now() })); }
+function updateNow() {
+	save();
+	const q = new URLSearchParams(location.search); q.set('v', Date.now());
+	location.replace(location.pathname + '?' + q);
+}
+$('updBtn').onclick = updateNow;
+checkUpdate(); setInterval(checkUpdate, 30e3);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
 
 // ================================================================ renderer & scene
@@ -3574,7 +3593,7 @@ function frame(now) {
 	const raw = now - last;
 	const dt = Math.min(.05, raw / 1000); last = now;
 	syncViewport(); applyOrient();
-	if (!game.started) return;
+	if (!game.started || online.blocked) return;
 	online.update(dt);
 	if (!uiOpen && !player.dead) netplay.update(dt);
 	// a running mode does not stop while the phone, map or online panel is open
@@ -4021,6 +4040,7 @@ const online = createOnline({
 	onPay: (amt, from, fromId, memo) => { if (!amt) return; S.cash += amt; save(); chatLine(`💸 ${from}님이 ${fmt(amt)}을 보냈습니다${memo ? ' · ' + memo : ''}`); toast(`💸 ${from}님에게서 ${fmt(amt)} 입금`); sfxTone(1320, .12, 'sine', .08); fire_('pay', amt, from, fromId, memo); },
 	onStatus: () => { updateOnlineUI(); fire_('status', online.status); },
 	isAdmin: () => !!S.admin || door.isOwner,
+	onBlocked: () => drawBlocked(),
 	onNetError: text => { chatLine('🌐 네트워크 오류 · ' + text); toast('⚠️ 네트워크 오류'); },
 	tagStyle: r => modes.tag(r) || netplay.tagStyle(r), tagHidden: r => modes.hidden(r),
 	onEvent: m => netplay.onEvent(m) || modes.onEvent(m), onGame: (g, m) => modes.onGame(g, m),
@@ -4113,6 +4133,24 @@ function askToJoin() {
 	if (!lobby.waiting) { chatLine('🌐 온라인 승인을 요청했습니다 · 승인되면 자동으로 온라인이 됩니다'); toast('⏳ 승인을 기다리는 동안 오프라인으로 시작해요'); }
 	lobby.ask(S.onlineName).then(updateOnlineUI);
 }
+// A banned browser gets a full-screen network error instead of the game, offline too. It must not hint at a ban.
+let blockedNow = false;
+function drawBlocked() {
+	const b = online.blocked; if (b === blockedNow) return;
+	blockedNow = b; $('netErr').hidden = !b;
+	if (b) { save(); keys.clear(); document.exitPointerLock?.(); document.activeElement?.blur?.(); audio.ctx?.suspend(); }
+	else { audio.ctx?.resume(); if (onlineWant && !online.on) goOnline(); }
+}
+async function recheckBan() { if (!online.on && online.status !== 'connecting') await online.recheck(WORLD_ROOM); drawBlocked(); }
+$('netErrGo').onclick = async () => {
+	const b = $('netErrGo'); b.disabled = true; b.textContent = '연결 중…';
+	await Promise.all([recheckBan(), new Promise(r => setTimeout(r, 1500))]);
+	b.disabled = false; b.textContent = '다시 시도';
+};
+addEventListener('keydown', e => { if (blockedNow) e.stopImmediatePropagation(); }, true);
+setInterval(() => { if (blockedNow) recheckBan(); }, 60e3);
+setInterval(() => { if (!blockedNow) recheckBan(); }, 5 * 60e3);
+door.ready.then(() => { drawBlocked(); recheckBan(); });
 // the owner sees who is asking on top of any screen, the start screen included
 let asking = [];
 function drawKnock() {
@@ -4147,7 +4185,7 @@ door.ready.then(async () => {
 	lobby.watch(); updateOnlineUI();
 });
 onlineBus.status.push(st => {
-	if (onlineWant && (st === 'lost' || st === 'fail')) { clearTimeout(onlineRetry); onlineRetry = setTimeout(() => { if (onlineWant && !online.on && online.status !== 'connecting') goOnline(); }, 5000); }
+	if (onlineWant && (st === 'lost' || st === 'fail')) { clearTimeout(onlineRetry); onlineRetry = setTimeout(() => { if (onlineWant && !online.on && !online.blocked && online.status !== 'connecting') goOnline(); }, 5000); }
 });
 for (const id of ['onName', 'introName']) { $(id).addEventListener('keydown', e => e.stopPropagation()); $(id).addEventListener('keyup', e => e.stopPropagation()); }
 $('onName').value = $('introName').value = S.onlineName || '';

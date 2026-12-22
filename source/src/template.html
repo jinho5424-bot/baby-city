@@ -368,6 +368,7 @@ body.pui #modeHud{top:calc(236px + var(--sat))}
 <div class="overlay" id="net" hidden><div class="panel glass netp"><button class="xclose" id="netX" aria-label="닫기">✕</button><h2>🌐 온라인 플레이 <small style="font-size:12px;opacity:.7">[K]</small></h2><div id="netBody"></div></div></div>
 <div id="chatLog"></div>
 <div id="chatBar" hidden><button id="chatMode">전체</button><input id="chatIn" type="text" maxlength="120" autocomplete="off" enterkeyhint="send" placeholder="메시지 입력 (Enter 전송, ESC 취소)"><button id="chatSend">전송</button></div>
+<div id="netErr" hidden style="position:fixed;inset:0;z-index:9999;background:#0b0f14;color:#e8eef4;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;padding:24px;font:15px system-ui"><div style="font-size:44px">⚠️</div><b style="font-size:22px">네트워크 오류</b><span>서버에 연결할 수 없습니다.<br>인터넷 연결을 확인한 뒤 다시 시도해 주세요.</span><button class="btn" id="netErrGo">다시 시도</button></div>
 <div id="ver"></div><button id="updBtn" hidden></button>
 <div class="overlay" id="phone" hidden><div class="phoneBody"><div class="phoneTop"><span id="phTime">09:00</span><span>응애폰</span><button class="xclose" id="phoneX" aria-label="닫기">✕</button></div><div id="phScreen"></div></div></div>
 <div class="overlay" id="shop" hidden>
