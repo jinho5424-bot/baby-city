@@ -9,7 +9,7 @@ export const person = U => s => {
 			float nv = clamp(dot(normal, normalize(vViewPosition)), 0., 1.);
 			#if NUM_DIR_LIGHTS > 0
 				float nl = dot(normal, directionalLights[0].direction), w = max(0., (nl + .4) / 1.4) - max(0., nl); // red light creeps past the edge of the shadow
-				outgoingLight += sk * a * directionalLights[0].color * .3183 * w * vec3(.95, .30, .16) * .65;
+				outgoingLight += sk * a * directionalLights[0].color * .3183 * w * vec3(.90, .38, .24) * .5;
 			#endif
 			outgoingLight += (1. - sk) * (a + .02) * uAmbUp * pow(1. - nv, 3.) * .9; // fibres catching the light at the outline
 		}
@@ -40,6 +40,7 @@ export const rooms = (s, U) => {
 			return vec4(c, 1. / (1. + .28 * dot(q - vec3(0., .9, lo.z * .5), q - vec3(0., .9, lo.z * .5))) * 1.5);
 		}
 		void main() {`)
+		.replace('#ifdef USE_INSTANCING_COLOR\n totalEmissive', '#ifdef USE_COLOR\n totalEmissive') // three.js only tells the vertex shader about instance colours
 		.replace('totalEmissiveRadiance += vColor.rgb * uNight * 2.2;', /* glsl */`
 			float near = 1. - smoothstep(55., 90., vViewPosition.z); vec4 rm = vec4(.36, .34, .30, .8); float drape = 0.;
 			if (near > 0.) {
@@ -48,7 +49,7 @@ export const rooms = (s, U) => {
 				rm = mix(rm, vec4((.45 + .4 * vec3(rh(23.), rh(24.), rh(25.))) * fold, .55), drape);
 			}
 			float day = exp(vPP.y * .15) * (.30 + .5 * drape);
-			totalEmissiveRadiance += rm.rgb * (vColor.rgb * rm.a * uNight * 7.5 + uAmbUp * day * .55);
+			totalEmissiveRadiance += rm.rgb * (vColor.rgb * rm.a * uNight * mix(7.5, 2.4, near) + uAmbUp * day * .55);
 			metalnessFactor = mix(metalnessFactor, .2, near); diffuseColor.rgb *= 1. - .8 * near;`);
 };
 
