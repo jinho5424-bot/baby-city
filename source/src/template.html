@@ -130,6 +130,8 @@ body.touch #onBadge{top:calc(54px + var(--sat))}
 #mini{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:#000a}#mini[hidden]{display:none}.miniIn{padding:10px;display:flex;flex-direction:column;gap:6px;max-height:calc(96 * var(--vh))}.miniTop{display:flex;gap:10px;align-items:center;font-size:14px}.miniTop span{flex:1;color:#c4cdbd}.miniTop button{border:0;border-radius:8px;padding:8px 14px;background:#ffffff26;color:#fff;font-weight:700}#miniCv{height:min(640px,calc(80 * var(--vh)));width:auto;aspect-ratio:420/640;border-radius:8px;touch-action:none}#miniHelp{font-size:12px;color:#c4cdbd;max-width:420px}
 #askBar{position:fixed;left:50%;transform:translateX(-50%);top:calc(130px + var(--sat));z-index:46;background:#2a1d0bee;border:1px solid #ffb55e99;border-radius:12px;padding:10px 12px;display:flex;gap:8px;align-items:center;font:600 14px system-ui;color:#fff;max-width:calc(94 * var(--vw));pointer-events:auto}#askBar span{flex:1}#askBar button{border:0;border-radius:9px;padding:10px 14px;font:800 14px system-ui;background:#e7ca79;color:#1b1b14;white-space:nowrap}#askBar #askNo{background:#ffffff26;color:#fff}
 #netInvite{position:fixed;left:50%;transform:translateX(-50%);top:calc(90px + var(--sat));z-index:45;background:#0b2a1cee;border:1px solid #5dff9a88;border-radius:12px;padding:8px 10px;display:flex;gap:8px;align-items:center;font:600 14px system-ui;color:#fff}
+#knock{position:fixed;left:50%;transform:translateX(-50%);top:calc(10px + var(--sat));z-index:70;width:max-content;max-width:calc(94 * var(--vw));background:#10243cf2;border:1px solid #6cc4ff99;border-radius:12px;padding:8px 10px;display:flex;gap:8px;align-items:center;font:600 14px system-ui;color:#fff;box-shadow:0 6px 24px #0008}#knock span{overflow-wrap:anywhere}
+#knock button{flex:none;border:0;border-radius:8px;padding:10px 14px;font:700 14px system-ui;background:#2f9e5c;color:#fff}#knock #knockNo{background:#555}
 #netInvite button{border:0;border-radius:8px;padding:6px 12px;font:700 14px system-ui;background:#2f9e5c;color:#fff}#netInvite #netInviteNo{background:#555}
 .netp{max-height:86vh;overflow:auto;width:min(560px,94vw)}.netp h3{margin:12px 0 6px;font-size:15px}.netp .row{display:flex!important;justify-content:space-between;align-items:center;gap:8px;margin:4px 0;padding:4px 0}.netp .row>span:first-child{flex:1;min-width:0;text-align:left}.netp .row small{display:block}.netp .btn{width:auto;display:inline-block;margin:4px 4px 0 0}
 .netp .dim{opacity:.7;font-size:12px}.netp .btn.sm{padding:4px 10px;font-size:13px;flex:none}.netp input{padding:6px 8px;border-radius:6px;border:1px solid #ffffff30;background:#0008;color:#fff;font-size:16px;flex:1}
@@ -282,7 +284,7 @@ body:not(.touch) .touchOnly{display:none}
 		<p>바닷가에서 출발해 솔바람 숲과 별빛 상가를 탐험하세요. 물리 기반 재질, 실시간 그림자와 반사, 그리고 <b>P</b> 키로 켜는 패스 트레이싱(레이트레이싱) 포토 모드를 지원합니다.</p>
 		<div class="row"><span>그래픽 품질</span><select id="qIntro"><option value="min">최저 (렉 심할 때)</option><option value="low">낮음</option><option value="medium">중간</option><option value="high" selected>높음</option><option value="ultra">울트라</option></select></div>
 		<div class="row"><span>실사 사람·무기 모델</span><select id="realIntro"><option value="auto">자동 (낮음이면 끔)</option><option value="on">켜기</option><option value="off">끄기 (가벼움)</option></select></div>
-		<div class="row"><span>플레이 모드</span><select id="modeIntro"><option value="online">🌐 온라인 (모두 같은 서버)</option><option value="offline">오프라인 (혼자)</option></select></div>
+		<div class="row"><span>플레이 모드</span><select id="modeIntro"><option value="online">🌐 온라인 (승인 필요)</option><option value="offline">오프라인 (혼자)</option></select></div>
 		<div class="row"><span>🌐 닉네임 (온라인)</span><input id="introName" type="text" maxlength="12" autocomplete="off" placeholder="비우면 자동" style="padding:6px 8px;border-radius:6px;border:1px solid #ffffff30;background:#0008;color:#fff;font-size:16px;width:140px"></div>
 		<div class="row touchOnly"><span>📱 화면 방향</span><select id="orientIntro"><option value="landscape">가로 (게임처럼 항상 가로)</option><option value="portrait">세로</option><option value="auto">자동 (폰 방향 따라)</option></select></div>
 		<label class="chk"><input type="checkbox" id="tutOn" checked> 튜토리얼로 시작하기</label>
@@ -290,7 +292,7 @@ body:not(.touch) .touchOnly{display:none}
 		<button class="btn ghost notesBtn">📋 패치노트</button>
 		<button class="btn ghost" id="resetSave">저장 데이터 초기화</button>
 		<div class="loading" id="loading"></div>
-		<p class="small">로그인이나 입장 암호 없이 바로 시작됩니다. 진행 상황은 이 브라우저에 자동 저장됩니다.</p>
+		<p class="small">바로 시작됩니다. 온라인을 고르면 먼저 혼자 놀다가, 주인이 승인하면 온라인으로 바뀝니다. 진행 상황은 이 브라우저에 자동 저장됩니다.</p>
 	</div>
 </div>
 
@@ -351,6 +353,7 @@ body:not(.touch) .touchOnly{display:none}
 
 <div id="onBadge" hidden></div>
 <div id="askBar" hidden><span id="askText"></span><button id="askYes"></button><button id="askNo">닫기</button></div>
+<div id="knock" hidden><span id="knockText"></span><button id="knockYes">승인</button><button id="knockNo">거절</button></div>
 <div id="netInvite" hidden><span id="netInviteText"></span><button id="netInviteYes">수락</button><button id="netInviteNo">거절</button></div>
 <div class="overlay" id="net" hidden><div class="panel glass netp"><button class="xclose" id="netX" aria-label="닫기">✕</button><h2>🌐 온라인 플레이 <small style="font-size:12px;opacity:.7">[K]</small></h2><div id="netBody"></div></div></div>
 <div id="chatLog"></div>
