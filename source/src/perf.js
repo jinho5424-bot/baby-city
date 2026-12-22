@@ -132,7 +132,7 @@ const carCache = new Map();
 let carMat = null;
 const GLASS = new THREE.Color(0x0c1115), TYRE = new THREE.Color(0x17181a);
 function shown(o, top) { while (o && o !== top) { if (!o.visible) return false; o = o.parent; } return true; }
-function carKey(u, occ) { return [u.type, u.V.model || '', u.real ? 1 : 0, u.realWheels ? 1 : 0, u.siren ? 1 : 0, occ].join(); }
+function carKey(u, occ) { return [u.type, u.V.model || '', u.real ? 1 : 0, u.realWheels ? 1 : 0, u.siren ? 1 : 0, occ, u.kitKey || ''].join(); }
 function buildCarFar(g, occ) {
 	const u = g.userData, inv = new THREE.Matrix4();
 	const br = u.body.rotation.clone(), spins = u.wheels.map(w => [w.spin.rotation.x, w.pivot.rotation.y]);
@@ -141,7 +141,7 @@ function buildCarFar(g, occ) {
 	const groups = { paint: [], head: [], tail: [], sr: [], sb: [] }, rest = new Map();
 	const wheelSet = new Set(u.wheels.map(w => w.pivot));
 	g.traverse(o => {
-		if (!o.isMesh || !shown(o, g)) return;
+		if (!o.isMesh || !shown(o, g) || o.userData.noFar) return;
 		let inOcc = false, wheel = false;
 		for (let p = o; p && p !== g; p = p.parent) { if (p.userData.occ) inOcc = true; if (wheelSet.has(p)) wheel = true; }
 		if (inOcc && !occ) return;

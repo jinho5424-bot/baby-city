@@ -46,7 +46,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release
-const GAME_VERSION = 'v1.15.0 「가벼운 도시」';
+const GAME_VERSION = 'v1.16.0 「바디킷」';
 $('ver').textContent = GAME_VERSION;
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
 function checkUpdate() {
@@ -988,13 +988,31 @@ function tunedV(type, mods) {
 	const B = MD.VEHICLES[type]; if (!mods) return B;
 	const e = mods.engine || 0, t = mods.trans || 0, b = mods.brakes || 0, su = mods.susp || 0, ti = mods.tires || 0, a = mods.armor || 0, n = mods.nitro || 0;
 	const ab = mods.abs || 0, co = mods.cool || 0, ae = mods.aero || 0;
-	return { ...B, speed: B.speed * (1 + e * .05), acc: B.acc * (1 + e * .08) * (1 + t * .06), brake: Math.min(90, 20 * (1 + b * .12) * (1 + ab * .1) * (1 + co * .08) * (1 + ae * .05)), grip: B.grip * (1 + su * .07) * (1 + ti * .06) * (1 + ae * .05), armorK: 1 - a * .08, nitro: n, airbrake: mods.airbrake || 0, chute: !!mods.chute };
+	const kp = MD.kitPerf(mods.kit);
+	return { ...B, speed: B.speed * (1 + e * .05) * (1 + kp.speed), acc: B.acc * (1 + e * .08) * (1 + t * .06) * (1 + kp.acc), brake: Math.min(95, 20 * (1 + b * .12) * (1 + ab * .1) * (1 + co * .08) * (1 + ae * .05) * (1 + kp.brake)), grip: B.grip * (1 + su * .07) * (1 + ti * .06) * (1 + ae * .05) * (1 + kp.grip), armorK: 1 - a * .08, nitro: n, airbrake: mods.airbrake || 0, chute: !!mods.chute };
 }
 function applyTune(c) {
 	if (c.ownIdx == null) return;
 	const mods = S.carMods?.[c.ownIdx];
 	c.V = tunedV(c.type, mods);
-	if (mods?.color) { const from = c.paintMat || MD.paint(MD.VEHICLES[c.type].color), to = MD.paint(mods.color); c.obj.traverse(o => { if (o.isMesh && o.material === from) o.material = to; }); c.paintMat = to; }
+	if (mods?.color) { const from = c.paintMat || c.obj.userData.bodyMat, to = MD.paint(mods.color); c.obj.traverse(o => { if (o.isMesh && o.material === from) o.material = to; }); c.paintMat = to; c.obj.userData.bodyMat = to; }
+	applyKit(c);
+	c.obj.userData.onReal = () => applyKit(c);
+}
+// body kit parts, wide track and window tint from S.carMods[idx].kit
+function applyKit(c) {
+	const u = c.obj.userData, kit = S.carMods?.[c.ownIdx]?.kit || {};
+	if (u.kitG) { u.kitG.removeFromParent(); u.kitG = null; }
+	const g = MD.buildKit(c.type, kit, c.paintMat || u.bodyMat);
+	if (g) { u.body.add(g); u.kitG = g; }
+	u.kitKey = JSON.stringify(kit);
+	for (const w of u.wheels) { w.x0 ??= w.pivot.position.x; w.pivot.position.x = w.x0 + (kit.wide ? Math.sign(w.x0) * MD.WIDE_TRACK : 0); }
+	const glass = MD.mats().glass;
+	u.body.traverse(o => {
+		if (!o.isMesh) return;
+		o.userData.glass0 ??= (o.material === glass || (o.material.transparent && /glass|window/i.test(o.material.name || ''))) ? o.material : null;
+		if (o.userData.glass0) o.material = MD.tinted(o.userData.glass0, kit.tint | 0);
+	});
 }
 function tuneShop(list) {
 	const c = player.car;
@@ -1008,6 +1026,22 @@ function tuneShop(list) {
 		b.disabled = max || S.cash < T.price[nx];
 		b.onclick = () => { if (max || S.cash < T.price[nx]) return; S.cash -= T.price[nx]; m[T.id] = nx; applyTune(c); toast(`${T.name}: ${T.lv[nx]} 장착`); sfxTone(520, .12, 'sawtooth', .06); save(); openShop('tune'); };
 		list.append(b);
+	}
+	// body kit: one row per part type, buy any option (순정 = take it off for free)
+	const kh = document.createElement('div'); kh.className = 'shopHead'; kh.textContent = '바디킷 · 외관 파츠'; list.append(kh);
+	m.kit ||= {};
+	const hyperBody = (MD.VEHICLES[c.type].model || c.type) === 'hyper';
+	for (const id in MD.KIT) {
+		const K = MD.KIT[id]; if (K.noHyper && hyperBody) continue;
+		const cur = m.kit[id] | 0;
+		K.opts.forEach(([nm, price], i) => {
+			if (i === cur) return;
+			const b = document.createElement('button'); b.className = 'item';
+			b.innerHTML = `<span class="sw" style="background:${i ? '#2b2d33' : '#5a5f66'}"></span><span class="d"><strong>${K.name} · ${nm}</strong><small>${MD.perfText(K.opts[i][2]) || (i ? '외관' : '기본으로')} · 지금: ${K.opts[cur][0]}</small></span><em>${price ? fmt(price) : '무료'}</em>`;
+			b.disabled = S.cash < price;
+			b.onclick = () => { if (S.cash < price) return; S.cash -= price; if (i) m.kit[id] = i; else delete m.kit[id]; applyTune(c); toast(`${K.name}: ${nm}${i ? ' 장착' : '으로 되돌림'}`); sfxTone(440, .1, 'square', .05); save(); openShop('tune'); };
+			list.append(b);
+		});
 	}
 	const hd = document.createElement('div'); hd.className = 'shopHead'; hd.textContent = '도색 · $2,000'; list.append(hd);
 	for (const [col, nm] of PAINTS) {

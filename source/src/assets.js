@@ -16,7 +16,7 @@ let aniso = 4, light = false; // light = phones: smaller textures, fewer bodies
 function shrink(t, max) {
 	const i = t?.image, w = i?.width; if (!w || Math.max(w, i.height) <= max) return;
 	const k = max / Math.max(w, i.height), c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(i.height * k);
-	c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); i.close?.(); t.image = c; t.needsUpdate = true;
+	c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); i.close?.(); t.dispose(); t.image = c; t.needsUpdate = true;
 }
 function shrinkAll(root, max) {
 	const done = new Set();
@@ -484,6 +484,7 @@ function swapCar(g, t) {
 		wrap.add(wc); w.spin.add(wrap);
 	}
 	u.real = holder;
+	u.onReal?.();
 }
 
 // ================================================================ ground & wall textures (Poly Haven CC0 scans replace the canvas-painted ones in place)

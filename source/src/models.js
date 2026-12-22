@@ -174,6 +174,21 @@ function extrudeProfile(pts, width, bevel = .05, arches = null) {
 }
 
 const carCache = {};
+// rounds the boxy extruded body: tucked shoulders, tumblehome on the glasshouse, and a curved plan view at the ends
+function shapeBody(parts, { hl, belt, H, sill }) {
+	const ss = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+	for (const k in parts) {
+		const pos = parts[k].attributes.position;
+		for (let i = 0; i < pos.count; i++) {
+			const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+			const shoulder = ss(belt - .32, belt, y) * .045, tumble = y > belt ? .15 * Math.min(1, (y - belt) / (H - belt)) : 0;
+			const rocker = (1 - ss(sill, sill + .18, y)) * .03;
+			const ends = ss(hl - .65, hl + .05, Math.abs(z)) * .085 * (1 - ss(belt, H, y) * .5);
+			pos.setX(i, x * (1 - shoulder - tumble - rocker) * (1 - ends));
+		}
+		pos.needsUpdate = true; parts[k].computeBoundingSphere();
+	}
+}
 function carParts(type) {
 	if (carCache[type]) return carCache[type];
 	const V = VEHICLES[type];
@@ -243,7 +258,7 @@ function carParts(type) {
 	];
 	p.add('body', extrudeProfile(prof, W, .06, arches));
 	// wheel well liners
-	for (const [cz] of arches) for (const sx of [-1, 1]) p.add('undercarriage', new THREE.CylinderGeometry(ar, ar, .3, 20, 1, true, -Math.PI / 2, Math.PI), [sx * (W / 2 - .2), sill, cz], [0, 0, Math.PI / 2]);
+	for (const [cz] of arches) for (const sx of [-1, 1]) p.add('undercarriage', new THREE.CylinderGeometry(ar, ar, .3, 20, 1, true, 0, Math.PI), [sx * (W / 2 - .2), sill, cz], [0, 0, Math.PI / 2], [1, 1, -1]);
 	// underbody
 	p.add('undercarriage', box(W - .2, .08, L - .5), [0, sill + .02, 0]);
 
@@ -335,6 +350,31 @@ function carParts(type) {
 	p.add('plate', box(.52, .12, .012), [0, belt - .38, -hl - .045], [0, Math.PI, 0]);
 	// antenna
 	p.add('trim', cyl(.004, .004, .45, 4), [.5, H + .1, -hl + .8], [-.25, 0, 0]);
+	if (!hyper) {
+		for (const sx of [-1, 1]) {
+			// projector lenses + LED daytime strip inside the headlight
+			for (const k of [-.09, .09]) { p.add('chrome', cyl(.045, .045, .03, 16), [sx * (W / 2 - .33) + k, hood - .12, hl - .01], [Math.PI / 2 - .1, 0, 0]); p.add('headGlass', sph(.036, 14, 10), [sx * (W / 2 - .33) + k, hood - .12, hl + .005], [0, 0, 0], [1, 1, .5]); }
+			p.add('headGlass', rbox(.34, .018, .02, .008), [sx * (W / 2 - .33), hood - .055, hl + .002], [-.1, 0, 0]);
+			// tail light inner reflectors
+			for (const k of [-.1, 0, .1]) p.add('chrome', cyl(.028, .028, .01, 12), [sx * (W / 2 - .26) + k, belt - .14, -hl - .048], [Math.PI / 2, 0, 0]);
+			// fog lights in the bumper
+			p.add('trim', rbox(.16, .07, .04, .02), [sx * (W / 2 - .3), sill + .14, hl + .045]);
+			p.add('headGlass', cyl(.026, .026, .01, 12), [sx * (W / 2 - .3), sill + .14, hl + .068], [Math.PI / 2, 0, 0]);
+			// side repeater on the front wing
+			p.add('amber', rbox(.012, .025, .07, .008), [sx * (W / 2 + .004), hood - .08, zf + .32]);
+			// chrome belt line and black window seals
+			if (!pickup) p.add('chrome', box(.014, .014, Math.max(.5, (zf - .55) - (-hl + .7))), [sx * (W / 2 - .03), belt + .03, ((zf - .55) + (-hl + .7)) / 2]);
+			p.add('trim', box(.02, .03, pickup ? 1.2 : 2.2), [sx * (cabW / 2 - .02), belt + .02, pickup ? -.3 : ((zf - .5) + (-hl + .6)) / 2]);
+		}
+		// wipers, washer jets, scuttle panel
+		const wz = zf - .5;
+		p.add('trim', box(W - .3, .02, .12), [0, belt + .015, wz + .06]);
+		for (const x of [-.35, .2]) p.add('trim', rbox(.62, .012, .02, .005), [x, belt + .045, wz + .02], [0, .25, -.06]);
+		// twin exhaust + rear reflectors + number plate light
+		p.add('chrome', cyl(.035, .035, .12, 12, true), [-(W / 2 - .45), sill + .02, -hl + .05], [Math.PI / 2, 0, 0]);
+		for (const sx of [-1, 1]) p.add('tail', rbox(.12, .03, .02, .01), [sx * (W / 2 - .25), sill + .14, -hl - .045]);
+		if (type === 'sedan' || type === 'police') p.add('body', rbox(cabW - .3, .02, .1, .01), [0, belt + .045, -hl + .12], [-.1, 0, 0]); // boot-lid lip
+	}
 
 	// interior: seats, dashboard, steering wheel
 	const ez = eye[2];
@@ -359,6 +399,7 @@ function carParts(type) {
 	steer.add('trim', box(.025, .19, .02), [0, -.1, 0]);
 	steer.add('chrome', cyl(.025, .025, .01, 12), [0, 0, -.025], [Math.PI / 2, 0, 0]);
 	const parts = p.build();
+	if (!hyper) shapeBody(parts, { hl, belt, H, sill });
 	const result = {
 		parts, wheel: wheelGeo(wr, type === 'pickup' ? .28 : .23), brake: brakeGeo(wr),
 		wheels: [[-(W / 2 - .2), wr, zf, 1], [W / 2 - .2, wr, zf, 1], [-(W / 2 - .2), wr, zr, 0], [W / 2 - .2, wr, zr, 0]],
@@ -422,6 +463,153 @@ export function makeVehicle(type, color, opts = {}) {
 	}
 	g.userData = { ...g.userData, type, V, wheels, body, head, tail, seat: P.seat, eye: P.eye, lights: P.lights, bodyMat };
 	return g;
+}
+
+// ---------------------------------------------------------------- body kits (정비소 차체 파츠)
+// Built as a separate group on the car body so they can be swapped without rebuilding the car.
+// Body-coloured pieces share the car's paint material, so repainting keeps them matched.
+// each option: [name, price, perf] where perf = { speed, acc, grip, brake } as fractions (+.05 = +5%)
+export const KIT = {
+	spoiler: { name: '리어 스포일러', opts: [['순정', 0], ['덕테일 스포일러', 8000, { grip: .03 }], ['GT 윙', 40000, { grip: .08, brake: .04, speed: -.01 }], ['대형 레이싱 윙', 150000, { grip: .15, brake: .08, speed: -.02 }]] },
+	lip: { name: '프론트 립', opts: [['순정', 0], ['카본 프론트 립', 10000, { grip: .02, speed: .01 }], ['레이싱 스플리터', 60000, { grip: .06, brake: .03 }]] },
+	skirt: { name: '사이드 스커트', opts: [['순정', 0], ['사이드 스커트', 8000, { grip: .02 }], ['카본 블레이드 스커트', 45000, { grip: .04, speed: .02 }]] },
+	hood: { name: '후드', opts: [['순정', 0], ['벤트 후드', 15000, { acc: .04 }], ['카본 후드', 70000, { acc: .08, speed: .02 }]], noHyper: true },
+	wide: { name: '와이드 바디', opts: [['순정', 0], ['오버펜더 와이드 키트', 200000, { grip: .12, brake: .05, speed: -.02 }]] },
+	diff: { name: '리어 디퓨저', opts: [['순정', 0], ['카본 디퓨저', 50000, { grip: .05, speed: .02 }]] },
+	exhaust: { name: '머플러', opts: [['순정', 0], ['듀얼 티타늄 머플러', 20000, { acc: .05, speed: .02 }], ['쿼드 레이싱 머플러', 90000, { acc: .1, speed: .04 }]] },
+	tint: { name: '틴팅', opts: [['순정', 0], ['라이트 틴팅', 1500], ['리무진 틴팅', 3000]] },
+	glow: { name: '언더글로우 네온', opts: [['없음', 0], ['네온 블루', 5000], ['네온 핑크', 5000], ['네온 그린', 5000], ['네온 퍼플', 5000], ['네온 레드', 5000]] },
+};
+// summed performance of a kit
+export function kitPerf(kit) {
+	const r = { speed: 0, acc: 0, grip: 0, brake: 0 };
+	for (const id in kit || {}) { const p = KIT[id]?.opts[kit[id]]?.[2]; if (p) for (const k in p) r[k] += p[k]; }
+	return r;
+}
+export function perfText(p) {
+	const L = { speed: '최고속도', acc: '가속', grip: '접지', brake: '제동' };
+	return Object.entries(p || {}).filter(([, v]) => v).map(([k, v]) => `${L[k]} ${v > 0 ? '+' : ''}${Math.round(v * 100)}%`).join(' · ');
+}
+const GLOW_COL = [0, 0x2aa8ff, 0xff3ca0, 0x3dff6e, 0x9b4dff, 0xff2a2a];
+let carbonMat, tiMat, glowTex;
+function kitMats() {
+	if (carbonMat) return;
+	const c = document.createElement('canvas'); c.width = c.height = 64;
+	const x = c.getContext('2d');
+	x.fillStyle = '#0d0e10'; x.fillRect(0, 0, 64, 64);
+	for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) {
+		const g = x.createLinearGradient(i * 8, j * 8, i * 8 + 8, j * 8 + 8), on = (i + j) % 2;
+		g.addColorStop(0, on ? '#2a2c31' : '#141518'); g.addColorStop(1, on ? '#141518' : '#2a2c31');
+		x.fillStyle = g; x.fillRect(i * 8, j * 8, 8, 8);
+	}
+	const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(6, 6); t.colorSpace = THREE.SRGBColorSpace;
+	carbonMat = new THREE.MeshPhysicalMaterial({ map: t, metalness: .3, roughness: .45, clearcoat: 1, clearcoatRoughness: .04 });
+	tiMat = new THREE.MeshStandardMaterial({ color: 0x8f86b5, metalness: 1, roughness: .22 });
+	const g = document.createElement('canvas'); g.width = g.height = 64;
+	const y = g.getContext('2d'), rg = y.createRadialGradient(32, 32, 4, 32, 32, 32);
+	rg.addColorStop(0, '#fff'); rg.addColorStop(.6, '#888'); rg.addColorStop(1, '#000');
+	y.fillStyle = rg; y.fillRect(0, 0, 64, 64);
+	glowTex = new THREE.CanvasTexture(g);
+}
+const kitCache = {};
+// one merged geometry per material for each (body, kit) combination
+export function buildKit(type, kit, bodyMat) {
+	const V = VEHICLES[type], base = V.model || type;
+	if (V.bike || !kit) return null;
+	kitMats();
+	const key = base + JSON.stringify(kit);
+	const P = kitCache[key] ||= kitParts(base, kit);
+	const m = mats(), g = new THREE.Group(); g.name = 'kit';
+	const pick = { body: bodyMat, carbon: carbonMat, ti: tiMat, blackPlastic: m.blackPlastic, chrome: m.chrome, undercarriage: m.undercarriage };
+	for (const k in P) { const o = new THREE.Mesh(P[k], pick[k]); o.castShadow = true; o.receiveShadow = true; g.add(o); }
+	if (kit.glow) {
+		const { L, W } = V;
+		const o = new THREE.Mesh(new THREE.PlaneGeometry(W * 1.5, L * 1.15), new THREE.MeshBasicMaterial({ color: GLOW_COL[kit.glow], alphaMap: glowTex, transparent: true, opacity: .85, blending: THREE.AdditiveBlending, depthWrite: false }));
+		o.rotation.x = -Math.PI / 2; o.position.y = .03; o.renderOrder = 2; o.userData.noFar = true; g.add(o);
+	}
+	return g;
+}
+function kitParts(type, kit) {
+	const V = VEHICLES[type], p = new Parts();
+	const { L, W, H, wb, wr } = V, hl = L / 2, zf = wb / 2, zr = -wb / 2, ar = wr + .07;
+	const hyper = type === 'hyper', pickup = type === 'pickup', hatch = type === 'hatch';
+	const sill = hyper ? .2 : .26, belt = pickup ? 1.12 : hyper ? .76 : .92, hood = belt - .07;
+	const sideX = W / 2 * .965;
+	const he = hyper ? hl - .28 : hl; // the real hypercar body is shorter than its stand-in
+	// where a rear wing sits: [z, y]
+	const deck = hyper ? [-hl + .32, .9] : hatch ? [-hl + .1, belt + .28] : pickup ? [-hl + .25, belt + .01] : [-hl + .22, belt + .03];
+	const s = kit.spoiler | 0;
+	if (s === 1) {
+		if (hatch) p.add('body', rbox(W * .72, .045, .3, .02), [0, H - .01, -hl + .22], [.12, 0, 0]);
+		else p.add('body', rbox(W * .74, .055, .16, .025), [0, deck[1] + .025, deck[0] - .03], [-.3, 0, 0]);
+	} else if (s >= 2) {
+		const big = s === 3, up = big ? .4 : .22, span = W * (big ? .98 : .86), [dz, dy] = deck;
+		for (const sx of [-1, 1]) p.add('blackPlastic', rbox(.035, up, big ? .14 : .1, .01), [sx * W * .27, dy + up / 2, dz + .02], [-.15, 0, 0]);
+		p.add('carbon', rbox(span, .035, big ? .32 : .26, .015), [0, dy + up + .02, dz - .04], [.1, 0, 0]);
+		if (big) p.add('carbon', rbox(span, .025, .15, .01), [0, dy + up + .1, dz - .2], [.45, 0, 0]);
+		for (const sx of [-1, 1]) p.add('carbon', rbox(.018, big ? .22 : .14, big ? .44 : .3, .006), [sx * span / 2, dy + up + .03, dz - .07]);
+	}
+	const lip = kit.lip | 0;
+	if (lip) {
+		const d = lip === 2 ? .2 : .12, w = W * (lip === 2 ? .9 : .82);
+		p.add('carbon', rbox(w, .022, d + .1, .008), [0, sill + .01, he - .06], [-.04, 0, 0]);
+		if (lip === 2) for (const sx of [-1, 1]) {
+			p.add('carbon', rbox(.015, .09, .16, .005), [sx * w / 2, sill + .05, he], [0, 0, 0]);
+			p.add('carbon', rbox(.22, .012, .09, .004), [sx * (W / 2 - .02), sill + .2, he - .04], [0, sx * -.5, sx * .25]); // canards
+		}
+	}
+	const sk = kit.skirt | 0;
+	if (sk) {
+		const z0 = zr + ar + .04, z1 = zf - ar - .04;
+		for (const sx of [-1, 1]) {
+			p.add(sk === 2 ? 'carbon' : 'body', rbox(.06, .1, z1 - z0, .025), [sx * (sideX + .015), sill + .05, (z0 + z1) / 2]);
+			if (sk === 2) p.add('carbon', rbox(.12, .014, z1 - z0, .005), [sx * (sideX + .05), sill + .005, (z0 + z1) / 2]);
+		}
+	}
+	const hd = kit.hood | 0;
+	if (hd && !hyper) {
+		const zA = hl - .12, zB = pickup ? .4 : zf - .5, yA = hood + .005, yB = belt + .005;
+		if (hd === 2) {
+			const len = Math.hypot(zA - zB, yB - yA), ang = Math.atan2(yB - yA, zA - zB);
+			p.add('carbon', rbox(W * .76, .014, len, .006), [0, (yA + yB) / 2 + .012, (zA + zB) / 2], [ang, 0, 0]);
+		}
+		const vz = zA - (zA - zB) * .45, vy = yA + (yB - yA) * .45 + .02;
+		for (const sx of [-1, 1]) {
+			p.add('blackPlastic', rbox(.32, .035, .34, .012), [sx * .3, vy, vz]);
+			for (let i = 0; i < 5; i++) p.add('carbon', box(.3, .008, .022), [sx * .3, vy + .019, vz - .13 + i * .065], [.5, 0, 0]);
+		}
+		if (hd === 1) p.add('blackPlastic', rbox(.5, .05, .4, .02), [0, vy + .01, vz + .35], [-.06, 0, 0]); // scoop
+	}
+	if (kit.wide) {
+		for (const cz of [zf, zr]) for (const sx of [-1, 1]) {
+			p.add('body', new THREE.TorusGeometry(ar + .045, .075, 6, 18, Math.PI), [sx * (sideX + .02), sill + .005, cz], [0, Math.PI / 2, 0], [1, 1, .55]);
+			p.add('blackPlastic', box(.012, .02, 2 * (ar + .045) + .1), [sx * (sideX + .06), sill - .02, cz]);
+		}
+	}
+	if (kit.diff) {
+		const w = W * .72, z = -he + .14;
+		p.add('carbon', rbox(w, .025, .4, .008), [0, sill + .02, z], [-.22, 0, 0]);
+		for (let i = 0; i < 5; i++) p.add('carbon', box(.012, .12, .36), [-w / 2 + w * (i + .5) / 5, sill + .06, z - .02]);
+	}
+	const ex = kit.exhaust | 0;
+	if (ex) {
+		const xs = ex === 2 ? [-.42, -.3, .3, .42] : [-.36, .36];
+		for (const x of xs) {
+			p.add('ti', cyl(.055, .05, .22, 16, true), [x * W / 1.86, sill + .1, -he - .02], [Math.PI / 2, 0, 0]);
+			p.add('undercarriage', cyl(.045, .045, .01, 12), [x * W / 1.86, sill + .1, -he + .06], [Math.PI / 2, 0, 0]);
+		}
+	}
+	return p.build();
+}
+// track width added by the wide-body kit (per side, metres)
+export const WIDE_TRACK = .06;
+// tinted copies of a glass material
+const tintCache = new Map();
+export function tinted(mat, lv) {
+	if (!lv) return mat;
+	const k = mat.uuid + lv;
+	if (!tintCache.has(k)) { const t = mat.clone(); t.color = new THREE.Color(lv === 2 ? 0x010101 : 0x030405); t.opacity = lv === 2 ? .93 : .8; t.transparent = true; tintCache.set(k, t); }
+	return tintCache.get(k);
 }
 
 // ---------------------------------------------------------------- weapons
