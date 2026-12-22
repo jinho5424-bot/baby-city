@@ -360,6 +360,7 @@ export function buildWorld(scene, env) {
 		world.buildings.push(r); return r;
 	}
 	const signs = [];
+	let lotKind = ''; // the kind of lot being built, kept on each building
 	function sign(text, x, y, z, ry, w = 6, bg = '#1d2a2a', fg = '#f4e7c0') {
 		signs.push({ text, x, y, z, ry, w, bg, fg });
 	}
@@ -380,7 +381,7 @@ export function buildWorld(scene, env) {
 		const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
 		const fr = [[cx, z1, 0], [cx, z0, Math.PI], [x1, cz, Math.PI / 2], [x0, cz, -Math.PI / 2]][front];
 		const nx = Math.sin(fr[2]), nz = Math.cos(fr[2]);
-		const rec = enterable({ name: name || shop || (roof === 'gable' ? '주택' : '빌라'), type: type || (shop ? 'shop' : roof === 'gable' ? 'house' : 'lobby'), x0, z0, x1, z1, front, roof: sol.exit });
+		const rec = enterable({ name: name || shop || (roof === 'gable' ? '주택' : '빌라'), type: type || (shop ? 'shop' : roof === 'gable' ? 'house' : 'lobby'), x0, z0, x1, z1, front, roof: sol.exit, floors, fh, special: lotKind, sign: !!shop });
 		if (shop) {
 			shopDoor(fr[0] + nx * .1, fr[1] + nz * .1, fr[2]);
 			// storefront glazing + awning + sign
@@ -453,7 +454,7 @@ export function buildWorld(scene, env) {
 		let name = '';
 		if (i >= 5 && i <= 7 && j <= 3) { const k = j * 3 + i - 5; special = DTYPE[k]; name = DISTRICTS[k]; if (special === 'beach') special = 'plaza'; }
 		else if (i >= 8 || j >= 4) [special, name] = newLotType(i, j);
-		L.special = special; L.name = name; world.lots.push(L);
+		L.special = lotKind = special; L.name = name; world.lots.push(L);
 		world.deliveries.push({ x: cx, z: L.z1 + 1.5, name: name || ({ dealer: 'HARBOR MOTORS', market: '시장', park: '공원', garage: '정비소', hospital: '병원', range: '사격장', harbor: '항구', home: '우리 집', homes: '주택가' })[special] });
 		switch (special) {
 			case 'dealer': {
@@ -642,7 +643,7 @@ export function buildWorld(scene, env) {
 						B.add(glassy ? 'concrete' : 'plaster', boxAt(xb0, y, zb0, xb1, y + top * 3.5, zb1, 6), glassy ? '#6d7c88' : '#cfc4b6');
 						windowsOn(xb0, zb0, xb1, zb1, y, top, 3.5, null, .5);
 						const up = solid(xb0, zb0, xb1, zb1, (floors + top) * 3.5);
-						flatRoof(xb0, zb0, xb1, zb1, y + top * 3.5, up); b.rec.roof = up.exit;
+						flatRoof(xb0, zb0, xb1, zb1, y + top * 3.5, up); b.rec.roof = up.exit; b.rec.floors = floors + top; b.rec.upper = { from: floors, inset };
 						const mast = new THREE.CylinderGeometry(.12, .25, 10, 6); mast.translate((xb0 + xb1) / 2, y + top * 3.5 + 5, (zb0 + zb1) / 2); B.add('metal', mast.ni(), 0xb0b4b8);
 					}
 					if (k === 0 && b.shopName === '편의점') world.stores.push(b.door);
