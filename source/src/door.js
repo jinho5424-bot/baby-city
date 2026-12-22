@@ -14,6 +14,7 @@ const EC = { name: 'ECDH', namedCurve: 'P-256' }, PUB_LEN = 65, MAX_ASKS = 50, R
 const enc = new TextEncoder(), dec = new TextDecoder();
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { } } };
 
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 const aesKey = raw => crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
 async function sealWith(key, topic, obj) {
 	const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -64,9 +65,9 @@ door.ready = (async () => {
 
 // The entrance: one connection that either waits for an answer (player) or shows who is asking (owner).
 export function createLobby(ctx) {
-	// ctx: { brokers, onGranted(), onDenied(), onAsks(list of { rid, name }) }
-	let cli = null, run = 0, mode = null, me = null, name = '', askId = '', timer = 0;
-	const asks = new Map(); // rid -> { rid, name, q, key }
+	// ctx: { brokers, onGranted(), onDenied(), onAsks(list of { rid, name }), onWatch() }
+	let cli = null, run = 0, watching = new Set(), mode = null, me = null, name = '', askId = '', timer = 0;
+	const asks = new Map(); // rid -> { rid, name, q, key, c: the connection it came in on }
 	let approved = new Set(); try { approved = new Set(JSON.parse(store.get(OK_KEY)) || []); } catch { }
 	const changed = () => ctx.onAsks?.([...asks.values()].map(a => ({ rid: a.rid, name: a.name })));
 
@@ -102,21 +103,21 @@ export function createLobby(ctx) {
 	}
 
 	// ---- owner side
-	async function onKnock(topic, bytes) {
+	async function onKnock(c, topic, bytes) {
 		const rid = topic.slice(KNOCK.length);
-		if (!bytes.length) { if (asks.delete(rid)) changed(); return; }
+		if (!bytes.length) { if (asks.get(rid)?.c === c && asks.delete(rid)) changed(); return; }
 		if (bytes.length < PUB_LEN + 28 || bytes.length > 1000) return;
 		const pubRaw = bytes.slice(0, PUB_LEN);
 		if (await ridOf(pubRaw) !== rid) return;
 		const key = await sharedKey(ownerPriv, pubRaw), m = await unsealWith(key, topic, bytes.slice(PUB_LEN));
 		if (!m || mode !== 'owner') return;
-		const a = { rid, key, q: String(m.q || ''), name: String(m.n || '').trim().slice(0, 12) || '???' };
+		const a = { rid, key, c, q: String(m.q || ''), name: String(m.n || '').trim().slice(0, 12) || '???' };
 		if (approved.has(rid)) { answer(a, true); return; } // approved before, but the answer got lost
 		if (!asks.has(rid) && asks.size >= MAX_ASKS) return;
 		asks.set(rid, a); changed();
 	}
 	async function answer(a, yes) {
-		const c = cli; if (!c?.connected) return false;
+		const c = a.c; if (!c.connected) return false;
 		const t = GRANT + a.rid, body = await sealWith(a.key, t, yes ? { w: toHex(world) } : { q: a.q });
 		if (!c.connected) return false;
 		c.publish(t, body, true); c.publish(KNOCK + a.rid, '', true);
@@ -126,6 +127,25 @@ export function createLobby(ctx) {
 	}
 
 	// ---- connection
+	// the owner listens on every broker, because a player's network may only reach one of them
+	function openAll() {
+		const my = ++run;
+		for (const url of ctx.brokers) (async () => {
+			while (my === run) {
+				const c = new Mqtt(url, { clientId: 'ek-' + Math.random().toString(36).slice(2, 12) });
+				try { await c.connect(); } catch { await sleep(RETRY_MS * 3); continue; }
+				if (my !== run) { c.close(); return; }
+				watching.add(c); ctx.onWatch?.();
+				const closed = new Promise(r => { c.onclose = r; });
+				let inbox = Promise.resolve();
+				c.onmessage = (topic, bytes) => { inbox = inbox.then(() => mode === 'owner' && onKnock(c, topic, bytes)).catch(e => console.warn(e)); };
+				c.subscribe(KNOCK + '+');
+				await closed;
+				watching.delete(c); ctx.onWatch?.();
+				await sleep(2000);
+			}
+		})();
+	}
 	async function open() {
 		const my = ++run; clearInterval(timer);
 		while (my === run) {
@@ -135,18 +155,18 @@ export function createLobby(ctx) {
 				if (my !== run) { c.close(); return; }
 				cli = c;
 				let inbox = Promise.resolve();
-				c.onmessage = (topic, bytes) => { inbox = inbox.then(() => cli === c && (topic.startsWith(GRANT) ? mode === 'ask' && onGrant(topic, bytes) : mode === 'owner' && onKnock(topic, bytes))).catch(e => console.warn(e)); };
+				c.onmessage = (topic, bytes) => { inbox = inbox.then(() => cli === c && mode === 'ask' && onGrant(topic, bytes)).catch(e => console.warn(e)); };
 				c.onclose = () => { if (cli === c) { cli = null; setTimeout(() => my === run && open(), 2000); } };
-				if (mode === 'owner') c.subscribe(KNOCK + '+');
-				else { c.subscribe(GRANT + me.rid); setTimeout(() => cli === c && knock(), 1000); timer = setInterval(knock, REASK_MS); /* an answer may already be waiting */ }
+				c.subscribe(GRANT + me.rid); setTimeout(() => cli === c && knock(), 1000); timer = setInterval(knock, REASK_MS); // an answer may already be waiting
 				return;
 			}
-			await new Promise(r => setTimeout(r, RETRY_MS));
+			await sleep(RETRY_MS);
 		}
 	}
 	function stop() { run++; mode = null; clearInterval(timer); const c = cli; cli = null; if (c) setTimeout(() => c.close(), 100); }
 
 	return {
+		get watching() { return watching.size > 0; },
 		get waiting() { return mode === 'ask'; },
 		async ask(n) {
 			await door.ready;
@@ -158,7 +178,7 @@ export function createLobby(ctx) {
 			if (mode === 'ask') open();
 		},
 		cancel() { if (mode !== 'ask') return; if (me) cli?.publish(KNOCK + me.rid, '', true); stop(); },
-		watch() { if (door.isOwner && mode !== 'owner') { stop(); mode = 'owner'; open(); } },
+		watch() { if (door.isOwner && mode !== 'owner') { stop(); mode = 'owner'; openAll(); } },
 		answer: (rid, yes) => { const a = asks.get(rid); return a ? answer(a, yes) : Promise.resolve(false); },
 	};
 }
