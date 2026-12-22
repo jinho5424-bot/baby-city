@@ -43,7 +43,7 @@ function rough(geo) {
 }
 
 export function buildCityBVH(scene, world) {
-	const M = world.materials, flat = new Set([M.road, M.mark, M.grass, M.lot, M.sand, M.walk]);
+	const M = world.materials, flat = new Set([M.road, M.mark, M.grass, M.lot, M.sand, M.walk, M.shopIn]);
 	const signs = new Set(world.signMats || []);
 	const pos = [], col = [], emi = [], kind = [];
 	const v = new THREE.Vector3(), mw = new THREE.Matrix4(), im = new THREE.Matrix4(), ic = new THREE.Color();

@@ -590,7 +590,7 @@ let fxi = null; // dents, breakable things, recoil, hit feedback (impact.js)
 let hangarAt = null; // aircraft opened in the hangar shop
 let craft = null; // boats, yacht, helicopter, plane (craft.js)
 function buildEverything() {
-	buildWorld(scene, { night });
+	buildWorld(scene, { night, light: isMobile || isLow() });
 	// real cars draw less than the old stand-ins, so every quality level gets them
 	RC.state.on = S.real !== 'off'; RC.state.light = isMobile || isLow();
 	if (useRealModels()) {

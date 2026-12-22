@@ -24,7 +24,7 @@ export const rooms = (s, U) => {
 		#ifdef USE_INSTANCING
 			vPS = fract(sin(dot(instanceMatrix[3].xyz, vec3(12.99, 78.23, 37.72))) * 43758.5); vPV = transpose(mat3(instanceMatrix)) * ((modelMatrix * instanceMatrix * vec4(position, 1.)).xyz - cameraPosition);
 		#endif`);
-	s.fragmentShader = 'varying vec3 vPP, vPV; flat varying float vPS; uniform vec3 uAmbUp;\n' + s.fragmentShader
+	s.fragmentShader = 'varying vec3 vPP, vPV; flat varying float vPS; uniform vec3 uAmbUp;\n' + s.fragmentShader.replace(/\/\*plain\*\/[\s\S]*?\/\*end\*\//g, '') // the simple room of the other settings (facade.js)
 		.replace('void main() {', /* glsl */`
 		float rh(float n) { return fract(sin(vPS * 91.7 + n * 17.13) * 4375.85); }
 		// colour of what stands in the room, and in a: how much of the lamp reaches it

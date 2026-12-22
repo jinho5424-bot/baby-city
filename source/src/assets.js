@@ -515,7 +515,7 @@ function swapCar(g, t) {
 }
 
 // ================================================================ ground & wall textures (Poly Haven CC0 scans replace the canvas-painted ones in place)
-const SURF = { asphalt: 'asphalt', sidewalk: 'sidewalk', sand: 'sand', plaster: 'plaster', brick: 'brick', roofTiles: 'roof' };
+const SURF = { street: 'street', paving: 'paving', brick: 'brick', cladding: 'cladding', stone: 'stone', tile: 'tile', panel: 'concrete', sheet: 'metal', asphalt: 'asphalt', sidewalk: 'sidewalk', sand: 'sand', plaster: 'plaster', roofTiles: 'roof' };
 export async function swapTextures(world) {
 	const tl = new THREE.TextureLoader();
 	const img = f => new Promise((res, rej) => tl.load(BASE + 'tex/' + f + '.webp', t => res(t.image), undefined, rej));
@@ -523,7 +523,7 @@ export async function swapTextures(world) {
 		try {
 			const set = TX[fn](), k = SURF[fn];
 			const [c, n] = await Promise.all([img(k + '_c'), img(k + '_n')]);
-			const ground = k === 'asphalt' || k === 'sidewalk';
+			const ground = k === 'asphalt' || k === 'sidewalk' || k === 'street' || k === 'paving';
 			set.map.dispose(); set.map.image = c; if (light && !ground) shrink(set.map, 512); set.map.needsUpdate = true;
 			if (set.normalMap) { set.normalMap.dispose(); set.normalMap.image = n; if (light) shrink(set.normalMap, 512); set.normalMap.needsUpdate = true; }
 			if (set.roughnessMap) { set.roughnessMap.dispose(); set.roughnessMap.image = await img(k + '_r'); if (light) shrink(set.roughnessMap, 512); set.roughnessMap.needsUpdate = true; }
