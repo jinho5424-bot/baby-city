@@ -85,6 +85,8 @@ function pair(p, a, b, d, k) { // move a and b along their line so that they are
 	const x = p[b * 3] - p[a * 3], y = p[b * 3 + 1] - p[a * 3 + 1], z = p[b * 3 + 2] - p[a * 3 + 2], l = Math.sqrt(x * x + y * y + z * z) || 1e-6, f = (l - d) / l * k / (INV[a] + INV[b]), fa = f * INV[a], fb = f * INV[b];
 	p[a * 3] += x * fa; p[a * 3 + 1] += y * fa; p[a * 3 + 2] += z * fa; p[b * 3] -= x * fb; p[b * 3 + 1] -= y * fb; p[b * 3 + 2] -= z * fb;
 }
+// out of a wall or a car: moves the joint, but passes on only a little speed, so nobody is shot out of a tight spot
+function shove(p, o, j, x, z) { const l = Math.hypot(x, z), k = l > .012 ? 1 - .012 / l : 0; p[j] += x; p[j + 2] += z; o[j] += x * k; o[j + 2] += z * k; }
 function sim(R) {
 	const p = R.p, o = R.o, S = R.scale; R.age += H; let fast = 0;
 	for (let i = 0; i < N * 3; i += 3) {
@@ -98,11 +100,11 @@ function sim(R) {
 		// ground and walls
 		for (let i = 0; i < N; i++) {
 			const j = i * 3, r = RAD[i] * S, g = R.g[i] + r;
-			if (p[j + 1] < g) { p[j + 1] = g; const f = it === 6 ? .55 : 0; if (f) { o[j] += (p[j] - o[j]) * f; o[j + 2] += (p[j + 2] - o[j + 2]) * f; if (o[j + 1] > g) o[j + 1] = g; } }
+			if (p[j + 1] < g) { p[j + 1] = g; const f = it === 6 ? .55 : 0; if (f) { o[j] += (p[j] - o[j]) * f; o[j + 2] += (p[j + 2] - o[j + 2]) * f; } o[j + 1] = g; /* no bounce, and no launch out of a kerb */ }
 			if (it & 2) continue; // walls and cars every other round
-			for (const s of R.solids) if (p[j + 1] < s.h + .1 && p[j] > s.x0 - r && p[j] < s.x1 + r && p[j + 2] > s.z0 - r && p[j + 2] < s.z1 + r) { const a = p[j] - s.x0 + r, b = s.x1 + r - p[j], c = p[j + 2] - s.z0 + r, d = s.z1 + r - p[j + 2], m = Math.min(a, b, c, d); if (m > .6) continue; if (m === a) p[j] -= a; else if (m === b) p[j] += b; else if (m === c) p[j + 2] -= c; else p[j + 2] += d; }
+			for (const s of R.solids) if (p[j + 1] < s.h + .1 && p[j] > s.x0 - r && p[j] < s.x1 + r && p[j + 2] > s.z0 - r && p[j + 2] < s.z1 + r) { const a = p[j] - s.x0 + r, b = s.x1 + r - p[j], c = p[j + 2] - s.z0 + r, d = s.z1 + r - p[j + 2], m = Math.min(a, b, c, d); if (m > .6) continue; if (m === a) shove(p, o, j, -a, 0); else if (m === b) shove(p, o, j, b, 0); else if (m === c) shove(p, o, j, 0, -c); else shove(p, o, j, 0, d); }
 			// cars: out through the nearest side, and carried along if it is moving
-			for (const c of R.cars) { const x = p[j] - c.x, z = p[j + 2] - c.z, lx = x * c.c - z * c.s, lz = x * c.s + z * c.c, w = c.w + r, l = c.l + r; if (Math.abs(lx) > w || Math.abs(lz) > l || p[j + 1] > c.y + c.h) continue; let ox = 0, oz = 0; if (p[j + 1] > c.y + c.h - .25) { p[j + 1] = c.y + c.h; continue; } if (w - Math.abs(lx) < l - Math.abs(lz)) ox = (lx < 0 ? -w : w) - lx; else oz = (lz < 0 ? -l : l) - lz; p[j] += (ox * c.c + oz * c.s) * .5; p[j + 2] += (-ox * c.s + oz * c.c) * .5; }
+			for (const c of R.cars) { const x = p[j] - c.x, z = p[j + 2] - c.z, lx = x * c.c - z * c.s, lz = x * c.s + z * c.c, w = c.w + r, l = c.l + r; if (Math.abs(lx) > w || Math.abs(lz) > l || p[j + 1] > c.y + c.h) continue; let ox = 0, oz = 0; if (p[j + 1] > c.y + c.h - .25) { p[j + 1] = c.y + c.h; continue; } if (w - Math.abs(lx) < l - Math.abs(lz)) ox = (lx < 0 ? -w : w) - lx; else oz = (lz < 0 ? -l : l) - lz; shove(p, o, j, (ox * c.c + oz * c.s) * .5, (-ox * c.s + oz * c.c) * .5); }
 		}
 	}
 	R.still = fast < .1 * H * 2.2 ? R.still + H : 0; if (R.still > .4 || R.age > 5) R.asleep = true;
