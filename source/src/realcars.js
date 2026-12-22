@@ -8,12 +8,13 @@ import * as MD from './models.js';
 import * as T from './tex.js';
 import { load } from './assets.js';
 import { lazy, lazyModel } from './perf.js';
+import * as BIKES from './realbikes.js';
 import INDEX from './carindex.json';
 import PALETTE from './carpalette.json';
 
 const { Parts, rbox, box, cyl } = MD.shapes;
 export const state = { on: false, light: false, loaded: 0 };
-export const usable = V => state.on && !!INDEX[V.real];
+export const usable = V => state.on && (!!INDEX[V.real] || BIKES.usable(V));
 
 // ---------------------------------------------------------------- shared materials
 let trimMat, lensMat, glassMat;
@@ -52,10 +53,12 @@ export function floats(geo) {
 	return floated.get(geo);
 }
 
+export const glass = () => { materials(); return glassMat; };
+
 // ---------------------------------------------------------------- loading
 const files = new Map();
 // file -> { 'body.paint': geometry, ... }; decoded once, shared by every car of the type
-function geometries(file) {
+export function geometries(file) {
 	if (!files.has(file)) files.set(file, load('cars/' + file + '.glb').then(gl => {
 		const out = {}; gl.scene.updateMatrixWorld(true);
 		gl.scene.traverse(o => {
@@ -73,6 +76,7 @@ function geometries(file) {
 
 export function register(g) {
 	const u = g.userData, I = INDEX[u.V.real];
+	if (BIKES.usable(u.V)) return BIKES.register(g);
 	materials();
 	u.seat = seatOf(I, u.V.real); u.eye = eyeOf(I); u.doorSide = Math.sign(u.seat[0]) || 1;
 	geometries(u.V.real).then(G => { swap(g, G); state.loaded++; }).catch(e => { state.failed = (state.failed || 0) + 1; console.warn('car', u.V.real, e); });
@@ -174,7 +178,7 @@ function lod(g, far) {
 }
 
 // a dented part keeps its own copy (dents.js); a repair then hands back the level that is right by now
-function level(o, geo) { if (o.userData.wearSrc) o.userData.wearSrc = geo; else o.geometry = geo; }
+export function level(o, geo) { if (o.userData.wearSrc) o.userData.wearSrc = geo; else o.geometry = geo; }
 function relabel(u) { // the printed film follows the level of the paint below it
 	const from = o => o.userData.wearSrc || o.geometry;
 	if (u.parts.livery) level(u.parts.livery, liveryGeo(from(u.parts.paint), u.V.livery));

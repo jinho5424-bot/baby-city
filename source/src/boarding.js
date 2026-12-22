@@ -1,5 +1,13 @@
 // Getting into and out of cars, step by step: to the door, door open, swing in, sit. Also keeps the player's body in the driver's seat.
 // ctx: { player(), S, MO, AS, MD, groundY, board(c) = hand over the wheel, evict(c) = drag the driver out, onFoot(c, x, z) = place the player beside the car }
+// where a hand closes round the handlebar (left side, in the fork's space), measured once from the bike's model
+const barAt = new WeakMap(), BAR = [.3, 1, .4];
+function gripOf(fork, b) {
+	if (!fork) return BAR; if (barAt.has(fork)) return barAt.get(fork);
+	const pts = []; for (const o of fork.children) { const q = o.isMesh && o.geometry.attributes.position; if (q) for (let i = 0; i < q.count; i++) { b.fromBufferAttribute(q, i).applyMatrix4(o.matrix); if (b.x > .24 && b.x < .32 && b.y > .8) pts.push([b.y, b.z]); } }
+	const low = Math.min(...pts.map(v => v[0])), bar = pts.filter(v => v[0] < low + .05), g = bar.length ? [.28, low + .02, bar.reduce((n, v) => n + v[1], 0) / bar.length] : BAR;
+	barAt.set(fork, g); return g;
+}
 export function createBoarding(ctx) {
 	let run = null;
 	const { MO } = ctx, V3 = ctx.V3, a = new V3(), b = new V3(), smooth = t => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); }, wrap = d => Math.atan2(Math.sin(d), Math.cos(d));
@@ -58,10 +66,16 @@ export function createBoarding(ctx) {
 		// the driver one sees through the glass
 		drive(c, show) {
 			const p = ctx.player(), h = p.model, u = c.obj.userData; h.visible = show; if (!show) return;
-			const s = u.seat; u.body.updateWorldMatrix(true, false); h.quaternion.setFromRotationMatrix(u.body.matrixWorld); h.position.set(s[0], s[1], s[2]).applyMatrix4(u.body.matrixWorld);
+			// on a bike the hips sit on the saddle itself
+			const s = c.V.bike ? [u.seat[0], u.seat[1] - .17, u.seat[2]] : u.seat; u.body.updateWorldMatrix(true, false); h.quaternion.setFromRotationMatrix(u.body.matrixWorld); h.position.set(s[0], s[1], s[2]).applyMatrix4(u.body.matrixWorld);
 			for (const t in p.guns) p.guns[t].visible = false; h.userData.head.visible = true;
 			let w = null; if (u.steerWheel) { u.steerWheel.getWorldPosition(a); w = h.worldToLocal(a); }
-			ctx.AS.seated(h, { wheel: w, steer: c.steerA || 0, bike: c.V.bike });
+			let grips = null, foot = null;
+			if (c.V.bike) { // hands on the bar, which turns with the fork; feet on the pegs, or the scooter's floor
+				const fork = u.parts?.fork, g = gripOf(fork, b); grips = [1, -1].map(k => { b.set(g[0] * k, g[1], g[2]); (fork || u.body).localToWorld(b); h.worldToLocal(b); return [b.x, b.y, b.z]; });
+				foot = c.V.real === 'scooter' ? [.12, .4 - s[1], .36 - s[2]] : c.V.real === 'cruiser' ? [.2, .4 - s[1], .3 - s[2]] : [.17, .42 - s[1], -.12 - s[2]];
+			}
+			ctx.AS.seated(h, { grips, foot, wheel: w, steer: c.steerA || 0, bike: c.V.bike });
 		},
 	};
 }

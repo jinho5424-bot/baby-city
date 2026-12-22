@@ -280,8 +280,12 @@ function kneel(m, s, K, e) {
 export function seat(h, s, K) {
 	const m = state(h), dt = Math.min(.1, clock - m.t); m.t = clock; m.first = true; if (m.rag) { RD.drop(m.rag); m.rag = null; } m.up = m.fade = 0; m.act = null; stats.posed++;
 	sample('drive', clock + m.r * 9, base); fk(base, K); const dx = P[0], dy = P[1] - .02, dz = P[2]; for (let i = 0; i < NB; i++) { P[i * 3] -= dx; P[i * 3 + 1] -= dy; P[i * 3 + 2] -= dz; }
-	m.st = lerp(m.st || 0, s.steer || 0, 1 - Math.exp(-dt * 10)); if (s.bike) turnBy(B.spine, 1, 0, 0, .35); turnBy(B.spine1, 0, 0, 1, m.st * .08); turnBy(B.neck, 0, 1, 0, -m.st * .35);
-	if (s.bike) { reach(B.thighL, B.calfL, B.footL, .17, -.44, .08, .35, 0, 1); reach(B.thighR, B.calfR, B.footR, -.17, -.44, .08, -.35, 0, 1); } else { reach(B.thighL, B.calfL, B.footL, .13, -.2, .66, .1, 1, .2); reach(B.thighR, B.calfR, B.footR, -.09, -.2, .68, -.1, 1, .2); }
+	m.st = lerp(m.st || 0, s.steer || 0, 1 - Math.exp(-dt * 10)); if (s.bike) turnBy(B.spine, 1, 0, 0, .12); turnBy(B.spine1, 0, 0, 1, m.st * .08); turnBy(B.neck, 0, 1, 0, -m.st * .35);
+	if (s.bike) { const [x, y, z] = s.foot || [.17, -.44, .08]; reach(B.thighL, B.calfL, B.footL, x, y, z, .35, .4, 1); reach(B.thighR, B.calfR, B.footR, -x, y, z, -.35, .4, 1); } else { reach(B.thighL, B.calfL, B.footL, .13, -.2, .66, .1, 1, .2); reach(B.thighR, B.calfR, B.footR, -.09, -.2, .68, -.1, 1, .2); }
+	if (s.grips) { // lean until the arms reach with bent elbows, then wrists just behind and above the bar
+		const [l, r] = s.grips, far = Math.hypot((l[1] + r[1]) / 2 - P[B.armL * 3 + 1], (l[2] + r[2]) / 2 - P[B.armL * 3 + 2]); turnBy(B.spine, 1, 0, 0, clamp((far - .46) * 1.6, 0, .55)); turnBy(B.neck, 1, 0, 0, -clamp((far - .46) * 1.1, 0, .4));
+		reach(B.armL, B.foreL, B.handL, l[0], l[1] + .045, l[2] - .075, 1, -.6, -.3); reach(B.armR, B.foreR, B.handR, r[0], r[1] + .045, r[2] - .075, -1, -.6, -.3);
+	}
 	const w = s.wheel; if (w) { const a = clamp(m.st * 2.2, -1.1, 1.1), r = s.bike ? .28 : .165, c = Math.cos(a) * r, n = Math.sin(a) * r; reach(B.armL, B.foreL, B.handL, w.x + c, w.y - n + .02, w.z - .06, .7, -1, -.1); reach(B.armR, B.foreR, B.handR, w.x - c, w.y + n + .02, w.z - .06, -.7, -1, -.1); }
 	m.q.set(W); m.p[0] = P[0]; m.p[1] = P[1]; m.p[2] = P[2]; m.gun = 0; m.leftGrip = 0; return true;
 }
