@@ -79,7 +79,7 @@ function stripDev() { MD.WEAPONS.forEach((w, i) => { if (w.dev && !S.admin) S.we
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v1.53.0 「풍덩」';
+const GAME_VERSION = 'v1.54.0 「거친 파도」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -174,6 +174,7 @@ let water = null, waterSimple = null, waterOn = false;
 // real reflections only near the shore; inland the sea is a distant strip, so the plain material does
 function updateWaterMode() {
 	const I = world.island; if (!I || !water) return;
+	if (ultra?.sea) { water.visible = waterSimple.visible = false; return; }
 	const c = camera.position, inland = Math.min(c.x - I.GX0, I.GX1 - c.x, c.z - I.GZ0, I.GZ1 - c.z);
 	const real = waterOn && inland < (water.visible ? 60 : 45);
 	water.visible = real; waterSimple.visible = !real;
@@ -245,7 +246,7 @@ function setupPost() {
 	renderer.setSize(innerWidth, innerHeight, false);
 	viewW = viewH = 0;
 	composer?.dispose();
-	ultra ||= createUltra({ renderer, scene, camera, sun, hemi, sky, sky2, skyScene, stars, lampLights, headL, headT, fxLight, isMobile, world, cars, renewEnv() { envTimer = -1; lastEnvSun.set(0, -2, 0); } });
+	ultra ||= createUltra({ renderer, scene, camera, sun, hemi, sky, sky2, skyScene, stars, lampLights, headL, headT, fxLight, isMobile, world, cars, waterNormals: T.waterNormals(), renewEnv() { envTimer = -1; lastEnvSun.set(0, -2, 0); } });
 	ultra.setMode(S.quality === 'ultra');
 	const [uGrab, uLight] = ultra.on ? ultra.passes() : [];
 	const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
@@ -2083,6 +2084,7 @@ function dust(p, n) {
 	effects.push({ obj: s, vel: n.clone().multiplyScalar(.6), life: .8, max: .8, grow: 1.6, kind: 'smoke' });
 }
 function smoke(p, col = 0x333333, size = 1, life = 2) {
+	if (ultra?.fire) { ultra.fire.smoke(p, col, size, life); return; }
 	const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTex, color: col, transparent: true, opacity: .4, depthWrite: false }));
 	s.position.copy(p); s.scale.setScalar(size * .5); scene.add(s);
 	effects.push({ obj: s, vel: new V3((rand() - .5) * .4, 1.2, (rand() - .5) * .4), life, max: life, grow: size, kind: 'smoke' });
@@ -2097,6 +2099,7 @@ function muzzleFlash(p, d) {
 }
 // ---------------------------------------------------------------- car explosions
 function fireBlob(p, size, life, vel, col = 0xff8a30, soft = false) { // soft: a round glow instead of a jagged flash
+	if (ultra?.fire) { ultra.fire.flame(p, size, life, vel); return; }
 	const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: soft ? smokeTex : flashTex, color: col, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
 	s.position.copy(p); s.scale.setScalar(size * .6); s.material.rotation = rand() * 6; scene.add(s);
 	effects.push({ obj: s, vel, life, max: life, size, kind: 'fire', g: 0 });
@@ -2108,9 +2111,10 @@ function explodeCar(c) {
 	const p = c.pos.clone().add(new V3(0, .9, 0)), L = c.V.L || 4;
 	fxi.explode(c);
 	// fireball, debris, smoke
-	for (let i = 0; i < 18; i++) fireBlob(p.clone().add(new V3((rand() - .5) * L * .7, rand() * 1.2, (rand() - .5) * L * .7)), 2.5 + rand() * 3.5, .6 + rand() * .5, new V3((rand() - .5) * 4, 2 + rand() * 4, (rand() - .5) * 4), i < 7 ? 0xffd590 : 0xff6a1e);
+	if (ultra?.fire) ultra.fire.boom(p, 6);
+	else for (let i = 0; i < 18; i++) fireBlob(p.clone().add(new V3((rand() - .5) * L * .7, rand() * 1.2, (rand() - .5) * L * .7)), 2.5 + rand() * 3.5, .6 + rand() * .5, new V3((rand() - .5) * 4, 2 + rand() * 4, (rand() - .5) * 4), i < 7 ? 0xffd590 : 0xff6a1e);
 	for (let i = 0; i < 40; i++) spark(p, new V3(rand() - .5, .3 + rand(), rand() - .5).multiplyScalar(10 + rand() * 10), i % 2 ? 0xffc070 : 0xffd080);
-	for (let i = 0; i < 12; i++) smoke(p.clone().add(new V3((rand() - .5) * 2, .5 + rand() * 1.5, (rand() - .5) * 2)), 0x161412, 4 + rand() * 3, 3 + rand() * 3);
+	if (!ultra?.fire) for (let i = 0; i < 12; i++) smoke(p.clone().add(new V3((rand() - .5) * 2, .5 + rand() * 1.5, (rand() - .5) * 2)), 0x161412, 4 + rand() * 3, 3 + rand() * 3);
 	boomLight.position.set(p.x, p.y + 2, p.z); boomLight.intensity = 600; game.boomT = .7;
 	// charred body (keep the originals so it can be repaired / respawned)
 	c.obj.traverse(o => {
@@ -2145,9 +2149,10 @@ function explodeCar(c) {
 // what an explosion looks and sounds like, also for the ones other players cause
 function blastFx(p, r) {
 	fxi.blast(p, r);
-	for (let i = 0; i < 14 + r; i++) fireBlob(p.clone().add(new V3((rand() - .5) * r * .5, rand() * r * .25, (rand() - .5) * r * .5)), 2 + rand() * r * .35, .6 + rand() * .6, new V3((rand() - .5) * 5, 2 + rand() * 5, (rand() - .5) * 5), i < 6 ? 0xffd590 : 0xff6a1e);
+	if (ultra?.fire) ultra.fire.boom(p, r * .8);
+	else for (let i = 0; i < 14 + r; i++) fireBlob(p.clone().add(new V3((rand() - .5) * r * .5, rand() * r * .25, (rand() - .5) * r * .5)), 2 + rand() * r * .35, .6 + rand() * .6, new V3((rand() - .5) * 5, 2 + rand() * 5, (rand() - .5) * 5), i < 6 ? 0xffd590 : 0xff6a1e);
 	for (let i = 0; i < 30; i++) spark(p, new V3(rand() - .5, .3 + rand(), rand() - .5).multiplyScalar(10 + rand() * 14), i % 2 ? 0xffc070 : 0xffd080);
-	for (let i = 0; i < 10; i++) smoke(p.clone().add(new V3((rand() - .5) * r * .4, 1 + rand() * 2, (rand() - .5) * r * .4)), 0x161412, 4 + rand() * r * .3, 3 + rand() * 3);
+	if (!ultra?.fire) for (let i = 0; i < 10; i++) smoke(p.clone().add(new V3((rand() - .5) * r * .4, 1 + rand() * 2, (rand() - .5) * r * .4)), 0x161412, 4 + rand() * r * .3, 3 + rand() * 3);
 	boomLight.position.set(p.x, p.y + 3, p.z); boomLight.intensity = 900; game.boomT = .8;
 	game.shake = Math.max(game.shake || 0, clamp(1.3 - camera.position.distanceTo(p) / 60, 0, 1));
 	sfxBoom(clamp(1 - camera.position.distanceTo(p) / 200, .15, 1), p);
