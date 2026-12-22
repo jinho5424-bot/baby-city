@@ -93,6 +93,7 @@ class Batch {
 				scene.add(mesh);
 			}
 		}
+		this.g = {}; // merged copies are in the scene now: let the thousands of small pieces go
 	}
 }
 

@@ -119,7 +119,7 @@ export function buildRegions(tools) {
 	const col2 = new THREE.Color(), ROCK = C(0xb0a698), SAND = C(0xe6d6b0), MUD = C(0x8a7a5c), DIRT = C(0xa8926a);
 	const NG = [C(0x86a652), C(0x6a8c42)];
 	for (const p of PATCHES) {
-		const W = p.nx + 1, h = (i, j) => p.h[Math.max(0, Math.min(p.nz, j)) * W + Math.max(0, Math.min(p.nx, i))], n = new V3(), STEP = Math.round(120 / p.step);
+		const W = p.nx + 1, h = (i, j) => p.h[Math.max(0, Math.min(p.nz, j)) * W + Math.max(0, Math.min(p.nx, i))], n = new V3(), STEP = Math.round(480 / p.step); // few big pieces: each is one draw
 		const colour = (x, y, z, up) => { // from the slope and the height
 			const steep = 1 - up, k = landNoise(x / 40, z / 40); tint.copy(NG[0]).lerp(NG[1], k); if (p.id === 'drill') tint.lerp(DIRT, .45 + .4 * k); if (p.id === 'rock') tint.lerp(ROCK, Math.min(.6, y / 260));
 			const wet = p.type === 'isle' ? 1 - (y - .5) / .5 : p.type === 'lake' ? 1 - (y + .25) / .35 : 0; if (wet > 0) tint.lerp(p.type === 'lake' ? MUD : SAND, Math.min(1, wet));
