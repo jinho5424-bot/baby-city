@@ -81,7 +81,7 @@ function stripDev() { MD.WEAPONS.forEach((w, i) => { if (w.dev && !S.admin) S.we
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v1.56.0 「안 보이면 안 그려」';
+const GAME_VERSION = 'v1.57.0 「풀악셀」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -819,8 +819,8 @@ class Car {
 // road-graph AI
 const nodeXZ = (i, j) => new THREE.Vector2(RX[i], RZ[j]);
 function neighbors(i, j) { return [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]].filter(([a, b]) => a >= 0 && b >= 0 && a < RX.length && b < RZ.length); }
-function signalGreen(axis) {
-	const t = game.time % 26;
+function signalGreen(axis, ahead = 0) { // ahead: what it will show in so many seconds
+	const t = (game.time + ahead) % 26;
 	if (axis === 'x') return t < 11 ? 'g' : t < 13 ? 'y' : 'r';
 	return t >= 13 && t < 24 ? 'g' : t >= 24 ? 'y' : 'r';
 }
@@ -1411,8 +1411,8 @@ function phoneApp(id) {
 		const sc = phonePage('자율주행', '차를 탄 상태에서 켜세요. 지도에 목적지를 찍으면 그곳까지 갑니다. 핸들·페달을 조작하면 꺼져요. 미친운전은 신호를 무시하고 차의 최대속도로 달려요.');
 		const c = player.car;
 		phoneBtn(sc, c?.ap ? '자율주행 끄기' : '자율주행 켜기', c ? (S.waypoint ? '목적지까지 운전' : '목적지 없음 · 도로를 따라 주행') : '차에 타야 합니다', 0, !!c, () => { if (c.ap) { c.ap = null; toast('자율주행 해제'); } else startAutopilot(); closePhone(); });
-		if (c?.ap?.mode !== 'wild') phoneBtn(sc, '🔥 미친운전 켜기', c ? `차의 최대속도 ${Math.round(c.V.speed * 3.6)}km/h로 질주 · 신호 무시` : '차에 타야 합니다', 0, !!c && !c.taxi, () => { startAutopilot(true); closePhone(); });
-		for (const [v, nm] of [[11, '안전 운전 (40km/h)'], [16, '보통 (58km/h)'], [24, '빠르게 (86km/h)']]) phoneBtn(sc, nm + ((S.apSpeed || 16) === v ? ' ✓' : ''), '자율주행 속도', 0, true, () => { S.apSpeed = v; if (player.car?.ap?.mode === 'auto') player.car.ap.speed = v; phoneApp('auto'); });
+		if (c?.ap?.mode !== 'wild' || c.ap.law) phoneBtn(sc, '🔥 미친운전 켜기', c ? `차의 최대속도 ${Math.round(c.V.speed * 3.6)}km/h로 질주${c.V.nitro ? ' · 부스터' : ''} · 신호 무시` : '차에 타야 합니다', 0, !!c && !c.taxi, () => { startAutopilot(true); closePhone(); });
+		for (const [v, nm] of [[11, '안전 운전 (40km/h)'], [16, '보통 (58km/h)'], [24, '빠르게 (86km/h)'], ['max', `🚀 최고속력${c ? ` (${Math.round(c.V.speed * 3.6)}km/h${c.V.nitro ? ' + 부스터' : ''})` : ''}`]].reverse()) phoneBtn(sc, nm + ((S.apPace || 'max') === v ? ' ✓' : ''), v === 'max' ? '신호를 지키며 최고속력 · 니트로가 있으면 자동 사용' : '자율주행 속도', 0, true, () => { S.apPace = v; if (c?.ap && !c.taxi && !(c.ap.mode === 'wild' && !c.ap.law)) startAutopilot(); phoneApp('auto'); });
 		phoneBtn(sc, '지도 열고 목적지 찍기', '', 0, true, () => { closePhone(); uiOpen = 'map'; $('bigmap').hidden = false; drawBigMap(); });
 	} else if (id === 'drone') {
 		const sc = phonePage('정찰 드론', '90초 동안 하늘에서 주변을 살펴봅니다. 반경 300m.');
@@ -1679,14 +1679,15 @@ function startAutopilot(flatOut = false) {
 	const c = player.car; if (!c) return;
 	if (c.V.light) { toast('자동차와 오토바이만 자율주행이 됩니다'); return; }
 	c.nosOn = false;
-	if (flatOut) {
-		c.ap = { mode: 'wild' }; c.gear = 'D';
-		toast(S.waypoint ? '🔥 미친운전 시작 · 꽉 잡으세요! (조작하면 해제)' : '🔥 미친운전 시작 · 목적지 없이 도시를 질주합니다 (조작하면 해제)');
+	const max = !flatOut && (S.apPace || 'max') === 'max';
+	if (flatOut || max) {
+		c.ap = { mode: 'wild', law: max }; c.gear = 'D';
+		toast(max ? S.waypoint ? '🚀 자율주행 시작 · 최고속력으로 목적지까지 (조작하면 해제)' : '🚀 자율주행 시작 · 최고속력으로 도로를 달립니다 (조작하면 해제)' : S.waypoint ? '🔥 미친운전 시작 · 꽉 잡으세요! (조작하면 해제)' : '🔥 미친운전 시작 · 목적지 없이 도시를 질주합니다 (조작하면 해제)');
 		return;
 	}
 	const n0 = nearestNode(c.pos.x, c.pos.z), f = c.fwd;
 	const nb = neighbors(...n0).reduce((b, o) => { const v = nodeXZ(...o).sub(nodeXZ(...n0)).normalize(), vb = nodeXZ(...b).sub(nodeXZ(...n0)).normalize(); return v.dot(f) > vb.dot(f) ? o : b; });
-	c.ap = { mode: 'auto', from: n0, to: nb, speed: S.apSpeed || 16 }; c.gear = 'D';
+	c.ap = { mode: 'auto', from: n0, to: nb, speed: S.apPace }; c.gear = 'D';
 	toast(S.waypoint ? '자율주행 시작 · 목적지로 이동합니다 (조작하면 해제)' : '자율주행 시작 · 도로를 따라 주행합니다 (지도에서 목적지를 찍으면 그리로 가요)');
 }
 function updatePlayerCar(dt) {
@@ -1705,7 +1706,7 @@ function updatePlayerCar(dt) {
 			player.pos.copy(c.pos);
 			runOverPeople(c, dt);
 			if (c.fuel <= 0) { c.ap = null; c.nosOn = false; return; }
-			if (c.ap.done) { c.ap = null; c.throttle = 0; c.hand = true; setWaypoint(null); toast('목적지 도착 · 미친운전 종료'); }
+			if (c.ap.done) { const law = c.ap.law; c.ap = null; c.throttle = 0; c.hand = true; setWaypoint(null); toast(`목적지 도착 · ${law ? '자율주행' : '미친운전'} 종료`); }
 			return;
 		}
 		else {
@@ -4307,7 +4308,7 @@ const riders = createRiders({
 	poseRider: (k, h, slot) => boarding.ride(k, h, slot), ai: () => ai, bell: ringBell, horn: (v, pos) => { if (!snd.horn(v, pos)) sfxTone(330, .3, 'square', .02); }, toast, fmt, bloodPuff, thud: sfxThud, exitCar, knock: knockPlayer, hurt: hurtPlayer,
 	poi: () => [world.pois.home, world.pois.work, world.pois.dealer, world.pois.gunshop, world.pois.realty, world.pois.arcade, world.pois.hospital, ...world.clothesShops, ...world.stores],
 });
-const wild = createWild({ cars, npcs, S, game, rand, remotes: () => online.on ? online.remotes() : [], horn: () => { if (!snd.horn()) { sfxTone(330, .35, 'square', .12); sfxTone(415, .35, 'square', .1); } scare(player.pos, 15, 'horn'); } });
+const wild = createWild({ signal: signalGreen, cars, npcs, S, game, rand, remotes: () => online.on ? online.remotes() : [], horn: () => { if (!snd.horn()) { sfxTone(330, .35, 'square', .12); sfxTone(415, .35, 'square', .1); } scare(player.pos, 15, 'horn'); } });
 const modes = createModes({
 	score: (k, n) => rank.add(k, n),
 	clearOut: () => living?.forceOut(), // out of a room, away from the fishing rod
