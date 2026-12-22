@@ -839,6 +839,7 @@ export function buildWorld(scene, env) {
 	const strip = (w, h, x, y, z = .07) => { const g = new THREE.PlaneGeometry(w, h); g.translate(x, y, z); return g; };
 	const frameFar = MD.merge([strip(1.5, .1, 0, .78), strip(1.5, .1, 0, -.78), strip(.1, 1.66, -.7, 0), strip(.1, 1.66, .7, 0), strip(.06, 1.5, 0, 0, .04), strip(1.7, .08, 0, -.86, .26)]);
 	const frameMat = new THREE.MeshStandardMaterial({ color: 0xe6e2da, roughness: .6 }), glassMat = makeWindowGlass(night);
+	glassMat.userData.rtGlass = true; world.glassMat = glassMat;
 	const glassGeo = new THREE.PlaneGeometry(1.36, 1.5); glassGeo.translate(0, 0, .01);
 	const _p = new THREE.Vector3();
 	const winChunks = {};
@@ -850,6 +851,7 @@ export function buildWorld(scene, env) {
 		frameMesh.castShadow = true; frameMesh.receiveShadow = true; glassMesh.receiveShadow = true;
 		frameMesh.computeBoundingSphere(); glassMesh.computeBoundingSphere();
 		const [ix, iz] = k.split(',').map(Number); frameMesh.userData.chunk = glassMesh.userData.chunk = new THREE.Vector3(ix * 120 + 60, 0, iz * 120 + 60);
+		frameMesh.userData.noTrace = true;
 		frameMesh.userData.lod = { near: frameGeo, far: frameFar, at: 20 };
 		scene.add(frameMesh, glassMesh);
 	}
