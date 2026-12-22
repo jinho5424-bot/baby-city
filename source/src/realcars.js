@@ -163,19 +163,22 @@ function lod(g, far) {
 	if (far) { if (u.farPaint.material !== u.parts.paint.material) u.farPaint.material = u.parts.paint.material; return; }
 	const d = u.camD ?? 0, want = d < HI() * (u.level === 'hi' ? 1.15 : 1) ? 'hi' : 'mid';
 	if (want === u.level) return;
-	if (want === 'mid') { u.level = 'mid'; for (const o of u.near) if (o.geometry === o.userData.hi) o.geometry = o.userData.mid; relabel(u); return; }
+	if (want === 'mid') { u.level = 'mid'; for (const o of u.near) level(o, o.userData.mid); relabel(u); return; }
 	if (u.hiWait) return;
 	u.hiWait = true;
 	geometries(u.V.real + '_hi').then(H => {
 		u.hiWait = false; u.level = 'hi';
-		for (const o of u.near) { o.userData.hi = H[o.userData.key]; if (o.userData.hi && o.geometry === o.userData.mid) o.geometry = o.userData.hi; } // a dented part keeps its own copy
+		for (const o of u.near) { if (H[o.userData.key]) level(o, H[o.userData.key]); }
 		relabel(u);
 	}, () => { }); // no full model: the medium one stays
 }
 
+// a dented part keeps its own copy (dents.js); a repair then hands back the level that is right by now
+function level(o, geo) { if (o.userData.wearSrc) o.userData.wearSrc = geo; else o.geometry = geo; }
 function relabel(u) { // the printed film follows the level of the paint below it
-	if (u.parts.livery) u.parts.livery.geometry = liveryGeo(u.parts.paint.geometry, u.V.livery);
-	if (u.doorLivery) u.doorLivery[0].geometry = liveryGeo(u.doorLivery[1].geometry, u.V.livery, INDEX[u.V.real].door);
+	const from = o => o.userData.wearSrc || o.geometry;
+	if (u.parts.livery) level(u.parts.livery, liveryGeo(from(u.parts.paint), u.V.livery));
+	if (u.doorLivery) level(u.doorLivery[0], liveryGeo(from(u.doorLivery[1]), u.V.livery, INDEX[u.V.real].door));
 }
 
 // ---------------------------------------------------------------- police livery: the side panels again, with a printed film over the paint
