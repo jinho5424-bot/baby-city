@@ -36,7 +36,7 @@ export function float(p, dt, time) {
 	const bed = footY(p.pos.x, p.pos.z, p.pos.y), top = WATER_Y - FEET;
 	if (!inWater(p.pos.x, p.pos.z) || bed > top + .08) { p.swim = false; return false; }
 	const y = top + Math.sin(time * 1.7) * .035;
-	if (!p.swim) { if (p.pos.y > y + .25) return false; p.swim = true; } // still falling towards it
+	if (!p.swim) { if (p.pos.y > y + .25) return false; p.swim = true; p.vel.y *= .4; } // still falling towards it
 	p.vel.y += (y - p.pos.y) * 26 * dt; p.vel.y *= Math.exp(-5 * dt); p.onGround = true;
 	return true;
 }

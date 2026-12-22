@@ -36,7 +36,7 @@ export function createEject(ctx) {
 		const fw = stick ? -ts.my : (K.has('w') ? 1 : 0) - (K.has('s') ? 1 : 0), st = stick ? ts.mx : (K.has('d') ? 1 : 0) - (K.has('a') ? 1 : 0), a = p.camYaw;
 		const floor = ctx.floorY(p.pos.x, p.pos.z, p.pos.y), alt = p.pos.y - floor;
 		if (J.t < .5) ctx.fire(p.pos.clone().add(new V3(0, -.6, 0))); // rocket seat
-		if (!J.chute && J.t > .5 && (ctx.pressed.has(' ') || alt < OPEN_AT && p.vel.y < 4)) { J.chute = makeChute(); J.chute.scale.setScalar(.1); ctx.scene.add(J.chute); ctx.thud(.7); }
+		if (!J.chute && J.t > .5 && (ctx.pressed.has(' ') || alt < OPEN_AT && p.vel.y < 4)) { J.chute = makeChute(); J.chute.scale.setScalar(.1); ctx.scene.add(J.chute); if (!ctx.foley('chute')) ctx.thud(.7); }
 		if (J.chute) J.open = Math.min(1, J.open + dt / .7);
 		const top = J.chute ? 11 : 16, k = 1 - Math.exp(-(J.chute ? 1.6 * J.open + .2 : .5) * dt);
 		p.vel.x = lerp(p.vel.x, (Math.sin(a) * fw - Math.cos(a) * st) * top, k); p.vel.z = lerp(p.vel.z, (Math.cos(a) * fw + Math.sin(a) * st) * top, k);
@@ -46,7 +46,7 @@ export function createEject(ctx) {
 		p.yaw = J.chute || Math.hypot(p.vel.x, p.vel.z) < 2 ? p.camYaw : Math.atan2(p.vel.x, p.vel.z); p.k = p.run = p.aim = 0; p.onGround = down; p.pose({ pitch: 0 }); p.model.visible = true; p.model.userData.head.visible = ctx.S.view !== 'first'; p.vm.group.visible = false;
 		if (J.chute) { const s = .1 + .9 * J.open; J.chute.scale.set(s, .4 + .6 * J.open, s); J.chute.position.copy(p.pos); J.chute.rotation.set(clamp((Math.cos(a) * p.vel.z + Math.sin(a) * p.vel.x) * .012, -.2, .2), a, Math.sin(J.t * 1.3) * .05, 'YXZ'); }
 		if (!down) return;
-		p.pos.y = f; p.vel.set(0, 0, 0); ctx.thud(.5); const wet = !ctx.onLand(p.pos); end();
+		p.pos.y = f; p.vel.set(0, 0, 0); const wet = !ctx.onLand(p.pos); if (!wet || !ctx.foley('splash')) ctx.thud(.5); end();
 		if (wet) ctx.toast('바다에 떨어졌어요 · 헤엄쳐서 나오세요'); else ctx.toast('무사히 착지했어요!');
 	}
 	return { start, step, end, get on() { return !!J; }, get open() { return !!J?.chute; } };

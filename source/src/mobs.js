@@ -2,6 +2,8 @@
 // One player's browser (the owner) runs their brains and sends small snapshots; the others follow and report the damage they deal.
 // When the owner leaves or goes quiet, another member takes over with a higher epoch.
 // Offline the same code runs with this browser as the owner.
+import { settle } from './swim.js';
+
 const SNAP_HZ = 5, QUIET = 2600; // ms without a snapshot before somebody else takes over
 export const ST = { DEAD: 1, RUN: 2, AIM: 4, YIELD: 8, FALL: 16, HIDE: 32 };
 const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));

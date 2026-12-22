@@ -152,6 +152,8 @@ export function bodyHit(owner, point, dir, power) {
 export function shot(owner, kick = 1) { const m = state(modelOf(owner)); m.kick.v = Math.min(m.kick.v + kick * 1.9, 5); m.rise.v = Math.min(m.rise.v + kick * 6, 14); m.pitch.v -= kick * .28; m.shotT = clock; }
 // play one movement on top of the rest: { clip, from, to, speed, mask, full }
 export function act(owner, a) { const m = state(modelOf(owner)); m.act = a; m.actT = 0; }
+// how far in front of the feet the head of a swimmer is
+export const headAhead = h => (h.userData.mo?.sw || 0) * (h.userData.mo?.swv || 0) * .85;
 // where a fallen body's chest rests, once it has come to a stop
 export function restsAt(owner) { const R = modelOf(owner).userData.mo?.rag; return R && (R.asleep || R.age > 1.4) ? RD.chest(R) : null; }
 export const lying = owner => !!modelOf(owner).userData.mo?.rag;
