@@ -173,6 +173,7 @@ function buildCarFar(g, occ) {
 }
 export function carLod(g, far) {
 	const u = g.userData;
+	if (u.lod) return u.lod(g, far); // real models bring their own levels (realcars.js)
 	if (!ok || !u.wheels) return;
 	if (!far && !u.isFar) return;
 	if (far) {
