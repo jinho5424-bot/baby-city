@@ -162,9 +162,9 @@ export function createCraft(ctx) {
 		boat: '보트 · 가속/후진: W·S (엑셀·브레이크) · 방향: A·D (운전대) · 부두·해변에서 F로 내리기',
 		heli: '마우스로 방향 · W·S 앞뒤 · SPACE 상승 · C 하강 · SHIFT 부스트 · 손을 떼면 제자리 비행',
 		plane: '마우스로 가리키는 곳으로 날아가요 · W 가속 · S 감속·착륙 · SHIFT 부스트 · 속도가 붙으면 저절로 이륙',
-		gunship: '마우스로 조준 · W·S 앞뒤 · SPACE 상승 · C 하강 · SHIFT 부스트 · 좌클릭 기관포 · X 로켓',
-		jet: '마우스로 조준한 곳으로 날아가요 · W 가속 · S 감속·착륙 · SHIFT 부스트 · 좌클릭 기관포 · X 미사일',
-		bomb: '마우스로 가리키는 곳으로 날아가요 · W 가속 · S 감속·착륙 · SHIFT 부스트 · X 폭탄 (빨간 원에 떨어져요)',
+		gunship: '마우스로 조준 · W·S 앞뒤 · SPACE 상승 · C 하강 · SHIFT 부스트 · 좌클릭 기관포 · 우클릭 로켓',
+		jet: '마우스로 조준한 곳으로 날아가요 · W 가속 · S 감속·착륙 · SHIFT 부스트 · 좌클릭 기관포 · 우클릭 미사일',
+		bomb: '마우스로 가리키는 곳으로 날아가요 · W 가속 · S 감속·착륙 · SHIFT 부스트 · 좌클릭 폭탄 (빨간 원에 떨어져요)',
 	};
 	const TOUCH_HELP = {
 		heli: '왼쪽 스틱: 앞뒤·회전 · 상승/하강 버튼 · 화면을 끌어도 방향이 바뀌어요 · 손을 떼면 제자리 비행',
@@ -172,7 +172,7 @@ export function createCraft(ctx) {
 	};
 	function board_(u) {
 		const g = ctx.game;
-		g.ride = u; u.thr = 0; ctx.player().model.visible = false; ctx.player().vm.group.visible = false; ctx.camState.snap = true;
+		g.ride = u; u.thr = 0; u.rHeld = true; ctx.player().model.visible = false; ctx.player().vm.group.visible = false; ctx.camState.snap = true;
 		if (flies(u)) flight.reset(u);
 		ctx.toast(ctx.isTouch && TOUCH_HELP[u.D.kind] || HELP[u.D.weapon && u.D.kind === 'heli' ? 'gunship' : u.D.weapon] || HELP[u.D.kind]);
 	}
@@ -254,11 +254,13 @@ export function createCraft(ctx) {
 		u.reloadT = u.ammo < cap ? (u.reloadT || 0) + dt : 0; if (u.reloadT > reload) { u.reloadT = 0; u.ammo++; }
 		const aim = flight.aimDir(u, f), nose = u.pos.clone().addScaledVector(f, D.L * .55).add(new V3(0, 1.8, 0));
 		const lock = D.homing ? findTarget(nose, aim, .1 + D.homing * .05) : null; flight.lock(lock);
-		if (D.gun && ctx.mouse?.left && u.gunT <= 0) {
+		// left button: gun, or bombs while held. right button (mouse only, on touch it is the aim switch): one missile salvo per click. X does the same
+		const M = ctx.mouse, left = M.left || M.clicked, right2 = !ctx.isTouch && M.right, launch = right2 && !u.rHeld; u.rHeld = right2;
+		if (D.gun && left && u.gunT <= 0) {
 			u.gunT = Math.max(0, u.gunT + D.gun[1]); ctx.attack();
 			for (const sd of [-1, 1]) { const d = aim.clone().add(new V3((Math.random() - .5) * .012, (Math.random() - .5) * .012, (Math.random() - .5) * .012)).normalize(); ctx.gunRay?.(nose.clone().add(new V3(Math.cos(u.a) * sd * .6, 0, -Math.sin(u.a) * sd * .6)), d, D.gun[0], 700); }
 		}
-		if (!(ctx.pressed.has('x') || (bomber && ctx.keys.has('x'))) || u.shotT > 0 || u.ammo < 1) return;
+		if (!(ctx.pressed.has('x') || (bomber ? left || ctx.keys.has('x') : launch)) || u.shotT > 0 || u.ammo < 1) return;
 		ctx.attack();
 		if (bomber) { u.ammo--; u.shotT = D.dropT; fireShell('bomb', u.pos.clone().add(new V3(0, .5, 0)), bombV(u, f), { r, power, cluster: D.cluster }); return; }
 		const n = Math.min(D.salvo, u.ammo), right = new V3(-Math.cos(u.a), 0, Math.sin(u.a)); u.ammo -= n; u.shotT = .35;
