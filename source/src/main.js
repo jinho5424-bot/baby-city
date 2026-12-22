@@ -25,6 +25,7 @@ import { createOnline } from './online.js';
 import { createNetPlay } from './netplay.js';
 import { createModes } from './modes.js';
 import { world, buildWorld, buildGrid, solidsNear, groundY, raySolids, rayBox, districtName, RX, RZ, ROAD, WALK, CURB } from './world.js';
+import { initNotes } from './notes.js';
 
 const $ = id => document.getElementById(id);
 const V3 = THREE.Vector3;
@@ -41,16 +42,18 @@ const S = {
 	cars: [], houses: [], tutorialDone: false,
 	quality: 'high', sens: 1, fov: 72, view: 'third', timeSpeed: 1,
 };
+let hadSave = false; // has this browser played before?
 function load() {
-	try { Object.assign(S, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch { }
+	try { const j = localStorage.getItem(SAVE_KEY); hadSave = !!j; Object.assign(S, JSON.parse(j || '{}')); } catch { }
 	// older saves have fewer weapon slots
 	MD.WEAPONS.forEach((w, i) => { if (S.weapons[i] === undefined) S.weapons[i] = false; if (!S.ammo[i]) S.ammo[i] = { mag: w.cap, res: w.reserve }; });
 }
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
-// shown small in the bottom-right corner; bump with every release
-const GAME_VERSION = 'v1.22.0 「현상금 사냥」';
+// shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
+const GAME_VERSION = 'v1.23.0 「현상금 사냥」';
 $('ver').textContent = GAME_VERSION;
+initNotes(GAME_VERSION, hadSave);
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
 function checkUpdate() {
 	if (!/^https?:/.test(location.protocol)) return;
@@ -862,6 +865,7 @@ class Human {
 // NPC pool walking the sidewalk lattice
 const NPC_LOOKS = () => ({ skin: MD.SKINS[(rand() * 5) | 0], hair: MD.HAIRS[(rand() * 5) | 0], shirt: MD.SHIRTS[(rand() * 7) | 0], pants: MD.PANTS[(rand() * 5) | 0], longHair: rand() > .6, hat: rand() > .8 ? 'cap' : null, hatColor: ['#b03030', '#2a4a8a', '#e0c050'][(rand() * 3) | 0], short: rand() > .5 });
 const LINES_X = RX.flatMap(x => [x - ROAD - 1.6, x + ROAD + 1.6]), LINES_Z = RZ.flatMap(z => [z - ROAD - 1.6, z + ROAD + 1.6]);
+const CIV_AMMO = 3;
 function placeNPC(n, near) {
 	for (let t = 0; t < 30; t++) {
 		const horiz = rand() > .5;
@@ -871,7 +875,7 @@ function placeNPC(n, near) {
 		const x = horiz ? c : line, z = horiz ? line : c;
 		if (near && Math.hypot(x - near.x, z - near.z) < 35) continue;
 		n.pos.set(x, CURB, z); n.horiz = horiz; n.dir = rand() > .5 ? 1 : -1; n.line = line;
-		n.speed = 1.1 + rand() * .5; n.dead = false; n.hp = 100; n.flee = 0; n.fall = 0; n.deadT = 0;
+		n.speed = .55 + rand() * .3; n.ammo = CIV_AMMO; n.dead = false; n.hp = 100; n.flee = 0; n.fall = 0; n.deadT = 0;
 		n.down = false; n.legHits = 0; n.armHurt = false; n.hostile = 0; n.armed = rand() < .22; if (n.gun) n.gun.visible = false;
 		if (TURFS.length) gangify(n);
 		n.model.visible = true; n.model.rotation.x = 0;
@@ -892,6 +896,9 @@ function npcGun(n) {
 	if (n.gun) { n.gun.visible = true; return; }
 	n.gun = AS.registerGun(MD.makeGun('pistol'), 'pistol'); n.model.userData.handR.add(n.gun); n.gun.position.set(0, -.08, .02); n.gun.rotation.set(Math.PI / 2, 0, 0);
 }
+// ordinary citizens are hopeless in a gunfight: wild shots, tiny damage, three bullets, and the recoil can knock them over.
+// gang members and robbers keep the full stats.
+const isCivilian = n => !n.gang && !n.coopGang && !n.robber;
 // armed citizens defend themselves: stop, face the player, fire
 function npcFight(n, dt) {
 	n.hostile -= dt;
@@ -903,12 +910,17 @@ function npcFight(n, dt) {
 	n.shootT = (n.shootT ?? .8 + rand()) - dt;
 	if (n.shootT <= 0) {
 		n.shootT = 1.1 + rand() * 1.2;
-		const from = n.pos.clone().add(new V3(0, 1.4, 0)), tgt = player.pos.clone().add(new V3((rand() - .5) * .8, 1 + rand() * .6, (rand() - .5) * .8));
+		const civ = isCivilian(n), hit = rand() < (civ ? (d < 12 ? .1 : .05) : (d < 12 ? .45 : .25)), wild = civ && !hit ? 5 : .8;
+		const from = n.pos.clone().add(new V3(0, 1.4, 0)), tgt = player.pos.clone().add(new V3((rand() - .5) * wild, 1 + rand() * (wild === 5 ? 2.5 : .6), (rand() - .5) * wild));
 		const dir = tgt.clone().sub(from).normalize();
 		if (raySolids(from, dir, d) >= d - 1) {
 			tracer(from, tgt); muzzleFlash(from.clone().addScaledVector(dir, .5), dir);
 			sfxShot('pistol', clamp(1 - d / 60, .2, 1));
-			if (rand() < (d < 12 ? .45 : .25)) hurtPlayer(6 + rand() * 4, true);
+			if (hit) { if (civ) hurtPlayer(1 + rand()); else hurtPlayer(6 + rand() * 4, true); } // citizens never cause arm/leg injuries
+			if (civ) {
+				if (rand() < .3) { n.fall = 1.2; n.fallDir = -1; }
+				if (--n.ammo <= 0) { n.armed = false; n.hostile = 0; n.aim = 0; n.gun.visible = false; n.flee = 8; return false; } // out of bullets: run
+			}
 		}
 	}
 	return true;
@@ -1608,7 +1620,23 @@ function updatePlayerCar(dt) {
 			}
 		}
 	}
+	if (online.on && sp > 3) runOverPlayers(c, sp, dt);
 	if (game.time % .1 < dt) tut.drive = (tut.drive || 0) + 1;
+}
+
+// run over other online players on foot: the driver decides the hit (as with shots) and the victim applies the damage
+function runOverPlayers(c, sp, dt) {
+	const f = c.fwd, reach = sp * dt; // reach: ground covered this frame, so fast cars don't skip over anyone
+	for (const r of online.remotes()) {
+		if (r.car || r.s?.c || r.s?.d || friendly(r) || game.time - (r.runOverT ?? -9) < 1.2) continue;
+		const dx = r.pos.x - c.pos.x, dz = r.pos.z - c.pos.z;
+		if (Math.abs(r.pos.y - c.pos.y) > 1.8) continue;
+		const along = (dx * f.x + dz * f.y) * (c.vf < 0 ? -1 : 1), side = Math.abs(dx * f.y - dz * f.x);
+		if (side > c.V.W / 2 + .35 || along > c.V.L / 2 + .35 || along < -c.V.L / 2 - .35 - reach) continue;
+		r.runOverT = game.time;
+		online.runOver(r, sp * 6, c.vel);
+		sfxThud(.7); bloodPuff(r.pos.clone().setY(r.pos.y + 1), 6); game.hitMark = .15;
+	}
 }
 
 // ================================================================ weapons & combat
@@ -3970,8 +3998,15 @@ setInterval(drawChat, 1000);
 const online = createOnline({
 	scene, camera,
 	getLocal: () => { const p = player, c = p?.car; const q = c ? c.pos : game.inside ? game.inside.back : p?.pos; return p ? { p: [q.x, q.y, q.z], yaw: p.yaw, k: p.k, run: p.run, aim: p.aim, ground: p.onGround, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, x: { ...netplay.stateExtra(), ...modes.stateExtra(), pt: living?.petTag() }, car: c ? { type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, a: c.a, vf: c.vf, steer: c.steerA, siren: c.siren } : null } : { p: [0, 0, 0] }; },
-	onHit: (dmg, from, inCar, fromId) => {
+	onHit: (dmg, from, inCar, fromId, push) => {
 		if (player.dead || game.inside) return;
+		if (push) { // run over by another player's car; the driver may not have seen us get into a car or hide yet
+			if (player.car || game.ride || game.hiding) return;
+			game.pvp = { id: fromId, name: from, t: game.time };
+			player.vel.set(clamp(push[0] * .6, -25, 25), 3, clamp(push[1] * .6, -25, 25)); player.onGround = false; sfxThud(.8);
+			bloodPuff(player.pos.clone().add(new V3(0, 1, 0)), 6); hurtPlayer(dmg);
+			return;
+		}
 		game.pvp = { id: fromId, name: from, t: game.time };
 		if (inCar && player.car) { const c = player.car; c.health = Math.max(0, c.health - dmg * .9 * (c.V.armorK || 1)); }
 		else { hurtPlayer(dmg, true); bloodPuff(player.pos.clone().add(new V3(0, 1.3, 0)), 4); }
