@@ -7,10 +7,11 @@ import { clone as skClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import * as TX from './tex.js';
 import { showHuman, slim } from './perf.js';
 import * as MO from './motion.js';
+import * as RC from './realcars.js';
 
 const BASE = 'assets/';
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-const load = url => new Promise((res, rej) => loader.load(BASE + url, res, undefined, rej));
+export const load = url => new Promise((res, rej) => loader.load(BASE + url, res, undefined, rej));
 export const status = { people: 0, peopleTotal: 0, weapons: 0, props: 0, failed: 0 };
 let aniso = 4, light = false; // light = phones: smaller textures, fewer bodies
 // shrink a texture before it ever reaches the GPU (a 1024 map costs 5.3 MB of video memory, a 512 one 1.3 MB)
@@ -441,6 +442,7 @@ const CARS = { hyper: { file: 'concept', front: 1.49, rear: -1.31, wy: .38 } };
 const carTpl = {}, carWait = {};
 let enabled = false;
 export function registerCar(g) {
+	if (RC.usable(g.userData.V)) return RC.register(g);
 	const t = g.userData.type, C = CARS[t];
 	if (!enabled) return;
 	if (!C) { if (!g.userData.V.bike) wantWheels(g); return; }

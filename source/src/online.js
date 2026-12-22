@@ -2,6 +2,7 @@
 // Every payload is encrypted with the world key, which comes from the game password: see door.js.
 // Each client keeps its own NPCs/traffic; only players (position, car, weapon, shots, hits, chat) are shared.
 import { carLod, showHuman } from './perf.js';
+import { registerCar } from './assets.js';
 import * as THREE from 'three';
 import * as MD from './models.js';
 import { showVest } from './armor.js';
@@ -83,6 +84,7 @@ export function createOnline(ctx) {
 		r.carKey = key;
 		if (!c || !MD.VEHICLES[c.t]) return;
 		const obj = MD.makeVehicle(c.t, c.col || MD.VEHICLES[c.t].color, { police: c.t === 'police' });
+		registerCar(obj);
 		const u = obj.userData;
 		const occ = MD.makeOccupant(r.look); if (u.seat) occ.position.set(...u.seat); (u.body || obj).add(occ);
 		ctx.scene.add(obj);
@@ -254,7 +256,7 @@ export function createOnline(ctx) {
 				o.position.copy(r.pos); o.rotation.set(0, r.car.a, 0);
 				for (const w of u.wheels || []) { w.spin.rotation.x += (c.vf || 0) / (r.car.V.wr || .33) * dt; if (w.front) w.pivot.rotation.y = (c.st || 0) * .5; }
 				if (u.siren) { const on = c.sr && Math.floor(now / 170) % 2; u.siren.r.emissiveIntensity = c.sr ? (on ? 12 : .5) : 0; u.siren.b.emissiveIntensity = c.sr ? (on ? .5 : 12) : 0; }
-				r.model.visible = false; carLod(o, cam.distanceTo(r.pos) > 50);
+				r.model.visible = false; o.userData.camD = cam.distanceTo(r.pos); carLod(o, cam.distanceTo(r.pos) > 50);
 				r.tag.position.set(r.pos.x, r.pos.y + (r.car.V.H || 1.5) + .9, r.pos.z);
 			} else {
 				r.yaw = lerpA(r.yaw, m.y ?? r.yaw, 1 - Math.exp(-14 * dt));
