@@ -34,6 +34,7 @@ export function createCityView({ scene, renderer, sun, lamps, night, cars, light
 			else if (o.userData.skip) show(o, false);
 		});
 		for (const c of cars) if (Math.hypot(c.pos.x - x, c.pos.z - z) < 150) show(c.obj, true);
+		world.clutter?.update(cam);
 		const n = night.value;
 		if (n > .08) { const near = world.lamps.map(l => [l.distanceToSquared(cam.position), l]).sort((a, b) => a[0] - b[0]); lamps.forEach((l, i) => { if (near[i]) l.position.copy(near[i][1]); }); }
 		const sh = renderer.shadowMap;
