@@ -5,3 +5,50 @@
 - **Hypercar body + alloy wheels** (`assets/cars/`): "Car Concept" by Eric Chadwick / Darmstadt Graphics Group GmbH, CC-BY 4.0, via the Khronos glTF Sample Assets (https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept). Khronos logos and licence plate removed, mesh simplified.
 - **Ground and wall textures** (`assets/tex/`): Poly Haven, CC0 — asphalt_02, concrete_pavement, coast_sand_01, painted_plaster_wall, brick_wall_02, clay_roof_tiles_02.
 - **meshoptimizer** (mesh simplifier, bundled in `index.html`): Arseny Kapoulkine, MIT License — https://github.com/zeux/meshoptimizer.
+
+# Sound credits (`assets/sound/`)
+
+Everything was trimmed, levelled and converted to MP3; some effects are layered or repitched. Licences: [CC0](https://creativecommons.org/publicdomain/zero/1.0/), [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/), [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+| File | Work and author | Licence | Source |
+|---|---|---|---|
+| guns.mp3 — every gunshot | The Free Firearm Sound Library, Ben Jaszczak et al. | CC0 | https://opengameart.org/content/the-free-firearm-sound-library |
+| guns.mp3 — reload, pump | Gun reload sounds, SpringySpringo | CC0 | https://opengameart.org/content/gun-reload-sounds |
+| guns.mp3 — silencer | Hollywood-style pistol silencer, bart | CC0 | https://opengameart.org/content/hollywood-style-pistol-silencer-sound-effect |
+| hits.mp3 — punches | 37 hits/punches, Independent.nu | CC0 | https://opengameart.org/content/37-hitspunches |
+| hits.mp3 — glass, metal, stone, wood, crash layers | 75 breaking / falling / hit sfx, rubberduck | CC0 | https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx |
+| hits.mp3 — glass | Glass Break, Till Behrend | CC0 | https://opengameart.org/content/glass-break |
+| hits.mp3 — crash layers | Metal Impact Sounds, BMacZero | CC0 | https://opengameart.org/content/metal-impact-sounds |
+| hits.mp3 — crash layer | Crash Collision, qubodup | CC0 | https://opengameart.org/content/crash-collision |
+| hits.mp3 — explosions | 2 High Quality Explosions, Michel Baradari | CC-BY 3.0 | https://opengameart.org/content/2-high-quality-explosions |
+| steps.mp3 | Footsteps on different surfaces, congusbongus; from recordings by swuing, EminYILDIRIM (CC-BY 3.0) and Ali_6868 (CC0) on freesound.org | CC-BY 3.0 | https://opengameart.org/content/footsteps-on-different-surfaces |
+| car.mp3 — engine | Car Engine Loop, qubodup | CC-BY 3.0 | https://opengameart.org/content/car-engine-loop-96khz-4s |
+| car.mp3 — tyres | Car tire squeal skid loop, audible-edge (Tom Haigh) | CC-BY 3.0 | https://opengameart.org/content/car-tire-squeal-skid-loop |
+| car.mp3 — engine start | Car engine start 01, looneybits | CC0 | https://opengameart.org/content/car-engine-start-01 |
+| car.mp3 — doors, horn | Car Sound Effects Pack, GGBotNet | CC0 | https://opengameart.org/content/car-sound-effects-pack-low-quality |
+| car.mp3 — gear lever | Some sounds, Ziph | CC0 | https://opengameart.org/content/some-sounds-0 |
+| car.mp3 — helicopter | Helicopter SFX, WuxiaScrub | CC0 | https://opengameart.org/content/helicopter-sfx |
+| human.mp3 — pain and death cries | 11 male human pain/death sounds, Michel Baradari | CC-BY 3.0 | https://opengameart.org/content/11-male-human-paindeath-sounds |
+| human.mp3 — pain | 15 vocal male strain/hurt/pain/jump sounds, qubodup | CC0 | https://opengameart.org/content/15-vocal-male-strainhurtpainjump-sounds |
+| human.mp3 — death | grunts of male death and pain, thebardofblasphemy | CC0 | https://opengameart.org/content/grunts-male-death-and-pain |
+| human.mp3 — male screams | Aargh!, congusbongus; recorded by JohnsonBrandEditing (CC0) | CC-BY 3.0 | https://opengameart.org/content/aargh-male-screams |
+| human.mp3 — female screams | Female screams, congusbongus; recorded by tcrocker68, pushkin and Archeos (CC0) | CC-BY 3.0 | https://opengameart.org/content/female-screams |
+| human.mp3 — female scream | Girly Scream, performed by Mariel Carmona Varo, edited by Ferk | CC0 | https://opengameart.org/content/girly-scream |
+| city.mp3 | High traffic road sounds, IgnasD | CC0 | https://opengameart.org/content/high-traffic-road-sounds |
+| rain.mp3 | Rain (loopable), Ylmir | CC0 | https://opengameart.org/content/rain-loopable |
+| sea.mp3 | Beach Ocean Waves, jasinski | CC0 | https://opengameart.org/content/beach-ocean-waves |
+| thunder.mp3 | "Thunder, Very Close, Rain, 01.wav" by InspectorJ (www.jshaw.co.uk) | CC-BY 3.0 | https://opengameart.org/content/thunder-very-close-rain-01 |
+| r-cruiser.mp3 | Midnight Cruiser, Zane Little Music | CC0 | https://opengameart.org/content/midnight-cruiser |
+| r-drive.mp3 | Drive, Zane Little Music | CC0 | https://opengameart.org/content/drive-0 |
+| r-wednesday.mp3 | Wednesday Night, Zane Little Music | CC0 | https://opengameart.org/content/wednesday-night-funk-fusion |
+| r-sweet70s.mp3 | (Funky) Sweet 70s, Clement Panchout (http://www.clementpanchout.com/) | CC-BY 4.0 | https://opengameart.org/content/funky-sweet-70s |
+| r-prowler.mp3 | Night Prowler, Section 31 -Tech | CC0 | https://opengameart.org/content/night-prowler |
+| r-nightclub.mp3 | Sewer Nightclub, Section 31 -Tech | CC0 | https://opengameart.org/content/sewer-nightclub |
+| r-rush.mp3 | The Rush, tebruno99 | CC0 | https://opengameart.org/content/the-rush |
+| r-shopping.mp3, r-walk.mp3, r-upallnight.mp3 | Let's Go Shopping, A Short Walk With You, Up All Night; music by Purrple Cat (https://purrplecat.itch.io) | CC-BY 4.0 | https://opengameart.org/content/purrple-cat-up-all-night-lofi-album |
+| r-coffee.mp3 | Coffee Black, GrimFrenzy | CC-BY 3.0 | https://opengameart.org/content/coffee-black |
+| r-jazzy36.mp3 | Jazzy Vibes #36, music by Tri-Tachyon - https://soundcloud.com/tri-tachyon/albums | CC-BY 4.0 | https://opengameart.org/content/jazzy-vibes-36-loop-smooth-jazz |
+| r-bladehand.mp3, r-nightmurder.mp3 | Bladehand, Night Murder, Alexandr Zhelanov (https://soundcloud.com/alexandr-zhelanov) | CC-BY 3.0 | https://opengameart.org/content/post-punk-style-more-music-inside |
+| r-hiphop.mp3 | New Hip Hop Beat, vandalorum | CC-BY 4.0 | https://opengameart.org/content/hiphop-old-school-chill-themes |
+
+**Spoken English lines** (`v-*.mp3`) are synthetic speech, not recordings of people: generated with Kokoro-82M (hexgrad, Apache License 2.0) through kokoro-onnx (MIT), then processed. The police siren is still synthesised by the game.

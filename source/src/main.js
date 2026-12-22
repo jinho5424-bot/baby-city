@@ -16,6 +16,7 @@ import { WebGLPathTracer } from 'three-gpu-pathtracer';
 import * as T from './tex.js';
 import * as MD from './models.js';
 import * as LOD from './perf.js';
+import { createSound } from './sound.js';
 import * as AS from './assets.js';
 import * as AR from './armor.js';
 import { createCraft, CRAFT, craftSpots } from './craft.js';
@@ -315,10 +316,12 @@ const tdelta = (dx, dy) => touchRot === 90 ? [dy, -dx] : touchRot === -90 ? [-dy
 addEventListener('orientationchange', () => { for (const t of [50, 250, 600, 1000]) setTimeout(() => fitView(), t); });
 visualViewport?.addEventListener('resize', () => fitView());
 
-// ================================================================ audio (synthesised)
+// ================================================================ audio
+// Recordings play through sound.js; the synthesised effects below only cover the moment before a recording has loaded, and UI beeps.
 const audio = { ctx: null };
 function audioInit() {
 	if (audio.ctx) return;
+	if (!window.AudioContext) window.AudioContext = window.webkitAudioContext;
 	try {
 		const ctx = audio.ctx = new AudioContext();
 		audio.master = ctx.createGain(); audio.master.gain.value = .5; audio.master.connect(ctx.destination);
@@ -334,9 +337,33 @@ function audioInit() {
 		// siren
 		const so = ctx.createOscillator(); so.type = 'triangle'; const sg = ctx.createGain(); sg.gain.value = 0; so.connect(sg); sg.connect(audio.master); so.start();
 		audio.siren = { o: so, g: sg };
+		snd.init();
 	} catch { }
 }
-function sfxShot(kind, distGain = 1) {
+const sexes = new WeakMap(); // a person's voice matches the body they first showed
+const snd = createSound({
+	audio, S, camera, get cars() { return cars; }, get npcs() { return npcs; }, get game() { return game; }, get isMobile() { return isMobile; }, player: () => player, night: () => night.value, rain: () => WX[S.weather || 'clear'].rain,
+	blocked: () => blockedNow,
+	sexOf(n) {
+		if (sexes.has(n)) return sexes.get(n);
+		const i = n.model?.userData.rig?.idx; if (i == null) return (n.avSeed | 0) % 2 ? 'm' : 'f';
+		const x = AS.PEOPLE_LABELS[i < 0 ? -1 - i : i].startsWith('여자') ? 'f' : 'm'; sexes.set(n, x); return x;
+	},
+	ground(x, z) {
+		if (RX.some(q => Math.abs(x - q) < ROAD) || RZ.some(q => Math.abs(z - q) < ROAD)) return 'hard';
+		const b = world.bounds; if (b && (x < b.X0 || x > b.X1 || z < b.Z0 || z > b.Z1)) return shore(x, z) > .75 ? 'gravel' : 'grass';
+		const L = world.lots.find(q => x >= q.x0 && x <= q.x1 && z >= q.z0 && z <= q.z1);
+		return ({ park: 'grass', woods: 'grass', farm: 'grass', pitch: 'grass', homes: 'grass', home: 'grass', beach: 'gravel' })[L?.special] || 'hard';
+	},
+	sea: (x, z) => shore(x, z),
+});
+// 0 in town, 1 at the water's edge and beyond
+function shore(x, z) {
+	const I = world.island; if (!I) return 0;
+	return clamp(1 - Math.min(x - I.GX0, I.GX1 - x, z - I.GZ0, I.GZ1 - z) / 90, 0, 1);
+}
+function sfxShot(kind, distGain = 1, type = kind, quiet = false) {
+	if (snd.shot(type, distGain, quiet)) return;
 	const ctx = audio.ctx; if (!ctx) return;
 	const t = ctx.currentTime, src = ctx.createBufferSource(); src.buffer = audio.noise;
 	const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(kind === 'shotgun' ? 2200 : 3500, t); f.frequency.exponentialRampToValueAtTime(300, t + .25);
@@ -354,6 +381,7 @@ function sfxTone(freq, dur = .12, type = 'sine', vol = .15) {
 	o.connect(g); g.connect(audio.master); o.start(t); o.stop(t + dur + .02);
 }
 function sfxBoom(vol = 1) {
+	if (snd.boom(vol)) return;
 	const ctx = audio.ctx; if (!ctx) return;
 	const t = ctx.currentTime, src = ctx.createBufferSource(); src.buffer = audio.noise;
 	const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(1800, t); f.frequency.exponentialRampToValueAtTime(120, t + 1.2);
@@ -365,6 +393,7 @@ function sfxBoom(vol = 1) {
 	o.connect(og); og.connect(audio.master); o.start(t); o.stop(t + 1);
 }
 function sfxThud(vol = .4) {
+	if (snd.thud(vol)) return;
 	const ctx = audio.ctx; if (!ctx) return;
 	const t = ctx.currentTime, src = ctx.createBufferSource(); src.buffer = audio.noise;
 	const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 400;
@@ -666,7 +695,8 @@ class Car {
 		if (this.wrecked) return;
 		this.health = Math.max(0, this.health - v * 2.4 * (this.V.armorK || 1));
 		this.damage = 100 - this.health;
-		if (this === player.car) { game.shake = Math.min(1, v / 20); sfxThud(Math.min(1, v / 18)); }
+		if (this === player.car) { game.shake = Math.min(1, v / 20); if (!snd.crash(v)) sfxThud(Math.min(1, v / 18)); }
+		else snd.crash(v, this.pos);
 		if (v > 8) for (let i = 0; i < 6; i++) spark(this.pos.clone().add(new V3(rand() - .5, .6, rand() - .5)), new V3(rand() - .5, rand(), rand() - .5).multiplyScalar(4), 0xffc070);
 	}
 	sync(dt = 0) {
@@ -1553,7 +1583,7 @@ function enterCar(c) {
 	c.ai = null; c.driver = 'player'; c.siren = false; game.lastCar = c; c.gear = 'D';
 	player.car = c; player.model.visible = false;
 	player.vm.group.visible = false;
-	sfxTone(220, .1, 'triangle', .06);
+	if (!snd.has('car')) sfxTone(220, .1, 'triangle', .06);
 }
 function exitCar(force = false) {
 	const c = player.car; if (!c) return;
@@ -1626,7 +1656,7 @@ function updatePlayerCar(dt) {
 		if (c.nosOn) { c.nos = Math.max(0, c.nos - dt / (2.5 + c.V.nitro * .7)); camState.shake = Math.max(camState.shake || 0, .25); }
 	} else c.nosOn = false;
 	$('nosBtn') && ($('nosBtn').hidden = !c.V.nitro);
-	if (pressed.has('h')) { sfxTone(330, .35, 'square', .12); sfxTone(415, .35, 'square', .1); scare(c.pos, 15); }
+	if (pressed.has('h')) { if (!snd.horn()) { sfxTone(330, .35, 'square', .12); sfxTone(415, .35, 'square', .1); } scare(c.pos, 15); }
 	player.pos.copy(c.pos);
 	// drive-by: any gun can be fired out of the window towards the crosshair
 	updateWeapon(dt, false, true);
@@ -1682,13 +1712,13 @@ function updateWeapon(dt, aiming, inCar = false) {
 	if (pressed.has('e') && !inCar) cycleWeapon(1);
 	if (pressed.has('tab')) cycleWeapon(1);
 	if (game.inside) return; // no shooting indoors
-	if (pressed.has('r') && w.cap && am.mag < w.cap && am.res > 0 && p.reload <= 0) { p.reload = w.reloadT || (w.base === 'shotgun' ? 1.6 : 1.3); sfxTone(300, .08, 'square', .05); }
+	if (pressed.has('r') && w.cap && am.mag < w.cap && am.res > 0 && p.reload <= 0) { p.reload = w.reloadT || (w.base === 'shotgun' ? 1.6 : 1.3); if (!snd.reload(w)) sfxTone(300, .08, 'square', .05); }
 	if (inCar && isMelee(weapon())) return; // no punching out of the window
 	const trigger = w.auto ? mouse.left : mouse.clicked;
 	if (!trigger || p.fireT > 0 || p.reload > 0 || !(mouse.locked || mouse.noLock)) return;
 	if (isMelee(w)) { p.fireT = w.rate; p.punch = 1; guard.drop(); melee(w); return; }
 	if (game.armHurtT > 0) { p.fireT = .3; return; }
-	if (am.mag <= 0) { if (am.res > 0) { p.reload = w.reloadT || 1.3; } else { toast('탄약이 없습니다 · 사격장에서 구매'); sfxTone(120, .05, 'square', .05); } p.fireT = .3; return; }
+	if (am.mag <= 0) { if (am.res > 0) { p.reload = w.reloadT || 1.3; } else { toast('탄약이 없습니다 · 사격장에서 구매'); if (!snd.dry()) sfxTone(120, .05, 'square', .05); } p.fireT = .3; return; }
 	if (!(S.admin && S.infAmmo)) am.mag--; p.fireT = w.rate; guard.drop();
 	fire(w, aiming);
 }
@@ -1716,7 +1746,7 @@ function fire(w, aiming) {
 	}
 	if (anyHit) game.hitMark = .15;
 	muzzleFlash(mz, d);
-	sfxShot(w.base, w.quiet ? .28 : 1);
+	sfxShot(w.base, w.quiet ? .28 : 1, w.type, w.quiet);
 	player.vm.kick = 1;
 	player.camPitch += w.recoil * (aiming ? .6 : 1);
 	player.camYaw += (rand() - .5) * w.recoil * .5;
@@ -2876,7 +2906,7 @@ function updateHUD(dt) {
 	$('escapeBar').hidden = !game.wanted; $('escape').style.width = game.escape * 100 + '%';
 	$('loc').textContent = game.inside ? game.inside.name : districtName(player.pos.x, player.pos.z);
 	$('speedo').hidden = !player.car; $('controls').hidden = !!player.car || !!game.ride || tut.on || !!game.inside;
-	if (player.car) { $('kmh').textContent = Math.round(Math.abs(player.car.vf) * 3.6); $('gearHud').textContent = player.car.ap || player.car.taxi ? 'A' : (player.car.gear || 'D'); $('carname').textContent = player.car.V.name + (player.car.health < 40 ? ' · 엔진 손상' : '') + (player.car.V.nitro ? ` · 니트로 ${Math.round((player.car.nos ?? 1) * 100)}%` : '') + ` · 연료 ${Math.round(carFuel(player.car) / tankSize(player.car) * 100)}%` + (radio.st >= 0 ? ` · 📻 ${RADIO[radio.st].name}` : ''); }
+	if (player.car) { $('kmh').textContent = Math.round(Math.abs(player.car.vf) * 3.6); $('gearHud').textContent = player.car.ap || player.car.taxi ? 'A' : (player.car.gear || 'D'); $('carname').textContent = player.car.V.name + (player.car.health < 40 ? ' · 엔진 손상' : '') + (player.car.V.nitro ? ` · 니트로 ${Math.round((player.car.nos ?? 1) * 100)}%` : '') + ` · 연료 ${Math.round(carFuel(player.car) / tankSize(player.car) * 100)}%` + (snd.station() ? ` · 📻 ${snd.station()}` : ''); }
 	const scoped = S.view === 'first' && mouse.right && weapon().scope && !player.car;
 	const showCross = (player.car ? !isMelee(weapon()) : true) && (S.view === 'third' || isMelee(weapon()) || !mouse.right || !!player.car);
 	$('cross').hidden = !showCross || !!game.ride || (S.view === 'first' && isMelee(weapon()));
@@ -2905,7 +2935,7 @@ function updateHUD(dt) {
 // ================================================================ pause menu & settings
 function openPause() {
 	uiOpen = 'pause'; $('pause').hidden = false;
-	$('qPause').value = S.quality; $('realPause').value = S.real || 'auto'; $('avatarSel').value = S.avatar ?? 0; $('viewSel').value = S.view; $('sens').value = S.sens; $('fov').value = S.fov; $('flyInv').value = S.flyInvert ? 'on' : 'off'; $('tod').value = Math.floor(S.clock); $('timeSpeed').value = S.timeSpeed; $('runMode').value = S.runMode || 'button'; $('wheelSens').value = S.wheelSens || 1.6; $('wheelSensV').textContent = (S.wheelSens || 1.6).toFixed(1); $('orientSel').value = S.orient || 'landscape'; $('autoResSel').value = S.autoRes === false ? 'off' : 'on';
+	$('qPause').value = S.quality; $('realPause').value = S.real || 'auto'; $('avatarSel').value = S.avatar ?? 0; $('viewSel').value = S.view; $('sens').value = S.sens; $('fov').value = S.fov; $('volSfx').value = S.volSfx ?? 1; $('volMusic').value = S.volMusic ?? 1; $('flyInv').value = S.flyInvert ? 'on' : 'off'; $('tod').value = Math.floor(S.clock); $('timeSpeed').value = S.timeSpeed; $('runMode').value = S.runMode || 'button'; $('wheelSens').value = S.wheelSens || 1.6; $('wheelSensV').textContent = (S.wheelSens || 1.6).toFixed(1); $('orientSel').value = S.orient || 'landscape'; $('autoResSel').value = S.autoRes === false ? 'off' : 'on';
 	updateAdminBadge();
 }
 function closePause() { $('pause').hidden = true; uiOpen = null; lockPointer(); save(); }
@@ -2979,7 +3009,7 @@ function updateWeather(dt) {
 	}
 	// storm lightning + thunder
 	weather.flash = Math.max(0, weather.flash - dt * 4);
-	if (wx.rain > 1 && rand() < dt * .08) { weather.flash = 1; setTimeout(() => sfxBoom?.(.35), 400 + rand() * 1800); }
+	if (wx.rain > 1 && rand() < dt * .08) { weather.flash = 1; setTimeout(() => { if (!snd.thunder()) sfxBoom?.(.35); }, 400 + rand() * 1800); }
 }
 const wetGrip = () => (WX[S.weather || 'clear'].rain ? .78 : 1);
 
@@ -3066,50 +3096,10 @@ function updateNeeds(dt) {
 }
 const needSpeed = () => (S.hunger < 10 ? .8 : 1) * (S.energy < 10 ? .85 : 1);
 
-// ================================================================ car radio (procedural stations)
-const RADIO = [
-	{ name: '응애 FM 팝', bpm: 112, prog: [[0, 4, 7], [-3, 0, 4], [5, 9, 12], [7, 11, 14]], kick: [0, 2], snare: [1, 3], hat: 2, lead: 'triangle', bass: 'sawtooth' },
-	{ name: '하버 테크노', bpm: 128, prog: [[0, 3, 7], [0, 3, 7], [-2, 2, 5], [-4, 0, 3]], kick: [0, 1, 2, 3], snare: [1, 3], hat: 4, lead: 'square', bass: 'square' },
-	{ name: '로파이 라디오', bpm: 78, prog: [[0, 4, 7, 11], [-3, 0, 4, 7], [2, 5, 9, 12], [-5, -1, 2, 5]], kick: [0, 2.5], snare: [1, 3], hat: 2, lead: 'sine', bass: 'triangle' },
-	{ name: '재즈 바 라운지', bpm: 96, prog: [[2, 5, 9, 12], [7, 11, 14, 17], [0, 4, 7, 11], [0, 4, 7, 11]], kick: [0], snare: [], hat: 3, lead: 'sine', bass: 'sine', swing: true },
-];
-const radio = { st: -1, next: 0, beat: 0, gain: null };
-function radioNote(t, f, len, type, vol) {
-	const ctx = audio.ctx, o = ctx.createOscillator(), g = ctx.createGain();
-	o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + len);
-	o.connect(g); g.connect(radio.gain); o.start(t); o.stop(t + len + .05);
-}
-function radioDrum(t, kind) {
-	const ctx = audio.ctx;
-	if (kind === 'k') { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(40, t + .15); g.gain.setValueAtTime(.5, t); g.gain.exponentialRampToValueAtTime(.001, t + .2); o.connect(g); g.connect(radio.gain); o.start(t); o.stop(t + .25); return; }
-	const src = ctx.createBufferSource(); src.buffer = audio.noise; const f = ctx.createBiquadFilter(), g = ctx.createGain();
-	f.type = kind === 'h' ? 'highpass' : 'bandpass'; f.frequency.value = kind === 'h' ? 7000 : 1800;
-	g.gain.setValueAtTime(kind === 'h' ? .06 : .18, t); g.gain.exponentialRampToValueAtTime(.001, t + (kind === 'h' ? .04 : .12));
-	src.connect(f); f.connect(g); g.connect(radio.gain); src.start(t, rand()); src.stop(t + .15);
-}
-function updateRadio() {
-	const on = player?.car && radio.st >= 0 && audio.ctx && !player.dead;
-	if (!on) return;
-	const ctx = audio.ctx;
-	if (!radio.gain) { radio.gain = ctx.createGain(); radio.gain.gain.value = .22; radio.gain.connect(ctx.destination); }
-	const R = RADIO[radio.st], spb = 60 / R.bpm;
-	if (radio.next < ctx.currentTime) radio.next = ctx.currentTime + .05;
-	while (radio.next < ctx.currentTime + .3) {
-		const t = radio.next, b = radio.beat, bar = Math.floor(b / 4) % R.prog.length, inBar = b % 4, ch = R.prog[bar], root = 220 * Math.pow(2, -12 / 12);
-		const hz = n => root * Math.pow(2, n / 12);
-		if (R.kick.some(k => Math.floor(k) === inBar)) radioDrum(t + (R.kick.find(k => Math.floor(k) === inBar) % 1) * spb, 'k');
-		if (R.snare.includes(inBar)) radioDrum(t, 's');
-		for (let h = 0; h < R.hat; h++) radioDrum(t + h * spb / R.hat + (R.swing && h % 2 ? spb * .12 : 0), 'h');
-		if (inBar === 0) for (const n of ch) radioNote(t, hz(n), spb * 3.6, R.lead, .045);
-		radioNote(t, hz(ch[0] - 12), spb * .9, R.bass, .09);
-		if (rand() < .55) radioNote(t + spb / 2, hz(ch[(rand() * ch.length) | 0] + 12), spb * .45, R.lead, .05);
-		radio.beat++; radio.next += spb;
-	}
-}
+// ================================================================ car radio (recorded music, streamed by sound.js)
 function radioNext() {
-	radio.st = radio.st + 1 >= RADIO.length ? -1 : radio.st + 1;
-	if (radio.gain) { radio.gain.disconnect(); radio.gain = null; }
-	toast(radio.st < 0 ? '📻 라디오 끔' : `📻 ${RADIO[radio.st].name}`);
+	const nm = snd.radioNext();
+	toast(nm ? `📻 ${nm}` : '📻 라디오 끔');
 }
 
 // ================================================================ random street events
@@ -3397,6 +3387,8 @@ $('viewSel').onchange = e => { S.view = e.target.value; };
 $('sens').oninput = e => S.sens = +e.target.value;
 $('flyInv').onchange = e => { S.flyInvert = e.target.value === 'on'; save(); };
 $('fov').oninput = e => { S.fov = +e.target.value; };
+$('volSfx').oninput = e => { S.volSfx = +e.target.value; snd.volume(); };
+$('volMusic').oninput = e => { S.volMusic = +e.target.value; snd.volume(); };
 $('tod').oninput = e => { S.clock = +e.target.value; };
 $('timeSpeed').onchange = e => S.timeSpeed = +e.target.value;
 $('orientSel').onchange = e => { S.orient = e.target.value; $('orientIntro').value = S.orient; applyOrient(); lockOrient(); save(); };
@@ -3647,8 +3639,9 @@ function frame(now) {
 	if ((!uiOpen || live) && !photo.active) game.modePrompt = modes.update(dt);
 	if (S.autoRes !== false) dynRes(raw);
 	fitView();
-	if (photo.active) { updateTouchUI(); if (pressed.has('p')) exitPhoto(); pressed.clear(); mouse.clicked = false; renderPhoto(); return; }
+	if (photo.active) { snd.update(dt, true); updateTouchUI(); if (pressed.has('p')) exitPhoto(); pressed.clear(); mouse.clicked = false; renderPhoto(); return; }
 	if (!uiOpen || live) { if (live) { pressed.clear(); mouse.left = mouse.clicked = false; } step(live ? dt : slowMo(dt)); if (live) $('prompt').hidden = true; } else updateTouchUI();
+	snd.update(dt, !!uiOpen && !live);
 	pressed.clear(); mouse.clicked = false;
 	devOverlay();
 	render(dt);
@@ -3709,7 +3702,6 @@ function step(dt) {
 	life?.update(dt * (S.timeSpeed ?? 1));
 	if (game.ride && player.dead) craft.leave(true);
 	if (craft && !game.ride) craft.update(dt);
-	updateRadio();
 	if (game.inside) { stepInside(dt); return; }
 	if (TURFS.length && !modes.quietCity) updateTurf(dt);
 	if (!player.dead) {
@@ -3769,7 +3761,7 @@ function step(dt) {
 		const sp = pc ? Math.abs(pc.vf) : 0, rpm = pc ? 45 + (sp % 14) * 6 + sp * 1.2 : 40;
 		e.o.frequency.setTargetAtTime(rpm, ctx.currentTime, .05); e.o2.frequency.setTargetAtTime(rpm * .5, ctx.currentTime, .05);
 		e.f.frequency.setTargetAtTime(300 + (pc ? pc.throttle * 600 + sp * 20 : 0), ctx.currentTime, .05);
-		e.g.gain.setTargetAtTime(pc ? .05 + Math.abs(pc.throttle) * .05 : 0, ctx.currentTime, .1);
+		e.g.gain.setTargetAtTime(pc && !snd.has('car') ? .05 + Math.abs(pc.throttle) * .05 : 0, ctx.currentTime, .1);
 		const fl = craft?.sound(); if (fl) { e.o.frequency.setTargetAtTime(fl.rpm, ctx.currentTime, .08); e.o2.frequency.setTargetAtTime(fl.rpm * .5, ctx.currentTime, .08); e.f.frequency.setTargetAtTime(fl.cut, ctx.currentTime, .08); e.g.gain.setTargetAtTime(fl.gain, ctx.currentTime, .1); }
 		const d = cop ? cop.pos.distanceTo(player.pos) : 999;
 		audio.siren.g.gain.setTargetAtTime(cop ? clamp(1 - d / 120, 0, 1) * .06 : 0, ctx.currentTime, .1);
@@ -4233,5 +4225,5 @@ window.eungaeOnline = {
 window.eungaeOnline.subscribe = window.eungaeOnline.on_;
 
 // debug/testing hooks
-window.__game = { craft: () => craft, touchState, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, TURFS: () => TURFS, placeNPC, RXZ: [RX, RZ] };
+window.__game = { snd, craft: () => craft, touchState, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, TURFS: () => TURFS, placeNPC, RXZ: [RX, RZ] };
 window.__craftSpots = craftSpots; window.__life = () => life; window.__living = () => living; window.__fun = () => fun;
