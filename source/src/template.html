@@ -363,7 +363,9 @@ body.pui #modeHud{top:calc(236px + var(--sat))}
 		<div class="row"><span>시간</span><input type="range" id="tod" min="0" max="1439" step="1"></div>
 		<div class="row"><span>화면 방향 (모바일)</span><select id="orientSel"><option value="landscape">가로</option><option value="portrait">세로</option><option value="auto">자동 (폰 방향 따라)</option></select></div>
 		<div class="row touchOnly"><span>🎮 버튼 위치·크기 (모바일)</span><button class="btn ghost" id="padEditBtn" style="width:auto;margin:0;padding:8px 14px">바꾸기</button></div>
-		<div class="row"><span>자동 해상도 (60fps 유지)</span><select id="autoResSel"><option value="on">켜기</option><option value="off">끄기</option></select></div>
+		<div class="row ultraRow"><span>실시간 레이트레이싱 (울트라)</span><select id="uRTSel"><option value="on">켜기</option><option value="off">끄기</option></select></div>
+		<div class="row ultraRow"><span>빛줄기 (울트라)</span><select id="uShaftSel"><option value="on">켜기</option><option value="off">끄기</option></select></div>
+		<div class="row" id="autoResRow"><span>자동 해상도 (60fps 유지)</span><select id="autoResSel"><option value="on">켜기</option><option value="off">끄기</option></select></div>
 		<div class="row"><span>FPS 표시</span><select id="fpsSel"><option value="off">끄기</option><option value="on">켜기</option></select></div>
 		<div class="row"><span>운전 조향 (모바일)</span><select id="steerSel"><option value="wheel">핸들</option><option value="arrows">◀ ▶ 화살표</option></select></div>
 		<div class="row"><span>운전대 감도 (모바일) <b id="wheelSensV"></b></span><input type="range" id="wheelSens" min="0.6" max="3" step="0.1"></div>
