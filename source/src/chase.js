@@ -1,7 +1,7 @@
 // 경찰과 도둑: robbers grab bags and reach the way out, cops stop them. Two rounds, sides swap.
 // The host announces the state every second; everybody else's progress travels inside their normal player state, so a lost packet repairs itself.
 // Alone it becomes a practice round against the computer's police.
-const ROUND = 240, HEAD = 10, REST = 7, BUST = 2.5, WIN = 10000, LOSE = 2000, SOLO = 8000;
+const ROUND = 240, HEAD = 10, REST = 7, BUST = 2.5, WIN = 40000, LOSE = 10000, SOLO = 30000;
 
 export function createChase(c) {
 	const { online, S, V3 } = c;
