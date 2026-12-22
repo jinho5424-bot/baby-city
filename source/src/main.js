@@ -197,6 +197,14 @@ function makeWater() {
 		const hide = o => { if (o.visible) { o.visible = false; hid.push(o); } };
 		for (const n of npcs) hide(n.model);
 		for (const k of cars) if (k.camD > 60) hide(k.obj);
+		// the mirror looks up from below the water: ground is only its unseen underside, and props far away are under one pixel
+		const at = c.position;
+		for (const o of scene.children) {
+			if (!o.visible || !(o.userData.chunk || o.userData.static)) continue;
+			const b = occlusion.boxOf(o); if (!b) continue;
+			if (b.max.y < .4) { hide(o); continue; }
+			if (o.isInstancedMesh && b.distanceToPoint(at) > (o.userData.reach ??= LOD.biggest(o) * 300)) hide(o);
+		}
 		mirror(r, s, c);
 		for (const o of hid) o.visible = true;
 	};
