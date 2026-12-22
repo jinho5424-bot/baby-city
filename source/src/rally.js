@@ -44,13 +44,13 @@ export function createRally(c) {
 		const why = c.blocked(); if (why) { c.toast(why); return; } const p = c.player(), C = course(id); let car = p.car;
 		if (car && (car.V.light || car.police || car.taxi)) { c.toast('이 차로는 레이스에 나갈 수 없어요'); return; }
 		if (!car) { car = new c.Car('rally', '#f2f2f0', p.pos.x, p.pos.z, 0, {}); car.oneOff = true; c.board(car); c.toast('경주차를 빌려드려요!'); }
-		car.ap = null; car.gear = 'D'; car.health = Math.max(car.health, 100); car.wrecked = false; const base = C.loop ? 0 : 12, w = C.half * .45;
-		R = { C, car, t: -3.6, me: { i: base }, foes: [], done: 0, beep: 4 }; put(car, C, base, -w);
+		car.ap = null; car.gear = 'D'; car.health = Math.max(car.health, 100); car.wrecked = false; car.racing = true; const base = C.loop ? 0 : 12, w = C.half * .45;
+		R = { C, car, h0: car.health, t: -3.6, me: { i: base }, foes: [], done: 0, beep: 4 }; put(car, C, base, -w);
 		for (const o of cars.slice()) if (o !== car && !o.owned && !o.modeCar && Math.hypot(o.pos.x - car.pos.x, o.pos.z - car.pos.z) < 45) { if (o.ai?.mode === 'traffic') c.spawnTraffic(o, true); else if (o.oneOff) o.remove(); }
-		RIVALS.forEach(([type, col, name], k) => { const o = { name, skill: [.94, .87, .8][k], side: (k % 2 ? -1 : 1) * w * .8 }, i = base + [0, 3, 3][k], f = new c.Car(type, col, 0, 0, 0, { ai: { mode: 'racer' }, driver: 'npc' }); f.V = { ...f.V, speed: 62, acc: 15, grip: 9, brake: 24 }; f.modeCar = true; f.ai.drive = dt => R && drive(o, dt); o.car = f; o.i = i; put(f, C, i, k === 0 ? w : k === 1 ? -w : w); R.foes.push(o); });
+		RIVALS.forEach(([type, col, name], k) => { const o = { name, skill: [.94, .87, .8][k], side: (k % 2 ? -1 : 1) * w * .8 }, i = base + [0, 3, 3][k], f = new c.Car(type, col, 0, 0, 0, { ai: { mode: 'racer' }, driver: 'npc' }); f.V = { ...f.V, speed: 62, acc: 15, grip: 9, brake: 24 }; f.modeCar = f.racing = true; f.ai.drive = dt => R && drive(o, dt); o.car = f; o.i = i; put(f, C, i, k === 0 ? w : k === 1 ? -w : w); R.foes.push(o); });
 		c.snap(); c.toast(`🏁 ${C.name} · 상대 3명${C.loop ? ` · ${C.laps}바퀴` : ''}`);
 	}
-	function clean() { const r = R; R = null; if (gate) gate.visible = false; if (r) for (const o of r.foes) o.car.remove(); }
+	function clean() { const r = R; R = null; if (r) { r.car.racing = false; if (!r.car.wrecked) { r.car.health = Math.max(r.car.health, r.h0); r.car.damage = 100 - r.car.health; } } if (gate) gate.visible = false; if (r) for (const o of r.foes) o.car.remove(); }
 	const place = () => 1 + R.foes.filter(o => o.end != null || o.i > R.me.i).length;
 	function finish() {
 		const C = R.C, t = Math.round(R.t * 100) / 100, n = 1 + R.foes.filter(o => o.end != null).length, best = (S.rally ||= {})[C.id], rec = best == null || t < best, pay = PRIZE[n - 1] + (rec && best != null ? RECORD : 0); if (rec) S.rally[C.id] = t; if (n === 1) S.rallyWins = (S.rallyWins || 0) + 1;
