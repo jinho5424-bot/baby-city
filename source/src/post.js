@@ -1,0 +1,124 @@
+// Picture-neutral speedups for lighting and post processing: everything here gives the same picture as the stock
+// three.js path, it just stops computing things twice or computing things nobody sees.
+import * as THREE from 'three';
+import { GTAOShader } from 'three/examples/jsm/shaders/GTAOShader.js';
+
+const swap = (s, from, to, n = 1) => {
+	const parts = s.split(from);
+	if (parts.length !== n + 1) throw new Error('post.js: three.js shader changed: ' + from.slice(0, 60));
+	return parts.join(to);
+};
+
+// ---------------------------------------------------------------- lights: skip what cannot change the pixel
+// Stock three.js runs the full material math for every lamp on every pixel, even out of the lamp's reach (light 0),
+// and takes 16 shadow samples on walls that face away from the sun (N·L = 0). Both add exactly nothing.
+{
+	let s = THREE.ShaderChunk.lights_fragment_begin;
+	const direct = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
+	s = swap(s, direct, `if ( directLight.visible ) { ${direct} }`, 3);
+	// a clear coat has its own normal, so its side facing the sun can differ
+	s = swap(s, 'directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ]',
+		`#ifdef USE_CLEARCOAT
+		bool sunFacing = true;
+		#else
+		bool sunFacing = dot( geometryNormal, directLight.direction ) > 0.0;
+		#endif
+		directLight.color *= ( directLight.visible && sunFacing && receiveShadow ) ? getShadow( directionalShadowMap[ i ]`);
+	THREE.ShaderChunk.lights_fragment_begin = s;
+}
+
+// ---------------------------------------------------------------- ambient occlusion
+// The stock pass, reading depth from the finished picture, rebuilds the surface direction from 9 depth reads for the
+// centre and again for each of the 16 blur samples. Here it is worked out once per pixel into a texture both steps read.
+export function fastAO(gtao, scale) {
+	const G = gtao.gtaoMaterial, P = gtao.pdMaterial;
+	const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
+	const shader = GTAOShader.fragmentShader, cut = shader.indexOf('void main()');
+	const mat = new THREE.ShaderMaterial({
+		defines: { ...G.defines, NORMAL_VECTOR_TYPE: 0 },
+		uniforms: { tDepth: { value: null }, cameraProjectionMatrixInverse: { value: new THREE.Matrix4() } },
+		vertexShader: GTAOShader.vertexShader,
+		fragmentShader: shader.slice(0, cut) + 'void main() { gl_FragColor = vec4( getDepth( vUv ) >= 1. ? vec3( 0., 0., 1. ) : computeNormalFromDepth( vUv ), 1. ); }',
+		depthTest: false, depthWrite: false, blending: THREE.NoBlending,
+	});
+	gtao._renderGBuffer = false;
+	for (const m of [G, P]) { m.defines.NORMAL_VECTOR_TYPE = 2; m.uniforms.tNormal.value = rt.texture; m.needsUpdate = true; }
+	const { setSize, dispose } = gtao;
+	gtao.setSize = function (w, h) {
+		w = Math.max(1, Math.round(w * scale)); h = Math.max(1, Math.round(h * scale));
+		setSize.call(this, w, h); rt.setSize(w, h);
+	};
+	gtao.dispose = function () { dispose.call(this); rt.dispose(); mat.dispose(); };
+	gtao.needsSwap = false; // the shade is multiplied straight onto the picture instead of onto a copy of it
+	gtao.render = function (renderer, write, read) {
+		const cam = this.camera, u = G.uniforms;
+		for (const m of [mat, G, P]) { m.uniforms.tDepth.value = read.depthTexture; m.uniforms.cameraProjectionMatrixInverse.value.copy(cam.projectionMatrixInverse); }
+		u.cameraNear.value = cam.near; u.cameraFar.value = cam.far;
+		u.cameraProjectionMatrix.value.copy(cam.projectionMatrix); u.cameraWorldMatrix.value.copy(cam.matrixWorld);
+		this.renderPass(renderer, mat, rt);
+		this.renderPass(renderer, G, this.gtaoRenderTarget, 0xffffff, 1);
+		this.renderPass(renderer, P, this.pdRenderTarget, 0xffffff, 1);
+		this.blendMaterial.uniforms.intensity.value = this.blendIntensity;
+		this.blendMaterial.uniforms.tDiffuse.value = this.pdRenderTarget.texture;
+		this.renderPass(renderer, this.blendMaterial, read);
+	};
+	return gtao;
+}
+
+// ---------------------------------------------------------------- tone mapping and colour grade in one pass
+// Replaces OutputPass + the grade pass (one full-size picture less to write and read back).
+export function finalGrade() {
+	return new THREE.RawShaderMaterial({
+		name: 'FinalGrade', depthTest: false, depthWrite: false,
+		uniforms: { tDiffuse: { value: null }, toneMappingExposure: { value: 1 }, time: { value: 0 }, vig: { value: .32 }, hurt: { value: 0 } },
+		vertexShader: `precision highp float; uniform mat4 modelViewMatrix, projectionMatrix; attribute vec3 position; attribute vec2 uv; varying vec2 vUv;
+	void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+		fragmentShader: `precision highp float; uniform sampler2D tDiffuse; uniform float time, vig, hurt; varying vec2 vUv;
+	#include <tonemapping_pars_fragment>
+	#include <colorspace_pars_fragment>
+	float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+	vec3 tone(vec2 uv){ return sRGBTransferOETF(vec4(ACESFilmicToneMapping(texture2D(tDiffuse, uv).rgb), 1.)).rgb; }
+	void main(){
+		vec2 d = vUv-.5;
+		float ca = .0018*length(d)*2.;
+		vec3 c = vec3(tone(vUv - d*ca).r, tone(vUv).g, tone(vUv + d*ca).b);
+		c *= 1. - vig*dot(d,d)*2.2;
+		c += (h(vUv*1000.+time)-.5)*.018;
+		float g = dot(c, vec3(.299,.587,.114));
+		c = mix(c, vec3(g,g*.3,g*.25)+vec3(.15,0.,0.), hurt*.55);
+		gl_FragColor = vec4(c,1.);
+	}`,
+	});
+}
+
+// ---------------------------------------------------------------- fps display (settings > FPS 표시)
+// Numbers that tell what limits a device: the browser's frame rate, the processor's share and the graphics chip's
+// share of a frame (the last one only where the browser can measure it).
+export function createFpsMeter(renderer, el) {
+	const gl = renderer.getContext(), ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+	let t = 0, frames = 0, cpu = 0, gpu = 0, gpuN = 0, calls = 0, query = null, open = false, from = 0;
+	return {
+		on: false,
+		set(v) { this.on = v; el.hidden = !v; t = 0; el.textContent = 'FPS …'; },
+		begin() { // start of a frame's work
+			if (!this.on) return;
+			from = performance.now();
+			if (query && !open && gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) {
+				if (!gl.getParameter(ext.GPU_DISJOINT_EXT)) { gpu += gl.getQueryParameter(query, gl.QUERY_RESULT) / 1e6; gpuN++; }
+				gl.deleteQuery(query); query = null;
+			}
+			if (ext && !query) { query = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, query); open = true; }
+		},
+		end(quality) {
+			if (open) { gl.endQuery(ext.TIME_ELAPSED_EXT); open = false; }
+			if (!this.on) return;
+			const now = performance.now();
+			if (!t) { t = now; frames = cpu = gpu = gpuN = calls = 0; return; }
+			frames++; cpu += now - from; calls += renderer.info.render.calls;
+			if (now - t < 500) return;
+			const c = renderer.domElement;
+			el.textContent = `FPS ${Math.round(frames * 1000 / (now - t))} · ${quality} ${c.width}×${c.height}\nCPU ${(cpu / frames).toFixed(1)}ms${gpuN ? ` · GPU ${(gpu / gpuN).toFixed(1)}ms` : ''} · 그리기 ${Math.round(calls / frames)}회`;
+			t = now; frames = cpu = gpu = gpuN = calls = 0;
+		},
+	};
+}
