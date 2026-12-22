@@ -301,13 +301,13 @@ export function createUltra(ctx) {
 			want = want && supported;
 			if (want === on) return; on = want;
 			if (!on) {
-				unpatch(); sky.visible = true; stars.visible = true; sky2.visible = true; S3.envMesh.removeFromParent(); S3.mesh.removeFromParent();
+				scene.userData.viewFog = 0; unpatch(); sky.visible = true; stars.visible = true; sky2.visible = true; S3.envMesh.removeFromParent(); S3.mesh.removeFromParent();
 				rain3.mesh.removeFromParent(); rain3.dispose(); rain3 = null; S3.dispose(); S3 = null; for (const k in rt) rt[k].dispose(); for (const k in mats) mats[k].dispose(); rt = mats = null; sized = [0, 0]; bvh?.dispose(); bvh = null; U.uNodes.value = U.uTris.value = one; for (const c of ctx.cars) c.ultraSeen = false;
 				ctx.renewEnv(); return;
 			}
 			S3 = createUltraSky(renderer, { cloudSize: isMobile ? 1024 : 1536 });
 			makeMats(); rain3 = createRain(U, isMobile ? 5000 : 16000); scene.add(rain3.mesh);
-			sky.visible = false; stars.visible = false; sky2.visible = false; scene.add(S3.mesh); S3.envMesh.scale.setScalar(500); ctx.skyScene.add(S3.envMesh);
+			sky.visible = false; stars.visible = false; sky2.visible = false; S3.mesh.userData.ultraSky = true; scene.add(S3.mesh); S3.envMesh.scale.setScalar(500); ctx.skyScene.add(S3.envMesh);
 			const M = world().materials;
 			if (M) { patch(M.road, 'road', street(1)); patch(M.mark, 'mark', street(1)); patch(M.walk, 'walk', street(.8)); patch(M.lot, 'lot', street(.9)); patch(world().glassMat, 'pane', pane); }
 		},
@@ -339,7 +339,7 @@ export function createUltra(ctx) {
 			// light for traced surfaces
 			U.uKeyDir.value.copy(st.ld); U.uKeyCol.value.copy(sun.color).multiplyScalar(sun.intensity); U.uRtNight.value = night;
 			const up = api.skyColor(day, el, wx); U.uAmbUp.value.setRGB(...up); U.uAmbLow.value.setRGB(up[0] * .45 + .01, up[1] * .43 + .008, up[2] * .40 + .006);
-			U.uRT.value = bvh && S.uRT !== false ? 1 : 0; U.uFog.value = .00055 * Math.pow(wx.fog, 1.12); U.uShaft.value = S.uShaft === false ? 0 : (wx.fog < 5 ? .0011 + .0004 * wx.fog : .0045) * (el > -.02 ? lerp(1.5, 1, sstep(el, .05, .5)) : 1.5);
+			U.uRT.value = bvh && S.uRT !== false ? 1 : 0; U.uFog.value = .00055 * Math.pow(wx.fog, 1.12); scene.userData.viewFog = U.uFog.value * 1.6; U.uShaft.value = S.uShaft === false ? 0 : (wx.fog < 5 ? .0011 + .0004 * wx.fog : .0045) * (el > -.02 ? lerp(1.5, 1, sstep(el, .05, .5)) : 1.5);
 			U.uOut.value = st.inside ? 0 : 1;
 			U.uFar.value = camera.far; U.uNear.value = camera.near;
 			const air = S.uShaft === false ? 0 : (.0055 + .003 * Math.min(4, wx.fog - 1) + .002 * wx.rain);
