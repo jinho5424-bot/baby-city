@@ -3244,6 +3244,7 @@ function updateRoadblocks() {
 	const ax = player.pos.x + v.x * 110, az = player.pos.z + v.y * 110;
 	const [i, j] = nearestNode(ax, az), N = nodeXZ(i, j);
 	if (Math.hypot(N.x - player.pos.x, N.y - player.pos.z) < 50) return;
+	const up = cars.filter(c => c.block); if (up.length >= 6 || up.some(c => Math.hypot(c.pos.x - N.x, c.pos.z - N.y) < 25)) return; // already blocked, or enough of them around
 	const horiz = Math.abs(v.x) > Math.abs(v.y);
 	for (const k of [-1, 1]) { const c = new Car('police', MD.VEHICLES.police.color, N.x + (horiz ? 0 : k * 2.6), N.y + (horiz ? k * 2.6 : 0), horiz ? 0 : Math.PI / 2, { ai: { mode: 'idle' }, driver: 'npc' }); c.siren = true; c.block = true; }
 	toast('🚧 전방에 경찰 바리케이드!');
