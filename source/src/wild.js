@@ -1,0 +1,216 @@
+// "미친운전": the autopilot drives flat out. It picks the route with the fewest corners, takes the racing line,
+// and about 15 times a second tries many ways through the traffic (where on the road, on the gas or on the brakes)
+// and takes the fastest one that doesn't end in somebody's boot.
+import { RX, RZ, ROAD } from './world.js';
+const STEP = 2;            // metres between two points of the driving line
+const TURN = 3.2;          // seconds a corner costs when choosing the route
+const CORNER = 40;         // sideways acceleration (m/s²) it dares in corners
+const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute }) {
+	const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
+	const NX = RX.length, NZ = RZ.length, xz = (i, j) => [RX[i], RZ[j]];
+	const near = (A, v) => A.reduce((b, q, i) => Math.abs(q - v) < Math.abs(A[b] - v) ? i : b, 0);
+
+	// closest point on a street, with the junctions at both ends of that block
+	function onStreet(x, z) {
+		const i = near(RX, x), j = near(RZ, z), cx = clamp(x, RX[0], RX[NX - 1]), cz = clamp(z, RZ[0], RZ[NZ - 1]);
+		if (Math.hypot(x - RX[i], z - cz) < Math.hypot(x - cx, z - RZ[j])) {
+			let a = RZ.findLastIndex(q => q <= cz); a = Math.min(a, NZ - 2);
+			return { x: RX[i], z: cz, ends: [[i, a, 3], [i, a + 1, 2]] };
+		}
+		let a = RX.findLastIndex(q => q <= cx); a = Math.min(a, NX - 2);
+		return { x: cx, z: RZ[j], ends: [[a, j, 1], [a + 1, j, 0]] }; // third value: direction of travel towards that end
+	}
+
+	// quickest way through the grid, corners cost time. start: [[i, j, dir, cost]], goal: street point. Returns the corner points
+	function route(k, goal) {
+		const P = onStreet(k.pos.x, k.pos.z), f = k.fwd, V = 40, dist = new Map(), open = [], key = (i, j, d) => (i * NZ + j) * 4 + d;
+		const behind = d => { const c = DIRS[d][0] * f.x + DIRS[d][1] * f.y; return c < -.3 ? 4 + Math.abs(k.vf) * .3 : c < .5 ? 1 : 0; };
+		const early = run => k.vf * k.vf > CORNER * 24 + 2 * (k.V.brake || 20) * .8 * Math.max(0, run - 20) ? 900 : 0; // too fast to make that corner
+		const put = (i, j, d, c, from, run) => { const q = key(i, j, d), o = dist.get(q); if (o && o.c <= c) return; const s = { i, j, d, c, from, run }; dist.set(q, s); open.push(s); };
+		let best = null;
+		const finish = (s, d, c) => { if (!best || c < best.c) best = { c, s }; };
+		for (const [i, j, d] of P.ends) {
+			const [x, z] = xz(i, j), l = Math.abs(x - P.x) + Math.abs(z - P.z), ahead = (goal.x - P.x) * DIRS[d][0] + (goal.z - P.z) * DIRS[d][1], off = Math.abs((goal.x - P.x) * DIRS[d][1]) + Math.abs((goal.z - P.z) * DIRS[d][0]);
+			if (off < .1 && ahead >= 0 && ahead <= l) finish(null, d, ahead / V + behind(d)); // it is on this very block
+			put(i, j, d, l / V + behind(d), null, l);
+		}
+		while (open.length) {
+			let m = 0; for (let q = 1; q < open.length; q++) if (open[q].c < open[m].c) m = q;
+			const s = open.splice(m, 1)[0]; if (dist.get(key(s.i, s.j, s.d)) !== s) continue;
+			if (best && s.c > best.c) break;
+			const [x, z] = xz(s.i, s.j);
+			for (const [a, b, d] of goal.ends) if (a === s.i && b === s.j) { const out = d ^ 1; if (out !== (s.d ^ 1)) finish(s, out, s.c + (Math.abs(goal.x - x) + Math.abs(goal.z - z)) / V + (out === s.d ? 0 : TURN + early(s.run))); }
+			DIRS.forEach(([dx, dz], d) => {
+				const i = s.i + dx, j = s.j + dz; if (d === (s.d ^ 1) || i < 0 || j < 0 || i >= NX || j >= NZ) return;
+				const l = dx ? Math.abs(RX[i] - x) : Math.abs(RZ[j] - z);
+				put(i, j, d, s.c + l / V + (d === s.d ? 0 : TURN + early(s.run)), s, d === s.d ? s.run + l : Infinity);
+			});
+		}
+		const pts = [[goal.x, goal.z]]; for (let s = best.s; s; s = s.from) pts.unshift(xz(s.i, s.j)); pts.unshift([P.x, P.z]);
+		return pts;
+	}
+
+	// the driving line: straight down the middle between both lanes, swinging wide before a corner and cutting it
+	function line(pts, k, vTop, end) {
+		const V = []; // drop doubled points and the ones we just drive straight past
+		for (const p of pts) {
+			const a = V.at(-1), b = V.at(-2);
+			if (a && Math.hypot(a[0] - p[0], a[1] - p[1]) < .5) continue;
+			if (b && Math.abs((a[0] - b[0]) * (p[1] - a[1]) - (a[1] - b[1]) * (p[0] - a[0])) < 1) V.pop();
+			V.push(p);
+		}
+		if (V.length < 2) { const f = k.fwd; V.push([V[0][0] + f.x, V[0][1] + f.y]); }
+		const half = k.V.W / 2, room = ROAD - half - .35, wide = Math.max(0, Math.min(3.3, room - .3)), L = [], n = V.length - 1;
+		for (let q = 0; q < n; q++) { const dx = V[q + 1][0] - V[q][0], dz = V[q + 1][1] - V[q][1], len = Math.hypot(dx, dz); L.push({ x: V[q][0], z: V[q][1], dx: dx / len, dz: dz / len, len }); }
+		const turn = q => Math.sign(-L[q - 1].dz * L[q].dx + L[q - 1].dx * L[q].dz); // corner between L[q-1] and L[q]: 1 = to the right
+		const C = [null];
+		for (let q = 1; q < n; q++) {
+			const tight = o => o > 0 && o < n && turn(o) !== turn(q), short = l => L[l].len < 90;
+			const w = tight(q - 1) && short(q - 1) || tight(q + 1) && short(q) ? 0 : wide;
+			const fit = l => (l === 0 || l === n - 1 ? L[l].len : L[l].len / 2) - 1;
+			const R = Math.max(5, Math.min((Math.SQRT2 * (w + 5) - half - .8) / (Math.SQRT2 - 1), w + Math.min(fit(q - 1), fit(q))));
+			C.push({ w, R, s: turn(q), t: Math.max(0, R - w) });
+		}
+		C.push(null);
+		const P = [], add = (x, z, dx, dz, lo, hi) => P.push({ x, z, dx, dz, lo, hi, v: vTop });
+		for (let q = 0; q < n; q++) {
+			const l = L[q], a = C[q], b = C[q + 1], from = a ? a.t : 0, to = l.len - (b ? b.t : 0), oa = a ? -a.s * a.w : 0, ob = b ? -b.s * b.w : 0, span = Math.max(.1, to - from);
+			const hold = a && b && a.s === b.s && span < 100, ease = Math.min(75, span / (a && b ? 2 : 1)), sm = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+			for (let s = from; s < to; s += STEP) {
+				const o = hold ? oa : (a ? oa * (1 - sm((s - from) / ease)) : 0) + (b ? ob * (1 - sm((to - s) / ease)) : 0);
+				add(l.x + l.dx * s - l.dz * o, l.z + l.dz * s + l.dx * o, l.dx, l.dz, -room - o, room - o);
+			}
+			if (!b) { add(l.x + l.dx * l.len, l.z + l.dz * l.len, l.dx, l.dz, -room, room); break; }
+			const m = L[q + 1], x0 = l.x + l.dx * to - l.dz * ob, z0 = l.z + l.dz * to + l.dx * ob, steps = Math.ceil(b.R * Math.PI / 2 / STEP);
+			for (let h = 0; h < steps; h++) {
+				const g = h / steps * Math.PI / 2, sn = Math.sin(g), cs = 1 - Math.cos(g), inside = b.w * Math.abs(2 * h / steps - 1) + .2;
+				add(x0 + (l.dx * sn + m.dx * cs) * b.R, z0 + (l.dz * sn + m.dz * cs) * b.R, l.dx * Math.cos(g) + m.dx * sn, l.dz * Math.cos(g) + m.dz * sn, b.s > 0 ? -.5 : -inside, b.s > 0 ? inside : .5);
+				P.at(-1).v = Math.min(vTop, Math.sqrt(CORNER * b.R));
+			}
+		}
+		// brake in time for every corner and for the finish
+		const brake = (k.V.brake || 20) * .86 * (k.wet || 1);
+		if (end) P.at(-1).v = 0;
+		let left = 0; P.at(-1).left = 0;
+		for (let q = P.length - 2; q >= 0; q--) { const d = Math.hypot(P[q + 1].x - P[q].x, P[q + 1].z - P[q].z); left += d; P[q].left = left; P[q].v = Math.min(P[q].v, Math.sqrt(P[q + 1].v ** 2 + 2 * brake * d)); }
+		return P;
+	}
+
+	const ahead = k => k.vf * k.vf / (2 * (k.V.brake || 20) * .72) + 90; // look this far ahead before the route runs out
+	function plan(k, ai) {
+		const wp = S.waypoint; let goal;
+		if (wp) goal = onStreet(wp.x, wp.z);
+		else { // nowhere to go: tear around town, always to a far corner
+			const far = q => Math.hypot(q.x - k.pos.x, q.z - k.pos.z), need = ahead(k) + 120;
+			if (!ai.roam || far(ai.roam) < need) { let b = null; for (let t = 0; t < 30 && !(b && far(b) > need); t++) { const q = onStreet(RX[(rand() * NX) | 0], RZ[(rand() * NZ) | 0]); if (!b || far(q) > far(b)) b = q; } ai.roam = b; }
+			goal = ai.roam;
+		}
+		const pts = route(k, goal);
+		ai.path = line(pts, k, k.V.speed * 1.5, !!wp); ai.at = 0; ai.planT = game.time; ai.wpx = wp?.x; ai.wpz = wp?.z; ai.lat = null; ai.thinkT = 0;
+		onRoute?.(pts);
+	}
+
+	// everything that can be hit in the next seconds, with its speed (measured, so it works for people and other players too)
+	function obstacles(k, ai, reach) {
+		const out = [], seen = new Map(), dt = game.time - (ai.seenT ?? -9), px = k.pos.x, pz = k.pos.z;
+		const add = (o, L, W, a, m) => {
+			const x = o.pos.x, z = o.pos.z; if (Math.abs(x - px) > reach || Math.abs(z - pz) > reach) return;
+			seen.set(o, [x, z]); const b = ai.seen?.get(o); let vx = 0, vz = 0;
+			if (b && dt > 0 && dt < .5) { vx = (x - b[0]) / dt; vz = (z - b[1]) / dt; if (vx * vx + vz * vz > 2e4) vx = vz = 0; }
+			out.push({ x, z, vx, vz, L, W, sin: Math.sin(a), cos: Math.cos(a), m });
+		};
+		for (const o of cars) if (o !== k) add(o, o.V.L, o.V.W, o.a, .3);
+		for (const n of npcs) if (!n.dead && !n.off) add(n, .7, .7, 0, .35);
+		for (const r of remotes()) if (r.pos) add(r, r.car ? 4.8 : .7, r.car ? 2 : .7, r.car?.a ?? 0, .5);
+		ai.seen = seen; ai.seenT = game.time;
+		return out;
+	}
+
+	// drive ahead in thought: move over to `lat`, stay on the gas for `gas` seconds, then brake. Returns the first thing hit, or null
+	function tryOut(k, ai, obs, lat, gas, H) {
+		const P = ai.path, V = k.V, acc = V.acc, brk = (V.brake || 20) * .85, dt = .08;
+		let v = Math.max(0, k.vf), s = ai.at, e = ai.err;
+		for (let t = dt; t < H; t += dt) {
+			const top = P[Math.min(P.length - 1, Math.round(s))].v;
+			v = t <= gas ? (v < top ? Math.min(top, v + acc * (1 - Math.min(1, v / (V.speed * 1.1)) * .65) * dt) : Math.max(top, v - brk * dt)) : v - brk * dt;
+			if (v < 1.5) return null;
+			s += v * dt / STEP; if (s >= P.length - 1) return null;
+			const p = P[Math.round(s)]; e += (clamp(lat, p.lo, p.hi) - e) * (1 - Math.exp(-dt / .3));
+			const x = p.x - p.dz * e, z = p.z + p.dx * e;
+			for (const o of obs) {
+				const ox = o.x + o.vx * t - x, oz = o.z + o.vz * t - z; if (ox > 14 || ox < -14 || oz > 14 || oz < -14) continue;
+				const c = Math.abs(o.sin * p.dx + o.cos * p.dz), q = Math.abs(o.sin * p.dz - o.cos * p.dx);
+				if (Math.abs(ox * p.dx + oz * p.dz) > (V.L + o.L * c + o.W * q + v * dt) / 2 + .4) continue;
+				if (Math.abs(-ox * p.dz + oz * p.dx) > (V.W + o.W * c + o.L * q) / 2 + o.m) continue;
+				return { t, v: Math.hypot(p.dx * v - o.vx, p.dz * v - o.vz), o };
+			}
+		}
+		return null;
+	}
+
+	function think(k, ai) {
+		const v = Math.max(0, k.vf), H = clamp(v / (k.V.brake || 20) * 1.15, 1.6, 4.2), obs = obstacles(k, ai, v * H + 45), P = ai.path;
+		const here = P[ai.at], off = here.hi + here.lo, mid = off / 2; // middle of the road, seen from the driving line
+		let best = null;
+		const lats = new Set([0, clamp(mid, here.lo, here.hi)]); for (let l = -4; l <= 4; l += .5) lats.add(clamp(l, here.lo, here.hi)); if (ai.lat != null) lats.add(ai.lat);
+		for (const lat of lats) {
+			let cost = Math.abs(lat) * .7 + Math.abs(lat - (ai.lat ?? ai.err)) * 1.1, gas = true;
+			const a = tryOut(k, ai, obs, lat, 99, H);
+			if (a) {
+				cost += 10 + 14 * (1 - a.t / H);
+				if (tryOut(k, ai, obs, lat, .25, H)) { gas = false; const c = tryOut(k, ai, obs, lat, 0, H); cost += 45 + (c ? 40 + c.v * 3 + (1 - c.t / H) * 60 : 0); }
+			}
+			if (!best || cost < best.cost) best = { cost, lat, gas, hit: a };
+		}
+		ai.lat = best.lat; ai.gas = best.gas;
+		if (best.cost > 9 && v > 12 && game.time > (ai.hornT || 0)) { ai.hornT = game.time + 1.6 + rand() * 2.5; horn(1); }
+	}
+
+	// is the nose (way = 1) or the tail (-1) about to leave the asphalt?
+	function edge(k, ai, way) {
+		const p = ai.path[ai.at], f = k.fwd, out = (-f.x * p.dz + f.y * p.dx) * way, side = -(k.pos.x - p.x) * p.dz + (k.pos.z - p.z) * p.dx - (p.lo + p.hi) / 2;
+		return Math.abs(side) < ROAD && Math.abs(out) > .3 && side * Math.sign(out) + Math.abs(out) * k.V.L / 2 > ROAD - .5;
+	}
+	function drive(k, dt) {
+		const ai = k.ap, wp = S.waypoint;
+		const there = !wp && ai.wpx != null && ai.path[ai.at].left < 60; // the map clears the pin shortly before the finish: carry on to the end
+		if (!ai.path || !there && (ai.wpx !== wp?.x || ai.wpz !== wp?.z)) plan(k, ai);
+		// stuck: back out, then look for a new way
+		if (ai.back > 0) {
+			ai.back -= dt; if (edge(k, ai, -1)) ai.back = 0;
+			k.throttle = -1; k.steer = ai.backSteer; k.nosOn = false;
+			if (ai.back <= 0) { k.steer = 0; plan(k, ai); } return;
+		}
+		let P = ai.path;
+		const dist = i => (P[i].x - k.pos.x) ** 2 + (P[i].z - k.pos.z) ** 2;
+		{ let b = ai.at, bd = dist(b); for (let i = ai.at + 1; i < Math.min(P.length, ai.at + 14); i++) { const d = dist(i); if (d < bd) { bd = d; b = i; } } ai.at = b; }
+		let p = P[ai.at];
+		if (!wp && !there && p.left < ahead(k) && game.time - ai.planT > 1 || Math.sqrt(dist(ai.at)) > (ai.joined ? 8 : 60)) { ai.joined = false; plan(k, ai); P = ai.path; p = P[0]; }
+		ai.err = -(k.pos.x - p.x) * p.dz + (k.pos.z - p.z) * p.dx;
+		if (Math.abs(ai.err) < 4) ai.joined = true;
+		if (ai.wpx != null && p.left < 5 && Math.abs(k.vf) < 4) { ai.done = true; k.throttle = 0; k.nosOn = false; return; }
+		if ((ai.thinkT -= dt) <= 0) { ai.thinkT = .066; think(k, ai); }
+		// steer for a point ahead on the chosen line
+		const v = Math.max(0, k.vf), look = clamp(v * .3, 5, 30), q = P[Math.min(P.length - 1, ai.at + Math.round(look / STEP))], lat = clamp(ai.lat, q.lo, q.hi);
+		const last = q === P.at(-1) ? look : 0, tx = q.x - q.dz * lat + q.dx * last, tz = q.z + q.dx * lat + q.dz * last;
+		const diff = wrapA(Math.atan2(tx - k.pos.x, tz - k.pos.z) - k.a), reach = Math.max(4, Math.hypot(tx - k.pos.x, tz - k.pos.z));
+		const lock = (k.V.bike ? .5 : .6) / (1 + v * .035), bend = Math.abs(diff) > 1.5 ? Math.sign(diff) : 2 * Math.sin(diff) / reach;
+		k.steer = clamp(-Math.atan(bend * k.V.wb) / lock, -1, 1);
+		// speed: as fast as the line allows
+		let want = P[Math.min(P.length - 1, ai.at + Math.round(v * .06 / STEP))].v;
+		if (Math.abs(diff) > .7) want = Math.min(want, 6); // still turning round, in several goes if the street is too narrow
+		if (Math.abs(diff) > 1.1 && v < 8 && edge(k, ai, 1)) { ai.back = 1; ai.backSteer = Math.sign(diff); }
+		if (!ai.joined) want = Math.min(want, 9);
+		if (!ai.gas) want = 0;
+		k.throttle = want > v + 1 ? 1 : clamp((want - v) * .8, -1, 1);
+		if (want < .5 && v < .6) k.throttle = 0;
+		// nitro on the straights
+		if (k.V.nitro) { k.nos = Math.min(1, (k.nos ?? 1) + dt / 12); k.nosOn = k.throttle === 1 && want > v + 10 && v > 12 && Math.abs(diff) < .12 && k.nos > (k.nosOn ? 0 : .25); if (k.nosOn) k.nos = Math.max(0, k.nos - dt / (2.5 + k.V.nitro * .7)); } else k.nosOn = false;
+		// going nowhere for a while
+		ai.still = Math.abs(k.vf) < .8 ? (ai.still || 0) + dt : 0;
+		if (ai.still > (want > 2 ? .8 : 2)) { ai.still = 0; ai.back = .9 + rand() * .7; ai.backSteer = Math.abs(diff) > .3 ? Math.sign(diff) : rand() < .5 ? -.6 : .6; }
+	}
+	return { drive };
+}
