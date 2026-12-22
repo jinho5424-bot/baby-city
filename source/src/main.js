@@ -47,7 +47,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release
-const GAME_VERSION = 'v1.17.0 「내 손에 맞게」';
+const GAME_VERSION = 'v1.19.0 「편안한 거리」';
 $('ver').textContent = GAME_VERSION;
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
 function checkUpdate() {
@@ -3204,6 +3204,7 @@ function buildDevTools() {
 	sec('d', '기타');
 	q = grid('d');
 	btn(q, '💾 저장 내보내기(복사)', () => { const t = JSON.stringify(S); navigator.clipboard?.writeText(t).then(() => toast('저장 데이터 복사됨'), () => toast('복사 실패')); });
+	btn(q, '🚫 온라인 접속자 밴', () => { if (!online.on) { toast('온라인에 접속해 있어야 해요'); return; } closePause(); openNet(); });
 	btn(q, '🚪 관리자 끄기', () => { S.admin = false; save(); updateAdminBadge(); $('codeMsg').textContent = '관리자 모드를 껐어요'; });
 	showAdmTab();
 }
@@ -3869,6 +3870,8 @@ const online = createOnline({
 	onDM: (from, text, fromId) => { chatLine(`✉️ ${from}: ${text}`); fire_('dm', from, text, fromId); },
 	onPay: (amt, from, fromId, memo) => { if (!amt) return; S.cash += amt; save(); chatLine(`💸 ${from}님이 ${fmt(amt)}을 보냈습니다${memo ? ' · ' + memo : ''}`); toast(`💸 ${from}님에게서 ${fmt(amt)} 입금`); sfxTone(1320, .12, 'sine', .08); fire_('pay', amt, from, fromId, memo); },
 	onStatus: () => { updateOnlineUI(); fire_('status', online.status); },
+	isAdmin: () => !!S.admin,
+	onNetError: text => { chatLine('🌐 네트워크 오류 · ' + text); toast('⚠️ 네트워크 오류'); },
 	tagStyle: r => netplay.tagStyle(r),
 	onEvent: m => netplay.onEvent(m),
 	shotFx: (a, b, base, d) => { if (d > 220) return; tracer(a, b); muzzleFlash(a, b.clone().sub(a).normalize()); sfxShot(base === 'fist' || base === 'melee' ? 'pistol' : base, clamp(1 - d / 150, .08, .8)); },
@@ -3886,7 +3889,7 @@ $('chatMode').onclick = e => { e.stopPropagation(); chatCrew = !chatCrew && !!S.
 function sendChat(t) { if (chatCrew && S.crew) netplay.crewChat(t); else online.chat(t); }
 function updateOnlineUI() {
 	const st = online.status, on = online.on;
-	const label = { off: '오프라인', connecting: '접속 중…', on: `접속됨 · 온라인 ${online.players().length + 1}명`, fail: '접속 실패 (인터넷 확인 후 다시 시도)', lost: '연결 끊김' }[st] || st;
+	const label = { off: '오프라인', connecting: '접속 중…', on: `접속됨 · 온라인 ${online.players().length + 1}명`, fail: '네트워크 오류 (인터넷 확인 후 다시 시도)', lost: '네트워크 오류 · 다시 접속 중…' }[st] || st;
 	if ($('onStatus')) $('onStatus').textContent = label;
 	if ($('onList')) $('onList').textContent = on ? '접속자: ' + [online.name + ' (나)', ...online.players()].join(', ') : '';
 	const b = $('onBadge'); if (b) { b.hidden = !on; b.textContent = `🌐 온라인 ${online.players().length + 1}명`; }
