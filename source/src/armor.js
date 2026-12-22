@@ -31,7 +31,7 @@ export function wear(S, lv) {
 export function buy(S, lv) { S.vests[lv] = VESTS[lv].max; if (S.vest === lv) S.armor = VESTS[lv].max; else wear(S, lv); }
 export const repairCost = (S, lv) => Math.ceil(VESTS[lv].price * REPAIR * (1 - left(S, lv) / VESTS[lv].max));
 export function repair(S, lv) { S.vests[lv] = VESTS[lv].max; if (S.vest === lv) S.armor = VESTS[lv].max; }
-export const blocksLimb = (S, r) => S.armor > 0 && r < VESTS[S.vest].limb;
+export const blocksLimb = (S, r) => S.armor > 0 && r < (VESTS[S.vest]?.limb || 0);
 // returns the damage that gets through and whether this hit broke the vest
 export function soak(S, d) {
 	if (!(S.armor > 0)) return { d, broke: false };

@@ -64,9 +64,18 @@ export function push(R, point, hit) {
 }
 function wake(R) { if (R.asleep) { R.asleep = false; if (!R.gone) live.push(R); } R.still = 0; R.age = Math.min(R.age, 3); }
 // a wounded person writhes: knees and hands pull in
-export function squirm(R) {
-	const c = mid(R.p, 0, 1), k = Math.random() < .5 ? 0 : 1; wake(R);
-	for (const [i, f] of [[9 + k, 1.6], [7 + k, 1.5], [8 - k, .9], [4, .5]]) for (let j = 0; j < 3; j++) R.o[i * 3 + j] -= ((c[j] - R.p[i * 3 + j]) * f + (j === 1 ? .7 : 0)) * H * (.5 + Math.random() * .7);
+export function squirm(R, much = 1) {
+	wake(R); const k = Math.random() < .5 ? 0 : 1; R.ache = { t: 0, len: .55 + Math.random() * .6, much, k, both: Math.random() < .35, roll: Math.random() < .6 ? (Math.random() < .5 ? 0 : 1) : -1, hands: Math.random() < .75, head: Math.random() < .6, kick: Math.random() < .3 };
+}
+// muscles, not blows: for most of a second the joints are drawn to where the pain wants them, then let go
+function ache(R) {
+	const a = R.ache; a.t += H; if (a.t > a.len) { R.ache = null; return; }
+	const p = R.p, S = R.scale, w = Math.sin(a.t / a.len * Math.PI) * a.much, c = mid(p, 0, 1), s = mid(p, 2, 3), f = norm(cross(sub(p, 0, 1), [s[0] - c[0], s[1] - c[1], s[2] - c[2]])), up = [s[0] - c[0], s[1] - c[1], s[2] - c[2]];
+	const to = (i, along, out, g) => { for (let q = 0; q < 3; q++) p[i * 3 + q] += (c[q] + up[q] * along + f[q] * out * S - p[i * 3 + q]) * Math.min(.12, g * w); };
+	for (let k = 0; k < 2; k++) if (a.both || k === a.k) { if (a.kick) { to(11 + k, -1.5, .02, .012); } else { to(9 + k, .35, .3, .022); to(11 + k, -.45, .12, .016); } }
+	if (a.hands) { to(7, .45, .16, .03); to(8, .4, .16, .03); }
+	if (a.head) p[13] += 16 * w * H * H;
+	if (a.roll >= 0) { p[(2 + a.roll) * 3 + 1] += 26 * w * H * H; p[a.roll * 3 + 1] += 24 * w * H * H; p[(9 + a.roll) * 3 + 1] += 12 * w * H * H; }
 }
 export function drop(R) { const i = live.indexOf(R); if (i >= 0) live.splice(i, 1); R.gone = true; }
 
@@ -90,6 +99,7 @@ function pair(p, a, b, d, k) { // move a and b along their line so that they are
 function shove(p, o, j, x, z) { const l = Math.hypot(x, z), k = l > .012 ? 1 - .012 / l : 0; p[j] += x; p[j + 2] += z; o[j] += x * k; o[j + 2] += z * k; }
 function sim(R) {
 	const p = R.p, o = R.o, S = R.scale; R.age += H; let fast = 0;
+	if (R.ache) { ache(R); R.still = 0; }
 	if (R.wet) for (let i = 0; i < N * 3; i += 3) if (p[i + 1] < -.2) for (let k = 0; k < 3; k++) o[i + k] += (p[i + k] - o[i + k]) * .05; // water is thick
 	for (let i = 0; i < N * 3; i += 3) {
 		let vx = (p[i] - o[i]) * .996, vy = (p[i + 1] - o[i + 1]) * .998, vz = (p[i + 2] - o[i + 2]) * .996; const v = Math.hypot(vx, vy, vz), max = 24 * H; if (v > max) { vx *= max / v; vy *= max / v; vz *= max / v; }

@@ -129,7 +129,7 @@ export function createBuildings(ctx, home) {
 			k.add('dark', box(cw, 1, .6), cxx, .5, cz).add('white', box(cw + .08, .05, .68, .01), cxx, 1.02, cz).add('black', box(.42, .3, .04), cxx - cw / 4, 1.22, cz).add('screen', box(.36, .24, .01, .003), cxx - cw / 4, 1.23, cz + .025);
 			solids.push({ x0: CX + cxx - cw / 2, x1: CX + cxx + cw / 2, z0: cz - .3, z1: cz + .3, h: 1.05, kind: 'prop' });
 			taken.push([-w / 2, cz - 1.4, cxx + cw / 2 + .3, d / 2]); room.counter = { x: CX + cxx, z: cz, w: cw };
-			sign(up ? spec.label : b.name, cxx, Math.min(2.6, h - .6), d / 2 - .02, Math.min(3, cw), '#1d2a2a', '#f4e7c0');
+			sign(up ? spec.label : ctx.biz?.sign(b) || b.name, cxx, Math.min(2.6, h - .6), d / 2 - .02, Math.min(3, cw), '#1d2a2a', '#f4e7c0');
 			room.staff = person(cxx, cz + .75, Math.PI, seed);
 		}
 		// furniture that stands more than once is one instanced draw per material, collected here and built at the end
@@ -172,7 +172,8 @@ export function createBuildings(ctx, home) {
 			else for (const c of o.children) { const im = new THREE.InstancedMesh(c.geometry, c.material, L.length); im.castShadow = c.castShadow; im.receiveShadow = true; L.forEach(([x, z, ry], i) => im.setMatrixAt(i, M4.makeRotationY(ry).setPosition(CX + x, 0, z))); im.computeBoundingSphere(); g.add(im); }
 		}
 		// a few people about the place, standing where there is room
-		if (up) for (let i = 0, a = 0; i < (ctx.isMobile ? Math.min(1, R.people || 0) : R.people || 0) && a < 24; a++) {
+		const crowd = up ? R.people || 0 : ctx.biz?.guests(b) || 0; // downstairs: customers of the player's own shop
+		for (let i = 0, a = 0; i < (ctx.isMobile ? Math.min(up ? 1 : 2, crowd) : crowd) && a < 24; a++) {
 			const x = R.cells ? (a % 2 ? .45 : -.45) : ((seed >> a) % 7 / 6 - .5) * (w - 2), z = -d / 2 + 1.5 + ((seed >> (a + 3)) % 11) / 10 * (d - 5);
 			if (solids.some(s => CX + x > s.x0 - .4 && CX + x < s.x1 + .4 && z > s.z0 - .4 && z < s.z1 + .4) || room.people.some(e => Math.hypot(e.pos.x - CX - x, e.pos.z - z) < 1.1)) continue;
 			person(x, z, (seed >> a) % 6, seed + a * 31 + 1); i++;
@@ -180,7 +181,7 @@ export function createBuildings(ctx, home) {
 		const fx = k.build(); fx.position.x = CX; fx.children.forEach(o => { o.castShadow = false; }); g.add(fx);
 		const back = b.door.clone(); g.userData.indoor = true;
 		const spawn = at === 'stair' ? new V3(room.stair.x, 0, d / 2 - 1.1) : at === 'lift' && room.lift ? new V3(room.lift.x, 0, d / 2 - 1.1) : new V3(CX, 0, -d / 2 + 1.2);
-		ctx.openZone({ kind: 'bldg', name: N > 1 ? `${b.name} ${n0}층${up ? ' · ' + spec.label : ''}` : b.name, back, backYaw: b.yaw, cx: CX, group: g, solids, h, spawn, yaw: at === 'door' ? 0 : Math.PI, light: { y: h - .7, z: 0, i: (14 + w * d * .16) * (R.cells ? .38 : R.dim ? .55 : 1), color: R.neon ? 0xd9b0ff : R.cool ? 0xcfe6ff : R.dim ? 0xffc890 : 0xfff0dc, dist: 34 }, env: R.cells && !R.neon ? .6 : .42, hemi: R.neon || R.dim ? .4 : R.cells ? 1.1 : .75, sun: false });
+		ctx.openZone({ kind: 'bldg', of: b, name: N > 1 ? `${b.name} ${n0}층${up ? ' · ' + spec.label : ''}` : b.name, back, backYaw: b.yaw, cx: CX, group: g, solids, h, spawn, yaw: at === 'door' ? 0 : Math.PI, light: { y: h - .7, z: 0, i: (14 + w * d * .16) * (R.cells ? .38 : R.dim ? .55 : 1), color: R.neon ? 0xd9b0ff : R.cool ? 0xcfe6ff : R.dim ? 0xffc890 : 0xfff0dc, dist: 34 }, env: R.cells && !R.neon ? .6 : .42, hemi: R.neon || R.dim ? .4 : R.cells ? 1.1 : .75, sun: false });
 	}
 	function person(x, z, yaw, seed) {
 		const e = new ctx.Human({ shirt: MD.SHIRTS[seed % MD.SHIRTS.length], pants: MD.PANTS[seed % MD.PANTS.length], skin: MD.SKINS[(seed >> 3) % MD.SKINS.length], hair: MD.HAIRS[(seed >> 5) % MD.HAIRS.length] }, CX + x, z);
@@ -257,7 +258,11 @@ export function createBuildings(ctx, home) {
 			const down = up ? `<kbd>R</kbd> ${room.n - 1}층으로` : '';
 			return [top && !b.roof ? '' : `<kbd>F</kbd> ${top ? '옥상으로' : `${room.n + 1}층으로`} 올라가기`, down].filter(Boolean).join(' · ');
 		}
-		if (counter && R.serve && Math.abs(p.pos.x - counter.x) < counter.w / 2 + .7 && Math.abs(p.pos.z - counter.z) < 1.5) { if (F) serve(R.serve); return `<kbd>F</kbd> ${SERVE[R.serve]}`; }
+		if (counter && Math.abs(p.pos.x - counter.x) < counter.w / 2 + .7 && Math.abs(p.pos.z - counter.z) < 1.5) {
+			const own = up ? '' : ctx.biz?.counter(b) || ''; // buying or running this shop (business.js)
+			if (R.serve && F) serve(R.serve);
+			if (R.serve || own) return [R.serve && `<kbd>F</kbd> ${SERVE[R.serve]}`, own].filter(Boolean).join(' · ');
+		}
 		let best = null, bd = .95; for (const q of room.objs) if (USABLE[q.t]) { const e = Math.hypot(q.x - p.pos.x, q.z - p.pos.z) - q.r; if (e < bd) { bd = e; best = q; } }
 		if (best) { if (F) home.use(DEF[best.t].use, best); return `<kbd>F</kbd> ${USABLE[best.t]}`; }
 		return '';

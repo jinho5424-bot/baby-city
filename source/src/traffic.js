@@ -23,7 +23,7 @@ export function createTraffic(A) {
 		}
 	}
 	function bail(k) { // the car is done for: everybody out, the driver runs
-		const p = c.player(), n = c.npcs.find(n => !n.mob && !n.off && !n.cop && !n.waitHelp && !n.thief && !n.robber && !n.coopGang && (n.dead ? n.deadT > 5 && !n.model.visible : Math.hypot(n.pos.x - p.pos.x, n.pos.z - p.pos.z) > 110));
+		const p = c.player(), n = c.npcs.find(n => !n.mob && !n.cop && !n.waitHelp && !n.thief && !n.robber && !n.coopGang && (n.dead ? n.deadT > 5 && !n.model.visible : Math.hypot(n.pos.x - p.pos.x, n.pos.z - p.pos.z) > 110));
 		if (n) { c.placeNPC(n); n.gang = null; n.armed = false; const s = Math.cos(k.a), t = -Math.sin(k.a), o = k.V.W / 2 + .6; n.pos.set(k.pos.x + s * o, 0, k.pos.z + t * o); n.collide(.34); A.rejoin(n); const m = A.mind(n); m.tx = k.pos.x; m.tz = k.pos.z; n.flee = 10; n.model.visible = true; A.say(n, 'swear', true); }
 		k.clearOcc(); k.ai = { mode: 'idle', left: game.time }; k.throttle = 0; k.hand = true;
 	}

@@ -21,7 +21,7 @@ export function createAI(c) {
 	let gridT = 0;
 	function regrid() {
 		for (const l of cells.values()) l.length = 0;
-		for (const n of npcs) { if (n.dead || n.off) continue; const k = key(n.pos.x, n.pos.z); let l = cells.get(k); if (!l) cells.set(k, l = []); l.push(n); }
+		for (const n of npcs) { if (n.dead) continue; const k = key(n.pos.x, n.pos.z); let l = cells.get(k); if (!l) cells.set(k, l = []); l.push(n); }
 	}
 	function near(x, z, r, fn) {
 		const x0 = Math.floor((x - r) / CELL), x1 = Math.floor((x + r) / CELL), z0 = Math.floor((z - r) / CELL), z1 = Math.floor((z + r) / CELL), r2 = r * r;
@@ -53,11 +53,12 @@ export function createAI(c) {
 		n.sayT = game.time + 2.5 + rand() * 2.5; talk++;
 		try { c.voice.fn(n, kind); } catch (e) { console.warn('voice', e); }
 	}
+	const groan = (n, last) => say(n, last ? 'death' : 'hurt', true); // somebody dying slowly: moans, then the last breath
 	// anything that cost health since the last look: bullets, fists, cars, blasts
 	function feel(n) {
 		const lost = (n.hpSeen ?? n.hp) - n.hp; n.hpSeen = n.hp;
 		if (lost <= .5 || lost > 5000) return;
-		if (n.dead) { say(n, 'death', true); return; }
+		if (n.dead) { say(n, n.wound?.fatal && n.wound.zone !== 'head' ? 'hurt' : 'death', true); n.groanT = game.time + .9; return; }
 		say(n, lost > 45 || rand() < .25 ? 'hurt' : 'swear', true);
 		if (rand() < .7) n.curse = game.time + 1 + rand(); // and once more when the first shock is over
 		n.hitT = game.time;
@@ -317,7 +318,7 @@ export function createAI(c) {
 		}
 	}
 
-	const A = { c, near, sees, say, go, step, face, relax, reset, rejoin, target, mind, noise, feel, live, stride, frame, isGang, clamp, wrapA, rand, solidsNear, lastNoise: () => lastNoise };
+	const A = { c, near, sees, say, go, step, face, relax, reset, rejoin, target, mind, noise, feel, live, stride, frame, isGang, clamp, wrapA, rand, solidsNear, groan, lastNoise: () => lastNoise };
 	const squad = A.squad = createSquad(A), traffic = A.traffic = createTraffic(A);
 	return A;
 }
