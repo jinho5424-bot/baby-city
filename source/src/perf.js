@@ -146,7 +146,7 @@ function buildCarFar(g, occ) {
 		for (let p = o; p && p !== g; p = p.parent) { if (p.userData.occ) inOcc = true; if (wheelSet.has(p)) wheel = true; }
 		if (inOcc && !occ) return;
 		o.updateWorldMatrix(true, false);
-		const it = { geo: o.geometry, matrix: new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld) }, m = o.material;
+		const it = { geo: o.userData.wearSrc || o.geometry, matrix: new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld) }, m = o.material;
 		const k = m === u.paintRef?.material || m === u.bodyMat ? 'paint' : m === u.head ? 'head' : m === u.tail ? 'tail' : m === u.siren?.r ? 'sr' : m === u.siren?.b ? 'sb' : null;
 		if (k) { groups[k].push(it); return; }
 		const c = m.transparent || m.transmission > 0 ? GLASS : m.map && wheel ? TYRE : m.color, h = c.getHex();

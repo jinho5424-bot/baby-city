@@ -15,7 +15,7 @@ export const MILITARY = {
 	b1b: { name: 'B-1B 랜서', role: '폭격기', kind: 'plane', price: 36000000, min: 65, cruise: 160, max: 275, boost: 370, acc: 75, vto: 42, turn: 1.15, pitchR: 1.05, resp: 6, bank: 1, L: 32, cam: [44, 11], eye: [4.1, 13], weapon: 'bomb', plate: 900, shot: [50, 1.1, 30, 1050], d_: '전투기만큼 빠른 폭격기. 폭탄도 제일 세요' },
 };
 
-// ---------------------------------------------------------------- upgrades: price is a share of a third of the aircraft's own price per level (aircraft went up threefold in v1.33.2, upgrades did not)
+// ---------------------------------------------------------------- upgrades: price is a share of a third of the aircraft's own price per level (aircraft went up threefold in v1.34.1, upgrades did not)
 const STEP = [.03, .05, .08, .13, .2, .3];
 export const UPGRADES = [
 	{ id: 'engine', name: '엔진', n: 6, d_: '최고 속도 +6%, 가속 +10%' },
