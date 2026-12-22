@@ -5,6 +5,7 @@
 //  - close to the ground the nose is held up, unless S is held to land
 import * as THREE from 'three';
 import { groundY, world, MAP } from './world.js';
+import { inSpace } from './space.js';
 
 const V3 = THREE.Vector3;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -51,6 +52,7 @@ export function createFlight(ctx) {
 		u.wa = lerp(u.wa, clamp((u.aimA - u.a) * LEAD, -rate, rate), k); u.wp = lerp(u.wp, clamp((u.aimP - u.pitch) * LEAD, -pRate, pRate), k);
 	}
 	function turnBack(u, dt) {
+		if (inSpace(u.pos.x)) { u.back = false; return; }
 		const dx = (MAP.x0 + MAP.x1) / 2 - u.pos.x, dz = (MAP.z0 + MAP.z1) / 2 - u.pos.z;
 		if (Math.hypot(dx, dz) < RANGE) { u.back = false; return; }
 		if (!u.back) { u.back = true; ctx.toast('마을에서 너무 멀어졌어요 · 마을 쪽으로 돌아갑니다'); }
