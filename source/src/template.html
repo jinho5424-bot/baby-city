@@ -230,6 +230,7 @@ body.mode .controls,body.mode .objective{display:none}body.touch.mode .speedo{le
 body.touch #modeHud{left:calc(8px + var(--sal));right:auto;top:calc(136px + var(--sat));width:182px;padding:5px 8px;font-size:11px;line-height:1.25}body.touch #modeLine{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:10px;margin-top:2px}body.touch #modeMap{display:none}body.touch #modeImg{width:30px;height:37px}body.touch #modeBig{font-size:16px}
 body.pui #modeHud{top:calc(236px + var(--sat))}
 .item.bty{padding:8px 10px;gap:10px}.bty img{width:44px;height:54px;object-fit:cover;border-radius:6px;flex:none;background:#0006}.bty small{display:block}.bty i{font-style:normal;color:#ffb35e;letter-spacing:1px}.bty.done{opacity:.45}.bty.done img{filter:grayscale(1)}.bty.on{border-color:#ff6a5a;background:#ff6a5a22}
+.charGrid{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}.charGrid button{padding:0 0 6px;border-radius:10px;border:2px solid #ffffff1c;background:#ffffff08;overflow:hidden;font-size:12px;line-height:1.3}.charGrid img{display:block;width:100%;aspect-ratio:192/236;object-fit:cover;margin-bottom:5px;background:#0006}.charGrid .on{border-color:#ecd79b;color:#ecd79b;font-weight:800}.charGrid .busy{opacity:.5}
 .btyCard{display:flex;gap:12px;align-items:center;margin:4px 0 10px}.btyCard img{width:96px;height:118px;object-fit:cover;border-radius:10px;background:#0006;border:2px solid #e7ca79}.btyCard b{display:block;font-size:24px;color:#ecd79b}.btyCard small{display:block;font-size:12px;line-height:1.55;color:#d5dccd}
 .btyMap{width:100%;border-radius:12px;display:block;margin-bottom:8px}
 #pad.editing button[hidden]:not(#fsBtn){display:block!important}
@@ -352,7 +353,6 @@ body.pui #modeHud{top:calc(236px + var(--sat))}
 		<h2>일시정지</h2>
 		<div class="row"><span>그래픽 품질</span><select id="qPause"><option value="min">최저 (렉 심할 때)</option><option value="low">낮음</option><option value="medium">중간</option><option value="high">높음</option><option value="ultra">울트라</option></select></div>
 		<div class="row"><span>실사 모델 (다시 시작 시 적용)</span><select id="realPause"><option value="auto">자동 (낮음이면 끔)</option><option value="on">켜기</option><option value="off">끄기 (가벼움)</option></select></div>
-		<div class="row"><span>내 캐릭터 (실사 모델)</span><select id="avatarSel"></select></div>
 		<div class="row"><span>시점</span><select id="viewSel"><option value="third">3인칭</option><option value="first">1인칭</option></select></div>
 		<div class="row"><span>마우스 감도</span><input type="range" id="sens" min="0.3" max="2.5" step="0.05"></div>
 		<div class="row"><span>비행 위아래 반대로</span><select id="flyInv"><option value="off">끄기</option><option value="on">켜기</option></select></div>
