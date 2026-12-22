@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "new-owner-code": "node tools/new-owner-code.mjs",
+    "set-password": "node tools/set-password.mjs",
     "build": "node build.mjs && cp dist/index.html dist/version.json .."
   },
   "dependencies": {
