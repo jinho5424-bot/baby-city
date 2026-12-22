@@ -15,8 +15,8 @@ export const CRAFT = {
 	speedboat: { name: '스피드보트', kind: 'boat', price: 18000, max: 30, acc: 9, turn: 1.1, L: 6.5, cam: [9, 3.2] },
 	yacht: { name: '럭셔리 요트', kind: 'boat', price: 280000, max: 15, acc: 3, turn: .45, L: 20, cam: [24, 8] },
 	// flying: m/s and rad/s. cruise = hands off, min = holding S, eye = [height, metres ahead] of the cockpit camera
-	heli: { name: '헬리콥터', kind: 'heli', price: 450000, max: 75, boost: 105, climb: 19, turn: 1.9, resp: 7, L: 11, cam: [16, 5], eye: [2.1, 2.6] },
-	plane: { name: '경비행기', kind: 'plane', price: 650000, min: 32, cruise: 75, max: 115, boost: 150, acc: 34, vto: 24, turn: 1.5, pitchR: 1.3, resp: 7, bank: 1.05, L: 9, cam: [17, 4.5], eye: [2.7, 2.4] },
+	heli: { name: '헬리콥터', kind: 'heli', price: 1350000, max: 75, boost: 105, climb: 19, turn: 1.9, resp: 7, L: 11, cam: [16, 5], eye: [2.1, 2.6] },
+	plane: { name: '경비행기', kind: 'plane', price: 1950000, min: 32, cruise: 75, max: 115, boost: 150, acc: 34, vto: 24, turn: 1.5, pitchR: 1.3, resp: 7, bank: 1.05, L: 9, cam: [17, 4.5], eye: [2.7, 2.4] },
 	...MILITARY,
 };
 

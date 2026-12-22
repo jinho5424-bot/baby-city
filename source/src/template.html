@@ -42,6 +42,10 @@ button{font:inherit;color:inherit;cursor:pointer}
 .cross i:nth-child(1){left:12px;top:0;width:2px;height:8px}.cross i:nth-child(2){left:12px;bottom:0;width:2px;height:8px}
 .cross i:nth-child(3){top:12px;left:0;height:2px;width:8px}.cross i:nth-child(4){top:12px;right:0;height:2px;width:8px}
 .cross.hit i{background:#ff5a4a}
+#hitX{position:absolute;left:50%;top:50%;width:30px;height:30px;margin:-15px 0 0 -15px;opacity:0;pointer-events:none;color:#fff}#hitX.head{color:#ffd24a}#hitX.kill{color:#ff4438}
+#hitX i{position:absolute;left:50%;top:50%;width:9px;height:2.5px;margin:-1.25px 0 0 -4.5px;background:currentColor;box-shadow:0 0 2px #000}
+#hitX i:nth-child(1){transform:rotate(45deg) translateX(10px)}#hitX i:nth-child(2){transform:rotate(135deg) translateX(10px)}#hitX i:nth-child(3){transform:rotate(225deg) translateX(10px)}#hitX i:nth-child(4){transform:rotate(315deg) translateX(10px)}
+#hurtDir{position:absolute;left:50%;top:50%;pointer-events:none}#hurtDir i{position:absolute;left:-60px;top:-120px;width:120px;height:240px;opacity:0;background:radial-gradient(ellipse 58px 13px at 50% 9px,rgba(255,40,25,.95),rgba(255,40,25,0));transform-origin:50% 50%}
 .dot{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;background:#fff;border-radius:50%;box-shadow:0 0 3px #000}
 .prompt{position:absolute;left:50%;bottom:22%;transform:translateX(-50%);padding:9px 16px;font-size:14px;white-space:nowrap}
 .prompt kbd,kbd{font:700 12px system-ui;background:#2b3d35;border:1px solid #b8c4ae60;border-bottom-width:2px;border-radius:4px;padding:2px 7px;color:#f7eed2;margin:0 2px}
@@ -149,6 +153,7 @@ body.touch #onBadge{top:calc(54px + var(--sat))}
 .netp{max-height:86vh;overflow:auto;width:min(560px,94vw)}.netp h3{margin:12px 0 6px;font-size:15px}.netp .row{display:flex!important;justify-content:space-between;align-items:center;gap:8px;margin:4px 0;padding:4px 0}.netp .row>span:first-child{flex:1;min-width:0;text-align:left}.netp .row small{display:block}.netp .btn{width:auto;display:inline-block;margin:4px 4px 0 0}
 .netp .dim{opacity:.7;font-size:12px}.netp .btn.sm{padding:4px 10px;font-size:13px;flex:none}.netp input{padding:6px 8px;border-radius:6px;border:1px solid #ffffff30;background:#0008;color:#fff;font-size:16px;flex:1}
 #chatBar #chatMode{background:#3a4b5a;padding:0 10px}
+#lockHint{position:fixed;left:50%;top:58%;transform:translateX(-50%);padding:12px 20px;font:700 15px system-ui;white-space:nowrap}
 #ver{position:fixed;right:calc(6px + var(--sar));bottom:calc(3px + var(--sab));font:600 10px system-ui;color:#ffffff80;text-shadow:0 1px 2px #000;pointer-events:none;z-index:101}
 #mapClose{align-self:center;font-size:16px;padding:10px 28px}
 .bigmap canvas{max-width:calc(94 * var(--vw));max-height:calc(86 * var(--vh));border-radius:10px;box-shadow:0 10px 40px #000}
@@ -253,11 +258,14 @@ body.pui #modeHud{top:calc(236px + var(--sat))}
 	<div class="mapwrap glass" style="border-radius:50%;padding:6px"><canvas id="minimap" width="400" height="400"></canvas></div>
 	<div class="glass" id="modeHud" hidden><div class="r"><img id="modeImg" alt="" hidden><div><div id="modeTitle"></div><div><span id="modeBig"></span><span id="modeBars" hidden></span></div></div></div><div id="modeLine"></div><div class="bar" hidden><div id="modeHp"></div></div><div id="modeSub"></div><canvas id="modeMap" width="400" height="300" hidden></canvas></div>
 	<div class="cross" id="cross"><i></i><i></i><i></i><i></i></div>
+	<div id="hitX"><i></i><i></i><i></i><i></i></div>
+	<div id="hurtDir"><i></i><i></i><i></i></div>
 	<div class="dot" id="dot" hidden></div>
 	<div id="flyHud" hidden><i id="flyRing"></i><i id="flyNose"></i><i id="flyLock" hidden></i><div id="flyBar"><div id="flyBoost"></div></div></div>
 	<div id="scopeOv" hidden><i></i></div>
 	<div class="prompt glass" id="prompt" hidden></div>
 	<div class="toast glass" id="toast"></div>
+	<div class="glass" id="lockHint" hidden>🖱️ 화면을 클릭하면 마우스가 게임에 고정돼요 · 풀 때는 ESC</div>
 	<div class="speedo glass" id="speedo" hidden><b id="gearHud" class="gearHud">P</b><strong id="kmh">0</strong><span>KM/H</span><div class="small" id="carname"></div></div>
 	<div class="controls glass" id="controls">
 		<div><span>이동 / 달리기 / 점프</span><span><kbd>WASD</kbd><kbd>SHIFT</kbd><kbd>SPACE</kbd></span></div>
