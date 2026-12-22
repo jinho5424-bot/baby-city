@@ -231,20 +231,24 @@ export function buildWorld(scene, env) {
 
 	// ----- street furniture along sidewalks
 	let lampN = 0;
+	const inStreet = (A, v) => A.some(q => Math.abs(q - v) < ROAD + .6); // no lamp or tree in the middle of a crossing
 	for (const z of RZ) for (let x = X0 + 10; x < X1 - 5; x += 26) {
 		if (RX.some(rx => Math.abs(rx - x) < 13)) continue;
 		for (const s of [-1, 1]) {
 			const lx = x + (s > 0 ? 13 : 0), lz = z + s * (ROAD + .7);
-			addInst('lamp', lx, CURB, lz, s > 0 ? Math.PI : 0);
-			world.lamps.push(new THREE.Vector3(lx, 6, lz - s * 1.45));
-			solid(lx - .15, lz - .15, lx + .15, lz + .15, 6, 'pole');
-			if (lampN++ % 3 === 0) { addInst('tree', lx + 6, CURB, z + s * 6.6, rnd() * 6, .8 + rnd() * .3); solid(lx + 5.8, z + s * 6.6 - .2, lx + 6.2, z + s * 6.6 + .2, 3, 'trunk'); }
+			if (!inStreet(RX, lx)) {
+				addInst('lamp', lx, CURB, lz, s > 0 ? Math.PI : 0);
+				world.lamps.push(new THREE.Vector3(lx, 6, lz - s * 1.45));
+				solid(lx - .15, lz - .15, lx + .15, lz + .15, 6, 'pole');
+			}
+			if (lampN++ % 3 === 0) { const turn = rnd() * 6, size = .8 + rnd() * .3; if (inStreet(RX, lx + 6)) continue; addInst('tree', lx + 6, CURB, z + s * 6.6, turn, size); solid(lx + 5.8, z + s * 6.6 - .2, lx + 6.2, z + s * 6.6 + .2, 3, 'trunk'); }
 		}
 	}
 	for (const x of RX) for (let z = Z0 + 10; z < Z1 - 5; z += 26) {
 		if (RZ.some(rz => Math.abs(rz - z) < 13)) continue;
 		for (const s of [-1, 1]) {
 			const lx = x + s * (ROAD + .7), lz = z + (s > 0 ? 13 : 0);
+			if (inStreet(RZ, lz)) continue;
 			addInst('lamp', lx, CURB, lz, s > 0 ? -Math.PI / 2 : Math.PI / 2);
 			world.lamps.push(new THREE.Vector3(lx - s * 1.45, 6, lz));
 			solid(lx - .15, lz - .15, lx + .15, lz + .15, 6, 'pole');

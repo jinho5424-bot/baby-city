@@ -97,7 +97,7 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute, 
 			}
 		}
 		// brake in time for every corner and for the finish
-		const brake = brakes(k) * .86 * (k.wet || 1);
+		const brake = ((k.V.brake || 20) * .8 + (k.V.bike ? 0 : HAND * .6)) * (k.wet || 1); // the handbrake is not always available
 		if (end) P.at(-1).v = 0;
 		let left = 0; P.at(-1).left = 0;
 		for (let q = P.length - 2; q >= 0; q--) { const d = Math.hypot(P[q + 1].x - P[q].x, P[q + 1].z - P[q].z); left += d; P[q].left = left; P[q].v = Math.min(P[q].v, Math.sqrt(P[q + 1].v ** 2 + 2 * brake * d)); }
@@ -106,7 +106,8 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute, 
 
 	const ahead = k => k.vf * k.vf / (2 * (k.V.brake || 20) * .72) + 90; // look this far ahead before the route runs out
 	function plan(k, ai) {
-		const wp = S.waypoint; let goal;
+		if (S.waypoint) ai.fin = false;
+		const wp = S.waypoint || (ai.fin ? { x: ai.wpx, z: ai.wpz } : null); let goal;
 		if (wp) goal = onStreet(wp.x, wp.z);
 		else { // nowhere to go: tear around town, always to a far corner
 			const far = q => Math.hypot(q.x - k.pos.x, q.z - k.pos.z), need = ahead(k) + 120;
@@ -206,7 +207,7 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute, 
 	}
 	function drive(k, dt) {
 		const ai = k.ap, wp = S.waypoint;
-		const there = !wp && ai.wpx != null && ai.path[ai.at].left < 60; // the map clears the pin shortly before the finish: carry on to the end
+		const there = !wp && ai.wpx != null && (ai.fin || ai.path[ai.at].left < 60); if (there) ai.fin = true; // the map clears the pin shortly before the finish: carry on to the end
 		if (!ai.path || !there && (ai.wpx !== wp?.x || ai.wpz !== wp?.z)) plan(k, ai);
 		// stuck: back out, then look for a new way
 		if (ai.back > 0) {
@@ -239,7 +240,7 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute, 
 		if (!ai.gas) want = 0;
 		k.throttle = want > v + 1 ? 1 : clamp((want - v) * .8, -1, 1);
 		if (want < .5 && v < .6) k.throttle = 0;
-		k.hand = !k.V.bike && !k.drift && k.throttle < -.6 && v > 10 && Math.abs(k.steer) < .15;
+		k.hand = !k.V.bike && !k.drift && k.throttle < -.6 && v > 10 && Math.abs(k.steer) < .18;
 		// nitro on the straights
 		if (k.V.nitro) { k.nos = Math.min(1, (k.nos ?? 1) + dt / 12); k.nosOn = k.throttle === 1 && want > v + 10 && v > Math.max(12, k.V.speed * .25) && Math.abs(diff) < .12 && k.nos > (k.nosOn ? 0 : .25); if (k.nosOn) k.nos = Math.max(0, k.nos - dt / (2.5 + k.V.nitro * .7)); } else k.nosOn = false;
 		// going nowhere for a while
