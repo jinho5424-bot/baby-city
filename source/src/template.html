@@ -72,11 +72,22 @@ button{font:inherit;color:inherit;cursor:pointer}
 .panel p{color:#c3cdbf;font-size:14px;line-height:1.6}
 .eyebrow{font-size:11px;letter-spacing:3px;color:#9fd7c9}
 .btn{display:block;width:100%;padding:13px;margin-top:10px;border-radius:8px;border:1px solid #e7ca7966;background:linear-gradient(180deg,#e7ca79,#c9a650);color:#1a2420;font-weight:800;font-size:16px;letter-spacing:1px}
-.adm{border:1px solid #e7ca7966;border-radius:12px;padding:10px;margin-bottom:10px;background:#e7ca7912}.admHead{font-weight:800;color:#ffd75e}
-.admTabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:8px 0 6px}.admTabs button{padding:11px 2px;border-radius:9px;border:1px solid #ffffff30;background:#0006;font-weight:800;font-size:14px}.admTabs button.on{background:#e7ca79;color:#1a2420;border-color:#e7ca79}
-.admGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:6px;margin:6px 0}.admGrid button{min-height:50px;padding:8px 6px;border-radius:10px;border:1px solid #ffffff30;background:#ffffff12;font-weight:700;font-size:14px;line-height:1.25}.admGrid button:active{transform:scale(.97)}
-.admGrid button.tog{background:#0005;color:#c4cdbd}.admGrid button.tog::before{content:'○ '}.admGrid button.tog.on{background:#245a35;border-color:#7dff9e99;color:#eaffef}.admGrid button.tog.on::before{content:'● '}
-.admSec{font-size:12px;font-weight:700;color:#9fb3a6;margin:12px 0 0;letter-spacing:1px}
+#adminBadge[hidden],#adminOpen[hidden],#admin[hidden]{display:none}
+#admin{position:fixed;inset:0 0 0 auto;z-index:30;width:min(620px,calc(100 * var(--vw)));height:calc(100 * var(--vh));display:flex;flex-direction:column;gap:8px;padding:calc(12px + var(--sat)) calc(14px + var(--sar)) calc(10px + var(--sab)) calc(14px + var(--sal));background:#0c1413f2;border-left:1px solid #e7ca7955;pointer-events:auto;font:14px system-ui;color:#eef2ea}
+.admTop{display:flex;align-items:center;gap:10px}.admTop h2{margin:0;font-size:18px;color:#ffd75e;white-space:nowrap}.admTop input{flex:1;min-width:0}.admTop .xclose{position:static;float:none;margin:0;flex:none}
+#admin input:not([type=range]),#admin select,#admin textarea{padding:9px 10px;border-radius:8px;border:1px solid #ffffff30;background:#0008;color:#fff;font:16px system-ui;box-sizing:border-box}
+#admStat{font-size:12px;color:#b9c6ba;font-variant-numeric:tabular-nums}
+#admStat.said{color:#7dff9e;font-weight:700}
+#admTabs{display:flex;gap:6px;overflow-x:auto;flex:none;padding-bottom:4px;scrollbar-width:thin}#admTabs button{flex:none;padding:10px 12px;border-radius:9px;border:1px solid #ffffff26;background:#0006;color:#e8ede4;font:700 13px system-ui;white-space:nowrap}#admTabs button.on{background:#e7ca79;color:#1a2420;border-color:#e7ca79}
+body:not(.touch) #admTabs{flex-wrap:wrap;overflow:visible}
+#admBody{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-right:4px;touch-action:pan-y}#admBody p{margin:0 0 6px;font-size:12px;color:#a9b7ab}
+.admSec{padding:4px 0 12px}.admSec h3{margin:6px 0;font-size:14px;color:#e7ca79}.admNone{padding:24px 0;text-align:center}
+.admGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.admGrid button{min-height:48px;padding:7px 10px;border-radius:9px;border:1px solid #ffffff26;background:#ffffff10;color:#eef2ea;text-align:left;font:14px/1.25 system-ui;overflow-wrap:anywhere}.admGrid button b{display:block;font-weight:700}.admGrid button small{display:block;margin-top:2px;font-size:11px;color:#a9b7ab}
+.admGrid button:disabled{opacity:.45}.admGrid button.tog b::before{content:'○ '}.admGrid button.tog.on{background:#245a35;border-color:#7dff9e99}.admGrid button.tog.on b::before{content:'● '}.admGrid button.sure{background:#a32a22;border-color:#ff9a8a}
+#admin button:focus-visible{outline:2px solid #ffd75e;outline-offset:1px}
+.admRow{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:40px}.admRow span{flex:0 1 42%}.admRow b{color:#ffd75e;font-variant-numeric:tabular-nums}.admRow input,.admRow select,.admRow textarea{flex:1;min-width:0}.admRow textarea{height:64px;resize:vertical}.admRow input[type=range]{height:32px;accent-color:#e7ca79}
+body.touch .admGrid button{min-height:52px}
 .btn.ghost{background:transparent;color:#e8e2c8;border-color:#ffffff30;font-weight:600}
 #notes{z-index:25}#notesPanel{background:#0e1816f2}
 .note{padding:12px 0;border-top:1px solid #ffffff1c}.noteHead{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;font-size:15px}.noteHead time{margin-left:auto;font-size:12px;color:#9fb3a6}
@@ -279,7 +290,7 @@ body.pui #modeHud{top:calc(236px + var(--sat))}
 	</div>
 </div>
 <div class="hitflash" id="hitflash"></div>
-<div id="adminBadge" hidden style="position:fixed;left:50%;bottom:calc(6px + var(--sab));transform:translateX(-50%);z-index:6;font:800 11px system-ui;letter-spacing:2px;color:#ffd75e;background:#000a;padding:3px 10px;border-radius:10px;pointer-events:none">👑 관리자</div>
+<div id="adminBadge" hidden style="position:fixed;left:50%;bottom:calc(6px + var(--sab));transform:translateX(-50%);z-index:6;font:800 11px system-ui;letter-spacing:2px;color:#ffd75e;background:#000a;padding:3px 10px;border-radius:10px;pointer-events:auto;cursor:pointer" role="button">👑 관리자 [`]</div>
 <div id="pad" hidden>
 	<div id="stick" class="foot"><div id="nub"></div></div><button id="runBtn" class="foot">달리기</button>
 	<div id="flyBtns" class="drive"><button data-key=" " id="flyUp">상승 ▲</button><button data-key="c" id="flyDn">하강 ▼</button><button data-key="x" id="flyFire" hidden>🚀 미사일</button><button data-key="aim" id="flySight" hidden>폭격<br>조준</button><button data-key="b" id="flyCarpet" hidden>융단폭격</button><button data-key="g" id="flyFlare" hidden>🎇 플레어</button></div>
@@ -368,19 +379,7 @@ body.pui #modeHud{top:calc(236px + var(--sat))}
 		</div>
 		<div class="row"><span>코드</span><span style="display:flex;gap:6px"><input id="codeIn" type="text" autocomplete="off" placeholder="보상코드 입력" style="width:140px;padding:6px 8px;border-radius:6px;border:1px solid #ffffff30;background:#0008;color:#fff;font-size:16px"><button class="btn ghost" id="codeGo" style="padding:6px 12px">입력</button></span></div>
 		<div id="codeMsg" style="font-size:12px;color:#e7ca79;min-height:16px;margin:-4px 0 8px"></div>
-		<div id="adminPanel" hidden class="adm">
-			<div class="admHead">👑 관리자 패널</div>
-			<div class="admTabs" id="admTabs"><button data-t="p" class="on">플레이어</button><button data-t="c">차·무기</button><button data-t="w">세계</button><button data-t="d">디버그</button></div>
-			<div class="admG" data-g="p">
-				<div class="row"><span>체력 <b id="admHpV"></b></span><input type="range" id="admHp" min="0" max="100" step="1"></div>
-				<div class="row"><span>돈 ($)</span><input type="number" id="admCash" min="0" max="999999999" inputmode="numeric" style="width:130px;padding:5px 8px;border-radius:6px;border:1px solid #ffffff30;background:#0008;color:#fff;font-size:16px"></div>
-			</div>
-			<div class="admG" data-g="c" hidden></div>
-			<div class="admG" data-g="w" hidden>
-				<div class="row"><span>수배 단계 <b id="admWantV"></b></span><input type="range" id="admWant" min="0" max="5" step="1"></div>
-			</div>
-			<div class="admG" data-g="d" hidden></div>
-		</div>
+		<button class="btn" id="adminOpen" hidden>👑 관리자 화면</button>
 		<button class="btn" id="resume">계속하기</button>
 		<button class="btn ghost notesBtn">📋 패치노트</button>
 		<button class="btn ghost" id="respawn">재설정 (캐릭터 리스폰)</button>
@@ -389,6 +388,7 @@ body.pui #modeHud{top:calc(236px + var(--sat))}
 	</div>
 </div>
 
+<div id="admin" hidden role="dialog" aria-label="관리자 화면"><div class="admTop"><h2>👑 관리자</h2><input id="admFind" type="search" autocomplete="off" placeholder="기능 찾기"><button class="xclose" id="admX" aria-label="닫기">✕</button></div><div id="admStat"></div><div id="admTabs"></div><div id="admBody"></div></div>
 <div id="onBadge" hidden></div>
 <div id="shield" hidden></div>
 <div id="askBar" hidden><span id="askText"></span><button id="askYes"></button><button id="askNo">닫기</button></div>

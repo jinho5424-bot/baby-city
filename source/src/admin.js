@@ -1,0 +1,300 @@
+// The admin screen: everything in the game that can be given, changed or started, in one searchable panel.
+// Each tab is a function that lists its controls from the game's own data tables, so a new car, gun, aircraft or upgrade shows up here by itself.
+// main.js passes in what the controls act on through c; things that are built late (craft, life, living) are getters there.
+import { CRAFT } from './craft.js';
+import { MILITARY, PAINTS as AIR_PAINTS, upgradesFor } from './military.js';
+import { BREEDS, MAX_LV } from './pets.js';
+import { FISH, RODS } from './fishing.js';
+import { FIGHTERS } from './fight.js';
+import { BUSINESSES, STOCKS, CLOTHES, TATTOOS } from './life.js';
+import { VESTS } from './armor.js';
+
+const CASH_MAX = 999999999;
+const TABS = [['me', '👤 플레이어'], ['gun', '🔫 무기'], ['car', '🚗 자동차'], ['air', '✈️ 비행기·배'], ['own', '🏠 재산'], ['world', '🌍 세계'], ['go', '📍 이동'], ['job', '🎮 모드·일'], ['net', '🌐 접속자'], ['sys', '⚙️ 시스템']];
+
+export function createAdmin(c) {
+	const { S, $, game, save, fmt } = c;
+	const root = $('admin'), body = $('admBody'), tabs = $('admTabs'), find = $('admFind');
+	const pick = { gun: 1, spawn: 'sedan', color: '', air: 'jet' };
+	let armed = null, isOpen = false, said = '', saidT = 0; // armed = the button waiting for its second press
+	const toast = m => { c.toast(m); said = m; clearTimeout(saidT); saidT = setTimeout(() => { said = ''; if (isOpen) stat(); }, 2500); if (isOpen) stat(); }; // the panel can cover the game's own message, so it repeats it
+
+	// ---------------------------------------------------------------- building blocks
+	let grid = null;
+	const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+	function sec(title, note) {
+		const s = el('section', 'admSec'); s.append(el('h3', '', title)); if (note) s.append(el('p', '', note));
+		grid = el('div', 'admGrid'); s.append(grid); s.dataset.find = title; body.append(s);
+	}
+	// o: on = lit (undefined for a plain button), sub = small second line, sure = needs a second press, close = back to the game first
+	function btn(label, fn, o = {}) {
+		const b = el('button', o.on === undefined ? '' : o.on ? 'tog on' : 'tog'), key = grid.parentNode.dataset.find + label;
+		b.append(el('b', '', armed === key ? '한 번 더 누르세요' : label)); if (o.sub) b.append(el('small', '', o.sub));
+		if (o.on !== undefined) b.setAttribute('aria-pressed', !!o.on);
+		if (armed === key) b.classList.add('sure');
+		b.dataset.find = label + ' ' + (o.sub || ''); b.disabled = !!o.off;
+		b.onclick = () => {
+			if (o.sure && armed !== key) { armed = key; render(); return; }
+			armed = null; if (o.close) close();
+			fn(); save(); render();
+		};
+		grid.append(b); return b;
+	}
+	const tog = (key, label, sub, after) => btn(label, () => { S[key] = !S[key]; after?.(S[key]); }, { on: !!S[key], sub });
+	function row(label, input, val) {
+		const r = el('label', 'admRow'), t = el('span', '', label), v = el('b', '', val ?? ''); t.append(' ', v); r.append(t, input); r.dataset.find = label;
+		for (const k of ['keydown', 'keyup']) input.addEventListener(k, e => e.stopPropagation());
+		grid.append(r); return v;
+	}
+	function slider(label, get, set, min, max, step = 1, show = v => Math.round(v)) {
+		const i = el('input'); i.type = 'range'; i.min = min; i.max = max; i.step = step; i.value = get();
+		const v = row(label, i, show(get())); i.oninput = () => { set(+i.value); v.textContent = show(+i.value); stat(); }; i.onchange = save;
+	}
+	function number(label, get, set, max = CASH_MAX) {
+		const i = el('input'); i.type = 'number'; i.min = 0; i.max = max; i.inputMode = 'numeric'; i.value = Math.round(get());
+		row(label, i); i.onchange = () => { set(Math.max(0, Math.min(max, Math.floor(+i.value) || 0))); save(); render(); };
+	}
+	function select(label, opts, get, set) {
+		const s = el('select'); for (const [v, t] of opts) { const o = el('option', '', t); o.value = v; s.append(o); } s.value = get();
+		row(label, s); s.onchange = () => { set(s.value); save(); render(); };
+	}
+	const flip = (list, id) => { const i = list.indexOf(id); if (i < 0) list.push(id); else list.splice(i, 1); return i < 0; };
+
+	// ---------------------------------------------------------------- shared actions
+	const me = () => c.player();
+	const addCash = n => { S.cash = Math.min(CASH_MAX, S.cash + n); toast(`+${fmt(n)}`); };
+	function leaveAir() { const u = game.ride; if (u) { c.craft.leave(true); c.craft.respawn(u.type); } c.craft.eject.end(); }
+	function onFoot() { // out of any aircraft, drone, car and building
+		if (game.drone) c.endDrone();
+		leaveAir();
+		if (me().car) c.exitCar(true);
+		c.living.forceOut();
+	}
+	function teleport(x, z, name) {
+		if (me().dead) { toast('부활한 뒤에 이동할 수 있어요'); return; }
+		if (game.drone) c.endDrone();
+		leaveAir();
+		c.teleport(x, z); if (name) toast(`📍 ${name}`);
+	}
+	const gunFull = i => { const w = c.WEAPONS[i]; S.ammo[i] = { mag: c.weaponCap(i), res: w.reserve }; };
+	const partsFor = w => c.ATTS.filter(A => w.cap && A.ok(w) && !(A.id === 'red' && c.ATTS.find(q => q.id === 'scope').ok(w))).map(A => A.id); // a scope and a dot sight share one mount
+	const wearFull = lv => { S.vests[lv] = VESTS[lv].max; if (S.vest !== lv) c.AR.wear(S, lv); S.armor = VESTS[lv].max; };
+	const forSale = t => t !== 'police' && !c.VEHICLES[t].noSale;
+	const giveCar = t => { S.cars.push(t); return c.spawnOwned(t, S.cars.length - 1); };
+	const maxAir = t => { const m = (S.craftMods ||= {})[t] ||= {}; for (const U of upgradesFor(t)) m[U.id] = U.n; c.craft.retune(t); };
+	const showMarks = () => { for (const h of c.HOUSES) h.marker.group.visible = S.houses.includes(h.id); for (const g of c.GARAGES) g.marker.group.visible = S.garages.includes(g.id); };
+	const dogs = () => S.pets.list;
+	const addDog = id => { dogs().push({ breed: id, name: BREEDS[id].name.slice(0, 8), lv: MAX_LV, xp: 0, hunger: 100, mood: 100 }); if (S.pets.active < 0) { S.pets.active = 0; S.pets.stay = false; } };
+	const people = () => c.npcs.filter(n => !n.dead && !n.mob && !n.cop && !n.off);
+	const near = r => people().filter(n => n.pos.distanceTo(me().pos) < r);
+	function giveAll() {
+		S.weapons = S.weapons.map(() => true); S.att = {}; c.WEAPONS.forEach((w, i) => { if (w.cap) S.att[i] = partsFor(w); gunFull(i); }); c.refreshAtts();
+		wearFull(VESTS.length - 1);
+		S.houses = c.HOUSES.map(h => h.id); S.garages = c.GARAGES.map(g => g.id); showMarks();
+		for (const t in c.VEHICLES) if (forSale(t) && !S.cars.includes(t)) giveCar(t);
+		c.craft.giveAll(); for (const t in MILITARY) maxAir(t);
+		S.biz = BUSINESSES.map(b => b.id); for (const id in BREEDS) if (!dogs().some(d => d.breed === id)) addDog(id);
+		S.rod = RODS.length - 1; S.bait = Math.max(S.bait, 99); c.maxSkills(); S.cash = CASH_MAX; toast('🎁 전부 받았습니다');
+	}
+	function heal() {
+		S.health = S.hunger = S.energy = 100; game.armHurtT = game.legHurtT = 0; if (S.vest) c.AR.repair(S, S.vest);
+		if (me().car) c.fixCar(me().car); if (game.ride) game.ride.plate = game.ride.D.plate; toast('전부 회복했습니다');
+	}
+
+	// ---------------------------------------------------------------- tabs
+	const T = {
+		me() {
+			sec('자주 쓰는 것');
+			btn('🎁 전부 다 받기', giveAll, { sub: '돈·무기·차·집·비행기 전부', sure: true });
+			btn('❤️ 완전 회복', heal, { sub: '체력·배고픔·피로·방탄복·차' });
+			btn('💪 능력치 최대', () => { c.maxSkills(); toast('모든 능력치 100'); });
+			btn('🏥 병원에서 다시 시작', () => { if (!me().dead) { onFoot(); c.die('재설정', '병원에서 다시 시작합니다'); } }, { close: true, sure: true });
+			sec('돈');
+			for (const n of [1e6, 1e7, 1e8]) btn(`💰 +${fmt(n)}`, () => addCash(n));
+			btn('💎 최대로', () => { S.cash = CASH_MAX; });
+			number('현금 ($)', () => S.cash, v => { S.cash = v; }); number('은행 예금 ($)', () => S.savings || 0, v => { S.savings = v; });
+			sec('켜고 끄기');
+			tog('god', '무적', '체력·차가 안 닳음'); tog('noWanted', '수배 안 받기'); tog('infHunger', '배고픔 무한'); tog('infEnergy', '피로 무한'); tog('infArmor', '방탄복 무한', '입은 방탄복이 안 닳음'); tog('devRun', '초고속 달리기'); tog('devJump', '슈퍼 점프');
+			sec('몸 상태');
+			slider('체력', () => S.health, v => { S.health = Math.max(1, v); }, 1, 100); slider('배고픔', () => S.hunger ?? 100, v => { S.hunger = v; }, 0, 100); slider('피로', () => S.energy ?? 100, v => { S.energy = v; }, 0, 100);
+			sec('능력치'); S.skills ||= {};
+			for (const k in c.SKILLS) slider(c.SKILLS[k], () => S.skills[k] || 0, v => { S.skills[k] = v; }, 0, 100);
+			sec('옷과 타투', '옷은 의류 매장에서 공짜로 갈아입을 수 있게 돼요.');
+			btn('👕 모든 옷 받기', () => { S.wardrobe = CLOTHES.flatMap(q => (q.colors || []).map(col => q.id + col)); toast('모든 옷을 받았습니다'); });
+			btn('🖋 타투 전부', () => { S.tattoos = TATTOOS.map(t => t.id); c.applyLook(); }); btn('타투 지우기', () => { S.tattoos = []; c.applyLook(); });
+		},
+		gun() {
+			sec('자주 쓰는 것');
+			btn('🔫 모든 무기·탄약', () => { S.weapons = S.weapons.map(() => true); c.WEAPONS.forEach((_, i) => gunFull(i)); toast('모든 무기 지급'); });
+			btn('📦 탄약 가득', () => { c.WEAPONS.forEach((_, i) => gunFull(i)); toast('탄약 가득'); });
+			btn('🧩 모든 총 파츠', () => { S.att = {}; c.WEAPONS.forEach((w, i) => { if (w.cap) S.att[i] = partsFor(w); }); c.refreshAtts(); toast('모든 총에 파츠 장착'); });
+			btn('파츠 전부 떼기', () => { S.att = {}; c.WEAPONS.forEach((w, i) => { if (S.ammo[i]) S.ammo[i].mag = Math.min(S.ammo[i].mag, w.cap); }); c.refreshAtts(); });
+			tog('infAmmo', '무한 탄약');
+			sec('방탄복');
+			VESTS.forEach((v, lv) => { if (v) btn(v.name, () => wearFull(lv), { on: S.vest === lv, sub: `내구도 ${v.max}` }); });
+			btn('방탄복 벗기', () => c.AR.wear(S, 0), { off: !S.vest });
+			sec('무기 하나씩', '누르면 받고, 다시 누르면 없어져요.');
+			c.WEAPONS.forEach((w, i) => { if (i) btn(w.name, () => { S.weapons[i] = !S.weapons[i]; if (S.weapons[i]) gunFull(i); else if (me().weapon === i) c.selectWeapon(0); }, { on: !!S.weapons[i] }); });
+			sec('총 파츠 하나씩');
+			select('총', c.WEAPONS.map((w, i) => [i, w.name]).filter(([i]) => c.WEAPONS[i].cap), () => pick.gun, v => { pick.gun = +v; });
+			const w = c.WEAPONS[pick.gun], a = (S.att ||= {})[pick.gun] || [];
+			for (const A of c.ATTS) if (A.ok(w)) btn(A.name, () => { const l = S.att[pick.gun] = [...a]; flip(l, A.id); c.refreshAtts(); if (S.weapons[pick.gun]) gunFull(pick.gun); }, { on: a.includes(A.id) });
+		},
+		car() {
+			const V = c.VEHICLES, car = me().car;
+			sec('켜고 끄기'); tog('infFuel', '연료 무한'); tog('infNitro', '니트로 무한', '니트로가 달린 차');
+			sec('차 부르기'); if (!V[pick.spawn]) pick.spawn = Object.keys(V)[0];
+			select('차 종류', Object.keys(V).map(t => [t, V[t].name]), () => pick.spawn, v => { pick.spawn = v; });
+			select('색', [['', '기본 색'], ...c.PAINTS], () => pick.color, v => { pick.color = v; });
+			const make = () => { const a = me().camYaw, p = me().pos, q = new c.Car(pick.spawn, pick.color || V[pick.spawn].color, p.x + Math.sin(a) * 6, p.z + Math.cos(a) * 6, a, { owned: true }); q.hand = true; return q; };
+			const outside = () => { if (me().dead) return toast('부활한 뒤에 하세요'), false; onFoot(); return true; };
+			btn('🚗 앞에 소환', () => { if (outside()) make(); }, { close: true }); btn('🏎 소환해서 바로 타기', () => { if (outside()) c.enterCar(make()); }, { close: true });
+			btn('📋 내 차로 받기', () => { const q = giveCar(pick.spawn); if (pick.color) { (S.carMods ||= {})[q.ownIdx] = { color: pick.color }; c.applyTune(q); } toast(`${q.V.name}을(를) 받았습니다`); }, { off: !forSale(pick.spawn) });
+			btn('🚘 모든 차 받기', () => { for (const t in V) if (forSale(t) && !S.cars.includes(t)) giveCar(t); toast('모든 차를 받았습니다'); });
+			const own = c.ownedCars().sort((a, b) => a.ownIdx - b.ownIdx);
+			sec('내 차', own.length ? '누르면 내 옆으로 와요. 지우기는 휴대폰의 내 차 관리에 있어요.' : '아직 내 차가 없어요.');
+			for (const q of own) btn(q.V.name, () => { if (outside()) { c.bringCar(q); toast(`${q.V.name} 도착`); } }, { close: true, sub: q.wrecked ? '부서짐 · 고쳐서 가져와요' : '불러오기' });
+			if (own.length) btn('🗑 내 차 관리', () => c.phone('mycar'), { close: true });
+			sec('지금 타고 있는 차', car ? car.V.name : '차에 타면 여기서 고치고 튜닝할 수 있어요.'); if (!car) return;
+			btn('🔧 고치기', () => { c.fixCar(car); toast('수리 완료'); }); btn('⛽ 가득 주유', () => { car.fuel = c.tankSize(car); car.dryWarn = car.lowWarn = false; car.nos = 1; if (car.ownIdx != null) (S.carFuel ||= {})[car.ownIdx] = car.fuel; toast('연료·니트로 가득'); });
+			if (car.ownIdx == null) { btn('📋 이 차를 내 차로', () => { S.cars.push(car.type); car.ownIdx = S.cars.length - 1; car.owned = true; if (/^#/.test(car.color)) (S.carMods ||= {})[car.ownIdx] = { color: car.color }; c.applyTune(car); toast(`${car.V.name}은(는) 이제 내 차예요`); }, { off: !forSale(car.type), sub: '그러면 튜닝도 돼요' }); return; }
+			const m = (S.carMods ||= {})[car.ownIdx] ||= {}, kit = m.kit ||= {}, hyper = (V[car.type].model || car.type) === 'hyper', kits = Object.keys(c.KIT).filter(id => !(c.KIT[id].noHyper && hyper));
+			btn('🏁 풀튠', () => { for (const q of c.TUNE) m[q.id] = q.lv.length - 1; c.applyTune(car); toast('풀튠 완료'); }); btn('순정으로', () => { for (const q of c.TUNE) delete m[q.id]; m.kit = {}; c.applyTune(car); toast('순정으로 되돌렸습니다'); }, { sure: true });
+			sec('튜닝 단계'); for (const q of c.TUNE) slider(q.name, () => m[q.id] || 0, v => { m[q.id] = v; c.applyTune(car); }, 0, q.lv.length - 1, 1, v => `${v}/${q.lv.length - 1}`);
+			sec('바디킷·도색'); for (const id of kits) select(c.KIT[id].name, c.KIT[id].opts.map((o, i) => [i, o[0]]), () => kit[id] | 0, v => { if (+v) kit[id] = +v; else delete kit[id]; c.applyTune(car); });
+			for (const [col, nm] of c.PAINTS) btn(nm, () => { m.color = col; c.applyTune(car); }, { on: m.color === col });
+		},
+		air() {
+			sec('켜고 끄기'); tog('infCraft', '비행기 전부 무한', '미사일·폭탄·플레어·부스트·내구도');
+			btn('🎁 모두 받기 + 풀업', () => { c.craft.giveAll(); for (const t in MILITARY) maxAir(t); toast('비행기와 배를 전부 받았습니다'); });
+			sec('바로 타기', '비행기와 헬기는 하늘에서, 배는 바다에서 시작해요.');
+			for (const t in CRAFT) btn(CRAFT[t].name, () => { if (me().dead) return toast('부활한 뒤에 탈 수 있어요'); onFoot(); (S.crafts ||= {})[t] = 1; c.craft.launch(t); }, { close: true, sub: CRAFT[t].role || { boat: '배', heli: '헬기', plane: '비행기' }[CRAFT[t].kind] });
+			sec('갖고 있는 것', '누르면 받고, 다시 누르면 없어져요.');
+			for (const t in CRAFT) btn(CRAFT[t].name, () => { S.crafts ||= {}; if (S.crafts[t]) { if (game.ride?.type === t) onFoot(); delete S.crafts[t]; } else S.crafts[t] = 1; }, { on: !!S.crafts?.[t] });
+			sec('군용기 업그레이드'); select('기체', Object.keys(MILITARY).map(t => [t, MILITARY[t].name]), () => pick.air, v => { pick.air = v; });
+			const t = pick.air, m = (S.craftMods ||= {})[t] ||= {}, bomb = MILITARY[t].weapon === 'bomb';
+			btn('🚀 풀업', () => { maxAir(t); toast(`${MILITARY[t].name} 풀업`); }); btn('순정으로', () => { for (const U of upgradesFor(t)) delete m[U.id]; c.craft.retune(t); }, { sure: true });
+			for (const U of upgradesFor(t)) slider(bomb && U.b || U.name, () => m[U.id] | 0, v => { m[U.id] = v; c.craft.retune(t); }, 0, U.n, 1, v => `${v}/${U.n}`);
+			select('도색', AIR_PAINTS, () => m.color || '', v => { if (v) m.color = v; else delete m.color; c.craft.retune(t, true); });
+		},
+		own() {
+			S.houses ||= []; S.garages ||= []; S.biz ||= [];
+			sec('집'); btn('🏠 집·차고 전부', () => { S.houses = c.HOUSES.map(h => h.id); S.garages = c.GARAGES.map(g => g.id); showMarks(); toast('집과 차고를 전부 받았습니다'); });
+			for (const h of c.HOUSES) btn(h.name, () => { flip(S.houses, h.id); showMarks(); }, { on: S.houses.includes(h.id) });
+			sec('차고'); for (const g of c.GARAGES) btn(g.name, () => { flip(S.garages, g.id); showMarks(); }, { on: S.garages.includes(g.id) });
+			sec('사업'); btn('🏢 사업 전부', () => { S.biz = BUSINESSES.map(b => b.id); toast('사업체를 전부 받았습니다'); });
+			for (const b of BUSINESSES) btn(b.name, () => flip(S.biz, b.id), { on: S.biz.includes(b.id), sub: `시간당 ${fmt(b.hr)}` });
+			const pot = BUSINESSES.reduce((a, b) => a + (S.biz.includes(b.id) ? b.hr * 48 : 0), 0); btn('💵 수익 48시간치 채우기', () => { S.bizPot = pot; toast('휴대폰 사업 앱에서 받으세요'); }, { off: !pot });
+			sec('주식'); const k = c.life.market();
+			btn('📈 전부 2배로', () => { for (const s of STOCKS) k.px[s.id] = Math.min(1e6, Math.round(k.px[s.id] * 200) / 100); toast('모든 주식이 2배가 됐어요'); }); btn('📉 전부 반값', () => { for (const s of STOCKS) k.px[s.id] = Math.max(.5, Math.round(k.px[s.id] * 50) / 100); toast('모든 주식이 반값이 됐어요'); });
+			for (const s of STOCKS) btn(`${s.name} 100주`, () => { k.hold[s.id] += 100; toast(`${s.name} 100주를 받았습니다`); }, { sub: `$${k.px[s.id].toFixed(2)} · ${k.hold[s.id]}주 보유` });
+			sec('강아지', '레벨 10으로 데려와요. 이름은 휴대폰 반려견 앱에서 바꿔요.');
+			for (const id in BREEDS) btn(BREEDS[id].name, () => addDog(id), { on: dogs().some(d => d.breed === id), off: dogs().some(d => d.breed === id) });
+			btn('🦴 전부 레벨 최대·배부르게', () => { for (const d of dogs()) Object.assign(d, { lv: MAX_LV, hunger: 100, mood: 100 }); toast('강아지들이 신났어요'); }, { off: !dogs().length });
+			dogs().forEach((d, i) => btn(`${d.name} ${S.pets.active === i ? '쉬게 하기' : '데리고 다니기'}`, () => { S.pets.active = S.pets.active === i ? -1 : i; S.pets.stay = false; }, { on: S.pets.active === i }));
+			sec('낚시·격투장');
+			RODS.forEach((r, i) => { if (r) btn(r.name, () => { S.rod = i; }, { on: S.rod === i }); });
+			btn('🪱 미끼 +50', () => { S.bait += 50; }, { sub: `지금 ${S.bait}개` });
+			btn('📖 물고기 도감 완성', () => { for (const f of FISH) if (!f.junk) S.fishDex[f.id] ||= { n: 1, best: f.kg[1] }; toast('도감 완성'); });
+			btn('🐟 아이스박스에 참치 가득', () => { while (S.fishBag.length < 40) S.fishBag.push({ id: 'tuna', kg: 200 }); toast('낚시점에서 파세요'); });
+			btn('🥊 격투장 상대 전부 열기', () => { S.fight.best = FIGHTERS.length; toast('모든 상대와 싸울 수 있어요'); });
+		},
+		world() {
+			sec('수배'); slider('수배 단계', () => game.wanted, v => { game.wanted = v; game.heat = v * 3; if (v) { S.noWanted = false; game.lastSeen = game.time; } }, 0, 5);
+			btn('🚓 수배·경찰 전부 제거', () => { game.wanted = game.heat = 0; for (const q of [...c.cars]) if (q.police && q !== me().car) q.remove(); toast('경찰 철수'); });
+			sec('날씨'); for (const k in c.WX) btn(c.WX[k].name, () => { c.setWeather(k); c.redrawSky(); }, { on: (S.weather || 'clear') === k });
+			tog('devWx', '날씨 고정', '저절로 안 바뀜');
+			sec('시간'); slider('시각', () => S.clock, v => { S.clock = v; c.redrawSky(); }, 0, 1439, 1, v => `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(Math.floor(v % 60)).padStart(2, '0')}`);
+			for (const [t, h] of [['🌅 아침', 7], ['☀️ 낮', 13], ['🌇 노을', 18], ['🌙 밤', 23]]) btn(t, () => { S.clock = h * 60; c.redrawSky(); });
+			btn('⏭ 하루 건너뛰기', () => { S.clock = 420; S.day = ((S.day || 0) + 1) % 7; c.redrawSky(); toast('다음날 아침 7시'); });
+			tog('devFreeze', '시간 멈춤', '', on => { S.timeSpeed = on ? 0 : 1; });
+			slider('게임 속도', () => S.devSpeed || 1, v => { S.devSpeed = v; }, .1, 3, .1, v => `x${(+v).toFixed(1)}`); btn('보통 속도로', () => { S.devSpeed = 1; });
+			tog('devSlowInf', '슬로우 무제한', '혼자 할 때만');
+			sec('시민');
+			btn('👥 15명 모으기', () => people().slice(0, 15).forEach((n, k) => n.pos.set(me().pos.x + Math.cos(k) * (4 + k * .4), c.CURB, me().pos.z + Math.sin(k) * (4 + k * .4))), { close: true });
+			btn('😱 겁주기', () => c.scare(me().pos, 60), { close: true }); btn('😡 주변 시민이 덤비게', () => near(40).forEach(n => { n.flee = 0; n.hostile = 40; }), { close: true }); btn('🕊 싸움 전부 멈추기', () => { for (const n of people()) n.hostile = 0; toast('모두 진정했어요'); });
+			btn('💚 쓰러진 시민 살리기', () => { for (const n of c.npcs) if (n.dead && !n.mob && !n.cop && !n.off) c.placeNPC(n, me().pos); toast('시민이 다시 돌아다녀요'); });
+			sec('차와 폭발');
+			btn('💥 주변 차 전부 폭파', () => { for (const q of c.cars) if (q !== me().car && !q.owned && q.pos.distanceTo(me().pos) < 60) q.health = 0; }, { close: true });
+			btn('🧹 주변 교통 치우기', () => { for (const q of c.cars) if (q.ai?.mode === 'traffic' && !q.wrecked && !q.modeCar && q.pos.distanceTo(me().pos) < 90) c.spawnTraffic(q, true); toast('도로를 비웠어요'); });
+			btn('🧨 내 앞에 폭발', () => { const a = me().camYaw, p = me().pos.clone(); p.x += Math.sin(a) * 18; p.z += Math.cos(a) * 18; c.blast(p, 10, 150); }, { close: true });
+			sec('길거리 사건'); for (const [k, t] of [['snatch', '👜 날치기'], ['robbery', '🔫 강도'], ['crash', '🚑 교통사고'], ['help', '🙋 길 잃은 시민']]) btn(t, () => { c.endEvent(false, ''); c.startEvent(k); }, { close: true });
+			sec('조직 구역', '누르면 내 구역이 되고, 다시 누르면 돌려줘요. 밤 12시마다 구역당 $2,000이 들어와요.'); S.turfs ||= {}; S.turfKills ||= {};
+			for (const g of c.GANGS) btn(g.name, () => { if (S.turfs[g.id] === 'me') delete S.turfs[g.id]; else S.turfs[g.id] = 'me'; S.turfKills[g.id] = 0; for (const n of people()) c.gangify(n); }, { on: S.turfs[g.id] === 'me' });
+		},
+		go() {
+			sec('자주 쓰는 것');
+			btn('📍 지도 목적지로', () => { const w = S.waypoint; teleport(w.x, w.z, '목적지'); c.setWaypoint(null); }, { close: true, off: !S.waypoint, sub: S.waypoint ? '' : '지도에서 먼저 찍으세요' });
+			btn('🗺 지도 열기', () => c.openMap(), { close: true }); tog('devTp', '지도 눌러 순간이동');
+			btn('🕊 자유 비행', () => { if (me().dead) return; onFoot(); c.startDrone(); game.drone.dev = true; game.drone.bat = Infinity; toast('자유 비행 · Shift 고속 · F로 내리기'); }, { close: true });
+			sec('모든 장소'); for (const q of c.mapPlaces()) btn(q.label, () => teleport(q.x, q.z + 3, q.label), { close: true });
+			sec('좌표로'); const p = me().car?.pos || me().pos; let x = Math.round(p.x), z = Math.round(p.z);
+			for (const [k, get, set] of [['X', () => x, v => { x = v; }], ['Z', () => z, v => { z = v; }]]) { const i = el('input'); i.type = 'number'; i.value = get(); i.oninput = () => set(+i.value || 0); row(k, i); }
+			btn('이동', () => teleport(x, z), { close: true });
+		},
+		job() {
+			const busy = () => { if (game.heist || game.job || game.gig) { toast('하던 일을 먼저 끝내세요'); return true; } return me().dead; };
+			sec('게임 모드', '휴대폰 앱이 열려요. 친구가 접속해 있으면 같이 할 수 있어요.');
+			btn('🎯 현상금 사냥', () => c.phone('bounty'), { close: true }); btn('🚓 경찰과 도둑', () => c.phone('chase'), { close: true }); btn('🧟 좀비 모드', () => c.phone('zombie'), { close: true });
+			btn('🧟 좀비 바로 시작', () => c.modes.zombie.start(), { close: true, off: !!c.modes.zombie.run }); tog('zNight', '매일 밤 좀비');
+			btn('🏁 레이스', () => { if (!busy()) { onFoot(); c.phone('race'); } }, { close: true, sub: '차가 있어야 해요' });
+			sec('불법 의뢰'); for (const q of c.CRIMES) btn(q.title, () => { if (!busy()) c.startHeist(q); }, { close: true, sub: fmt(q.pay) }); btn('💼 대형 강도 계획', () => c.openShop('plan'), { close: true });
+			sec('일자리'); for (const g of c.GIG_TYPES) btn(g.title, () => { if (!busy()) c.startGig(g.id); }, { close: true, sub: g.car ? '차에 타고 시작' : '' }); btn('배달', () => { if (!busy()) c.startJob(); }, { close: true });
+			btn('🛑 하던 일 전부 취소', c.cancelJobs);
+			sec('가게 바로 열기', '어디서든 열려요.');
+			for (const [k, t] of [['cars', '자동차 매장'], ['guns', '총포사'], ['store', '응애24'], ['homes', '부동산·사업'], ['clothes', '의류 매장'], ['barber', '미용실·타투'], ['crime', '뒷골목 브로커'], ['air', '공군기지 격납고'], ['petshop', '펫샵'], ['fishshop', '낚시점'], ['arcade', '볼링·골프']]) btn(t, () => c.openShop(k), { close: true });
+			btn('정비소', () => c.openShop('tune'), { close: true, off: me().car?.ownIdx == null, sub: '내 차에 타고 있을 때' });
+		},
+		net() {
+			const o = c.online, list = o.on ? o.remotes() : [];
+			sec(`접속자 ${list.length}명`, !o.on ? '지금은 오프라인이에요. 메뉴에서 온라인으로 바꾸면 보여요.' : list.length ? '' : '다른 접속자가 없어요.');
+			for (const r of list) {
+				const n = r.name, tag = `#${r.id.slice(0, 4)}`;
+				btn(`📍 ${n}에게 가기`, () => teleport(r.pos.x + 2, r.pos.z + 2, n), { close: true, sub: `${tag} · ${Math.round(r.pos.distanceTo(me().pos))}m` });
+				btn(`💸 ${n}에게 $1,000,000`, () => toast(o.pay(r.id, 1e6) ? `${n}님에게 보냈습니다` : '보내지 못했습니다'), { sub: '내 돈은 안 줄어요' });
+				btn(`🚫 ${n} 밴`, () => { if (o.ban(r)) toast(`${n}님을 밴했습니다`); }, { sure: true, off: !o.canBan(r), sub: r.s?.ad ? '관리자는 밴할 수 없어요' : o.canBan(r) ? tag : '구버전 접속' });
+			}
+			const banned = o.banned(); if (banned.length) { sec('밴 목록', '누르면 풀려요.'); for (const b of banned) btn(`${b.name} 밴 해제`, () => { if (o.unban(b.pid)) toast('밴을 해제했습니다'); }, { off: !o.on }); }
+			sec('모두에게'); const i = el('input'); i.type = 'text'; i.maxLength = 100; i.placeholder = '공지할 말'; row('공지', i);
+			const say = () => { const t = i.value.trim(); if (t) { o.chat('📢 ' + t); toast('공지를 보냈습니다'); } }; btn('📢 보내기', say, { off: !o.on });
+			i.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && o.on) { say(); i.value = ''; } });
+			btn('👥 크루·레이스 화면', c.openNet, { close: true });
+		},
+		sys() {
+			sec('화면'); tog('devFps', 'FPS·정보 표시'); const q = $('qPause');
+			select('그래픽 품질', [...q.options].map(o => [o.value, o.textContent]), () => S.quality, v => { q.value = v; q.onchange({ target: q }); });
+			sec('저장'); btn('💾 저장 복사하기', () => navigator.clipboard?.writeText(JSON.stringify(S)).then(() => toast('저장 데이터를 복사했습니다'), () => toast('복사하지 못했습니다')));
+			const i = el('textarea'); i.placeholder = '복사해 둔 저장 데이터를 여기에 붙여넣기'; i.value = pick.save || ''; i.oninput = () => { pick.save = i.value; }; row('저장 데이터', i);
+			btn('📥 불러오기', () => {
+				let j = null; try { j = JSON.parse(pick.save); } catch { }
+				if (!j || typeof j.cash !== 'number' || !Array.isArray(j.weapons) || !Array.isArray(j.cars)) { toast('저장 데이터가 아니에요'); return; }
+				for (const k of Object.keys(S)) delete S[k]; Object.assign(S, j, { admin: true }); save(); location.reload();
+			}, { sure: true, sub: '지금 진행 상황을 덮어써요' });
+			btn('📖 튜토리얼 다시', () => { onFoot(); c.startTutorial(); }, { close: true });
+			sec('관리자'); btn('🚪 관리자 끄기', () => { S.admin = false; save(); close(); c.onOff(); toast('관리자 모드를 껐어요'); }, { sure: true, sub: '코드를 넣으면 다시 켜져요' });
+		},
+	};
+
+	// ---------------------------------------------------------------- drawing
+	function stat() { $('admStat').classList.toggle('said', !!said); $('admStat').textContent = said || `${fmt(S.cash)} · 체력 ${Math.round(S.health)} · 수배 ${game.wanted} · ${c.clock()}${c.online.on ? ` · 🌐 ${c.online.remotes().length + 1}명` : ''}`; }
+	function render() {
+		if (!isOpen) return;
+		const q = find.value.trim().toLowerCase().replace(/\s+/g, ''), top = body.scrollTop, hit = e => e.dataset.find.toLowerCase().replace(/\s+/g, '').includes(q);
+		body.replaceChildren(); stat();
+		for (const b of tabs.children) b.classList.toggle('on', !q && b.dataset.t === S.admTab);
+		if (!q) T[S.admTab](); else {
+			for (const k in T) T[k]();
+			for (const s of [...body.children]) { if (hit(s)) continue; for (const e of [...s.lastChild.children]) if (!hit(e)) e.remove(); if (!s.lastChild.children.length) s.remove(); }
+			if (!body.children.length) body.append(el('p', 'admNone', '찾는 기능이 없어요.'));
+		}
+		body.scrollTop = top;
+	}
+	function open() { if (!S.admin || !game.started || !me()) return; if (!T[S.admTab]) S.admTab = 'me'; isOpen = true; armed = null; find.value = ''; root.hidden = false; c.setUi('admin'); render(); }
+	function close() { if (!isOpen) return; isOpen = false; root.hidden = true; document.activeElement?.blur?.(); c.setUi(null); save(); }
+	for (const [k, t] of TABS) { const b = el('button', '', t); b.dataset.t = k; b.onclick = () => { S.admTab = k; find.value = ''; armed = null; render(); body.scrollTop = 0; b.scrollIntoView({ block: 'nearest', inline: 'center' }); }; tabs.append(b); }
+	find.oninput = () => { armed = null; render(); body.scrollTop = 0; };
+	for (const k of ['keydown', 'keyup']) find.addEventListener(k, e => { if (e.key !== 'Escape') e.stopPropagation(); });
+	$('admX').onclick = close; $('adminBadge').onclick = open;
+	addEventListener('keydown', e => { if (e.code !== 'Backquote' || e.repeat || !S.admin || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || !(isOpen || c.uiFree())) return; e.preventDefault(); if (isOpen) close(); else open(); });
+	return { open, close, render };
+}
