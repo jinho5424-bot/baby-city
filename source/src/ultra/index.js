@@ -347,7 +347,7 @@ export function createUltra(ctx) {
 			// streets get wet quickly and dry slowly; a few puddles are always left, more at night
 			const rain = Math.min(1.3, wx.rain), base = lerp(.06, .30, night) + (S.weather === 'fog' ? .2 : 0);
 			if (all) wet = rain ? 1 : base; else wet += rain ? dt / 25 * (wet < 1) : (wet > base ? -dt / 240 : dt / 60);
-			U.uWet.value = clamp(wet, 0, 1); U.uRainNow.value += (rain - U.uRainNow.value) * Math.min(1, dt * 2 + (all ? 1 : 0)); U.uWTime.value += dt; sea.update(camera, dt, wx, !st.inside); fire.update(dt); rain3.mesh.visible = U.uRainNow.value > .01 && !st.inside; if (st.drops) st.drops.visible = false;
+			U.uWet.value = clamp(wet, 0, 1); U.uRainNow.value += (rain - U.uRainNow.value) * Math.min(1, dt * 2 + (all ? 1 : 0)); U.uWTime.value += dt; sea.update(camera, dt, wx, !st.inside && !st.space); fire.update(dt); rain3.mesh.visible = U.uRainNow.value > .01 && !st.inside; if (st.drops) st.drops.visible = false;
 			// light for traced surfaces
 			U.uKeyDir.value.copy(st.ld); U.uKeyCol.value.copy(sun.color).multiplyScalar(sun.intensity); U.uRtNight.value = night;
 			const up = api.skyColor(day, el, wx); U.uAmbUp.value.setRGB(...up); U.uAmbLow.value.setRGB(up[0] * .45 + .01, up[1] * .43 + .008, up[2] * .40 + .006);

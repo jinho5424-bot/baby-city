@@ -3,6 +3,7 @@
 //
 // Streets: RX / RZ are the lines, SEGS says which stretches of them exist. A crossing is a node [i, j]; not every pair is one,
 // so never loop over RX x RZ: use NODES, neighbors() and nextNode().
+import { inSpace } from './space.js';
 export const ROAD = 5;      // asphalt half width
 export const WALK = 8;      // sidewalk outer edge from road centre
 export const CURB = .15;
@@ -146,7 +147,7 @@ for (const b of BRIDGES) {
 	for (let z = b.z0; z < b.z1; z++) { const v = G[(z - MAP.z0) * W + b.x + WALK + 6 - MAP.x0]; for (const x of [b.x - WALK, b.x + WALK - 1]) G[(z - MAP.z0) * W + x - MAP.x0] = v; } // no pavement in the air beside the deck
 }
 export function setPier(x0, z0, x1, z1) { fill(x0, z0, x1, z1, SURF.PIER); }
-export const surf = (x, z) => { const i = Math.floor(x - MAP.x0), j = Math.floor(z - MAP.z0); return i < 0 || j < 0 || i >= W || j >= H ? 0 : G[j * W + i]; };
+export const surf = (x, z) => { if (inSpace(x)) return SURF.ROAD; const i = Math.floor(x - MAP.x0), j = Math.floor(z - MAP.z0); return i < 0 || j < 0 || i >= W || j >= H ? 0 : G[j * W + i]; };
 // true on land, bridges and piers; false over water. Lake and island shores follow their real outline
 export function isLand(x, z) { const s = surf(x, z); return s === SURF.PATCH ? patchY(patchAt(x, z), x, z) > WATER_Y : s !== SURF.WATER; }
 // for boats and low flying: open water also runs under the bridges

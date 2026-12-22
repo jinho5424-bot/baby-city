@@ -8,6 +8,7 @@ import { createAirFx, SOUND } from './airfx.js';
 import { createAvionics } from './avionics.js';
 import { createEject } from './eject.js';
 import { WATER_Y, footY, inWater } from './swim.js';
+import { inSpace } from './space.js';
 
 const V3 = THREE.Vector3;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -260,7 +261,7 @@ export function createCraft(ctx) {
 		ctx.blast?.(u.pos.clone(), u.D.weapon ? 18 : 10, u.D.weapon ? 400 : 200);
 		if (u.pos.y - groundY(u.pos.x, u.pos.z) > 45) { const v = velOf(u); leave(true); respawn(u.type); eject.start({ pos: ctx.player().pos.clone(), a: ctx.player().yaw }, v); ctx.shake(1); ctx.hurt?.(15); ctx.toast(`💥 ${why} 자동으로 비상 탈출했어요 · ${u.D.name}은(는) 격납고로 돌아갔어요`); return; }
 		ctx.shake(1); ctx.toast(`💥 ${why} ${u.D.name}이(가) 격납고로 돌아갔어요`); leave(true); ctx.hurt?.(40);
-		respawn(u.type); ctx.placePlayer?.(craftSpots()[u.type].board);
+		respawn(u.type); if (!inSpace(ctx.player().pos.x)) ctx.placePlayer?.(craftSpots()[u.type].board);
 	}
 	// ---- weapons: F-22 cannon + missiles, B-2 bombs (very strong on purpose)
 	const ring = new THREE.Mesh(new THREE.RingGeometry(.86, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff3b2a, transparent: true, opacity: .85, depthWrite: false, depthTest: false, side: THREE.DoubleSide, toneMapped: false, fog: false }));
@@ -411,5 +412,7 @@ export function createCraft(ctx) {
 		camera.lookAt(u.pos.x, u.pos.y + h * .45, u.pos.z);
 		return true;
 	}
-	return { eject, remote, remoteEvent, dropFx: o => fx.drop(o), get state() { const u = ctx.game.ride; return [(u.gear ? 1 : 0) | (u.bayT > 0 ? 2 : 0) | (u.boosting ? 4 : 0), u.D.homing && u.lockId || 0]; }, fxCount: fx.count, shells, retune, damage, launch, get stealth() { const u = ctx.game.ride; return u?.air && u.D.stealth || 0; }, init, prompt, update, camera: camera_, sound: () => ctx.game.ride && flies(ctx.game.ride) ? flight.sound(ctx.game.ride) : null, leave, respawn, units, owned, giveAll: () => { ctx.S.crafts = Object.fromEntries(Object.keys(CRAFT).map(k => [k, 1])); } };
+	// everything in the air jumps by d (space.js): vapour trails would be drawn right across, so they start afresh
+	function shift(d) { for (const s of shells) { s.p.x += d.x; s.p.z += d.z; } if (ctx.game.ride) { fx.drop(ctx.game.ride.obj); place(ctx.game.ride); } }
+	return { shift, eject, remote, remoteEvent, dropFx: o => fx.drop(o), get state() { const u = ctx.game.ride; return [(u.gear ? 1 : 0) | (u.bayT > 0 ? 2 : 0) | (u.boosting ? 4 : 0), u.D.homing && u.lockId || 0]; }, fxCount: fx.count, shells, retune, damage, launch, get stealth() { const u = ctx.game.ride; return u?.air && u.D.stealth || 0; }, init, prompt, update, camera: camera_, sound: () => ctx.game.ride && flies(ctx.game.ride) ? flight.sound(ctx.game.ride) : null, leave, respawn, units, owned, giveAll: () => { ctx.S.crafts = Object.fromEntries(Object.keys(CRAFT).map(k => [k, 1])); } };
 }
