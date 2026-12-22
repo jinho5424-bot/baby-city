@@ -2,6 +2,7 @@
 // so the static GitHub Pages build can go online with no server or account.
 const enc = new TextEncoder(), dec = new TextDecoder();
 const str = s => { const b = enc.encode(s); return [b.length >> 8, b.length & 255, ...b]; };
+const raw = p => typeof p === 'string' ? enc.encode(p) : p;
 const lenBytes = n => { const out = []; do { let d = n % 128; n = Math.floor(n / 128); if (n > 0) d |= 128; out.push(d); } while (n > 0); return out; };
 const packet = (head, body) => { const b = new Uint8Array(1 + lenBytes(body.length).length + body.length); const L = lenBytes(body.length); b[0] = head; b.set(L, 1); b.set(body, 1 + L.length); return b; };
 
@@ -21,7 +22,7 @@ export class Mqtt {
 			ws.onopen = () => {
 				let flags = 0x02; // clean session
 				const payload = [...str(this.clientId)];
-				if (this.will) { flags |= 0x04; payload.push(...str(this.will.topic), ...str(this.will.payload)); }
+				if (this.will) { flags |= 0x04; const w = raw(this.will.payload); payload.push(...str(this.will.topic), w.length >> 8, w.length & 255, ...w); }
 				ws.send(packet(0x10, new Uint8Array([...str('MQTT'), 4, flags, this.keepalive >> 8, this.keepalive & 255, ...payload])));
 			};
 			ws.onerror = () => fail(new Error('ws error'));
@@ -43,7 +44,7 @@ export class Mqtt {
 					} else if (type === 3) { // PUBLISH
 						const tl = (body[0] << 8) | body[1], topic = dec.decode(body.subarray(2, 2 + tl));
 						const qos = (flags >> 1) & 3, off = 2 + tl + (qos ? 2 : 0);
-						try { this.onmessage?.(topic, dec.decode(body.subarray(off))); } catch (e) { console.warn(e); }
+						try { this.onmessage?.(topic, body.slice(off)); } catch (e) { console.warn(e); }
 					}
 				}
 			};
@@ -52,7 +53,7 @@ export class Mqtt {
 	subscribe(topic) { const id = this.pid++ & 0xffff || 1; this.ws.send(packet(0x82, new Uint8Array([id >> 8, id & 255, ...str(topic), 0]))); }
 	publish(topic, payload, retain = false) {
 		if (!this.connected || this.ws.readyState !== 1 || this.ws.bufferedAmount > 64e3) return;
-		const p = enc.encode(payload);
+		const p = raw(payload);
 		const body = new Uint8Array([...str(topic), ...p]);
 		this.ws.send(packet(retain ? 0x31 : 0x30, body));
 	}
