@@ -36,6 +36,7 @@ import { createAI } from './ai.js';
 import { createWild } from './wild.js';
 import { world, buildWorld, buildGrid, solidsNear, groundY, floorY, collideRoof, raySolids, rayBox, districtName, RX, RZ, ROAD, WALK, CURB } from './world.js';
 import { initNotes } from './notes.js';
+import { createOcclusion } from './occlude.js';
 import { fastAO, finalGrade, createFpsMeter } from './post.js';
 import { createImpact } from './impact.js';
 
@@ -253,7 +254,7 @@ function setupPost() {
 	sun.castShadow = q.shadow > 0;
 	sun.shadow.mapSize.set(q.shadow || 512, q.shadow || 512);
 	sun.shadow.radius = q.soft ? 3 : 1.5;
-	sun.shadow.map?.dispose(); sun.shadow.map = null;
+	sun.shadow.map?.dispose(); sun.shadow.map = null; renderer.shadowMap.needsUpdate = true;
 	if (water) {
 		waterOn = q.water; water.visible = false; waterSimple.visible = true;
 	}
@@ -3714,23 +3715,36 @@ function stepInside(dt) {
 }
 // distance culling for the big island: static chunks (120 m) beyond the view range are skipped
 let chunkObjs = null;
+const occlusion = createOcclusion(renderer, world.walls);
+
 const VIEW_DIST = { min: 170, low: 260, medium: 380, high: 520, ultra: 700 };
 function cullChunks() {
 	if (!chunkObjs) { chunkObjs = []; scene.traverse(o => { if (o.userData.chunk) chunkObjs.push(o); }); for (const o of chunkObjs) LOD.freeze(o); }
 	else if ((cullChunks.n = (cullChunks.n || 0) + 1) % 6 && !photo.active) return;
 	// from the air the whole town has to be there, with the same detail up close as from the street
 	const high = !!game.ride && camera.position.y > 22, R = Math.max((VIEW_DIST[S.quality] || 400) * DETAIL[DR.level], high ? (isLow() ? 520 : 640) : 0) + 85, far = isMobile || isLow() ? 1 : 2, cx = camera.position.x, cz = camera.position.z;
+	cullChunks.reach = R - 40; // the list is a few frames old when moving fast
 	for (const o of chunkObjs) { const c = o.userData.chunk; const d = Math.hypot(c.x - cx, c.z - cz), L = o.userData.lod; o.visible = photo.active || d < R; if (L) { const e = d - 85; if (L.hide && e > L.hide * far * .5) o.visible = false; const g = (L.y0 == null ? e : Math.max(e, L.y0 - camera.position.y, camera.position.y - L.y1)) > L.at * far ? L.far : L.near; if (o.geometry !== g) o.geometry = g; } }
+}
+// people and cars behind buildings; the boxes are generous so that raised arms, guns and open doors stay inside
+function movingThings(test) {
+	for (const n of npcs) if (n.model.visible) test(n.model, n.pos.x, n.pos.y + 1, n.pos.z, 2.2);
+	for (const c of cars) if (c.obj.visible) test(c.obj, c.pos.x, c.pos.y + 1, c.pos.z, 6);
 }
 function render(dt) {
 	cullChunks();
+	occlusion.show();
 	if (!game.inside) world.clutter?.update(camera, photo.active);
 	updateWaterMode();
+	// positions first (once for all passes): hidden things still cast shadows from where they are now
+	scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false;
+	if (!game.inside && !photo.active) occlusion.update(camera, chunkObjs, movingThings, cullChunks.reach);
 	// shadows are redrawn every other frame (every third when the device struggles); the sun moves slowly
 	renderer.shadowMap.autoUpdate = false; if ((render.f = (render.f || 0) + 1) % (DR.level ? 3 : 2) === 0) renderer.shadowMap.needsUpdate = true;
 	grade.uniforms.time.value = game.time; grade.uniforms.toneMappingExposure.value = renderer.toneMappingExposure;
 	renderer.info.autoReset = false; renderer.info.reset();
 	composer.render(dt);
+	scene.matrixWorldAutoUpdate = true;
 }
 
 
@@ -4165,6 +4179,6 @@ window.eungaeOnline = {
 window.eungaeOnline.subscribe = window.eungaeOnline.on_;
 
 // debug/testing hooks
-window.__game = { snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, TURFS: () => TURFS, placeNPC, RXZ: [RX, RZ] };
+window.__game = { occlusion, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, TURFS: () => TURFS, placeNPC, RXZ: [RX, RZ] };
 Object.defineProperty(window.__game, 'cullChunks', { get: () => cullChunks });
 window.__craftSpots = craftSpots; window.__life = () => life; window.__living = () => living; window.__fun = () => fun;
