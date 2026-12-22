@@ -1,11 +1,10 @@
-// Off-duty life: home interiors, fight club, dogs and fishing. This file finds their places in town, opens and closes
+// Off-duty life: home interiors, fight club and fishing. This file finds their places in town, opens and closes
 // the indoor rooms, and routes prompts, shops and phone pages; each feature lives in its own module.
 import * as THREE from 'three';
 import * as T from './tex.js';
 import { world, groundY, buildGrid, solidsNear } from './world.js';
 import { createHome, kit } from './home.js';
 import { createFight } from './fight.js';
-import { createPets } from './pets.js';
 import { createFishing } from './fishing.js';
 import { createBuildings } from './buildings.js';
 import { createMetro } from './metro.js';
@@ -28,7 +27,7 @@ export function createLiving(base) {
 	}));
 	const spots = {};
 	const fishing = createFishing(ctx); ctx.pier = fishing.pier;
-	const pets = ctx.pets = createPets(ctx), home = createHome(ctx), fight = createFight(ctx), bldg = createBuildings(ctx, home), metro = createMetro(ctx);
+	const home = createHome(ctx), fight = createFight(ctx), bldg = createBuildings(ctx, home), metro = createMetro(ctx);
 	const rooms = { home, fight, bldg, metro }, room = () => rooms[game.inside.kind];
 
 	// ------------------------------------------------ places in town
@@ -44,7 +43,6 @@ export function createLiving(base) {
 			c.sort((a, b) => a[0] - b[0]); const q = c[0] || [0, start.x, start.z]; const s = { x: q[1], z: q[2] }; taken.push(s); return s;
 		};
 		spots.fight = { ...pick(['harbor', 'industrial', 'port', 'commercial']), name: '지하 격투장', col: '#ff5a5a', hex: 0xff3a3a, bg: '#1a0a0a', fg: '#ff5040' };
-		spots.pet = { ...pick(['commercial', 'market', 'apartments', 'homes']), name: '응애 펫샵', col: '#ffb0d8', hex: 0xffb0d8, bg: '#5a2340', fg: '#ffe6f2' };
 		const [px, pz] = fishing.pier(); spots.fish = { x: px - 3.2, z: pz - 2, name: '부두 낚시점', col: '#5ad0ff', hex: 0x5ad0ff, bg: '#123a4c', fg: '#e8f8ff' };
 		for (const k in spots) {
 			const s = spots[k], y = groundY(s.x, s.z), g = new THREE.Group(), q = kit();
@@ -66,13 +64,13 @@ export function createLiving(base) {
 		const p = base.player(); z.back = z.back.clone(); game.inside = z; world.zone = { solids: z.solids, h: z.h }; scene.add(z.group);
 		base.hideCity(); base.setFar(70);
 		p.pos.copy(z.spawn); p.vel.set(0, 0, 0); p.onGround = true; p.yaw = p.camYaw = z.yaw; p.camPitch = -.08; base.snap(); base.mouse.right = false;
-		pets.toHeel(); toast(z.name);
+		toast(z.name);
 	}
 	function leave(roof = null) { // back to the street, or up to a roof exit { x, y, z, yaw }
 		const z = game.inside; if (!z) return; const p = base.player();
 		room().dispose(); scene.remove(z.group); game.inside = null; world.zone = null; base.setFar(4000);
 		if (roof) p.pos.copy(roof); else p.pos.set(z.back.x, groundY(z.back.x, z.back.z), z.back.z);
-		p.vel.set(0, 0, 0); p.onGround = true; p.yaw = p.camYaw = roof ? roof.yaw : z.backYaw || 0; base.snap(); pets.toHeel(); save();
+		p.vel.set(0, 0, 0); p.onGround = true; p.yaw = p.camYaw = roof ? roof.yaw : z.backYaw || 0; base.snap(); save();
 	}
 	// one strong lamp (the shared effect light) plus soft fill; adding real lights would recompile every shader
 	function light(L) {
@@ -99,30 +97,25 @@ export function createLiving(base) {
 		return `<kbd>F</kbd> ${h.name} 들어가기 · <kbd>R</kbd> 휴식·저장`;
 	}
 	function prompt(near) {
-		const P = [['fight', '<kbd>F</kbd> 지하 격투장 들어가기'], ['pet', '<kbd>F</kbd> 응애 펫샵 · 강아지 데려오기'], ['fish', '<kbd>F</kbd> 부두 낚시점 · 낚싯대·물고기 팔기']];
+		const P = [['fight', '<kbd>F</kbd> 지하 격투장 들어가기'], ['fish', '<kbd>F</kbd> 부두 낚시점 · 낚싯대·물고기 팔기']];
 		for (const [k, t] of P) if (near(spots[k], 2.8)) {
-			if (pressed.has('f')) { if (k === 'fight') { if (game.wanted) toast('수배 중에는 들여보내 주지 않아요'); else fight.enter(new V3(spots.fight.x, 0, spots.fight.z + .8)); } else base.openShop(k === 'pet' ? 'petshop' : 'fishshop'); }
+			if (pressed.has('f')) { if (k === 'fight') { if (game.wanted) toast('수배 중에는 들여보내 주지 않아요'); else fight.enter(new V3(spots.fight.x, 0, spots.fight.z + .8)); } else base.openShop('fishshop'); }
 			return t;
 		}
 		return metro.prompt() || fishing.prompt();
 	}
-	function petPrompt() { if (!pets.canPet()) return ''; if (pressed.has('r')) pets.pet(); return `<kbd>R</kbd> ${pets.rec().name} 쓰다듬기`; }
 	const interact = dt => { return room().interact(dt); };
 	function shop(kind, list) {
-		if (kind === 'petshop') { pets.shop(list); return true; }
 		if (kind === 'fishshop') { fishing.shop(list); return true; }
 		return game.inside ? room().shop(kind, list) : false;
 	}
 	let tick = 0;
-	function update(dt) {
-		pets.update(dt);
+	function update() {
 		if (!game.inside && (tick = (tick + 1) % 30) === 0) for (const k in spots) spots[k].group.visible = Math.hypot(spots[k].x - camera.position.x, spots[k].z - camera.position.z) < 160;
 	}
 	return {
-		placeSpots, spots, homePrompt, prompt, petPrompt, enterPrompt: bldg.enterPrompt, roofPrompt: bldg.roofPrompt, interact, shop, update, leave, light, home, fight, pets, fishing, bldg, metro,
+		placeSpots, spots, homePrompt, prompt, enterPrompt: bldg.enterPrompt, roofPrompt: bldg.roofPrompt, interact, shop, update, leave, light, home, fight, fishing, bldg, metro,
 		forceOut() { fishing.stop(); if (game.inside) leave(); },
-		app(id) { if (id === 'pet') { pets.app(); return true; } return false; },
-		petTag: () => pets.dog && pets.dog.m.visible ? pets.rec()?.breed : undefined,
-		places: () => Object.values(spots).map((s, i) => ({ x: s.x, z: s.z, col: s.col, label: s.name, k: ['fight', 'pet', 'fish'][i] })),
+		places: () => Object.values(spots).map((s, i) => ({ x: s.x, z: s.z, col: s.col, label: s.name, k: ['fight', 'fish'][i] })),
 	};
 }

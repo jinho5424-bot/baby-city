@@ -71,7 +71,6 @@ export const FURN = {
 	piano: { name: '업라이트 피아노', price: 16000, w: 1.5, d: 1.1, h: 1.25, use: 'piano', d_: '연주하기', make: () => { const k = kit().add('black', box(1.5, 1.25, .34), 0, .63, -.36).add('black', box(1.5, .12, .34), 0, .68, -.06).add('white', box(1.36, .03, .15, .005), 0, .755, 0); for (let i = 0; i < 28; i++) if (![2, 6].includes(i % 7)) k.add('black', box(.022, .025, .09, .004), -.63 + i * .048, .775, -.03); return legs(k.add('dark', box(.7, .07, .32, .03), 0, .47, .36), 'black', 1.4, .7, .6).add('black', cyl(.02, .02, .45, 8), -.28, .22, .36).add('black', cyl(.02, .02, .45, 8), .28, .22, .36); } },
 	pool: { name: '당구대', price: 8000, w: 2.5, d: 1.4, h: .85, make: () => { const k = legs(kit().add('dark', box(2.5, .16, 1.4), 0, .74, 0).add('felt', box(2.24, .02, 1.14, .004), 0, .825, 0), 'dark', 2.4, 1.3, .68, .07); for (const s of [-1, 1]) k.add('dark', box(2.5, .07, .12), 0, .85, s * .64).add('dark', box(.12, .07, 1.4), s * 1.19, .85, 0); const c = ['white', 'red', 'gold', 'blue', 'black', 'green']; for (let i = 0; i < 10; i++) k.add(c[i % 6], new THREE.SphereGeometry(.029, 10, 8), i ? .4 + (i % 4) * .055 : -.6, .864, i ? ((i * 7) % 5 - 2) * .05 : 0); return k; } },
 	arcade: { name: '오락기', price: 6000, w: .8, d: .85, h: 1.8, use: 'arcade', d_: '볼링과 골프를 공짜로', make: () => kit().add('blue', box(.8, 1.8, .6), 0, .9, -.12).add('red', box(.74, .22, .04), 0, 1.66, .19).add('screen', box(.64, .5, .02, .005), 0, 1.3, .185, -.12).add('black', box(.76, .08, .36), 0, .95, .28, .15).add('gold', new THREE.SphereGeometry(.03, 10, 8), -.2, 1.08, .28).add('black', cyl(.008, .008, .1, 6), -.2, 1.02, .28).add('red', cyl(.025, .025, .03, 12), .08, 1, .27).add('green', cyl(.025, .025, .03, 12), .18, 1, .27) },
-	dogbed: { name: '강아지 집', price: 260, w: .9, d: .9, h: .9, use: 'dog', d_: '강아지 기분 +30', make: () => { const k = kit().add('wood', box(.85, .04, .85), 0, .03, 0).add('wood', box(.04, .55, .85), -.4, .3, 0).add('wood', box(.04, .55, .85), .4, .3, 0).add('wood', box(.85, .55, .04), 0, .3, -.4).add('wood', box(.2, .55, .04), -.32, .3, .4).add('wood', box(.2, .55, .04), .32, .3, .4); for (const s of [-1, 1]) k.add('red', box(.56, .04, .96), s * .24, .72, 0, 0, 0, -s * .62); return k.add('cloth', box(.7, .06, .7, .03), 0, .08, 0); } },
 };
 let _art = null;
 function artTex() {
@@ -119,7 +118,8 @@ export function createHome(ctx) {
 	const data = id => S.homes[id] ||= { wall: 0, floor: 0, items: [{ t: 'bed', x: -1.9, z: 1.6, r: 0 }, { t: 'lamp', x: -.9, z: 2.3, r: 0 }] };
 	function enter(id, name, back) {
 		const [w, d, h, cap] = SIZES[id] || SIZES.base, D = data(id);
-		for (const it of D.items) if (FURN[it.t] && !FURN[it.t].wall) { const [fw, fd] = foot(it); it.x = clamp(it.x, -w / 2 + fw / 2 + .02, w / 2 - fw / 2 - .02); it.z = clamp(it.z, -d / 2 + fd / 2 + .02, d / 2 - fd / 2 - .02); }
+		D.items = D.items.filter(it => FURN[it.t]); // furniture that is no longer sold
+		for (const it of D.items) if (!FURN[it.t].wall) { const [fw, fd] = foot(it); it.x = clamp(it.x, -w / 2 + fw / 2 + .02, w / 2 - fw / 2 - .02); it.z = clamp(it.z, -d / 2 + fd / 2 + .02, d / 2 - fd / 2 - .02); }
 		room = { id, name, w, d, h, cap, D, objs: [] };
 		build(); ctx.openZone({ kind: 'home', name, back, group: room.group, solids: room.solids, h, spawn: new V3(CX + room.door, 0, -d / 2 + 1.9), yaw: 0, light: { y: h - .95, i: 8 + w * d * .14, color: 0xffe2bd, dist: 30 }, env: .42, hemi: .55, sun: true });
 		if (!S.homeTip) { S.homeTip = 1; toast('🏠 내 집! R로 가구를 사서 꾸미고, 가구 앞에서 F로 사용해요'); }
@@ -155,7 +155,7 @@ export function createHome(ctx) {
 			const L = d * .42, x = -w * .14, pw = wallMesh(L, h, [], wall); pw.position.set(CX + x, 0, d / 2 - L / 2); pw.rotation.y = Math.PI / 2; g.add(pw); room.shell.push({ x0: CX + x - .01, z0: d / 2 - L, x1: CX + x + .17, z1: d / 2, h: 9, kind: 'building' }); room.part = room.shell.at(-1);
 		} else room.part = null;
 		room.solids = []; room.objs = [];
-		for (const it of D.items) if (FURN[it.t]) { const o = make(it.t); put(o, it); g.add(o); room.objs.push({ it, o }); }
+		for (const it of D.items) { const o = make(it.t); put(o, it); g.add(o); room.objs.push({ it, o }); }
 		solids();
 	}
 	const rect = it => { const [fw, fd] = foot(it); return { x0: CX + it.x - fw / 2, z0: it.z - fd / 2, x1: CX + it.x + fw / 2, z1: it.z + fd / 2 }; };
@@ -202,7 +202,7 @@ export function createHome(ctx) {
 		return `${f.name}${ghost.ok ? '' : ' · 자리가 부족해요'} · 걸어 다니며 위치를 정하세요`;
 	}
 	// ------------------------------------------------ inside
-	const USE = { sleep: '잠자기·저장', rest: '앉아서 쉬기', tv: 'TV 켜기·끄기', fridge: '간식 꺼내 먹기', cook: '요리해 먹기', pc: '주식 거래', fish: '물고기 구경', safe: '금고 열기', guns: '무기 고르기', trophy: '기록 보기', gym: '운동하기', piano: '연주하기', arcade: '게임하기', dog: '강아지 쉬게 하기' };
+	const USE = { sleep: '잠자기·저장', rest: '앉아서 쉬기', tv: 'TV 켜기·끄기', fridge: '간식 꺼내 먹기', cook: '요리해 먹기', pc: '주식 거래', fish: '물고기 구경', safe: '금고 열기', guns: '무기 고르기', trophy: '기록 보기', gym: '운동하기', piano: '연주하기', arcade: '게임하기' };
 	const wait = (k, sec, msg) => { const t = (game.homeCd ||= {}); if (t[k] > game.time) { toast(msg); return false; } t[k] = game.time + sec; return true; };
 	function use(k, o) {
 		if (k === 'sleep') ctx.sleep();
@@ -216,7 +216,6 @@ export function createHome(ctx) {
 		else if (k === 'trophy') { const f = S.fight || {}; toast(`🏆 격투장 ${f.w || 0}승 ${f.l || 0}패 · 이긴 상대 ${f.best || 0}/6`); }
 		else if (k === 'gym') { if ((S.energy ?? 100) < 10) toast('너무 피곤해서 못 하겠어요'); else if (wait('gym', 8, '숨 좀 고르고요')) { S.energy -= 7; ctx.skillUp('strength', .7); ctx.thud(.4); toast('🏋️ 하나 더! · 근력 상승'); } }
 		else if (k === 'piano') { if (useT > game.time) return; useT = game.time + 5; const N = [262, 330, 392, 523, 494, 392, 440, 349, 330, 294, 330, 262]; N.forEach((f, i) => setTimeout(() => { ctx.tone(f, .7, 'triangle', .1); if (i % 4 === 0) ctx.tone(f / 2, 1.2, 'sine', .08); }, i * 330)); }
-		else if (k === 'dog') { const r = ctx.pets.rec(); if (!r) toast('펫샵에서 강아지를 데려오면 여기서 쉬어요'); else if (wait('dog', 60, '방금 쉬었어요')) { r.mood = Math.min(100, r.mood + 30); toast(`🐶 ${r.name}이(가) 편하게 쉬었어요 · 기분 +30`); } }
 	}
 	function nearest() {
 		const p = ctx.player(), a = p.camYaw; let best = null, bs = 1e9;
