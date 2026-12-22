@@ -263,9 +263,18 @@ export function pose(h, s, K, owner) {
 	if (s.look !== undefined || m.lk) { const a = s.look === undefined ? 0 : clamp(wrap(s.look - yaw), -1.15, 1.15); m.lk = lerp(m.lk || 0, a, e(6)); if (Math.abs(m.lk) < .005) m.lk = 0; turnBy(B.neck, 0, 1, 0, m.lk * .4); turnBy(B.head, 0, 1, 0, m.lk * .5); }
 	// ---- knees give way a little when hit in the legs or landing
 	const drop = clamp(m.buckle.x, 0, .3); plant(h, m, s, K, drop, yaw, e);
+	if (s.yield || m.kn > .01) kneel(m, s, K, e);
 	if (m.up > 0) { const lo = Math.min(P[1] - .1, P[28] - .03, P[40] - .03, P[46] - .06, P[58] - .06, P[52] - .02, P[64] - .02); for (let i = 1; i < NB * 3; i += 3) P[i] -= lo; } // something always touches the ground while getting up
 	finish(h, m, K, dt);
 	return true;
+}
+// giving up: down on both knees, hands behind the head
+function kneel(m, s, K, e) {
+	m.kn = lerp(m.kn || 0, s.yield ? 1 : 0, e(4)); const w = smooth(0, 1, m.kn), a = smooth(.3, 1, m.kn), H = B.head * 3;
+	const legs = [[B.thighL, B.calfL, B.footL, .12], [B.thighR, B.calfR, B.footR, -.12]].map(([t, c, f, x]) => [t, c, f, x, P[f * 3], P[f * 3 + 1], P[f * 3 + 2], Math.hypot(K.off[c * 3], K.off[c * 3 + 1], K.off[c * 3 + 2]), Math.hypot(K.off[f * 3], K.off[f * 3 + 1], K.off[f * 3 + 2])]);
+	const down = (P[B.thighL * 3 + 1] - legs[0][7] - .06) * w; for (let i = 1; i < NB * 3; i += 3) P[i] -= down;
+	for (const [t, c, f, x, fx, fy, fz, , shin] of legs) reach(t, c, f, lerp(fx, x, w), lerp(fy, .1, w), lerp(fz, P[2] - shin * .97, w), 0, -.3, 1);
+	reach(B.armL, B.foreL, B.handL, P[H] + .09, P[H + 1] + .03, P[H + 2] - .1, 1, .25, .1, a); reach(B.armR, B.foreR, B.handR, P[H] - .09, P[H + 1] + .03, P[H + 2] - .1, -1, .25, .1, a);
 }
 // behind the wheel: hips at the seat, hands on the wheel at (x y z) in the body's space
 export function seat(h, s, K) {
@@ -354,7 +363,7 @@ function startFall(h, m, s, K) {
 function lie(h, m, s, K, owner, dt) {
 	const R = m.rag, up = !s.dead && !s.down && !(s.fall > m.upAt);
 	if (!up) {
-		if (R.asleep && m.frozen) { place(h, R, owner); return true; }
+		if (R.asleep && m.frozen) { place(h, R, owner); W.set(m.q); P.set(m.p); return true; }
 		if (s.down && !s.dead && clock > (R.squirm || 0)) { R.squirm = clock + .7 + Math.random() * 1.1; RD.squirm(R); } // in pain
 		place(h, R, owner); RD.read(R, h, K, W, P); m.eye = RD.eye(R) - h.position.y; m.q.set(W); m.p.set(P.subarray(0, 3)); m.frozen = R.asleep; m.x = h.position.x; m.z = h.position.z; m.vx = m.vz = m.ax = m.az = 0; return true;
 	}

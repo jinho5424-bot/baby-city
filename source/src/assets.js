@@ -133,7 +133,7 @@ function makeRig(t) {
 
 // recorded motion for a body: with an avatar on, its skeleton; otherwise the stand-in's joints. false = not possible (yet), use poseHuman
 export function motion(h, s, owner) {
-	if (!MO.ready() || s.sit || s.yield) return false;
+	if (!MO.ready() || s.sit) return false;
 	const R = h.userData.rig; if (!R && !stand.K) return false;
 	const K = R ? R.K : stand.K; if (!MO.pose(h, s, K, owner)) return false;
 	h.userData.ps = s;
