@@ -17,7 +17,7 @@ const AIM_MAX = .95;   // the aim point stays within this angle of the nose, so 
 const RANGE = 2600;    // metres from the town before the aircraft is turned back
 export const BOOST_T = 7; // seconds of boost in a full tank
 
-// ctx: craft.js context plus { place, crash, hits(p, r), ground(p) }
+// ctx: craft.js context plus { place, crash, hits(p, r), ground(p), avionics, sight(u): bomb sight data or null }
 export function createFlight(ctx) {
 	const { camera } = ctx;
 
@@ -47,7 +47,7 @@ export function createFlight(ctx) {
 		if (inp.pitch) u.aimP = clamp(u.pitch + inp.pitch * pRate / LEAD, -1.35, 1.35); else if (u.keyP) u.aimP = clamp(u.pitch + u.wp * .1, -1.35, 1.35);
 		u.keyT = !!inp.turn; u.keyP = !!inp.pitch;
 		u.aimA = u.a + clamp(wrapA(u.aimA - u.a), -AIM_MAX, AIM_MAX); u.aimP = clamp(u.aimP, u.pitch - AIM_MAX, u.pitch + AIM_MAX);
-		const k = ease(resp, dt);
+		const k = ease(resp, dt); u.load = clamp(Math.hypot(u.wa / rate, u.wp / pRate * .9), 0, 1);
 		u.wa = lerp(u.wa, clamp((u.aimA - u.a) * LEAD, -rate, rate), k); u.wp = lerp(u.wp, clamp((u.aimP - u.pitch) * LEAD, -pRate, pRate), k);
 	}
 	function turnBack(u, dt) {
@@ -131,8 +131,10 @@ export function createFlight(ctx) {
 		const k = snap ? 1 : ease(13, dt);
 		cs.a += wrapA(ta - cs.a) * k; cs.p = lerp(cs.p, tp, k); cs.d = lerp(snap ? dist : cs.d, dist * (1 + fast * .12 + u.kick * .22), snap ? 1 : ease(4, dt));
 		dirOf(cs.a, cs.p, look);
-		u.obj.visible = !first;
-		if (first) {
+		const sight = ctx.sight(u); u.obj.visible = !first && !sight;
+		if (sight) { // looking down from the belly at the point where a bomb would land
+			camera.position.copy(u.pos); camera.position.y -= 1; look.copy(sight.p).sub(camera.position).normalize();
+		} else if (first) {
 			dirOf(u.a, u.pitch, camera.position).multiplyScalar(D.eye[1]).add(u.pos); camera.position.y += D.eye[0];
 			look.lerp(dirOf(u.a, u.pitch), .5).normalize();
 		} else {
@@ -140,14 +142,15 @@ export function createFlight(ctx) {
 			camera.position.y = Math.max(camera.position.y, groundY(camera.position.x, camera.position.z) + 1);
 		}
 		const sh = (ctx.game.shake || 0) * .5 + u.kick * .06; if (sh > .01) camera.position.add(new V3(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(sh));
-		camera.lookAt(look.add(camera.position)); camera.rotateZ(-u.roll * (first ? .85 : .16));
-		cs.fov = snap ? ctx.S.fov : camera.fov; camera.fov = lerp(cs.fov, Math.min(110, ctx.S.fov * (1 + fast * .1 + u.kick * .16)), ease(6, dt)); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); // the marks below are placed with this frame's camera
-		hud(u);
+		if (sight) camera.up.set(Math.sin(u.a), .001, Math.cos(u.a)); camera.lookAt(look.add(camera.position)); camera.up.set(0, 1, 0); if (!sight) camera.rotateZ(-u.roll * (first ? .85 : .16));
+		cs.fov = snap ? ctx.S.fov : camera.fov; camera.fov = lerp(cs.fov, sight ? clamp(2 * Math.atan(75 / Math.max(60, sight.p.distanceTo(u.pos))) * 57.3, 16, 60) : Math.min(110, ctx.S.fov * (1 + fast * .1 + u.kick * .16)), ease(sight ? 9 : 6, dt)); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); // the marks below are placed with this frame's camera
+		hud(u, sight);
 	}
 	// ---------------------------------------------------------------- aim ring (where you point) and nose mark (where the aircraft points)
 	const box = document.getElementById('flyHud'), nose = document.getElementById('flyNose'), bar = document.getElementById('flyBoost'), np = new V3();
-	function hud(u) {
+	function hud(u, sight) {
 		if (box.hidden) box.hidden = false;
+		if (u.D.plate) ctx.avionics.draw(u, sight); box.classList.toggle('sight', !!sight);
 		np.copy(u.D.kind === 'heli' ? dirOf(u.a, cs.p) : dirOf(u.a, u.pitch)).multiplyScalar(600).add(camera.position).project(camera);
 		const vis = np.z < 1 && Math.abs(np.x) < 1 && Math.abs(np.y) < 1; nose.hidden = !vis;
 		if (vis) { nose.style.left = (np.x + 1) * 50 + '%'; nose.style.top = (1 - np.y) * 50 + '%'; }
@@ -161,7 +164,7 @@ export function createFlight(ctx) {
 		if (t) np.copy(t.pos).setY(t.pos.y + 1).project(camera);
 		mark.hidden = !t || np.z > 1; if (!mark.hidden) { mark.style.left = (np.x + 1) * 50 + '%'; mark.style.top = (1 - np.y) * 50 + '%'; }
 	}
-	function off(u) { box.hidden = true; mark.hidden = true; locked = null; if (u) u.obj.visible = true; }
+	function off(u) { box.hidden = true; ctx.avionics.off(); mark.hidden = true; locked = null; if (u) u.obj.visible = true; }
 
 	// guns and missiles go where the ring is, as long as the nose is roughly there too
 	function aimDir(u, f) { const a = dirOf(u.aimA, u.aimP); return a.angleTo(f) < .2 ? a : f.clone(); }

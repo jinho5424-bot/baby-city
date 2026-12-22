@@ -63,16 +63,17 @@ export function createAdmin(c) {
 	// ---------------------------------------------------------------- shared actions
 	const me = () => c.player();
 	const addCash = n => { S.cash = Math.min(CASH_MAX, S.cash + n); toast(`+${fmt(n)}`); };
+	function leaveAir() { const u = game.ride; if (u) { c.craft.leave(true); c.craft.respawn(u.type); } c.craft.eject.end(); }
 	function onFoot() { // out of any aircraft, drone, car and building
 		if (game.drone) c.endDrone();
-		const u = game.ride; if (u) { c.craft.leave(true); c.craft.respawn(u.type); }
+		leaveAir();
 		if (me().car) c.exitCar(true);
 		c.living.forceOut();
 	}
 	function teleport(x, z, name) {
 		if (me().dead) { toast('부활한 뒤에 이동할 수 있어요'); return; }
 		if (game.drone) c.endDrone();
-		const u = game.ride; if (u) { c.craft.leave(true); c.craft.respawn(u.type); }
+		leaveAir();
 		c.teleport(x, z); if (name) toast(`📍 ${name}`);
 	}
 	const gunFull = i => { const w = c.WEAPONS[i]; S.ammo[i] = { mag: c.weaponCap(i), res: w.reserve }; };
@@ -164,7 +165,7 @@ export function createAdmin(c) {
 			for (const [col, nm] of c.PAINTS) btn(nm, () => { m.color = col; c.applyTune(car); }, { on: m.color === col });
 		},
 		air() {
-			sec('켜고 끄기'); tog('infCraft', '비행기 전부 무한', '미사일·폭탄·부스트·내구도');
+			sec('켜고 끄기'); tog('infCraft', '비행기 전부 무한', '미사일·폭탄·플레어·부스트·내구도');
 			btn('🎁 모두 받기 + 풀업', () => { c.craft.giveAll(); for (const t in MILITARY) maxAir(t); toast('비행기와 배를 전부 받았습니다'); });
 			sec('바로 타기', '비행기와 헬기는 하늘에서, 배는 바다에서 시작해요.');
 			for (const t in CRAFT) btn(CRAFT[t].name, () => { if (me().dead) return toast('부활한 뒤에 탈 수 있어요'); onFoot(); (S.crafts ||= {})[t] = 1; c.craft.launch(t); }, { close: true, sub: CRAFT[t].role || { boat: '배', heli: '헬기', plane: '비행기' }[CRAFT[t].kind] });
