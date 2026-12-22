@@ -5,7 +5,8 @@ import { CRAFT } from './craft.js';
 import { MILITARY, PAINTS as AIR_PAINTS, upgradesFor } from './military.js';
 import { FISH, RODS } from './fishing.js';
 import { FIGHTERS } from './fight.js';
-import { BUSINESSES, STOCKS, CLOTHES, TATTOOS } from './life.js';
+import { STOCKS, CLOTHES, TATTOOS } from './life.js';
+import { BUSINESSES } from './business.js';
 import { VESTS } from './armor.js';
 import { AMOUNT } from './riders.js';
 
@@ -191,7 +192,8 @@ export function createAdmin(c) {
 			sec('차고'); for (const g of c.GARAGES) btn(g.name, () => { flip(S.garages, g.id); showMarks(); }, { on: S.garages.includes(g.id) });
 			sec('사업'); btn('🏢 사업 전부', () => { S.biz = BUSINESSES.map(b => b.id); toast('사업체를 전부 받았습니다'); });
 			for (const b of BUSINESSES) btn(b.name, () => flip(S.biz, b.id), { on: S.biz.includes(b.id), sub: `시간당 ${fmt(b.hr)}` });
-			const pot = BUSINESSES.reduce((a, b) => a + (S.biz.includes(b.id) ? b.hr * 48 : 0), 0); btn('💵 수익 48시간치 채우기', () => { S.bizPot = pot; toast('휴대폰 사업 앱에서 받으세요'); }, { off: !pot });
+			btn('⬆️ 가진 사업 풀업', () => { for (const id of S.biz) c.biz.max(id); toast('가진 사업체가 모두 최고 단계가 됐어요'); }, { off: !S.biz.length }); btn('💵 수익 48시간치 채우기', () => { c.biz.fill(); toast('휴대폰 사업 앱에서 받으세요'); }, { off: !S.biz.length });
+			for (const [k, t] of [['rush', '🔥 손님 폭주'], ['broke', '🔧 고장'], ['rob', '🚨 강도']]) btn(t, () => { c.biz.event(k); }, { off: !S.biz.length, close: k === 'rob' });
 			sec('주식'); const k = c.life.market();
 			btn('📈 전부 2배로', () => { for (const s of STOCKS) k.px[s.id] = Math.min(1e6, Math.round(k.px[s.id] * 200) / 100); toast('모든 주식이 2배가 됐어요'); }); btn('📉 전부 반값', () => { for (const s of STOCKS) k.px[s.id] = Math.max(.5, Math.round(k.px[s.id] * 50) / 100); toast('모든 주식이 반값이 됐어요'); });
 			for (const s of STOCKS) btn(`${s.name} 100주`, () => { k.hold[s.id] += 100; toast(`${s.name} 100주를 받았습니다`); }, { sub: `$${k.px[s.id].toFixed(2)} · ${k.hold[s.id]}주 보유` });
