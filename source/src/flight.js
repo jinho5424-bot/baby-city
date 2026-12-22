@@ -153,10 +153,15 @@ export function createFlight(ctx) {
 		if (vis) { nose.style.left = (np.x + 1) * 50 + '%'; nose.style.top = (1 - np.y) * 50 + '%'; }
 		bar.style.width = Math.round(u.boost * 100) + '%'; bar.parentNode.classList.toggle('on', u.boosting);
 	}
-	function off(u) { box.hidden = true; if (u) u.obj.visible = true; }
+	const mark = document.getElementById('flyLock');
+	function lock(t) {
+		if (t) np.copy(t.pos).setY(t.pos.y + 1).project(camera);
+		mark.hidden = !t || np.z > 1; if (!mark.hidden) { mark.style.left = (np.x + 1) * 50 + '%'; mark.style.top = (1 - np.y) * 50 + '%'; }
+	}
+	function off(u) { box.hidden = true; mark.hidden = true; if (u) u.obj.visible = true; }
 
 	// guns and missiles go where the ring is, as long as the nose is roughly there too
 	function aimDir(u, f) { const a = dirOf(u.aimA, u.aimP); return a.angleTo(f) < .2 ? a : f.clone(); }
 	const sound = u => u.D.kind === 'heli' ? { rpm: 34 + u.rpm * 26 + u.v * .15, cut: 260 + u.v * 6, gain: .02 + u.rpm * .06 } : { rpm: 50 + u.thr * 45 + u.v * .22 + u.kick * 30, cut: 350 + u.thr * 700 + u.kick * 900, gain: .04 + u.thr * .05 + u.kick * .03 };
-	return { reset, plane, heli, view, off, aimDir, sound };
+	return { reset, plane, heli, view, off, lock, aimDir, sound };
 }

@@ -749,6 +749,36 @@ export function buildWorld(scene, env) {
 		}
 		world.labels.push({ x: cx, z: cz, name: ['homes', 'commercial', 'apartments', 'downtown', 'park', 'gas', 'beach'].includes(special) && (i >= 8 || j >= 4) ? '' : name || '' });
 	}
+	// ----- air base on the north shore: apron, runway, hangar and tower
+	const AB = { x0: 170, x1: 560, z0: Z0 - 66, z1: Z0 };
+	{
+		const slots = {}, park = [['fa50', 12], ['kf21', 14], ['jet', 16], ['a10', 20], ['ah64', 17], ['b1b', 32], ['b52', 45], ['bomber', 56]], apZ = AB.z0 + 21;
+		for (let x = AB.x0; x < AB.x1; x += 39) { // tiles, so that they fall into the right chunks
+			const x1 = Math.min(AB.x1, x + 39); B.add('road', planeAt(x, AB.z0, x1, AB.z0 + 18, .01, 8)); B.add('lot', planeAt(x, apZ - 3, x1, AB.z1, .01, 3), 0xb9bcbc);
+			markX(x + 6, x + 26, AB.z0 + 9, .5, WHT); for (const z of [AB.z0 + 1, AB.z0 + 17]) markX(x, x1, z, .3, WHT);
+		}
+		for (const s of [AB.x0 + 3, AB.x1 - 15]) for (let k = 0; k < 7; k++) B.add('mark', planeAt(s, AB.z0 + 2.4 + k * 2.1, s + 12, AB.z0 + 3.4 + k * 2.1, .022), WHT);
+		let x = AB.x0 + 62;
+		for (const [t, w] of park) {
+			const cx = x + w / 2, cz = t === 'b52' || t === 'b1b' ? AB.z1 - 21 : AB.z1 - 17; x += w + 4;
+			slots[t] = { x: cx, z: cz, a: Math.PI, board: { x: cx + 3, z: cz } };
+			B.add('mark', planeAt(cx - .12, apZ - 3, cx + .12, cz + 5, .022), YEL);
+		}
+		for (let lx = AB.x0; lx <= AB.x1; lx += 30) for (const z of [AB.z0 - .6, AB.z0 + 18.6]) B.add('sign', boxAt(lx - .15, 0, z - .15, lx + .15, .35, z + .15), 0xffe9a0); // runway lights
+		// hangar: open to the south, where people walk in
+		const hx = AB.x0 + 29, hz0 = AB.z1 - 40, hz1 = AB.z1 - 16, hw = 17, N = 14, rise = 11;
+		for (let k = 0; k < N; k++) { const a0 = Math.PI * k / N, a1 = Math.PI * (k + 1) / N, p = a => [hx - Math.cos(a) * hw, Math.sin(a) * rise], [ax, ay] = p(a0), [bx, by] = p(a1), l = Math.hypot(bx - ax, by - ay), g = new THREE.BoxGeometry(l + .1, .25, hz1 - hz0); g.rotateZ(Math.atan2(by - ay, bx - ax)); g.translate((ax + bx) / 2, (ay + by) / 2, (hz0 + hz1) / 2); B.add('metal', g.ni(), k % 2 ? 0x8f9a94 : 0x9aa59f); }
+		const back = new THREE.CylinderGeometry(1, 1, .3, 28, 1, false, -Math.PI / 2, Math.PI); back.rotateX(-Math.PI / 2); back.scale(hw - .1, rise - .1, 1); back.translate(hx, 0, hz0 + .3); B.add('metal', back.ni(), 0x7d8782);
+		solid(hx - hw - .2, hz0, hx - hw + .5, hz1, 8); solid(hx + hw - .5, hz0, hx + hw + .2, hz1, 8); solid(hx - hw, hz0 - .2, hx + hw, hz0 + .5, rise);
+		B.add('concrete', boxAt(hx - 3, 0, hz0 + 9, hx + 3, 1.1, hz0 + 10, 2), 0x55606a); solid(hx - 3, hz0 + 9, hx + 3, hz0 + 10, 1.1, 'prop');
+		for (let k = 0; k < 5; k++) for (const s of [-1, 1]) B.add('dark', boxAt(hx + s * 14 - .9, 0, hz0 + 3 + k * 3.6, hx + s * 14 + .9, .8, hz0 + 5.4 + k * 3.6), k % 2 ? 0x4d5a38 : 0x5b5f64);
+		// tower
+		const tx = AB.x0 + 8, tz = AB.z1 - 8; B.add('concrete', boxAt(tx - 2.4, 0, tz - 2.4, tx + 2.4, 13, tz + 2.4, 3), 0xd9d6cc); B.add('glassFront', boxAt(tx - 3.4, 13, tz - 3.4, tx + 3.4, 16, tz + 3.4), 0x9fc4d6); B.add('concrete', boxAt(tx - 3.8, 16, tz - 3.8, tx + 3.8, 16.5, tz + 3.8, 3), 0xc23a2e); B.add('metal', boxAt(tx - .08, 16.5, tz - .08, tx + .08, 21, tz + .08), 0xcccccc);
+		solid(tx - 3.4, tz - 3.4, tx + 3.4, tz + 3.4, 16.4);
+		sign('응애 공군기지', hx, rise + .9, hz1 + .2, 0, 11);
+		world.airbase = { ...AB, slots, shop: { x: hx, z: hz0 + 12 } };
+		world.labels.push({ x: (AB.x0 + AB.x1) / 2, z: AB.z0 + 30, name: '공군기지' });
+	}
 	// green belt between town and beach: forest on north/west/east, open south
 	for (let k = 0; k < 420; k++) {
 		const side = rnd();
@@ -756,7 +786,8 @@ export function buildWorld(scene, env) {
 		if (side < .4) { x = GX0 + rnd() * (GX1 - GX0); z = GZ0 + 4 + rnd() * (Z0 - GZ0 - 10); }
 		else if (side < .7) { x = GX0 + 4 + rnd() * (X0 - GX0 - 10); z = GZ0 + rnd() * (GZ1 - GZ0); }
 		else { x = X1 + 6 + rnd() * (GX1 - X1 - 10); z = GZ0 + rnd() * (GZ1 - GZ0); }
-		addInst(rnd() > .4 ? 'pine' : 'tree', x, 0, z, rnd() * 6, 1 + rnd() * .6);
+		const kind = rnd() > .4 ? 'pine' : 'tree', ry = rnd() * 6, sc = 1 + rnd() * .6; // always drawn from the dice, so the rest of the town stays as it is
+		if (!(x > AB.x0 - 8 && x < AB.x1 + 8 && z < Z0 + 2)) addInst(kind, x, 0, z, ry, sc);
 	}
 	// beach umbrellas along the south shore, a pier and a lighthouse
 	for (let x = GX0; x < GX1; x += 22) addInst('umbrella', x + rnd() * 8, -.13, GZ1 + 6 + rnd() * 8, rnd());
