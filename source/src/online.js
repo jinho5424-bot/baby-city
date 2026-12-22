@@ -28,7 +28,7 @@ function browserId() {
 }
 
 export function createOnline(ctx) {
-	// ctx: { scene, camera, getLocal(), onHit(dmg, fromName, inCar, fromId), onChat(line), onStatus(), isAdmin(), onNetError(text), shotFx(a, b, base, dist) }
+	// ctx: { scene, camera, getLocal(), onHit(dmg, fromName, inCar, fromId, push: [vx, vz] when run over by a car), onChat(line), onStatus(), isAdmin(), onNetError(text), shotFx(a, b, base, dist) }
 	const id = Math.random().toString(36).slice(2, 10);
 	const remotes = new Map();
 	let cli = null, room = '', name = '', sendT = 0, status = 'off', lastErr = '';
@@ -98,7 +98,7 @@ export function createOnline(ctx) {
 	function onEvent(m) {
 		if (m.t === 'chat') ctx.onChat?.(`${m.n}: ${String(m.x).slice(0, 120)}`, true);
 		else if (m.t === 'bye') { const r = remotes.get(m.i); if (r) { ctx.onChat?.(`🌐 ${r.name}님이 나갔습니다`); dropRemote(r); } }
-		else if (m.t === 'hit' && m.to === id) ctx.onHit?.(m.d, m.n, !!m.car, m.i);
+		else if (m.t === 'hit' && m.to === id) ctx.onHit?.(m.d, m.n, !!m.car, m.i, Array.isArray(m.ro) ? [+m.ro[0] || 0, +m.ro[1] || 0] : null);
 		else if (m.t === 'pay' && m.to === id) ctx.onPay?.(Math.max(0, Math.floor(+m.amt || 0)), m.n, m.i, String(m.memo || '').slice(0, 60));
 		else if (m.t === 'dm' && m.to === id) ctx.onDM?.(m.n, String(m.x).slice(0, 200), m.i);
 		else if (m.t === 'kill') ctx.onChat?.(m.by === id ? `💀 ${m.n}님을 쓰러뜨렸습니다!` : `💀 ${m.byn || '누군가'} → ${m.n}`);
@@ -271,6 +271,7 @@ export function createOnline(ctx) {
 		players: () => [...remotes.values()].map(r => r.name),
 		chat: text => { text = String(text).trim().slice(0, 120); if (!text || !cli) return false; emit({ t: 'chat', x: text }); ctx.onChat?.(`${name}: ${text}`, true); return true; },
 		hit: (r, dmg, car) => emit({ t: 'hit', to: r.id, d: Math.round(dmg), car: car ? 1 : 0 }),
+		runOver: (r, dmg, vel) => emit({ t: 'hit', to: r.id, d: Math.round(dmg), car: 0, ro: [r2(vel.x), r2(vel.y)] }),
 		shot: (a, b, w) => emit({ t: 'shot', a: [a.x, a.y, a.z].map(r2), b: [b.x, b.y, b.z].map(r2), w }),
 		killed: (byId, byName) => emit({ t: 'kill', by: byId, byn: byName }),
 		// money transfer to another online player (caller deducts own cash first)

@@ -50,7 +50,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v1.21.1 「빙구 시민」';
+const GAME_VERSION = 'v1.21.2 「온라인 로드킬」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
@@ -1605,7 +1605,23 @@ function updatePlayerCar(dt) {
 			}
 		}
 	}
+	if (online.on && sp > 3) runOverPlayers(c, sp, dt);
 	if (game.time % .1 < dt) tut.drive = (tut.drive || 0) + 1;
+}
+
+// run over other online players on foot: the driver decides the hit (as with shots) and the victim applies the damage
+function runOverPlayers(c, sp, dt) {
+	const f = c.fwd, reach = sp * dt; // reach: ground covered this frame, so fast cars don't skip over anyone
+	for (const r of online.remotes()) {
+		if (r.car || r.s?.c || r.s?.d || netplay.sameCrew(r) || game.time - (r.runOverT ?? -9) < 1.2) continue;
+		const dx = r.pos.x - c.pos.x, dz = r.pos.z - c.pos.z;
+		if (Math.abs(r.pos.y - c.pos.y) > 1.8) continue;
+		const along = (dx * f.x + dz * f.y) * (c.vf < 0 ? -1 : 1), side = Math.abs(dx * f.y - dz * f.x);
+		if (side > c.V.W / 2 + .35 || along > c.V.L / 2 + .35 || along < -c.V.L / 2 - .35 - reach) continue;
+		r.runOverT = game.time;
+		online.runOver(r, sp * 6, c.vel);
+		sfxThud(.7); bloodPuff(r.pos.clone().setY(r.pos.y + 1), 6); game.hitMark = .15;
+	}
 }
 
 // ================================================================ weapons & combat
@@ -3954,8 +3970,15 @@ setInterval(drawChat, 1000);
 const online = createOnline({
 	scene, camera,
 	getLocal: () => { const p = player, c = p?.car; const q = c ? c.pos : game.inside ? game.inside.back : p?.pos; return p ? { p: [q.x, q.y, q.z], yaw: p.yaw, k: p.k, run: p.run, aim: p.aim, ground: p.onGround, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, x: { ...netplay.stateExtra(), pt: living?.petTag() }, car: c ? { type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, a: c.a, vf: c.vf, steer: c.steerA } : null } : { p: [0, 0, 0] }; },
-	onHit: (dmg, from, inCar, fromId) => {
+	onHit: (dmg, from, inCar, fromId, push) => {
 		if (player.dead || game.inside) return;
+		if (push) { // run over by another player's car; the driver may not have seen us get into a car or hide yet
+			if (player.car || game.ride || game.hiding) return;
+			game.pvp = { id: fromId, name: from, t: game.time };
+			player.vel.set(clamp(push[0] * .6, -25, 25), 3, clamp(push[1] * .6, -25, 25)); player.onGround = false; sfxThud(.8);
+			bloodPuff(player.pos.clone().add(new V3(0, 1, 0)), 6); hurtPlayer(dmg);
+			return;
+		}
 		game.pvp = { id: fromId, name: from, t: game.time };
 		if (inCar && player.car) { const c = player.car; c.health = Math.max(0, c.health - dmg * .9 * (c.V.armorK || 1)); }
 		else { hurtPlayer(dmg, true); bloodPuff(player.pos.clone().add(new V3(0, 1.3, 0)), 4); }
