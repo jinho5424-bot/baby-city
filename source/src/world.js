@@ -13,7 +13,9 @@ export const ROAD = 5;      // asphalt half width
 export const WALK = 8;      // sidewalk outer edge from road centre
 export const CURB = .15;
 
+export const ZONE_X = 2000; // beyond this x there is no island, only the indoor room that is open right now (world.zone)
 export const world = {
+	zone: null, // { solids, h }
 	solids: [],    // {x0,z0,x1,z1,h,kind}
 	lots: [],
 	pois: {},      // named interaction points
@@ -882,6 +884,7 @@ export function buildGrid() {
 }
 const seen = new Set();
 export function solidsNear(x, z, r = 2) {
+	if (x > ZONE_X) return world.zone ? world.zone.solids : [];
 	const out = [];
 	seen.clear();
 	for (let gx = Math.floor((x - r) / CELL); gx <= Math.floor((x + r) / CELL); gx++)
@@ -918,6 +921,7 @@ export function raySolids(o, d, maxD) {
 		}
 		if (t > best) break;
 	}
+	if (world.zone && o.x > ZONE_X && d.y > 0) { const tc = (world.zone.h - .1 - o.y) / d.y; if (tc < best) best = Math.max(0, tc); } // ceiling
 	// ground plane
 	if (d.y < 0) { const tg = (o.y - 0) / -d.y; if (tg < best) best = tg; }
 	return best;
