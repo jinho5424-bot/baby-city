@@ -73,7 +73,7 @@ export function createSquad(A) {
 		const tgt = new V3(t.x + (rand() - .5) * .8, t.y + 1 + rand() * .6, t.z + (rand() - .5) * .8), dir = tgt.clone().sub(from).normalize();
 		n.shot = true; // the body plays the recoil
 		c.tracer(from, tgt); c.muzzleFlash(from.clone().addScaledVector(dir, .5), dir); c.sfxShot('pistol', clamp(1 - d / 60, .2, 1));
-		if (hit) { if (p.car) { p.car.health = Math.max(0, p.car.health - 3); } c.hurtPlayer(P.dmg() * (p.car ? .5 : 1), !p.car); }
+		if (hit) { if (p.car) { p.car.health = Math.max(0, p.car.health - 3); } c.hurtPlayer(P.dmg() * (p.car ? .5 : 1), !p.car, n.pos); }
 	}
 	const GANG = { hit: d => d < 12 ? .45 : .25, dmg: () => 6 + rand() * 4, gap: () => 1.1 + rand() * 1.2, range: 45 };
 	const COP = { hit: d => .3, dmg: () => 2 + game.wanted, gap: () => 2 + rand() * 1.8, range: 45 }; // several officers share what one car used to fire
@@ -200,7 +200,7 @@ export function createSquad(A) {
 	function cop(n, dt) {
 		const o = n.cop, car = o.car, gone = car.wrecked || !cars.includes(car) || car === c.player().car || !!car.owned;
 		const t = A.target(), dP = Math.hypot(t.x - n.pos.x, t.z - n.pos.z), p = c.player();
-		const back = !game.wanted || p.dead || dP > 62 || p.car && dP > 30 && Math.abs(p.car.vf) > 6;
+		const back = !game.wanted || p.dead || game.ride || dP > 62 || p.car && dP > 30 && Math.abs(p.car.vf) > 6;
 		if (!back) {
 			n.hostile = 1;
 			if (n.armHurt) { // disarmed: stay down behind the car
@@ -239,7 +239,7 @@ export function createSquad(A) {
 	function patrol(car, d, clear) {
 		if (car.parked) return true;
 		const p = c.player();
-		if (p.car || p.dead || game.hiding || game.inside || d > 27 || Math.abs(car.vf) > 2.5 || !clear) return false;
+		if (p.car || p.dead || game.ride || game.hiding || game.inside || d > 27 || Math.abs(car.vf) > 2.5 || !clear) return false;
 		return getOut(car);
 	}
 	const seesPlayer = () => npcs.some(n => n.cop && !n.dead && n.squad?.sees);
