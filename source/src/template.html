@@ -83,6 +83,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .note.now .noteHead b{color:#e7ca79}.noteNow{font-size:11px;font-weight:800;padding:2px 7px;border-radius:8px;background:#e7ca79;color:#1a2420}
 .note ul{margin:8px 0 0;padding-left:18px;font-size:14px;line-height:1.6;color:#d6dccd}
 .btn:disabled{opacity:.45;cursor:default}
+.offBox p{margin:6px 0 0}.offBox .btn:disabled{opacity:1;border-color:#7fd6a066;color:#a8e6bf}
 .row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:11px 0;border-bottom:1px solid #ffffff14;font-size:14px}
 .row select,.row input[type=range]{width:55%}
 select{background:#1f302b;color:#eee;border:1px solid #ffffff30;border-radius:6px;padding:6px}
@@ -320,6 +321,7 @@ body.pui #modeHud{top:calc(236px + var(--sat))}
 		<div class="row touchOnly"><span>📱 화면 방향</span><select id="orientIntro"><option value="landscape">가로 (게임처럼 항상 가로)</option><option value="portrait">세로</option><option value="auto">자동 (폰 방향 따라)</option></select></div>
 		<label class="chk"><input type="checkbox" id="tutOn" checked> 튜토리얼로 시작하기</label>
 		<button class="btn" id="start">게임 시작</button>
+		<div class="offBox" hidden><button class="btn ghost" type="button"></button><p class="small" role="status"></p></div>
 		<button class="btn ghost notesBtn">📋 패치노트</button>
 		<button class="btn ghost" id="resetSave">저장 데이터 초기화</button>
 		<div class="loading" id="loading"></div>
@@ -362,6 +364,7 @@ body.pui #modeHud{top:calc(236px + var(--sat))}
 			<div class="row"><span>닉네임</span><input id="onName" type="text" maxlength="12" autocomplete="off" placeholder="닉네임" style="padding:6px 8px;border-radius:6px;border:1px solid #ffffff30;background:#0008;color:#fff;font-size:16px;width:140px"></div>
 			<div class="row"><span id="onStatus" style="font-size:12px;color:#cfe">오프라인</span><select id="modeSel"><option value="online">🌐 온라인</option><option value="offline">오프라인</option></select></div>
 			<div id="onList" style="font-size:12px;color:#cfe;opacity:.85"></div>
+			<div class="offBox" hidden><button class="btn ghost" type="button"></button><p class="small" role="status"></p></div>
 		</div>
 		<div class="row"><span>코드</span><span style="display:flex;gap:6px"><input id="codeIn" type="text" autocomplete="off" placeholder="보상코드 입력" style="width:140px;padding:6px 8px;border-radius:6px;border:1px solid #ffffff30;background:#0008;color:#fff;font-size:16px"><button class="btn ghost" id="codeGo" style="padding:6px 12px">입력</button></span></div>
 		<div id="codeMsg" style="font-size:12px;color:#e7ca79;min-height:16px;margin:-4px 0 8px"></div>

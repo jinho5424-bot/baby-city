@@ -28,6 +28,9 @@ cd source && npm ci && npm run build
 ```
 게임 암호 바꾸기: `source/`에서 `npm run set-password` 후 다시 빌드. 암호는 저장소 어디에도 적으면 안 됩니다.
 
+## 데이터 없이 하기
+시작 화면의 📥 버튼이 게임 전체를 기기에 저장합니다 (`source/src/offline.js`, `source/src/sw.js`). `assets/` 파일을 더하거나 바꾸면 반드시 다시 빌드하세요. 빌드가 파일마다 해시를 `index.html`에 넣고, 바뀐 파일만 새로 받게 됩니다.
+
 ## 패치노트
 릴리스마다 `source/notes/<버전>.md` 파일을 하나 추가합니다. 게임의 시작 화면과 메뉴에 있는 패치노트에 최신순으로 표시되고, 업데이트 후 처음 켤 때 저절로 뜹니다.
 ```
