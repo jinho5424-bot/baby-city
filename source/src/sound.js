@@ -258,22 +258,25 @@ export function createSound(c) {
 		if (cash != null && S.cash < cash && still && ctx.currentTime > cashT) { cashT = ctx.currentTime + .6; foley('cash', .7); } cash = S.cash;
 		if (still) { for (const id in loops) if (!['city', 'sea', 'rain'].includes(id)) quiet(id); return; }
 		// own car
-		if (pc !== wasCar) { if (pc && !pc.V.bike) { door(true); if (kindOf(pc) !== 'electric') play('car', 'start', { vol: .5, delay: .25 }); } else if (wasCar && !dead) door(true); wasCar = pc; gear = 0; rpm = 900; }
-		if (pc && !inside && !pc.wrecked && !(pc.fuel <= 0)) {
+		if (pc !== wasCar) { if (pc?.V.light || wasCar?.V.light) ; else if (pc && !pc.V.bike) { door(true); if (kindOf(pc) !== 'electric') play('car', 'start', { vol: .5, delay: .25 }); } else if (wasCar && !dead) door(true); wasCar = pc; gear = 0; rpm = 900; }
+		if (pc?.V.light && !inside) { quiet('eng'); quiet('skid'); small('own', pc, .9, 0, 20000); }
+		else quiet('own');
+		if (pc && !pc.V.light && !inside && !pc.wrecked && !(pc.fuel <= 0)) {
 			const r = engineRpm(pc, dt), th = clamp(Math.abs(pc.throttle || 0), 0, 1), first = S.view === 'first';
 			// a motorcycle idles on its own recording
 			let m = motor(pc); if (m.p === 'moto' && m.k === 'ride' && r < (loops.eng?.key === 'idle' ? 2000 : 1500)) m = { ...m, k: 'idle', rpm: 1100, lo: .8, hi: 1.9, vol: 1 };
 			loop('eng', m.p, m.k, (.34 + th * .34 + r / 6500 * .26) * m.vol * (first ? .8 : 1), clamp(r / m.rpm, m.lo, m.hi), 0, (first && !pc.V.bike ? 700 : 1400) + r * .6 + th * 2800);
 			const sl = Math.abs(pc.slip || 0), v = Math.abs(pc.vf), sk = v > 6 ? clamp((pc.drift ? .5 : 0) + (pc.hand ? .45 : 0) + (sl - .14) * 2.5, 0, 1) : 0;
 			loop('skid', 'car', 'skid', sk * .55, .9 + v * .006, 0, 9000);
-		} else { quiet('eng'); quiet('skid'); }
+		} else if (!pc?.V.light) { quiet('eng'); quiet('skid'); }
 		// the closest other things that move: cars, and the police helicopter
 		if ((nearT -= dt) <= 0) {
 			nearT = .4; const N = c.isMobile ? 2 : 3, e = c.camera.matrixWorld.elements;
 			const dd = q => (q.pos.x - e[12]) ** 2 + (q.pos.z - e[14]) ** 2;
-			const got = inside ? [] : [...c.cars.filter(q => q !== pc && q.driver && !q.wrecked), ...others()].filter(q => dd(q) < 2500).sort((a, b) => dd(a) - dd(b)).slice(0, N);
+			const got = inside ? [] : [...c.cars.filter(q => q !== pc && q.driver && !q.V.light && !q.wrecked), ...others().filter(q => !q.V.light)].filter(q => dd(q) < 2500).sort((a, b) => dd(a) - dd(b)).slice(0, N);
 			near = Array.from({ length: N }, (_, i) => near[i] && got.includes(near[i]) ? near[i] : null);
 			for (const q of got) if (!near.includes(q)) near[near.indexOf(null)] = q;
+			rider = inside ? null : [...c.cars.filter(q => q !== pc && q.driver), ...others()].filter(q => q.V.light && dd(q) < 900).sort((a, b) => dd(a) - dd(b))[0] || null;
 			walkers = inside ? [] : [...c.npcs, ...(c.remotes?.() || [])].filter(n => !n.dead && !n.down && !n.car && !n.air && n.pos && n.model?.visible && dd(n) < 120).slice(0, c.isMobile ? 2 : 4);
 			// fetch the voices of the people right next to you before they have to speak
 			let k = 0; for (const n of c.npcs) if (!n.dead && !n.off && dd(n) < 200 && k++ < 3) need(voiceOf(n, false));
@@ -286,6 +289,7 @@ export function createSound(c) {
 			const e = c.camera.matrixWorld.elements, vx = q.vel?.x || 0, vz = q.vel?.y || 0, near_ = h.d > 1 ? (vx * (e[12] - q.pos.x) + vz * (e[14] - q.pos.z)) / h.d : 0;
 			loop('c' + i, m.p, m.k, h.g * (.15 + Math.min(.27, v * .02)) * m.vol, clamp(r / m.rpm, m.lo, m.hi) * clamp(1 + near_ / 340, .85, 1.18), h.pan, Math.min(muffle(h.d), 1200 + v * 220));
 		});
+		if (rider) { const h = hear(rider.pos, 3, 30); small('rider', rider, h.g, h.pan, muffle(h.d)); } else quiet('rider');
 		const cop = c.siren?.(); if (cop && !inside) { const h = hear(cop.pos, 12, 260); loop('siren', 'siren', 'wail', h.g * .5, 1, h.pan, muffle(h.d * .7)); } else quiet('siren');
 		// aircraft: your own (louder and higher with the throttle), or the police helicopter
 		const R = !inside && G.ride, own = R && (R.D?.kind === 'heli' || R.D?.kind === 'plane') ? R : null, thr = clamp(own?.D.kind === 'heli' ? own.rpm || 0 : own?.thr || 0, 0, 1), boost = own?.kick || 0;
@@ -321,7 +325,13 @@ export function createSound(c) {
 			if (m < 1 && (q.d += m) > (run ? 1.2 : .74)) { q.d = 0; step(n.pos, run ? .55 : .32, false, false); }
 		}
 	}
-	let walkers = [];
+	let walkers = [], rider = null;
+	// e-scooter motor, or a bicycle wheel: the freewheel ticks when nobody pedals
+	function small(id, q, g, pan, cut) {
+		const v = Math.abs(q.vf), kick = q.V.light === 'kick', L = loops[id]; if (L && L.kick !== kick) { quiet(id); if (L.g.gain.value > .02) return; try { L.src.stop(); } catch { } L.g.disconnect(); delete loops[id]; }
+		loop(id, 'micro', kick ? 'kick' : 'wheel', v < .3 ? 0 : g * (kick ? .1 + Math.min(.22, v * .018) + (q.throttle > 0 ? .06 : 0) : q.throttle > 0 ? .07 : .3), kick ? .55 + v * .075 : clamp(.35 + v * .1, .4, 1.7), pan, cut); if (loops[id]) loops[id].kick = kick;
+	}
+	const bell = (pos = null) => ok(play('micro', 'bell', { vol: .7, pos, ref: 6, max: 60, vary: pos ? .16 : .02 }));
 	function step(pos, vol, inside, own) {
 		const k = inside ? 'wood' : c.ground(pos.x, pos.z), wet = k === 'hard' && c.rain() > 0;
 		play('steps', wet && Math.random() < .5 || !inside && offshore(pos.x, pos.z) > 1.8 ? 'water' : k, { vol, vary: .16, ...(own ? {} : { pos, ref: 2.5, max: 16 }) });
@@ -348,5 +358,5 @@ export function createSound(c) {
 	const station = () => tune.st < 0 ? '' : STATIONS[tune.st].name;
 	const info = () => ({ state: ctx?.state, packs: [...packs].map(([n, p]) => n + (p.buf ? '' : '…')), loops: Object.keys(loops), live: live.size, radio: tune.st < 0 ? null : musicEl?.src.split('/').pop(), radioTime: musicEl?.currentTime, gear, rpm });
 
-	return { init, update, volume, shot, reload, dry, thud, crash, boom, thunder, at, horn, door, bark, growl, zombie, swing, foley, voice, radioNext, station, flying, info, need, has: n => !!packs.get(n)?.buf };
+	return { init, update, volume, shot, reload, dry, thud, crash, boom, thunder, at, horn, bell, door, bark, growl, zombie, swing, foley, voice, radioNext, station, flying, info, need, has: n => !!packs.get(n)?.buf };
 }
