@@ -5,7 +5,6 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
@@ -19,10 +18,12 @@ import * as LOD from './perf.js';
 import * as MO from './motion.js';
 import * as RD from './ragdoll.js';
 import { createBoarding } from './boarding.js';
+import { createSound } from './sound.js';
 import * as AS from './assets.js';
 import * as RC from './realcars.js';
 import * as AR from './armor.js';
 import { createCraft, makeCraft, CRAFT, craftSpots } from './craft.js';
+import { makeChute } from './eject.js';
 import { hangarShop } from './hangar.js';
 import { createLife, addTattoos } from './life.js';
 import { createCityView } from './cityview.js';
@@ -34,8 +35,10 @@ import { createNetPlay } from './netplay.js';
 import { createModes } from './modes.js';
 import { createSpawnGuard } from './spawnguard.js';
 import { createAI } from './ai.js';
+import { createWild } from './wild.js';
 import { world, buildWorld, buildGrid, solidsNear, groundY, floorY, collideRoof, raySolids, rayBox, districtName, RX, RZ, ROAD, WALK, CURB } from './world.js';
 import { initNotes } from './notes.js';
+import { fastAO, finalGrade, createFpsMeter } from './post.js';
 import { createImpact } from './impact.js';
 
 const $ = id => document.getElementById(id);
@@ -63,7 +66,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v1.38.0 「진짜 몸」';
+const GAME_VERSION = 'v1.43.0 「진짜 몸」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
@@ -112,7 +115,7 @@ const camera = new THREE.PerspectiveCamera(S.fov, innerWidth / innerHeight, .08,
 scene.fog = new THREE.FogExp2(0xbfd1e5, .0009);
 
 // ---- sky, sun, environment
-const sky = new Sky(); sky.scale.setScalar(3500); sky.userData.skip = true;
+const sky = new Sky(); sky.scale.setScalar(3500); sky.userData.skip = true; sky.renderOrder = 1; // after the city: only the visible part of the sky is computed
 scene.add(sky);
 const skyU = sky.material.uniforms;
 skyU.turbidity.value = 5; skyU.rayleigh.value = 1.4; skyU.mieCoefficient.value = .004; skyU.mieDirectionalG.value = .82;
@@ -205,7 +208,7 @@ const headL = new THREE.SpotLight(0xfff1d8, 0, 70, .45, .6, 1.4); headL.castShad
 const headT = new THREE.Object3D(); scene.add(headL, headT); headL.target = headT;
 
 // ================================================================ post processing
-let composer, renderPass, gtao, bloom, grade, smaa, outputPass;
+let composer, renderPass, gtao, bloom, grade, smaa;
 const QUALITY = {
 	min: { pr: .7, shadow: 0, ao: false, bloom: false, water: false, smaa: false, lamps: 2 },
 	low: { pr: .75, shadow: 1024, ao: false, bloom: false, water: false, smaa: false, lamps: 4 },
@@ -216,22 +219,6 @@ const QUALITY = {
 const isLow = () => S.quality === 'low' || S.quality === 'min';
 // drawing buffer pixels per CSS pixel before dynamic resolution
 const basePR = () => { const p = (QUALITY[S.quality] || QUALITY.low).pr; return isMobile ? (S.quality === 'low' ? 1 : Math.min(p, 2)) : p; };
-const GradeShader = {
-	uniforms: { tDiffuse: { value: null }, time: { value: 0 }, vig: { value: .32 }, hurt: { value: 0 } },
-	vertexShader: 'varying vec2 vUv; void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-	fragmentShader: `uniform sampler2D tDiffuse; uniform float time, vig, hurt; varying vec2 vUv;
-	float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
-	void main(){
-		vec2 d = vUv-.5;
-		float ca = .0018*length(d)*2.;
-		vec3 c = vec3(texture2D(tDiffuse, vUv - d*ca).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv + d*ca).b);
-		c *= 1. - vig*dot(d,d)*2.2;
-		c += (h(vUv*1000.+time)-.5)*.018;
-		float g = dot(c, vec3(.299,.587,.114));
-		c = mix(c, vec3(g,g*.3,g*.25)+vec3(.15,0.,0.), hurt*.55);
-		gl_FragColor = vec4(c,1.);
-	}`,
-};
 function setupPost() {
 	if (!QUALITY[S.quality]) S.quality = 'low';
 	const q = { ...QUALITY[S.quality] };
@@ -257,16 +244,11 @@ function setupPost() {
 		gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, radiusExponent: 1, rings: 2, samples: isMobile ? 8 : 16 });
 		if (isMobile) gtao.updateGtaoMaterial({ samples: 8 });
 		// ambient occlusion reads the depth of the picture that was just drawn instead of drawing the whole city a second time
-		gtao._renderGBuffer = false;
-		for (const m of [gtao.gtaoMaterial, gtao.pdMaterial]) { m.defines.NORMAL_VECTOR_TYPE = 0; m.uniforms.tNormal.value = null; m.needsUpdate = true; }
-		const aoRender = gtao.render, aoSize = gtao.setSize, aoK = S.quality === 'ultra' ? 1 : .75;
-		gtao.render = function (r, w, read, ...a) { this.gtaoMaterial.uniforms.tDepth.value = this.pdMaterial.uniforms.tDepth.value = read.depthTexture; aoRender.call(this, r, w, read, ...a); };
-		gtao.setSize = function (w, h) { aoSize.call(this, Math.max(1, Math.round(w * aoK)), Math.max(1, Math.round(h * aoK))); };
+		fastAO(gtao, S.quality === 'ultra' ? 1 : .75);
 		composer.addPass(gtao);
 	} else gtao = null;
 	if (q.bloom) { bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .22, .55, .95); composer.addPass(bloom); } else bloom = null;
-	outputPass = new OutputPass(); composer.addPass(outputPass);
-	grade = new ShaderPass(GradeShader); composer.addPass(grade);
+	grade = new ShaderPass(finalGrade()); composer.addPass(grade); // tone mapping + grade
 	// phones have tiny dense pixels: SMAA buys little there, skip it
 	if (q.smaa && !isMobile) { smaa = new SMAAPass(innerWidth * q.pr, innerHeight * q.pr); composer.addPass(smaa); } else smaa = null;
 	// shadows
@@ -323,10 +305,12 @@ const tdelta = (dx, dy) => touchRot === 90 ? [dy, -dx] : touchRot === -90 ? [-dy
 addEventListener('orientationchange', () => { for (const t of [50, 250, 600, 1000]) setTimeout(() => fitView(), t); });
 visualViewport?.addEventListener('resize', () => fitView());
 
-// ================================================================ audio (synthesised)
+// ================================================================ audio
+// Recordings play through sound.js; the synthesised effects below only cover the moment before a recording has loaded, and UI beeps.
 const audio = { ctx: null };
 function audioInit() {
 	if (audio.ctx) return;
+	if (!window.AudioContext) window.AudioContext = window.webkitAudioContext;
 	try {
 		const ctx = audio.ctx = new AudioContext();
 		audio.master = ctx.createGain(); audio.master.gain.value = .5; audio.master.connect(ctx.destination);
@@ -342,9 +326,35 @@ function audioInit() {
 		// siren
 		const so = ctx.createOscillator(); so.type = 'triangle'; const sg = ctx.createGain(); sg.gain.value = 0; so.connect(sg); sg.connect(audio.master); so.start();
 		audio.siren = { o: so, g: sg };
+		snd.init();
 	} catch { }
 }
-function sfxShot(kind, distGain = 1) {
+let sirenCar = null; // the closest police car with its siren on
+const sexes = new WeakMap(); // a person's voice matches the body they first showed
+const snd = createSound({
+	audio, S, camera, get cars() { return cars; }, get npcs() { return npcs; }, get game() { return game; }, get isMobile() { return isMobile; }, player: () => player, night: () => night.value, rain: () => WX[S.weather || 'clear'].rain,
+	blocked: () => blockedNow,
+	siren: () => sirenCar,
+	sexOf(n) {
+		if (sexes.has(n)) return sexes.get(n);
+		const i = n.model?.userData.rig?.idx; if (i == null) return (n.avSeed | 0) % 2 ? 'm' : 'f';
+		const x = AS.PEOPLE_LABELS[i < 0 ? -1 - i : i].startsWith('여자') ? 'f' : 'm'; sexes.set(n, x); return x;
+	},
+	ground(x, z) {
+		if (RX.some(q => Math.abs(x - q) < ROAD) || RZ.some(q => Math.abs(z - q) < ROAD)) return 'hard';
+		const b = world.bounds; if (b && (x < b.X0 || x > b.X1 || z < b.Z0 || z > b.Z1)) return shore(x, z) > .75 ? 'gravel' : 'grass';
+		const L = world.lots.find(q => x >= q.x0 && x <= q.x1 && z >= q.z0 && z <= q.z1);
+		return ({ park: 'grass', woods: 'grass', farm: 'grass', pitch: 'grass', homes: 'grass', home: 'grass', beach: 'gravel' })[L?.special] || 'hard';
+	},
+	sea: (x, z) => shore(x, z),
+});
+// 0 in town, 1 at the water's edge and beyond
+function shore(x, z) {
+	const I = world.island; if (!I) return 0;
+	return clamp(1 - Math.min(x - I.GX0, I.GX1 - x, z - I.GZ0, I.GZ1 - z) / 90, 0, 1);
+}
+function sfxShot(kind, distGain = 1, type = kind, quiet = false) {
+	if (snd.shot(type, distGain, quiet)) return;
 	const ctx = audio.ctx; if (!ctx) return;
 	const t = ctx.currentTime, src = ctx.createBufferSource(); src.buffer = audio.noise;
 	const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(kind === 'shotgun' ? 2200 : 3500, t); f.frequency.exponentialRampToValueAtTime(300, t + .25);
@@ -362,6 +372,7 @@ function sfxTone(freq, dur = .12, type = 'sine', vol = .15) {
 	o.connect(g); g.connect(audio.master); o.start(t); o.stop(t + dur + .02);
 }
 function sfxBoom(vol = 1) {
+	if (snd.boom(vol)) return;
 	const ctx = audio.ctx; if (!ctx) return;
 	const t = ctx.currentTime, src = ctx.createBufferSource(); src.buffer = audio.noise;
 	const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(1800, t); f.frequency.exponentialRampToValueAtTime(120, t + 1.2);
@@ -373,6 +384,7 @@ function sfxBoom(vol = 1) {
 	o.connect(og); og.connect(audio.master); o.start(t); o.stop(t + 1);
 }
 function sfxThud(vol = .4) {
+	if (snd.thud(vol)) return;
 	const ctx = audio.ctx; if (!ctx) return;
 	const t = ctx.currentTime, src = ctx.createBufferSource(); src.buffer = audio.noise;
 	const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 400;
@@ -515,7 +527,7 @@ function onEscape() {
 // ================================================================ game state
 const game = { started: false, time: 0, paused: false, fading: false, wanted: 0, heat: 0, lastSeen: 0, escape: 0, crimeFlash: 0, job: null, dead: false, hurt: 0, msgT: 0, hitMark: 0 };
 const cars = [], npcs = [], effects = [], decals = [];
-const AIVOICE = { fn: null }; // (person, kind) => plays a spoken line; filled in by the sound module
+const AIVOICE = { fn: (n, kind) => snd.voice(n, kind) }; // (person, kind) => plays a spoken line
 let player, tutCar = null;
 const tut = { on: false, i: 0, look: 0, walk: 0, run: 0, jumps: 0, views: 0, hits: 0, photo: false, t: 0 };
 
@@ -538,20 +550,21 @@ function buildEverything() {
 		AS.swapTextures(world);
 	}
 	buildGrid();
-	fxi = createImpact({ scene, camera, mobile: isMobile, cars, player: () => player, remotes: () => online.on ? online.remotes() : [], smoke, $, sfx: { thud: sfxThud, glass: sfxGlass, metal: sfxMetal, tick: k => sfxTone(k === 'kill' ? 520 : k === 'head' ? 1500 : 1050, k === 'kill' ? .09 : .03, 'triangle', k === 'kill' ? .12 : .07), shake: v => { game.shake = Math.max(game.shake || 0, v); } } });
+	fxi = createImpact({ scene, camera, mobile: isMobile, cars, player: () => player, remotes: () => online.on ? online.remotes() : [], smoke, $, sfx: { at: snd.at, thud: sfxThud, glass: sfxGlass, metal: sfxMetal, tick: k => sfxTone(k === 'kill' ? 520 : k === 'head' ? 1500 : 1050, k === 'kill' ? .09 : .03, 'triangle', k === 'kill' ? .12 : .07), shake: v => { game.shake = Math.max(game.shake || 0, v); } } });
 	craft = createCraft({
 		scene, camera, get S() { return S; }, game, player: () => player, keys, pressed, touchState, get isTouch() { return isTouch; }, wheelSteer, toast, fmt, save, camState,
 		shake: v => { game.shake = Math.max(game.shake || 0, v); },
 		hurt: n => { if (!(S.admin && S.god)) S.health = Math.max(1, S.health - n); },
 		placePlayer: q => { player.pos.set(q.x, groundY(q.x, q.z), q.z); player.vel?.set(0, 0, 0); },
 		setSpeedInfo: h => { game.objOverride = h; },
-		mouse, blast, gunRay,
+		mouse, blast, gunRay, boomFx: blastFx, hurtAir: d => hurtPlayer(d), tone: sfxTone, boom: sfxBoom, thud: sfxThud, smoke, flame: fireBlob, smokeTex, flashTex, day: () => 1 - night.value,
+		remotes: () => online.on ? online.remotes() : [], myId: () => online.id, emit: m => online.emit(m),
 		attack: () => guard.drop(),
 		openHangar: t => { hangarAt = t || null; openShop('air'); },
 		// what a guided missile may chase
 		targets: () => [
-			...(game.heli ? [{ pos: game.heli.pos, foe: true, gone: () => !game.heli }] : []),
-			...online.remotes().filter(r => !r.s?.d && !friendly(r)).map(r => ({ pos: r.pos, foe: true, gone: () => !!r.s?.d })),
+			...(game.heli ? [{ pos: game.heli.pos, foe: true, air: true, gone: () => !game.heli }] : []),
+			...online.remotes().filter(r => !r.s?.d && !friendly(r)).map(r => ({ pos: r.pos, id: r.id, foe: true, air: !!r.air, gone: () => !!r.s?.d })),
 			...cars.filter(c => !c.wrecked && !c.owned && c !== player.car).map(c => ({ pos: c.pos, foe: c.police, gone: () => c.wrecked })),
 		],
 		hitTest: (q, r) => (game.heli && game.heli.pos.distanceTo(q) < r + 2) || online.remotes().some(o => !o.s?.d && !friendly(o) && o.pos.distanceTo(q) < r + (o.air ? 4 : 0)) || npcs.some(n => !n.dead && n.pos.distanceTo(q) < r) || cars.some(o => !o.wrecked && o !== player.car && o.pos.distanceTo(q) < r + 1),
@@ -733,7 +746,8 @@ class Car {
 		this.hitT = 2; if (at && fxi) fxi.crash(this, v, at, dir, wide);
 		this.health = Math.max(0, this.health - v * 2.4 * (this.V.armorK || 1));
 		this.damage = 100 - this.health;
-		if (this === player.car) { game.shake = Math.min(1, v / 20); sfxThud(Math.min(1, v / 18)); }
+		if (this === player.car) { game.shake = Math.min(1, v / 20); if (!snd.crash(v)) sfxThud(Math.min(1, v / 18)); }
+		else snd.crash(v, this.pos);
 		if (v > 8) for (let i = 0; i < 6; i++) spark(this.pos.clone().add(new V3(rand() - .5, .6, rand() - .5)), new V3(rand() - .5, rand(), rand() - .5).multiplyScalar(4), 0xffc070);
 	}
 	sync(dt = 0) {
@@ -1248,7 +1262,8 @@ const APPS = [
 	['biz', '🏢', '사업'], ['stock', '📈', '주식'], ['race', '🏁', '레이스'], ['bank', '🏦', '은행'], ['lawyer', '⚖️', '변호사'], ['ammo', '📦', '탄약 배달'], ['cam', '📷', '카메라'],
 	['pet', '🐶', '반려견'], ['skills', '💪', '능력치'], ['turf', '🏴', '갱단 구역'], ['set', '⚙️', '설정'],
 ];
-function openPhone() { hookPhoneOnline(); keys.clear(); mouse.left = mouse.right = false; $('aimBtn')?.classList.remove('lit'); uiOpen = 'phone'; document.exitPointerLock?.(); $('phone').hidden = false; phoneHome(); }
+const unAim = () => { for (const id of ['aimBtn', 'flySight']) $(id)?.classList.remove('lit'); };
+function openPhone() { hookPhoneOnline(); keys.clear(); mouse.left = mouse.right = false; unAim(); uiOpen = 'phone'; document.exitPointerLock?.(); $('phone').hidden = false; phoneHome(); }
 function closePhone() { $('phone').hidden = true; uiOpen = null; lockPointer(); }
 function phoneClock() { const h = Math.floor(S.clock / 60), m = Math.floor(S.clock % 60); return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`; }
 function phoneHome() {
@@ -1326,10 +1341,11 @@ function phoneApp(id) {
 			b.querySelector('em').textContent = '등록해제';
 		}
 	} else if (id === 'auto') {
-		const sc = phonePage('자율주행', '차를 탄 상태에서 켜세요. 지도에 목적지를 찍으면 신호를 지키며 그곳까지 갑니다. 핸들·페달을 조작하면 꺼져요.');
+		const sc = phonePage('자율주행', '차를 탄 상태에서 켜세요. 지도에 목적지를 찍으면 그곳까지 갑니다. 핸들·페달을 조작하면 꺼져요. 미친운전은 신호를 무시하고 차의 최대속도로 달려요.');
 		const c = player.car;
 		phoneBtn(sc, c?.ap ? '자율주행 끄기' : '자율주행 켜기', c ? (S.waypoint ? '목적지까지 운전' : '목적지 없음 · 도로를 따라 주행') : '차에 타야 합니다', 0, !!c, () => { if (c.ap) { c.ap = null; toast('자율주행 해제'); } else startAutopilot(); closePhone(); });
-		for (const [v, nm] of [[11, '안전 운전 (40km/h)'], [16, '보통 (58km/h)'], [24, '빠르게 (86km/h)']]) phoneBtn(sc, nm + ((S.apSpeed || 16) === v ? ' ✓' : ''), '자율주행 속도', 0, true, () => { S.apSpeed = v; if (player.car?.ap) player.car.ap.speed = v; phoneApp('auto'); });
+		if (c?.ap?.mode !== 'wild') phoneBtn(sc, '🔥 미친운전 켜기', c ? `차의 최대속도 ${Math.round(c.V.speed * 3.6)}km/h로 질주 · 신호 무시` : '차에 타야 합니다', 0, !!c && !c.taxi, () => { startAutopilot(true); closePhone(); });
+		for (const [v, nm] of [[11, '안전 운전 (40km/h)'], [16, '보통 (58km/h)'], [24, '빠르게 (86km/h)']]) phoneBtn(sc, nm + ((S.apSpeed || 16) === v ? ' ✓' : ''), '자율주행 속도', 0, true, () => { S.apSpeed = v; if (player.car?.ap?.mode === 'auto') player.car.ap.speed = v; phoneApp('auto'); });
 		phoneBtn(sc, '지도 열고 목적지 찍기', '', 0, true, () => { closePhone(); uiOpen = 'map'; $('bigmap').hidden = false; drawBigMap(); });
 	} else if (id === 'drone') {
 		const sc = phonePage('정찰 드론', '90초 동안 하늘에서 주변을 살펴봅니다. 반경 300m.');
@@ -1543,7 +1559,7 @@ function boardCar(c) {
 	c.ai = null; c.driver = 'player'; c.siren = false; game.lastCar = c; c.gear = 'D';
 	player.car = c; player.model.visible = false; boarding.cancel();
 	player.vm.group.visible = false;
-	sfxTone(220, .1, 'triangle', .06);
+	if (!snd.has('car')) sfxTone(220, .1, 'triangle', .06);
 }
 function exitCar(force = false) {
 	const c = player.car; if (!c) return;
@@ -1558,8 +1574,14 @@ function exitCar(force = false) {
 	if (!force) boarding.leave(c);
 }
 
-function startAutopilot() {
+function startAutopilot(flatOut = false) {
 	const c = player.car; if (!c) return;
+	c.nosOn = false;
+	if (flatOut) {
+		c.ap = { mode: 'wild' }; c.gear = 'D';
+		toast(S.waypoint ? '🔥 미친운전 시작 · 꽉 잡으세요! (조작하면 해제)' : '🔥 미친운전 시작 · 목적지 없이 도시를 질주합니다 (조작하면 해제)');
+		return;
+	}
 	const n0 = nearestNode(c.pos.x, c.pos.z), f = c.fwd;
 	const nb = neighbors(...n0).reduce((b, o) => { const v = nodeXZ(...o).sub(nodeXZ(...n0)).normalize(), vb = nodeXZ(...b).sub(nodeXZ(...n0)).normalize(); return v.dot(f) > vb.dot(f) ? o : b; });
 	c.ap = { mode: 'auto', from: n0, to: nb, speed: S.apSpeed || 16 }; c.gear = 'D';
@@ -1569,8 +1591,19 @@ function updatePlayerCar(dt) {
 	const c = player.car;
 	if (taxiRide(dt)) return;
 	if (c.ap) {
-		const manual = ['w', 's', 'a', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].some(k => keys.has(k));
-		if (manual) { c.ap = null; toast('자율주행 해제'); }
+		const manual = ['w', 's', 'a', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].some(k => keys.has(k)) || (isTouch && wheel.id !== null && Math.abs(wheelSteer()) > .12);
+		if (manual) { c.ap = null; c.nosOn = false; toast('자율주행 해제'); }
+		else if (c.ap.mode === 'wild') {
+			c.wet = wetGrip(); c.hand = false; c.brakeIn = 0;
+			wild.drive(c, dt); burnFuel(c, dt);
+			if (c.nosOn) camState.shake = Math.max(camState.shake || 0, .25);
+			if (Math.abs(c.vf) > 14 && Math.abs(c.vf * c.steerA) > 2.6 && rand() < dt * 30) smoke(c.pos.clone().add(new V3(-Math.sin(c.a) * c.V.L * .4, .3, -Math.cos(c.a) * c.V.L * .4)), 0xdddddd, 1.4, 1.2); // tyres
+			player.pos.copy(c.pos);
+			runOverPeople(c, dt);
+			if (c.fuel <= 0) { c.ap = null; c.nosOn = false; return; }
+			if (c.ap.done) { c.ap = null; c.throttle = 0; c.hand = true; setWaypoint(null); toast('목적지 도착 · 미친운전 종료'); }
+			return;
+		}
 		else {
 			c.ai = c.ap; aiDrive(c, dt); c.ai = null; c.hand = false;
 			if (S.waypoint && Math.hypot(S.waypoint.x - c.pos.x, S.waypoint.z - c.pos.z) < 30) { c.ap = null; c.throttle = 0; c.hand = true; setWaypoint(null); toast('목적지 도착 · 자율주행 종료'); }
@@ -1617,11 +1650,14 @@ function updatePlayerCar(dt) {
 		if (c.nosOn) { c.nos = Math.max(0, c.nos - dt / (2.5 + c.V.nitro * .7)); camState.shake = Math.max(camState.shake || 0, .25); }
 	} else c.nosOn = false;
 	$('nosBtn') && ($('nosBtn').hidden = !c.V.nitro);
-	if (pressed.has('h')) { sfxTone(330, .35, 'square', .12); sfxTone(415, .35, 'square', .1); scare(c.pos, 15, 'horn'); }
+	if (pressed.has('h')) { if (!snd.horn()) { sfxTone(330, .35, 'square', .12); sfxTone(415, .35, 'square', .1); } scare(c.pos, 15, 'horn'); }
 	player.pos.copy(c.pos);
 	// drive-by: any gun can be fired out of the window towards the crosshair
 	updateWeapon(dt, false, true);
-	// run over pedestrians
+	runOverPeople(c, dt);
+	if (game.time % .1 < dt) tut.drive = (tut.drive || 0) + 1;
+}
+function runOverPeople(c, dt) {
 	const sp = c.vel.length();
 	if (sp > 3) for (const n of npcs) {
 		if (n.dead) continue;
@@ -1637,7 +1673,6 @@ function updatePlayerCar(dt) {
 		}
 	}
 	if (online.on && sp > 3) runOverPlayers(c, sp, dt);
-	if (game.time % .1 < dt) tut.drive = (tut.drive || 0) + 1;
 }
 
 // run over other online players on foot: the driver decides the hit (as with shots) and the victim applies the damage
@@ -1674,13 +1709,13 @@ function updateWeapon(dt, aiming, inCar = false) {
 	if (pressed.has('e') && !inCar) cycleWeapon(1);
 	if (pressed.has('tab')) cycleWeapon(1);
 	if (game.inside) return; // no shooting indoors
-	if (pressed.has('r') && w.cap && am.mag < w.cap && am.res > 0 && p.reload <= 0) { p.reload = w.reloadT || (w.base === 'shotgun' ? 1.6 : 1.3); sfxTone(300, .08, 'square', .05); }
+	if (pressed.has('r') && w.cap && am.mag < w.cap && am.res > 0 && p.reload <= 0) { p.reload = w.reloadT || (w.base === 'shotgun' ? 1.6 : 1.3); if (!snd.reload(w)) sfxTone(300, .08, 'square', .05); }
 	if (inCar && isMelee(weapon())) return; // no punching out of the window
 	const trigger = w.auto ? mouse.left : mouse.clicked;
 	if (!trigger || p.fireT > 0 || p.reload > 0 || !(mouse.locked || mouse.noLock)) return;
 	if (isMelee(w)) { p.fireT = w.rate; p.punch = 1; guard.drop(); melee(w); return; }
 	if (game.armHurtT > 0) { p.fireT = .3; return; }
-	if (am.mag <= 0) { if (am.res > 0) { p.reload = w.reloadT || 1.3; } else { toast('탄약이 없습니다 · 사격장에서 구매'); sfxTone(120, .05, 'square', .05); } p.fireT = .3; return; }
+	if (am.mag <= 0) { if (am.res > 0) { p.reload = w.reloadT || 1.3; } else { toast('탄약이 없습니다 · 사격장에서 구매'); if (!snd.dry()) sfxTone(120, .05, 'square', .05); } p.fireT = .3; return; }
 	if (!(S.admin && S.infAmmo)) am.mag--; p.fireT = w.rate; guard.drop();
 	fire(w, aiming);
 }
@@ -1709,7 +1744,7 @@ function fire(w, aiming) {
 	if (anyHit) game.hitMark = .15;
 	fxi.shell(w, S.view === 'first' && !player.car ? camera.position.clone().addScaledVector(d, .4).add(new V3(-Math.cos(player.camYaw) * .12, -.12, Math.sin(player.camYaw) * .12)) : mz.clone().addScaledVector(d, -.3), player.camYaw);
 	muzzleFlash(mz, d);
-	sfxShot(w.base, w.quiet ? .28 : 1);
+	sfxShot(w.base, w.quiet ? .28 : 1, w.type, w.quiet);
 	player.vm.kick = 1; MO.shot(player, clamp(w.recoil * 12, .35, 2));
 	fxi.recoil.fire(w, aiming);
 	// gunfire scares people and raises heat
@@ -2187,7 +2222,8 @@ function updateCamera(dt) {
 		const aim = p.aim;
 		const piv = p.pos.clone().add(new V3(0, 1.55 + (p.onGround ? 0 : 0), 0));
 		const right = new V3(-Math.cos(yaw), 0, Math.sin(yaw));
-		const shoulder = game.fight ? 1 : lerp(.45, .7, aim), dist = game.fight ? 3 : lerp(3.4, 2.1, aim);
+		const chute = craft?.eject.open, shoulder = game.fight ? 1 : chute ? 0 : lerp(.45, .7, aim), dist = game.fight ? 3 : chute ? 12 : lerp(3.4, 2.1, aim); // far enough back to see the parachute
+		if (chute) piv.y += 2.4;
 		const pivS = piv.clone().addScaledVector(right, shoulder);
 		const back = look.clone().negate();
 		const d = raySolids(pivS, back, dist);
@@ -2878,7 +2914,7 @@ function updateHUD(dt) {
 	$('escapeBar').hidden = !game.wanted; $('escape').style.width = game.escape * 100 + '%';
 	$('loc').textContent = game.inside ? game.inside.name : districtName(player.pos.x, player.pos.z);
 	$('speedo').hidden = !player.car; $('controls').hidden = !!player.car || !!game.ride || tut.on || !!game.inside;
-	if (player.car) { $('kmh').textContent = Math.round(Math.abs(player.car.vf) * 3.6); $('gearHud').textContent = player.car.ap || player.car.taxi ? 'A' : (player.car.gear || 'D'); $('carname').textContent = player.car.V.name + (player.car.health < 40 ? ' · 엔진 손상' : '') + (player.car.V.nitro ? ` · 니트로 ${Math.round((player.car.nos ?? 1) * 100)}%` : '') + ` · 연료 ${Math.round(carFuel(player.car) / tankSize(player.car) * 100)}%` + (radio.st >= 0 ? ` · 📻 ${RADIO[radio.st].name}` : ''); }
+	if (player.car) { $('kmh').textContent = Math.round(Math.abs(player.car.vf) * 3.6); $('gearHud').textContent = player.car.ap || player.car.taxi ? 'A' : (player.car.gear || 'D'); $('carname').textContent = player.car.V.name + (player.car.health < 40 ? ' · 엔진 손상' : '') + (player.car.V.nitro ? ` · 니트로 ${Math.round((player.car.nos ?? 1) * 100)}%` : '') + ` · 연료 ${Math.round(carFuel(player.car) / tankSize(player.car) * 100)}%` + (snd.station() ? ` · 📻 ${snd.station()}` : ''); }
 	const scoped = S.view === 'first' && mouse.right && weapon().scope && !player.car && !game.ride;
 	const showCross = (player.car ? !isMelee(weapon()) : true) && (S.view === 'third' || isMelee(weapon()) || !mouse.right || !!player.car);
 	$('cross').hidden = !showCross || !!game.ride || (S.view === 'first' && isMelee(weapon()));
@@ -2907,7 +2943,8 @@ function updateHUD(dt) {
 // ================================================================ pause menu & settings
 function openPause() {
 	uiOpen = 'pause'; $('pause').hidden = false; document.exitPointerLock?.();
-	$('qPause').value = S.quality; $('realPause').value = S.real || 'auto'; $('avatarSel').value = S.avatar ?? 0; $('viewSel').value = S.view; $('sens').value = S.sens; $('fov').value = S.fov; $('flyInv').value = S.flyInvert ? 'on' : 'off'; $('tod').value = Math.floor(S.clock); $('timeSpeed').value = S.timeSpeed; $('runMode').value = S.runMode || 'button'; $('wheelSens').value = S.wheelSens || 1.6; $('wheelSensV').textContent = (S.wheelSens || 1.6).toFixed(1); $('orientSel').value = S.orient || 'landscape'; $('autoResSel').value = S.autoRes === false ? 'off' : 'on';
+	$('qPause').value = S.quality; $('realPause').value = S.real || 'auto'; $('avatarSel').value = S.avatar ?? 0; $('viewSel').value = S.view; $('sens').value = S.sens; $('fov').value = S.fov; $('volSfx').value = S.volSfx ?? 1; $('volMusic').value = S.volMusic ?? 1; $('flyInv').value = S.flyInvert ? 'on' : 'off'; $('tod').value = Math.floor(S.clock); $('timeSpeed').value = S.timeSpeed; $('runMode').value = S.runMode || 'button'; $('wheelSens').value = S.wheelSens || 1.6; $('wheelSensV').textContent = (S.wheelSens || 1.6).toFixed(1); $('orientSel').value = S.orient || 'landscape'; $('autoResSel').value = S.autoRes === false ? 'off' : 'on';
+	$('fpsSel').value = S.showFps ? 'on' : 'off';
 	updateAdminBadge();
 }
 function closePause() { $('pause').hidden = true; uiOpen = null; lockPointer(); save(); }
@@ -2981,7 +3018,7 @@ function updateWeather(dt) {
 	}
 	// storm lightning + thunder
 	weather.flash = Math.max(0, weather.flash - dt * 4);
-	if (wx.rain > 1 && rand() < dt * .08) { weather.flash = 1; setTimeout(() => sfxBoom?.(.35), 400 + rand() * 1800); }
+	if (wx.rain > 1 && rand() < dt * .08) { weather.flash = 1; setTimeout(() => { if (!snd.thunder()) sfxBoom?.(.35); }, 400 + rand() * 1800); }
 }
 const wetGrip = () => (WX[S.weather || 'clear'].rain ? .78 : 1);
 
@@ -3068,50 +3105,10 @@ function updateNeeds(dt) {
 }
 const needSpeed = () => (S.hunger < 10 ? .8 : 1) * (S.energy < 10 ? .85 : 1);
 
-// ================================================================ car radio (procedural stations)
-const RADIO = [
-	{ name: '응애 FM 팝', bpm: 112, prog: [[0, 4, 7], [-3, 0, 4], [5, 9, 12], [7, 11, 14]], kick: [0, 2], snare: [1, 3], hat: 2, lead: 'triangle', bass: 'sawtooth' },
-	{ name: '하버 테크노', bpm: 128, prog: [[0, 3, 7], [0, 3, 7], [-2, 2, 5], [-4, 0, 3]], kick: [0, 1, 2, 3], snare: [1, 3], hat: 4, lead: 'square', bass: 'square' },
-	{ name: '로파이 라디오', bpm: 78, prog: [[0, 4, 7, 11], [-3, 0, 4, 7], [2, 5, 9, 12], [-5, -1, 2, 5]], kick: [0, 2.5], snare: [1, 3], hat: 2, lead: 'sine', bass: 'triangle' },
-	{ name: '재즈 바 라운지', bpm: 96, prog: [[2, 5, 9, 12], [7, 11, 14, 17], [0, 4, 7, 11], [0, 4, 7, 11]], kick: [0], snare: [], hat: 3, lead: 'sine', bass: 'sine', swing: true },
-];
-const radio = { st: -1, next: 0, beat: 0, gain: null };
-function radioNote(t, f, len, type, vol) {
-	const ctx = audio.ctx, o = ctx.createOscillator(), g = ctx.createGain();
-	o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + len);
-	o.connect(g); g.connect(radio.gain); o.start(t); o.stop(t + len + .05);
-}
-function radioDrum(t, kind) {
-	const ctx = audio.ctx;
-	if (kind === 'k') { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(40, t + .15); g.gain.setValueAtTime(.5, t); g.gain.exponentialRampToValueAtTime(.001, t + .2); o.connect(g); g.connect(radio.gain); o.start(t); o.stop(t + .25); return; }
-	const src = ctx.createBufferSource(); src.buffer = audio.noise; const f = ctx.createBiquadFilter(), g = ctx.createGain();
-	f.type = kind === 'h' ? 'highpass' : 'bandpass'; f.frequency.value = kind === 'h' ? 7000 : 1800;
-	g.gain.setValueAtTime(kind === 'h' ? .06 : .18, t); g.gain.exponentialRampToValueAtTime(.001, t + (kind === 'h' ? .04 : .12));
-	src.connect(f); f.connect(g); g.connect(radio.gain); src.start(t, rand()); src.stop(t + .15);
-}
-function updateRadio() {
-	const on = player?.car && radio.st >= 0 && audio.ctx && !player.dead;
-	if (!on) return;
-	const ctx = audio.ctx;
-	if (!radio.gain) { radio.gain = ctx.createGain(); radio.gain.gain.value = .22; radio.gain.connect(ctx.destination); }
-	const R = RADIO[radio.st], spb = 60 / R.bpm;
-	if (radio.next < ctx.currentTime) radio.next = ctx.currentTime + .05;
-	while (radio.next < ctx.currentTime + .3) {
-		const t = radio.next, b = radio.beat, bar = Math.floor(b / 4) % R.prog.length, inBar = b % 4, ch = R.prog[bar], root = 220 * Math.pow(2, -12 / 12);
-		const hz = n => root * Math.pow(2, n / 12);
-		if (R.kick.some(k => Math.floor(k) === inBar)) radioDrum(t + (R.kick.find(k => Math.floor(k) === inBar) % 1) * spb, 'k');
-		if (R.snare.includes(inBar)) radioDrum(t, 's');
-		for (let h = 0; h < R.hat; h++) radioDrum(t + h * spb / R.hat + (R.swing && h % 2 ? spb * .12 : 0), 'h');
-		if (inBar === 0) for (const n of ch) radioNote(t, hz(n), spb * 3.6, R.lead, .045);
-		radioNote(t, hz(ch[0] - 12), spb * .9, R.bass, .09);
-		if (rand() < .55) radioNote(t + spb / 2, hz(ch[(rand() * ch.length) | 0] + 12), spb * .45, R.lead, .05);
-		radio.beat++; radio.next += spb;
-	}
-}
+// ================================================================ car radio (recorded music, streamed by sound.js)
 function radioNext() {
-	radio.st = radio.st + 1 >= RADIO.length ? -1 : radio.st + 1;
-	if (radio.gain) { radio.gain.disconnect(); radio.gain = null; }
-	toast(radio.st < 0 ? '📻 라디오 끔' : `📻 ${RADIO[radio.st].name}`);
+	const nm = snd.radioNext();
+	toast(nm ? `📻 ${nm}` : '📻 라디오 끔');
 }
 
 // ================================================================ random street events
@@ -3400,6 +3397,8 @@ $('viewSel').onchange = e => { S.view = e.target.value; };
 $('sens').oninput = e => S.sens = +e.target.value;
 $('flyInv').onchange = e => { S.flyInvert = e.target.value === 'on'; save(); };
 $('fov').oninput = e => { S.fov = +e.target.value; };
+$('volSfx').oninput = e => { S.volSfx = +e.target.value; snd.volume(); };
+$('volMusic').oninput = e => { S.volMusic = +e.target.value; snd.volume(); };
 $('tod').oninput = e => { S.clock = +e.target.value; };
 $('timeSpeed').onchange = e => S.timeSpeed = +e.target.value;
 $('orientSel').onchange = e => { S.orient = e.target.value; $('orientIntro').value = S.orient; applyOrient(); lockOrient(); save(); };
@@ -3548,7 +3547,7 @@ function buildPTScene() {
 				sphere.copy(o.geometry.boundingSphere).applyMatrix4(wm);
 				if (sphere.center.distanceTo(cp) - sphere.radius > RI) continue;
 				let mat = o.material;
-				if (o.instanceColor && o.material.onBeforeCompile && night.value > .3) {
+				if (o.instanceColor && !o.userData.streamed && night.value > .3) {
 					const c = new THREE.Color().fromArray(o.instanceColor.array, i * 3);
 					if (c.r > .01) mat = new THREE.MeshStandardMaterial({ color: 0x222222, emissive: c, emissiveIntensity: 2 });
 				}
@@ -3637,9 +3636,17 @@ function dynRes(raw) {
 		else if (DR.level < 2) { DR.level++; DR.wait = 2; }
 	} else if (++DR.good >= DR.need && DR.scale < 1) { DR.good = 0; DR.raised = true; setScale(Math.min(1, DR.scale * 1.1)); DR.wait = 1; }
 }
+const fpsMeter = createFpsMeter(renderer, $('fps'));
+$('fpsSel').onchange = e => { S.showFps = e.target.value === 'on'; fpsMeter.set(S.showFps); save(); };
+if (S.showFps) fpsMeter.set(true);
 function frame(now) {
 	requestAnimationFrame(frame);
 	const raw = now - last;
+	fpsMeter.begin();
+	drawFrame(now, raw);
+	fpsMeter.end($('qPause').querySelector(`[value=${S.quality}]`)?.textContent.split(' ')[0]);
+}
+function drawFrame(now, raw) {
 	const dt = Math.min(.05, raw / 1000); last = now;
 	plock.frameMs = raw;
 	syncViewport(); applyOrient();
@@ -3651,8 +3658,9 @@ function frame(now) {
 	if ((!uiOpen || live) && !photo.active) game.modePrompt = modes.update(dt);
 	if (S.autoRes !== false) dynRes(raw);
 	fitView();
-	if (photo.active) { updateTouchUI(); if (pressed.has('p')) exitPhoto(); pressed.clear(); mouse.clicked = false; renderPhoto(); return; }
+	if (photo.active) { snd.update(dt, true); updateTouchUI(); if (pressed.has('p')) exitPhoto(); pressed.clear(); mouse.clicked = false; renderPhoto(); return; }
 	if (!uiOpen || live) { if (live) { pressed.clear(); mouse.left = mouse.clicked = false; } step(live ? dt : slowMo(dt)); if (live) $('prompt').hidden = true; } else updateTouchUI();
+	snd.update(dt, !!uiOpen && !live);
 	pressed.clear(); mouse.clicked = false;
 	devOverlay();
 	render(dt);
@@ -3712,13 +3720,14 @@ function step(dt) {
 	game.funTxt = fun?.update(dt) || '';
 	life?.update(dt * (S.timeSpeed ?? 1));
 	if (game.ride && player.dead) craft.leave(true);
+	if (player.dead && craft?.eject.on) craft.eject.end();
 	if (craft && !game.ride) craft.update(dt);
-	updateRadio();
 	if (game.inside) { stepInside(dt); return; }
 	if (TURFS.length && !modes.quietCity) updateTurf(dt);
 	if (!player.dead) {
 		if (game.drone) { updateDrone(dt); if (player.car) { player.car.throttle = 0; player.car.hand = true; } }
 		else if (game.ride) { const fp = game.fishing ? '' : living.fishing.prompt(); if (game.fishing) living.fishing.update(dt); craft.update(dt); showPrompt(game.ride && !game.fishing ? fp : ''); }
+		else if (craft?.eject.on) { craft.eject.step(dt); showPrompt(craft.eject.open ? '낙하산 · 이동 키로 내릴 곳을 고르세요' : '<kbd>SPACE</kbd> 낙하산 펴기'); }
 		else {
 			if (player.car) updatePlayerCar(dt); else updatePlayerFoot(dt);
 			if (game.fishing) { living.fishing.update(dt); showPrompt(''); } else interactions(dt);
@@ -3772,16 +3781,17 @@ function step(dt) {
 	// nearest police siren light
 	const cop = cars.filter(c => c.siren).sort((a, b) => a.pos.distanceTo(player.pos) - b.pos.distanceTo(player.pos))[0];
 	if (cop) { sirenLight.position.copy(cop.pos).add(new V3(0, 2, 0)); sirenLight.color.set(Math.floor(game.time * 6) % 2 ? 0xff2020 : 0x2040ff); sirenLight.intensity = 60; } else sirenLight.intensity = 0;
+	sirenCar = cop || null;
 	// audio
 	if (audio.engine) {
 		const e = audio.engine, ctx = audio.ctx;
 		const sp = pc ? Math.abs(pc.vf) : 0, rpm = pc ? 45 + (sp % 14) * 6 + sp * 1.2 : 40;
 		e.o.frequency.setTargetAtTime(rpm, ctx.currentTime, .05); e.o2.frequency.setTargetAtTime(rpm * .5, ctx.currentTime, .05);
 		e.f.frequency.setTargetAtTime(300 + (pc ? pc.throttle * 600 + sp * 20 : 0), ctx.currentTime, .05);
-		e.g.gain.setTargetAtTime(pc ? .05 + Math.abs(pc.throttle) * .05 : 0, ctx.currentTime, .1);
-		const fl = craft?.sound(); if (fl) { e.o.frequency.setTargetAtTime(fl.rpm, ctx.currentTime, .08); e.o2.frequency.setTargetAtTime(fl.rpm * .5, ctx.currentTime, .08); e.f.frequency.setTargetAtTime(fl.cut, ctx.currentTime, .08); e.g.gain.setTargetAtTime(fl.gain, ctx.currentTime, .1); }
+		e.g.gain.setTargetAtTime(pc && !snd.has('car') ? .05 + Math.abs(pc.throttle) * .05 : 0, ctx.currentTime, .1);
+		const fl = craft?.sound(); if (fl && !snd.flying()) { e.o.frequency.setTargetAtTime(fl.rpm, ctx.currentTime, .08); e.o2.frequency.setTargetAtTime(fl.rpm * .5, ctx.currentTime, .08); e.f.frequency.setTargetAtTime(fl.cut, ctx.currentTime, .08); e.g.gain.setTargetAtTime(fl.gain, ctx.currentTime, .1); }
 		const d = cop ? cop.pos.distanceTo(player.pos) : 999;
-		audio.siren.g.gain.setTargetAtTime(cop ? clamp(1 - d / 120, 0, 1) * .06 : 0, ctx.currentTime, .1);
+		audio.siren.g.gain.setTargetAtTime(cop && !snd.has('siren') ? clamp(1 - d / 120, 0, 1) * .06 : 0, ctx.currentTime, .1);
 		audio.siren.o.frequency.setTargetAtTime(Math.floor(game.time * 1.5) % 2 ? 960 : 720, ctx.currentTime, .02);
 	}
 	for (const m of markers) {
@@ -3814,14 +3824,15 @@ function cullChunks() {
 	else if ((cullChunks.n = (cullChunks.n || 0) + 1) % 6 && !photo.active) return;
 	// from the air the whole town has to be there, with the same detail up close as from the street
 	const high = !!game.ride && camera.position.y > 22, R = Math.max((VIEW_DIST[S.quality] || 400) * DETAIL[DR.level], high ? (isLow() ? 520 : 640) : 0) + 85, far = isMobile || isLow() ? 1 : 2, cx = camera.position.x, cz = camera.position.z;
-	for (const o of chunkObjs) { const c = o.userData.chunk; const d = Math.hypot(c.x - cx, c.z - cz), L = o.userData.lod; o.visible = photo.active || d < R; if (L) { const e = d - 85; if (L.hide && e > L.hide * far * .5) o.visible = false; const g = e > L.at * far ? L.far : L.near; if (o.geometry !== g) o.geometry = g; } }
+	for (const o of chunkObjs) { const c = o.userData.chunk; const d = Math.hypot(c.x - cx, c.z - cz), L = o.userData.lod; o.visible = photo.active || d < R; if (L) { const e = d - 85; if (L.hide && e > L.hide * far * .5) o.visible = false; const g = (L.y0 == null ? e : Math.max(e, L.y0 - camera.position.y, camera.position.y - L.y1)) > L.at * far ? L.far : L.near; if (o.geometry !== g) o.geometry = g; } }
 }
 function render(dt) {
 	cullChunks();
+	if (!game.inside) world.clutter?.update(camera, photo.active);
 	updateWaterMode();
 	// shadows are redrawn every other frame (every third when the device struggles); the sun moves slowly
 	renderer.shadowMap.autoUpdate = false; if ((render.f = (render.f || 0) + 1) % (DR.level ? 3 : 2) === 0) renderer.shadowMap.needsUpdate = true;
-	grade.uniforms.time.value = game.time;
+	grade.uniforms.time.value = game.time; grade.uniforms.toneMappingExposure.value = renderer.toneMappingExposure;
 	renderer.info.autoReset = false; renderer.info.reset();
 	composer.render(dt);
 }
@@ -3860,7 +3871,7 @@ function setTouchMode(on) {
 	if (forcedInput || on === isTouch || uiOpen === 'padedit') return;
 	isTouch = on;
 	document.body.classList.toggle('touch', on);
-	mouse.left = mouse.right = mouse.drag = photo.drag = false; $('aimBtn')?.classList.remove('lit');
+	mouse.left = mouse.right = mouse.drag = photo.drag = false; unAim();
 	if (on) {
 		applyOrient();
 		if (game.started) setupTouch();
@@ -4006,16 +4017,16 @@ function updateTouchUI() {
 	if (rk && pad.dataset.rk !== game.ride.type) {
 		const ty = pad.dataset.rk = game.ride.type;
 		$('flyUp').hidden = $('flyDn').hidden = rk === 'plane'; // a plane is steered with the stick alone
-		$('flyFire').hidden = CRAFT[ty].weapon !== 'jet'; $('flyFire').textContent = rk === 'heli' ? '🚀 로켓' : '🚀 미사일';
+		$('flyFlare').hidden = !CRAFT[ty].plate; $('flySight').hidden = $('flyCarpet').hidden = CRAFT[ty].weapon !== 'bomb'; $('flyFire').hidden = CRAFT[ty].weapon !== 'jet'; $('flyFire').textContent = rk === 'heli' ? '🚀 로켓' : '🚀 미사일';
 	}
 	if (flying) $('nosBtn').hidden = false; else if (!player?.car) $('nosBtn').hidden = true;
 	const fireTxt = rk && CRAFT[game.ride.type].weapon === 'bomb' ? '폭탄' : '사격'; if ($('fireBtn').textContent !== fireTxt) $('fireBtn').textContent = fireTxt;
 	if (pad.dataset.fl !== '' + flying) { pad.dataset.fl = flying; $('nosBtn').textContent = flying ? '부스트' : '니트로'; }
-	if (!rk) pad.dataset.rk = '';
+	if (!rk && pad.dataset.rk) { pad.dataset.rk = ''; if ($('flySight').classList.contains('lit')) { $('flySight').classList.remove('lit'); mouse.right = false; } }
 	if (rk && isTouch) wheelUpdate(1 / 60);
 	pad.hidden = !!uiOpen || photo.active || !game.started;
 	padEditor.update();
-	if (player && !game.fight && isMelee(weapon()) && mouse.right) { mouse.right = false; $('aimBtn')?.classList.remove('lit'); }
+	if (player && !game.fight && isMelee(weapon()) && mouse.right && !game.ride) { mouse.right = false; unAim(); }
 }
 // ================================================================ start
 function startGame() {
@@ -4087,8 +4098,8 @@ function drawChat() {
 setInterval(drawChat, 1000);
 const r1 = v => Math.round(v * 10) / 10;
 const online = createOnline({
-	scene, camera, makeCraft, avDist: () => useRealModels() ? avDist() : 0,
-	getLocal: () => { const p = player, c = p?.car; const q = c ? c.pos : game.inside ? game.inside.back : p?.pos; return p ? { p: [q.x, q.y, q.z], yaw: p.yaw, k: p.k, run: p.run, aim: p.aim, ground: p.onGround, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, x: { av: S.armor > 0 ? S.vest : 0, bd: S.avatar ?? 0, pn: p.punch > .05 ? r1(p.punch) : undefined, rl: p.reload > 0 ? 1 : undefined, fl: p.fall > 0 ? r1(p.fall) : undefined, ...netplay.stateExtra(), ...modes.stateExtra(), sp: guard.on && !p.dead ? 1 : undefined, pt: living?.petTag(), cr: airState() }, car: c ? { type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, a: c.a, vf: c.vf, steer: c.steerA, siren: c.siren } : null } : { p: [0, 0, 0] }; },
+	scene, camera, makeCraft, avDist: () => useRealModels() ? avDist() : 0, makeChute, airTick: (r, dt) => craft?.remote(r, dt), airGone: o => craft?.dropFx(o),
+	getLocal: () => { const p = player, c = p?.car; const q = c ? c.pos : game.inside ? game.inside.back : p?.pos; return p ? { p: [q.x, q.y, q.z], yaw: p.yaw, k: p.k, run: p.run, aim: p.aim, ground: p.onGround, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, x: { av: S.armor > 0 ? S.vest : 0, bd: S.avatar ?? 0, pn: p.punch > .05 ? r1(p.punch) : undefined, rl: p.reload > 0 ? 1 : undefined, fl: p.fall > 0 ? r1(p.fall) : undefined, ...netplay.stateExtra(), ...modes.stateExtra(), sp: guard.on && !p.dead ? 1 : undefined, pt: living?.petTag(), cr: airState(), ch: craft?.eject.open ? 1 : undefined }, car: c ? { type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, a: c.a, vf: c.vf, steer: c.steerA, siren: c.siren } : null } : { p: [0, 0, 0] }; },
 	onHit: (dmg, from, inCar, fromId, push) => {
 		if (player.dead || game.inside || guard.on) return;
 		if (push) { // run over by another player's car; the driver may not have seen us get into a car or hide yet
@@ -4114,11 +4125,13 @@ const online = createOnline({
 	shotFx: (a, b, base, d) => { if (d > 220) return; tracer(a, b); muzzleFlash(a, b.clone().sub(a).normalize()); sfxShot(base === 'fist' || base === 'melee' ? 'pistol' : base, clamp(1 - d / 150, .08, .8)); },
 });
 function airEvent(m) {
+	if (m.t === 'msl' || m.t === 'flare') { craft?.remoteEvent(m); return true; }
+	if (m.t === 'sonic') { const q = Array.isArray(m.p) ? m.p.map(Number) : [], d = q.length === 3 ? camera.position.distanceTo(new V3(...q)) : 1e9; if (d < 900) sfxBoom(clamp(1 - d / 900, .1, .7)); return true; }
 	if (m.t !== 'boom') return false;
 	const q = Array.isArray(m.p) ? m.p.map(Number) : []; if (q.length === 3 && q.every(Number.isFinite)) { const p = new V3(...q); if (p.distanceTo(camera.position) < 900) blastFx(p, clamp(+m.r || 10, 4, 45)); }
 	return true;
 }
-const airState = () => { const u = game.ride; return u && u.D.kind !== 'boat' ? [u.type, +u.pitch.toFixed(2), +u.roll.toFixed(2), S.craftMods?.[u.type]?.color || '', +(u.thr || 0).toFixed(1)] : undefined; };
+const airState = () => { const u = game.ride; return u && u.D.kind !== 'boat' ? [u.type, +u.pitch.toFixed(2), +u.roll.toFixed(2), S.craftMods?.[u.type]?.color || '', +(u.thr || 0).toFixed(1), ...craft.state] : undefined; };
 const netplay = createNetPlay({
 	online, S, save, toast, chatLine, fmt, V3, player: () => player, npcs, makeMarker, markers, setWaypoint, RX, RZ, CURB, groundY, npcGun, game,
 	sfx: f => sfxTone(f, .1, 'sine', .07), close: () => closeNet(), openMode: id => { openPhone(); phoneApp(id); },
@@ -4156,9 +4169,10 @@ function blockedWhy() { // things that would clash with a mode that moves you an
 const ai = createAI({
 	game, npcs, cars, camera, scene, S, MD, isMobile, player: () => player, gunOut: () => !['fist', 'melee'].includes(weapon().base), firstPerson: () => S.view === 'first',
 	nearestNode, neighbors, nodeXZ, signalGreen, spawnTraffic, placeNPC, civFight, addWanted, npcGun, tracer, muzzleFlash, sfxShot, hurtPlayer, groundY, voice: AIVOICE,
-	horn: v => { sfxTone(330, .3, 'square', .05 * v); sfxTone(415, .3, 'square', .045 * v); },
+	horn: v => { if (snd.horn(v)) return; sfxTone(330, .3, 'square', .05 * v); sfxTone(415, .3, 'square', .045 * v); },
 	newHuman: look => { const n = new Human(look, 0, 0); LOD.lazyModel(n.model); return n; },
 });
+const wild = createWild({ cars, npcs, S, game, rand, remotes: () => online.on ? online.remotes() : [], horn: () => { sfxTone(330, .35, 'square', .12); sfxTone(415, .35, 'square', .1); scare(player.pos, 15, 'horn'); } });
 const modes = createModes({
 	clearOut: () => living?.forceOut(), // out of a room, away from the fishing rod
 	online, S, save, toast, chatLine, fmt, V3, MD, AS, player: () => player, npcs, cars, camera, scene, game, pressed, RX, RZ, ROAD, isMobile, lite: isLow,
@@ -4258,5 +4272,6 @@ window.eungaeOnline.subscribe = window.eungaeOnline.on_;
 // debug/testing hooks
 if (isMobile) RD.setCap(3); // bodies falling at the same time
 MO.init({ ground: (x, z, y) => floorY(x, z, y), solids: (x, z, r) => solidsNear(x, z, r), cars: (x, z) => { const l = []; for (const c of cars) if (!c.V.bike && Math.abs(c.pos.x - x) < 5 && Math.abs(c.pos.z - z) < 5) l.push({ x: c.pos.x, y: c.pos.y, z: c.pos.z, c: Math.cos(c.a), s: Math.sin(c.a), w: c.V.W / 2, l: c.V.L / 2, h: c.V.H * .62 }); return l; } });
-window.__game = { MO, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, TURFS: () => TURFS, placeNPC, RXZ: [RX, RZ] };
+window.__game = { MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, TURFS: () => TURFS, placeNPC, RXZ: [RX, RZ] };
+Object.defineProperty(window.__game, 'cullChunks', { get: () => cullChunks });
 window.__craftSpots = craftSpots; window.__life = () => life; window.__living = () => living; window.__fun = () => fun;

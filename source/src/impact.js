@@ -11,7 +11,7 @@ const _inv = new THREE.Matrix4();
 
 export function createImpact({ scene, camera, mobile, cars, player, remotes = () => [], smoke, sfx, $ }) {
 	const hear = p => clamp(1 - p.distanceTo(camera.position) / 70, 0, 1);
-	const sound = (kind, vol, p) => { const v = vol * hear(p); if (v < .02) return; if (kind === 'glass') sfx.glass(v); else if (kind === 'metal') sfx.metal(v); else sfx.thud(v * .7); };
+	const sound = (kind, vol, p) => { const v = vol * hear(p); if (v < .02 || sfx.at?.(kind, p, vol)) return; if (kind === 'glass') sfx.glass(v); else if (kind === 'metal') sfx.metal(v); else sfx.thud(v * .7); };
 	const fx = createDebris({ scene, groundY, mobile });
 	const br = createBreakables({ scene, fx, mobile, smoke, sound, player });
 	let exact = 4;

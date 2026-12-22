@@ -34,9 +34,9 @@ export function createBreakables({ scene, fx, mobile, smoke, sound, player }) {
 	const instances = (p, f) => { for (const im of world.instanced[p.key]) { const c = im.userData.chunk; if (c && (Math.abs(c.x - p.x) > 61 || Math.abs(c.z - p.z) > 61)) continue; const A = im.instanceMatrix.array; for (let i = 0; i < im.count; i++) if (Math.abs(A[i * 16 + 12] - p.x) < .02 && Math.abs(A[i * 16 + 14] - p.z) < .02) f(im, i); } };
 	const bulbs = (p, on) => { // the signal's three lamps hang from its arm
 		if (p.key !== 'signal' || !world.signalBulbs) return;
-		p.bulbs ||= []; if (on) { for (const [im, i, m] of p.bulbs) { im.setMatrixAt(i, m); im.instanceMatrix.needsUpdate = true; } p.bulbs = []; return; }
+		p.bulbs ||= []; if (on) { for (const [im, i, m] of p.bulbs) { m.toArray(im.userData.src, i * 16); im.userData.redraw(); } p.bulbs = []; return; }
 		_v.set(.28, 4.8, 3.9).applyMatrix4(p.m);
-		for (const im of world.signalBulbs) for (let i = 0; i < im.count; i++) { im.getMatrixAt(i, _m); if (Math.hypot(_m.elements[12] - _v.x, _m.elements[14] - _v.z) < .3) { p.bulbs.push([im, i, _m.clone()]); im.setMatrixAt(i, ZERO); im.instanceMatrix.needsUpdate = true; } }
+		for (const im of world.signalBulbs) for (let i = 0, S = im.userData.src; i < S.length / 16; i++) { _m.fromArray(S, i * 16); if (Math.hypot(_m.elements[12] - _v.x, _m.elements[14] - _v.z) < .3) { p.bulbs.push([im, i, _m.clone()]); ZERO.toArray(im.userData.src, i * 16); im.userData.redraw(); } }
 	};
 
 	function snap(p, vel, speed, at = .5) { // vel: the hitting thing's velocity (x, y, z); at: height of the hit
