@@ -1,10 +1,11 @@
 // 현상금 사냥: a wanted board every player shares (the list comes from the clock, so no server is needed), a tracker on the phone,
 // and criminals who hide behind guards, run, or drive off. Alive pays in full, dead pays 40%.
 // Players can also put a price on each other.
+import { assetUrl } from './offline.js';
 import { ST } from './mobs.js';
 
 const SLOT = 12 * 60e3, TARGETS = 5, NEAR = 95, FAR = 210, DEAD_PAY = .4;
-const REWARD = [8000, 14000, 22000, 35000, 55000];
+const REWARD = [25000, 45000, 70000, 110000, 170000];
 const rng = seed => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const MEN = ['칼자국 박', '불곰 최', '도끼 강', '쌍칼 조', '왕눈이 배', '그림자 윤', '번개 오', '독사 한', '황소 문', '까치 서'];
 const WOMEN = ['흑장미 유', '여우 신', '살쾡이 차', '얼음 백', '칼바람 임', '거미 노', '밤비 하', '불꽃 지', '가시 선', '달빛 고'];
@@ -36,7 +37,7 @@ export function createBounty(c, mobs) {
 	}
 	const left = () => SLOT - Date.now() % SLOT;
 	const hunters = id => online.remotes().filter(r => r.s?.bh === id);
-	const mugUrl = t => `assets/mugs/${String(t.person).padStart(2, '0')}.webp`;
+	const mugUrl = t => assetUrl(`assets/mugs/${String(t.person).padStart(2, '0')}.webp`);
 
 	// ---------------------------------------------------------------- the people behind the posters
 	const guardLook = s => ({ skin: c.MD.SKINS[s % 5], hair: c.MD.HAIRS[s % 3], shirt: ['#22252b', '#3a2320', '#2b3040'][s % 3], pants: '#1b1e24' });
@@ -133,7 +134,7 @@ export function createBounty(c, mobs) {
 		m.shootT = 1.2 + Math.random() * 1.3;
 		const from = n.pos.clone().add(new V3(0, 1.4, 0)), to = pp().clone().add(new V3((Math.random() - .5) * .8, 1 + Math.random() * .6, (Math.random() - .5) * .8)), dir = to.clone().sub(from).normalize();
 		if (c.raySolids(from, dir, d) < d - 1) return;
-		c.tracer(from, to); c.muzzleFlash(from.clone().addScaledVector(dir, .5), dir); c.sfxShot('pistol', Math.max(.2, 1 - d / 60));
+		c.tracer(from, to); c.muzzleFlash(from.clone().addScaledVector(dir, .5), dir); c.sfxShot('pistol', Math.max(.2, 1 - d / 60), 'pistol', false, from);
 		if (Math.random() < (d < 12 ? .42 : .24)) { if (p.car) p.car.health = Math.max(5, p.car.health - 3); else c.hurtPlayer(5 + g.target.stars, true); }
 	}
 

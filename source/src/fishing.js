@@ -35,7 +35,8 @@ export const RODS = [
 ];
 const BAG_MAX = 40;
 export const fishById = id => FISH.find(f => f.id === id);
-const value = c => Math.round(c.kg * (fishById(c.id)?.per || 0));
+const FISH_PAY = 3; // on top of the real-world price per kg
+const value = c => Math.round(c.kg * (fishById(c.id)?.per || 0) * FISH_PAY);
 
 const fishMeshes = {};
 export function fishMesh(id) { // nose towards +z, about 1 unit long
@@ -182,7 +183,7 @@ export function createFishing(ctx) {
 		RODS.forEach((R, i) => { if (R) ctx.item(list, ['', '#8a6a35', '#3a4048', '#8a2030'][i], R.name + (S.rod === i ? ' · 사용 중' : ''), R.d, S.rod >= i ? null : R.price, S.rod < i, () => { S.rod = i; toast(`🎣 ${R.name} 구매! 물가에서 낚시해 보세요`); ctx.reopen('fishshop'); }); });
 		ctx.item(list, '#d07a5a', '고급 미끼 10개', `희귀한 물고기가 더 잘 물어요 · 지금 ${S.bait}개`, 150, true, () => { S.bait += 10; ctx.reopen('fishshop'); });
 		ctx.head(list, `물고기 도감 ${FISH.filter(f => !f.junk && S.fishDex[f.id]).length}/${FISH.filter(f => !f.junk).length}`);
-		for (const f of FISH) if (!f.junk) { const d = S.fishDex[f.id]; ctx.item(list, d ? f.col : '#222', d ? f.name : '???', d ? `${d.n}마리 · 최고 ${d.best}kg` : `${f.at === 'd' ? '먼바다' : f.at.includes('s') ? '해변·부두' : '부두·먼바다'}${f.night ? ' · 밤에만' : ''}${f.rare ? ' · 희귀' : ''}`, null, false, () => { }, d ? `${fmt(f.per)}/kg` : ''); }
+		for (const f of FISH) if (!f.junk) { const d = S.fishDex[f.id]; ctx.item(list, d ? f.col : '#222', d ? f.name : '???', d ? `${d.n}마리 · 최고 ${d.best}kg` : `${f.at === 'd' ? '먼바다' : f.at.includes('s') ? '해변·부두' : '부두·먼바다'}${f.night ? ' · 밤에만' : ''}${f.rare ? ' · 희귀' : ''}`, null, false, () => { }, d ? `${fmt(f.per * FISH_PAY)}/kg` : ''); }
 	}
 	return { prompt, update, stop, shop, spot, start, pier, get state() { return st; } };
 }
