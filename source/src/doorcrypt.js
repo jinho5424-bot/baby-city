@@ -8,8 +8,39 @@ export function sub(secret, label) {
 	b.set(secret); b.set(l, secret.length);
 	return sha(b);
 }
-// Keyboards send the same Hangul in different Unicode forms, digits can be full-width and phones add spaces: all of that counts as equal.
-const tidy = s => String(s).normalize('NFKC').replace(/\s+/g, '').toLowerCase();
+// Keyboards send the same Hangul in different Unicode forms, digits can be full-width, phones add spaces and pasting can bring
+// invisible characters: all of that counts as equal.
+const tidy = s => String(s).normalize('NFKC').replace(/[\s\p{Cf}]+/gu, '').toLowerCase();
+
+// The dots on the password screen hide it when the keyboard is in English mode or sends loose letters (ㅇㅡㅇ), so the typed keys
+// are also read the way a standard Korean (두벌식) keyboard would put them together.
+const LEAD = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ', VOWEL = 'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ', TAIL = ' ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ';
+const PAIR = { ㅗㅏ: 'ㅘ', ㅗㅐ: 'ㅙ', ㅗㅣ: 'ㅚ', ㅜㅓ: 'ㅝ', ㅜㅔ: 'ㅞ', ㅜㅣ: 'ㅟ', ㅡㅣ: 'ㅢ', ㄱㅅ: 'ㄳ', ㄴㅈ: 'ㄵ', ㄴㅎ: 'ㄶ', ㄹㄱ: 'ㄺ', ㄹㅁ: 'ㄻ', ㄹㅂ: 'ㄼ', ㄹㅅ: 'ㄽ', ㄹㅌ: 'ㄾ', ㄹㅍ: 'ㄿ', ㄹㅎ: 'ㅀ', ㅂㅅ: 'ㅄ' };
+const SPLIT = Object.fromEntries(Object.entries(PAIR).map(([k, v]) => [v, k]));
+const KEYS = Object.fromEntries([...'qwertyuiopasdfghjklzxcvbnm'].map((k, i) => [k, 'ㅂㅈㄷㄱㅅㅛㅕㅑㅐㅔㅁㄴㅇㄹㅎㅗㅓㅏㅣㅋㅌㅊㅍㅠㅜㅡ'[i]]));
+Object.assign(KEYS, { Q: 'ㅃ', W: 'ㅉ', E: 'ㄸ', R: 'ㄲ', T: 'ㅆ', O: 'ㅒ', P: 'ㅖ' });
+export function asKorean(text) {
+	const jamo = [...String(text).normalize('NFC').replace(/[\s\p{Cf}]+/gu, '')].flatMap(ch => {
+		const n = ch.charCodeAt(0) - 0xac00;
+		const parts = n >= 0 && n < 11172 ? [LEAD[Math.floor(n / 588)], VOWEL[Math.floor(n / 28) % 21], TAIL[n % 28].trim()] : [KEYS[ch] || KEYS[ch.toLowerCase()] || ch];
+		return parts.flatMap(p => [...(SPLIT[p] || p)]);
+	});
+	let out = '', l = '', v = '', t = '';
+	const flush = () => { out += l && v ? String.fromCharCode(0xac00 + (LEAD.indexOf(l) * 21 + VOWEL.indexOf(v)) * 28 + (t ? TAIL.indexOf(t) : 0)) : l + v; l = v = t = ''; };
+	for (const c of jamo) {
+		if (VOWEL.includes(c)) {
+			if (t) { const two = SPLIT[t] || t, next = two[two.length - 1]; t = two.slice(0, -1); flush(); l = next; v = c; } // the last consonant moves on: 응ㅐ -> 으ㅇㅐ
+			else if (v && PAIR[v + c]) v = PAIR[v + c];
+			else { if (v) flush(); v = c; }
+		} else if (LEAD.includes(c)) {
+			if (l && v && !t && TAIL.includes(c)) t = c;
+			else if (t && PAIR[t + c]) t = PAIR[t + c];
+			else { flush(); l = c; }
+		} else { flush(); out += c; }
+	}
+	flush();
+	return out;
+}
 // slow on purpose, so that guessing from the hash in door.json takes longer
 export async function passwordKey(password, saltHex, rounds) {
 	const k = await crypto.subtle.importKey('raw', enc.encode(tidy(password)), 'PBKDF2', false, ['deriveBits']);

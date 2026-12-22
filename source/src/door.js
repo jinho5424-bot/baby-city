@@ -4,7 +4,7 @@
 // - it is kept for this tab only: a reload (every update reloads the game) doesn't ask again, opening the game again does.
 // New password: npm run set-password
 import DOOR from './door.json';
-import { sub, sha, toHex, fromHex, passwordKey } from './doorcrypt.js';
+import { sub, sha, toHex, fromHex, passwordKey, asKorean } from './doorcrypt.js';
 
 const KEY = 'eungaecity_key';
 const enc = new TextEncoder(), dec = new TextDecoder();
@@ -23,7 +23,11 @@ async function useWorld(w) {
 export const door = {
 	supported: !!globalThis.crypto?.subtle, // missing on plain http pages
 	get open() { return !!world; },
-	unlock: async password => useWorld(await passwordKey(password, DOOR.salt, DOOR.rounds)),
+	// as typed, as Korean keys, and the same with Caps Lock left on
+	async unlock(password) {
+		for (const p of new Set([password, asKorean(password), asKorean(password.toLowerCase())])) if (await useWorld(await passwordKey(p, DOOR.salt, DOOR.rounds))) return true;
+		return false;
+	},
 	topic: async room => toHex((await sub(world, 'room:' + room)).slice(0, 16)),
 	async seal(topic, obj) {
 		const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -47,6 +51,10 @@ door.ready = (async () => {
 	if (!door.supported) { input.disabled = go.disabled = true; msg.textContent = '이 주소에서는 열 수 없어요. https로 시작하는 주소로 열어 주세요.'; return new Promise(() => { }); }
 	if (matchMedia('(pointer: fine)').matches) input.focus(); // on a phone this would only throw up the keyboard
 	for (const t of ['keydown', 'keyup']) input.addEventListener(t, e => e.stopPropagation());
+	const eye = $('lockEye');
+	const show = on => { input.classList.toggle('shown', on); eye.textContent = on ? '🙈 가리기' : '👁 보기'; eye.setAttribute('aria-pressed', on); };
+	eye.onpointerdown = e => e.preventDefault(); // keep the keyboard open and the half-typed syllable alive
+	eye.onclick = () => show(!input.classList.contains('shown'));
 	await new Promise(done => {
 		$('lockForm').onsubmit = async e => {
 			e.preventDefault();
@@ -56,9 +64,9 @@ door.ready = (async () => {
 			try { ok = await door.unlock(input.value); } catch (err) { console.warn(err); }
 			go.disabled = false;
 			if (ok) { msg.textContent = ''; done(); return; }
-			msg.textContent = /[a-z]{4}/i.test(input.value) ? '암호가 틀렸어요. 한글 자판인지 확인해 주세요.' : '암호가 틀렸어요. 다시 입력해 주세요.';
+			msg.textContent = '암호가 틀렸어요. 👁 버튼으로 친 글자를 확인해 보세요.';
 			input.select();
 		};
 	});
-	input.blur(); input.value = ''; box.hidden = true; behind.forEach(e => { e.inert = false; });
+	input.blur(); input.value = ''; show(false); box.hidden = true; behind.forEach(e => { e.inert = false; });
 })();
