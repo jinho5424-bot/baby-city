@@ -141,7 +141,10 @@ const old = s => s.line <= (s.h ? 434 : 690) && s.b <= 690 && s.a === 18 && (s.h
 const span = (s, w, e, v) => { if (old(s)) e = 35; if (s.h) fill(s.a - e, s.line - w, s.b + e, s.line + w, v); else fill(s.line - w, s.a - e, s.line + w, s.b + e, v); };
 for (const s of SEGS) span(s, WALK, WALK, SURF.WALK);
 for (const s of SEGS) span(s, ROAD, ROAD, SURF.ROAD);
-for (const b of BRIDGES) fill(b.x - WALK + 1, b.z0, b.x + WALK - 1, b.z1, SURF.BRIDGE);
+for (const b of BRIDGES) {
+	fill(b.x - WALK + 1, b.z0, b.x + WALK - 1, b.z1, SURF.BRIDGE);
+	for (let z = b.z0; z < b.z1; z++) { const v = G[(z - MAP.z0) * W + b.x + WALK + 6 - MAP.x0]; for (const x of [b.x - WALK, b.x + WALK - 1]) G[(z - MAP.z0) * W + x - MAP.x0] = v; } // no pavement in the air beside the deck
+}
 export function setPier(x0, z0, x1, z1) { fill(x0, z0, x1, z1, SURF.PIER); }
 export const surf = (x, z) => { const i = Math.floor(x - MAP.x0), j = Math.floor(z - MAP.z0); return i < 0 || j < 0 || i >= W || j >= H ? 0 : G[j * W + i]; };
 // true on land, bridges and piers; false over water. Lake and island shores follow their real outline

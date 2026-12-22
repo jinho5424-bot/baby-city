@@ -24,7 +24,7 @@ function facade(night, draw, o) {
 			.replace('#include <roughnessmap_fragment>', `float roughnessFactor = mix(.85, roughness, texture2D(metalnessMap, vMetalnessMapUv).r);`)
 			.replace('#include <roughnessmap_fragment>', '')
 			.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-				{ vec2 c = floor(vEmissiveMapUv * 4.); float h = fract(sin(dot(c, vec2(12.9898, 78.233))) * 43758.5453); totalEmissiveRadiance *= step(h, ${(o.lit || .4).toFixed(2)}) * uNight * 1.5 * mix(vec3(1., .74, .44), vec3(.72, .86, 1.), step(${o.cool || '.3'}, h)); }`);
+				{ vec2 c = floor(vEmissiveMapUv * 4.); float h = fract(sin(dot(c, vec2(12.9898, 78.233))) * 43758.5453); totalEmissiveRadiance *= step(h, ${((o.lit || .4) * .7).toFixed(2)}) * uNight * (.035 + .16 * pow(fract(h * 91.7), 2.)) * mix(vec3(1., .74, .44), vec3(.72, .86, 1.), step(${o.cool || '.3'}, h)); }`);
 	};
 	delete m.lit; delete m.cool; return m;
 }

@@ -26,7 +26,7 @@ vec3 sunTrans(vec3 p, vec3 l) {
 }
 `;
 // panorama coordinates: more rows near the horizon, where the colours change fastest
-const LUT_UV = /* glsl */`
+export const LUT_UV = /* glsl */`
 uniform sampler2D uSkyLut;
 vec3 skyLut(vec3 d) {
 	float el = asin(clamp(d.y, -1., 1.)) / 1.5707963;
@@ -116,7 +116,7 @@ export function createUltraSky(renderer, { cloudSize = 1536, tiles = 8 } = {}) {
 		uniform vec3 uSun; uniform float uGrey, uNight, uFlash; varying vec2 vUv;
 		void main() {
 			float v = vUv.y * 2. - 1., el = sign(v) * v * v * 1.5707963, az = (vUv.x - .5) * 6.2831853;
-			el = max(el, -.02); // below the horizon the haze of the horizon goes on
+			el = max(el, .0015); // below the horizon the haze of the horizon goes on
 			vec3 d = vec3(cos(az) * cos(el), sin(el), sin(az) * cos(el)), o = vec3(0., RE + 60., 0.);
 			float L = shellExit(o, d, RA);
 			float b = dot(o, d), disc = b * b - dot(o, o) + RE * RE;
