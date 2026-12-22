@@ -21,7 +21,8 @@ import { createCraft, CRAFT, craftSpots } from './craft.js';
 import { createLife, addTattoos } from './life.js';
 import { createLiving } from './living.js';
 import { createFun } from './fun.js';
-import { createOnline } from './online.js';
+import { createOnline, BROKERS } from './online.js';
+import { door, createLobby } from './door.js';
 import { createNetPlay } from './netplay.js';
 import { world, buildWorld, buildGrid, solidsNear, groundY, floorY, collideRoof, raySolids, rayBox, districtName, RX, RZ, ROAD, WALK, CURB } from './world.js';
 import { initNotes } from './notes.js';
@@ -2845,7 +2846,8 @@ function updateAdminBadge() {
 	$('admCash').value = Math.round(S.cash); $('admWant').value = game.wanted; $('admWantV').textContent = game.wanted;
 	document.querySelectorAll('#adminPanel .tog').forEach(b => b.classList.toggle('on', !!S[b.dataset.k]));
 }
-$('codeGo').onclick = () => {
+$('codeGo').onclick = async () => {
+	if (door.looksLikeOwnerCode($('codeIn').value)) { const c = $('codeIn').value; $('codeIn').value = ''; $('codeIn').blur(); $('codeMsg').textContent = await becomeOwner(c); return; }
 	const k = $('codeIn').value.replace(/\s+/g, '').toLowerCase();
 	const f = CODES[k];
 	const msg = f ? f() : '잘못된 코드예요';
@@ -3992,7 +3994,7 @@ const online = createOnline({
 	onDM: (from, text, fromId) => { chatLine(`✉️ ${from}: ${text}`); fire_('dm', from, text, fromId); },
 	onPay: (amt, from, fromId, memo) => { if (!amt) return; S.cash += amt; save(); chatLine(`💸 ${from}님이 ${fmt(amt)}을 보냈습니다${memo ? ' · ' + memo : ''}`); toast(`💸 ${from}님에게서 ${fmt(amt)} 입금`); sfxTone(1320, .12, 'sine', .08); fire_('pay', amt, from, fromId, memo); },
 	onStatus: () => { updateOnlineUI(); fire_('status', online.status); },
-	isAdmin: () => !!S.admin,
+	isAdmin: () => !!S.admin || door.isOwner,
 	onNetError: text => { chatLine('🌐 네트워크 오류 · ' + text); toast('⚠️ 네트워크 오류'); },
 	tagStyle: r => netplay.tagStyle(r),
 	onEvent: m => netplay.onEvent(m),
@@ -4011,7 +4013,7 @@ $('chatMode').onclick = e => { e.stopPropagation(); chatCrew = !chatCrew && !!S.
 function sendChat(t) { if (chatCrew && S.crew) netplay.crewChat(t); else online.chat(t); }
 function updateOnlineUI() {
 	const st = online.status, on = online.on;
-	const label = { off: '오프라인', connecting: '접속 중…', on: `접속됨 · 온라인 ${online.players().length + 1}명`, fail: '네트워크 오류 (인터넷 확인 후 다시 시도)', lost: '네트워크 오류 · 다시 접속 중…' }[st] || st;
+	const label = !door.supported && S.onlineMode !== 'offline' ? '이 주소에서는 온라인을 쓸 수 없어요 (https 주소로 열기)' : { locked: lobby?.waiting ? '⏳ 승인 기다리는 중 · 지금은 오프라인' : '승인되지 않음 · 지금은 오프라인', off: '오프라인', connecting: '접속 중…', on: `접속됨 · 온라인 ${online.players().length + 1}명`, fail: '네트워크 오류 (인터넷 확인 후 다시 시도)', lost: '네트워크 오류 · 다시 접속 중…' }[st] || st;
 	if ($('onStatus')) $('onStatus').textContent = label;
 	if ($('onList')) $('onList').textContent = on ? '접속자: ' + [online.name + ' (나)', ...online.players()].join(', ') : '';
 	const b = $('onBadge'); if (b) { b.hidden = !on; b.textContent = `🌐 온라인 ${online.players().length + 1}명`; }
@@ -4039,21 +4041,59 @@ addEventListener('keydown', e => { if (keyOf(e) === 'enter' && game.started && !
 const WORLD_ROOM = 'world';
 let onlineWant = false, onlineRetry = 0;
 const autoName = () => '응애' + String(1000 + Math.floor(rand() * 9000));
+// Not approved yet: keep playing offline and ask the owner; the game switches to online when the answer comes.
 function goOnline() {
 	S.onlineName = (S.onlineName || '').trim().slice(0, 12) || autoName(); save();
 	onlineWant = true; $('onName').value = S.onlineName;
-	return online.connect(S.onlineName, WORLD_ROOM);
+	return online.connect(S.onlineName, WORLD_ROOM).then(ok => { if (online.status === 'locked' && onlineWant && door.supported) askToJoin(); return ok; });
 }
+function askToJoin() {
+	if (!lobby.waiting) { chatLine('🌐 온라인 승인을 요청했습니다 · 승인되면 자동으로 온라인이 됩니다'); toast('⏳ 승인을 기다리는 동안 오프라인으로 시작해요'); }
+	lobby.ask(S.onlineName).then(updateOnlineUI);
+}
+// the owner sees who is asking on top of any screen, the start screen included
+let asking = [];
+function drawKnock() {
+	const a = asking[0]; $('knock').hidden = !a;
+	if (a) $('knockText').textContent = `🔔 ${a.name}님이 온라인에 들어오고 싶어해요${asking.length > 1 ? ` (+${asking.length - 1}명)` : ''}`;
+}
+async function answerKnock(yes) {
+	const a = asking[0]; if (!a) return;
+	const ok = await lobby.answer(a.rid, yes);
+	toast(!ok ? '⚠️ 네트워크 오류 · 잠시 후 다시 눌러 주세요' : yes ? `✅ ${a.name}님을 승인했습니다` : `${a.name}님을 거절했습니다`);
+}
+$('knockYes').onclick = () => answerKnock(true);
+$('knockNo').onclick = () => answerKnock(false);
+const lobby = createLobby({
+	brokers: BROKERS,
+	onGranted: () => { toast('✅ 승인됐어요! 온라인으로 바꿉니다'); sfxTone(1320, .12, 'sine', .08); if (onlineWant) goOnline(); },
+	onDenied: () => { chatLine('🌐 온라인 승인이 거절됐습니다 · 오프라인으로 계속합니다'); toast('온라인 승인이 거절됐어요'); updateOnlineUI(); },
+	onAsks: list => { if (list.length > asking.length) sfxTone(990, .12, 'sine', .08); asking = list; drawKnock(); },
+});
+async function becomeOwner(code) {
+	if (!await door.setOwner(code)) return '주인 코드가 맞지 않아요';
+	lobby.watch();
+	if (onlineWant && !online.on) goOnline();
+	return '👑 이제 이 기기에서 온라인 승인을 할 수 있어요';
+}
+door.ready.then(async () => {
+	const h = decodeURIComponent(location.hash.slice(1)).replace(/^owner=/, '');
+	if (door.looksLikeOwnerCode(h)) {
+		history.replaceState(null, '', location.pathname + location.search); // keep the code out of a copied address
+		$('loading').textContent = await becomeOwner(h);
+	}
+	lobby.watch(); updateOnlineUI();
+});
 onlineBus.status.push(st => {
 	if (onlineWant && (st === 'lost' || st === 'fail')) { clearTimeout(onlineRetry); onlineRetry = setTimeout(() => { if (onlineWant && !online.on && online.status !== 'connecting') goOnline(); }, 5000); }
 });
 for (const id of ['onName', 'introName']) { $(id).addEventListener('keydown', e => e.stopPropagation()); $(id).addEventListener('keyup', e => e.stopPropagation()); }
 $('onName').value = $('introName').value = S.onlineName || '';
-$('onName').addEventListener('change', () => { const n = $('onName').value.trim().slice(0, 12); if (!n || n === S.onlineName) return; S.onlineName = n; save(); if (online.on) goOnline(); });
+$('onName').addEventListener('change', () => { const n = $('onName').value.trim().slice(0, 12); if (!n || n === S.onlineName) return; S.onlineName = n; save(); if (online.on) goOnline(); else if (lobby.waiting) lobby.ask(n); });
 $('modeIntro').value = $('modeSel').value = S.onlineMode === 'offline' ? 'offline' : 'online';
 $('modeSel').onchange = () => {
 	S.onlineMode = $('modeSel').value; save();
-	if (S.onlineMode === 'offline') { onlineWant = false; clearTimeout(onlineRetry); online.leave(); }
+	if (S.onlineMode === 'offline') { onlineWant = false; clearTimeout(onlineRetry); lobby.cancel(); online.leave(); }
 	else if (game.started && !online.on) { S.onlineName = $('onName').value; goOnline(); }
 };
 addEventListener('pagehide', () => online.on && online.leave(true));

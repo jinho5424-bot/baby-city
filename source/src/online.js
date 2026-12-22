@@ -1,14 +1,16 @@
-// 온라인: other players in the same room, synced through a free public MQTT broker (no server, no login).
+// 온라인: other players in the same room, synced through a free public MQTT broker (no server).
+// Joining needs the owner's approval, which hands over the world key: see door.js. Every payload is encrypted with it.
 // Each client keeps its own NPCs/traffic; only players (position, car, weapon, shots, hits, chat) are shared.
 import { carLod, showHuman } from './perf.js';
 import * as THREE from 'three';
 import * as MD from './models.js';
 import { Mqtt } from './mqtt.js';
+import { door } from './door.js';
 
-const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
+export const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
 const QB = typeof location !== 'undefined' && new URLSearchParams(location.search).get('broker');
 if (QB) BROKERS.unshift(QB);
-const ROOT = 'eungaecity/v1/';
+const ROOT = 'eungaecity/v2/';
 const SEND_HZ = 8, TIMEOUT = 7, MAX_REMOTE = 24;
 const V3 = THREE.Vector3;
 const r2 = v => Math.round(v * 100) / 100;
@@ -31,7 +33,7 @@ export function createOnline(ctx) {
 	// ctx: { scene, camera, getLocal(), onHit(dmg, fromName, inCar, fromId, push: [vx, vz] when run over by a car), onChat(line), onStatus(), isAdmin(), onNetError(text), shotFx(a, b, base, dist) }
 	const id = Math.random().toString(36).slice(2, 10);
 	const remotes = new Map();
-	let cli = null, room = '', name = '', sendT = 0, status = 'off', lastErr = '';
+	let cli = null, base = '', room = '', name = '', sendT = 0, status = 'off', lastErr = '';
 	const pid = browserId();
 	const bans = new Map(), pidOf = new Map(); // pid -> { b, t, n }, session id -> pid
 	try { for (const [u, v] of Object.entries(JSON.parse(store.get(BAN_KEY)) || {})) if (PID_RE.test(u) && v && Number.isFinite(v.t)) bans.set(u, v); } catch { }
@@ -119,7 +121,7 @@ export function createOnline(ctx) {
 	function setBan(u, n, b) {
 		if (!cli || !ctx.isAdmin?.() || !PID_RE.test(u || '')) return false;
 		const m = { b: b ? 1 : 0, t: Math.max(Date.now(), (bans.get(u)?.t || 0) + 1), n };
-		cli.publish(base() + 'b/' + u, JSON.stringify(m), true); applyBan(u, m);
+		pub(cli, base + 'b/' + u, m, true); applyBan(u, m);
 		return true;
 	}
 	// a banned player only ever sees an ordinary network error; admins can't be locked out
@@ -131,12 +133,21 @@ export function createOnline(ctx) {
 		status = 'lost'; netError('연결이 끊겼습니다 · 다시 접속 중…'); ctx.onStatus?.();
 	}
 
+	// encrypt, then publish; the chain keeps messages in the order they were sent
+	function pub(c, topic, obj, retain) { c.out = (c.out || Promise.resolve()).then(() => door.seal(topic, obj)).then(b => c.publish(topic, b, retain)).catch(e => console.warn(e)); }
+
 	async function connect(nm, rm) {
 		leave(true);
-		const my = ++attempt, stale = () => my !== attempt || status !== 'connecting';
+		const my = ++attempt;
+		await door.ready;
+		if (my !== attempt) return false;
+		if (!door.open) { status = 'locked'; ctx.onStatus?.(); return false; }
+		const stale = () => my !== attempt || status !== 'connecting';
 		name = (nm || '').trim().slice(0, 12) || '플레이어' + id.slice(0, 3); room = cleanRoom(rm);
 		status = 'connecting'; ctx.onStatus?.();
-		const base = ROOT + encodeURIComponent(room) + '/';
+		const root = ROOT + await door.topic(room) + '/';
+		if (stale()) return false;
+		base = root;
 		// while banned, ask the broker at most once a minute whether the ban was lifted
 		if (isBanned(pid) && !ctx.isAdmin?.() && performance.now() - banCheckAt < 60000) {
 			await sleep(1500);
@@ -145,14 +156,15 @@ export function createOnline(ctx) {
 			return false;
 		}
 		for (const url of BROKERS) {
-			const c = new Mqtt(url, { clientId: 'ec-' + id + '-' + Math.random().toString(36).slice(2, 6), will: { topic: base + 'e', payload: JSON.stringify({ i: id, t: 'bye' }) } });
+			const c = new Mqtt(url, { clientId: 'ec-' + id + '-' + Math.random().toString(36).slice(2, 6), will: { topic: root + 'e', payload: await door.seal(root + 'e', { i: id, t: 'bye' }) } });
 			try { await c.connect(); } catch (e) { lastErr = e.message; continue; }
 			if (stale()) { c.close(); return false; } // left while connecting
 			banSeen = new Set();
-			c.onmessage = (topic, txt) => {
-				let m; try { m = JSON.parse(txt); } catch { return; }
+			let inbox = Promise.resolve();
+			c.onmessage = (topic, bytes) => { const m = door.unseal(topic, bytes); inbox = inbox.then(async () => receive(topic, await m)).catch(e => console.warn(e)); };
+			const receive = (topic, m) => {
 				if (!m) return;
-				if (topic.startsWith(base + 'b/')) { applyBan(topic.slice(base.length + 2), m); return; }
+				if (topic.startsWith(root + 'b/')) { applyBan(topic.slice(root.length + 2), m); return; }
 				if (cli !== c || m.i === id) return;
 				if (m.u) pidOf.set(m.i, m.u);
 				if (isBanned(pidOf.get(m.i))) return;
@@ -160,16 +172,16 @@ export function createOnline(ctx) {
 			};
 			c.onclose = () => { if (cli === c) { cli = null; status = 'lost'; for (const r of [...remotes.values()]) dropRemote(r); netError('연결이 끊겼습니다 · 다시 접속 중…'); ctx.onStatus?.(); } };
 			// read the ban list before showing up in the room
-			c.subscribe(base + 'b/+');
+			c.subscribe(root + 'b/+');
 			const until = performance.now() + (isBanned(pid) ? 3000 : 800);
 			while (performance.now() < until && !(banSeen.has(pid))) await sleep(50);
 			if (stale()) { c.close(); return false; }
 			if (!c.connected) { lastErr = 'closed'; continue; }
 			if (isBanned(pid) && !ctx.isAdmin?.()) { c.close(); banCheckAt = performance.now(); break; }
 			cli = c; errShown = false; checkSelf();
-			c.subscribe(base + 's'); c.subscribe(base + 'e');
+			c.subscribe(root + 's'); c.subscribe(root + 'e');
 			// public brokers may forget retained messages: admins put missing entries back
-			setTimeout(() => { if (cli === c && ctx.isAdmin?.()) for (const [u, v] of bans) if (!banSeen.has(u)) c.publish(base + 'b/' + u, JSON.stringify(v), true); }, 4000);
+			setTimeout(() => { if (cli === c && ctx.isAdmin?.()) for (const [u, v] of bans) if (!banSeen.has(u)) pub(c, root + 'b/' + u, v, true); }, 4000);
 			status = 'on'; ctx.onStatus?.();
 			ctx.onChat?.(`🌐 온라인 서버 접속 · ${name} · Enter(모바일: 채팅 버튼)로 채팅`);
 			sendT = 0;
@@ -184,8 +196,7 @@ export function createOnline(ctx) {
 		if (status !== 'off' && !silent) ctx.onChat?.('🌐 오프라인으로 전환했습니다');
 		status = 'off'; ctx.onStatus?.();
 	}
-	const base = () => ROOT + encodeURIComponent(room) + '/';
-	function emit(ev) { cli?.publish(base() + 'e', JSON.stringify({ i: id, n: name, ...ev })); }
+	function emit(ev) { if (cli) pub(cli, base + 'e', { i: id, n: name, ...ev }); }
 
 	function update(dt) {
 		if (!cli) return;
@@ -198,7 +209,7 @@ export function createOnline(ctx) {
 			if (ctx.isAdmin?.()) m.ad = 1;
 			if (L.x) Object.assign(m, L.x);
 			if (L.car) m.c = { t: L.car.type, col: L.car.color, a: r2(L.car.a), vf: r2(L.car.vf), st: r2(L.car.steer || 0) };
-			cli.publish(base() + 's', JSON.stringify(m));
+			pub(cli, base + 's', m);
 		}
 		// animate remotes
 		const cam = ctx.camera.position;
