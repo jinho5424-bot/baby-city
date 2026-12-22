@@ -28,6 +28,7 @@ export class Mqtt {
 			ws.onerror = () => fail(new Error('ws error'));
 			ws.onclose = () => { const was = this.connected; this.connected = false; clearInterval(this.ping); if (!done) fail(new Error('closed')); else if (was) this.onclose?.(); };
 			ws.onmessage = ev => {
+				this.unanswered = 0;
 				const a = new Uint8Array(ev.data), b = new Uint8Array(this.buf.length + a.length); b.set(this.buf); b.set(a, this.buf.length); this.buf = b;
 				for (;;) {
 					let mul = 1, len = 0, i = 1, byte;
@@ -39,7 +40,11 @@ export class Mqtt {
 						clearTimeout(t);
 						if (body[1] !== 0) return fail(new Error('refused ' + body[1]));
 						this.connected = true; done = true;
-						this.ping = setInterval(() => this.ws.readyState === 1 && this.ws.send(new Uint8Array([0xc0, 0])), this.keepalive * 500);
+						this.unanswered = 0;
+						this.ping = setInterval(() => {
+							if (++this.unanswered > 3) { this.dead(); return; } // the network went away without closing the socket
+							if (this.ws.readyState === 1) this.ws.send(new Uint8Array([0xc0, 0]));
+						}, this.keepalive * 500);
 						resolve(this);
 					} else if (type === 3) { // PUBLISH
 						const tl = (body[0] << 8) | body[1], topic = dec.decode(body.subarray(2, 2 + tl));
@@ -57,5 +62,6 @@ export class Mqtt {
 		const body = new Uint8Array([...str(topic), ...p]);
 		this.ws.send(packet(retain ? 0x31 : 0x30, body));
 	}
+	dead() { const was = this.connected; this.connected = false; clearInterval(this.ping); try { this.ws.onclose = null; this.ws.close(); } catch { } if (was) this.onclose?.(); }
 	close() { if (this.ws && this.ws.readyState === 1) try { this.ws.send(new Uint8Array([0xe0, 0])); } catch { } this.connected = false; clearInterval(this.ping); try { this.ws?.close(); } catch { } }
 }

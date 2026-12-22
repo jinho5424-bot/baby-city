@@ -51,7 +51,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v1.23.0 「문 열린 도시」';
+const GAME_VERSION = 'v1.24.1 「똑똑똑」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
@@ -4016,6 +4016,8 @@ function updateOnlineUI() {
 	const label = !door.supported && S.onlineMode !== 'offline' ? '이 주소에서는 온라인을 쓸 수 없어요 (https 주소로 열기)' : { locked: lobby?.waiting ? '⏳ 승인 기다리는 중 · 지금은 오프라인' : '승인되지 않음 · 지금은 오프라인', off: '오프라인', connecting: '접속 중…', on: `접속됨 · 온라인 ${online.players().length + 1}명`, fail: '네트워크 오류 (인터넷 확인 후 다시 시도)', lost: '네트워크 오류 · 다시 접속 중…' }[st] || st;
 	if ($('onStatus')) $('onStatus').textContent = label;
 	if ($('onList')) $('onList').textContent = on ? '접속자: ' + [online.name + ' (나)', ...online.players()].join(', ') : '';
+	const oi = $('ownerInfo'); oi.hidden = !door.isOwner && !S.admin;
+	oi.textContent = !door.isOwner ? '👑 이 기기에는 주인 코드가 없어서 승인 요청이 안 떠요 (코드 칸에 넣기)' : lobby?.watching ? '👑 승인 담당 기기 · 요청이 오면 화면 위에 떠요' : '👑 승인 담당 기기 · 연결 중…';
 	const b = $('onBadge'); if (b) { b.hidden = !on; b.textContent = `🌐 온라인 ${online.players().length + 1}명`; }
 	const cb = $('chatBtn'); if (cb) cb.hidden = !on;
 	const nb = $('netBtn'); if (nb) nb.hidden = !on;
@@ -4062,12 +4064,20 @@ async function answerKnock(yes) {
 	const ok = await lobby.answer(a.rid, yes);
 	toast(!ok ? '⚠️ 네트워크 오류 · 잠시 후 다시 눌러 주세요' : yes ? `✅ ${a.name}님을 승인했습니다` : `${a.name}님을 거절했습니다`);
 }
+// while playing on a computer the mouse is locked to the view, so the popup is also answered with keys
+addEventListener('keydown', e => {
+	if ($('knock').hidden || e.repeat || e.isComposing || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) return;
+	const yes = e.code === 'KeyO', no = e.code === 'Backspace';
+	if (!yes && !no) return;
+	e.preventDefault(); e.stopImmediatePropagation(); answerKnock(yes);
+}, true);
 $('knockYes').onclick = () => answerKnock(true);
 $('knockNo').onclick = () => answerKnock(false);
 const lobby = createLobby({
 	brokers: BROKERS,
 	onGranted: () => { toast('✅ 승인됐어요! 온라인으로 바꿉니다'); sfxTone(1320, .12, 'sine', .08); if (onlineWant) goOnline(); },
 	onDenied: () => { chatLine('🌐 온라인 승인이 거절됐습니다 · 오프라인으로 계속합니다'); toast('온라인 승인이 거절됐어요'); updateOnlineUI(); },
+	onWatch: () => updateOnlineUI(),
 	onAsks: list => { if (list.length > asking.length) sfxTone(990, .12, 'sine', .08); asking = list; drawKnock(); },
 });
 async function becomeOwner(code) {

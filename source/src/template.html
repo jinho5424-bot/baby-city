@@ -131,7 +131,7 @@ body.touch #onBadge{top:calc(54px + var(--sat))}
 #askBar{position:fixed;left:50%;transform:translateX(-50%);top:calc(130px + var(--sat));z-index:46;background:#2a1d0bee;border:1px solid #ffb55e99;border-radius:12px;padding:10px 12px;display:flex;gap:8px;align-items:center;font:600 14px system-ui;color:#fff;max-width:calc(94 * var(--vw));pointer-events:auto}#askBar span{flex:1}#askBar button{border:0;border-radius:9px;padding:10px 14px;font:800 14px system-ui;background:#e7ca79;color:#1b1b14;white-space:nowrap}#askBar #askNo{background:#ffffff26;color:#fff}
 #netInvite{position:fixed;left:50%;transform:translateX(-50%);top:calc(90px + var(--sat));z-index:45;background:#0b2a1cee;border:1px solid #5dff9a88;border-radius:12px;padding:8px 10px;display:flex;gap:8px;align-items:center;font:600 14px system-ui;color:#fff}
 #knock{position:fixed;left:50%;transform:translateX(-50%);top:calc(10px + var(--sat));z-index:70;width:max-content;max-width:calc(94 * var(--vw));background:#10243cf2;border:1px solid #6cc4ff99;border-radius:12px;padding:8px 10px;display:flex;gap:8px;align-items:center;font:600 14px system-ui;color:#fff;box-shadow:0 6px 24px #0008}#knock span{overflow-wrap:anywhere}
-#knock button{flex:none;border:0;border-radius:8px;padding:10px 14px;font:700 14px system-ui;background:#2f9e5c;color:#fff}#knock #knockNo{background:#555}
+#knock button{flex:none;border:0;border-radius:8px;padding:10px 14px;font:700 14px system-ui;background:#2f9e5c;color:#fff}#knock #knockNo{background:#555}#knock kbd{margin-left:6px}body.touch #knock kbd{display:none}
 #netInvite button{border:0;border-radius:8px;padding:6px 12px;font:700 14px system-ui;background:#2f9e5c;color:#fff}#netInvite #netInviteNo{background:#555}
 .netp{max-height:86vh;overflow:auto;width:min(560px,94vw)}.netp h3{margin:12px 0 6px;font-size:15px}.netp .row{display:flex!important;justify-content:space-between;align-items:center;gap:8px;margin:4px 0;padding:4px 0}.netp .row>span:first-child{flex:1;min-width:0;text-align:left}.netp .row small{display:block}.netp .btn{width:auto;display:inline-block;margin:4px 4px 0 0}
 .netp .dim{opacity:.7;font-size:12px}.netp .btn.sm{padding:4px 10px;font-size:13px;flex:none}.netp input{padding:6px 8px;border-radius:6px;border:1px solid #ffffff30;background:#0008;color:#fff;font-size:16px;flex:1}
@@ -325,6 +325,7 @@ body:not(.touch) .touchOnly{display:none}
 			<div style="font-weight:800;color:#9fd8ff;margin-bottom:4px">🌐 온라인 / 오프라인</div>
 			<div class="row"><span>닉네임</span><input id="onName" type="text" maxlength="12" autocomplete="off" placeholder="닉네임" style="padding:6px 8px;border-radius:6px;border:1px solid #ffffff30;background:#0008;color:#fff;font-size:16px;width:140px"></div>
 			<div class="row"><span id="onStatus" style="font-size:12px;color:#cfe">오프라인</span><select id="modeSel"><option value="online">🌐 온라인</option><option value="offline">오프라인</option></select></div>
+			<div id="ownerInfo" style="font-size:12px;color:#ffe08a" hidden></div>
 			<div id="onList" style="font-size:12px;color:#cfe;opacity:.85"></div>
 		</div>
 		<div class="row"><span>코드</span><span style="display:flex;gap:6px"><input id="codeIn" type="text" autocomplete="off" placeholder="보상코드 입력" style="width:140px;padding:6px 8px;border-radius:6px;border:1px solid #ffffff30;background:#0008;color:#fff;font-size:16px"><button class="btn ghost" id="codeGo" style="padding:6px 12px">입력</button></span></div>
@@ -352,7 +353,7 @@ body:not(.touch) .touchOnly{display:none}
 
 <div id="onBadge" hidden></div>
 <div id="askBar" hidden><span id="askText"></span><button id="askYes"></button><button id="askNo">닫기</button></div>
-<div id="knock" hidden><span id="knockText"></span><button id="knockYes">승인</button><button id="knockNo">거절</button></div>
+<div id="knock" hidden><span id="knockText"></span><button id="knockYes">승인<kbd>O</kbd></button><button id="knockNo">거절<kbd>⌫</kbd></button></div>
 <div id="netInvite" hidden><span id="netInviteText"></span><button id="netInviteYes">수락</button><button id="netInviteNo">거절</button></div>
 <div class="overlay" id="net" hidden><div class="panel glass netp"><button class="xclose" id="netX" aria-label="닫기">✕</button><h2>🌐 온라인 플레이 <small style="font-size:12px;opacity:.7">[K]</small></h2><div id="netBody"></div></div></div>
 <div id="chatLog"></div>
