@@ -87,7 +87,7 @@ function stripDev() { MD.WEAPONS.forEach((w, i) => { if (w.dev && !S.admin) S.we
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.4.0 「사장님」';
+const GAME_VERSION = 'v2.5.0 「딱 맞는 몸」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -1593,7 +1593,7 @@ function updatePlayerFoot(dt) {
 	ripples(p, dt, onSea && Math.hypot(p.vel.x, p.vel.z) > .3 ? .1 : wade);
 	if (p.pos.y <= floor) { p.pos.y = floor; p.vel.y = 0; p.onGround = true; }
 	else if (!swims && p.pos.y - floor > .3) p.onGround = false;
-	if (!ghost()) { p.collide(); collideRoof(p.pos, .32); }
+	if (!ghost()) { if (!p.swim && !game.fight) bumpPeople(dt); p.collide(); collideRoof(p.pos, .32); }
 	// push from cars & get hit
 	if (!ghost()) for (const c of cars) {
 		if (p.pos.y > c.pos.y + 2.6 || p.pos.y < c.pos.y - 1.8 || c.fly || Math.abs(p.pos.x - c.pos.x) > c.V.L || Math.abs(p.pos.z - c.pos.z) > c.V.L) continue; // up on a roof, or the car is in the air
@@ -1628,6 +1628,35 @@ function updatePlayerFoot(dt) {
 	p.model.visible = true;
 }
 
+// people are solid: shoulders that touch push both bodies apart, and every new contact is handed to motion.js as a bump
+// b: { side: which part of that person was touched (L, R, front, back), point, dir: the way he is pushed, force: closing speed in m/s, other, me: true for the one who ran into it }
+const FALL_FORCE = 4.6; // a sprint into somebody's shoulder; a walk is 2.6 at most
+function bumped(who, b) {
+	if (MO.bump?.(who, b)) return;
+	const falls = !b.me && who.fall !== undefined && b.force > FALL_FORCE; MO.bodyHit(who, b.point, b.dir, falls ? Math.min(6, b.force * .8) : clamp(b.force * (b.me ? .35 : .8), .6, 3));
+	if (falls && npcs.includes(who)) who.fall = Math.max(who.fall, 2.4);
+}
+function bumpPeople(dt) {
+	const p = player, A = { x: 0, z: 0, yaw: p.yaw, w: HB.shoulders(p.model) };
+	const meet = (n, yaw, free) => {
+		const dx = n.pos.x - p.pos.x, dz = n.pos.z - p.pos.z; if (dx * dx + dz * dz > 9) { n.seen = null; return; }
+		const v = n.seen ||= { x: n.pos.x, z: n.pos.z, vx: 0, vz: 0, touch: -9, bump: -9 }, k = 1 - Math.exp(-12 * dt); // how fast this person is moving, whoever moves him
+		v.vx += (clamp((n.pos.x - v.x) / dt, -9, 9) - v.vx) * k; v.vz += (clamp((n.pos.z - v.z) / dt, -9, 9) - v.vz) * k; v.x = n.pos.x; v.z = n.pos.z;
+		if (Math.abs(n.pos.y - p.pos.y) > 1.4) return;
+		A.x = p.pos.x; A.z = p.pos.z; const c = HB.touching(A, { x: n.pos.x, z: n.pos.z, yaw, w: HB.shoulders(n.model) }); if (!c) return;
+		const force = (p.vel.x - v.vx) * c.nx + (p.vel.z - v.vz) * c.nz, mine = p.vel.x * c.nx + p.vel.z * c.nz, first = game.time - v.touch > .3 && game.time - v.bump > .7; v.touch = game.time;
+		const give = !free ? 0 : force > FALL_FORCE ? 1 : .6; // the lighter the touch, the more both give way
+		p.pos.x -= c.nx * c.d * (1 - give); p.pos.z -= c.nz * c.d * (1 - give);
+		if (give) { n.pos.x += c.nx * c.d * give; n.pos.z += c.nz * c.d * give; n.collide?.(); v.x = n.pos.x; v.z = n.pos.z; }
+		if (!first || force < .8) return;
+		v.bump = game.time; if (mine > 0) { const l = mine * (force > FALL_FORCE ? .3 : .45); p.vel.x -= c.nx * l; p.vel.z -= c.nz * l; }
+		const point = new V3(c.x, p.pos.y + 1.36, c.z), dir = new V3(c.nx, 0, c.nz), ran = mine >= force / 2;
+		bumped(n, { side: HB.sideOf(c.sb, c.fb), point, dir, force, other: p, me: !ran }); bumped(p, { side: HB.sideOf(c.sa, c.fa), point, dir: dir.clone().negate(), force, other: n, me: ran });
+		sfxThud(clamp(force / 9, .12, .7)); if (n.mind && force > 2 && rand() < .75) ai.say(n, force > FALL_FORCE ? 'hurt' : 'swear');
+	};
+	for (const n of npcs) if (!n.dead && !n.down && !(n.fall > 0) && !n.bike && !n.fly && n.model.visible) meet(n, n.yaw, true);
+	if (online.on) for (const r of online.remotes()) if (!r.car && !r.air && !r.s?.d && !(r.fall > 0)) meet(r, r.yaw, false); // the other player's own game moves him
+}
 // off the feet: no control until the body has rolled up again (seconds)
 function knockPlayer(t) { if (!player.swim && !player.dead && !player.car && !guard.on && !game.inside && !(S.admin && S.god)) player.fall = Math.max(player.fall, t); }
 function hurtPlayer(d, shot = false, from = null) {
@@ -1921,7 +1950,7 @@ function shootRay(o, d, maxD) {
 	}
 	const fat = isTouch ? .05 : .012;
 	for (const n of npcs) {
-		if (n.dead || !n.model.visible) continue;
+		if (n.dead && (n.deadT > 5 || MO.lying(n)) || !n.model.visible) continue; // still on his feet while dying
 		const h = HB.rayHuman(n.model, n.pos, o, d, best.t, n.tall || 1, fat);
 		if (h) best = { t: h.t, kind: 'npc', npc: n, zone: h.zone };
 	}
@@ -1941,6 +1970,8 @@ function shootRay(o, d, maxD) {
 	best.point = o.clone().addScaledVector(d, best.t); best.from = o;
 	return best;
 }
+// a bullet nearly always kills anyone but the players, whatever gun it came from
+const LETHAL = { head: .99, torso: .94, arm: .06, leg: .12 };
 function impact(h, dir, dmg, byPlayer = false) {
 	if (h.kind === 'heli') { if (game.heli) { game.heli.hp -= dmg; spark(h.point, dir.clone().multiplyScalar(-3), 0xffd080); sfxThud?.(.3); } return; }
 	if (h.kind === 'npc' && h.npc) skillUp('shooting', .15);
@@ -1948,11 +1979,15 @@ function impact(h, dir, dmg, byPlayer = false) {
 	if (h.kind === 'npc') {
 		const n = h.npc;
 		const zone = h.zone || hitZone(n, h.point);
-		n.hp -= dmg * ({ head: 3, torso: 1, arm: .6, leg: .7 })[zone];
+		if (n.dead) { bloodPuff(h.point, 5); MO.bodyHit(n, h.point, dir, clamp(dmg / 14, 1.6, 4)); return; } // finishes someone who is still staggering
+		const wanted = n.mob?.T.pad, fatal = !wanted && rand() < LETHAL[zone]; // a wanted criminal can be taken alive, so he keeps his health bar
+		if (fatal) n.hp = Math.min(0, n.hp - dmg); else { n.hp -= dmg * ({ head: 3, torso: 1, arm: .6, leg: .7 })[zone]; if (!wanted && !n.mob) n.hp = Math.max(n.hp, zone === 'torso' || zone === 'head' ? 5 : n.hp); }
+		n.wound = { zone, point: h.point.clone(), dir: dir.clone(), dmg, fatal: n.hp <= 0, t: game.time };
 		bloodPuff(h.point, 5); MO.bodyHit(n, h.point, dir, clamp(dmg / 14, 1.6, 4));
 		if (n.hp <= 0) { n.fallDir = dir.x * Math.sin(n.yaw) + dir.z * Math.cos(n.yaw) > 0 ? -1 : 1; killNPC(n); }
 		else {
-			if (zone === 'leg') { n.legHits = (n.legHits || 0) + 1; if (n.legHits >= 2 || dmg >= 40) { n.down = true; n.fall = 0; } }
+			if (zone === 'leg') { n.legHits = (n.legHits || 0) + 1; if (n.legHits >= 2 || dmg >= 40 || rand() < .5) { n.down = true; n.fall = 0; } }
+			if ((zone === 'torso' || zone === 'head') && !n.mob) { n.down = true; n.fall = 0; } // the rare survivor can only crawl
 			if (zone === 'arm') { n.armHurt = true; if (n.armed) { n.armed = false; n.hostile = 0; if (n.gun) n.gun.visible = false; } }
 			if (n.armed && !n.armHurt) n.hostile = 25; else n.flee = 8;
 		}

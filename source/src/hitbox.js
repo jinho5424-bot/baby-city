@@ -138,7 +138,7 @@ export function placed(parts, e, o = 0) {
 // ---------------------------------------------------------------- people: a head, a trunk and limbs along the real joints
 // [zone, from, to, radius, metres past the second joint, where the head starts]
 const RIG = [['head', 4, 5, .118, .1], ['torso', 0, 3, .145], ['torso', 7, 11, .095], ['torso', 14, 18, .115], ['torso', 3, 4, .07], ['arm', 7, 8, .056], ['arm', 8, 9, .046, .1], ['arm', 11, 12, .056], ['arm', 12, 13, .046, .1], ['leg', 14, 15, .085], ['leg', 15, 16, .06], ['leg', 16, 17, .05, .05], ['leg', 18, 19, .085], ['leg', 19, 20, .06], ['leg', 20, 21, .05, .05]];
-const STAND = [['head', 'neck', 'head', .115, .035, -.03], ['torso', 'hips', 'neck', .15], ['torso', 'shL', 'shR', .095], ['torso', 'hipL', 'hipR', .11], ['arm', 'shL', 'elL', .056], ['arm', 'elL', 'handL', .046, .08], ['arm', 'shR', 'elR', .056], ['arm', 'elR', 'handR', .046, .08], ['leg', 'hipL', 'kneeL', .085], ['leg', 'kneeL', 'footL', .06, .05], ['leg', 'hipR', 'kneeR', .085], ['leg', 'kneeR', 'footR', .06, .05]];
+const STAND = [['head', 'neck', 'head', .115, .035, -.03], ['torso', 'hips', 'neck', .15, -.09], ['torso', 'shL', 'shR', .095], ['torso', 'hipL', 'hipR', .11], ['arm', 'shL', 'elL', .056], ['arm', 'elL', 'handL', .046, .08], ['arm', 'shR', 'elR', .056], ['arm', 'elR', 'handR', .046, .08], ['leg', 'hipL', 'kneeL', .085], ['leg', 'kneeL', 'footL', .06, .05], ['leg', 'hipR', 'kneeR', .085], ['leg', 'kneeR', 'footR', .06, .05]];
 const _a = new V3(), _b = new V3(), _ba = new V3(), _oa = new V3();
 export function rayCapsule(o, d, a, b, r) {
 	_ba.subVectors(b, a); _oa.subVectors(o, a); const bb = _ba.dot(_ba), bd = _ba.dot(d), ob = _ba.dot(_oa), od = _oa.dot(d), oo = _oa.dot(_oa), A = bb - bd * bd; let best = Infinity;
@@ -159,3 +159,27 @@ export function rayHuman(h, at, o, d, max, tall = 1, fat = 0) {
 	}
 	return _hit.zone ? _hit : null;
 }
+
+// ---------------------------------------------------------------- two people touching: each is his shoulder line seen from above, as thick as a chest
+const BODY = .14; // half a chest, front to back
+export function shoulders(h) { // half the distance between the shoulder joints of this very body
+	const u = h.userData, B = u.rig?.bones, k = B ? 'shRig' : 'shStand'; if (u[k]) return u[k];
+	const l = B ? B[7] : u.shL, r = B ? B[11] : u.shR; if (!l || !r) return .19;
+	const w = _a.setFromMatrixPosition(l.matrixWorld).distanceTo(_b.setFromMatrixPosition(r.matrixWorld)) / 2;
+	return w > .1 && w < .32 ? u[k] = w : .19; // not posed yet: ask again
+}
+// a, b: { x, z, yaw, w } with w from shoulders(). Returns null or the overlap d, the way b is pushed (nx, nz), the touching point,
+// and where on each body it is: sa, sb from -1 (right shoulder) to 1 (left shoulder), fa, fb above 0 in front
+export function touching(a, b) {
+	const dx = b.x - a.x, dz = b.z - a.z, reach = a.w + b.w + BODY * 2; if (dx * dx + dz * dz > reach * reach) return null;
+	const ax = Math.cos(a.yaw) * a.w, az = -Math.sin(a.yaw) * a.w, bx = Math.cos(b.yaw) * b.w, bz = -Math.sin(b.yaw) * b.w; // towards the left shoulders
+	let best = Infinity, s = 0, t = 0; const u = v => Math.min(1, Math.max(-1, v));
+	const at = (i, j) => { const x = dx + bx * j - ax * i, z = dz + bz * j - az * i, q = x * x + z * z; if (q < best) { best = q; s = i; t = j; } };
+	for (const e of [-1, 1]) { at(e, u(((ax * e - dx) * bx + (az * e - dz) * bz) / (b.w * b.w))); at(u(((dx + bx * e) * ax + (dz + bz * e) * az) / (a.w * a.w)), e); }
+	const c = ax * bz - az * bx; let cross = false; if (Math.abs(c) > 1e-6) { const i = (dx * bz - dz * bx) / c, j = (dx * az - dz * ax) / c; if (Math.abs(i) < 1 && Math.abs(j) < 1) { cross = true; s = i; t = j; } }
+	const l = cross ? 0 : Math.sqrt(best); if (l >= BODY * 2) return null;
+	let nx = dx + bx * t - ax * s, nz = dz + bz * t - az * s, n = Math.hypot(nx, nz); if (cross || n < 1e-4) { nx = dx; nz = dz; n = Math.hypot(dx, dz); if (n < 1e-4) { nx = Math.sin(a.yaw); nz = Math.cos(a.yaw); n = 1; } }
+	nx /= n; nz /= n;
+	return { d: BODY * 2 - l, nx, nz, x: a.x + ax * s + nx * BODY, z: a.z + az * s + nz * BODY, sa: s, sb: t, fa: nx * Math.sin(a.yaw) + nz * Math.cos(a.yaw), fb: -nx * Math.sin(b.yaw) - nz * Math.cos(b.yaw) };
+}
+export const sideOf = (s, f) => s > .5 ? 'L' : s < -.5 ? 'R' : f >= 0 ? 'front' : 'back';
