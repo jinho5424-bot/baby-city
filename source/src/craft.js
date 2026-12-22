@@ -194,6 +194,17 @@ export function createCraft(ctx) {
 		}
 		p.vel?.set(0, 0, 0); p.model.visible = true; p.yaw = p.camYaw = u.a; flight.off(u); ring.visible = false; ctx.game.ride = null; ctx.camState.snap = true; ctx.game.objOverride = null;
 	}
+	// admin: board at once, aircraft already flying above the player, boats at the marina
+	function launch(type) {
+		const u = unit(type), p = ctx.player(); respawn(type);
+		if (flies(u)) {
+			u.a = p.camYaw; u.air = true; u.rpm = 1;
+			let y = groundY(p.pos.x, p.pos.z) + (u.D.kind === 'heli' ? 40 : 160); u.pos.set(p.pos.x, y, p.pos.z);
+			while (y < 600 && hitsSolid(u.pos, 6)) u.pos.y = y += 20;
+			if (u.D.kind === 'plane') u.v = u.D.cruise;
+		}
+		board_(u); place(u);
+	}
 	const input = () => {
 		const K = ctx.keys;
 		return {
@@ -331,5 +342,5 @@ export function createCraft(ctx) {
 		camera.lookAt(u.pos.x, u.pos.y + h * .45, u.pos.z);
 		return true;
 	}
-	return { retune, damage, get stealth() { const u = ctx.game.ride; return u?.air && u.D.stealth || 0; }, init, prompt, update, camera: camera_, sound: () => ctx.game.ride && flies(ctx.game.ride) ? flight.sound(ctx.game.ride) : null, leave, respawn, units, owned, giveAll: () => { ctx.S.crafts = Object.fromEntries(Object.keys(CRAFT).map(k => [k, 1])); } };
+	return { retune, damage, launch, get stealth() { const u = ctx.game.ride; return u?.air && u.D.stealth || 0; }, init, prompt, update, camera: camera_, sound: () => ctx.game.ride && flies(ctx.game.ride) ? flight.sound(ctx.game.ride) : null, leave, respawn, units, owned, giveAll: () => { ctx.S.crafts = Object.fromEntries(Object.keys(CRAFT).map(k => [k, 1])); } };
 }
