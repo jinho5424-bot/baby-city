@@ -6,6 +6,8 @@ import { registerCar } from './assets.js';
 import * as THREE from 'three';
 import * as MD from './models.js';
 import { showVest } from './armor.js';
+import * as AS from './assets.js';
+import * as MO from './motion.js';
 import { Mqtt } from './mqtt.js';
 import { door } from './door.js';
 
@@ -70,7 +72,7 @@ export function createOnline(ctx) {
 	}
 	function dropRemote(r) {
 		if (r.chute) ctx.scene.remove(r.chute);
-		ctx.scene.remove(r.model, r.tag); r.tag.material.map.dispose();
+		MO.reset(r); AS.releaseAvatar(r.model); ctx.scene.remove(r.model, r.tag); r.tag.material.map.dispose();
 		if (r.car) ctx.scene.remove(r.car.obj);
 		setCraft(r, null);
 		remotes.delete(r.id);
@@ -120,7 +122,7 @@ export function createOnline(ctx) {
 		else if (m.t === 'dm' && m.to === id) ctx.onDM?.(m.n, String(m.x).slice(0, 200), m.i);
 		else if (m.t === 'kill') ctx.onChat?.(m.by === id ? `💀 ${m.n}님을 쓰러뜨렸습니다!` : `💀 ${m.byn || '누군가'} → ${m.n}`);
 		else if (ctx.onEvent?.(m)) { /* handled by game systems (crews, co-op, races) */ }
-		else if (m.t === 'shot') { const a = new V3(...m.a), b = new V3(...m.b); ctx.shotFx?.(a, b, m.w, a.distanceTo(ctx.camera.position)); }
+		else if (m.t === 'shot') { const s = remotes.get(m.i); if (s) s.flash = true; const a = new V3(...m.a), b = new V3(...m.b); ctx.shotFx?.(a, b, m.w, a.distanceTo(ctx.camera.position)); }
 	}
 
 	function applyBan(u, m) {
@@ -261,12 +263,16 @@ export function createOnline(ctx) {
 				r.yaw = lerpA(r.yaw, m.y ?? r.yaw, 1 - Math.exp(-14 * dt));
 				r.walkT += dt * Math.min(moved, 9) * 2.9;
 				r.k += ((m.k ?? 0) - r.k) * Math.min(1, dt * 10); r.run += ((m.r ?? 0) - r.run) * Math.min(1, dt * 6); r.aim += ((m.a ?? 0) - r.aim) * Math.min(1, dt * 14);
-				const h = r.model; h.visible = cam.distanceTo(r.pos) < 260; showHuman(h, cam.distanceTo(r.pos) < 25 ? 'near' : 'far');
-				h.position.copy(r.pos); h.rotation.set(m.d ? -Math.PI / 2 : 0, r.yaw, 0); if (m.d) h.position.y += .15;
+				const h = r.model; h.visible = cam.distanceTo(r.pos) < 260; if (!h.userData.rig) showHuman(h, cam.distanceTo(r.pos) < 25 ? 'near' : 'far');
+				const near = h.visible && cam.distanceTo(r.pos) < (ctx.avDist?.() || 0); if (near) { AS.wantAvatarIdx(h, m.bd ?? hash(m.n || '') % AS.PEOPLE.length, true); if (h.userData.rig) AS.avatarShadow(h, cam.distanceTo(r.pos) < 30); } else if (h.userData.rig) AS.releaseAvatar(h);
+				h.position.copy(r.pos); h.rotation.set(0, r.yaw, 0);
 				const wt = m.w && m.w !== 'fist' ? m.w : null;
-				if (wt && !r.guns[wt] && h.userData.handR) { const gun = MD.makeGun(wt); gun.position.set(0, -.08, .02); gun.rotation.set(-Math.PI / 2, 0, 0); h.userData.handR.add(gun); r.guns[wt] = gun; }
+				if (wt && !r.guns[wt] && h.userData.handR) { const gun = MD.makeGun(wt); gun.position.set(0, -.08, .02); gun.rotation.set(Math.PI / 2, 0, 0); h.userData.handR.add(gun); r.guns[wt] = gun; }
 				for (const t in r.guns) r.guns[t].visible = t === wt;
-				MD.poseHuman(h, { t: r.walkT, k: r.k, run: r.run, aim: r.aim, pitch: m.pc, twoHand: !!wt && !['pistol', 'melee'].includes(m.wb), air: !m.g });
+				if (r.flash) { r.flash = false; MO.shot(r); }
+				const melee = m.wb === 'melee'; if ((m.pn || 0) > (r.pn || 0) + .3) r.punch = 1; r.pn = m.pn || 0; r.punch = Math.max(0, (r.punch || 0) - dt * 2.5);
+				r.fall = m.fl ? Math.max(.01, r.fall > 0 ? r.fall - dt : m.fl) : 0; const lying = m.d || m.fl;
+				if (!(cam.distanceTo(r.pos) < 60 && AS.motion(h, { k: r.k, run: r.run, aim: r.aim, pitch: m.pc, punch: r.punch, melee, blade: melee && m.w !== 'bat' && m.w !== 'pipe', gun: wt && !melee ? m.wb : null, reload: m.rl, air: !m.g, dead: !!m.d, fall: r.fall, near: cam.distanceTo(r.pos) < 10 }))) MD.poseHuman(h, { t: r.walkT, k: r.k, run: r.run, aim: r.aim, pitch: m.pc, twoHand: !!wt && !['pistol', 'melee'].includes(m.wb), air: !m.g }), lying && (h.rotation.x = -Math.PI / 2, h.position.y += .15);
 				if (!!m.ch !== !!r.chute) { if (m.ch) ctx.scene.add(r.chute = ctx.makeChute()); else { ctx.scene.remove(r.chute); r.chute = null; } } if (r.chute) { r.chute.position.copy(r.pos); r.chute.rotation.y = r.yaw; h.visible = cam.distanceTo(r.pos) < 600; }
 				showVest(h, cam.distanceTo(r.pos) < 60 ? m.av : 0);
 				r.tag.position.set(r.pos.x, r.pos.y + 2.15, r.pos.z);

@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "set-password": "node tools/set-password.mjs",
-    "build": "node build.mjs && cp dist/index.html dist/version.json .."
+    "build": "node build.mjs && cp dist/index.html dist/version.json dist/sw.js .."
   },
   "dependencies": {
     "@pmndrs/assets": "^1.7.0",

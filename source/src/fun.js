@@ -3,6 +3,7 @@
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
+const BIG_PAY = 3000000; // the central bank heist
 export function createFun(ctx) {
 	const { S, $, fmt, toast, save } = ctx;
 	const G = () => ctx.game;
@@ -28,7 +29,7 @@ export function createFun(ctx) {
 	function updateRace(dt) {
 		const r = G().race; if (!r) return '';
 		const p = ctx.player(); r.t += dt;
-		const end = (ok, msg) => { G().race = null; ctx.setWaypoint(null); if (ok) { const best = S.raceBest; const prize = 3000 + Math.round(Math.max(0, r.limit - r.t) * 150); S.cash += prize; if (!best || r.t < best) S.raceBest = Math.round(r.t * 10) / 10; toast(`🏁 완주! ${r.t.toFixed(1)}초 · 상금 ${fmt(prize)}${!best || r.t < best ? ' · 최고 기록!' : ''}`); save(); } else toast(msg); };
+		const end = (ok, msg) => { G().race = null; ctx.setWaypoint(null); if (ok) { const best = S.raceBest; const prize = 15000 + Math.round(Math.max(0, r.limit - r.t) * 500); S.cash += prize; if (!best || r.t < best) S.raceBest = Math.round(r.t * 10) / 10; toast(`🏁 완주! ${r.t.toFixed(1)}초 · 상금 ${fmt(prize)}${!best || r.t < best ? ' · 최고 기록!' : ''}`); save(); } else toast(msg); };
 		if (p.car !== r.car) { end(false, '차에서 내려서 레이스 실패'); return ''; }
 		if (r.t > r.limit) { end(false, '시간 초과 · 레이스 실패'); return ''; }
 		const cp = r.cps[r.i];
@@ -49,7 +50,7 @@ export function createFun(ctx) {
 	function updateRange(dt) {
 		const r = G().rangeCh; if (!r) return '';
 		r.t -= dt; const n = ctx.hits() - r.base;
-		if (r.t <= 0) { G().rangeCh = null; const prize = n * 150; S.cash += prize; const best = S.rangeBest || 0; if (n > best) S.rangeBest = n; toast(`🎯 ${n}발 명중 · 상금 ${fmt(prize)}${n > best ? ' · 최고 기록!' : ''}`); save(); return ''; }
+		if (r.t <= 0) { G().rangeCh = null; const prize = n * 500; S.cash += prize; const best = S.rangeBest || 0; if (n > best) S.rangeBest = n; toast(`🎯 ${n}발 명중 · 상금 ${fmt(prize)}${n > best ? ' · 최고 기록!' : ''}`); save(); return ''; }
 		return `🎯 사격 챌린지 · 명중 ${n} · ${Math.ceil(r.t)}초`;
 	}
 
@@ -113,7 +114,7 @@ export function createFun(ctx) {
 					if (left === 0 && st.roll === 1) st.score += 10;
 					if (st.roll === 2 || left === 0) { st.frame++; st.roll = 1; st.pins = pinsAt(); } else st.roll = 2;
 					st.phase = 'aim'; info();
-					if (st.frame > 3) { st.phase = 'done'; const prize = st.score * 80; finish('🎳 볼링', prize, `${st.score}점`); if (st.score > (S.bowlBest || 0)) S.bowlBest = st.score; st.msg = `끝! ${st.score}점 · 상금 ${fmt(prize)}`; }
+					if (st.frame > 3) { st.phase = 'done'; const prize = st.score * 250; finish('🎳 볼링', prize, `${st.score}점`); if (st.score > (S.bowlBest || 0)) S.bowlBest = st.score; st.msg = `끝! ${st.score}점 · 상금 ${fmt(prize)}`; }
 				}
 			},
 			draw() {
@@ -168,7 +169,7 @@ export function createFun(ctx) {
 					st.total += st.strokes; const diff = st.strokes - o.par;
 					st.msg = st.strokes === 1 ? '홀인원!!' : diff <= -2 ? '이글!' : diff === -1 ? '버디!' : diff === 0 ? '파' : `+${diff}`;
 					if (st.h < HOLES.length - 1) { st.h++; load(); }
-					else { st.done = true; const par = HOLES.reduce((a, h) => a + h.par, 0), under = par - st.total, prize = Math.max(500, 4000 + under * 2500); finish('⛳ 스크린 골프', prize, `${st.total}타 (파 ${par})`); if (!S.golfBest || st.total < S.golfBest) S.golfBest = st.total; st.msg = `끝! ${st.total}타 · 상금 ${fmt(prize)}`; }
+					else { st.done = true; const par = HOLES.reduce((a, h) => a + h.par, 0), under = par - st.total, prize = Math.max(3000, 12000 + under * 6000); finish('⛳ 스크린 골프', prize, `${st.total}타 (파 ${par})`); if (!S.golfBest || st.total < S.golfBest) S.golfBest = st.total; st.msg = `끝! ${st.total}타 · 상금 ${fmt(prize)}`; }
 				}
 			},
 			draw() {
@@ -197,7 +198,7 @@ export function createFun(ctx) {
 	const gearOk = () => S.weapons.filter(Boolean).length >= 4 && (S.armor || 0) > 0;
 	function planShop(list) {
 		const P = plan();
-		$('shopTitle').textContent = '💼 대형 강도 계획 · 응애 중앙은행'; $('shopSub').textContent = `목표: ${P.place}의 중앙은행 금고. 준비 3단계를 끝내면 작전을 시작할 수 있어요. 성공 보상 ${fmt(1500000)}, 수배 5성.`;
+		$('shopTitle').textContent = '💼 대형 강도 계획 · 응애 중앙은행'; $('shopSub').textContent = `목표: ${P.place}의 중앙은행 금고. 준비 3단계를 끝내면 작전을 시작할 수 있어요. 성공 보상 ${fmt(BIG_PAY)}, 수배 5성.`;
 		const row = (done, t, d, act) => { const b = document.createElement('button'); b.className = 'item'; b.innerHTML = `<span class="sw" style="background:${done ? '#3ad07a' : '#d23cff'}"></span><span class="d"><strong>${done ? '✅ ' : ''}${t}</strong><small>${d}</small></span><em>${done ? '완료' : ''}</em>`; b.onclick = act || (() => { }); list.append(b); };
 		row(!!P.car, '1. 도주 차량', '아무 차나 훔쳐서(내 차 아님) 아지트까지 몰고 오세요.');
 		row(gearOk(), '2. 장비', '총 4종 이상 + 방탄복(편의점)을 갖추세요.');
@@ -206,7 +207,7 @@ export function createFun(ctx) {
 		const go = document.createElement('button'); go.className = 'btn'; go.textContent = ready ? '🚨 작전 개시' : '준비가 끝나면 작전을 시작할 수 있어요'; go.disabled = !ready || !!G().heist;
 		go.onclick = () => {
 			ctx.closeShop();
-			ctx.startHeist({ id: 'bank', title: '응애 중앙은행 대작전', pay: 1500000, stars: 5, desc: '' });
+			ctx.startHeist({ id: 'bank', title: '응애 중앙은행 대작전', pay: BIG_PAY, stars: 5, desc: '' });
 			const h = G().heist; h.target.set(P.tx, 0, P.tz); h.goal = `${P.place}의 중앙은행 금고로 가세요`; h.holdNeed = 30; h.big = true;
 		};
 		list.append(go);
