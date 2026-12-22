@@ -74,6 +74,10 @@ button{font:inherit;color:inherit;cursor:pointer}
 .admGrid button.tog{background:#0005;color:#c4cdbd}.admGrid button.tog::before{content:'○ '}.admGrid button.tog.on{background:#245a35;border-color:#7dff9e99;color:#eaffef}.admGrid button.tog.on::before{content:'● '}
 .admSec{font-size:12px;font-weight:700;color:#9fb3a6;margin:12px 0 0;letter-spacing:1px}
 .btn.ghost{background:transparent;color:#e8e2c8;border-color:#ffffff30;font-weight:600}
+#notes{z-index:25}#notesPanel{background:#0e1816f2}
+.note{padding:12px 0;border-top:1px solid #ffffff1c}.noteHead{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;font-size:15px}.noteHead time{margin-left:auto;font-size:12px;color:#9fb3a6}
+.note.now .noteHead b{color:#e7ca79}.noteNow{font-size:11px;font-weight:800;padding:2px 7px;border-radius:8px;background:#e7ca79;color:#1a2420}
+.note ul{margin:8px 0 0;padding-left:18px;font-size:14px;line-height:1.6;color:#d6dccd}
 .btn:disabled{opacity:.45;cursor:default}
 .row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:11px 0;border-bottom:1px solid #ffffff14;font-size:14px}
 .row select,.row input[type=range]{width:55%}
@@ -126,7 +130,7 @@ body.touch #onBadge{top:calc(54px + var(--sat))}
 #mini{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:#000a}#mini[hidden]{display:none}.miniIn{padding:10px;display:flex;flex-direction:column;gap:6px;max-height:calc(96 * var(--vh))}.miniTop{display:flex;gap:10px;align-items:center;font-size:14px}.miniTop span{flex:1;color:#c4cdbd}.miniTop button{border:0;border-radius:8px;padding:8px 14px;background:#ffffff26;color:#fff;font-weight:700}#miniCv{height:min(640px,calc(80 * var(--vh)));width:auto;aspect-ratio:420/640;border-radius:8px;touch-action:none}#miniHelp{font-size:12px;color:#c4cdbd;max-width:420px}
 #askBar{position:fixed;left:50%;transform:translateX(-50%);top:calc(130px + var(--sat));z-index:46;background:#2a1d0bee;border:1px solid #ffb55e99;border-radius:12px;padding:10px 12px;display:flex;gap:8px;align-items:center;font:600 14px system-ui;color:#fff;max-width:calc(94 * var(--vw));pointer-events:auto}#askBar span{flex:1}#askBar button{border:0;border-radius:9px;padding:10px 14px;font:800 14px system-ui;background:#e7ca79;color:#1b1b14;white-space:nowrap}#askBar #askNo{background:#ffffff26;color:#fff}
 #netInvite{position:fixed;left:50%;transform:translateX(-50%);top:calc(90px + var(--sat));z-index:45;background:#0b2a1cee;border:1px solid #5dff9a88;border-radius:12px;padding:8px 10px;display:flex;gap:8px;align-items:center;font:600 14px system-ui;color:#fff}
-#knock{position:fixed;left:50%;transform:translateX(-50%);top:calc(10px + var(--sat));z-index:70;max-width:calc(94 * var(--vw));background:#10243cf2;border:1px solid #6cc4ff99;border-radius:12px;padding:8px 10px;display:flex;gap:8px;align-items:center;font:600 14px system-ui;color:#fff;box-shadow:0 6px 24px #0008}#knock span{overflow-wrap:anywhere}
+#knock{position:fixed;left:50%;transform:translateX(-50%);top:calc(10px + var(--sat));z-index:70;width:max-content;max-width:calc(94 * var(--vw));background:#10243cf2;border:1px solid #6cc4ff99;border-radius:12px;padding:8px 10px;display:flex;gap:8px;align-items:center;font:600 14px system-ui;color:#fff;box-shadow:0 6px 24px #0008}#knock span{overflow-wrap:anywhere}
 #knock button{flex:none;border:0;border-radius:8px;padding:10px 14px;font:700 14px system-ui;background:#2f9e5c;color:#fff}#knock #knockNo{background:#555}
 #netInvite button{border:0;border-radius:8px;padding:6px 12px;font:700 14px system-ui;background:#2f9e5c;color:#fff}#netInvite #netInviteNo{background:#555}
 .netp{max-height:86vh;overflow:auto;width:min(560px,94vw)}.netp h3{margin:12px 0 6px;font-size:15px}.netp .row{display:flex!important;justify-content:space-between;align-items:center;gap:8px;margin:4px 0;padding:4px 0}.netp .row>span:first-child{flex:1;min-width:0;text-align:left}.netp .row small{display:block}.netp .btn{width:auto;display:inline-block;margin:4px 4px 0 0}
@@ -284,6 +288,7 @@ body:not(.touch) .touchOnly{display:none}
 		<div class="row touchOnly"><span>📱 화면 방향</span><select id="orientIntro"><option value="landscape">가로 (게임처럼 항상 가로)</option><option value="portrait">세로</option><option value="auto">자동 (폰 방향 따라)</option></select></div>
 		<label class="chk"><input type="checkbox" id="tutOn" checked> 튜토리얼로 시작하기</label>
 		<button class="btn" id="start">게임 시작</button>
+		<button class="btn ghost notesBtn">📋 패치노트</button>
 		<button class="btn ghost" id="resetSave">저장 데이터 초기화</button>
 		<div class="loading" id="loading"></div>
 		<p class="small">바로 시작됩니다. 온라인을 고르면 먼저 혼자 놀다가, 주인이 승인하면 온라인으로 바뀝니다. 진행 상황은 이 브라우저에 자동 저장됩니다.</p>
@@ -338,6 +343,7 @@ body:not(.touch) .touchOnly{display:none}
 			<div class="admG" data-g="d" hidden></div>
 		</div>
 		<button class="btn" id="resume">계속하기</button>
+		<button class="btn ghost notesBtn">📋 패치노트</button>
 		<button class="btn ghost" id="respawn">재설정 (캐릭터 리스폰)</button>
 		<button class="btn ghost" id="tutRestart">튜토리얼 다시 하기</button>
 		<button class="btn ghost" id="saveNow">지금 저장</button>
@@ -360,6 +366,15 @@ body:not(.touch) .touchOnly{display:none}
 		<p id="shopSub"></p>
 		<div class="list" id="shopList"></div>
 		<button class="btn ghost" id="shopClose">닫기 [ESC]</button>
+	</div>
+</div>
+
+<div class="overlay" id="notes" hidden>
+	<div class="panel glass" id="notesPanel">
+		<button class="xclose" id="notesX" aria-label="닫기">✕</button>
+		<h2>📋 패치노트</h2>
+		<div id="notesList"></div>
+		<button class="btn ghost" id="notesClose">닫기</button>
 	</div>
 </div>
 

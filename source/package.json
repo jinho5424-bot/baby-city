@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "new-owner-code": "node tools/new-owner-code.mjs",
-    "build": "node build.mjs && cp dist/index.html ../index.html"
+    "build": "node build.mjs && cp dist/index.html dist/version.json .."
   },
   "dependencies": {
     "@pmndrs/assets": "^1.7.0",

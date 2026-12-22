@@ -138,7 +138,7 @@ export function createLobby(ctx) {
 				c.onmessage = (topic, bytes) => { inbox = inbox.then(() => cli === c && (topic.startsWith(GRANT) ? mode === 'ask' && onGrant(topic, bytes) : mode === 'owner' && onKnock(topic, bytes))).catch(e => console.warn(e)); };
 				c.onclose = () => { if (cli === c) { cli = null; setTimeout(() => my === run && open(), 2000); } };
 				if (mode === 'owner') c.subscribe(KNOCK + '+');
-				else { c.subscribe(GRANT + me.rid); knock(); timer = setInterval(knock, REASK_MS); }
+				else { c.subscribe(GRANT + me.rid); setTimeout(() => cli === c && knock(), 1000); timer = setInterval(knock, REASK_MS); /* an answer may already be waiting */ }
 				return;
 			}
 			await new Promise(r => setTimeout(r, RETRY_MS));

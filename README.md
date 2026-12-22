@@ -23,6 +23,19 @@
 ## 빌드
 `index.html`은 한 파일로 된 빌드 결과입니다. 수정하려면 `source/`에서:
 ```
-cd source && npm install && npm run build
+cd source && npm ci && npm run build
 ```
+<<<<<<< HEAD
 온라인 주인 코드 새로 만들기(기존 승인은 모두 취소): `source/`에서 `npm run new-owner-code` 후 다시 빌드. 코드는 저장소에 올리면 안 됩니다.
+=======
+
+## 패치노트
+릴리스마다 `source/notes/<버전>.md` 파일을 하나 추가합니다. 게임의 시작 화면과 메뉴에 있는 패치노트에 최신순으로 표시되고, 업데이트 후 처음 켤 때 저절로 뜹니다.
+```
+# 릴리스 이름
+2026-12-22
+
+- 플레이어가 알아볼 수 있게 쓴 바뀐 점
+```
+버전과 이름은 `source/src/main.js`의 `GAME_VERSION`과 같아야 하며, 파일이 없으면 빌드가 실패합니다.
+>>>>>>> origin/main
