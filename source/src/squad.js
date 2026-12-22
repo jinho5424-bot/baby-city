@@ -72,7 +72,7 @@ export function createSquad(A) {
 		const p = c.player(), t = A.target(), from = n.pos.clone().setY(n.pos.y + (n.crouch > .5 ? 1.05 : 1.4)), hit = rand() < P.hit(d);
 		const tgt = new V3(t.x + (rand() - .5) * .8, t.y + 1 + rand() * .6, t.z + (rand() - .5) * .8), dir = tgt.clone().sub(from).normalize();
 		n.shot = true; // the body plays the recoil
-		c.tracer(from, tgt); c.muzzleFlash(from.clone().addScaledVector(dir, .5), dir); c.sfxShot('pistol', clamp(1 - d / 60, .2, 1));
+		c.tracer(from, tgt); c.muzzleFlash(from.clone().addScaledVector(dir, .5), dir); c.sfxShot('pistol', clamp(1 - d / 60, .2, 1), 'pistol', false, from);
 		if (hit) { if (p.car) { p.car.health = Math.max(0, p.car.health - 3); } c.hurtPlayer(P.dmg() * (p.car ? .5 : 1), !p.car, n.pos); }
 	}
 	const GANG = { hit: d => d < 12 ? .45 : .25, dmg: () => 6 + rand() * 4, gap: () => 1.1 + rand() * 1.2, range: 45 };
