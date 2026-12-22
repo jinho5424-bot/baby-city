@@ -125,7 +125,7 @@ export function createBuildings(ctx, home) {
 		if (R.art) for (const s of [-1, 1]) for (let z = -d / 2 + 1.6; z < d / 2 - 2.8; z += 2.1) { const o = FURN.painting.make(); o.position.set(CX + s * (w / 2 - .03), 1.6, z); o.rotation.y = -s * Math.PI / 2; g.add(o); }
 		if (R.cars) R.cars.forEach((t, i) => {
 			const V = MD.VEHICLES[t], x = (i ? 1 : -1) * (w / 4 + .4), z = -d / 2 + 4.4; if (w < 11) return;
-			const o = MD.makeVehicle(t, V.color); o.position.set(CX + x, 0, z); o.rotation.y = i ? .35 : -.35; g.add(o); room.cars.push(o);
+			const o = MD.makeVehicle(t, V.color); o.userData.show = true; AS.registerCar(o); o.position.set(CX + x, 0, z); o.rotation.y = i ? .35 : -.35; g.add(o); room.cars.push(o);
 			solids.push({ x0: CX + x - 1.4, x1: CX + x + 1.4, z0: z - 2.3, z1: z + 2.3, h: 1.5, kind: 'prop' }); taken.push([x - 1.6, z - 2.6, x + 1.6, z + 2.6]);
 		});
 		// furniture on a loose grid either side of the aisle, skipping whatever does not fit

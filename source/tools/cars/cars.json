@@ -1,0 +1,12 @@
+{
+  "hatch": {"src": "mini_countryman_2017"},
+  "sedan": {"src": "toyota_corolla_2014", "badges": [[[0.42, 0.66], [0.97, 1.03], [-2.3, -2], 0.05]]},
+  "pickup": {"src": "mazda_titan_1992", "door": "R", "cut": [[[0.3, 0.75], [1.04, 1.18], [2.4, 2.6], ["Black_Plastic", "Steel"]]]},
+  "patrol": {"src": "volvo_v60_polestar_2013", "badges": [[[-0.32, 0.32], [0.94, 1], [-2.4, -2.1], 0.06]], "cut": [[[-0.11, 0.11], [0.48, 0.74], [2.2, 2.4], ["Chrome", "Black_Gloss"]]]},
+  "rally": {"src": "hyundai_ioniq_5_2022"},
+  "sport": {"src": "mercedes_sl65amg_2008_black"},
+  "luxury": {"src": "tesla_model3_2017"},
+  "offroad": {"src": "gmc_hummer_2021", "cut": [[[-0.57, 0.57], [1.2, 1.3], [-2.8, -2.66], ["Black_Plastic"]]]},
+  "suv": {"src": "hyundai_tucson_2015", "badges": [[[-0.1, 0.1], [1.05, 1.18], [-2.27, -2.22], 0.2]]},
+  "van": {"src": "mercedes_sprinter_2006", "badges": [[[-0.1, 0.1], [1.3, 1.5], [-2.9, -2.7], 0.2], [[-0.1, 0.1], [1, 1.15], [2.8, 3], 0.08], [[-0.1, 0.1], [0.83, 0.96], [2.9, 3.02], 0.21]], "disc": [[0, 0.913, 2.99, 0.085]]}
+}
