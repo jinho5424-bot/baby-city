@@ -18,6 +18,7 @@ export const ZONE_X = 6000; // beyond this x there is no island, only the indoor
 export const world = {
 	zone: null, // { solids, h }
 	solids: [],    // {x0,z0,x1,z1,h,kind}
+	walls: [],     // big opaque boxes made with boxAt(): what is behind them is not drawn (occlude.js)
 	lots: [],
 	buildings: [], // everything with a door: { name, type, x0, z0, x1, z1, door, out, roof: { x, y, z, yaw } }
 	pois: {},      // named interaction points
@@ -56,9 +57,12 @@ function lotAt(i, j) {
 
 // ---------------------------------------------------------------- geometry batching
 const col = new THREE.Color();
+const SEE_THROUGH = new Set(['glassFront', 'balcony', 'wire', 'water']);
 class Batch {
 	constructor() { this.g = {}; }
 	add(key, geo, color) {
+		const b = geo.userData.box;
+		if (b && !SEE_THROUGH.has(key) && b.x1 - b.x0 > 3 && b.z1 - b.z0 > 3 && b.y1 - b.y0 > 2.5) world.walls.push(b);
 		geo = MD.clean(geo);
 		const n = geo.attributes.position.count;
 		const c = new Float32Array(n * 3);
@@ -110,7 +114,8 @@ function worldUV(geo, scale = 4) {
 function boxAt(x0, y0, z0, x1, y1, z1, uvScale = 4) {
 	const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0);
 	g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
-	return worldUV(g.ni(), uvScale);
+	const out = worldUV(g.ni(), uvScale); out.userData.box = { x0, y0, z0, x1, y1, z1 };
+	return out;
 }
 function planeAt(x0, z0, x1, z1, y = 0, uvScale = 4) {
 	const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0);

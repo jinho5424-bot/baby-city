@@ -10,7 +10,7 @@ const H = Math.PI / 2, V3 = THREE.Vector3;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = t => t * t * (3 - 2 * t);
 
 export function buildSights(t) {
-	const { scene, B, world, night, solid, worldUV, movers, mats, painted, box, sign, put } = t;
+	const { scene, B, world, night, solid, worldUV, movers, mats, painted, box, sign, board, put } = t;
 	const at = (g, k, c, x, y, z) => { g.translate(x, y, z); B.add(k, worldUV(g.ni(), 4), c); };
 	const glow = new THREE.MeshBasicMaterial({ vertexColors: true }); glow.onBeforeCompile = s => { s.uniforms.uNight = night; s.fragmentShader = 'uniform float uNight;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= .35 + uNight * 1.6;'); };
 	const mesh = (parts, mat = mats.vc) => { const m = new THREE.Mesh(painted(parts), mat); m.castShadow = mat !== glow; m.receiveShadow = true; return m; };
@@ -29,7 +29,7 @@ export function buildSights(t) {
 		at(BX(12, .8, 9), 'concrete', 0xd8d0dc, x, .4, z); const m = new THREE.Matrix4(), V = .045, pos = (i, t) => { const a = t * V + i / n * Math.PI * 2; return [Math.cos(a) * R, y + Math.sin(a) * R]; };
 		move(x, z, g, T => { spin.rotation.z = T * V; for (let i = 0; i < n; i++) { const [a, b] = pos(i, T); im.setMatrixAt(i, m.makeTranslation(a, b, 0)); } im.instanceMatrix.needsUpdate = true; }, 900);
 		rides.push({ name: '대관람차', x, z: z + 9, price: 5, secs: Math.PI * 2 / V, start: T => { let b = 0, bd = 9e9; for (let i = 0; i < n; i++) { const [, q] = pos(i, T); if (q < bd) { bd = q; b = i; } } return b; }, seat: (i, T) => { const [a, b] = pos(i, T); return [x + a, b - 2.15, z, 0]; }, cam: 7 });
-		sign('대관람차', x, 3.2, z + 6, 0, 4.5, '#e85a8a', '#ffffff');
+		board('대관람차', x, 3.2, z + 6, 0, 4.5, '#e85a8a', '#ffffff');
 	}
 	{ // the roller coaster: a closed curve of rails on posts, one train
 		const K = [[0, 3, 0], [30, 3, 0], [62, 9, 2], [96, 34, 4], [112, 36, 14], [106, 12, 34], [92, 4, 52], [66, 5, 62], [46, 20, 58], [28, 22, 44], [34, 8, 26], [58, 5, 22], [80, 14, 30], [84, 17, 48], [64, 12, 44], [40, 5, 32], [14, 4, 38], [-10, 13, 34], [-20, 12, 16], [-14, 4, 3]].map(([x, y, z]) => new V3(x0 + 150 + x, y, z0 + 214 + z));
@@ -55,11 +55,11 @@ export function buildSights(t) {
 	{ // swinging pirate ship
 		const x = x0 + 44, z = z0 + 150, g = new THREE.Group(), s = new THREE.Group(); g.position.set(x, 0, z); s.position.y = 14; g.add(s); s.add(mesh([[BX(11, 1.8, 3), 0x7a4a28, [0, -11.4, 0]], [BX(4, 1.8, 2.6), 0x8a5a30, [6.6, -10.4, 0], [0, 0, .5]], [BX(4, 1.8, 2.6), 0x8a5a30, [-6.6, -10.4, 0], [0, 0, -.5]], [BX(16, .25, 3.2), 0xe8b83a, [0, -10.5, 0]], ...[-4, -2, 0, 2, 4].map(a => [BX(.8, .7, 2.6), 0xb8302a, [a, -10.2, 0]]), ...[-1, 1].flatMap(d => [-1.8, 1.8].map(b => [CY(.16, .16, 13.5, 8), 0xe8e8ec, [d * 3, -5.4, b], [0, 0, d * -.46]])), [CY(.12, .12, 6, 8), 0x5a3a20, [0, -7.6, 0]], [BX(.05, 3, 3.4), 0x1c1c20, [.1, -6.4, 0]], [CY(.7, .7, 4.6, 14), 0xe8b83a, [0, 0, 0], [H, 0, 0]]]));
 		for (const b of [-3, 3]) for (const d of [-1, 1]) { const L = Math.hypot(14, 7), q = BX(.6, L, .6); q.rotateZ(d * Math.atan2(7, 14)); at(q, 'metal', 0x3a6ac8, x + d * 3.5, 7, z + b); solid(x + d * 7 - .5, z + b - .5, x + d * 7 + .5, z + b + .5, 5, 'pole'); }
-		const A = T => Math.sin(T * 1.05) * 1.05 * (.55 + .45 * Math.sin(T * .09)); move(x, z, g, T => { s.rotation.z = A(T); }, 420); rides.push({ name: '바이킹', x, z: z + 7, price: 5, secs: 50, start: () => 0, seat: (_, T) => { const a = A(T), q = a + .42; return [x + Math.sin(q) * 10.4, 14 - Math.cos(q) * 10.4, z, -H, 0]; } }); sign('바이킹', x, 3, z + 5, 0, 3.4, '#3a6ac8', '#ffffff');
+		const A = T => Math.sin(T * 1.05) * 1.05 * (.55 + .45 * Math.sin(T * .09)); move(x, z, g, T => { s.rotation.z = A(T); }, 420); rides.push({ name: '바이킹', x, z: z + 7, price: 5, secs: 50, start: () => 0, seat: (_, T) => { const a = A(T), q = a + .42; return [x + Math.sin(q) * 10.4, 14 - Math.cos(q) * 10.4, z, -H, 0]; } }); board('바이킹', x, 3, z + 5, 0, 3.4, '#3a6ac8', '#ffffff');
 	}
 	{ // drop tower
 		const x = x0 + 100, z = z0 + 146, Htop = 46, g = new THREE.Group(), c = mesh([[new THREE.TorusGeometry(2.6, .4, 6, 20), 0xf2a82e, [0, 0, 0], [H, 0, 0]], ...Array.from({ length: 12 }, (_, i) => [BX(.7, 1.1, .5), COL[i % 6], [Math.cos(i * .5236) * 3, .2, Math.sin(i * .5236) * 3], [0, -i * .5236 + H, 0]])]); g.position.set(x, 0, z); g.add(c); at(CY(1.2, 1.4, Htop + 4, 10), 'metal', 0xf0f0f4, x, (Htop + 4) / 2, z); at(CO(2.2, 3, 10), 'metal', 0xe8483a, x, Htop + 5.4, z); for (let k = 0; k < 9; k++) at(CY(1.34, 1.36, .8, 10), 'metal', COL[k % 6], x, 4 + k * 5, z); solid(x - 1.4, z - 1.4, x + 1.4, z + 1.4, Htop, 'pole');
-		const y = T => { const s = T % 26; return 1.4 + (Htop - 3) * (s < 4 ? 0 : s < 17 ? ease((s - 4) / 13) : s < 19.5 ? 1 : s < 22.2 ? Math.max(.1, 1 - ((s - 19.5) / 2.7) ** 2 * .9) : .1 * (1 - ease(Math.min(1, (s - 22.2) / 2)))); }; move(x, z, g, T => { c.position.y = y(T); }, 700); rides.push({ name: '자이로드롭', x, z: z + 7, price: 6, secs: 21, wait: T => { const s = T % 26; return s < 3.5 ? 0 : 26 - s; }, seat: (_, T) => [x, y(T) - .1, z + 3.4, 0], cam: 6, face: true }); sign('자이로드롭', x, 3, z + 5, 0, 4, '#f2a82e', '#1c1c20');
+		const y = T => { const s = T % 26; return 1.4 + (Htop - 3) * (s < 4 ? 0 : s < 17 ? ease((s - 4) / 13) : s < 19.5 ? 1 : s < 22.2 ? Math.max(.1, 1 - ((s - 19.5) / 2.7) ** 2 * .9) : .1 * (1 - ease(Math.min(1, (s - 22.2) / 2)))); }; move(x, z, g, T => { c.position.y = y(T); }, 700); rides.push({ name: '자이로드롭', x, z: z + 7, price: 6, secs: 21, wait: T => { const s = T % 26; return s < 3.5 ? 0 : 26 - s; }, seat: (_, T) => [x, y(T) - .1, z + 3.4, 0], cam: 6, face: true }); board('자이로드롭', x, 3, z + 5, 0, 4, '#f2a82e', '#1c1c20');
 	}
 
 	// ---------------------------------------------------------------- wind and water

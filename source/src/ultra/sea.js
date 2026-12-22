@@ -1,15 +1,22 @@
 // Ultra sea: rolling waves on a grid that follows the camera, sand showing through the shallows, foam at the shore and on
 // the crests, and a surface that mirrors the sky, the clouds and (with traced rays) the city.
 import * as THREE from 'three';
+import { NORTH, SOUTH, BEACH, ISLE, LAKE } from '../land.js';
 import { SKY_LOOKUP } from './sky.js';
 import { TRACE_GLSL } from './bvh.js';
 import { WET } from './wet.js';
 
+const f1 = v => v.toFixed(1), rect = R => `box(p, vec4(${[R.x0 - BEACH, R.z0 - BEACH, R.x1 + BEACH, R.z1 + BEACH].map(f1).join()}))`;
 const WAVES = /* glsl */`
-uniform float uSeaT, uSwell; uniform vec4 uIsle, uCalm; // uCalm: around a low camera the waves stay small, so a swimmer's head and a boat stay above them
+uniform float uSeaT, uSwell; uniform vec4 uCalm; // uCalm: around a low camera the waves stay small, so a swimmer's head and a boat stay above them
 // direction, wave length, height
 const vec4 W0 = vec4(.80, .60, 31., .34), W1 = vec4(-.35, .94, 19., .20), W2 = vec4(.97, -.24, 11., .12), W3 = vec4(.20, .98, 6.3, .065), W4 = vec4(-.86, -.51, 3.7, .035);
-float shoreAt(vec2 p) { vec2 c = (uIsle.xy + uIsle.zw) * .5, h = (uIsle.zw - uIsle.xy) * .5, q = abs(p - c) - h; return length(max(q, 0.)) + min(max(q.x, q.y), 0.); }
+float box(vec2 p, vec4 r) { vec2 q = abs(p - (r.xy + r.zw) * .5) - (r.zw - r.xy) * .5; return length(max(q, 0.)) + min(max(q.x, q.y), 0.); }
+// metres from the sand of either bank and of the islet; the lake lies inside the northern one
+float shoreAt(vec2 p) {
+	float land = min(min(${rect(NORTH)}, ${rect(SOUTH)}), distance(p, vec2(${f1(ISLE.x)}, ${f1(ISLE.z)})) - 42.);
+	return max(land, (1.3 - length((p - vec2(${f1(LAKE.x)}, ${f1(LAKE.z)})) / vec2(${f1(LAKE.rx)}, ${f1(LAKE.rz)}))) * 40.);
+}
 vec3 wave1(vec4 w, vec2 p, float amp) { float k = 6.28318 / w.z, a = k * dot(w.xy, p) - sqrt(9.81 * k) * uSeaT, s = sin(a), h = exp(s - 1.) ; return vec3(h, w.xy * k * cos(a) * h) * w.w * amp * 1.7; }
 // height and slope
 vec3 waves(vec2 p, float sh) {
@@ -17,12 +24,12 @@ vec3 waves(vec2 p, float sh) {
 	return wave1(W0, p, a) + wave1(W1, p, a) + wave1(W2, p, a) + wave1(W3, p, a) + wave1(W4, p, a) - vec3(.602 * a, 0., 0.); // measured from the middle
 }
 `;
-export function createSea(U, SU, isle, normals, light) {
+export function createSea(U, SU, normals, light) {
 	const rings = light ? 90 : 170, seg = light ? 120 : 240, pos = [], idx = [];
 	for (let i = 0; i <= rings; i++) { const r = i ? .6 * Math.pow(4200 / .6, i / rings) : 0; for (let j = 0; j <= seg; j++) { const a = j / seg * Math.PI * 2; pos.push(Math.cos(a) * r, 0, Math.sin(a) * r); } }
 	for (let i = 0; i < rings; i++) for (let j = 0; j < seg; j++) { const a = i * (seg + 1) + j, b = a + seg + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
 	const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
-	const own = { uSeaT: { value: 0 }, uSwell: { value: 1 }, uIsle: { value: new THREE.Vector4(isle.GX0 - isle.BEACH, isle.GZ0 - isle.BEACH, isle.GX1 + isle.BEACH, isle.GZ1 + isle.BEACH) }, uWaveN: { value: normals }, uCalm: { value: new THREE.Vector4() } };
+	const own = { uSeaT: { value: 0 }, uSwell: { value: 1 }, uWaveN: { value: normals }, uCalm: { value: new THREE.Vector4() } };
 	const take = (from, k) => Object.fromEntries(k.split(' ').map(n => [n, from[n]]));
 	const mat = new THREE.ShaderMaterial({
 		uniforms: { ...own, ...take(SU, 'uSkyLut uCloudA uCloudB uCloudMix'), ...take(U, 'uWet uRainNow uWTime uNodes uTris uKeyDir uKeyCol uAmbUp uAmbLow uRtNight uRT') },

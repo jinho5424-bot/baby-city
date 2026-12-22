@@ -95,6 +95,8 @@ export function buildRegions(tools) {
 		if (B.ground) return B.add(k, planeAt(x0, z0, x1, z1, y, uv), c); const nx = Math.ceil((x1 - x0) / 64), nz = Math.ceil((z1 - z0) / 64), w = (x1 - x0) / nx, d = (z1 - z0) / nz;
 		for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) B.add(k, planeAt(x0 + i * w, z0 + j * d, x0 + i * w + w, z0 + j * d + d, y, uv), c);
 	};
+	// a sign that stands by itself: two posts and the text on both sides
+	const board = (text, x, y, z, ry, w, bg, fg) => { const c = Math.cos(ry), n = Math.sin(ry); sign(text, x + n * .07, y, z + c * .07, ry, w, bg, fg); sign(text, x - n * .07, y, z - c * .07, ry + Math.PI, w, bg, fg); for (const s of [-1, 1]) { const px = x + c * s * w * .4, pz = z - n * s * w * .4; box('metal', px - .06, 0, pz - .06, px + .06, y, pz + .06, 0x8a9096); solid(px - .08, pz - .08, px + .08, pz + .08, y, 'pole'); } };
 	const outside = (x, z) => x < 748 && z < 520; // the old town draws itself
 
 	B.ground = true; // large and always there: never hidden with its block
@@ -207,7 +209,7 @@ export function buildRegions(tools) {
 		} else for (const s of [-1, 1]) for (let i = 0; i < 24; i++) { // arches above the deck
 			const f = q => { const t = q / 24, z = 540 + t * 140; return [z, onDeck(z) + 1 + Math.sin(t * Math.PI) * 17]; }, [za, ya] = f(i), [zb, yb] = f(i + 1), X = b.x + s * 7.7, l = Math.hypot(zb - za, yb - ya), g = new THREE.BoxGeometry(.7, .9, l + .3); g.rotateX(-Math.atan2(yb - ya, zb - za)); g.translate(X, (ya + yb) / 2, (za + zb) / 2); B.add('metal', worldUV(g.ni(), 4), col); if (i && i % 2 === 0) box('metal', X - .06, onDeck(za), za - .06, X + .06, ya, za + .06, 0xe0e0dc);
 		}
-		sign(b.name, b.x + ROAD + 4.6, 3.4, 470, 0, 5, '#1d5a3a', '#ffffff'); sign(b.name, b.x - ROAD - 4.6, 3.4, 750, Math.PI, 5, '#1d5a3a', '#ffffff');
+		board(b.name, b.x + ROAD + 4.6, 3.4, 470, 0, 5, '#1d5a3a', '#ffffff'); board(b.name, b.x - ROAD - 4.6, 3.4, 750, Math.PI, 5, '#1d5a3a', '#ffffff');
 	}
 	// quay wall lights and grass along both banks
 	for (let x = -60; x < 2560; x += 26) for (const z of [742, 480]) { if (z < 500 && x < 800 || BRIDGES.some(b => Math.abs(b.x - x) < 14)) continue; addInst('tree', x + rnd() * 8, CURB, z + (z > 600 ? -6 : 0) + rnd() * 5, rnd() * 6, .9 + rnd() * .4); if (rnd() < .4) tools.bench(x + 12, z > 600 ? 733 : 484, z > 600 ? Math.PI : 0); }
@@ -219,7 +221,7 @@ export function buildRegions(tools) {
 	mats.oak = new THREE.MeshStandardMaterial({ map: leafCard(1), alphaTest: .5, side: THREE.DoubleSide, roughness: .95 });
 	mats.vc = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8, side: THREE.DoubleSide });
 	kinds.fir = { fir: cardGeo(6.4, 10) }; kinds.oak = { oak: cardGeo(7.5, 7.5) };
-	buildDistricts({ ...tools, box, flat, ribbon, movers, later, kinds, mats, hide, painted, canvas, tiled, rnd, landmark, pier: setPier });
+	buildDistricts({ ...tools, board, box, flat, ribbon, movers, later, kinds, mats, hide, painted, canvas, tiled, rnd, landmark, pier: setPier });
 
 	for (const [kind, name, x0, z0, x1, z1] of DISTRICTS) if (!['drill', 'tower', 'villas', 'gas2'].includes(kind)) world.labels.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, name, big: x1 - x0 > 150 });
 

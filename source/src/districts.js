@@ -130,7 +130,7 @@ export function buildDistricts(t) {
 			box('concrete', T.x - 3, Y0, T.z + 6, T.x + 3, Y0 + 3.4, T.z + 7.2, 0xf0eee8); door(T.x, T.z + 7.2, 0, Y0); sign('응애타워', T.x, Y0 + 4, T.z + 7.4, 0, 6, '#1d3a5a', '#ffffff');
 			for (let k = 0; k < 14; k++) { const a = k / 14 * 6.283; addInst('bench', T.x + Math.cos(a) * 20, Y0 + .06, T.z + Math.sin(a) * 18, -a + H); }
 			t.landmark('응애타워', T.x, T.z + 20); stop(1030, 432, '응애산 입구');
-			sign('응애산 드라이브 길', 1040, 3.2, 424, 0, 6, '#1d5a3a', '#ffffff');
+			t.board('응애산 드라이브 길', 1040, 3.2, 424, 0, 6, '#1d5a3a', '#ffffff');
 		},
 		// ------------------------------------------------------------ the palace
 		palace([, , x0, z0, x1, z1]) {
