@@ -167,7 +167,9 @@ export function createLife(ctx) {
 		}
 	}
 	function app(id) { if (id === 'biz') { bizApp(); return true; } if (id === 'stock') { stockApp(); return true; } return false; }
-	return { clothesShop, barberShop, bizSection, app, update, market };
+	// what the businesses, their uncollected profit and the shares are worth
+	const worth = () => { const m = market(); return BUSINESSES.filter(b => bizOwned().includes(b.id)).reduce((a, b) => a + b.price, 0) + (S.bizPot || 0) + STOCKS.reduce((a, s) => a + m.hold[s.id] * m.px[s.id], 0); };
+	return { clothesShop, barberShop, bizSection, app, update, market, worth };
 }
 
 // tattoo ink drawn onto a human model built by models.js (bands/sleeves on the arm groups)

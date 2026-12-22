@@ -147,6 +147,7 @@ export function createZombie(c, mobs) {
 		if (!run) return;
 		const kills = run.grp.meta.k?.[online.id] || 0, pay = kills * KILL_PAY;
 		if (pay) S.cash += pay;
+		if (kills) c.score('zom', kills);
 		S.zBest = Math.max(S.zBest || 0, run.paid);
 		mobs.close(run.grp); run = null; showCrate(false);
 		restoreCity(); takeBack(); c.save();
