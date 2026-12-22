@@ -117,6 +117,7 @@ Object.assign(LIST, {
 	jumpUp: [u1, 'Jump_Start', { fps: 24 }], jumpAir: [u1, 'Jump_Loop', { loop: 1, fps: 10 }], land: [u1, 'Jump_Land', { fps: 24 }],
 	jab: [u1, 'Punch_Jab', { fps: 30 }], cross: [u1, 'Punch_Cross', { fps: 30 }], hook: [u2, 'Melee_Hook', { fps: 30 }], fists: [u1, 'Punch_Enter', { fps: 24 }],
 	slashA: [u2, 'Sword_Regular_A', { fps: 30 }], slashB: [u2, 'Sword_Regular_B', { fps: 30 }], swing: [u1, 'Sword_Attack', { fps: 30 }], throw: [u2, 'OverhandThrow', { fps: 24 }],
+	swim: [u1, 'Swim_Fwd_Loop', L], tread: [u1, 'Swim_Idle_Loop', L],
 	drive: [u1, 'Driving_Loop', L], sit: [u1, 'Sitting_Idle_Loop', L], sitdown: [u1, 'Sitting_Enter', { fps: 24 }], situp: [u1, 'Sitting_Exit', { fps: 24 }],
 	zidle: [u2, 'Zombie_Idle_Loop', { loop: 1, fps: 20 }], zwalk: [u2, 'Zombie_Walk_Fwd_Loop', { loop: 1, fps: 24, gait: 1 }], zbite: [u2, 'Zombie_Scratch', { fps: 24 }],
 	upBack: [u2, 'LayToIdle', { fps: 24 }],

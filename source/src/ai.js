@@ -2,6 +2,7 @@
 // Full thinking happens only near the camera; people further away run the same walk in bigger, rarer steps.
 import * as THREE from 'three';
 import { solidsNear, raySolids, groundY, RX, RZ, ROAD, nearestLine, walkable, surf, SURF } from './world.js';
+import { settle } from './swim.js';
 import { createSquad } from './squad.js';
 import { createTraffic } from './traffic.js';
 
@@ -99,12 +100,14 @@ export function createAI(c) {
 	}
 
 	// ---------------------------------------------------------------- walking anywhere (off the pavement lines)
+	function stand(n) { n.pos.y = groundY(n.pos.x, n.pos.z); n.swim = settle(n.pos) === 1; }
 	function step(n, x, z, sp, dt, face) {
+		if (n.swim) sp = Math.min(sp, 1.5);
 		const dx = x - n.pos.x, dz = z - n.pos.z, d = Math.hypot(dx, dz);
 		const yaw = face ?? Math.atan2(dx, dz);
 		if (d > .05 || face !== undefined) n.yaw += wrapA(yaw - n.yaw) * Math.min(1, dt * 9);
 		if (d > .05) { const s = Math.min(sp * dt, d); n.pos.x += dx / d * s; n.pos.z += dz / d * s; n.k = 1; n.walkT += dt * sp * 3.4; } else n.k = 0;
-		n.collide(.34); n.pos.y = groundY(n.pos.x, n.pos.z);
+		n.collide(.34); stand(n);
 		return d;
 	}
 	// towards a point that may be behind something: straight if free, round small things, along the streets if a block is in the way

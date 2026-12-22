@@ -68,7 +68,7 @@ export function createFishing(ctx) {
 	let st = null, gear = null, hud = null;
 	const pier = () => { const { X0, X1 } = world.bounds, I = world.island, px = (X0 + X1) / 2, pz = I.GZ1 + I.BEACH - 4; return [px, pz, px + 4, pz + 60]; };
 	function spot() { // { kind, dir } where the player could cast from, or null
-		const p = ctx.player(), I = world.island; if (!I) return null;
+		const p = ctx.player(), I = world.island; if (!I || p.swim) return null;
 		if (game.ride) { const u = game.ride; if (u.D.kind !== 'boat') return null; let far = true; for (let k = 0; k < 16 && far; k++) for (const r of [30, 70]) if (isLand(u.pos.x + Math.cos(k * .393) * r, u.pos.z + Math.sin(k * .393) * r)) far = false; return { kind: far ? 'd' : 'p', dir: new V3(Math.cos(u.a), 0, -Math.sin(u.a)), slow: Math.abs(u.v) < 2 }; }
 		const [x0, z0, x1, z1] = pier(), { x, z } = p.pos;
 		if (x > x0 - .6 && x < x1 + .6 && z > z0 + 8 && z < z1 + 2) return { kind: 'p', dir: z > z1 - 5 ? new V3(0, 0, 1) : new V3(x < x0 + 2 ? -1 : 1, 0, 0) };
