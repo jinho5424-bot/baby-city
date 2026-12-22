@@ -32,6 +32,7 @@ import { createNetPlay } from './netplay.js';
 import { createModes } from './modes.js';
 import { createSpawnGuard } from './spawnguard.js';
 import { createAI } from './ai.js';
+import { createWild } from './wild.js';
 import { world, buildWorld, buildGrid, solidsNear, groundY, floorY, collideRoof, raySolids, rayBox, districtName, RX, RZ, ROAD, WALK, CURB } from './world.js';
 import { initNotes } from './notes.js';
 import { createUltra } from './ultra/index.js';
@@ -63,7 +64,7 @@ function load() {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v1.41.0 「빛의 도시」';
+const GAME_VERSION = 'v1.43.0 「빛의 도시」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
@@ -1340,10 +1341,11 @@ function phoneApp(id) {
 			b.querySelector('em').textContent = '등록해제';
 		}
 	} else if (id === 'auto') {
-		const sc = phonePage('자율주행', '차를 탄 상태에서 켜세요. 지도에 목적지를 찍으면 신호를 지키며 그곳까지 갑니다. 핸들·페달을 조작하면 꺼져요.');
+		const sc = phonePage('자율주행', '차를 탄 상태에서 켜세요. 지도에 목적지를 찍으면 그곳까지 갑니다. 핸들·페달을 조작하면 꺼져요. 미친운전은 신호를 무시하고 차의 최대속도로 달려요.');
 		const c = player.car;
 		phoneBtn(sc, c?.ap ? '자율주행 끄기' : '자율주행 켜기', c ? (S.waypoint ? '목적지까지 운전' : '목적지 없음 · 도로를 따라 주행') : '차에 타야 합니다', 0, !!c, () => { if (c.ap) { c.ap = null; toast('자율주행 해제'); } else startAutopilot(); closePhone(); });
-		for (const [v, nm] of [[11, '안전 운전 (40km/h)'], [16, '보통 (58km/h)'], [24, '빠르게 (86km/h)']]) phoneBtn(sc, nm + ((S.apSpeed || 16) === v ? ' ✓' : ''), '자율주행 속도', 0, true, () => { S.apSpeed = v; if (player.car?.ap) player.car.ap.speed = v; phoneApp('auto'); });
+		if (c?.ap?.mode !== 'wild') phoneBtn(sc, '🔥 미친운전 켜기', c ? `차의 최대속도 ${Math.round(c.V.speed * 3.6)}km/h로 질주 · 신호 무시` : '차에 타야 합니다', 0, !!c && !c.taxi, () => { startAutopilot(true); closePhone(); });
+		for (const [v, nm] of [[11, '안전 운전 (40km/h)'], [16, '보통 (58km/h)'], [24, '빠르게 (86km/h)']]) phoneBtn(sc, nm + ((S.apSpeed || 16) === v ? ' ✓' : ''), '자율주행 속도', 0, true, () => { S.apSpeed = v; if (player.car?.ap?.mode === 'auto') player.car.ap.speed = v; phoneApp('auto'); });
 		phoneBtn(sc, '지도 열고 목적지 찍기', '', 0, true, () => { closePhone(); uiOpen = 'map'; $('bigmap').hidden = false; drawBigMap(); });
 	} else if (id === 'drone') {
 		const sc = phonePage('정찰 드론', '90초 동안 하늘에서 주변을 살펴봅니다. 반경 300m.');
@@ -1556,8 +1558,14 @@ function exitCar(force = false) {
 	player.car = null; player.model.visible = true; player.yaw = c.a; player.camYaw = c.a; camState.carYawOff = 0; camState.snap = true;
 }
 
-function startAutopilot() {
+function startAutopilot(flatOut = false) {
 	const c = player.car; if (!c) return;
+	c.nosOn = false;
+	if (flatOut) {
+		c.ap = { mode: 'wild' }; c.gear = 'D';
+		toast(S.waypoint ? '🔥 미친운전 시작 · 꽉 잡으세요! (조작하면 해제)' : '🔥 미친운전 시작 · 목적지 없이 도시를 질주합니다 (조작하면 해제)');
+		return;
+	}
 	const n0 = nearestNode(c.pos.x, c.pos.z), f = c.fwd;
 	const nb = neighbors(...n0).reduce((b, o) => { const v = nodeXZ(...o).sub(nodeXZ(...n0)).normalize(), vb = nodeXZ(...b).sub(nodeXZ(...n0)).normalize(); return v.dot(f) > vb.dot(f) ? o : b; });
 	c.ap = { mode: 'auto', from: n0, to: nb, speed: S.apSpeed || 16 }; c.gear = 'D';
@@ -1567,8 +1575,19 @@ function updatePlayerCar(dt) {
 	const c = player.car;
 	if (taxiRide(dt)) return;
 	if (c.ap) {
-		const manual = ['w', 's', 'a', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].some(k => keys.has(k));
-		if (manual) { c.ap = null; toast('자율주행 해제'); }
+		const manual = ['w', 's', 'a', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].some(k => keys.has(k)) || (isTouch && wheel.id !== null && Math.abs(wheelSteer()) > .12);
+		if (manual) { c.ap = null; c.nosOn = false; toast('자율주행 해제'); }
+		else if (c.ap.mode === 'wild') {
+			c.wet = wetGrip(); c.hand = false; c.brakeIn = 0;
+			wild.drive(c, dt); burnFuel(c, dt);
+			if (c.nosOn) camState.shake = Math.max(camState.shake || 0, .25);
+			if (Math.abs(c.vf) > 14 && Math.abs(c.vf * c.steerA) > 2.6 && rand() < dt * 30) smoke(c.pos.clone().add(new V3(-Math.sin(c.a) * c.V.L * .4, .3, -Math.cos(c.a) * c.V.L * .4)), 0xdddddd, 1.4, 1.2); // tyres
+			player.pos.copy(c.pos);
+			runOverPeople(c, dt);
+			if (c.fuel <= 0) { c.ap = null; c.nosOn = false; return; }
+			if (c.ap.done) { c.ap = null; c.throttle = 0; c.hand = true; setWaypoint(null); toast('목적지 도착 · 미친운전 종료'); }
+			return;
+		}
 		else {
 			c.ai = c.ap; aiDrive(c, dt); c.ai = null; c.hand = false;
 			if (S.waypoint && Math.hypot(S.waypoint.x - c.pos.x, S.waypoint.z - c.pos.z) < 30) { c.ap = null; c.throttle = 0; c.hand = true; setWaypoint(null); toast('목적지 도착 · 자율주행 종료'); }
@@ -1619,7 +1638,10 @@ function updatePlayerCar(dt) {
 	player.pos.copy(c.pos);
 	// drive-by: any gun can be fired out of the window towards the crosshair
 	updateWeapon(dt, false, true);
-	// run over pedestrians
+	runOverPeople(c, dt);
+	if (game.time % .1 < dt) tut.drive = (tut.drive || 0) + 1;
+}
+function runOverPeople(c, dt) {
 	const sp = c.vel.length();
 	if (sp > 3) for (const n of npcs) {
 		if (n.dead) continue;
@@ -1634,7 +1656,6 @@ function updatePlayerCar(dt) {
 		}
 	}
 	if (online.on && sp > 3) runOverPlayers(c, sp, dt);
-	if (game.time % .1 < dt) tut.drive = (tut.drive || 0) + 1;
 }
 
 // run over other online players on foot: the driver decides the hit (as with shots) and the victim applies the damage
@@ -3515,7 +3536,7 @@ function buildPTScene() {
 				sphere.copy(o.geometry.boundingSphere).applyMatrix4(wm);
 				if (sphere.center.distanceTo(cp) - sphere.radius > RI) continue;
 				let mat = o.material;
-				if (o.instanceColor && o.material.onBeforeCompile && night.value > .3) {
+				if (o.instanceColor && !o.userData.streamed && night.value > .3) {
 					const c = new THREE.Color().fromArray(o.instanceColor.array, i * 3);
 					if (c.r > .01) mat = new THREE.MeshStandardMaterial({ color: 0x222222, emissive: c, emissiveIntensity: 2 });
 				}
@@ -3791,10 +3812,11 @@ function cullChunks() {
 	else if ((cullChunks.n = (cullChunks.n || 0) + 1) % 6 && !photo.active) return;
 	// from the air the whole town has to be there, with the same detail up close as from the street
 	const high = !!game.ride && camera.position.y > 22, R = Math.max((VIEW_DIST[S.quality] || 400) * DETAIL[DR.level], high ? (isLow() ? 520 : 640) : 0) + 85, far = isMobile || isLow() ? 1 : 2, cx = camera.position.x, cz = camera.position.z;
-	for (const o of chunkObjs) { const c = o.userData.chunk; const d = Math.hypot(c.x - cx, c.z - cz), L = o.userData.lod; o.visible = photo.active || d < R; if (L) { const e = d - 85; if (L.hide && e > L.hide * far * .5) o.visible = false; const g = e > L.at * far ? L.far : L.near; if (o.geometry !== g) o.geometry = g; } }
+	for (const o of chunkObjs) { const c = o.userData.chunk; const d = Math.hypot(c.x - cx, c.z - cz), L = o.userData.lod; o.visible = photo.active || d < R; if (L) { const e = d - 85; if (L.hide && e > L.hide * far * .5) o.visible = false; const g = (L.y0 == null ? e : Math.max(e, L.y0 - camera.position.y, camera.position.y - L.y1)) > L.at * far ? L.far : L.near; if (o.geometry !== g) o.geometry = g; } }
 }
 function render(dt) {
 	cullChunks();
+	if (!game.inside) world.clutter?.update(camera, photo.active);
 	updateWaterMode();
 	// shadows are redrawn every other frame (every third when the device struggles); the sun moves slowly
 	renderer.shadowMap.autoUpdate = false; if ((render.f = (render.f || 0) + 1) % (DR.level ? 3 : 2) === 0) renderer.shadowMap.needsUpdate = true;
@@ -4137,6 +4159,7 @@ const ai = createAI({
 	horn: v => { if (snd.horn(v)) return; sfxTone(330, .3, 'square', .05 * v); sfxTone(415, .3, 'square', .045 * v); },
 	newHuman: look => { const n = new Human(look, 0, 0); LOD.lazyModel(n.model); return n; },
 });
+const wild = createWild({ cars, npcs, S, game, rand, remotes: () => online.on ? online.remotes() : [], horn: () => { sfxTone(330, .35, 'square', .12); sfxTone(415, .35, 'square', .1); scare(player.pos, 15, 'horn'); } });
 const modes = createModes({
 	clearOut: () => living?.forceOut(), // out of a room, away from the fishing rod
 	online, S, save, toast, chatLine, fmt, V3, MD, AS, player: () => player, npcs, cars, camera, scene, game, pressed, RX, RZ, ROAD, isMobile, lite: isLow,
@@ -4234,6 +4257,7 @@ window.eungaeOnline = {
 window.eungaeOnline.subscribe = window.eungaeOnline.on_;
 
 // debug/testing hooks
-window.__game = { snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, TURFS: () => TURFS, placeNPC, RXZ: [RX, RZ] };
+window.__game = { snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, TURFS: () => TURFS, placeNPC, RXZ: [RX, RZ] };
+Object.defineProperty(window.__game, 'cullChunks', { get: () => cullChunks });
 window.__game.ultra = () => ultra;
 window.__craftSpots = craftSpots; window.__life = () => life; window.__living = () => living; window.__fun = () => fun;
