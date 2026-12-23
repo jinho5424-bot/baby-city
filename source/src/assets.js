@@ -14,7 +14,11 @@ import { makeFace, face } from './face.js';
 
 export const BASE = 'assets/';
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-export const load = url => new Promise((res, rej) => loader.load(BASE + url, res, undefined, rej));
+const fetchModel = url => new Promise((res, rej) => loader.load(BASE + url, res, undefined, rej));
+// phones: models come one after another, and only once the game is on the screen. All at once takes more memory than a phone gives
+let gate = null, line = Promise.resolve();
+export function queueLoads(ready) { gate = ready; line = ready; }
+export const load = url => { if (!gate) return fetchModel(url); const p = line.then(() => fetchModel(url)); line = p.then(() => new Promise(r => setTimeout(r, 30)), () => { }); return p; };
 export const status = { people: 0, peopleTotal: 0, weapons: 0, props: 0, failed: 0 };
 let aniso = 4, light = false; // light = phones: smaller textures, fewer bodies
 // shrink a texture before it ever reaches the GPU (a 1024 map costs 5.3 MB of video memory, a 512 one 1.3 MB)
@@ -586,6 +590,7 @@ function swapCar(g, t) {
 // ================================================================ ground & wall textures (Poly Haven CC0 scans replace the canvas-painted ones in place)
 const SURF = { street: 'street', paving: 'paving', brick: 'brick', cladding: 'cladding', stone: 'stone', tile: 'tile', panel: 'concrete', sheet: 'metal', asphalt: 'asphalt', sidewalk: 'sidewalk', sand: 'sand', plaster: 'plaster', roofTiles: 'roof' };
 export async function swapTextures(world) {
+	await gate;
 	const tl = new THREE.TextureLoader();
 	const img = f => new Promise((res, rej) => tl.load(BASE + 'tex/' + f + '.webp', t => res(t.image), undefined, rej));
 	for (const fn in SURF) {

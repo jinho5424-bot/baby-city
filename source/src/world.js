@@ -176,12 +176,13 @@ function makeMaterials(light) {
 }
 
 // ---------------------------------------------------------------- build
-export function buildWorld(scene, env) {
+// env.rest (phones): a short pause between steps, so that the browser can clear away what the last step left behind
+export async function buildWorld(scene, env) {
 	T.setSeed(95871);
 	const rnd = T.rnd;
 	const pick = a => a[(rnd() * a.length) | 0];
 	const M = makeMaterials(env.light); M.shopIn = shopInside(env.night);
-	const B = new Batch();
+	const B = new Batch(); await env.rest?.();
 	const night = env.night; // {value}
 	const winFrames = [], winGlass = [], winLit = [], winKind = [];
 	const inst = {}; // instanced props: key -> [matrix]
@@ -483,7 +484,7 @@ export function buildWorld(scene, env) {
 		const w = L.x1 - L.x0, d = L.z1 - L.z0, cx = (L.x0 + L.x1) / 2, cz = (L.z0 + L.z1) / 2;
 		const [special, name] = lotAt(i, j);
 		L.special = lotKind = special; L.name = name; world.lots.push(L);
-		buildLot(L);
+		buildLot(L); if (j % 4 === 3) await env.rest?.();
 		world.deliveries.push({ x: cx, z: L.z1 + 1.5, name: name || ({ dealer: 'HARBOR MOTORS', market: '시장', park: '공원', garage: '정비소', hospital: '병원', range: '사격장', harbor: '항구', home: '우리 집', homes: '주택가' })[special] });
 		world.labels.push({ x: cx, z: cz, name: ['homes', 'commercial', 'apartments', 'downtown', 'park', 'gas', 'beach'].includes(special) && (i >= 8 || j >= 4) ? '' : name || '' });
 	}
@@ -840,8 +841,10 @@ export function buildWorld(scene, env) {
 
 	// ----- everything beyond the old town
 	T.setSeed(40417);
+	await env.rest?.();
 	world.regions = buildRegions({ scene, B, M, world, night, rnd, pick, addInst, solid, sig, boxAt, planeAt, worldUV, building, enterable, door, sign, tree, bench, crate, windowsOn, flatRoof, lighthouse, shopRow, lotSurface, parking, markX, markZ, SHOPS, pickN, facadeColors, setKind: k => { lotKind = k; }, buildLot });
 
+	await env.rest?.();
 	buildStations({ world, solid, sign, box: (k, x0, y0, z0, x1, y1, z1, c = 0xffffff, uv = 4) => B.add(k, boxAt(x0, y0, z0, x1, y1, z1, uv), c) });
 	{ let seed = 20261222; dressCity({ B, boxAt, addInst, solid, rnd: () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296), RX, RZ, ROAD, CURB }, world, scene); } // own random numbers, so the rest of town stays as it was
 	// ----- signs: dark backing batched with the city, faces merged per unique text (one draw call each)
@@ -854,7 +857,7 @@ export function buildWorld(scene, env) {
 		const key = s.text + '|' + s.bg + '|' + s.fg + (s.shop ? '|shop' : '');
 		(faceGroups[key] ||= { s, geos: [] }).geos.push(face);
 	}
-	B.build(scene, M);
+	await env.rest?.(); B.build(scene, M); await env.rest?.();
 	// all signs share a few big textures (exact copies of the single ones), one draw per page and 120 m chunk
 	const keys = Object.keys(faceGroups), PER = 60, pages = {};
 	keys.forEach((key, n) => {
@@ -876,6 +879,7 @@ export function buildWorld(scene, env) {
 		}
 	}
 
+	await env.rest?.();
 	// ----- windows (instanced)
 	const frameGeo = windowGeo(), barGeo = barsGeo(), noBars = new THREE.BufferGeometry(); noBars.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); noBars.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(9), 3)); noBars.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(6), 2));
 	// far away only the front faces matter (about 90 -> 12 triangles, and there are 20k windows)
