@@ -191,7 +191,8 @@ export function act(owner, a) { const m = state(modelOf(owner)); m.act = a; m.ac
 // how far in front of the feet the head of a swimmer is
 export const headAhead = h => (h.userData.mo?.sw || 0) * (h.userData.mo?.swv || 0) * .85;
 // 2 = shot and still on the feet, 1 = in pain on the ground, 0 = neither
-export function suffering(owner) { const m = modelOf(owner).userData.mo; return !m ? 0 : m.die && m.die !== 'done' ? 2 : m.rag && clock < (m.writhe || 0) ? 1 : 0; }
+export const suffering = owner => hurting(modelOf(owner).userData.mo);
+export function hurting(m) { return !m ? 0 : m.die && m.die !== 'done' ? 2 : m.rag && clock < (m.writhe || 0) ? 1 : 0; }
 // where a fallen body's chest rests, once it has come to a stop
 export function restsAt(owner) { const R = modelOf(owner).userData.mo?.rag; return R && (R.asleep || R.age > 1.4) ? RD.chest(R) : null; }
 export const lying = owner => !!modelOf(owner).userData.mo?.rag;
