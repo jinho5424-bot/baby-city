@@ -301,7 +301,7 @@ export function pose(h, s, K, owner) {
 	if (!s.fp) { turnBy(0, 1, 0, 0, leanF); turnBy(0, 0, 0, 1, leanS); }
 	if (Math.abs(m.legYaw) > .01) { turnBy(0, 0, 1, 0, m.legYaw); turnBy(B.spine1, 0, 1, 0, -m.legYaw * .55); turnBy(B.spine2, 0, 1, 0, -m.legYaw * .45); }
 	if (m.turnT) { const k = Math.sin(m.turnT * Math.PI), f = m.turnFrom > 0 === m.turnT < .5; const i = f ? B.thighL : B.thighR; turnBy(i, 1, 0, 0, -.42 * k * Math.abs(Math.sin(m.turnT * 2 * Math.PI))); turnBy(i + 1, 1, 0, 0, .75 * k * Math.abs(Math.sin(m.turnT * 2 * Math.PI))); }
-	if (!s.fp && m.sw < .1) manner(m, s, dt, speed);
+	if (!s.fp && m.sw < .1) { manner(m, s, dt, speed); atEase(m, s, K, dt, e, dying || want); }
 	// ---- hits, recoil: springs
 	spr(m.pitch, dt, 2.6, .5); spr(m.roll, dt, 2.4, .5); spr(m.twist, dt, 3, .5); spr(m.neck, dt, 3.4, .45); spr(m.buckle, dt, 2.2, .7); spr(m.shL, dt, 3.2, .5); spr(m.shR, dt, 3.2, .5); spr(m.kick, dt, 6, .6); spr(m.rise, dt, 4.2, .65);
 	const pt = clamp(m.pitch.x, -.9, .9), rl = clamp(m.roll.x, -.7, .7), tw = clamp(m.twist.x, -.8, .8);
@@ -432,7 +432,7 @@ function holdFeet(h, m, K, c, sn) {
 	for (let i = 0; i < 2; i++) {
 		const f = F[i], o = F[1 - i], b = i ? 60 : 48, wx = h.position.x + P[b] * c + P[b + 2] * sn, wz = h.position.z - P[b] * sn + P[b + 2] * c;
 		const v = Math.hypot(wx - f.x, wz - f.z) / dt; f.x = wx; f.z = wz; if (!f.n++ || dt > .2) { f.on = false; f.ox = f.oz = f.st = 0; continue; }
-		const down = P[b + 1] < Math.max(lowest, K.ankle) + .045 && v < .55 + speed * .5;
+		const down = !(m.rs?.lift[i] > 0) && P[b + 1] < Math.max(lowest, K.ankle) + .045 && v < .55 + speed * .5;
 		if (f.st > 0) { // the correcting step
 			f.st = Math.max(0, f.st - dt / .3); const k = smooth(0, 1, f.st); f.ox = f.sx * k; f.oz = f.sz * k; f.up = Math.sin(f.st * Math.PI) * .055; f.on = false;
 		} else if (down && !m.turnT) {
@@ -472,6 +472,46 @@ function manner(m, s, dt, speed) {
 	m.puff = clamp((m.puff || 0) + dt * (speed > 4.4 ? .16 : -.11), 0, 1); m.br = (m.br || 0) + dt * (.24 + .5 * m.puff);
 	const lung = Math.sin((m.br + m.r) * Math.PI * 2), tired = m.puff * (1 - m.mv), k = (.008 + .034 * m.puff) * lung;
 	turnBy(B.spine1, 1, 0, 0, tired * .16 - k); turnBy(B.neck, 1, 0, 0, k - tired * .05); turnBy(B.clavL, 0, 0, 1, k * 1.3 + m.puff * .02); turnBy(B.clavR, 0, 0, 1, -k * 1.3 - m.puff * .02);
+}
+// Standing about: nobody stands to attention. The weight hangs on one leg with the hip out over it, the other knee is loose, and the hands
+// go somewhere: pockets, folded arms, behind the back, a hip. Every few seconds the weight moves to the other leg
+const HANDS = { m: ['pockets', 'loose', 'pocket', 'folded', 'pockets', 'back', 'pocket', 'loose', 'hip'], f: ['folded', 'loose', 'front', 'hip', 'loose', 'back', 'folded', 'front'] };
+function atEase(m, s, K, dt, e, off) {
+	const R = m.rs ||= { w: 0, a: 0, side: m.r < .5 ? 1 : -1, sh: 0, foot: [[0, 0], [0, 0]], from: [[0, 0], [0, 0]], to: [[0, 0], [0, 0]], lift: [0, 0], next: 0, arm: 'loose', want: 'loose', armNext: 0, n: Math.floor(m.r * 89), on: 0, open: .5 };
+	const busy = off || s.air || s.swim || s.yield || s.haul || s.duck > 0 || m.up > 0 || m.bump || m.crouch > .3 || s.guard > .05 || s.cower || s.drunk, idle = m.mv < .25 && !busy;
+	R.on = idle ? R.on + dt : 0; R.w += ((idle && R.on > .15 ? 1 - m.aim * .6 : 0) - R.w) * e(idle ? 3.2 : 9); if (R.w < .01 && !idle) { R.w = R.a = 0; R.lift[0] = R.lift[1] = 0; R.next = 0; return; }
+	if (idle && clock > R.next) { // onto the other leg; the free foot goes where it is comfortable, the loaded one a little later under the body
+		const fresh = !R.next; R.n++; if (!fresh) R.side = -R.side; R.next = clock + 5 + Math.random() * 10; R.open = Math.random(); const free = R.side > 0 ? 1 : 0;
+		for (let i = 0; i < 2; i++) { const out = i ? -1 : 1; R.from[i] = R.foot[i].slice(); R.to[i] = i === free ? [out * (.02 + .07 * Math.random()), .03 + .13 * R.open] : [-out * .015, -.02 - .03 * Math.random()]; R.lift[i] = i === free ? 1 : 1.7; }
+	}
+	for (let i = 0; i < 2; i++) if (R.lift[i] > 0) { R.lift[i] = Math.max(0, R.lift[i] - dt / .48); const k = 1 - smooth(0, 1, Math.min(1, R.lift[i])); for (let j = 0; j < 2; j++) R.foot[i][j] = lerp(R.from[i][j], R.to[i][j], k); }
+	R.sh += (R.side - R.sh) * e(2.6); const w = smooth(0, 1, R.w), side = R.sh, own = .75 + .5 * ((m.r * 5.1) % 1);
+	// hip out over the loaded leg, that side higher; the back bends the other way and the shoulders sink
+	const fl = [P[48], P[49], P[50], P[60], P[61], P[62]], ql = W.slice(64, 68), qr = W.slice(80, 84), roll = side * .085 * own * w, mid = (fl[0] + fl[3]) / 2, half = Math.abs(fl[0] - fl[3]) / 2;
+	turnBy(0, 0, 0, 1, roll); turnBy(0, 0, 1, 0, -side * .1 * w); turnBy(B.spine1, 0, 0, 1, -roll * 1.75); turnBy(B.spine1, 0, 1, 0, side * .07 * w); turnBy(B.spine1, 1, 0, 0, .05 * w); turnBy(B.neck, 0, 0, 1, roll * .55); turnBy(B.neck, 1, 0, 0, -.03 * w);
+	const dx = (mid + side * half * .62 - P[0]) * w * (1 - m.aim), dy = -.022 * w; for (let i = 0; i < NB; i++) { P[i * 3] += dx; P[i * 3 + 1] += dy; }
+	for (let i = 0; i < 2; i++) { // legs back to their feet; the free knee falls forward and outward
+		const o = i * 3, out = i ? -1 : 1, free = clamp(.5 - out * side * .5, 0, 1), l = R.lift[i] > 0 && R.lift[i] < 1 ? Math.sin(R.lift[i] * Math.PI) * .05 : 0, a = i ? B.thighR : B.thighL, y = out * (.1 + .3 * free) * w, lg = m.legYaw;
+		const fx = R.foot[i][0], fz = R.foot[i][1]; reach(a, a + 1, a + 2, fl[o] + (fx * Math.cos(lg) + fz * Math.sin(lg)) * w, fl[o + 1] + l * w, fl[o + 2] + (fz * Math.cos(lg) - fx * Math.sin(lg)) * w, Math.sin(lg + y), 0, Math.cos(lg + y)); setRot(a + 2, i ? qr : ql); turnBy(a + 2, 0, 1, 0, y);
+	}
+	// ---- the hands
+	const free = idle && !s.gun && !s.phone && !s.handsUp && !s.hands && !s.grab && !m.act && !(s.talk > 0) && !(m.gw > 0) && !s.melee && !s.busy;
+	if (clock > R.armNext) { const L = HANDS[K.sex] || HANDS.m; R.armNext = clock + 11 + Math.random() * 22; R.want = L[(R.n * 5 + Math.floor(m.r * 40)) % L.length]; }
+	const show = free && R.arm === R.want && R.on > (s.look === undefined ? .8 : 2.5); R.a += ((show ? 1 : 0) - R.a) * e(show ? 3 : free ? 4 : 11); if (R.a < .03 && R.arm !== R.want) R.arm = R.want;
+	const v = smooth(0, 1, R.a) * w; if (v > .01) hands(m, R.arm, v, side);
+	else if (free) { turnBy(B.foreL, 1, 0, 0, -.12 * w); turnBy(B.foreR, 1, 0, 0, -.16 * w); }
+}
+function hands(m, how, w, side) {
+	const L = B.thighL * 3, Rr = B.thighR * 3, cx = P[0], c = B.spine2 * 3, one = m.r * 31 % 2 < 1;
+	const pocket = l => { const o = l ? L : Rr, k = l ? 1 : -1; reach(l ? B.armL : B.armR, l ? B.foreL : B.foreR, l ? B.handL : B.handR, P[o] + k * .085, P[o + 1] + .015, P[o + 2] + .055, k, -.1, -.75, w); };
+	const loose = l => turnBy(l ? B.foreL : B.foreR, 1, 0, 0, -.2 * w);
+	if (how === 'pockets') { pocket(true); pocket(false); }
+	else if (how === 'pocket') { pocket(one); loose(!one); }
+	else if (how === 'hip') { const k = one ? 1 : -1, o = one ? L : Rr; reach(one ? B.armL : B.armR, one ? B.foreL : B.foreR, one ? B.handL : B.handR, P[o] + k * .1, P[o + 1] + .13, P[o + 2] + .02, k, 0, -.35, w); loose(!one); }
+	else if (how === 'back') { reach(B.armL, B.foreL, B.handL, cx + .035, P[1] - .02, P[2] - .17, 1, 0, -.7, w); reach(B.armR, B.foreR, B.handR, cx - .035, P[1] + .02, P[2] - .19, -1, 0, -.7, w); }
+	else if (how === 'front') { reach(B.armL, B.foreL, B.handL, cx + .035, P[1] - .06, P[2] + .19, 1, -.2, -.3, w); reach(B.armR, B.foreR, B.handR, cx - .03, P[1] - .03, P[2] + .21, -1, -.2, -.3, w); }
+	else if (how === 'folded') { const y = P[c + 1], x = P[c], z = P[c + 2]; reach(B.armL, B.foreL, B.handL, x - .075, y - .13, z + .15, .8, -1, 0, w); reach(B.armR, B.foreR, B.handR, x + .085, y - .07, z + .195, -.8, -1, 0, w); }
+	else { loose(true); loose(false); }
 }
 // in the water: treading on the spot, or stretched out in a crawl whose strokes go with the speed
 function swimming(m, s, dt, speed, e) {
