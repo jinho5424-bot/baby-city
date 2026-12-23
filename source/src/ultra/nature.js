@@ -69,7 +69,7 @@ export function createNature(U, light) {
 			fragmentShader: 'varying vec3 vC; void main(){ gl_FragColor = vec4(vC, 1.); }',
 		});
 		// the lawn is a carpet of N x N squares that wraps around the camera: only squares inside the picture are drawn
-		const N = 5, each = Math.round(count / N / N);
+		const N = 4, each = Math.round(count / N / N);
 		for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
 			const r = new Float32Array(each * 4); for (let k = 0; k < r.length; k += 4) { r[k] = (i + Math.random()) / N; r[k + 1] = (j + Math.random()) / N; r[k + 2] = Math.random(); r[k + 3] = Math.random(); }
 			const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', P); g.setIndex(I); g.setAttribute('seed', new THREE.InstancedBufferAttribute(r, 4)); g.instanceCount = each;
