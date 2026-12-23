@@ -122,6 +122,8 @@ const spring = () => ({ x: 0, v: 0 });
 // damped spring towards 0
 function spr(s, dt, f = 4.5, z = .55) { const w = f * Math.PI * 2, n = Math.max(1, Math.ceil(dt / .012)), h = dt / n; for (let i = 0; i < n; i++) { s.v += (-w * w * s.x - 2 * z * w * s.v) * h; s.x += s.v * h; } }
 let seed = 1;
+// start a body's motion over (its pose went bad)
+export function forget(h) { const m = h.userData.mo; if (m?.rag) RD.drop(m.rag); h.userData.mo = null; }
 function state(h) {
 	const u = h.userData;
 	return u.mo ||= {

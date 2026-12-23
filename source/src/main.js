@@ -63,6 +63,7 @@ import { createImpact } from './impact.js';
 import * as GP from './gunplay.js';
 import { createGunFx, createBullets } from './gunfx.js';
 import { makeArm, placeArm, showHeld, GRIP } from './viewarms.js';
+import * as FA from './fparms.js';
 import { createWeather, WX } from './weather.js';
 import { createDisasters } from './disasters.js';
 import { createExplosives } from './explosives.js';
@@ -104,7 +105,7 @@ function stripDev() { MD.WEAPONS.forEach((w, i) => { if (w.dev && !superDev()) S
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.18.0 「방 안까지 진짜」';
+const GAME_VERSION = 'v2.18.1 「진짜 내 팔」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -2635,15 +2636,20 @@ function updateViewModel(dt) {
 	const G = GP.spec(w.type), gr = throwing ? _hr.set(0, -.01, 0) : w.base === 'melee' ? _hr.set(0, 0, -.02) : _hr.set(0, -.045, w.type === 'pistol' ? -.045 : -.05);
 	if (o.right > 0 && G?.bolt) { const bz = G.bolt[2] - o.slide * G.stroke, up = o.boltUp; gr.lerp(_e3.set(G.bolt[0] - .005, G.bolt[1] + up * .045, bz), o.right); }
 	if (o.right > 0 && g.userData.knob) { gr.copy(_hr2.set(0, -.045, -.05)).lerp(_e3.copy(g.userData.knob).add(_e4.set(-.004, o.boltUp * .04, -o.slide * G.stroke)), o.right); }
-	placeArm(vm.armR, [gr.x, gr.y, gr.z], w.base === 'melee' ? _qm : GRIP.right, eR);
-	vm.armL.visible = act; for (const k in vm.armL.userData.held) vm.armL.userData.held[k].visible = false;
+	// the arms of the player's own body when it is loaded (same sleeves and skin as in third person), else the drawn ones
+	let A = null; if (!vm.armsErr) try { A = FA.armsFor(player.model.userData.rig); if (A) FA.place(A.r, [gr.x, gr.y, gr.z], w.base === 'melee' ? _qm : GRIP.right, _e5.set(.19, -.25, .12).applyMatrix4(inv), eR, 1); } catch (e) { A = null; vm.armsErr = true; console.error('fp arms', e); } // a broken body falls back to the drawn arms for good
+	if (vm.fpA !== A) { vm.fpA?.group.removeFromParent(); vm.fpA = A; if (A) vm.group.add(A.group); }
+	const qR = w.base === 'melee' ? _qm : GRIP.right, sL = _e6.set(-.19, -.25, .12).applyMatrix4(inv);
+	vm.armR.visible = !A; if (!A) placeArm(vm.armR, [gr.x, gr.y, gr.z], qR, eR);
+	vm.armL.visible = act && !A; if (A) A.l.root.visible = act; for (const k in vm.armL.userData.held) vm.armL.userData.held[k].visible = false;
 	if (act) {
-		placeArm(vm.armL, [o.hx, o.hy, o.hz], two ? GRIP.fore : o.reload ? _qh.copy(GRIP.cup).slerp(GRIP.fore, Math.min(1, o.busy)) : GRIP.cup, eL);
+		const qL = two ? GRIP.fore : o.reload ? _qh.copy(GRIP.cup).slerp(GRIP.fore, Math.min(1, o.busy)) : GRIP.cup;
+		if (A) FA.place(A.l, [o.hx, o.hy, o.hz], qL, sL, eL, two ? 1 : o.reload ? .7 : .8); else placeArm(vm.armL, [o.hx, o.hy, o.hz], qL, eL);
 		const it = vm.armL.userData.held[o.held]; if (it) { it.visible = true; it.position.set(o.hx, o.hy, o.hz); }
 		GP.move(g, w.type, o, { kick: H.kick, spin: H.spin, empty: S.ammo[player.weapon].mag <= 0 });
 	}
 }
-const _vi = new THREE.Matrix4(), _e1 = new V3(), _e2 = new V3(), _e3 = new V3(), _e4 = new V3(), _hr2 = new V3(), _hr = new V3(), _qh = new THREE.Quaternion(), _qm = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -.5));
+const _vi = new THREE.Matrix4(), _e1 = new V3(), _e2 = new V3(), _e5 = new V3(), _e6 = new V3(), _e3 = new V3(), _e4 = new V3(), _hr2 = new V3(), _hr = new V3(), _qh = new THREE.Quaternion(), _qm = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -.5));
 
 // ================================================================ interactions, jobs, shops
 function interactions(dt) {

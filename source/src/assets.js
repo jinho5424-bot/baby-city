@@ -150,9 +150,11 @@ export function motion(h, s, owner) {
 	if (!MO.ready() || s.sit) return false;
 	const R = h.userData.rig; if (!R && !stand.K) return false;
 	const K = R ? R.K : stand.K; if (!MO.pose(h, s, K, owner)) return false;
+	if (!finite(MO.out.W, MO.NB * 4) || !finite(MO.out.P, 3)) { MO.forget(h); return false; } // a broken pose (NaN) would make limbs vanish and stay gone: start this body's motion over
 	h.userData.ps = s;
 	show(h, R); return true;
 }
+function finite(a, n) { for (let i = 0; i < n; i++) if (!Number.isFinite(a[i])) return false; return true; }
 // the driver of the player's car
 export function seated(h, s) { const R = h.userData.rig; if (!MO.ready() || !(R || stand.K)) return; MO.seat(h, s, R ? R.K : stand.K); show(h, R); if (R) avatarShadow(h, false); }
 function show(h, R) {
