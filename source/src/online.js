@@ -95,9 +95,9 @@ export function createOnline(ctx) {
 		let r = remotes.get(m.i);
 		if (!r) { if (remotes.size >= MAX_REMOTE) return; r = makeRemote(m); ctx.onChat?.(`🌐 ${r.name}님이 들어왔습니다`); ctx.onStatus?.(); }
 		const now = performance.now(), dts = Math.max(.05, (now - r.last) / 1000);
-		const np = new V3(...m.p);
-		r.vel.copy(np).sub(r.tgt).divideScalar(dts); if (r.vel.length() > (m.cr ? 700 : 120)) r.vel.set(0, 0, 0);
-		if (np.distanceTo(r.pos) > (m.cr ? 250 : 40)) r.pos.copy(np);
+		const np = new V3(...m.p), fast = !!MD.VEHICLES[m.c?.t]?.dev;
+		r.vel.copy(np).sub(r.tgt).divideScalar(dts); if (r.vel.length() > (m.cr ? 700 : fast ? 260 : 120)) r.vel.set(0, 0, 0);
+		if (np.distanceTo(r.pos) > (m.cr ? 250 : fast ? 120 : 40)) r.pos.copy(np);
 		r.tgt.copy(np); r.last = now;
 		r.s = m; if (typeof m.lk === 'string') r.lk = m.lk; r.hp = m.h ?? 100;
 		setCar(r, m.c); setCraft(r, m.cr);

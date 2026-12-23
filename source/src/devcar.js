@@ -1,0 +1,77 @@
+// 개발자 전용 차 (VEHICLES.devcar): only there while S.admin is on. Nothing breaks it, it needs no fuel, it flies while jump is held,
+// drives on water, and its horn throws everything around it away. The look is put on in makeVehicle(), so other players see it too.
+import * as THREE from 'three';
+
+const V3 = THREE.Vector3, rand = Math.random, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const TOP = 280, RISE = 24, SINK = 11, WAVE_R = 26, WAVE_WAIT = .7;
+
+// ---------------------------------------------------------------- the look: dark shifting paint, neon that wanders through the colours
+let paint = null; const neon = new THREE.MeshBasicMaterial({ toneMapped: false }), glows = new Set();
+export function devPaint() { return paint ||= new THREE.MeshPhysicalMaterial({ color: 0x2c0f8c, metalness: .85, roughness: .24, clearcoat: 1, clearcoatRoughness: .03, iridescence: .45, iridescenceIOR: 1.6, iridescenceThicknessRange: [420, 420], envMapIntensity: 1.5 }); }
+export const DEV_KIT = { spoiler: 3, lip: 2, skirt: 2, diff: 1, exhaust: 2, glow: 4 };
+export function dress(g, kit) { // kit: the parts of DEV_KIT, already built
+	const u = g.userData, { L, W } = u.V, parts = new THREE.Group(); parts.name = 'dev'; if (kit) { parts.add(kit); kit.traverse(o => { if (o.isMesh && o.material.alphaMap) { o.scale.setScalar(1.25); u.devGlow = o.material; } }); }
+	const bar = (w, h, d, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), neon); m.position.set(x, y, z); parts.add(m); };
+	for (const s of [-1, 1]) bar(.03, .025, 1.7, s * (W / 2 + .035), .245, .02); // along the sills
+	bar(W * .62, .02, .03, 0, 1.355, -L / 2 + .17); // on the big wing
+	u.body.add(parts); if (u.devGlow) { glows.add(u.devGlow); g.addEventListener('removed', () => glows.delete(u.devGlow)); g.addEventListener('added', () => glows.add(u.devGlow)); }
+}
+
+// c: { S, scene, player(), cars, npcs, online, floorAt(x, z, y), toss(o, isCar, v), friendly, keys, flame, smoke, tone, thud, shake, glow, drop(), fix(car), makeCar(x, z, a), toast }
+export function createDevCar(c) {
+	const { S } = c, on = () => !!S.admin, find = () => c.cars.find(q => q.V.dev);
+	let hue = .75, waitT = 0, fixT = 0;
+
+	// one of them at a time: calling it again brings it over, as new
+	function summon() {
+		find()?.remove(); const p = c.player(), a = p.camYaw, q = c.makeCar(p.pos.x + Math.sin(a) * 6, p.pos.z + Math.cos(a) * 6, a);
+		q.hand = true; q.pos.y = Math.max(0, c.floorAt(q.pos.x, q.pos.z, p.pos.y + .5)); q.air = q.pos.y > 1; q.sync(); return q;
+	}
+
+	// from Car.update, after it has moved: its height. True while it is off the road, then the road has no say
+	function lift(q, ground, dt) {
+		q.vy ||= 0; const mine = q === c.player().car, up = mine && !q.ap && c.keys.has(' '), floor = c.floorAt(q.pos.x, q.pos.z, q.pos.y);
+		if (!q.air && !up) { fold(q, 0, dt); q.vy = 0; return false; }
+		if (!q.air) { q.air = true; q.vy = 5; c.tone(140, .5, 'sawtooth', .05); }
+		const cruise = mine && q.throttle > 0 && Math.abs(q.vf) > 12, want = up ? (q.pos.y > TOP ? 0 : RISE) : cruise ? 0 : -SINK; // on the gas it keeps its height, off the gas it comes down
+		q.vy += (want - q.vy) * (1 - Math.exp(-(up ? 2.6 : 2) * dt));
+		q.pos.y += q.vy * dt; q.pitch = clamp(-q.vy * .012, -.3, .12);
+		if (q.pos.y <= floor && q.vy <= 0) { q.pos.y = floor; if (q.vy < -5) { c.thud(.35); c.shake(.15); } q.vy = 0; if (floor < ground + .6) q.air = false; } // on a roof it stays "in the air"
+		fold(q, q.pos.y > floor + .7 ? 1 : 0, dt);
+		return q.air;
+	}
+	function fold(q, to, dt) { // the wheels turn flat and blow downwards
+		const k = q.foldK = (q.foldK || 0) + (to - (q.foldK || 0)) * (1 - Math.exp(-6 * dt)); if (k < .002 && !to) { if (q.folded) { q.folded = false; for (const w of q.obj.userData.wheels) w.pivot.rotation.z = 0; } return; }
+		q.folded = true; for (const w of q.obj.userData.wheels) w.pivot.rotation.z = Math.sign(w.pivot.position.x) * k * 1.45;
+		if (k > .5 && q.camD < 120 && rand() < dt * 45) for (const w of q.obj.userData.wheels) { const e = w.pivot.getWorldPosition(new V3()); e.y -= .15; c.flame(e, .45, .16, new V3(q.vel.x * .8, -6, q.vel.y * .8), 0x9a7dff); }
+	}
+
+	// the horn: a ring that throws cars, people and other players away from the car
+	const ring = new THREE.Mesh(new THREE.RingGeometry(.86, 1, 72).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })); ring.visible = false; c.scene.add(ring); let ringT = 9;
+	function show(p) { ring.position.copy(p).setY(p.y + .5); ringT = 0; ring.visible = true; c.glow(p, 0x9a6dff, 400); }
+	function wave(q) {
+		if (waitT > 0 || !on()) return; waitT = WAVE_WAIT; c.drop();
+		show(q.pos); c.thud(1); c.shake(.5); c.tone(70, .5, 'sawtooth', .12); c.tone(520, .25, 'sine', .06);
+		const away = (p, k) => { const v = p.clone().sub(q.pos).setY(0), d = v.length(), f = 1 - d / WAVE_R * .6; if (d < .1) v.set(1, 0, 0); return v.normalize().multiplyScalar(22 * k * f).setY(13 * k * f); };
+		const near = p => Math.hypot(p.x - q.pos.x, p.z - q.pos.z) < WAVE_R && Math.abs(p.y - q.pos.y) < 9;
+		for (const o of [...c.cars]) if (o !== q && !o.fly && near(o.pos)) c.toss(o, true, away(o.pos, .9));
+		for (const n of [...c.npcs]) if (!n.dead && !n.fly && near(n.pos)) c.toss(n, false, away(n.pos, 1));
+		if (c.online.on) { for (const r of c.online.remotes()) if (!r.s?.d && !c.friendly(r) && near(r.pos)) { const v = away(r.pos, 1.3); c.online.runOver(r, 60, new THREE.Vector2(v.x, v.z)); } c.online.emit({ t: 'xw', p: [q.pos.x, q.pos.y, q.pos.z].map(v => Math.round(v * 10) / 10) }); }
+	}
+
+	return {
+		summon, lift, wave, floorAt: c.floorAt,
+		// fast enough to jump through a wall in one frame: it moves in shorter steps
+		steps: (q, dt) => Math.min(8, Math.max(1, Math.ceil(q.vel.length() * dt / 1.2))),
+		update(dt) {
+			waitT -= dt; const q = find(); hue = (hue + dt * .06) % 1;
+			neon.color.setHSL(hue, 1, .6).multiplyScalar(2.2); for (const m of glows) m.color.setHSL((hue + .12) % 1, 1, .55);
+			if (ringT < .6) { ringT += dt; const k = Math.min(1, ringT / .6); ring.scale.setScalar(2 + (WAVE_R - 2) * (1 - (1 - k) ** 2)); ring.material.opacity = .9 * (1 - k); ring.material.color.setHSL(hue, 1, .65); if (k === 1) ring.visible = false; }
+			if (!q) return;
+			if (!on()) { q.remove(); return; } // developer mode is off: the car goes too
+			q.health = 100; q.damage = 0; q.fuel = 80; q.nos = 1; q.dryWarn = q.lowWarn = false;
+			if ((fixT -= dt) <= 0) { fixT = 1; c.fix(q); }
+		},
+		onEvent(m) { if (m.t !== 'xw') return false; const p = Array.isArray(m.p) ? m.p.map(Number) : []; if (p.length === 3 && p.every(Number.isFinite)) { const v = new V3(...p); if (v.distanceTo(c.camera.position) < 200) { show(v); c.thud(.8); } } return true; },
+	};
+}
