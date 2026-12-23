@@ -8,9 +8,11 @@ import { CURB } from '../land.js';
 
 const f = v => Number(v).toFixed(3);
 // how much each wall drinks in rain (darker when wet), how rough its face is close up, and whether it gets a plinth
+// gloss: roughness of the face itself; metal: how metallic; mirror: how much it mirrors the street and sky at a slant (traced on ultra)
 export const WALL_LOOK = {
-	plaster: { soak: .36, grit: 1, plinth: 1 }, concrete: { soak: .38, grit: 1.1, plinth: 1 }, brick: { soak: .34, grit: .8, plinth: 1 }, cladding: { soak: .3, grit: .7, plinth: 0 },
-	stone: { soak: .28, grit: .9, plinth: 0 }, tile: { soak: .12, grit: .35, plinth: 1 }, panel: { soak: .16, grit: .4, plinth: 0 }, sheet: { soak: .1, grit: .3, plinth: 0 },
+	plaster: { soak: .36, grit: 1, plinth: 1, gloss: .7, metal: 0, mirror: .05 }, concrete: { soak: .38, grit: 1.1, plinth: 1, gloss: .72, metal: 0, mirror: .05 }, brick: { soak: .34, grit: .8, plinth: 1, gloss: .78, metal: 0, mirror: .04 },
+	cladding: { soak: .3, grit: .7, plinth: 0, gloss: .5, metal: 0, mirror: .12 }, stone: { soak: .28, grit: .9, plinth: 0, gloss: .32, metal: 0, mirror: .22 }, tile: { soak: .12, grit: .35, plinth: 1, gloss: .16, metal: 0, mirror: .35 },
+	panel: { soak: .16, grit: .4, plinth: 0, gloss: .26, metal: .45, mirror: .3 }, sheet: { soak: .1, grit: .3, plinth: 0, gloss: .3, metal: .6, mirror: .25 },
 };
 
 // for the wall materials of world.js (they already carry vWP, vWN and uNoise from surface.js)
@@ -23,10 +25,11 @@ export const wallFx = (U, look) => s => {
 			vec3 fn = abs(vWN); float fUp = step(fn.y, .6), fD = length(vViewPosition);
 			vec2 fq = fn.y > .6 ? vWP.xz : vec2(fn.x > fn.z ? vWP.z : vWP.x, vWP.y);
 			float fw = fwidth(fq.x) + fwidth(fq.y);
+			float fP = 0.;
 			${look.plinth ? `// a course of darker, rougher stone along the foot of the wall, with a small ledge on top
-			float fb = vWP.y - ${f(CURB)}, fP = fUp * step(-.3, fb) * (1. - smoothstep(.70, .70 + fw + .004, fb));
+			float fb = vWP.y - ${f(CURB)}; fP = fUp * step(-.3, fb) * (1. - smoothstep(.70, .70 + fw + .004, fb));
 			if (fP > 0.) { vec4 n = texture2D(uNoise, fq / 2.3); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.34, .33, .31) * (.75 + .5 * n.r) * (1. - .45 * (1. - smoothstep(.008, .02 + fw, (.5 - abs(fract(fq.x / 1.2) - .5)) * 1.2))), fP * .85); roughnessFactor = mix(roughnessFactor, .92, fP); }
-			float fL = fUp * (1. - smoothstep(0., .03 + fw, abs(fb - .72))); fxSlope.y += fL * .9 * sign(fb - .72); diffuseColor.rgb *= 1. - .25 * fUp * smoothstep(.12, 0., fb - .74) * step(.74, fb); // the ledge's shade` : ''}
+			diffuseColor.rgb *= 1. - .25 * fUp * smoothstep(.12, 0., fb - .74) * step(.74, fb); // the ledge's shade` : ''}
 			// grit and relief: only near, and only while a texel is bigger than a pixel, so it never shimmers
 			float fine = (1. - smoothstep(.015, .06, fw)) * (1. - smoothstep(28., 55., fD));
 			if (fine > .01) {
@@ -35,6 +38,7 @@ export const wallFx = (U, look) => s => {
 				fxSlope += ((g2.rg - .5) * .5 + (g1.rg - .5) * .25) * fine * ${f(look.grit)};
 				roughnessFactor = clamp(roughnessFactor + (g2.b - .5) * .14 * fine, .04, 1.);
 			}
+			roughnessFactor = mix(roughnessFactor, ${f(look.gloss)}, .85 * (1. - fP)); // the face's own sheen: polished stone and glazed tile shine, plaster stays dull
 			// rain: walls darken as they soak, the face turns glossy, and water runs down in lanes while it is still raining
 			float fWet = uWet * fUp * step(-.3, vWP.y);
 			if (fWet > .01) {
@@ -45,6 +49,13 @@ export const wallFx = (U, look) => s => {
 				float trick = (1. - smoothstep(20., 40., fD)) * run;
 				if (trick > .01) { float sp = .35 + .4 * wh(vec2(floor(fq.x * 3.1), 7.)); fxSlope.y += sin((fq.y + uWTime * sp) * 9. + lane * 20.) * .12 * trick; }
 			}
+		}`)
+		.replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+ metalnessFactor = max(metalnessFactor, ${f(look.metal)});`)
+		.replace('#include <opaque_fragment>', /* glsl */`#include <opaque_fragment>
+		{ // at a slant a wall mirrors the street and the sky (ultra traces it), more when wet
+			float fv = clamp(dot(normalize(vViewPosition), normal), 0., 1.), fWt = uWet * step(abs(vWN.y), .6);
+			gl_FragColor.a = 1. - clamp((${f(look.mirror)} + .22 * fWt) * (.2 + .8 * pow(1. - fv, 4.)), 0., .85);
 		}`)
 		.replace('#include <normal_fragment_maps>', /* glsl */`#include <normal_fragment_maps>
 		if (dot(fxSlope, fxSlope) > 1e-6) {
@@ -95,7 +106,9 @@ export const towerFx = U => s => {
 				metalnessFactor *= 1. - .55 * see; diffuseColor.rgb *= 1. - .7 * see;
 			}
 		}
-		#include <lights_physical_fragment>`);
+		#include <lights_physical_fragment>`)
+		.replace('#include <opaque_fragment>', /* glsl */`#include <opaque_fragment>
+		{ float tv = clamp(dot(normalize(vViewPosition), normal), 0., 1.); gl_FragColor.a = 1. - fGlass * mix(.18, .85, pow(1. - tv, 3.)); } // the glass mirrors the street and the other towers (ultra traces it)`);
 };
 
 // smoother edges for phones, where SMAA is not used: the fast FXAA of the console era, on the toned picture. Goes into the grade

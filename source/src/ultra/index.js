@@ -21,6 +21,7 @@ import { createGI, giApply } from './gi.js';
 import { WALL_LOOK, wallFx, towerFx, FXAA } from './facades.js';
 import { createStorm } from './storm.js';
 import { sweepMaterials } from './materials.js';
+import { WET as WET_NOW } from '../wetness.js';
 
 const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp, sstep = THREE.MathUtils.smoothstep;
@@ -43,7 +44,7 @@ export function createUltra(ctx) {
 	};
 	const BOLT = new THREE.Color(.75, .82, 1), lastSun = new THREE.Vector3(), clearC = new THREE.Color(), fireScene = new THREE.Scene();
 	const U = {
-		uWet: { value: 0 }, uRainNow: { value: 0 }, uWTime: { value: 0 }, uRainV: { value: new THREE.Vector3(1.1, -11, .5) }, uRainO: { value: new THREE.Vector3() }, uSnow: { value: SNOW },
+		uWet: WET_NOW, uRainNow: { value: 0 }, uWTime: { value: 0 }, uRainV: { value: new THREE.Vector3(1.1, -11, .5) }, uRainO: { value: new THREE.Vector3() }, uSnow: { value: SNOW },
 		uNodes: { value: one }, uTris: { value: one }, uKeyDir: { value: new THREE.Vector3(0, 1, 0) }, uKeyCol: { value: new THREE.Color() }, uAmbUp: { value: new THREE.Color() }, uAmbLow: { value: new THREE.Color() }, uRtNight: { value: 0 },
 		uRT: { value: 0 }, uCamW: { value: new THREE.Matrix4() }, uProj: { value: new THREE.Matrix4() }, uView: { value: new THREE.Matrix4() }, uCamP: { value: new THREE.Vector3() }, uTan: { value: new THREE.Vector2() }, uRes: { value: new THREE.Vector2(1, 1) },
 		tColor: { value: null }, tGrab: { value: null }, tTrace: { value: null }, tShaft: { value: null }, tDepth: { value: null }, tFire: { value: null }, uFire: { value: 0 },
@@ -360,7 +361,7 @@ export function createUltra(ctx) {
 			want = want && supported;
 			if (want === on) return; on = want;
 			if (!on) {
-				scene.userData.viewFog = 0; unpatch(); sky.visible = true; stars.visible = true; sky2.visible = true; S3.envMesh.removeFromParent(); S3.mesh.removeFromParent();
+				scene.userData.viewFog = 0; WET_NOW.value = 0; unpatch(); sky.visible = true; stars.visible = true; sky2.visible = true; S3.envMesh.removeFromParent(); S3.mesh.removeFromParent();
 				rain3.mesh.removeFromParent(); rain3.dispose(); rain3 = null; storm.mesh.removeFromParent(); storm.dispose(); storm = null; for (const o of [sea, fire]) { o.mesh.removeFromParent(); o.dispose(); } lens.dispose(); nature.dispose(); movs?.dispose(); gi?.dispose(); sea = fire = lens = nature = movs = gi = null; giOn = moving = false; U.uGI.value = U.uMovN.value = 0; U.uMov.value = U.uShapes.value = one; for (const n of [ctx.player(), ...ctx.npcs]) if (n) n.ultraBody = null; S3.dispose(); S3 = null; for (const k in rt) rt[k].dispose(); for (const k in mats) mats[k].dispose(); rt = mats = null; sized = [0, 0]; bvh?.dispose(); bvh = null; built = false; U.uNodes.value = U.uTris.value = one; for (const c of ctx.cars) c.ultraSeen = false;
 				ctx.renewEnv(); return;
 			}

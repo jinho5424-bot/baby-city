@@ -115,7 +115,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.32.0 「드론 사진기」';
+const GAME_VERSION = 'v2.32.1 「반짝이는 금속과 건물」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -320,7 +320,7 @@ function setupPost() {
 		gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, radiusExponent: 1, rings: 2, samples: isMobile ? 8 : 16 });
 		if (isMobile) gtao.updateGtaoMaterial({ samples: 8 });
 		// ambient occlusion reads the depth of the picture that was just drawn instead of drawing the whole city a second time
-		fastAO(gtao, S.quality === 'ultra' ? isMobile ? .5 : 1 : .75); // phones: the shade is soft anyway, half size is enough
+		fastAO(gtao, S.quality === 'ultra' ? 1 : .75); // full size on ultra: a smaller shade bled light round every outline (v2.29.0)
 		composer.addPass(gtao);
 	} else gtao = null;
 	if (uLight) composer.addPass(uLight);

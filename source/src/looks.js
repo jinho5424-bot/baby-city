@@ -12,7 +12,8 @@ const KIND = {
 };
 export const kindOf = name => KIND[name] || (/^(Police|Military|Fire|Medical_Male_02|Medical_Female_03)/.test(name) ? 'keep' : 'free');
 const SUITS = ['#1b1d24', '#20283a', '#2c2e33', '#3a3c41', '#17171a', '#3b332d', '#5a5c60', '#6d655a'], OFFICE = ['#e8e9ea', '#c9d6e6', '#dfe3ea', '#d9ccd6', '#b9c4d2', '#e6e0d2'];
-const HAIR = ['#0d0a09', '#120d0b', '#17100c', '#1d130e', '#26170f', '#33200f'], OWN_HAIR = /Business_Female_03|Male_Adult_0[136]$/; // these have hair painted on the head as well, which the dye does not reach
+// black-brown to chestnut: a near-black dye flattened long hair into a dark hood
+const HAIR = ['#17110d', '#24170f', '#33200f', '#45291a', '#5a3820', '#6e4526', '#3a2a22'], OWN_HAIR = /Business_Female_03|Male_Adult_0[136]$/; // these have hair painted on the head as well, which the dye does not reach
 const rnd = (s, k) => { const x = Math.sin((s + 1) * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
 const pick = (a, r) => a[Math.floor(r * a.length) % a.length];
 

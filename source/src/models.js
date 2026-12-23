@@ -989,7 +989,7 @@ function clothMat(hex, rough = .85) {
 }
 const hairMatC = new Map();
 function hairMat(hex) {
-	if (!hairMatC.has(hex)) hairMatC.set(hex, new THREE.MeshPhysicalMaterial({ color: hex, roughness: .45, sheen: 1, sheenColor: new THREE.Color(hex).offsetHSL(0, 0, .25), sheenRoughness: .3 }));
+	if (!hairMatC.has(hex)) hairMatC.set(hex, new THREE.MeshPhysicalMaterial({ color: hex, roughness: .45, sheen: 1, sheenColor: new THREE.Color(hex).offsetHSL(0, 0, .25), sheenRoughness: .3, side: THREE.DoubleSide }));
 	return hairMatC.get(hex);
 }
 
@@ -1035,8 +1035,16 @@ function humanGeos() {
 	HG.iris = M([[cyl(.008, .008, .003, 14), [-.038, .02, .1095], [Math.PI / 2, 0, 0]], [cyl(.008, .008, .003, 14), [.038, .02, .1095], [Math.PI / 2, 0, 0]]]);
 	HG.brows = M([[rbox(.042, .009, .012, .003), [-.04, .052, .102], [0, 0, .1]], [rbox(.042, .009, .012, .003), [.04, .052, .102], [0, 0, -.1]]]);
 	HG.lips = M([[ell(.026, .007, .012), [0, -.05, .1]], [ell(.024, .008, .011), [0, -.062, .098]]]);
-	HG.hairTop = new THREE.SphereGeometry(.122, 28, 16, 0, Math.PI * 2, 0, Math.PI * .55); HG.hairTop.scale(.95, 1.12, 1.05);
-	HG.hairLong = caps(.11, .16, 6, 16); HG.hairLong.scale(1.05, 1, .7);
+	HG.hairTop = new THREE.SphereGeometry(.122, 28, 16, 0, Math.PI * 2, 0, Math.PI * .5); // stops above the ears: the face and its outline stay open HG.hairTop.scale(.95, 1.12, 1.05);
+	// long hair: a curtain falling behind the head to the shoulders, broken into locks, with a strand on each side framing the face.
+	// (it used to be one capsule round the back of the head and the neck, which from a distance read as a head scarf)
+	const curtain = new THREE.CylinderGeometry(.12, .14, .36, 26, 1, true, Math.PI * .55, Math.PI * .9); curtain.scale(1, 1, .92);
+	HG.hairLong = M([
+		[curtain, [0, -.13, -.01]],
+		...[-3, -2, -1, 0, 1, 2, 3].map(i => { const a = Math.PI + i * .3, r = .13; return [caps(.017, .22 + (i & 1) * .05, 4, 8), [Math.sin(a) * r, -.17 - (i & 1) * .025, Math.cos(a) * r * .9], [.08 * Math.cos(a), 0, -.08 * Math.sin(a)]]; }),
+		[ell(.124, .1, .108), [0, .0, -.035]], [ell(.11, .06, .1), [0, -.07, -.03]],
+		[ell(.026, .13, .02), [-.09, -.13, .035], [0, 0, .07]], [ell(.026, .13, .02), [.09, -.13, .035], [0, 0, -.07]],
+	]);
 	// ---- arms: deltoid/bicep bulge, sleeve hem, tapered forearm, detailed hand with fingers
 	const ua = caps(.05, .22); ua.translate(0, -.15, 0);
 	HG.upperArm = M([[ua], [ell(.058, .075, .055), [0, -.06, 0]], [ell(.045, .06, .045), [0, -.16, .015]], [new THREE.TorusGeometry(.053, .008, 6, 18), [0, -.2, 0], [Math.PI / 2, 0, 0]]]);
@@ -1094,7 +1102,7 @@ export function makeOccupant(look = {}) {
 }
 
 export const SKINS = ['#f1c6a4', '#dba985', '#b98058', '#8e5a43', '#684638'];
-export const HAIRS = ['#25232b', '#55352c', '#92513a', '#b88b4d', '#c6c5c3'];
+export const HAIRS = ['#2e2019', '#55352c', '#92513a', '#b88b4d', '#c6c5c3']; // the darkest is a deep brown, not blue-black
 export const SHIRTS = ['#31596b', '#bf653f', '#283542', '#637b47', '#a54948', '#644c82', '#d7c9b1'];
 export const PANTS = ['#252c39', '#414e60', '#514c46', '#273c32', '#666563'];
 
