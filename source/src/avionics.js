@@ -1,5 +1,6 @@
 // The electronics of a military aircraft (v1.33): head-up display, radar, lock-on tones, missile warnings and the bomb sight.
 // Only shows and warns; flying stays in flight.js and the weapons in craft.js.
+import { count } from './military.js';
 import * as THREE from 'three';
 import { groundY } from './world.js';
 import { SOUND } from './airfx.js';
@@ -54,7 +55,7 @@ export function createAvionics(ctx) {
 		text('km/h', 32, cy - 20, 'left', GREEN, '700 11px system-ui'); text('고도 m', W - 32, cy - 20, 'right', GREEN, '700 11px system-ui');
 		for (let i = -4; i <= 4; i++) { const f = 1 - (u.v / 10 % 1), y = cy + (i - .5 + f) * 14, y2 = cy + (i - .5 + (1 - (alt / 10 % 1))) * 14; if (Math.abs(y - cy) > 14) line('#8dffb090', 1, 108, y, 113, y); if (Math.abs(y2 - cy) > 14) line('#8dffb090', 1, W - 113, y2, W - 108, y2); }
 		text(`M ${(u.v / SOUND).toFixed(2)}`, 32, cy + 32, 'left', fast ? AMBER : GREEN); text(`G ${(1 + (u.load || 0) * 8).toFixed(1)}`, 32, cy + 50, 'left', u.load > .85 ? AMBER : GREEN);
-		text(`${D.weapon === 'bomb' ? '폭탄' : D.kind === 'heli' ? '로켓' : '미사일'} ${u.ammo ?? D.shot[0]}`, W - 32, cy + 32, 'right', u.ammo < 1 ? RED : GREEN, '700 13px system-ui'); text(`플레어 ${u.flares ?? D.flares[0]}`, W - 32, cy + 50, 'right', u.flares < 1 ? RED : GREEN, '700 13px system-ui');
+		text(`${D.weapon === 'bomb' ? '폭탄' : D.kind === 'heli' ? '로켓' : '미사일'} ${count(u.ammo ?? D.shot[0])}`, W - 32, cy + 32, 'right', u.ammo < 1 ? RED : GREEN, '700 13px system-ui'); text(`플레어 ${count(u.flares ?? D.flares[0])}`, W - 32, cy + 50, 'right', u.flares < 1 ? RED : GREEN, '700 13px system-ui');
 		// pitch ladder, seen from the cockpit
 		if (ctx.S.view === 'first' && !sight && D.kind === 'plane') {
 			camera.getWorldDirection(look); const p = Math.asin(clamp(look.y, -1, 1)), k = innerHeight / 2 / Math.tan(camera.fov * Math.PI / 360) / (cv.clientHeight / H || 1);

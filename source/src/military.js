@@ -16,10 +16,11 @@ export const MILITARY = {
 };
 
 // called from the developer screen only. Not enumerable: shops, the air base, upgrades and every list go over the others and never meet it
+export const count = n => n === Infinity ? '∞' : n;
 export const DEV_JET = 'devjet';
 Object.defineProperty(MILITARY, DEV_JET, { value: {
-	name: '응애 제로 전투기', role: '전투기', kind: 'plane', price: 0, dev: true, tough: true, min: 70, cruise: 210, max: 430, boost: 640, boostT: 1e6, acc: 260, vto: 40, turn: 2.9, pitchR: 2.6, resp: 11, bank: 1.3, L: 18, cam: [25, 6], eye: [3, 6.2], weapon: 'jet', plate: 1e6, repair: 1, stealth: 12,
-	gun: [900, .035], shot: [96, .12, 26, 4000], homing: 7, salvo: 8, spread: true, nuke: 4, dropT: .18, cluster: 0, guide: 0, flares: [40, .5],
+	name: '응애 제로 전투기', role: '전투기', kind: 'plane', price: 0, dev: true, tough: true, min: 70, cruise: 320, max: 860, boost: 1280, boostT: 1e6, acc: 900, vto: 40, turn: 7, pitchR: 6, resp: 24, lead: 9, even: true, range: 5000, bank: 1.35, L: 18, cam: [25, 6], eye: [3, 6.2], weapon: 'jet', plate: 1e6, repair: 1, stealth: 12,
+	gun: [900, .035], shot: [Infinity, 1, 26, 4000], homing: 9, salvo: 12, reach: 2200, rapid: .45, spread: true, nuke: 4, dropT: .18, cluster: 0, guide: 0, flares: [Infinity, 1],
 } });
 
 // ---------------------------------------------------------------- upgrades: price is a share of a third of the aircraft's own price per level (aircraft went up threefold in v1.34.1, upgrades did not)
