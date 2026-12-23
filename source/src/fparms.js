@@ -95,7 +95,7 @@ export function armsFor(R) {
 }
 export function dispose(A) { A.group.removeFromParent(); for (const a of [A.r, A.l]) { a.mesh.geometry.dispose(); a.mesh.skeleton.dispose(); } }
 
-const AX_F = new V3(0, 0, 1), AX_T = new V3(0, 1, 0);
+const AX_F = new V3(0, 0, 1), AX_T = new V3(0, 0, 1); // both close towards the palm with a positive turn (assets.js TUNE)
 const PF = new V3(-1, 0, 0), PP = new V3(0, 1, 0);
 // p, q: where the held thing's axis runs through the hand and how the hand lies round it (the view model's grip frame, see viewarms.js)
 // sh: the shoulder, e: which way the elbow points, curl: 0 open .. 1 closed (all in the space of the arms' parent)
@@ -129,7 +129,7 @@ export function place(a, p, q, sh, e, curl = 1, T = {}) {
 	for (let i = 0; i < bones.length; i++) bones[i].matrix.multiplyMatrices(XU, rest[i]);
 	bones[a.F].matrix.multiplyMatrices(XF, rest[a.F]); bones[a.H].matrix.multiplyMatrices(XH, rest[a.H]);
 	for (const f of a.fingers) {
-		_q.setFromAxisAngle(f.thumb ? AX_T : AX_F, f.thumb ? (T.thumb ?? .6) * curl : -f.curl * curl * (T.fcurl ?? 1));
+		_q.setFromAxisAngle(f.thumb ? AX_T : AX_F, f.thumb ? (T.thumb ?? .5) * curl : f.curl * curl * (T.fcurl ?? 1));
 		bones[f.i].matrix.multiplyMatrices(bones[f.p].matrix, f.rel).multiply(_m3.makeRotationFromQuaternion(_q));
 	}
 	for (const b of bones) b.matrixWorldNeedsUpdate = true;

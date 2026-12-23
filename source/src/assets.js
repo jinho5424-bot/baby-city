@@ -268,9 +268,11 @@ function carry(h, R) {
 	}
 }
 const _one = new THREE.Vector3(1, 1, 1), _m = new THREE.Matrix4();
-export const TUNE = { roll: 1.5708, fcurl: -1, gripOff: [0, -.035, 0], thumbAx: [0, 1, 0], thumb: .6 };
+// fingers close about their own z (a positive turn bends them towards the palm on both hands of every body file); the thumb about its z as well,
+// which folds it in over the palm on either side (about y it closed on one hand and opened on the other)
+export const TUNE = { roll: 1.5708, fcurl: 1, gripOff: [0, -.035, 0], thumbAx: [0, 0, 1], thumb: .5 };
 let HAND_ROLL = TUNE.roll, FCURL = TUNE.fcurl;
-const AX_F = new THREE.Vector3(0, 0, 1), AX_T = new THREE.Vector3(0, 1, 0), GRIP = new THREE.Matrix4();
+const AX_F = new THREE.Vector3(0, 0, 1), AX_T = new THREE.Vector3(...TUNE.thumbAx), GRIP = new THREE.Matrix4();
 export function retune() { for (const r of allRigs) r.handC = null; HAND_ROLL = TUNE.roll; FCURL = TUNE.fcurl; GRIP.makeTranslation(...TUNE.gripOff); AX_T.set(...TUNE.thumbAx); }
 retune();
 function handMirror(h, R) {
