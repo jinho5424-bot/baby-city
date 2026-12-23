@@ -172,7 +172,7 @@ export function createDisasters(c) {
 			if ((hideT -= dt) < 0) { hideT = .3; _d.copy(w).multiplyScalar(-1 / v); const q = p.pos; lee = raySolids(_o.set(q.x, q.y + 1.2, q.z), _d, 7) < 6.5 ? .12 : 1; } // a wall on the windward side
 			if (!p.car && !game.ride && !p.swim && !(p.fall > 0) && v > 13) { const f = (v - 13) * lee * 1.25 * dt * (Math.hypot(p.vel.x, p.vel.z) < .5 ? .25 : 1) * (p.onGround ? 1 : .35); p.vel.x += w.x / v * f; p.vel.z += w.z / v * f; }
 			const q = p.car; if (q && !q.toss && Math.abs(q.vf) > 4) { const f = v * v * .004 * lee * (q.V.bike ? 1.5 : 1) * dt; q.vel.x += w.x / v * f; q.vel.y += w.z / v * f; }
-			const u = game.ride; if (u?.air && u.D.kind !== 'boat') { u.pos.x += w.x * .22 * dt; u.pos.z += w.z * .22 * dt; u.pos.y += Math.sin(game.time * 2.3) * v * .03 * dt; game.shake = Math.max(game.shake || 0, Math.min(.35, v * .01)); }
+			const u = game.ride; if (u?.air && u.D.kind !== 'boat') { const k = u.D.kind === 'plane' && u.v < 1 ? 0 : .22; /* one stopped in the air stays put */ u.pos.x += w.x * k * dt; u.pos.z += w.z * k * dt; u.pos.y += Math.sin(game.time * 2.3) * v * .03 * dt; game.shake = Math.max(game.shake || 0, Math.min(.35, v * .01)); }
 		}
 		// a typhoon tears things off
 		if (st.base > .7 && (propT -= dt) < 0 && c.fxi()) { propT = 2.5 + rand() * 5; const l = c.fxi().br.props.filter(q => !q.broken && q.key !== 'hydrant' && (q.K.solid !== 'pole' || rand() < .08) && Math.hypot(q.x - p.pos.x, q.z - p.pos.z) < 55), q = l[Math.floor(rand() * l.length)]; if (q) c.fxi().br.snap(q, new V3(w.x * .35, 2, w.z * .35), 7, q.K.h * .8); }
