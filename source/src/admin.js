@@ -16,6 +16,7 @@ const TABS = [['me', '👤 플레이어'], ['gun', '🔫 무기'], ['car', '🚗
 
 export function createAdmin(c) {
 	const { S, $, game, save, fmt } = c;
+	const sup = () => !!(S.admin && S.superDev); // 슈퍼개발자: developer-only weapons, jet pack and car
 	const root = $('admin'), body = $('admBody'), tabs = $('admTabs'), find = $('admFind');
 	const pick = { gun: 1, spawn: 'sedan', color: '', air: 'jet' };
 	let armed = null, isOpen = false, said = '', saidT = 0; // armed = the button waiting for its second press
@@ -130,14 +131,14 @@ export function createAdmin(c) {
 		},
 		gun() {
 			sec('자주 쓰는 것');
-			btn('🔫 모든 무기·탄약', () => { S.weapons = S.weapons.map(() => true); c.WEAPONS.forEach((_, i) => gunFull(i)); toast('모든 무기 지급'); });
+			btn('🔫 모든 무기·탄약', () => { S.weapons = S.weapons.map((_, i) => !c.WEAPONS[i].dev || sup()); c.WEAPONS.forEach((_, i) => gunFull(i)); toast('모든 무기 지급'); });
 			btn('📦 탄약 가득', () => { c.WEAPONS.forEach((_, i) => gunFull(i)); toast('탄약 가득'); });
 			btn('🧩 모든 총 파츠', () => { S.att = {}; c.WEAPONS.forEach((w, i) => { if (w.cap) S.att[i] = partsFor(w); }); c.refreshAtts(); toast('모든 총에 파츠 장착'); });
 			btn('파츠 전부 떼기', () => { S.att = {}; c.WEAPONS.forEach((w, i) => { if (S.ammo[i]) S.ammo[i].mag = Math.min(S.ammo[i].mag, w.cap); }); c.refreshAtts(); });
 			tog('infAmmo', '무한 탄약');
-			sec('🛠 개발자 전용 아이템', '관리자 모드를 끄면 사라져요.');
-			c.WEAPONS.forEach((w, i) => { if (w.dev) btn(w.name, () => { S.weapons[i] = true; gunFull(i); c.selectWeapon(i); toast(`${w.name} 장착`); }, { close: true, on: me().weapon === i, sub: w.desc }); });
-			tog('devJet', '제트팩', '점프 키를 누르고 있으면 날아요');
+			sec('🛠 개발자 전용 아이템', sup() ? '관리자 모드를 끄면 사라져요.' : '슈퍼개발자 코드를 넣으면 쓸 수 있어요.');
+			if (sup()) c.WEAPONS.forEach((w, i) => { if (w.dev) btn(w.name, () => { S.weapons[i] = true; gunFull(i); c.selectWeapon(i); toast(`${w.name} 장착`); }, { close: true, on: me().weapon === i, sub: w.desc }); });
+			if (sup()) tog('devJet', '제트팩', '점프 키를 누르고 있으면 날아요');
 			sec('방탄복');
 			VESTS.forEach((v, lv) => { if (v) btn(v.name, () => wearFull(lv), { on: S.vest === lv, sub: `내구도 ${v.max}` }); });
 			btn('방탄복 벗기', () => c.AR.wear(S, 0), { off: !S.vest });
@@ -151,9 +152,9 @@ export function createAdmin(c) {
 		car() {
 			const V = c.VEHICLES, car = me().car;
 			sec('켜고 끄기'); tog('infFuel', '연료 무한'); tog('infNitro', '니트로 무한', '니트로가 달린 차');
-			sec('🛠 개발자 전용 차', '관리자 모드를 끄면 사라져요.');
-			btn('🛸 응애카 제로 타기', () => { if (outside()) { c.enterCar(c.devCar.summon(), true); toast(document.body.classList.contains('touch') ? '응애카 제로 · 비행 버튼으로 날고, 충격파 버튼으로 날려 버려요' : '응애카 제로 · SPACE 비행 · H 충격파 · SHIFT 니트로'); } }, { close: true, sub: '날아요 · 안 부서져요 · 물 위도 달려요 · 연료 무한' });
-			btn('앞에 세워 두기', () => { if (outside()) c.devCar.summon(); }, { close: true });
+			sec('🛠 개발자 전용 차', sup() ? '관리자 모드를 끄면 사라져요.' : '슈퍼개발자 코드를 넣으면 쓸 수 있어요.');
+			if (sup()) btn('🛸 응애카 제로 타기', () => { if (outside()) { c.enterCar(c.devCar.summon(), true); toast(document.body.classList.contains('touch') ? '응애카 제로 · 비행 버튼으로 날고, 충격파 버튼으로 날려 버려요' : '응애카 제로 · SPACE 비행 · H 충격파 · SHIFT 니트로'); } }, { close: true, sub: '날아요 · 안 부서져요 · 물 위도 달려요 · 연료 무한' });
+			if (sup()) btn('앞에 세워 두기', () => { if (outside()) c.devCar.summon(); }, { close: true });
 			sec('차 부르기'); if (!V[pick.spawn]) pick.spawn = Object.keys(V)[0];
 			select('차 종류', Object.keys(V).filter(t => !V[t].dev).map(t => [t, V[t].name]), () => pick.spawn, v => { pick.spawn = v; });
 			select('색', [['', '기본 색'], ...c.PAINTS], () => pick.color, v => { pick.color = v; });
@@ -286,7 +287,7 @@ export function createAdmin(c) {
 				const { adminId } = S; for (const k of Object.keys(S)) delete S[k]; Object.assign(S, j, { admin: true, adminId }); save(); location.reload();
 			}, { sure: true, sub: '지금 진행 상황을 덮어써요' });
 			btn('📖 튜토리얼 다시', () => { onFoot(); c.startTutorial(); }, { close: true });
-			sec('관리자'); btn('🚪 관리자 끄기', () => { S.admin = false; save(); close(); c.onOff(); toast('관리자 모드를 껐어요'); }, { sure: true, sub: '코드를 넣으면 다시 켜져요' });
+			sec('관리자'); btn('🚪 관리자 끄기', () => { S.admin = false; S.superDev = false; save(); close(); c.onOff(); toast('관리자 모드를 껐어요'); }, { sure: true, sub: '코드를 넣으면 다시 켜져요' });
 		},
 	};
 
