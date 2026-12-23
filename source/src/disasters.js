@@ -103,7 +103,7 @@ export function createDisasters(c) {
 		const p = c.player(); if (c.inside()) return;
 		if ((breakT -= dt) < 0) { breakT = .35; if (Math.hypot(T.x - camera.position.x, T.z - camera.position.z) < 220) { c.fxi()?.br.blast(pos9.set(T.x, 2, T.z), REACH); c.scare(pos9, 55, 'blast'); } }
 		for (const q of c.cars) {
-			if (q.fly || q.toss || q.wrecked) continue; const dx = T.x - q.pos.x, dz = T.z - q.pos.z, d = Math.hypot(dx, dz) || 1; if (d > PULL) continue;
+			if (q.fly || q.toss || q.wrecked || q.V.dev) continue; const dx = T.x - q.pos.x, dz = T.z - q.pos.z, d = Math.hypot(dx, dz) || 1; if (d > PULL) continue;
 			if (d < REACH) { q.toss = { y: Math.max(.05, q.pos.y - Math.max(0, groundY(q.pos.x, q.pos.z))), vy: 7 + rand() * 6, t: 0, rx: 0, rz: 0, wx: (rand() - .5) * 5, wz: (rand() - .5) * 6 }; continue; }
 			const f = (1 - d / PULL) ** 2 * 26 * dt; q.vel.x += dx / d * f - dz / d * f * .7; q.vel.y += dz / d * f + dx / d * f * .7;
 		}

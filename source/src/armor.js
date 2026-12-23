@@ -31,7 +31,7 @@ export function wear(S, lv) {
 export function buy(S, lv) { S.vests[lv] = VESTS[lv].max; if (S.vest === lv) S.armor = VESTS[lv].max; else wear(S, lv); }
 export const repairCost = (S, lv) => Math.ceil(VESTS[lv].price * REPAIR * (1 - left(S, lv) / VESTS[lv].max));
 export function repair(S, lv) { S.vests[lv] = VESTS[lv].max; if (S.vest === lv) S.armor = VESTS[lv].max; }
-export const blocksLimb = (S, r) => S.armor > 0 && r < VESTS[S.vest].limb;
+export const blocksLimb = (S, r) => S.armor > 0 && r < (VESTS[S.vest]?.limb || 0);
 // returns the damage that gets through and whether this hit broke the vest
 export function soak(S, d) {
 	if (!(S.armor > 0)) return { d, broke: false };
@@ -94,7 +94,8 @@ function buildShell({ verts, tris, f }, lv, unproject) {
 	const keep = [];
 	for (let i = 0; i < tris.length; i += 3) {
 		const t = [tris[i], tris[i + 1], tris[i + 2]];
-		if (!t.every(a => verts[a].ok)) continue;
+		// two-sided cloth (scarf fringes) has opposite normals on one spot: no direction to grow in, and a zero normal blacks out the screen
+		if (!t.every(a => verts[a].ok && V[remap[a]].n.lengthSq() > 1e-4)) continue;
 		keep.push(t); const q = t.map(a => remap[a]);
 		for (const a of q) for (const b of q) if (a !== b) V[a].near.add(b);
 	}
@@ -151,27 +152,69 @@ const cache = new Map();
 const mesh = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; return m; };
 const TRUNK = /Spine|Clavicle/;
 
+// the resting body behind a rig, measured in body space (y up, z to the front): joints, and what puts a thing on a bone
+function restBody(rig) {
+	const root = rig.src, turn = new THREE.Matrix4().makeRotationY(rig.av.rotation.y);
+	root.updateMatrixWorld(true);
+	const toRoot = turn.multiply(new THREE.Matrix4().copy(root.matrixWorld).invert());
+	const at = o => new THREE.Vector3().setFromMatrixPosition(o.matrixWorld).applyMatrix4(toRoot);
+	const bone = {}; root.traverse(o => { if (/^Bip01/.test(o.name)) bone[o.name.replace(/^Bip01[ _]?/, '').replace(/_/g, ' ')] = o; });
+	const bindInv = b => new THREE.Matrix4().copy(b.matrixWorld).invert().multiply(new THREE.Matrix4().copy(toRoot).invert());
+	return { root, toRoot, at, bone, bindInv, chest: bone.Spine2 || bone.Spine1 || bone.Spine };
+}
+// matrices that bring a skinned mesh's points into body space, one per bone (at rest a bone moves all its points alike)
+const restSkin = (o, toRoot) => o.skeleton.bones.map((b, i) => new THREE.Matrix4().copy(toRoot).multiply(o.matrixWorld).multiply(o.bindMatrixInverse).multiply(b.matrixWorld).multiply(o.skeleton.boneInverses[i]).multiply(o.bindMatrix));
+
+// Something carried on the back (the jet pack). o: its origin touches the back between the shoulder blades, z to the front.
+// Call every frame; it only does something when the body or the vest changes.
+export function wearOnBack(h, o) {
+	const u = h.userData, vest = !!u.vest?.lv, W = o.userData;
+	if (W.on === h && W.rig === u.rig && W.vest === vest && o.parent) { W.follow?.(); return; }
+	W.on = h; W.rig = u.rig; W.vest = vest; W.follow = null; const gap = vest ? .045 : 0; // on top of the vest
+	if (!u.rig) { // simple body: the torso hangs from the spine
+		if (u.backZ == null) { const P = u.torso.geometry.attributes.position; u.backZ = 0; for (let i = 0; i < P.count; i++) if (Math.abs(P.getX(i)) < .1 && P.getY(i) > .2 && P.getY(i) < .45) u.backZ = Math.min(u.backZ, P.getZ(i)); }
+		o.matrix.makeTranslation(0, .33, u.backZ - gap); u.spine.add(o);
+	} else {
+		const key = 'back' + u.rig.src.uuid; let C = cache.get(key);
+		if (!C) {
+			const { root, toRoot, at, bone, bindInv, chest } = restBody(u.rig), hip = at(bone.Pelvis).y, neck = at(bone.Neck).y, y = hip + (neck - hip) * .68, z = [], p = new THREE.Vector3();
+			root.traverse(m => {
+				if (!m.isSkinnedMesh) return; const G = m.geometry, P = G.attributes.position, SI = G.attributes.skinIndex, SW = G.attributes.skinWeight, fwd = restSkin(m, toRoot);
+				for (let i = 0; i < P.count; i++) {
+					let best = 0, bw = -1; for (let k = 0; k < 4; k++) { const w = SW.getComponent(i, k); if (w > bw) { bw = w; best = SI.getComponent(i, k); } }
+					if (!TRUNK.test(m.skeleton.bones[best].name)) continue; // no hair, no arms
+					p.fromBufferAttribute(P, i).applyMatrix4(fwd[best]); if (Math.abs(p.x) < .12 && Math.abs(p.y - y) < .12) z.push(p.z);
+				}
+			});
+			C = { bone: chest.name, y, z: z.length ? Math.min(...z) : -.12, inv: bindInv(chest), low: bone.Spine.name, lowInv: bindInv(bone.Spine) }; cache.set(key, C);
+		}
+		let b = null, low = null; u.rig.av.traverse(q => { if (q.name === C.bone) b ||= q; if (q.name === C.low) low ||= q; }); b.add(o);
+		// the top hangs on the chest and the bottom follows the lower back, so it stays flat on a bent back
+		const base = new THREE.Matrix4().makeTranslation(0, C.y, C.z - gap).premultiply(C.inv), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), len = Y.setFromMatrixColumn(base, 1).length();
+		const top = new THREE.Vector3(0, C.y + .12, C.z - gap).applyMatrix4(C.inv), foot = new THREE.Vector3(0, C.y - .24, C.z - gap).applyMatrix4(C.lowInv), M = new THREE.Matrix4(), chain = []; for (let q = b; q && q !== low; q = q.parent) chain.unshift(q);
+		W.follow = () => {
+			M.identity(); for (const q of chain) { q.updateMatrix(); M.multiply(q.matrix); }
+			Y.copy(top).sub(Z.copy(foot).applyMatrix4(M.invert())).normalize(); X.setFromMatrixColumn(base, 0).normalize(); Z.crossVectors(X, Y).normalize(); X.crossVectors(Y, Z);
+			o.matrix.makeBasis(X.multiplyScalar(len), Y.multiplyScalar(len), Z.multiplyScalar(len)).setPosition(Z.copy(top).addScaledVector(Y, -.12)); o.matrixWorldNeedsUpdate = true;
+		};
+		W.follow();
+	}
+	o.matrixAutoUpdate = false; o.matrixWorldNeedsUpdate = true;
+}
+
 // realistic (skinned) body
 function avatarVest(rig, lv) {
 	const key = rig.src.uuid + lv;
 	let C = cache.get(key);
 	if (!C) {
-		const root = rig.src, turn = new THREE.Matrix4().makeRotationY(rig.av.rotation.y);
-		root.updateMatrixWorld(true);
-		const toRoot = turn.multiply(new THREE.Matrix4().copy(root.matrixWorld).invert());
-		const at = o => new THREE.Vector3().setFromMatrixPosition(o.matrixWorld).applyMatrix4(toRoot);
-		const bone = {}; root.traverse(o => { if (/^Bip01/.test(o.name)) bone[o.name.replace(/^Bip01[ _]?/, '').replace(/_/g, ' ')] = o; });
-		const hip = at(bone.Pelvis), neck = at(bone.Neck), arm = at(bone['L UpperArm']), chest = bone.Spine2 || bone.Spine1 || bone.Spine;
+		const { root, toRoot, at, bone, bindInv, chest } = restBody(rig), hip = at(bone.Pelvis), neck = at(bone.Neck), arm = at(bone['L UpperArm']);
 		const f = { y0: hip.y + .04, y1: neck.y + .02, w: Math.abs(arm.x), cz: arm.z };
 		C = { shells: [], parts: [], chest: chest.name };
-		const bindInv = b => new THREE.Matrix4().copy(b.matrixWorld).invert().multiply(new THREE.Matrix4().copy(toRoot).invert());
 		let surf = null, most = 0;
 		root.traverse(o => {
 			if (!o.isSkinnedMesh) return;
 			const G = o.geometry, P = G.attributes.position, N = G.attributes.normal, SI = G.attributes.skinIndex, SW = G.attributes.skinWeight, bones = o.skeleton.bones;
-			// at rest every bone moves vertices by the same matrix, so one matrix per bone covers mesh space <-> body space
-			const fwd = bones.map((b, i) => new THREE.Matrix4().copy(toRoot).multiply(o.matrixWorld).multiply(o.bindMatrixInverse).multiply(b.matrixWorld).multiply(o.skeleton.boneInverses[i]).multiply(o.bindMatrix));
-			const inv = fwd.map(m => m.clone().invert()), nm = fwd.map(m => new THREE.Matrix3().getNormalMatrix(m));
+			const fwd = restSkin(o, toRoot), inv = fwd.map(m => m.clone().invert()), nm = fwd.map(m => new THREE.Matrix3().getNormalMatrix(m));
 			const verts = [];
 			for (let i = 0; i < P.count; i++) {
 				let best = 0, bw = -1, trunk = 0;

@@ -136,6 +136,6 @@ export function createWeather(c) {
 	return {
 		st, set, update, wire, get kind() { return WX[S.weather] || WX.clear; },
 		hideAir() { if (st.drops) st.drops.visible = false; if (flakes) flakes.mesh.visible = false; if (leaves) leaves.mesh.visible = false; },
-		grip: () => (WX[S.weather]?.rain ? .78 : 1) * (1 - .55 * st.snow), brakes: () => 1 - .5 * st.snow,
+		grip: () => [1, .66, .57][WX[S.weather]?.rain || 0] * (1 - .55 * st.snow), // 1 = dry; drive.js and Car read it as c.wet
 	};
 }

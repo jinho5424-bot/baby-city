@@ -156,10 +156,12 @@ export function createUltraSky(renderer, { cloudSize = 1536, tiles = 8 } = {}) {
 		float density(vec3 p, float h, bool fine) {
 			vec3 q = p + vec3(uCloudT * 9., 0., uCloudT * 4.);
 			// where the sky is open and where it is not, over tens of kilometres
+			if (h <= 0. || h >= 1.) return 0.;
 			float big = texture(uNoise, vec3(q.xz * .000021, .37)).a;
 			float cov = clamp(uCover + (big - .5) * 1.1, 0., 1.);
-			float base = texture(uNoise, q * vec3(.00011, .00016, .00011)).r;
 			float prof = smoothstep(0., .12, h) * smoothstep(1., mix(.35, .75, cov), h);
+			if (prof <= 1. - cov * .92) return 0.; // too thin here for any cloud, whatever the noise says
+			float base = texture(uNoise, q * vec3(.00011, .00016, .00011)).r;
 			float d = remap(base * prof, 1. - cov * .92, 1.) ;
 			if (d <= 0. || !fine) return d;
 			vec4 n = texture(uNoise, q * .0009 + vec3(0., uCloudT * .003, 0.)), m = texture(uNoise, q * .0031);
@@ -169,7 +171,7 @@ export function createUltraSky(renderer, { cloudSize = 1536, tiles = 8 } = {}) {
 		float hg(float m, float g) { return .0795775 * (1. - g * g) / pow(1. + g * g - 2. * g * m, 1.5); }
 		float h12(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
 		void main() {
-			vec2 q = (vUv * 2. - 1.) / .985; float r2 = min(dot(q, q), 1.);
+			vec2 q = (vUv * 2. - 1.) / .985; float r2 = dot(q, q); if (r2 > 1.02) { gl_FragColor = vec4(0., 0., 0., 1.); return; } r2 = min(r2, 1.); // the corners lie outside the dome
 			float y = 1. - r2; vec3 d = vec3(normalize(q + 1e-6) * sqrt(max(0., 1. - y * y)), y).xzy;
 			vec3 o = vec3(0., R0, 0.); float b = R0 * d.y;
 			float t0 = -b + sqrt(b * b + 2. * R0 * LO + LO * LO), t1 = -b + sqrt(b * b + 2. * R0 * HI + HI * HI);

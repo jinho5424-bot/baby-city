@@ -25,7 +25,7 @@ function toTex(c, srgb = true, repeat = true) {
 }
 
 // height canvas → tangent-space normal map
-function normalFrom(hc, strength = 2) {
+export function normalFrom(hc, strength = 2) {
 	const w = hc.width, h = hc.height;
 	const src = hc.getContext('2d').getImageData(0, 0, w, h).data;
 	const [c, g] = canvas(w, h);
@@ -195,8 +195,13 @@ export const brick = () => cached('brick', () => {
 	}
 	noise(g, S, S, 30000, ['rgba(60,30,25,.25)', 'rgba(230,190,170,.2)'], [1, 2]);
 	noise(hg, S, S, 20000, [grey(150), grey(250)], [1, 2], .6);
-	return { map: toTex(c), normalMap: normalFrom(hc, 3) };
+	return { map: toTex(c), normalMap: normalFrom(hc, 3), roughnessMap: toTex(flat(225), false) };
 });
+
+// ---------- scans that have no painted twin: they start as copies of one of the above until their files arrive (assets.js) ----------
+const stand = (key, from, repeat = 1) => () => cached(key, () => { const o = from(), out = {}; for (const k of ['map', 'normalMap', 'roughnessMap']) { const t = out[k] = o[k] ? toTex(o[k].image, k === 'map') : toTex(flat(230), false); t.repeat.set(repeat, repeat); } return out; });
+const flat = v => { const [c, g] = canvas(8); g.fillStyle = grey(v); g.fillRect(0, 0, 8, 8); return c; };
+export const street = stand('street', asphalt, 2), paving = stand('paving', sidewalk, 1.5), cladding = stand('cladding', brick), panel = stand('panel', plaster), stone = stand('stone', plaster), tile = stand('tile', plaster), sheet = stand('sheet', plaster);
 
 // ---------- roof tiles ----------
 export const roofTiles = () => cached('roof', () => {
@@ -332,6 +337,30 @@ export function signTexture(text, bg = '#1d2a2a', fg = '#f4e7c0', w = 512, h = 1
 	g.shadowColor = fg; g.shadowBlur = 8;
 	g.fillText(text, w / 2, h / 2 + 2);
 	return toTex(c, true, false);
+}
+
+// Shop signs, 512 x 128. Three makes, picked by the name: a dark board with lit letters, a white light box with a coloured
+// mark, and a painted board with thick letters. sub: the small line under or beside the name.
+const MARKS = ['●', '★', '♥', '♣', '◆', '▲'];
+export function shopSign(text, sub, bg, fg, n) {
+	const w = 512, h = 128, [c, g] = canvas(w, h), F = 'system-ui, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif', kind = n % 3, HUE = [6, 24, 44, 128, 172, 208, 226, 282, 338][(n >>> 3) % 9];
+	const fit = (t, x, y, size, max, weight = 900, align = 'center') => { let s = size; g.font = `${weight} ${s}px ${F}`; const m = g.measureText(t).width; if (m > max) { s *= max / m; g.font = `${weight} ${s}px ${F}`; } g.textAlign = align; g.textBaseline = 'middle'; g.fillText(t, x, y); return Math.min(m, max); };
+	const fade = (a, b) => { const q = g.createLinearGradient(0, 0, 0, h); q.addColorStop(0, a); q.addColorStop(1, b); g.fillStyle = q; g.fillRect(0, 0, w, h); };
+	if (kind === 0) {
+		g.fillStyle = bg; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(0,0,0,.28)'; for (let x = 0; x < w; x += 11) g.fillRect(x, 0, 4, h); // slatted board
+		g.save(); g.translate(3, 4); g.fillStyle = 'rgba(0,0,0,.6)'; fit(text, w / 2, h * .44, 70, w * .84); g.restore(); // the letters stand off the board
+		g.shadowColor = fg; g.shadowBlur = 9; g.fillStyle = fg; fit(text, w / 2, h * .44, 70, w * .84); g.shadowBlur = 0; g.globalAlpha = .8; fit(sub, w / 2, h * .83, 17, w * .8, 700); g.globalAlpha = 1;
+	} else if (kind === 1) {
+		fade('#ebe9e1', '#d0cdc3'); const q = g.createLinearGradient(0, 0, 0, h); q.addColorStop(0, `hsl(${HUE},72%,46%)`); q.addColorStop(1, `hsl(${HUE},76%,36%)`); g.fillStyle = q; g.fillRect(0, 0, 118, h); g.fillRect(0, h - 12, w, 12);
+		g.fillStyle = '#fff'; g.beginPath(); g.arc(59, 56, 38, 0, 7); g.fill(); g.fillStyle = `hsl(${HUE},76%,38%)`; fit([...text][0], 59, 59, 50, 60);
+		g.fillStyle = `hsl(${HUE},60%,24%)`; fit(text, 315, h * .42, 64, 350); g.fillStyle = '#55534e'; fit(sub, 315, h * .77, 17, 340, 700);
+	} else {
+		fade(`hsl(${HUE},62%,40%)`, `hsl(${HUE},66%,29%)`); g.fillStyle = 'rgba(255,255,255,.09)'; g.fillRect(0, 0, w, h * .46);
+		g.fillStyle = 'rgba(0,0,0,.42)'; fit(text, w / 2 + 3, h * .43 + 4, 72, w * .74); g.fillStyle = HUE > 30 && HUE < 60 ? '#2a1c08' : '#fffaf0'; const m = fit(text, w / 2, h * .43, 72, w * .74);
+		g.fillStyle = '#ffe27a'; if (HUE > 30 && HUE < 60) g.fillStyle = '#8a1c12'; for (const s of [-1, 1]) fit(MARKS[(n >>> 6) % 6], w / 2 + s * (m / 2 + 34), h * .43, 30, 40); fit(sub, w / 2, h * .83, 17, w * .8, 700);
+	}
+	g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 6; g.strokeRect(0, 0, w, h); g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 2; g.strokeRect(5, 5, w - 10, h - 10); // metal rim
+	return c;
 }
 
 export function plateTexture(text) {

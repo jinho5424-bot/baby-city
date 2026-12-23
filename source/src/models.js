@@ -1,4 +1,5 @@
 // Procedural detailed models: cars, motorbike, humans, guns, street props, trees
+import { devPaint, dress, DEV_KIT } from './devcar.js';
 import { BOOM_MODELS } from './boommodels.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -100,30 +101,33 @@ export function paint(hex) {
 }
 
 // ---------------------------------------------------------------- vehicles
+// mass in kg; drive: driven wheels (F, R, A = all); off: how much better than others on grass and gravel (drive.js)
 export const VEHICLES = {
 	// light: two small wheels without an engine or a number plate (light.js, riders.js)
-	bicycle: { name: '자전거', price: 200, light: 'bicycle', L: 1.75, W: .6, H: 1.1, wb: 1.06, wr: .34, speed: 8.6, acc: 4.2, brake: 9, grip: 9, color: '#1f9d55', bike: true },
-	kick: { name: '전동킥보드', price: 600, light: 'kick', L: 1.2, W: .52, H: 1.2, wb: .91, wr: .125, speed: 12.5, acc: 5.5, brake: 10, grip: 9, color: '#1b1d22', bike: true },
-	hatch: { name: '도심형 해치백', price: 1400, real: 'hatch', wing: 'roof', L: 4.31, W: 1.79, H: 1.58, wb: 2.67, wr: 0.34, speed: 42, acc: 9.5, grip: 6, color: '#538b90' },
-	pickup: { name: '빈티지 픽업', price: 2400, real: 'pickup', wing: 'bed', L: 4.98, W: 1.71, H: 2.01, wb: 2.60, wr: 0.35, speed: 36, acc: 7.5, grip: 5, color: '#c28d4d' },
-	bike: { name: '스트리트 바이크', price: 850, real: 'street', L: 2.04, W: .8, H: 1.15, wb: 1.39, wr: .306, speed: 52, acc: 12, grip: 7, color: '#b86254', bike: true },
-	sedan: { name: '투어링 세단', price: 3200, real: 'sedan', wing: 'trunk', L: 4.60, W: 1.84, H: 1.46, wb: 2.70, wr: 0.33, speed: 48, acc: 10.5, grip: 6.5, color: '#d3d0bd' },
-	police: { name: '경찰 순찰차', price: 0, real: 'patrol', wing: 'roof', L: 4.67, W: 1.90, H: 1.46, wb: 2.79, wr: 0.32, speed: 36, acc: 8.5, grip: 6, color: '#f1f2f0', police: true, livery: { z: [-1.95, 1.75], y: [.4, 1.02] } },
-	suv: { model: 'hatch', name: '패밀리 SUV', price: 4800, real: 'suv', wing: 'roof', L: 4.53, W: 1.84, H: 1.63, wb: 2.67, wr: 0.36, speed: 45, acc: 9.5, grip: 6, color: '#5d6a73' },
-	van: { model: 'hatch', name: '화물 밴', price: 4200, real: 'van', wing: 'roof', L: 6.08, W: 2.02, H: 2.54, wb: 3.67, wr: 0.37, speed: 37, acc: 7.5, grip: 5, color: '#e6e7e4' },
-	taxi: { model: 'sedan', name: '택시', price: 0, noSale: true, taxi: true, real: 'sedan', wing: 'trunk', L: 4.60, W: 1.84, H: 1.46, wb: 2.70, wr: 0.33, speed: 46, acc: 10, grip: 6.5, color: '#e0662a' },
+	bicycle: { name: '자전거', price: 200, light: 'bicycle', L: 1.75, W: .6, H: 1.1, wb: 1.06, wr: .34, speed: 8.6, acc: 4.2, brake: 9, grip: 9, color: '#1f9d55', bike: true, mass: 90 },
+	kick: { name: '전동킥보드', price: 600, light: 'kick', L: 1.2, W: .52, H: 1.2, wb: .91, wr: .125, speed: 12.5, acc: 5.5, brake: 10, grip: 9, color: '#1b1d22', bike: true, mass: 95 },
+	hatch: { name: '도심형 해치백', price: 1400, real: 'hatch', wing: 'roof', L: 4.31, W: 1.79, H: 1.58, wb: 2.67, wr: 0.34, speed: 42, acc: 9.5, grip: 6, color: '#538b90', mass: 1250, drive: 'F' },
+	pickup: { name: '빈티지 픽업', price: 2400, real: 'pickup', wing: 'bed', L: 4.98, W: 1.71, H: 2.01, wb: 2.60, wr: 0.35, speed: 36, acc: 7.5, grip: 5, color: '#c28d4d', mass: 1850, drive: 'R', off: 0.12 },
+	bike: { name: '스트리트 바이크', price: 850, real: 'street', L: 2.04, W: .8, H: 1.15, wb: 1.39, wr: .306, speed: 52, acc: 12, grip: 7, color: '#b86254', bike: true, mass: 270 },
+	sedan: { name: '투어링 세단', price: 3200, real: 'sedan', wing: 'trunk', L: 4.60, W: 1.84, H: 1.46, wb: 2.70, wr: 0.33, speed: 48, acc: 10.5, grip: 6.5, color: '#d3d0bd', mass: 1480, drive: 'F' },
+	police: { name: '경찰 순찰차', price: 0, real: 'patrol', wing: 'roof', L: 4.67, W: 1.90, H: 1.46, wb: 2.79, wr: 0.32, speed: 36, acc: 8.5, grip: 6, color: '#f1f2f0', police: true, livery: { z: [-1.95, 1.75], y: [.4, 1.02] }, mass: 1780, drive: 'R' },
+	suv: { model: 'hatch', name: '패밀리 SUV', price: 4800, real: 'suv', wing: 'roof', L: 4.53, W: 1.84, H: 1.63, wb: 2.67, wr: 0.36, speed: 45, acc: 9.5, grip: 6, color: '#5d6a73', mass: 1650, drive: 'A', off: 0.1 },
+	van: { model: 'hatch', name: '화물 밴', price: 4200, real: 'van', wing: 'roof', L: 6.08, W: 2.02, H: 2.54, wb: 3.67, wr: 0.37, speed: 37, acc: 7.5, grip: 5, color: '#e6e7e4', mass: 2300, drive: 'R' },
+	taxi: { model: 'sedan', name: '택시', price: 0, noSale: true, taxi: true, real: 'sedan', wing: 'trunk', L: 4.60, W: 1.84, H: 1.46, wb: 2.70, wr: 0.33, speed: 46, acc: 10, grip: 6.5, color: '#e0662a', mass: 1540, drive: 'F' },
 	// higher-end versions for sale (same bodies, tuned engines)
-	rally: { model: 'hatch', name: '랠리 해치백', price: 30000, real: 'rally', wing: 'roof', L: 4.66, W: 1.91, H: 1.57, wb: 3.02, wr: 0.38, speed: 58, acc: 14, grip: 8, color: '#1f4fa8' },
-	patrol: { model: 'police', name: '퇴역 순찰차 (불하)', price: 25000, real: 'patrol', wing: 'roof', L: 4.67, W: 1.90, H: 1.46, wb: 2.79, wr: 0.32, speed: 50, acc: 11.5, grip: 7, color: '#141518' },
-	sport: { model: 'sedan', name: '스포츠 세단 GT', price: 45000, real: 'sport', wing: 'trunk', L: 4.64, W: 2.04, H: 1.29, wb: 2.56, wr: 0.34, speed: 66, acc: 15, grip: 8, color: '#b3121a' },
-	offroad: { model: 'pickup', name: '오프로드 트럭', price: 60000, real: 'offroad', wing: 'bed', L: 5.52, W: 2.12, H: 1.92, wb: 3.45, wr: 0.44, speed: 50, acc: 11, grip: 7, color: '#2f3a2c' },
-	scooter: { model: 'bike', name: '스쿠터', price: 450, real: 'scooter', L: 1.8, W: .86, H: 1.24, wb: 1.31, wr: .215, speed: 28, acc: 8, grip: 7, color: '#7fb8a8', bike: true },
-	cruiser: { model: 'bike', name: '클래식 크루저', price: 2600, real: 'cruiser', L: 2.36, W: .78, H: 1.28, wb: 1.62, wr: .36, speed: 48, acc: 11, grip: 6.6, color: '#7a1420', bike: true },
-	superbike: { model: 'bike', name: '슈퍼바이크', price: 90000, real: 'superbike', L: 2.2, W: .86, H: 1.25, wb: 1.55, wr: .33, speed: 80, acc: 18, grip: 8.5, color: '#e8e8e8', bike: true },
-	hyper: { name: '하이퍼카 X1', price: 1200000, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 95, acc: 24, grip: 10, color: '#ff6a00' },
-	hyperEV: { model: 'hyper', name: '전기 하이퍼카 볼트', price: 2000000, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 100, acc: 32, grip: 10.5, color: '#d8dde4' },
-	hyperTrack: { model: 'hyper', name: '센추리온 트랙 에디션', price: 3500000, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 112, acc: 29, grip: 12, color: '#101114' },
-	luxury: { model: 'sedan', name: '최고급 리무진 세단', price: 180000, real: 'luxury', wing: 'trunk', L: 4.69, W: 1.89, H: 1.43, wb: 2.95, wr: 0.37, speed: 62, acc: 12.5, grip: 7.5, color: '#0e0f12' },
+	rally: { model: 'hatch', name: '랠리 해치백', price: 30000, real: 'rally', wing: 'roof', L: 4.66, W: 1.91, H: 1.57, wb: 3.02, wr: 0.38, speed: 58, acc: 14, grip: 8, color: '#1f4fa8', mass: 1300, drive: 'A', off: 0.2 },
+	patrol: { model: 'police', name: '퇴역 순찰차 (불하)', price: 25000, real: 'patrol', wing: 'roof', L: 4.67, W: 1.90, H: 1.46, wb: 2.79, wr: 0.32, speed: 50, acc: 11.5, grip: 7, color: '#141518', mass: 1780, drive: 'R' },
+	sport: { model: 'sedan', name: '스포츠 세단 GT', price: 45000, real: 'sport', wing: 'trunk', L: 4.64, W: 2.04, H: 1.29, wb: 2.56, wr: 0.34, speed: 66, acc: 15, grip: 8, color: '#b3121a', mass: 1560, drive: 'R' },
+	offroad: { model: 'pickup', name: '오프로드 트럭', price: 60000, real: 'offroad', wing: 'bed', L: 5.52, W: 2.12, H: 1.92, wb: 3.45, wr: 0.44, speed: 50, acc: 11, grip: 7, color: '#2f3a2c', mass: 2400, drive: 'A', off: 0.22 },
+	scooter: { model: 'bike', name: '스쿠터', price: 450, real: 'scooter', L: 1.8, W: .86, H: 1.24, wb: 1.31, wr: .215, speed: 28, acc: 8, grip: 7, color: '#7fb8a8', bike: true, mass: 190 },
+	cruiser: { model: 'bike', name: '클래식 크루저', price: 2600, real: 'cruiser', L: 2.36, W: .78, H: 1.28, wb: 1.62, wr: .36, speed: 48, acc: 11, grip: 6.6, color: '#7a1420', bike: true, mass: 380 },
+	superbike: { model: 'bike', name: '슈퍼바이크', price: 90000, real: 'superbike', L: 2.2, W: .86, H: 1.25, wb: 1.55, wr: .33, speed: 80, acc: 18, grip: 8.5, color: '#e8e8e8', bike: true, mass: 270 },
+	hyper: { name: '하이퍼카 X1', price: 1200000, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 95, acc: 24, grip: 10, color: '#ff6a00', mass: 1420, drive: 'R' },
+	hyperEV: { model: 'hyper', name: '전기 하이퍼카 볼트', price: 2000000, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 100, acc: 32, grip: 10.5, color: '#d8dde4', mass: 1950, drive: 'A' },
+	hyperTrack: { model: 'hyper', name: '센추리온 트랙 에디션', price: 3500000, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 112, acc: 29, grip: 12, color: '#101114', mass: 1250, drive: 'R' },
+	// developer only (devcar.js): never for sale, gone without the developer code
+	devcar: { model: 'hyper', name: '응애카 제로', price: 0, noSale: true, dev: true, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 150, acc: 55, brake: 60, grip: 14, nitro: 5, armorK: 0, color: '#1a0f3a', mass: 1500 },
+	luxury: { model: 'sedan', name: '최고급 리무진 세단', price: 180000, real: 'luxury', wing: 'trunk', L: 4.69, W: 1.89, H: 1.43, wb: 2.95, wr: 0.37, speed: 62, acc: 12.5, grip: 7.5, color: '#0e0f12', mass: 2050, drive: 'R' },
 };
 
 function wheelGeo(r, w) {
@@ -435,7 +439,7 @@ export function makeVehicle(type, color, opts = {}) {
 	const P = carParts(type);
 	const g = new THREE.Group();
 	const body = new THREE.Group(); g.add(body);
-	const bodyMat = paint(color);
+	const bodyMat = V.dev ? devPaint() : paint(color);
 	const pick = k => k === 'body' ? bodyMat : m[k];
 	// lights get per-car materials so brake/headlights can change independently
 	const head = m.headGlass.clone(), tail = m.tail.clone();
@@ -481,6 +485,7 @@ export function makeVehicle(type, color, opts = {}) {
 		wheels.push({ pivot, spin, front: !!front || P.bike && z > 0 });
 	}
 	g.userData = { ...g.userData, type, V, wheels, body, head, tail, seat: P.seat, eye: P.eye, lights: P.lights, bodyMat };
+	if (V.dev) dress(g, buildKit(type, DEV_KIT, bodyMat));
 	return g;
 }
 
@@ -1105,7 +1110,7 @@ export function makeHuman(look = {}) {
 		limbs['sh' + side] = sh; limbs['el' + side] = el; limbs['hand' + side] = hand;
 		limbs['hip' + side] = hp; limbs['knee' + side] = kn; limbs['foot' + side] = ft;
 	}
-	root.userData = { torso, hips, spine, neck, head, ...limbs, det, all, lodD: 1, lodS: 1 };
+	root.userData = { look, torso, hips, spine, neck, head, ...limbs, det, all, lodD: 1, lodS: 1 };
 	return root;
 }
 

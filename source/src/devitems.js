@@ -2,6 +2,7 @@
 // The guns are ordinary entries of WEAPONS with dev: true; what they do is here.
 import * as THREE from 'three';
 import * as MD from './models.js';
+import { wearOnBack } from './armor.js';
 
 const V3 = THREE.Vector3, UP = new V3(0, 1, 0);
 const BOLTS = 160, NUKE_R = 60, NUKE_TIME = 1.6, CLOUD_TIME = 14;
@@ -174,7 +175,7 @@ export function createDevItems(c) {
 	}
 
 	// ---------------------------------------------------------------- jet pack: hold jump
-	let pack = null, jetT = 0;
+	let pack = null, jetT = 0; const nozzles = [];
 	const jetting = () => on() && !!S.devJet && c.keys.has(' ');
 	function jet(p, dt) { // from updatePlayerFoot, after gravity; true while it burns
 		if (!jetting() || c.game.inside || c.game.fight) return false;
@@ -183,19 +184,20 @@ export function createDevItems(c) {
 	function packTick(dt) {
 		const p = c.player(), show = on() && !!S.devJet && !p.car && !p.dead && !c.game.ride && !c.game.drone && !c.game.inside;
 		if (!pack) {
-			if (!show) return; const m = MD.mats(); pack = new THREE.Group();
+			if (!show) return; const m = MD.mats(), body = new THREE.Group(); pack = new THREE.Group();
 			for (const x of [-.09, .09]) {
 				const t = new THREE.Mesh(new THREE.CapsuleGeometry(.07, .3, 6, 16), m.white); t.position.x = x; const n = new THREE.Mesh(new THREE.CylinderGeometry(.04, .065, .1, 16), m.gunBlack); n.position.set(x, -.26, 0);
-				const s = new THREE.Mesh(new THREE.CylinderGeometry(.072, .072, .03, 16), m.toyYellow); s.position.set(x, .08, 0); pack.add(t, n, s);
+				const s = new THREE.Mesh(new THREE.CylinderGeometry(.072, .072, .03, 16), m.toyYellow); s.position.set(x, .08, 0); body.add(t, n, s); nozzles.push(n);
 			}
-			const b = new THREE.Mesh(new THREE.BoxGeometry(.2, .2, .05), m.gunBlack); b.position.z = .06; pack.add(b); pack.traverse(o => { o.castShadow = true; }); c.scene.add(pack);
+			const b = new THREE.Mesh(new THREE.BoxGeometry(.2, .24, .06), m.gunBlack); b.position.z = .045; body.add(b); body.position.set(0, -.04, -.058); pack.add(body); pack.traverse(o => { o.castShadow = true; });
 		}
 		pack.visible = show && S.view !== 'first'; if (!show) return;
-		const f = new V3(Math.sin(p.yaw), 0, Math.cos(p.yaw)); pack.position.copy(p.pos).addScaledVector(f, -.2).setY(p.pos.y + 1.25); pack.rotation.y = p.yaw;
+		wearOnBack(p.model, pack); // hangs on the body's own chest, so it leans and turns with every movement
 		if (!jetting()) return;
 		if ((jetT -= dt) <= 0) {
-			jetT = .03; for (const s of [-.09, .09]) { const q = pack.position.clone().add(new V3(Math.cos(p.yaw) * s, -.38, -Math.sin(p.yaw) * s)); c.flame(q, .4, .16, new V3(0, -5, 0), 0xffb060); }
-			if (rand() < .3) c.smoke(pack.position.clone().setY(p.pos.y + .6), 0x9a948a, .6, .9); if (rand() < .4) c.tone(70 + rand() * 40, .1, 'sawtooth', .025);
+			jetT = .03; pack.updateWorldMatrix(true, true);
+			for (const n of nozzles) { const q = n.localToWorld(new V3(0, -.12, 0)), down = n.localToWorld(new V3(0, -1.12, -.4)).sub(q).normalize().multiplyScalar(5).add(p.vel); c.flame(q, .4, .16, down, 0xffb060); }
+			if (rand() < .3) c.smoke(nozzles[0].getWorldPosition(new V3()).setY(p.pos.y + .6), 0x9a948a, .6, .9); if (rand() < .4) c.tone(70 + rand() * 40, .1, 'sawtooth', .025);
 		}
 	}
 
@@ -203,6 +205,7 @@ export function createDevItems(c) {
 		// left button with one of the beam weapons
 		use(w) { if (!on()) return; if (w.beam === 'zap') { c.attack(); zap(w); } else hold(w); },
 		smash, nuke, jet, letGo,
+		toss(o, car, v) { if (canLift(o, car)) lift(o, car, v); }, // devcar.js: the horn
 		get busy() { return !!held; },
 		update(dt) { airTick(dt); waveTick(dt); boltTick(dt); packTick(dt); },
 		onEvent(m) {
