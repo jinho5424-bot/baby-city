@@ -25,10 +25,10 @@ export function makeChute() {
 // ctx: craft.js context plus { floorY(x, z, y), onLand(p), fire(p) }
 export function createEject(ctx) {
 	let J = null; // the jump in progress
-	function start(u, v) {
-		const p = ctx.player(); J = { t: 0, open: 0, chute: null };
-		p.pos.copy(u.pos).add(new V3(0, 3.5, 0)); p.vel.copy(v).multiplyScalar(.35); p.vel.y = 20 + Math.max(0, v.y * .3); p.onGround = false; p.yaw = p.camYaw = u.a; p.camPitch = -.25; p.model.visible = true; ctx.camState.snap = true;
-		ctx.boom(.35); ctx.shake(.5);
+	function start(u, v, calm = false) { // calm: a jump, without the rocket seat
+		const p = ctx.player(); J = { calm, t: calm ? .5 : 0, open: 0, chute: null };
+		p.pos.copy(u.pos).add(new V3(0, 3.5, 0)); p.vel.copy(v).multiplyScalar(.35); p.vel.y = calm ? 0 : 20 + Math.max(0, v.y * .3); p.onGround = false; p.yaw = p.camYaw = u.a; p.camPitch = -.25; p.model.visible = true; ctx.camState.snap = true;
+		if (!calm) { ctx.boom(.35); ctx.shake(.5); }
 	}
 	function end() { if (J?.chute) ctx.scene.remove(J.chute); J = null; }
 	function step(dt) {
@@ -38,7 +38,7 @@ export function createEject(ctx) {
 		if (J.t < .5) ctx.fire(p.pos.clone().add(new V3(0, -.6, 0))); // rocket seat
 		if (!J.chute && J.t > .5 && (ctx.pressed.has(' ') || alt < OPEN_AT && p.vel.y < 4)) { J.chute = makeChute(); J.chute.scale.setScalar(.1); ctx.scene.add(J.chute); if (!ctx.foley('chute')) ctx.thud(.7); }
 		if (J.chute) J.open = Math.min(1, J.open + dt / .7);
-		const top = J.chute ? 11 : 16, k = 1 - Math.exp(-(J.chute ? 1.6 * J.open + .2 : .5) * dt);
+		const top = J.calm ? (J.chute ? 17 : 26) : J.chute ? 11 : 16, k = 1 - Math.exp(-(J.chute ? 1.6 * J.open + .2 : .5) * dt);
 		p.vel.x = lerp(p.vel.x, (Math.sin(a) * fw - Math.cos(a) * st) * top, k); p.vel.z = lerp(p.vel.z, (Math.cos(a) * fw + Math.sin(a) * st) * top, k);
 		p.vel.y = Math.max(p.vel.y - 16 * dt, -52); if (J.open) p.vel.y = lerp(p.vel.y, alt < 12 ? -4.5 : -7.5, 1 - Math.exp(-3.5 * J.open * dt));
 		const y0 = p.pos.y; p.pos.addScaledVector(p.vel, dt); p.collide();
