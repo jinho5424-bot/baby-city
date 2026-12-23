@@ -151,14 +151,14 @@ export function bodyHit(owner, point, dir, power) {
 	else if (y > .85) { m.pitch.v += lz * k * 2.6; m.roll.v -= lx * k * 1.9; m.twist.v += (side * lz * 14 - lx * .6) * k * .55; if (Math.abs(side) > .12) (side > 0 ? m.shL : m.shR).v += k * 3; m.neck.v -= lz * k * .9; }
 	else { m.buckle.v += k * 1.3; m.roll.v += Math.sign(side || 1) * k * .7; m.pitch.v += k * .7; }
 }
-// Two people run into each other. who = either of them, b = { side, point, dir (the way who is pushed), force (m/s), other, me (ran into the
+// Two people run into each other. who = either of them, b = { npc: may be knocked over, side, point, dir (the way who is pushed), force (m/s), other, me (ran into the
 // other) }. The one who runs in puts the shoulder forward; the other is turned round it, stumbles away, or goes down
 export function bump(who, b) {
 	const h = modelOf(who), m = h && data ? state(h) : null; if (!m) return false;
 	if (m.rag || m.up > 0 || m.die || who.dead || who.fall > 0 || m.sw > .1) return true;
 	const c = Math.cos(h.rotation.y), s = Math.sin(h.rotation.y), rx = b.point.x - h.position.x, rz = b.point.z - h.position.z, left = b.side === 'L' ? 1 : b.side === 'R' ? -1 : rx * c - rz * s >= 0 ? 1 : -1, f = clamp(b.force || 2, .8, 9), o = b.other?.pos;
 	if (b.me) { m.bump = { me: true, t: 0, len: .5, left, k: smooth(.8, 4.5, f) * .75 + .25 }; return true; }
-	if (f > 4.8 && Math.random() < (f - 4) / 3.2 && who.fall !== undefined) { bodyHit(who, b.point, b.dir, clamp(f * .85, 4.5, 7)); who.fall = 2.4; return true; }
+	if (b.npc && f > 4.6 && Math.random() < (f - 3.8) / 3) { bodyHit(who, b.point, b.dir, clamp(f * .85, 4.5, 7)); who.fall = 2.4; return true; }
 	const turn = Math.sign(rz * b.dir.x - rx * b.dir.z) || left, v = clamp(f * .42, .5, 2.7);
 	m.bump = { t: 0, len: .55 + f * .11, left, k: smooth(.6, 5, f), vx: b.dir.x * v, vz: b.dir.z * v, spin: turn * clamp(f * .75, .8, 4.2), ox: o?.x, oz: o?.z };
 	m.twist.v += turn * f * 1.1; m.roll.v += (b.dir.x * c - b.dir.z * s > 0 ? -1 : 1) * f * .8; m.neck.v += f * .7; (left > 0 ? m.shL : m.shR).v += f * .8;
@@ -166,7 +166,7 @@ export function bump(who, b) {
 }
 function bumped(h, m, owner, dt) {
 	const b = m.bump, p = owner?.pos; b.t += dt; if (b.t > (b.me ? b.len : 3)) { m.bump = null; return; }
-	if (b.me || !p || b.t > b.len + .5) return;
+	if (b.me || !p || owner.shoved === undefined || b.t > b.len + .5) return; // another player is moved by his own game
 	const k = Math.exp(-dt * 3.4); p.x += b.vx * dt; p.z += b.vz * dt; b.vx *= k; b.vz *= k; owner.collide?.(.34); h.position.x = p.x; h.position.z = p.z;
 	if (owner.yaw !== undefined) { owner.yaw += b.spin * dt; b.spin *= Math.exp(-dt * 5); h.rotation.y = owner.yaw; }
 }
@@ -472,7 +472,7 @@ function swimming(m, s, dt, speed, e) {
 // a few failing steps with the hands on the wound, sinking to the knees, or a recorded collapse; then the weight takes over (startFall)
 function howToDie(m, s, owner) {
 	const hit = m.hit && clock - m.hit.t < .35 ? m.hit : null, r = Math.random(), head = owner?.wound?.fatal && m.wo === owner.wound && owner.wound.zone === 'head'; m.lastDie = null;
-	if (!data || m.first || s.fall > 0 || s.down || s.air || s.swim || s.fp || m.up > 0 || m.crouch > .4 || m.kn > .3 || m.sw > .1 || head || hit && (hit.power > 4.2 || hit.h > 1.42) || r < .05) return 'done';
+	if (!data || m.first || s.fall > 0 || s.down || s.air || s.swim || s.fp || m.up > 0 || m.crouch > .4 || m.kn > .3 || m.sw > .1 || head || hit && (hit.power > 4.2 || hit.h > 1.42) || r < .02) return 'done';
 	const h = hit ? clamp(hit.h, .95, 1.28) : 1.2, x = hit ? clamp(hit.side, -.16, .16) : 0, on = 1 + Math.random() * 2; // seconds on the feet
 	const d = { t: 0, on, len: on, h, x, sag: 0, arms: 1, one: Math.random() < .35, vx: m.vx * .75 + (hit ? hit.x * .42 : 0), vz: m.vz * .75 + (hit ? hit.z * .42 : 0), px: hit ? hit.x / hit.power : 0, pz: hit ? hit.z / hit.power : 0, tx: 0, tz: 0, next: .4, spin: 0 };
 	if (r < .27) { d.clip = 'death'; d.from = .34; d.len = on + .46 + Math.random() * .12; }

@@ -1658,9 +1658,9 @@ function updatePlayerFoot(dt) {
 // b: { side: which part of that person was touched (L, R, front, back), point, dir: the way he is pushed, force: closing speed in m/s, other, me: true for the one who ran into it }
 const FALL_FORCE = 4.6; // a sprint into somebody's shoulder; a walk is 2.6 at most
 function bumped(who, b) {
-	if (MO.bump?.(who, b)) return;
+	b.npc = npcs.includes(who); if (MO.bump(who, b)) return;
 	const falls = !b.me && who.fall !== undefined && b.force > FALL_FORCE; MO.bodyHit(who, b.point, b.dir, falls ? Math.min(6, b.force * .8) : clamp(b.force * (b.me ? .35 : .8), .6, 3));
-	if (falls && npcs.includes(who)) who.fall = Math.max(who.fall, 2.4);
+	if (falls && b.npc) who.fall = Math.max(who.fall, 2.4);
 }
 function bumpPeople(dt) {
 	const p = player, A = { x: 0, z: 0, yaw: p.yaw, w: HB.shoulders(p.model) };
