@@ -23,7 +23,8 @@ export function noiseTex(S = 128) {
 }
 
 // c: { scene, camera, mobile, groundY(x, z), light() -> { dir: V3 towards the sun, col: Color, amb: Color, night: 0..1 }, smoke(p, col, size, life): the
-// smoke of the quality level in use (for the trails of flying chunks), flame(p, size, life, vel) likewise, wind() -> V3 }
+// smoke of the quality level in use (for the trails of flying chunks), flame(p, size, life, vel) likewise, wind() -> V3,
+// wet(x, z): water there (no scorch, no dust), sink(x, y, z): a chunk lands there; true when it went into water }
 export function createBoomFx(c) {
 	const { scene, mobile } = c, N = mobile ? 320 : 760, g = new THREE.InstancedBufferGeometry(), NT = noiseTex();
 	g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
@@ -109,7 +110,7 @@ export function createBoomFx(c) {
 					else c.smoke(_p, 0x8a8278, (.22 + b.sz * 1.5) * (1.2 - b.fly / 1.8), .8 + R() * .5);
 				}
 				const gy = c.groundY(b.x, b.z) + b.sz * .5;
-				if (b.y < gy && b.vy < 0) { b.y = gy; if (b.vy < -4) { b.vy *= -.25; b.vx *= .45; b.vz *= .45; b.wx *= .4; b.wz *= .4; _p.set(b.x, gy, b.z); c.smoke(_p, 0x6a6052, .6 + b.sz * 2, 1.2); } else { b.rest = true; b.rx = 0; b.rz = 0; } }
+				if (b.y < gy && b.vy < 0) { if (c.sink?.(b.x, gy, b.z)) { b.life = 0; continue; } b.y = gy; if (b.vy < -4) { b.vy *= -.25; b.vx *= .45; b.vz *= .45; b.wx *= .4; b.wz *= .4; _p.set(b.x, gy, b.z); c.smoke(_p, 0x6a6052, .6 + b.sz * 2, 1.2); } else { b.rest = true; b.rx = 0; b.rz = 0; } }
 			} else b.heat = Math.max(0, b.heat - dt * .3);
 			const fade = Math.min(1, b.life / .6);
 			_m.compose(_p.set(b.x, b.y, b.z), _q.setFromEuler(_e.set(b.rx, b.ry, b.rz)), _s.set(b.sz * fade, b.sz * b.sy * fade, b.sz * fade));
@@ -136,7 +137,7 @@ export function createBoomFx(c) {
 	scorch.frustumCulled = false; scorch.userData.skip = true; scorch.renderOrder = 2; scene.add(scorch);
 	let si = 0;
 	function mark(p, r) {
-		const y = c.groundY(p.x, p.z); if (p.y - y > r * .6) return; // in the air: nothing reaches the ground
+		const y = c.groundY(p.x, p.z); if (p.y - y > r * .6 || c.wet?.(p.x, p.z)) return; // in the air or over water: nothing to blacken
 		SA.setXYZW(si, p.x, y + .03, p.z, r * (.55 + R() * .2)); SB.setXY(si, T.value, R()); SA.needsUpdate = SB.needsUpdate = true;
 		si = (si + 1) % SN; scGeo.instanceCount = Math.min(SN, scGeo.instanceCount + 1);
 	}
@@ -149,7 +150,7 @@ export function createBoomFx(c) {
 		flame(at, size, life, vel) { puff(at, vel, { size: size * .48, from: .35, life: life * 1.4, rise: 1.3, drag: 2.5, col: [1.95, 1.35, 0] }); },
 		// the fireball itself, below ultra. r: radius of the blast in metres; car: a burning car, with more black smoke
 		boom(at, r, car = false) {
-			const k = Math.min(1, (mobile ? .55 : 1) * (r < 4 ? .6 : 1)), big = Math.min(r, 30), gy = c.groundY(at.x, at.z), low = at.y - gy < big * .7;
+			const k = Math.min(1, (mobile ? .55 : 1) * (r < 4 ? .6 : 1)), big = Math.min(r, 30), gy = c.groundY(at.x, at.z), low = at.y - gy < big * .7 && !c.wet?.(at.x, at.z); // over water the water itself rises instead (treads.js)
 			for (let n = 0; n < 5; n++) puff(p.copy(at), dir(big * .3, big * .2 * R()), { size: big * (.45 + R() * .15), from: .45, life: .22 + R() * .1, rise: .5, drag: 9, col: [2.5, 1.2, 0] }); // white-hot heart
 			for (let n = 0; n < 26 * k; n++) { // the ball: thrown out hard, stopped by the air, rolling up and over as it cools to soot
 				const s = big * (.8 + R() * 1.3); puff(p.copy(at).add(dir(R() * big * .25, R() * big * .15)), dir(s, s * (.2 + R() * .6)), { size: big * (.3 + R() * .25), from: .35, life: 1.3 + R() * 1.4, rise: 2 + R() * 1.6, drag: 4, col: [2 + R() * .4, 1.3 + R() * .8, 0] });

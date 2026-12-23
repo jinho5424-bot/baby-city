@@ -426,7 +426,7 @@ function hold(m, s, K, e) {
 // A foot that carries weight stays exactly where it was put down: the recorded steps never fit the real speed, a start, a stop or a
 // bend perfectly, and that small mismatch is what makes feet look like they skate. m.ft: per foot the distance (world, metres) it is held
 // away from the recorded place. Standing still with a foot in the wrong place, the person takes a small step to put it right.
-function holdFeet(h, m, K, c, sn) {
+function holdFeet(h, m, K, c, sn, yaw) {
 	const F = m.ft ||= [0, 1].map(() => ({ x: 0, z: 0, ox: 0, oz: 0, up: 0, on: false, lx: 0, lz: 0, st: 0, sx: 0, sz: 0, n: 0 })), dt = Math.max(1e-3, clock - (m.fT ?? clock - .016)); m.fT = clock;
 	const lowest = Math.min(P[49], P[61]), speed = Math.hypot(m.vx, m.vz), still = m.mv < .35 && !m.turnT; let any = false;
 	for (let i = 0; i < 2; i++) {
@@ -436,7 +436,7 @@ function holdFeet(h, m, K, c, sn) {
 		if (f.st > 0) { // the correcting step
 			f.st = Math.max(0, f.st - dt / .3); const k = smooth(0, 1, f.st); f.ox = f.sx * k; f.oz = f.sz * k; f.up = Math.sin(f.st * Math.PI) * .055; f.on = false;
 		} else if (down && !m.turnT) {
-			if (!f.on) { f.on = true; f.lx = wx + f.ox; f.lz = wz + f.oz; }
+			if (!f.on) { f.on = true; f.lx = wx + f.ox; f.lz = wz + f.oz; if (ctx.step && speed > .3) ctx.step(h, f.lx, f.lz, yaw, i ? -1 : 1, speed); } // a foot comes down: splash, footprint (treads.js)
 			f.ox = f.lx - wx; f.oz = f.lz - wz; const l = Math.hypot(f.ox, f.oz), max = still ? .3 : .2;
 			if (l > max) { const k = max / l; f.ox *= k; f.oz *= k; f.lx = wx + f.ox; f.lz = wz + f.oz; }
 			f.up *= Math.exp(-20 * dt); if (still && speed < .15 && l > .045 && !(o.st > 0)) { f.st = 1; f.sx = f.ox; f.sz = f.oz; }
@@ -452,7 +452,7 @@ function plant(h, m, s, K, drop, yaw, e) {
 		dl = gr(B.footL); dr = gr(B.footR);
 	}
 	m.gl = lerp(m.gl || 0, dl, e(16)); m.gr = lerp(m.gr || 0, dr, e(16)); m.gd = lerp(m.gd || 0, Math.min(0, dl, dr), e(10));
-	const low = m.gd - drop, held = s.near && !s.air && !s.yield && !(m.up > 0) && !(m.die?.t > m.die?.on) ? holdFeet(h, m, K, c, sn) : (m.ft = null);
+	const low = m.gd - drop, held = s.near && !s.air && !s.yield && !(m.up > 0) && !(m.die?.t > m.die?.on) ? holdFeet(h, m, K, c, sn, yaw) : (m.ft = null);
 	if (!held && Math.abs(low) + Math.abs(m.gl) + Math.abs(m.gr) < .004) return;
 	let lx = P[48], ly = P[49], lz = P[50], rx = P[60], ry = P[61], rz = P[62];
 	if (held) { const [a, b] = m.ft; lx += a.ox * c - a.oz * sn; lz += a.ox * sn + a.oz * c; ly += a.up; rx += b.ox * c - b.oz * sn; rz += b.ox * sn + b.oz * c; ry += b.up; }

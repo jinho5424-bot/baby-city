@@ -64,6 +64,8 @@ import { createImpact } from './impact.js';
 import * as GP from './gunplay.js';
 import { createGunFx, createBullets } from './gunfx.js';
 import { createBoomFx } from './boomfx.js';
+import { createTreads } from './treads.js';
+import { SNOW } from './snowcover.js';
 import { makeArm, placeArm, showHeld, GRIP } from './viewarms.js';
 import * as FA from './fparms.js';
 import { createShared, serverTime } from './shared.js';
@@ -113,7 +115,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.24.0 「진짜 폭발」';
+const GAME_VERSION = 'v2.25.0 「물보라와 발자국」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -644,6 +646,7 @@ let life = null; // clothes, barber/tattoo, stocks (life.js)
 let biz = null; // shops and companies to own (business.js)
 let gfx = null, bullets = null; // smoke, cases, streaks; bullets on their way (gunfx.js)
 let boomfx = null; // fireballs, smoke, flying chunks and scorch marks (boomfx.js)
+let treads = null; // splashes, water columns, spray from wheels, footprints (treads.js)
 let fxi = null; // dents, breakable things, recoil, hit feedback (impact.js)
 let hangarAt = null; // aircraft opened in the hangar shop
 let craft = null; // boats, yacht, helicopter, plane (craft.js)
@@ -662,8 +665,10 @@ async function buildEverything() {
 	buildGrid();
 	gfx = createGunFx({ scene, camera, night, groundY, floorY, mobile: isMobile, sound: (key, p, vol) => snd.gun(key, p, vol) });
 	const _bl = { dir: new V3(), col: new THREE.Color(), amb: new THREE.Color(), night: 0 };
-	boomfx = createBoomFx({ scene, camera, mobile: isMobile, groundY: (x, z) => x > 5000 ? -1e3 : groundY(x, z), smoke: (p, col, s, l) => smoke(p, col, s, l), flame: (p, s, l, v) => fireBlob(p, s, l, v), wind: () => { try { return weather.st.wind; } catch { return null; } },
-		light: () => { const n = night.value; _bl.night = n; _bl.dir.copy(sun.position).sub(sun.target.position).normalize(); _bl.col.copy(sun.color).multiplyScalar(clamp(sun.intensity / 3.2, 0, 1.25) * (1 - n * .9)); _bl.amb.setRGB(.62 - .575 * n, .64 - .57 * n, .68 - .56 * n); return _bl; } });
+	const fxLight = () => { const n = night.value; _bl.night = n; _bl.dir.copy(sun.position).sub(sun.target.position).normalize(); _bl.col.copy(sun.color).multiplyScalar(clamp(sun.intensity / 3.2, 0, 1.25) * (1 - n * .9)); _bl.amb.setRGB(.62 - .575 * n, .64 - .57 * n, .68 - .56 * n); return _bl; };
+	boomfx = createBoomFx({ scene, camera, mobile: isMobile, groundY: (x, z) => x > 5000 ? -1e3 : SW.offshore(x, z) > 0 ? SW.WATER_Y : groundY(x, z), smoke: (p, col, s, l) => smoke(p, col, s, l), flame: (p, s, l, v) => fireBlob(p, s, l, v), wind: () => { try { return weather.st.wind; } catch { return null; } },
+		light: fxLight, wet: (x, z) => x < 5000 && SW.offshore(x, z) > 0, sink: (x, y, z) => { if (x > 5000 || !(SW.offshore(x, z) > 0)) return false; treads.step(x, SW.WATER_Y - .2, z, 0, 1, 4, null); return true; } });
+	treads = createTreads({ scene, mobile: isMobile, light: fxLight, water: waterAt, puddle: puddleHere, ground: softGround });
 	bullets = createBullets({ ray: shootRay, streak: (a, b) => gfx.streak(a, b), hit: bulletHit });
 	fxi = createImpact({ scene, camera, mobile: isMobile, cars, player: () => player, remotes: () => online.on ? online.remotes() : [], smoke, $, sfx: { at: snd.at, thud: sfxThud, glass: sfxGlass, metal: sfxMetal, tick: k => sfxTone(k === 'kill' ? 520 : k === 'head' ? 1500 : 1050, k === 'kill' ? .09 : .03, 'triangle', k === 'kill' ? .12 : .07), shake: v => { game.shake = Math.max(game.shake || 0, v); } } });
 	craft = createCraft({
@@ -809,6 +814,7 @@ class Car {
 			if (Math.abs(this.tilt) > .03 && !this.parked && !(this.hand && Math.abs(vf) < 3) && this.driver) { const g = 7 * Math.sin(this.tilt) * dt; this.vel.x -= w.x * g; this.vel.y -= w.y * g; }
 		}
 		if (!V.dev) disasters.car(this, dt);
+		if (close && treads && !this.air && !this.fly && !game.inside && Math.abs(vf) > 4 && rand() < dt * (this === player?.car ? 30 : 14)) guarded('spray', () => carSpray(this, vf));
 		this.sync(dt);
 	}
 	// everybody else: the computer's drivers, the autopilot, e-scooters and bicycles, and the player with "easy" driving
@@ -2168,6 +2174,7 @@ function shootRay(o, d, maxD) {
 // a bullet nearly always kills anyone but the players, whatever gun it came from
 const LETHAL = { head: .99, torso: .94, arm: .06, leg: .12 };
 function impact(h, dir, dmg, byPlayer = false) {
+	if (h.kind === 'world' && h.point && waterShot(h.point, dir)) return; // the water stops it
 	if (h.kind === 'heli') { if (game.heli) { game.heli.hp -= dmg; spark(h.point, dir.clone().multiplyScalar(-3), 0xffd080); sfxThud?.(.3); } return; }
 	if (h.kind === 'npc' && h.npc) skillUp('shooting', .15);
 	if (h.kind === 'prop') { fxi.br.shot(h.prop, h.point, dir, dmg); return; }
@@ -2440,6 +2447,47 @@ function explodeCar(c, quiet = false) { // quiet: one of very many at once, with
 	sfxBoom(clamp(1 - dP / 150, .12, 1), p);
 	if (c.shotByPlayer || c === player.car) { if (c.police) addWanted(1, 'shoot-police'); else if (!c.owned) crime(2); }
 }
+// ---------------------------------------------------------------- water and soft ground (treads.js)
+const rainNow = () => (WX[S.weather]?.rain || 0) > 0 && !game.inside;
+// the surface of the water a point stands in (sea, lake, flood), or null
+function waterAt(x, z, y) {
+	if (game.inside || x > 5000) return null;
+	const fl = disasters.water; if (fl > -.3 && y < fl && disasters.depth({ x, y, z }) > .03) return fl;
+	return y < SW.WATER_Y + .03 && SW.offshore(x, z, y) > 0 ? SW.WATER_Y : null;
+}
+// standing water on streets and pavements: the puddles ultra draws, or the whole wet street while it rains
+function puddleHere(x, z) {
+	if (game.inside || x > 5000 || SNOW[0] > .2) return 0;
+	const s = surf(x, z); if (s !== SURF.ROAD && s !== SURF.WALK && s !== SURF.BRIDGE) return 0;
+	const w = ultra?.on ? ultra.U.uWet.value : rainNow() ? .9 : 0; return w > .05 ? treads.puddleAt(x, z, w) : 0;
+}
+// what a foot sinks into
+function softGround(x, z) {
+	if (game.inside || SP.inSpace(x) || x > 5000) return 'hard';
+	const s = surf(x, z); if (s === SURF.PIER || s === SURF.BRIDGE) return 'hard';
+	if (SNOW[0] > .35 && (s !== SURF.ROAD || SNOW[0] > .65)) return 'snow';
+	const k = groundKind(x, z); if (k === 'gravel') return 'sand';
+	return k === 'grass' && rainNow() ? 'soil' : 'hard'; // grass only keeps a print when it is muddy
+}
+// wheels through water: spray thrown back and out, more the deeper and faster
+function carSpray(c, vf) {
+	const f = c.fwd, dir = Math.sign(vf), o = c.V.L * .36, x = c.pos.x - f.x * o * dir, z = c.pos.z - f.y * o * dir;
+	let y = groundY(x, z), deep = false, amt = 1; const fl = disasters.water;
+	if (fl > -.3 && disasters.depth({ x, y, z }) > .04) { y = fl; deep = true; }
+	else if (puddleHere(x, z) > .35) amt = 1; else if (rainNow() && carSurface(x, z) === TARMAC) amt = .35; else return;
+	const w = (c.V.W || 1.8) * .42; treads.wheels(x, y, z, f.x * dir, f.y * dir, f.y * w, -f.x * w, Math.abs(vf), deep, amt);
+}
+// a bullet that ends in the water: a jet, a crown and rings where it went in
+function waterShot(p, d) {
+	if (!treads || game.inside || p.x > 5000 || Math.abs(d.y) < .02) return false;
+	const fl = disasters.water, top = fl > -.3 && disasters.depth({ x: p.x, y: Math.min(p.y, fl) - .01, z: p.z }) > .03 ? fl : SW.WATER_Y;
+	if (p.y > top + .5) return false;
+	const t = (top - p.y) / d.y, x = p.x + d.x * t, z = p.z + d.z * t; // back (or on) to where it went through the surface
+	if (top === SW.WATER_Y ? !(SW.offshore(x, z) > 0) : waterAt(x, z, top - .05) == null) return false;
+	treads.bullet(x, top, z, d); if (camera.position.distanceToSquared(_wp.set(x, top, z)) < 3600) sfxSplash(.12, true);
+	return true;
+}
+const _wp = new V3();
 // what an explosion looks and sounds like, also for the ones other players cause
 function blastFx(p, r) {
 	fxi.blast(p, r);
@@ -2452,6 +2500,7 @@ function blastFx(p, r) {
 }
 // explosion at any point: fireball, damage to people and cars nearby (bombs, missiles)
 function blast(p, r = 10, power = 150, mine = false) {
+	guarded('treads', () => { const w = waterAt(p.x, p.z, Math.min(p.y, SW.WATER_Y) - .01); if (w != null && p.y < w + r * .35 && p.y > w - r * .6) treads.boom(p.x, w, p.z, r); }); // at or just under the water: a column of it
 	guarded('blastFx', () => blastFx(p, r)); // a picture that fails must not stop the damage
 	let hit = false;
 	for (const n of npcs) {
@@ -2536,7 +2585,7 @@ function updateEffects(dt) {
 	if (game.glowT > 0 && !(game.boomT > 0) && (game.glowT -= dt) <= 0) boomLight.intensity = 0;
 	if (game.boomT > 0) { game.boomT -= dt; boomLight.color.set(0xff8a3a); boomLight.intensity = Math.max(0, game.boomT / .7) ** 2 * 600; }
 	resolveFxLight();
-	bullets.update(dt); gfx.update(dt); boomfx.update(dt); fxi.late(dt);
+	bullets.update(dt); gfx.update(dt); boomfx.update(dt); treads.update(dt); fxi.late(dt);
 }
 
 // ================================================================ camera
@@ -4790,7 +4839,7 @@ hookPhoneOnline();
 // debug/testing hooks
 if (isMobile) RD.setCap(3); // bodies falling at the same time
 // feet of someone whose body is on the surface (a developer, here or on another screen) stay up there too; motion.js asks from .3 above
-MO.init({ ground: (x, z, y) => { const g = Math.max(SW.footY(x, z, y), y > .5 ? carFloor(x, z, y) : -9); return g < SW.WATER_Y && y > SW.WATER_Y + .25 && SW.offshore(x, z, y) > 0 ? SW.WATER_Y : g; }, rest: SW.restY, wet: SW.inWater, solids: (x, z, r) => solidsNear(x, z, r + 1).flatMap(s => HS.partsOf(s) || s), cars: (x, z) => { const l = []; for (const c of cars) if (!c.V.bike && Math.abs(c.pos.x - x) < 5 && Math.abs(c.pos.z - z) < 5) l.push({ x: c.pos.x, y: c.pos.y, z: c.pos.z, c: Math.cos(c.a), s: Math.sin(c.a), w: c.V.W / 2, l: c.V.L / 2, h: c.V.H * .62 }); return l; } });
+MO.init({ step: (h, x, z, yaw, side, v) => { if (!treads) return; const y = SW.footY(x, z, h.position.y + .3); if (h.position.y - y < .4) guarded('treads', () => treads.step(x, y, z, yaw, side, v, h.userData)); }, ground: (x, z, y) => { const g = Math.max(SW.footY(x, z, y), y > .5 ? carFloor(x, z, y) : -9); return g < SW.WATER_Y && y > SW.WATER_Y + .25 && SW.offshore(x, z, y) > 0 ? SW.WATER_Y : g; }, rest: SW.restY, wet: SW.inWater, solids: (x, z, r) => solidsNear(x, z, r + 1).flatMap(s => HS.partsOf(s) || s), cars: (x, z) => { const l = []; for (const c of cars) if (!c.V.bike && Math.abs(c.pos.x - x) < 5 && Math.abs(c.pos.z - z) < 5) l.push({ x: c.pos.x, y: c.pos.y, z: c.pos.z, c: Math.cos(c.a), s: Math.sin(c.a), w: c.V.W / 2, l: c.V.L / 2, h: c.V.H * .62 }); return l; } });
 window.__game = { get shared() { return shared; }, headlights, headL, rescue, get gfx() { return gfx; }, get bullets() { return bullets; }, GP, weather, disasters, pool, DV, carSurface, setWeather, get biz() { return biz; }, HS, HB, occlusion, riders, boarding, bombs, dev, devCar, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, exitCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
 Object.defineProperty(window.__game, 'cullChunks', { get: () => cullChunks });
 window.__game.ultra = () => ultra;
