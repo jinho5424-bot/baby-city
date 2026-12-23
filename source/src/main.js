@@ -115,7 +115,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.27.0 「살아있는 나무」';
+const GAME_VERSION = 'v2.27.1 「진짜 물보라」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -668,7 +668,9 @@ async function buildEverything() {
 	const fxLight = () => { const n = night.value; _bl.night = n; _bl.dir.copy(sun.position).sub(sun.target.position).normalize(); _bl.col.copy(sun.color).multiplyScalar(clamp(sun.intensity / 3.2, 0, 1.25) * (1 - n * .9)); _bl.amb.setRGB(.62 - .575 * n, .64 - .57 * n, .68 - .56 * n); return _bl; };
 	boomfx = createBoomFx({ scene, camera, mobile: isMobile, groundY: (x, z) => x > 5000 ? -1e3 : SW.offshore(x, z) > 0 ? SW.WATER_Y : groundY(x, z), smoke: (p, col, s, l) => smoke(p, col, s, l), flame: (p, s, l, v) => fireBlob(p, s, l, v), wind: () => { try { return weather.st.wind; } catch { return null; } },
 		light: fxLight, wet: (x, z) => x < 5000 && SW.offshore(x, z) > 0, sink: (x, y, z) => { if (x > 5000 || !(SW.offshore(x, z) > 0)) return false; treads.step(x, SW.WATER_Y - .2, z, 0, 1, 4, null); return true; } });
-	treads = createTreads({ scene, mobile: isMobile, light: fxLight, water: waterAt, puddle: puddleHere, ground: softGround });
+	treads = createTreads({ scene, mobile: isMobile, light: fxLight, water: waterAt, puddle: puddleHere, ground: softGround,
+		street: (x, z) => { const s = surf(x, z); return (s === SURF.ROAD || s === SURF.WALK) && surf(x + .75, z + .75) === s && surf(x - .75, z - .75) === s && surf(x + .75, z - .75) === s && surf(x - .75, z + .75) === s ? groundY(x, z) + .015 : null; } });
+	waterFx.use(treads);
 	bullets = createBullets({ ray: shootRay, streak: (a, b) => gfx.streak(a, b), hit: bulletHit });
 	fxi = createImpact({ scene, camera, mobile: isMobile, cars, player: () => player, remotes: () => online.on ? online.remotes() : [], smoke, $, sfx: { at: snd.at, thud: sfxThud, glass: sfxGlass, metal: sfxMetal, tick: k => sfxTone(k === 'kill' ? 520 : k === 'head' ? 1500 : 1050, k === 'kill' ? .09 : .03, 'triangle', k === 'kill' ? .12 : .07), shake: v => { game.shake = Math.max(game.shake || 0, v); } } });
 	craft = createCraft({
@@ -2449,6 +2451,14 @@ function explodeCar(c, quiet = false) { // quiet: one of very many at once, with
 }
 // ---------------------------------------------------------------- water and soft ground (treads.js)
 const rainNow = () => (WX[S.weather]?.rain || 0) > 0 && !game.inside;
+// below ultra the streets get wet and dry the same way ultra's do (ultra/index.js), so puddles stand in the same places
+let streetWet = 0;
+function updateStreetWet(dt) {
+	if (ultra?.on) { treads.puddles(null); return; }
+	const rain = Math.min(1.3, WX[S.weather]?.rain || 0), base = lerp(.06, .3, night.value) * (1 - (weather.st.snow || 0));
+	streetWet = rain ? Math.min(1, streetWet + dt / 25) : streetWet > base ? Math.max(base, streetWet - dt / 240) : Math.min(base, streetWet + dt / 60);
+	treads.puddles(game.inside || SP.inSpace(camera.position.x) || SNOW[0] > .2 ? null : camera.position, streetWet, rain, scene.fog?.color);
+}
 // the surface of the water a point stands in (sea, lake, flood), or null
 function waterAt(x, z, y) {
 	if (game.inside || x > 5000) return null;
@@ -2459,7 +2469,7 @@ function waterAt(x, z, y) {
 function puddleHere(x, z) {
 	if (game.inside || x > 5000 || SNOW[0] > .2) return 0;
 	const s = surf(x, z); if (s !== SURF.ROAD && s !== SURF.WALK && s !== SURF.BRIDGE) return 0;
-	const w = ultra?.on ? ultra.U.uWet.value : rainNow() ? .9 : 0; return w > .05 ? treads.puddleAt(x, z, w) : 0;
+	const w = ultra?.on ? ultra.U.uWet.value : streetWet; return w > .05 ? treads.puddleAt(x, z, w) : 0;
 }
 // what a foot sinks into
 function softGround(x, z) {
@@ -2468,6 +2478,15 @@ function softGround(x, z) {
 	if (SNOW[0] > .35 && (s !== SURF.ROAD || SNOW[0] > .65)) return 'snow';
 	const k = groundKind(x, z); if (k === 'gravel') return 'sand';
 	return k === 'grass' && rainNow() ? 'soil' : 'hard'; // grass only keeps a print when it is muddy
+}
+// the player's own steps when the body's feet are not drawn this moment (first person, far camera): splashes and prints still come
+function playerSteps(dt) {
+	const p = player; if (!treads || !p || p.car || p.swim || game.ride || game.inside || !p.onGround || p.dead) return;
+	const v = Math.hypot(p.vel.x, p.vel.z); if (v < .4) { p.stepD = 0; return; }
+	if (game.time - (p.hookT ?? -9) < 1.2) return; // the body's feet are reporting their own steps
+	p.stepD = (p.stepD || 0) + v * dt; if (p.stepD < .55 + v * .12) return; p.stepD = 0; p.stepSide = -(p.stepSide || 1);
+	const yaw = Math.atan2(p.vel.x, p.vel.z), x = p.pos.x + Math.cos(yaw) * .11 * p.stepSide, z = p.pos.z - Math.sin(yaw) * .11 * p.stepSide, y = SW.footY(x, z, p.pos.y + .3);
+	if (p.pos.y - y < .4) treads.step(x, y, z, yaw, p.stepSide, v, p.model.userData);
 }
 // wheels through water: spray thrown back and out, more the deeper and faster
 function carSpray(c, vf) {
@@ -2585,7 +2604,7 @@ function updateEffects(dt) {
 	if (game.glowT > 0 && !(game.boomT > 0) && (game.glowT -= dt) <= 0) boomLight.intensity = 0;
 	if (game.boomT > 0) { game.boomT -= dt; boomLight.color.set(0xff8a3a); boomLight.intensity = Math.max(0, game.boomT / .7) ** 2 * 600; }
 	resolveFxLight();
-	bullets.update(dt); gfx.update(dt); boomfx.update(dt); treads.update(dt); fxi.late(dt);
+	bullets.update(dt); gfx.update(dt); boomfx.update(dt); treads.update(dt); guarded('puddles', () => updateStreetWet(dt)); fxi.late(dt);
 }
 
 // ================================================================ camera
@@ -4203,7 +4222,7 @@ function slowMo(dt) {
 const failed = {};
 function guarded(name, f) { try { f(); } catch (e) { if ((failed[name] = (failed[name] || 0) + 1) <= 3) console.error(name, e); } }
 function step(dt) {
-	game.carBooms = 0; game.time += dt; guarded('motion', () => MO.tick(dt)); waterFx.update(dt); guarded('blood', () => updateBlood(dt));
+	game.carBooms = 0; game.time += dt; guarded('motion', () => MO.tick(dt)); waterFx.update(dt); guarded('steps', () => playerSteps(dt)); guarded('blood', () => updateBlood(dt));
 	if (S.admin) { if (S.infHunger) S.hunger = 100; if (S.infEnergy) S.energy = 100; const pc = player?.car; if (pc) { if (S.infFuel) { pc.fuel = tankSize(pc); pc.dryWarn = pc.lowWarn = false; } if (S.infNitro && pc.V.nitro) pc.nos = 1; } }
 	if (S.admin && S.infArmor && S.vest) AR.repair(S, S.vest);
 	if (S.admin && S.infCraft && game.ride) { const u = game.ride; u.boost = 1; if (u.D.shot) { u.ammo = u.D.shot[0]; u.plate = u.D.plate; u.flares = u.D.flares?.[0]; } }
@@ -4839,7 +4858,7 @@ hookPhoneOnline();
 // debug/testing hooks
 if (isMobile) RD.setCap(3); // bodies falling at the same time
 // feet of someone whose body is on the surface (a developer, here or on another screen) stay up there too; motion.js asks from .3 above
-MO.init({ step: (h, x, z, yaw, side, v) => { if (!treads) return; const y = SW.footY(x, z, h.position.y + .3); if (h.position.y - y < .4) guarded('treads', () => treads.step(x, y, z, yaw, side, v, h.userData)); }, ground: (x, z, y) => { const g = Math.max(SW.footY(x, z, y), y > .5 ? carFloor(x, z, y) : -9); return g < SW.WATER_Y && y > SW.WATER_Y + .25 && SW.offshore(x, z, y) > 0 ? SW.WATER_Y : g; }, rest: SW.restY, wet: SW.inWater, solids: (x, z, r) => solidsNear(x, z, r + 1).flatMap(s => HS.partsOf(s) || s), cars: (x, z) => { const l = []; for (const c of cars) if (!c.V.bike && Math.abs(c.pos.x - x) < 5 && Math.abs(c.pos.z - z) < 5) l.push({ x: c.pos.x, y: c.pos.y, z: c.pos.z, c: Math.cos(c.a), s: Math.sin(c.a), w: c.V.W / 2, l: c.V.L / 2, h: c.V.H * .62 }); return l; } });
+MO.init({ step: (h, x, z, yaw, side, v) => { if (!treads) return; if (h === player?.model) player.hookT = game.time; const y = SW.footY(x, z, h.position.y + .3); if (h.position.y - y < .4) guarded('treads', () => treads.step(x, y, z, yaw, side, v, h.userData)); }, ground: (x, z, y) => { const g = Math.max(SW.footY(x, z, y), y > .5 ? carFloor(x, z, y) : -9); return g < SW.WATER_Y && y > SW.WATER_Y + .25 && SW.offshore(x, z, y) > 0 ? SW.WATER_Y : g; }, rest: SW.restY, wet: SW.inWater, solids: (x, z, r) => solidsNear(x, z, r + 1).flatMap(s => HS.partsOf(s) || s), cars: (x, z) => { const l = []; for (const c of cars) if (!c.V.bike && Math.abs(c.pos.x - x) < 5 && Math.abs(c.pos.z - z) < 5) l.push({ x: c.pos.x, y: c.pos.y, z: c.pos.z, c: Math.cos(c.a), s: Math.sin(c.a), w: c.V.W / 2, l: c.V.L / 2, h: c.V.H * .62 }); return l; } });
 window.__game = { get shared() { return shared; }, headlights, headL, rescue, get gfx() { return gfx; }, get bullets() { return bullets; }, GP, weather, disasters, pool, DV, carSurface, setWeather, get biz() { return biz; }, HS, HB, occlusion, riders, boarding, bombs, dev, devCar, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, exitCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
 Object.defineProperty(window.__game, 'cullChunks', { get: () => cullChunks });
 window.__game.ultra = () => ultra;

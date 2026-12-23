@@ -60,13 +60,14 @@ export function createWaterFx(scene) {
 	for (let i = 0; i < RN; i++) { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xe6f4f6, transparent: true, opacity: 0, depthWrite: false })); m.visible = false; m.position.y = WATER_Y + .02; scene.add(m); rings.push({ m, t: 9, life: 1, r: 1, a: 0 }); }
 	const DN = 90, pos = new Float32Array(DN * 3).fill(-99), vel = new Float32Array(DN * 3), dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
 	const drops = new THREE.Points(dg, new THREE.PointsMaterial({ color: 0xe8f6fa, size: .055, transparent: true, opacity: .8, depthWrite: false })); drops.frustumCulled = false; drops.visible = false; scene.add(drops);
-	let ri = 0, di = 0, live = 0, top = WATER_Y; // top: the surface things splash on; higher while the streets are flooded
+	let ri = 0, di = 0, live = 0, top = WATER_Y, alt = null; // top: the surface things splash on; higher while the streets are flooded
 	function ring(x, z, r, life = 1.4, a = .4) { const o = rings[ri++ % RN]; o.t = 0; o.life = life; o.r = r; o.a = a; o.m.position.set(x, top + .02, z); o.m.visible = true; }
 	function spray(x, z, n, up, wide) { for (let i = 0; i < n; i++) { const k = di++ % DN * 3, a = Math.random() * 6.28, s = wide * (.3 + Math.random() * .7); pos[k] = x + Math.cos(a) * .2; pos[k + 1] = top + .03; pos[k + 2] = z + Math.sin(a) * .2; vel[k] = Math.cos(a) * s; vel[k + 1] = up * (.4 + Math.random() * .6); vel[k + 2] = Math.sin(a) * s; } live = 1.4; drops.visible = true; }
 	return {
 		level(y) { top = y ?? WATER_Y; },
-		splash(x, z, k = 1) { ring(x, z, 1.2 + k * 1.6, 1.1, .6); ring(x, z, .8 + k * .9, 1.6, .45); spray(x, z, 14 + k * 26 | 0, 2 + k * 2.6, .8 + k * 1.3); },
-		stroke(x, z, k) { ring(x, z, .7 + k * .7, 1.5, .22 + k * .16); if (k > .4) spray(x, z, 3 + k * 5 | 0, 1.1 + k, .7); },
+		use(t) { alt = t; }, // treads.js draws the splashes once it is there: a wall of water and fine drops instead of these dots
+		splash(x, z, k = 1) { if (alt) return alt.splash(x, top, z, k); ring(x, z, 1.2 + k * 1.6, 1.1, .6); ring(x, z, .8 + k * .9, 1.6, .45); spray(x, z, 14 + k * 26 | 0, 2 + k * 2.6, .8 + k * 1.3); },
+		stroke(x, z, k) { if (alt) return alt.stroke(x, top, z, k); ring(x, z, .7 + k * .7, 1.5, .22 + k * .16); if (k > .4) spray(x, z, 3 + k * 5 | 0, 1.1 + k, .7); },
 		update(dt) {
 			for (const o of rings) if (o.m.visible) { o.t += dt; const k = o.t / o.life; if (k >= 1) { o.m.visible = false; continue; } const s = .2 + o.r * (1 - (1 - k) * (1 - k)); o.m.scale.set(s, 1, s); o.m.material.opacity = o.a * (1 - k); }
 			if (live > 0) { live -= dt; for (let i = 0; i < DN * 3; i += 3) if (pos[i + 1] > WATER_Y - 1) { vel[i + 1] -= 9.8 * dt; pos[i] += vel[i] * dt; pos[i + 1] += vel[i + 1] * dt; pos[i + 2] += vel[i + 2] * dt; if (pos[i + 1] <= top) pos[i + 1] = -99; } dg.attributes.position.needsUpdate = true; if (live <= 0) drops.visible = false; }
