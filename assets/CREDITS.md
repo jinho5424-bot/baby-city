@@ -46,6 +46,7 @@ Everything was trimmed, levelled and converted to MP3; some effects are layered 
 | human.mp3 — female scream | Girly Scream, performed by Mariel Carmona Varo, edited by Ferk | CC0 | https://opengameart.org/content/girly-scream |
 | city.mp3 | High traffic road sounds, IgnasD | CC0 | https://opengameart.org/content/high-traffic-road-sounds |
 | rain.mp3 | Rain (loopable), Ylmir | CC0 | https://opengameart.org/content/rain-loopable |
+| crowd.mp3 | Made from this game's own voice packs (v-*.mp3), backwards and overlapping, with `source/tools/sound/crowd.py` | synthetic speech, see below | — |
 | sea.mp3 | Beach Ocean Waves, jasinski | CC0 | https://opengameart.org/content/beach-ocean-waves |
 | thunder.mp3 | "Thunder, Very Close, Rain, 01.wav" by InspectorJ (www.jshaw.co.uk) | CC-BY 3.0 | https://opengameart.org/content/thunder-very-close-rain-01 |
 | r-cruiser.mp3 | Midnight Cruiser, Zane Little Music | CC0 | https://opengameart.org/content/midnight-cruiser |

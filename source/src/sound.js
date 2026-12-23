@@ -3,6 +3,9 @@
 // needed. sounds.json says where each clip sits: [start, length, loopOffset?, loopLength?] in seconds, or
 // [start, length, words] for a voice. Until a pack has arrived every call returns false/null and the caller falls
 // back to the small synthesised effect. Sources and licences: assets/CREDITS.md.
+// Space (v2.33): the city's traffic and the murmur of people come from where the cars and the people are, in four
+// quarters round you; rain is wide and drums on a roof above you; cars behind a building sound dull; a closed car or a
+// room muffles what happens outside; every sound echoes off the street's walls, or the room's (not on low settings).
 import { offshore } from './swim.js';
 import CLIPS from './sounds.json';
 import { assetUrl } from './offline.js';
@@ -36,6 +39,7 @@ export function createSound(c) {
 		bus = ctx.createGain();
 		const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -10; lim.ratio.value = 8; lim.attack.value = .002; lim.release.value = .18;
 		bus.connect(lim); lim.connect(ctx.destination);
+		space(false);
 		music = ctx.createGain(); music.connect(ctx.destination);
 		volume();
 		// iPhone: play even when the ring switch is on silent, like other games
@@ -99,6 +103,32 @@ export function createSound(c) {
 		while (v.length > maxVoices()) packs.delete(v.shift()[0]);
 	}
 
+	// ------------------------------------------------------------ space: echoes off the street's walls, or the room's
+	// One convolver, fed by a send from every one-shot. Outdoors its tail is a few distinct slaps off the buildings and a
+	// dark diffuse wash, louder in a narrow street than in a square; indoors a short bright room. Off on low and min.
+	let verb = null, verbIn = null, verbOut = null, verbKind = '', verbReady = false, open = 1, box = 0; // box: 0 open air, 1 in a closed car, 2 indoors
+	const lowQ = () => S.quality === 'low' || S.quality === 'min';
+	const verbOn = () => verbReady && !lowQ();
+	function makeIR(room) {
+		const sr = ctx.sampleRate, len = Math.floor(sr * (room ? .55 : c.isMobile ? .95 : 1.35)), b = ctx.createBuffer(2, len, sr);
+		const pre = Math.floor(sr * (room ? .004 : .016)), tau = sr * (room ? .1 : .3), a = room ? .5 : .3; // a: how bright the wash is
+		for (let ch = 0; ch < 2; ch++) {
+			const d = b.getChannelData(ch); let lp = 0;
+			for (let i = pre; i < len; i++) { lp += (Math.random() * 2 - 1 - lp) * a; d[i] = lp * Math.exp(-(i - pre) / tau) * .6; }
+			// the first echoes, a little different in each ear: the walls across the street, or the room's walls
+			const E = room ? [.009, .014, .021, .029, .038] : [.042, .067, .098, .14, .2, .27];
+			E.forEach((t, k) => { const i = Math.floor(sr * t * (1 + (ch ? .06 : -.05) * (k % 3))); if (i < len) d[i] += (room ? .45 : .8) * Math.exp(-k * (room ? .5 : .38)) * (ch === k % 2 ? 1 : .6); });
+		}
+		return b;
+	}
+	function space(inside) {
+		if (!ctx || lowQ() || !ctx.createConvolver) return;
+		if (!verb) { verbIn = ctx.createGain(); verb = ctx.createConvolver(); verbOut = ctx.createGain(); verbOut.gain.value = 0; verbIn.connect(verb); verb.connect(verbOut); verbOut.connect(bus); }
+		const k = inside ? 'room' : 'street'; if (k === verbKind) return;
+		verbKind = k; verbReady = false; verbOut.gain.setTargetAtTime(0, ctx.currentTime, .03);
+		setTimeout(() => { try { verb.buffer = makeIR(inside); verbReady = true; } catch { } }, 150); // swap while it is silent: no click
+	}
+
 	// ------------------------------------------------------------ playing
 	// how loud, how muffled and how far left or right something at pos sounds
 	const heard = { g: 1, pan: 0, d: 0 };
@@ -121,16 +151,23 @@ export function createSound(c) {
 		const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = p.buf;
 		src.playbackRate.value = (o.rate || 1) * (1 + (Math.random() - .5) * (o.vary ?? .06));
 		g.gain.value = vol; let out = src;
-		const cut = o.cut || (h.d > 12 ? muffle(h.d) : 0);
+		let cut = o.cut || (h.d > 12 ? muffle(h.d) : 0), v2 = vol;
+		// heard through a car's shell or a building's walls: dull and quieter
+		if (o.pos && box === 1 && h.d > 4) { cut = Math.min(cut || 20000, 2600); v2 *= .72; }
+		if (o.pos && box === 2 && h.d > 25) { cut = Math.min(cut || 20000, 650); v2 *= .45; }
+		if (o.dull) cut = Math.min(cut || 20000, o.dull);
+		g.gain.value = v2;
 		if (cut) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cut; out.connect(f); out = f; }
 		out.connect(g); out = g;
+		let send = null; // far things are mostly echo, near ones mostly direct
+		if (verbOn() && o.verb !== 0) { send = ctx.createGain(); send.gain.value = (o.pos ? .14 + .42 * Math.min(1, h.d / 90) : .18) * (o.verb ?? 1); g.connect(send); send.connect(verbIn); }
 		if (Math.abs(h.pan) > .03 && ctx.createStereoPanner) { const s = ctx.createStereoPanner(); s.pan.value = h.pan; out.connect(s); out = s; }
 		out.connect(bus);
 		// far shots and blasts arrive late, at the speed of sound
 		const t = ctx.currentTime + (o.travel ? Math.min(.6, h.d / 340) : 0) + (o.delay || 0);
 		src.start(t, p.at[key][i], list[i][1]);
 		const n = { src, g, words: list[i][2], end: t + list[i][1] / src.playbackRate.value };
-		live.add(n); src.onended = () => { live.delete(n); out.disconnect(); };
+		live.add(n); src.onended = () => { live.delete(n); out.disconnect(); send?.disconnect(); };
 		return n;
 	}
 	const ok = r => r !== null; // null = the recording is not here yet, false = too quiet to hear
@@ -155,7 +192,7 @@ export function createSound(c) {
 		return ok(play('hits', v > 9 ? 'crash' : 'bump', { vol: clamp(v / 18, .25, 1), pos, ref: 8, max: 130, must: true }));
 	}
 	const boom = (near, pos) => ok(play('blast', 'boom', { vol: 1, near: pos ? 1 : near, pos, ref: 25, max: 420, travel: true, must: true, vary: .15, cut: !pos && near < .8 ? 300 + 7000 * near * near : 0 }));
-	const thunder = () => { if (!need('thunder')) return false; play('thunder', 'thunder', { vol: .8, vary: .2, must: true }); return true; };
+	const thunder = () => { if (!need('thunder')) return false; play('thunder', 'thunder', { vol: .8, vary: .2, must: true, dull: box === 2 ? 420 : box === 1 ? 1700 : 0 }); return true; };
 	const alarm = () => { if (!need('storm')) return false; play('storm', 'alarm', { vol: .55, vary: 0, must: true }); return true; }; // the city's sirens
 	const at = (key, pos, vol = 1) => ok(play('hits', key, { vol, pos, ref: 5, max: 80 })); // glass, metal, stone, wood
 	const horn = (vol = 1, pos = null) => ok(play('car', 'horn', { vol: vol * .7, pos, ref: 9, max: 120, vary: pos ? .12 : 0 }));
@@ -254,9 +291,12 @@ export function createSound(c) {
 		radio();
 		if (ctx.state !== 'running') return;
 		const p = c.player(), pc = p?.car, G = c.game, inside = !!G.inside, dead = !p || p.dead;
+		box = inside ? 2 : pc && !pc.V.bike && !pc.V.light && !pc.wrecked ? 1 : 0;
+		space(inside);
+		if (verbOn()) verbOut.gain.setTargetAtTime(inside ? .5 : .1 + (1 - open) * .5, ctx.currentTime, .4); else if (verb) verbOut.gain.value = 0;
 		// paying in a shop
 		if (cash != null && S.cash < cash && still && ctx.currentTime > cashT) { cashT = ctx.currentTime + .6; foley('cash', .7); } cash = S.cash;
-		if (still) { for (const id in loops) if (!['city', 'sea', 'rain', 'wind'].includes(id)) quiet(id); return; }
+		if (still) { for (const id in loops) if (!AMB.test(id)) quiet(id); return; }
 		// own car
 		if (pc !== wasCar) { if (pc?.V.light || wasCar?.V.light) ; else if (pc && !pc.V.bike) { door(true); if (kindOf(pc) !== 'electric') play('car', 'start', { vol: .5, delay: .25 }); } else if (wasCar && !dead) door(true); wasCar = pc; gear = 0; rpm = 900; }
 		if (pc?.V.light && !inside) { quiet('eng'); quiet('skid'); small('own', pc, .9, 0, 20000); }
@@ -277,6 +317,8 @@ export function createSound(c) {
 			near = Array.from({ length: N }, (_, i) => near[i] && got.includes(near[i]) ? near[i] : null);
 			for (const q of got) if (!near.includes(q)) near[near.indexOf(null)] = q;
 			rider = inside ? null : [...c.cars.filter(q => q !== pc && q.driver), ...others()].filter(q => q.V.light && dd(q) < 900).sort((a, b) => dd(a) - dd(b))[0] || null;
+			for (const q of near) if (q) q._occT = hidden(e, q.pos);
+			const sc = c.siren?.(); sirenOcc = sc && !inside ? hidden(e, sc.pos) : 0;
 			walkers = inside ? [] : [...c.npcs, ...(c.remotes?.() || [])].filter(n => !n.dead && !n.down && !n.car && !n.air && n.pos && n.model?.visible && dd(n) < 120).slice(0, c.isMobile ? 2 : 4);
 			// fetch the voices of the people right next to you before they have to speak
 			let k = 0; for (const n of c.npcs) if (!n.dead && dd(n) < 200 && k++ < 3) need(voiceOf(n, false));
@@ -287,11 +329,13 @@ export function createSound(c) {
 			const h = hear(q.pos, 5, 50), v = Math.abs(q.vf), m = motor(q), r = kindOf(q) === 'electric' ? 300 + v * 80 : 1000 + (v % 13) * 130 + v * 45;
 			// coming closer sounds higher, driving away lower
 			const e = c.camera.matrixWorld.elements, vx = q.vel?.x || 0, vz = q.vel?.y || 0, near_ = h.d > 1 ? (vx * (e[12] - q.pos.x) + vz * (e[14] - q.pos.z)) / h.d : 0;
-			loop('c' + i, m.p, m.k, h.g * (.15 + Math.min(.27, v * .02)) * m.vol, clamp(r / m.rpm, m.lo, m.hi) * clamp(1 + near_ / 340, .85, 1.18), h.pan, Math.min(muffle(h.d), 1200 + v * 220));
+			// behind a building: the sound comes round it, quieter and without its highs
+			const oc = q._occ = (q._occ || 0) + ((q._occT || 0) - (q._occ || 0)) * Math.min(1, dt * 4), cut = Math.min(muffle(h.d), 1200 + v * 220);
+			loop('c' + i, m.p, m.k, h.g * (.15 + Math.min(.27, v * .02)) * m.vol * (1 - oc * .45), clamp(r / m.rpm, m.lo, m.hi) * clamp(1 + near_ / 340, .85, 1.18), h.pan, cut + (Math.min(cut, 800) - cut) * oc);
 		});
 		if (rider) { const h = hear(rider.pos, 3, 30); small('rider', rider, h.g, h.pan, muffle(h.d)); } else quiet('rider');
 		const hz = c.hosing?.(); if (hz && !inside) { const h = hear(hz.pos, 8, 90); loop('hose', 'rain', 'loop', h.g * .55, 1.55, h.pan, muffle(h.d * .7)); } else quiet('hose');
-		const cop = c.siren?.(); if (cop && !inside) { const h = hear(cop.pos, 12, 260); loop('siren', 'siren', 'wail', h.g * .5, 1, h.pan, muffle(h.d * .7)); } else quiet('siren');
+		const cop = c.siren?.(); if (cop && !inside) { const h = hear(cop.pos, 12, 260), oc = sirenOc += (sirenOcc - sirenOc) * Math.min(1, dt * 3), cut = muffle(h.d * .7); loop('siren', 'siren', 'wail', h.g * .5 * (1 - oc * .4), 1, h.pan, cut + (Math.min(cut, 1100) - cut) * oc); } else quiet('siren');
 		// aircraft: your own (louder and higher with the throttle), or the police helicopter
 		const R = !inside && G.ride, own = R && (R.D?.kind === 'heli' || R.D?.kind === 'plane') ? R : null, thr = clamp(own?.D.kind === 'heli' ? own.rpm || 0 : own?.thr || 0, 0, 1), boost = own?.kick || 0;
 		// another player's aircraft
@@ -306,9 +350,17 @@ export function createSound(c) {
 		if (G.ride?.D?.kind === 'boat' && !inside) loop('boat', 'car', 'engine', .3, clamp(.45 + Math.abs(G.ride.v ?? G.ride.sp ?? 0) * .022, .45, 1.3), 0, 1600); else quiet('boat');
 		// surroundings
 		const night = c.night?.() || 0, rain = c.rain() || 0, sea = inside || dead ? 0 : c.sea(c.camera.matrixWorld.elements[12], c.camera.matrixWorld.elements[14]), high = clamp(1 - c.camera.matrixWorld.elements[13] / 160, .1, 1);
-		loop('city', 'city', 'loop', (.5 - night * .2) * (1 - sea * .75) * (1 - green * .45) * high * (inside ? .35 : pc ? .45 : 1), 1, 0, inside ? 500 : pc ? 2500 : 9000);
+		cityField(dt, (.5 - night * .2) * (1 - sea * .75) * (1 - green * .45) * high * (inside ? .35 : pc ? .45 : 1), inside, pc, night, rain, sea, high);
 		if (sea > .02 || loops.sea) loop('sea', 'sea', 'loop', sea * .4 * high, 1, 0, 9000);
-		if (rain || loops.rain) loop('rain', 'rain', 'loop', rain ? (rain > 1 ? .5 : .32) * (inside || pc ? .6 : 1) : 0, 1, 0, inside ? 600 : pc ? 1600 : 12000);
+		if (rain || loops.rain || loops.rainL) {
+			// out in it: two copies of the recording, one in each ear, so the rain is all round you and not in the middle of your head.
+			// Under a car's roof: the drumming right above you, nearer and brighter, and the street outside, dull. Indoors: a low drum on the roof.
+			const rv = rain ? (rain > 1 ? .5 : .32) : 0, roof = box === 1;
+			loop('rain', 'rain', 'loop', inside ? rv * .6 : roof ? rv * .7 : 0, inside ? .82 : 1.14, 0, inside ? 600 : 5200);
+			const side = inside ? 0 : rv * (roof ? .3 : pc ? .45 : .74);
+			loop('rainL', 'rain', 'loop', side, 1, -.72, roof ? 1300 : pc ? 1600 : 12000);
+			loop('rainR', 'rain', 'loop', side, 1.003, .72, roof ? 1300 : pc ? 1600 : 12000);
+		}
 		// storms, tornado, earthquake
 		const w = c.storm?.(), air = inside ? .35 : pc ? .55 : 1; if (w) { const cut = inside ? 500 : pc ? 1500 : 12000; if (w.wind > .02 || loops.wind) loop('wind', 'storm', 'wind', w.wind * air, .92 + w.rush * .25, 0, cut); if (w.howl > .02 || loops.howl) loop('howl', 'storm', 'howl', w.howl * air, 1, 0, cut); if (w.quake > .02 || loops.quake || w.rush > .3) loop('quake', 'storm', 'quake', Math.max(w.quake * 1.2, (w.rush - .3) * .8), 1, 0, 9000); }
 		// parks and woods: birds by day, crickets by night
@@ -328,7 +380,69 @@ export function createSound(c) {
 			if (m < 1 && (q.d += m) > (run ? 1.2 : .74)) { q.d = 0; step(n.pos, run ? .55 : .32, false, false); }
 		}
 	}
-	let walkers = [], rider = null;
+	let walkers = [], rider = null, sirenOcc = 0, sirenOc = 0;
+	const AMB = /^(city|crowd|rain|sea|wind)/; // ambience that goes on while a menu is open
+
+	// is there a building between the listener and p? (a flat ray at ear height, so you hear over low walls and from roofs)
+	const _o = { x: 0, y: 0, z: 0 }, _d = { x: 0, y: 0, z: 0 };
+	function hidden(e, p) {
+		if (!c.wall || !p) return 0;
+		const dx = p.x - e[12], dz = p.z - e[14], d = Math.hypot(dx, dz); if (d < 5) return 0;
+		_o.x = e[12]; _o.y = Math.max(1.3, e[13]); _o.z = e[14]; _d.x = dx / d; _d.y = 0; _d.z = dz / d;
+		return c.wall(_o, _d, d) < d - 3 ? 1 : 0;
+	}
+
+	// ------------------------------------------------------------ the city round you
+	// Four quarters in world directions (east, south, west, north). Each plays its own copy of the traffic recording and of
+	// the crowd, as loud as the cars and people in that quarter, panned to where that quarter is from your ears, duller
+	// behind you, duller where a wall stands right beside you. Plus the far city, the same from every side.
+	const FD = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+	const F = { car: [0, 0, 0, 0], ppl: [0, 0, 0, 0], cd: [0, 0, 0, 0], pd: [0, 0, 0, 0], ray: [60, 60, 60, 60, 60, 60, 60, 60], t: 0, rt: 0 };
+	function spread(W, D, ux, uz, w, d) {
+		for (let k = 0; k < 4; k++) { const q = ux * FD[k][0] + uz * FD[k][1] + .25; if (q > 0) { const s = w * q * q; W[k] += s; D[k] += s * d; } }
+	}
+	function survey(e, inside) {
+		const x = e[12], z = e[14];
+		for (let k = 0; k < 4; k++) F.car[k] = F.ppl[k] = F.cd[k] = F.pd[k] = 0;
+		if (inside) return;
+		for (const q of c.cars) {
+			if (!q.driver || q.wrecked || q.V.light || q === c.player()?.car || !q.pos) continue;
+			const dx = q.pos.x - x, dz = q.pos.z - z, d = Math.hypot(dx, dz); if (d > 260 || d < 1) continue;
+			spread(F.car, F.cd, dx / d, dz / d, (.3 + Math.min(1, Math.abs(q.vf || 0) / 14)) / (1 + d / 28), d);
+		}
+		for (const n of c.npcs) {
+			if (n.dead || n.down || n.car || n.air || !n.pos) continue;
+			const dx = n.pos.x - x, dz = n.pos.z - z, d = Math.hypot(dx, dz); if (d > 90 || d < .5) continue;
+			spread(F.ppl, F.pd, dx / d, dz / d, 1 / (1 + d / 11), d);
+		}
+	}
+	// how enclosed the street is: eight flat rays at ear height (every second)
+	function walls(e) {
+		if (!c.wall) return;
+		_o.x = e[12]; _o.y = Math.max(1.6, e[13]); _o.z = e[14]; let sum = 0;
+		for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; _d.x = Math.cos(a); _d.y = 0; _d.z = Math.sin(a); sum += F.ray[k] = Math.min(60, c.wall(_o, _d, 60)); }
+		open += (clamp(sum / 8 / 60 + Math.max(0, e[13] - 25) / 60, 0, 1) - open) * .5;
+	}
+	function cityField(dt, base, inside, pc, night, rain, sea, high) {
+		const e = c.camera.matrixWorld.elements;
+		if ((F.t -= dt) <= 0) { F.t = .5; survey(e, inside); }
+		if ((F.rt -= dt) <= 0) { F.rt = 1; if (!inside) walls(e); else open = 1; }
+		let rx = e[0], rz = e[2], fx = -e[8], fz = -e[10]; const rl = Math.hypot(rx, rz) || 1, fl = Math.hypot(fx, fz) || 1; rx /= rl; rz /= rl; fx /= fl; fz /= fl;
+		const cars = F.car[0] + F.car[1] + F.car[2] + F.car[3], far = .35 + night * .1; // far: the rest of the city, from all round
+		const total = base * clamp(.62 + cars * .14, .62, 1.12);
+		const ppl = F.ppl[0] + F.ppl[1] + F.ppl[2] + F.ppl[3];
+		const crowd = inside || dead() ? 0 : clamp(ppl / 3.2, 0, 1.15) * .4 * (1 - night * .55) * (rain ? .45 : 1) * (1 - sea * .6) * high * (pc && box === 1 ? .32 : pc ? .7 : 1);
+		for (let k = 0; k < 4; k++) {
+			const pan = clamp(FD[k][0] * rx + FD[k][1] * rz, -1, 1) * .85, back = FD[k][0] * fx + FD[k][1] * fz < -.4, wall = F.ray[k * 2] < 10;
+			const md = F.car[k] > .01 ? F.cd[k] / F.car[k] : 140;
+			let cut = inside ? 500 : pc && box === 1 ? 2500 : Math.min(9000, muffle(md * .55)); if (back) cut *= .62; if (wall && !inside) cut = Math.min(cut, 1500);
+			loop('city' + k, 'city', 'loop', total * Math.sqrt((F.car[k] + far) / (cars + far * 4)) * (wall && !inside ? .7 : 1), 1, inside ? pan * .3 : pan, cut);
+			const pd = F.ppl[k] > .01 ? F.pd[k] / F.ppl[k] : 40;
+			let pc_ = pc && box === 1 ? 1300 : Math.min(7000, muffle(pd * .9)); if (back) pc_ *= .7; if (wall) pc_ = Math.min(pc_, 1600);
+			loop('crowd' + k, 'crowd', 'loop', ppl > .01 ? crowd * Math.sqrt(F.ppl[k] / ppl) : 0, 1, pan * 1.05, pc_);
+		}
+	}
+	const dead = () => { const p = c.player(); return !p || p.dead; };
 	// e-scooter motor, or a bicycle wheel: the freewheel ticks when nobody pedals
 	function small(id, q, g, pan, cut) {
 		const v = Math.abs(q.vf), kick = q.V.light === 'kick', L = loops[id]; if (L && L.kick !== kick) { quiet(id); if (L.g.gain.value > .02) return; try { L.src.stop(); } catch { } L.g.disconnect(); delete loops[id]; }
