@@ -210,8 +210,9 @@ export function createAdmin(c) {
 		world() {
 			sec('수배'); slider('수배 단계', () => game.wanted, v => { game.wanted = v; game.heat = v * 3; if (v) { S.noWanted = false; game.lastSeen = game.time; } }, 0, 5);
 			btn('🚓 수배·경찰 전부 제거', () => { game.wanted = game.heat = 0; for (const q of [...c.cars]) if (q.police && q !== me().car) q.remove(); toast('경찰 철수'); });
-			sec('날씨'); for (const k in c.WX) btn(c.WX[k].name, () => { c.setWeather(k); c.redrawSky(); }, { on: (S.weather || 'clear') === k });
+			sec('날씨', '온라인이면 모두의 날씨가 같이 바뀌어요.'); for (const k in c.WX) if (!c.WX[k].dur) btn(c.WX[k].name, () => { c.setWeather(k); c.redrawSky(); }, { on: (S.weather || 'clear') === k });
 			tog('devWx', '날씨 고정', '저절로 안 바뀜');
+			sec('재난', '누르면 바로 시작해요. 멈추려면 위에서 다른 날씨를 고르세요.'); for (const [k, i] of [['typhoon', '🌀'], ['blizzard', '❄️'], ['flood', '🌊'], ['tornado', '🌪'], ['quake', '🫨']]) btn(`${i} ${c.WX[k].name}`, () => c.setWeather(k), { on: S.weather === k, close: true });
 			sec('시간'); slider('시각', () => S.clock, v => { S.clock = v; c.redrawSky(); }, 0, 1439, 1, v => `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(Math.floor(v % 60)).padStart(2, '0')}`);
 			for (const [t, h] of [['🌅 아침', 7], ['☀️ 낮', 13], ['🌇 노을', 18], ['🌙 밤', 23]]) btn(t, () => { S.clock = h * 60; c.redrawSky(); });
 			btn('⏭ 하루 건너뛰기', () => { S.clock = 420; S.day = ((S.day || 0) + 1) % 7; c.redrawSky(); toast('다음날 아침 7시'); });
