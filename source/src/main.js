@@ -1660,7 +1660,7 @@ function updatePlayerFoot(dt) {
 	if (moving > 4.5) tut.run += dt;
 	// weapons
 	if (p.swim) p.reload = 0; else updateWeapon(dt, aiming); // both hands are busy
-	if (S.view !== 'first' && GP.spec(weapon().type)) { const w = weapon(), h = p.hands; GP.move(p.guns[w.type], w.type, h.o, { kick: h.kick, spin: h.spin, empty: S.ammo[p.weapon].mag <= 0 }); }
+	if (S.view !== 'first' && GP.spec(weapon().type)) { const w = weapon(), h = p.hands; GP.move(p.guns[w.type], w.type, h.o, { kick: h.kick, spin: h.spin, empty: S.ammo[p.weapon].mag <= 0, plain: !p.model.userData.rig }); }
 	for (const t in p.guns) p.guns[t].visible = weapon().type === t && S.view !== 'first' && !handEmpty() && !p.swim;
 	{ const w = weapon(), fp = S.view === 'first', melee = isMelee(w); p.pose({ aim: Math.max(p.aim, p.raise), pitch: p.camPitch, twoHand: !MD.oneHanded(w.base), gun: melee || fp || p.swim || w.base === 'throw' ? null : w.base, melee: w.base === 'melee' && !p.swim, blade: w.blade, fp, reload: p.reload, rl: melee || w.base === 'throw' || !GP.spec(w.type) ? undefined : p.hands.o, limp: game.legHurtT > 0, look: fp ? undefined : p.camYaw }); }
 	p.model.userData.head.visible = S.view !== 'first';
@@ -4442,7 +4442,7 @@ function handleRemote(r, gun, type, reloading, dt) {
 	if (!gun || !GP.spec(type)) return null; const h = r.hands ||= GP.hands(); if (h.type !== type) GP.handle(h, type, 0);
 	if (reloading && !h.R && !h.done) h.R = GP.begin(type, 1, 7, 6); if (!reloading) { h.R = null; h.done = false; } if (r.flash) GP.fired(h, type);
 	if (GP.handle(h, type, dt, name => { if (!['load', 'magdrop', 'dump'].includes(name)) snd.gun(name, r.pos, .8); })) h.done = true;
-	GP.move(gun, type, h.o, { kick: h.kick, spin: h.spin }); return h.o;
+	GP.move(gun, type, h.o, { kick: h.kick, spin: h.spin, plain: !r.model.userData.rig }); return h.o;
 }
 const online = createOnline({
 	handle: handleRemote,

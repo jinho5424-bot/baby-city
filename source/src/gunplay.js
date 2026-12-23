@@ -126,12 +126,13 @@ export function hurry(R) {
 
 // ================================================================ the gun model's own moving parts
 // g: a gun made with makeGun(type, true); o: from sample()/cycle(); kick: 1 right after a shot, 0 once the action is shut again
-export function move(g, type, o, { kick = 0, spin = 0, empty = false, magHand = null } = {}) {
+// plain: a simple figure whose hands don't follow, so a magazine it should be holding is left out
+export function move(g, type, o, { kick = 0, spin = 0, empty = false, magHand = null, plain = false } = {}) {
 	const P = g.userData.parts, G = GUNS[type]; if (!P || !G) return; const put = (p, x, y, z) => { const h = p.userData.home; p.position.set(h.x + x, h.y + y, h.z + z); };
 	if (P.mag) {
 		const m = P.mag, d = G.down; let x = d[0] * o.magOut * .2, y = d[1] * o.magOut * .2, z = d[2] * o.magOut * .2;
 		if (o.magHand) { const h = magHand || [o.hx, o.hy, o.hz]; x = h[0] - G.mag[0]; y = h[1] - G.mag[1]; z = h[2] - G.mag[2]; }
-		put(m, x, y, z); m.rotation.x = -o.magRock; m.visible = !!o.magSeen && (!m.userData.hidden || !!o.magHand && Math.abs(x) + Math.abs(y) + Math.abs(z) > .004);
+		put(m, x, y, z); m.rotation.x = -o.magRock; m.visible = !!o.magSeen && !(plain && o.magHand) && (!m.userData.hidden || !!o.magHand && Math.abs(x) + Math.abs(y) + Math.abs(z) > .004);
 	}
 	const back = Math.max(o.slide, kick, empty && G.hold && !o.busy ? 1 : 0);
 	if (P.slide) put(P.slide, 0, 0, -G.stroke * back);
