@@ -18,6 +18,7 @@ import { person, rooms, dirt } from './skin.js';
 import { buildCityBVH, traceGLSL, LIGHT_AT } from './bvh.js';
 import { createMovers, moversGLSL } from './movers.js';
 import { createGI, giApply } from './gi.js';
+import { WALL_LOOK, wallFx, towerFx, FXAA } from './facades.js';
 
 const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp, sstep = THREE.MathUtils.smoothstep;
@@ -294,7 +295,7 @@ export function createUltra(ctx) {
 
 	// tone mapping, sharpening and colour in one step, like finalGrade() in post.js
 	const grade = () => new THREE.RawShaderMaterial({
-		name: 'UltraGrade', depthTest: false, depthWrite: false,
+		name: 'UltraGrade', depthTest: false, depthWrite: false, defines: isMobile ? { AA: 1 } : {}, // phones get no SMAA: edges are smoothed here
 		uniforms: { tDiffuse: { value: null }, toneMappingExposure: { value: 1 }, time: { value: 0 }, vig: { value: .28 }, hurt: { value: 0 }, px: { value: new THREE.Vector2() } },
 		vertexShader: 'precision highp float; uniform mat4 modelViewMatrix, projectionMatrix; attribute vec3 position; attribute vec2 uv; varying vec2 vUv; void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
 		fragmentShader: /* glsl */`precision highp float; uniform sampler2D tDiffuse; uniform float time, vig, hurt; uniform vec2 px; varying vec2 vUv;
@@ -302,13 +303,21 @@ export function createUltra(ctx) {
 		#include <colorspace_pars_fragment>
 		vec3 tone(vec2 uv) { return sRGBTransferOETF(vec4(ACESFilmicToneMapping(texture2D(tDiffuse, uv).rgb), 1.)).rgb; }
 		float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+		#ifdef AA
+		${FXAA}
+		#endif
 		void main(){
-			vec2 d = vUv-.5; float ca = .0009*dot(d,d)*4.;
+			vec2 d = vUv-.5;
+			#ifdef AA
+			vec3 c = fxaa(vUv, tone(vUv)); // smooth edges first; sharpening would bring the steps back
+			#else
+			float ca = .0009*dot(d,d)*4.;
 			vec3 c = vec3(tone(vUv - d*ca).r, tone(vUv).g, tone(vUv + d*ca).b);
 			// sharpen where the neighbours agree (no halos on hard edges)
 			vec3 a = tone(vUv+vec2(px.x,0.)), b = tone(vUv-vec2(px.x,0.)), e = tone(vUv+vec2(0.,px.y)), f = tone(vUv-vec2(0.,px.y));
 			vec3 mn = min(c,min(min(a,b),min(e,f))), mx = max(c,max(max(a,b),max(e,f)));
 			vec3 w = sqrt(clamp(min(mn, 1.-mx)/max(mx,1e-3), 0., 1.)) * -.14; c = clamp((c + (a+b+e+f)*w)/(1.+4.*w), 0., 1.);
+			#endif
 			// film curve, cool shadows and warm highlights, a little more colour
 			float l = dot(c, vec3(.2126,.7152,.0722));
 			c = mix(c, c*c*(3.-2.*c), .22);
@@ -343,7 +352,9 @@ export function createUltra(ctx) {
 			makeMats(); rain3 = createRain(U, isMobile ? 5000 : 16000); scene.add(rain3.mesh); sea = createSea(U, S3.U, ctx.waterNormals, isMobile); fire = createFire(U, S3.U, isMobile); scene.add(sea.mesh); fireScene.add(fire.mesh); lens = createLens(U, S3.U); nature = createNature(U, isMobile); scene.add(...nature.meshes);
 			sky.visible = false; stars.visible = false; sky2.visible = false; S3.mesh.userData.ultraSky = true; scene.add(S3.mesh); S3.envMesh.scale.setScalar(500); ctx.skyScene.add(S3.envMesh);
 			const M = world().materials;
-			if (M) { patch(M.road, 'road', street(1)); patch(M.mark, 'mark', street(1)); patch(M.walk, 'walk', street(.8)); patch(M.lot, 'lot', street(.9)); patch(world().glassMat, 'pane', pane); }
+			if (M) { patch(M.road, 'road', street(1)); patch(M.mark, 'mark', street(1)); patch(M.walk, 'walk', street(.8)); patch(M.lot, 'lot', street(.9)); patch(world().glassMat, 'pane', pane);
+				for (const k in WALL_LOOK) if (M[k]) patch(M[k], 'facade-' + k, wallFx(U, WALL_LOOK[k])); // building fronts (facades.js)
+				for (const k of ['glassBlue', 'glassDark', 'glassGold', 'office', 'apt']) if (M[k]) patch(M[k], 'tower-' + k, towerFx(U)); }
 		},
 		passes() { return [new GrabPass(), new LightPass()]; },
 		warm() { if (!on) return; const old = renderer.getRenderTarget(); renderer.setRenderTarget(rt.fire); renderer.compile(fireScene, camera); renderer.setRenderTarget(old); }, // explosions: their fire shader is otherwise built at the first blast, which stalls the picture
