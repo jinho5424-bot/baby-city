@@ -63,6 +63,7 @@ import { fastAO, finalGrade, createFpsMeter } from './post.js';
 import { createImpact } from './impact.js';
 import * as GP from './gunplay.js';
 import { createGunFx, createBullets } from './gunfx.js';
+import { createBoomFx } from './boomfx.js';
 import { makeArm, placeArm, showHeld, GRIP } from './viewarms.js';
 import * as FA from './fparms.js';
 import { createShared, serverTime } from './shared.js';
@@ -112,7 +113,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.23.1 「하늘에 멈춤」';
+const GAME_VERSION = 'v2.24.0 「진짜 폭발」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -642,6 +643,7 @@ let fitting = null; // the clothing shop's preview and character looks (fitting.
 let life = null; // clothes, barber/tattoo, stocks (life.js)
 let biz = null; // shops and companies to own (business.js)
 let gfx = null, bullets = null; // smoke, cases, streaks; bullets on their way (gunfx.js)
+let boomfx = null; // fireballs, smoke, flying chunks and scorch marks (boomfx.js)
 let fxi = null; // dents, breakable things, recoil, hit feedback (impact.js)
 let hangarAt = null; // aircraft opened in the hangar shop
 let craft = null; // boats, yacht, helicopter, plane (craft.js)
@@ -659,6 +661,9 @@ async function buildEverything() {
 	marks = DV.createMarks(scene, isMobile ? 300 : 900);
 	buildGrid();
 	gfx = createGunFx({ scene, camera, night, groundY, floorY, mobile: isMobile, sound: (key, p, vol) => snd.gun(key, p, vol) });
+	const _bl = { dir: new V3(), col: new THREE.Color(), amb: new THREE.Color(), night: 0 };
+	boomfx = createBoomFx({ scene, camera, mobile: isMobile, groundY: (x, z) => x > 5000 ? -1e3 : groundY(x, z), smoke: (p, col, s, l) => smoke(p, col, s, l), flame: (p, s, l, v) => fireBlob(p, s, l, v), wind: () => { try { return weather.st.wind; } catch { return null; } },
+		light: () => { const n = night.value; _bl.night = n; _bl.dir.copy(sun.position).sub(sun.target.position).normalize(); _bl.col.copy(sun.color).multiplyScalar(clamp(sun.intensity / 3.2, 0, 1.25) * (1 - n * .9)); _bl.amb.setRGB(.62 - .575 * n, .64 - .57 * n, .68 - .56 * n); return _bl; } });
 	bullets = createBullets({ ray: shootRay, streak: (a, b) => gfx.streak(a, b), hit: bulletHit });
 	fxi = createImpact({ scene, camera, mobile: isMobile, cars, player: () => player, remotes: () => online.on ? online.remotes() : [], smoke, $, sfx: { at: snd.at, thud: sfxThud, glass: sfxGlass, metal: sfxMetal, tick: k => sfxTone(k === 'kill' ? 520 : k === 'head' ? 1500 : 1050, k === 'kill' ? .09 : .03, 'triangle', k === 'kill' ? .12 : .07), shake: v => { game.shake = Math.max(game.shake || 0, v); } } });
 	craft = createCraft({
@@ -2374,9 +2379,7 @@ function dust(p, n) {
 }
 function smoke(p, col = 0x333333, size = 1, life = 2) {
 	if (ultra?.fire) { ultra.fire.smoke(p, col, size, life); return; }
-	const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTex, color: col, transparent: true, opacity: .4, depthWrite: false }));
-	s.position.copy(p); s.scale.setScalar(size * .5); scene.add(s);
-	effects.push({ obj: s, vel: new V3((rand() - .5) * .4, 1.2, (rand() - .5) * .4), life, max: life, grow: size, kind: 'smoke' });
+	boomfx?.smoke(p, col, size, life);
 }
 const flashTex = T.flashSprite(), _zero = new V3(), FLASH = { shotgun: 1.7, dbshotgun: 2, autoshotgun: 1.6, sniper: 1.9, dmr: 1.6, rifle: 1.35, ak: 1.5, lmg: 1.4, revolver: 1.3, heavy: 1.4, launcher: 1.6 };
 // quiet: with a suppressor there is hardly a flash; who: see gunfx.js, only for the player's own gun
@@ -2393,9 +2396,7 @@ function muzzleFlash(p, d, type = 'pistol', quiet = false, who = null) {
 // ---------------------------------------------------------------- car explosions
 function fireBlob(p, size, life, vel, col = 0xff8a30, soft = false) { // soft: a round glow instead of a jagged flash
 	if (ultra?.fire) { ultra.fire.flame(p, size, life, vel); return; }
-	const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: soft ? smokeTex : flashTex, color: col, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
-	s.position.copy(p); s.scale.setScalar(size * .6); s.material.rotation = rand() * 6; scene.add(s);
-	effects.push({ obj: s, vel, life, max: life, size, kind: 'fire', g: 0 });
+	boomfx?.flame(p, size, life, vel);
 }
 function explodeCar(c, quiet = false) { // quiet: one of very many at once, without its own fireball, noise and chain reaction
 	if (c.wrecked) return;
@@ -2404,10 +2405,9 @@ function explodeCar(c, quiet = false) { // quiet: one of very many at once, with
 	const p = c.pos.clone().add(new V3(0, .9, 0)), L = c.V.L || 4;
 	fxi.explode(c);
 	// fireball, debris, smoke
-	if (!quiet) { if (ultra?.fire) ultra.fire.boom(p, 6);
-	else for (let i = 0; i < 18; i++) fireBlob(p.clone().add(new V3((rand() - .5) * L * .7, rand() * 1.2, (rand() - .5) * L * .7)), 2.5 + rand() * 3.5, .6 + rand() * .5, new V3((rand() - .5) * 4, 2 + rand() * 4, (rand() - .5) * 4), i < 7 ? 0xffd590 : 0xff6a1e);
+	if (!quiet) { if (ultra?.fire) ultra.fire.boom(p, 6); else boomfx.boom(p, clamp(L * 1.3, 5, 9), true);
+	boomfx.bits(p, 5, isMobile ? 3 : 6);
 	for (let i = 0; i < 40; i++) spark(p, new V3(rand() - .5, .3 + rand(), rand() - .5).multiplyScalar(10 + rand() * 10), i % 2 ? 0xffc070 : 0xffd080);
-	if (!ultra?.fire) for (let i = 0; i < 12; i++) smoke(p.clone().add(new V3((rand() - .5) * 2, .5 + rand() * 1.5, (rand() - .5) * 2)), 0x161412, 4 + rand() * 3, 3 + rand() * 3);
 	boomLight.position.set(p.x, p.y + 2, p.z); boomLight.intensity = 600; game.boomT = .7; }
 	// charred body (keep the originals so it can be repaired / respawned)
 	c.obj.traverse(o => {
@@ -2443,10 +2443,9 @@ function explodeCar(c, quiet = false) { // quiet: one of very many at once, with
 // what an explosion looks and sounds like, also for the ones other players cause
 function blastFx(p, r) {
 	fxi.blast(p, r);
-	if (ultra?.fire) ultra.fire.boom(p, r * .8);
-	else for (let i = 0; i < 14 + r; i++) fireBlob(p.clone().add(new V3((rand() - .5) * r * .5, rand() * r * .25, (rand() - .5) * r * .5)), 2 + rand() * r * .35, .6 + rand() * .6, new V3((rand() - .5) * 5, 2 + rand() * 5, (rand() - .5) * 5), i < 6 ? 0xffd590 : 0xff6a1e);
+	if (ultra?.fire) ultra.fire.boom(p, r * .8); else boomfx.boom(p, r);
+	boomfx.bits(p, r);
 	for (let i = 0; i < 30; i++) spark(p, new V3(rand() - .5, .3 + rand(), rand() - .5).multiplyScalar(10 + rand() * 14), i % 2 ? 0xffc070 : 0xffd080);
-	if (!ultra?.fire) for (let i = 0; i < 10; i++) smoke(p.clone().add(new V3((rand() - .5) * r * .4, 1 + rand() * 2, (rand() - .5) * r * .4)), 0x161412, 4 + rand() * r * .3, 3 + rand() * 3);
 	boomLight.position.set(p.x, p.y + 3, p.z); boomLight.intensity = 900; game.boomT = .8;
 	game.shake = Math.max(game.shake || 0, clamp(1.3 - camera.position.distanceTo(p) / 60, 0, 1));
 	sfxBoom(clamp(1 - camera.position.distanceTo(p) / 200, .15, 1), p);
@@ -2537,7 +2536,7 @@ function updateEffects(dt) {
 	if (game.glowT > 0 && !(game.boomT > 0) && (game.glowT -= dt) <= 0) boomLight.intensity = 0;
 	if (game.boomT > 0) { game.boomT -= dt; boomLight.color.set(0xff8a3a); boomLight.intensity = Math.max(0, game.boomT / .7) ** 2 * 600; }
 	resolveFxLight();
-	bullets.update(dt); gfx.update(dt); fxi.late(dt);
+	bullets.update(dt); gfx.update(dt); boomfx.update(dt); fxi.late(dt);
 }
 
 // ================================================================ camera
