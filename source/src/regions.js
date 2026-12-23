@@ -13,11 +13,13 @@ const YEL = 0xe8b923, WHT = 0xeeeeea;
 // ---------------------------------------------------------------- materials
 function canvas(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); return c; }
 const tiled = (c, srgb = true) => { const t = T.canvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; if (!srgb) t.colorSpace = THREE.NoColorSpace; return t; };
+const pictures = []; // never drawn on again: phones let go of the source (blackbox.js)
 // facades: one texture tile is 4 floors high and 4 windows wide. Which windows are lit at night is worked out per window in the shader
 function facade(night, draw, o) {
 	const map = tiled(canvas(1024, 1024, g => { g.scale(2, 2); draw(g, 128, false); })), mask = tiled(canvas(256, 256, (g, w) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, w); draw(g, w / 4, true); }), false);
 	const deep = canvas(512, 512, (g, w) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, w); g.filter = 'blur(1.2px) invert(1)'; g.drawImage(mask.image, 0, 0, w, w); }), { lit = .4, cool = '.3', ...look } = o; // the glass lies deeper than what holds it
 	const m = new THREE.MeshStandardMaterial({ map, normalMap: T.normalFrom(deep, 2.2), emissiveMap: mask, emissive: 0xffffff, vertexColors: true, metalnessMap: mask, roughnessMap: null, ...look });
+	pictures.push(m.map, mask, m.normalMap);
 	m.onBeforeCompile = s => {
 		s.uniforms.uNight = night.glow;
 		s.fragmentShader = 'uniform float uNight; float fGlass = 0.; vec2 fTilt = vec2(0.);\n' + s.fragmentShader
@@ -97,7 +99,7 @@ function rects(kind, x0, z0, x1, z1, skip) {
 
 export function buildRegions(tools) {
 	const { scene, B, M, world, night, addInst, solid, sig, boxAt, planeAt, worldUV, sign } = tools;
-	materials(M, night);
+	materials(M, night); (world.bigPictures ??= []).push(...pictures);
 	const rnd = T.rnd, box = (k, x0, y0, z0, x1, y1, z1, c = 0xffffff, uv = 4) => B.add(k, boxAt(x0, y0, z0, x1, y1, z1, uv), c), flat = (k, x0, z0, x1, z1, y, c = 0xffffff, uv = 6) => { // big ones in pieces, so each lies in its own 120 m block
 		if (B.ground) return B.add(k, planeAt(x0, z0, x1, z1, y, uv), c); const nx = Math.ceil((x1 - x0) / 64), nz = Math.ceil((z1 - z0) / 64), w = (x1 - x0) / nx, d = (z1 - z0) / nz;
 		for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) B.add(k, planeAt(x0 + i * w, z0 + j * d, x0 + i * w + w, z0 + j * d + d, y, uv), c);

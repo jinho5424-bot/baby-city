@@ -64,33 +64,43 @@ function lotAt(i, j) {
 const col = new THREE.Color();
 const UNDER = new Set(['road', 'mark', 'walk', 'lot', 'grass', 'sand', 'earth', 'gravel', 'field', 'court', 'track', 'slab', 'line']);
 const SEE_THROUGH = new Set(['glassFront', 'balcony', 'wire', 'water']);
+// one merged geometry that grows as pieces come in, so that no piece has to be kept until the end (phones have little memory)
+class Heap {
+	constructor() { this.n = 0; this.room = 0; }
+	add(geo, r, g, b) {
+		const A = geo.attributes, n = A.position.count, at = this.n, need = at + n;
+		if (need > this.room) {
+			this.room = Math.max(need, this.room * 2, 96);
+			for (const [k, w] of [['p', 3], ['q', 3], ['u', 2], ['c', 3]]) { const old = this[k], a = this[k] = new Float32Array(this.room * w); if (old) a.set(old.subarray(0, at * w)); }
+		}
+		this.p.set(A.position.array, at * 3); this.q.set(A.normal.array, at * 3); this.u.set(A.uv.array, at * 2);
+		for (let i = at * 3, e = need * 3, c = this.c; i < e; i += 3) { c[i] = r; c[i + 1] = g; c[i + 2] = b; }
+		this.n = need;
+	}
+	build() {
+		const g = new THREE.BufferGeometry(), n = this.n;
+		for (const [k, w, name] of [['p', 3, 'position'], ['q', 3, 'normal'], ['u', 2, 'uv'], ['c', 3, 'color']]) { g.setAttribute(name, new THREE.BufferAttribute(this[k].slice(0, n * w), w)); this[k] = null; }
+		return g;
+	}
+}
 class Batch {
 	constructor() { this.g = {}; }
 	add(key, geo, color) {
 		const b = geo.userData.box;
 		if (b && !SEE_THROUGH.has(key) && b.x1 - b.x0 > 3 && b.z1 - b.z0 > 3 && b.y1 - b.y0 > 2.5) world.walls.push(b);
 		geo = MD.clean(geo);
-		const n = geo.attributes.position.count;
-		const c = new Float32Array(n * 3);
 		col.set(color ?? 0xffffff);
-		for (let i = 0; i < n; i++) { c[i * 3] = col.r; c[i * 3 + 1] = col.g; c[i * 3 + 2] = col.b; }
-		geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
-		(this.g[this.ground ? key + '|ground' : key] ||= []).push(geo);
+		// split into spatial chunks so frustum culling still helps
+		const SIZE = this.ground ? 480 : 120, P = geo.attributes.position.array; let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+		for (let i = 0; i < P.length; i += 3) { const x = P[i], z = P[i + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+		const chunks = this.g[this.ground ? key + '|ground' : key] ||= {};
+		(chunks[Math.floor((x0 + x1) * .5 / SIZE) + ',' + Math.floor((z0 + z1) * .5 / SIZE)] ||= new Heap()).add(geo, col.r, col.g, col.b);
 	}
 	build(scene, materials, shadows = true) {
 		for (const id in this.g) {
-			const [k, ground] = id.split('|'), SIZE = ground ? 480 : 120;
-			// split into spatial chunks so frustum culling still helps
-			const chunks = {};
-			for (const geo of this.g[id]) {
-				geo.computeBoundingBox();
-				const c = geo.boundingBox.getCenter(new THREE.Vector3());
-				const key = Math.floor(c.x / SIZE) + ',' + Math.floor(c.z / SIZE);
-				(chunks[key] ||= []).push(geo);
-			}
+			const [k, ground] = id.split('|'), chunks = this.g[id];
 			for (const ck in chunks) {
-				const merged = mergeGeometries(chunks[ck], false);
-				const mesh = new THREE.Mesh(merged, materials[k]);
+				const mesh = new THREE.Mesh(chunks[ck].build(), materials[k]);
 				const [ix, iz] = ck.split(',').map(Number); if (ground) mesh.userData.ground = true; else mesh.userData.chunk = new THREE.Vector3(ix * 120 + 60, 0, iz * 120 + 60);
 				mesh.castShadow = shadows && !ground && !['pond', 'poly', 'track', 'court', 'field', 'slab', 'line', 'road', 'mark', 'grass', 'water', 'sand', 'glassFront', 'shopIn', 'sign', 'lot', 'wire', 'balcony'].includes(k);
 				mesh.receiveShadow = true;
@@ -99,7 +109,7 @@ class Batch {
 				scene.add(mesh);
 			}
 		}
-		this.g = {}; // merged copies are in the scene now: let the thousands of small pieces go
+		this.g = {};
 	}
 }
 
