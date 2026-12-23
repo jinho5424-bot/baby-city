@@ -1,47 +1,17 @@
 // Home interiors: one furnished room per house, built only while the player is inside, plus the furniture shop and placement mode.
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import * as T from './tex.js';
 import * as MD from './models.js';
 import * as AS from './assets.js';
 import { ZONE_X, world } from './world.js';
 import { fishMesh } from './fishing.js';
+import { mat, kit, box, slab, cyl, boxUV, need, have, tidy, curtain, openSurfaces } from './roomkit.js';
+import { PIECES, piece, pieceKit, ready, modelsOf } from './pieces.js';
+import { shell, trim, lampsOf, fittings, fixtures, dressWindow, styleModels } from './interior.js';
+export { mat, kit, box, cyl, tileTex } from './roomkit.js';
 
 const V3 = THREE.Vector3;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const CX = ZONE_X + 1000; // rooms sit far out at sea, where nothing of the island is drawn
-
-// ---------------------------------------------------------------- shared materials (few, so a full room stays cheap)
-const _m = {};
-const std = (k, o) => _m[k] ||= new THREE.MeshStandardMaterial(o());
-export const mat = {
-	wood: () => std('wood', () => ({ color: 0xc9a27a, map: T.wood().map, normalMap: T.wood().normalMap, roughness: .5 })),
-	dark: () => std('dark', () => ({ color: 0x6a4630, map: T.wood().map, normalMap: T.wood().normalMap, roughness: .4 })),
-	white: () => std('white', () => ({ color: 0xeeece6, roughness: .35 })),
-	ceil: () => std('ceil', () => ({ color: 0xe9e6de, roughness: 1 })),
-	black: () => std('black', () => ({ color: 0x17181b, roughness: .35, metalness: .2 })),
-	metal: () => std('metal', () => ({ color: 0xb4b9be, roughness: .3, metalness: .85 })),
-	gold: () => std('gold', () => ({ color: 0xd9ab45, roughness: .25, metalness: .9 })),
-	cloth: () => std('cloth', () => ({ color: 0xd9d4c8, roughness: .95, normalMap: T.fabric().normalMap })),
-	blue: () => std('blue', () => ({ color: 0x34506b, roughness: .95, normalMap: T.fabric().normalMap })),
-	red: () => std('red', () => ({ color: 0x8c2f2b, roughness: .9, normalMap: T.fabric().normalMap })),
-	green: () => std('green', () => ({ color: 0x3f7a3d, roughness: .8 })),
-	felt: () => std('felt', () => ({ color: 0x1d6b45, roughness: 1 })),
-	lamp: () => std('lamp', () => ({ color: 0xfff0d0, emissive: 0xffd79a, emissiveIntensity: 1.6, roughness: .6 })),
-	screen: () => std('screen', () => ({ color: 0x05070a, emissive: 0x2f6f9f, emissiveIntensity: .9, roughness: .15 })),
-	glass: () => _m.glass ||= new THREE.MeshStandardMaterial({ color: 0xbfd8e2, roughness: .05, metalness: .1, transparent: true, opacity: .18, depthWrite: false }),
-	water: () => _m.water ||= new THREE.MeshStandardMaterial({ color: 0x2f8fb8, emissive: 0x1c6f98, emissiveIntensity: .5, roughness: .1, transparent: true, opacity: .4, depthWrite: false }),
-};
-export const box = (w, h, d, r = .025) => new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
-export const cyl = (a, b, h, s = 16) => new THREE.CylinderGeometry(a, b, h, s);
-export function kit() { // collects parts, one merged mesh per material
-	const by = {};
-	const k = {
-		add(m, geo, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) { (by[m] ||= []).push(MD.xf(geo, [x, y, z], [rx, ry, rz])); return k; },
-		build() { const g = new THREE.Group(); for (const m in by) { const o = new THREE.Mesh(MD.merge(by[m]), mat[m]()); o.castShadow = !['glass', 'water', 'lamp'].includes(m); o.receiveShadow = true; g.add(o); } return g; },
-	};
-	return k;
-}
 
 // ---------------------------------------------------------------- furniture: footprint w × d, height h (metres). No h = walk over it.
 const legs = (k, m, w, d, h, r = .03) => { for (const x of [-1, 1]) for (const z of [-1, 1]) k.add(m, cyl(r, r * .8, h, 8), x * (w / 2 - .07), h / 2, z * (d / 2 - .07)); return k; };
@@ -101,8 +71,6 @@ function trophies(S) {
 const SIZES = { base: [7, 6, 2.8, 14], h0: [6, 5.5, 2.7, 12], h1: [8, 7, 2.8, 18], h2: [9.5, 8, 3, 22], h3: [10.5, 9, 3, 26], h4: [12, 10, 3.2, 32], h5: [14, 11, 3.6, 38], h6: [18, 14, 4.2, 50] };
 export const WALLS = [['화이트', '#efebe2', 0], ['베이지', '#d9c6a4', 300], ['세이지 그린', '#93a68c', 300], ['네이비', '#33435e', 500], ['버건디', '#6e2f33', 500], ['차콜', '#3c3f44', 800]];
 export const FLOORS = [['원목 마루', 'wood', '#d2a878', 0], ['다크 월넛', 'wood', '#6d4a34', 900], ['흰 대리석', 'tile', '#ece9e4', 2500], ['검은 대리석', 'tile', '#25272b', 4000], ['회색 카펫', 'rug', '#8b8a88', 600]];
-let _tile = null;
-export function tileTex() { if (_tile) return _tile; const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#f4f4f2'; g.fillRect(0, 0, 256, 256); g.strokeStyle = '#b9bcc266'; for (let i = 0; i < 14; i++) { g.lineWidth = .6 + (i % 3); g.beginPath(); let x = (i * 83) % 256, y = 0; g.moveTo(x, y); while (y < 256) { x += Math.sin(i * 9 + y * .05) * 18; y += 22; g.lineTo(x, y); } g.stroke(); } g.strokeStyle = '#9a9a98'; g.lineWidth = 2; g.strokeRect(0, 0, 256, 256); _tile = new THREE.CanvasTexture(c); _tile.wrapS = _tile.wrapT = THREE.RepeatWrapping; _tile.colorSpace = THREE.SRGBColorSpace; _tile.anisotropy = 4; return _tile; }
 // walls with real window holes, so sunlight falls into the room
 export function wallMesh(len, h, holes, m, th = .16) {
 	const s = new THREE.Shape(); s.moveTo(-len / 2, 0); s.lineTo(len / 2, 0); s.lineTo(len / 2, h); s.lineTo(-len / 2, h); s.closePath();
@@ -120,53 +88,70 @@ export function createHome(ctx) {
 		const [w, d, h, cap] = SIZES[id] || SIZES.base, D = data(id);
 		D.items = D.items.filter(it => FURN[it.t]); // furniture that is no longer sold
 		for (const it of D.items) if (!FURN[it.t].wall) { const [fw, fd] = foot(it); it.x = clamp(it.x, -w / 2 + fw / 2 + .02, w / 2 - fw / 2 - .02); it.z = clamp(it.z, -d / 2 + fd / 2 + .02, d / 2 - fd / 2 - .02); }
-		room = { id, name, w, d, h, cap, D, objs: [] };
-		build(); ctx.openZone({ kind: 'home', name, back, group: room.group, solids: room.solids, h, spawn: new V3(CX + room.door, 0, -d / 2 + 1.9), yaw: 0, light: { y: h - .95, i: 8 + w * d * .14, color: 0xffe2bd, dist: 30 }, env: .42, hemi: .55, sun: true });
+		room = { id, name, w, d, h, cap, D, objs: [], back, stale: true };
+		build(); ctx.openZone({ kind: 'home', name, back, group: room.group, solids: room.solids, h, spawn: new V3(CX + room.door, 0, -d / 2 + 1.9), yaw: 0, cx: CX, light: { y: h - .95, i: .01, color: 0xffe2bd, dist: 30 }, env: 1, hemi: .9, sun: true, look: room.look });
 		if (!S.homeTip) { S.homeTip = 1; toast('🏠 내 집! R로 가구를 사서 꾸미고, 가구 앞에서 F로 사용해요'); }
 	}
 	const foot = it => { const f = FURN[it.t]; return it.r % 2 ? [f.d, f.w] : [f.w, f.d]; };
 	const put = (o, it) => { o.position.set(CX + it.x, FURN[it.t].wall || 0, it.z); o.rotation.y = it.r * Math.PI / 2; };
-	const make = t => { const m = FURN[t].make(S); return m.build ? m.build() : m; };
+	const make = t => piece(t, FURN[t].make, S);
+	// a piece whose models are still on the way shows its plain version and is replaced when they arrive
+	function real(q, t) { // q: { o } as in room.objs or the ghost
+		if (ready(t)) return; const mine = room; need(modelsOf([t])).then(() => {
+			if (room !== mine || !ready(t) || !(room.objs.includes(q) || ghost === q || ghost?.from === q)) return;
+			const old = q.o, o = q.o = make(t); o.position.copy(old.position); o.rotation.copy(old.rotation); for (const c of [...old.children]) if (c.isLineSegments) o.add(c); if (ghost?.from === q) ghost.o = o; if (old.parent) { old.parent.add(o); old.parent.remove(old); } free(old); solids();
+		});
+	}
 	function build() {
 		const { w, d, h, D } = room, g = room.group = new THREE.Group();
-		const wall = new THREE.MeshStandardMaterial({ color: WALLS[D.wall][1], normalMap: T.fabric().normalMap, normalScale: new THREE.Vector2(.35, .35), roughness: .92 });
-		const F = FLOORS[D.floor], fm = new THREE.MeshStandardMaterial({ color: F[2], roughness: F[1] === 'tile' ? .12 : F[1] === 'rug' ? 1 : .42, map: F[1] === 'tile' ? tileTex() : F[1] === 'wood' ? T.wood().map : null, normalMap: F[1] === 'wood' ? T.wood().normalMap : F[1] === 'rug' ? T.fabric().normalMap : null });
-		room.own = [wall, fm];
-		const fg = new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), uv = fg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / 1.2, uv.getY(i) * d / 1.2);
-		const fl = new THREE.Mesh(fg, fm); fl.position.x = CX; fl.receiveShadow = true; g.add(fl);
-		const ceil = new THREE.Mesh(new THREE.BoxGeometry(w + .4, .12, d + .4), mat.ceil()); ceil.position.set(CX, h + .06, 0); ceil.castShadow = true; g.add(ceil);
+		openSurfaces(); const F = FLOORS[D.floor], wallC = WALLS[D.wall][1], R = room.R = { ceil: 'plain', curtain: ['#c8b79c', '#8d9a8a', '#d8cdb8', '#c9b48e', '#d9c3b4', '#a9adb2'][D.wall], hang: w >= 9, chandelier: w >= 14 };
 		const nS = Math.max(1, Math.round(w / 3.4)), ws = [], wh = Math.min(1.9, h - 1.1); for (let i = 0; i < nS; i++) ws.push([(i + .5) / nS * w - w / 2, .75, Math.min(1.9, w / nS - .8), wh]);
-		const side = d > 6 ? [[d * .22, .85, 1.5, wh - .15]] : [];
-		const add = (len, holes, x, z, ry) => { const m = wallMesh(len, h, holes, wall); m.position.set(CX + x, 0, z); m.rotation.y = ry; g.add(m); return m; };
-		add(w, ws, 0, d / 2, 0); add(w, [], 0, -d / 2, Math.PI); add(d, side.map(([x, ...r]) => [-x, ...r]), w / 2, 0, Math.PI / 2); add(d, side, -w / 2, 0, -Math.PI / 2);
-		glassMat ||= new THREE.MeshBasicMaterial({ color: 0xffffff }); const k = kit(), panes = [];
-		const win = (x, y, z, ww, hh, ry) => { const gl = MD.xf(new THREE.PlaneGeometry(ww, hh), [x, y + hh / 2, z], [0, ry + Math.PI, 0]); panes.push(gl); const M = (a, b, W, H) => k.add('white', box(W, H, .07, .01), x + Math.cos(ry) * a, y + hh / 2 + b, z - Math.sin(ry) * a, 0, ry); M(0, hh / 2, ww, .06); M(0, -hh / 2, ww + .12, .07); M(-ww / 2, 0, .06, hh); M(ww / 2, 0, .06, hh); M(0, 0, .04, hh); };
-		for (const [x, y, ww, hh] of ws) { win(x, y, d / 2 + .1, ww, hh, 0); for (const s of [-1, 1]) for (let q = 0; q < 4; q++) k.add('cloth', cyl(.045, .05, hh + .45, 8), x + s * (ww / 2 + .02 + q * .075), y + hh / 2 - .08, d / 2 - .09 - (q % 2) * .03); k.add('black', cyl(.014, .014, ww + .9, 8), x, y + hh + .16, d / 2 - .1, 0, 0, Math.PI / 2); }
-		for (const [z, y, ww, hh] of side) { win(w / 2 + .1, y, z, ww, hh, Math.PI / 2); win(-w / 2 - .1, y, z, ww, hh, -Math.PI / 2); }
-		// door, skirting boards, ceiling lamp
-		room.door = clamp(w * .28, 1, w / 2 - 1); const dz = -d / 2;
-		k.add('dark', box(.96, 2.1, .06), room.door, 1.05, dz + .02).add('white', box(.08, 2.18, .1), room.door - .53, 1.09, dz + .03).add('white', box(.08, 2.18, .1), room.door + .53, 1.09, dz + .03).add('white', box(1.14, .08, .1), room.door, 2.18, dz + .03).add('gold', new THREE.SphereGeometry(.035, 12, 8), room.door - .38, 1.02, dz + .09);
-		k.add('white', box(w, .1, .025, .005), 0, .05, d / 2 - .012).add('white', box(.025, .1, d, .005), w / 2 - .012, .05, 0).add('white', box(.025, .1, d, .005), -w / 2 + .012, .05, 0);
-		for (const x of w > 11 ? [-w / 4, w / 4] : [0]) k.add('lamp', cyl(.26, .26, .07, 28), x, h - .05, 0).add('metal', cyl(.28, .28, .03, 28), x, h - .015, 0);
-		const pm = new THREE.Mesh(MD.merge(panes), glassMat); pm.position.x = CX; g.add(pm);
-		const fx = k.build(); fx.position.x = CX; g.add(fx);
+		const side = d > 6 ? [[d * .22, .85, 1.5, wh - .15]] : [], left = side, right = side.map(([x, ...r]) => [-x, ...r]);
+		// the walls themselves: they keep the sun out except through the windows. What one sees is the shell just inside
+		const add = (len, holes, x, z, ry) => { const m = wallMesh(len, h, holes, mat.white()); m.position.set(CX + x * 1.0005, 0, z * 1.0005); m.rotation.y = ry; g.add(m); return m; };
+		add(w, ws, 0, d / 2, 0); add(w, [], 0, -d / 2, Math.PI); add(d, right, w / 2, 0, Math.PI / 2); add(d, left, -w / 2, 0, -Math.PI / 2);
+		const roof = new THREE.Mesh(new THREE.BoxGeometry(w + .4, .12, d + .4), mat.ceil()); roof.position.set(CX, h + .07, 0); roof.castShadow = true; g.add(roof);
+		glassMat ||= new THREE.MeshBasicMaterial({ color: 0xffffff }); const k = kit(), panes = [], views = [];
+		const win = (to, x, y, z, ww, hh, ry) => { const c = Math.cos(ry), s = Math.sin(ry); to.push(MD.xf(new THREE.PlaneGeometry(ww, hh), [x, y + hh / 2, z], [0, ry + Math.PI, 0])); const M = (a, b, W, H, D = .07) => k.add('white', box(W, H, D, .008), x + c * a, y + hh / 2 + b, z - s * a, 0, ry); M(0, hh / 2 - .03, ww, .06); M(0, -hh / 2 + .03, ww, .06); M(-ww / 2 + .03, 0, .06, hh); M(ww / 2 - .03, 0, .06, hh); M(0, 0, .05, hh); k.add('marble', box(ww + .14, .03, .25, .006), x - s * .105, y - .012, z - c * .105, 0, ry).add('chrome', box(.02, .12, .03, .006), x + c * .05 - s * .05, y + hh / 2, z - s * .05 - c * .05, 0, ry); };
+		ws.forEach(([x, y, ww, hh], i) => { win(views, x, y, d / 2 + .11, ww, hh, 0); dressWindow(k, R, x, y + hh / 2, ww, hh, d / 2, i, Math.PI); });
+		for (const [z, y, ww, hh] of side) for (const s of [-1, 1]) { // net curtains at the side
+			win(panes, s * (w / 2 + .11), y, z, ww, hh, s * Math.PI / 2); k.put(kit().add('sheer', curtain(ww + .2, y - .3, y + hh + .12, z)).add('black', cyl(.01, .01, ww + .4, 8), 0, y + hh + .14, 0, 0, 0, Math.PI / 2), s * (w / 2 - .17), 0, z, -s * Math.PI / 2);
+		}
+		// front door
+		const door = room.door = clamp(w * .28, 1, w / 2 - 1), dz = -d / 2;
+		k.add('dark', box(.96, 2.1, .06, .008), door, 1.05, dz + .02).add('white', box(.09, 2.19, .1, .008), door - .535, 1.095, dz + .03).add('white', box(.09, 2.19, .1, .008), door + .535, 1.095, dz + .03).add('white', box(1.16, .09, .1, .008), door, 2.2, dz + .03);
+		for (const [y, H] of [[.62, .8], [1.6, .72]]) for (const [a, b, W, V] of [[0, H / 2, .66, .02], [0, -H / 2, .66, .02], [-.33, 0, .02, H], [.33, 0, .02, H]]) k.add('wood', box(W, V, .014, .005), door + a, y + b, dz + .055);
+		k.add('black', box(.07, .3, .035, .01), door - .39, 1.1, dz + .065).add('screen', slab(.045, .1, .002), door - .39, 1.17, dz + .084).add('chrome', box(.14, .022, .02, .006), door - .33, 1.0, dz + .1).add('chrome', cyl(.012, .012, .05, 10), door - .39, 1.0, dz + .085, Math.PI / 2).add('chrome', cyl(.012, .012, .012, 12), door, 1.5, dz + .056, Math.PI / 2).add('rubber', box(.8, .012, .5, .005), door, .007, dz + .4).add('dye:#7a6a58', slab(.72, .004, .42), door, .015, dz + .4);
+		const face = (l, m) => { if (!l.length) return; const o = new THREE.Mesh(MD.merge(l), m); o.position.x = CX; g.add(o); }; face(panes, glassMat); face(views, ctx.cityView.back);
 		room.shell = [[CX - w / 2 - .5, -d / 2 - .5, CX + w / 2 + .5, -d / 2], [CX - w / 2 - .5, d / 2, CX + w / 2 + .5, d / 2 + .5], [CX - w / 2 - .5, -d / 2, CX - w / 2, d / 2], [CX + w / 2, -d / 2, CX + w / 2 + .5, d / 2]].map(([x0, z0, x1, z1]) => ({ x0, z0, x1, z1, h: 9, kind: 'building' }));
-		if (w >= 12) { // half wall that splits large homes into two areas
-			const L = d * .42, x = -w * .14, pw = wallMesh(L, h, [], wall); pw.position.set(CX + x, 0, d / 2 - L / 2); pw.rotation.y = Math.PI / 2; g.add(pw); room.shell.push({ x0: CX + x - .01, z0: d / 2 - L, x1: CX + x + .17, z1: d / 2, h: 9, kind: 'building' }); room.part = room.shell.at(-1);
+		const extra = []; if (w >= 12) { // half wall that splits large homes into two areas
+			const L = d * .42, x = -w * .14, G = boxUV(new THREE.BoxGeometry(.16, h, L, 1, Math.ceil(h / .35), Math.ceil(L / .5)), 1.2); extra.push(MD.xf(G, [x + .08, h / 2, d / 2 - L / 2], [0, 0, 0])); k.add('white', box(.184, .1, L + .012, .004), x + .08, .05, d / 2 - L / 2); room.shell.push({ x0: CX + x - .01, z0: d / 2 - L, x1: CX + x + .17, z1: d / 2, h: 9, kind: 'building' }); room.part = room.shell.at(-1);
 		} else room.part = null;
+		const lamps = lampsOf(R, w, d, h), glow = [...ws.map(([x, y, ww, hh]) => [x, y + hh * .7, d / 2 - .15, ww * .5]), ...side.flatMap(([z, y, ww, hh]) => [-1, 1].map(s => [s * (w / 2 - .15), y + hh * .7, z, ww * .4]))];
+		const sh = shell(g, { cx: CX, w, d, h, R, wall: wallC, floor: F[1], floorColor: F[1] === 'wood' ? D.floor ? 0x8a6a56 : 0xffffff : F[1] === 'rug' ? 0xb4b2ae : F[2], solids: [], lamps, extra, holes: [ws, [], left, right], glow });
+		room.own = sh.own; room.relight = sh.relight; trim(k, R, w, d, h);
+		room.look = { w, d, h, floor: F[2], wall: wallC, lamps, lampSize: [.45, .45], glow: 7, warm: 0xffe6c4, windows: [...ws.map(([x, y, ww, hh]) => [x, y + hh / 2, d / 2 - .05, ww, hh]), ...side.flatMap(([z, y, ww, hh]) => [-1, 1].map(s => [s * (w / 2 - .05), y + hh / 2, z, ww, hh, 1]))] };
+		const top = () => { if (room.top) { g.remove(room.top); free(room.top); } const f = kit(); fittings(f, R, w, d, h, lamps); fixtures(f, R, w, d, h, { home: door }); room.top = f.build(); room.top.position.x = CX; room.top.children.forEach(o => { o.castShadow = false; }); g.add(room.top); };
+		room.top = null; top(); const lack = styleModels(R), mine = g; if (!have(lack)) need(lack).then(() => { if (room?.group === mine) top(); });
+		const fx = k.build(); fx.position.x = CX; g.add(fx);
 		room.solids = []; room.objs = [];
-		for (const it of D.items) { const o = make(it.t); put(o, it); g.add(o); room.objs.push({ it, o }); }
+		for (const it of D.items) { const o = make(it.t); put(o, it); g.add(o); const q = { it, o }; room.objs.push(q); real(q, it.t); }
 		solids();
 	}
 	const rect = it => { const [fw, fd] = foot(it); return { x0: CX + it.x - fw / 2, z0: it.z - fd / 2, x1: CX + it.x + fw / 2, z1: it.z + fd / 2 }; };
-	function solids() { room.solids.length = 0; room.solids.push(...room.shell); for (const { it } of room.objs) { const f = FURN[it.t]; if (f.h) room.solids.push({ ...rect(it), h: f.h, kind: 'prop' }); } }
-	const free = o => { if (o.userData.shared) return; o.geometry?.dispose(); o.children.forEach(free); };
-	function dispose() { cancel(); if (!room) return; free(room.group); for (const m of room.own) m.dispose(); room = null; }
-	function rebuild() { const g = room.group; g.parent?.remove(g); free(g); for (const m of room.own) m.dispose(); const sol = room.solids; build(); sol.length = 0; sol.push(...room.solids); room.solids = sol; ctx.scene.add(room.group); game.inside.group = room.group; }
+	const _at = new THREE.Matrix4(), shapes = new Map(); // what one bumps into: the drawn outline of the piece
+	function solids() {
+		room.solids.length = 0; room.solids.push(...room.shell);
+		for (const { it } of room.objs) { const f = FURN[it.t]; if (!f.h) continue; const s = { ...rect(it), h: f.h, kind: 'prop' }; if (PIECES[it.t] && ready(it.t)) { if (!shapes.has(it.t)) shapes.set(it.t, pieceKit(it.t, S)); s.geos = () => shapes.get(it.t).shapes(_at.makeRotationY(it.r * Math.PI / 2).setPosition(CX + it.x, 0, it.z).clone()); } room.solids.push(s); }
+		room.relight(room.solids.map(s => ({ ...s, x0: s.x0 - CX, x1: s.x1 - CX })));
+	}
+	const free = o => { if (o.userData.shared) return; if (o.isInstancedMesh) o.dispose(); o.geometry?.dispose(); o.children.forEach(free); };
+	function dispose() { cancel(); if (!room) return; free(room.group); for (const m of room.own) m.dispose(); room = null; shapes.clear(); mat.tv().emissiveIntensity = 1.1; mat.screen().emissiveIntensity = .9; tidy(); }
+	function rebuild() { const g = room.group; g.parent?.remove(g); free(g); for (const m of room.own) m.dispose(); const sol = room.solids; build(); sol.length = 0; sol.push(...room.solids); room.solids = sol; ctx.scene.add(room.group); game.inside.group = world.zone.group = room.group; game.inside.look = room.look; ctx.outdoors(); }
 
 	// ------------------------------------------------ placement mode
 	function hold(t, from = null) {
-		cancel(); const o = from ? from.o : make(t); ghost = { t, o, r: from ? from.it.r : 0, from, ok: false, it: null };
+		cancel(); const o = from ? from.o : make(t); ghost = { t, o, r: from ? from.it.r : 0, from, ok: false, it: null }; real(from || ghost, t);
 		ghost.box = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(FURN[t].w, FURN[t].h || .9, FURN[t].d)), new THREE.LineBasicMaterial({ color: 0x5dff9a })); ghost.box.position.y = FURN[t].wall ? 0 : (FURN[t].h || .1) / 2; o.add(ghost.box);
 		room.group.add(o); ctx.bar([['f', '놓기'], ['r', '돌리기'], ['x', from ? '팔기 (반값)' : '취소']]);
 	}
@@ -196,7 +181,7 @@ export function createHome(ctx) {
 			if (!ghost.ok) { toast('여기에는 놓을 수 없어요'); return ''; }
 			const g = ghost; ghost = null; g.o.remove(g.box); ctx.bar(null);
 			if (g.from) { Object.assign(g.from.it, it); room.objs.push(g.from); }
-			else { room.D.items.push(it); room.objs.push({ it, o: g.o }); }
+			else { room.D.items.push(it); const q = { it, o: g.o }; room.objs.push(q); real(q, it.t); }
 			solids(); ctx.thud(.3); toast(`${f.name} 배치 완료`); save(); return '';
 		}
 		return `${f.name}${ghost.ok ? '' : ' · 자리가 부족해요'} · 걸어 다니며 위치를 정하세요`;
@@ -224,7 +209,8 @@ export function createHome(ctx) {
 	}
 	function interact(dt) {
 		const p = ctx.player(), n = ctx.night();
-		glassMat.color.setRGB(.95 * (1 - n) + .02, .97 * (1 - n) + .035, 1 * (1 - n) + .08); mat.screen().emissiveIntensity = tvOn ? .9 + Math.sin(game.time * 7) * .12 + Math.sin(game.time * 2.3) * .15 : 0;
+		glassMat.color.setRGB(.95 * (1 - n) + .02, .97 * (1 - n) + .035, 1 * (1 - n) + .08); mat.tv().emissiveIntensity = tvOn ? 1.1 + Math.sin(game.time * 7) * .07 + Math.sin(game.time * 2.3) * .09 : 0;
+		if (room.stale || Math.abs(n - room.seenAt) > .12) { room.stale = false; room.seenAt = n; ctx.outdoors(); ctx.cityView.shoot(room.back.x, { h3: 9, h5: 42, h6: 7 }[room.id] || 4.5, room.back.z + 1.5, 0); } // the street from upstairs
 		for (const q of room.objs) if (q.o.userData.fish) for (const m of q.o.userData.fish) { const t = game.time * .35 + m.userData.p; m.position.set(Math.sin(t) * .66, m.userData.y + Math.sin(t * 2.7) * .04, Math.sin(t * 1.7) * .13); m.rotation.y = (Math.cos(t) > 0 ? Math.PI / 2 : -Math.PI / 2) + Math.sin(game.time * 6 + m.userData.p) * .12; }
 		if (ghost) return updateGhost();
 		if (Math.hypot(p.pos.x - CX - room.door, p.pos.z + room.d / 2) < 1.2) { if (pressed.has('f')) { ctx.leave(); return ''; } const up = room.id === 'base' && world.buildings.find(b => b.type === 'myhome')?.roof; if (up && pressed.has('r')) { ctx.leave(up); return ''; } return `<kbd>F</kbd> 밖으로 나가기${up ? ' · <kbd>R</kbd> 지붕으로 올라가기' : ''}`; }
@@ -256,5 +242,6 @@ export function createHome(ctx) {
 		if (kind === 'homearcade') { ctx.title('🕹️ 우리 집 오락기', '집에서는 공짜예요. 상금은 그대로 받아요.'); for (const [k, n] of [['bowl', '🎳 볼링 (3프레임)'], ['golf', '⛳ 스크린 골프 (3홀)']]) ctx.item(list, '#ff7ac8', n, '', null, true, () => ctx.openMini(k)); return true; }
 		return false;
 	}
-	return { enter, use, interact, shop, dispose, cancel, hold, get ghost() { return ghost; }, get room() { return room; } };
+	const prefetch = id => { openSurfaces(); need(modelsOf(data(id).items.map(i => i.t))); };
+	return { enter, prefetch, use, interact, shop, dispose, cancel, hold, get ghost() { return ghost; }, get room() { return room; } };
 }

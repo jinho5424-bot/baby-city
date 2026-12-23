@@ -8,6 +8,8 @@ import { createFight } from './fight.js';
 import { createFishing } from './fishing.js';
 import { createBuildings } from './buildings.js';
 import { createMetro } from './metro.js';
+import { reflections, setSmall } from './roomkit.js';
+import { setSmall as setSmallGoods } from './goods.js';
 
 const V3 = THREE.Vector3;
 
@@ -25,7 +27,7 @@ export function createLiving(base) {
 		},
 		bar, openZone, leave, goTo(k) { const s = spots[k]; base.setWaypoint(null); base.setWaypoint(s.x, s.z); base.closePhone(); toast(`🧭 ${s.name}까지 길을 표시했어요`); },
 	}));
-	const spots = {};
+	const spots = {}; setSmall(base.isMobile); setSmallGoods(base.isMobile);
 	const fishing = createFishing(ctx); ctx.pier = fishing.pier;
 	const home = createHome(ctx), fight = createFight(ctx), bldg = createBuildings(ctx, home), metro = createMetro(ctx);
 	const rooms = { home, fight, bldg, metro }, room = () => rooms[game.inside.kind];
@@ -68,15 +70,26 @@ export function createLiving(base) {
 	}
 	function leave(roof = null) { // back to the street, or up to a roof exit { x, y, z, yaw }
 		const z = game.inside; if (!z) return; const p = base.player();
-		room().dispose(); scene.remove(z.group); game.inside = null; world.zone = null; base.setFar(4000);
+		room().dispose(); outdoors(); scene.remove(z.group); game.inside = null; world.zone = null; base.setFar(4000);
 		if (roof) p.pos.copy(roof); else p.pos.set(z.back.x, groundY(z.back.x, z.back.z), z.back.z);
 		p.vel.set(0, 0, 0); p.onGround = true; p.yaw = p.camYaw = roof ? roof.yaw : z.backYaw || 0; base.snap(); save();
 	}
-	// one strong lamp (the shared effect light) plus soft fill; adding real lights would recompile every shader
+	// Rooms that say how they look (z.look) get their own reflections, and shadows drawn from close by. The one sun does the work of
+	// the ceiling lamps, from straight above; adding real lights would recompile every shader
+	let mirror = null, sky = null, near = 0, ground = null; const cam = base.sun.shadow.camera, far = cam.right;
+	const frustum = r => { if (near === r) return; near = r; const q = r || far; cam.left = cam.bottom = -q; cam.right = cam.top = q; cam.updateProjectionMatrix(); base.renderer.shadowMap.needsUpdate = true; };
+	function outdoors() { frustum(0); if (ground) base.hemi.groundColor.copy(ground); if (sky) scene.environment = sky; sky = null; mirror?.dispose(); mirror = null; } // the city as it was, for leaving or for the view from a window
+	ctx.outdoors = outdoors;
 	function light(L) {
-		const z = game.inside, n = base.night(); if (!z) return;
-		if (!z.sun) L.sun.intensity = 0; else L.sun.intensity *= .8;
-		L.scene.environmentIntensity = z.env * (z.sun ? 1 - n * .55 : 1); L.hemi.intensity = z.hemi * (z.sun ? 1 - n * .3 : 1); L.hemi.color.set(z.sun ? 0xfff0de : 0xcbb8a4); L.renderer.toneMappingExposure = 1.05;
+		const z = game.inside, n = base.night(); if (!z) return; const K = z.look;
+		if (K) {
+			if (L.scene.environment !== mirror?.texture) { sky = L.scene.environment; mirror ||= reflections(L.renderer, K); L.scene.environment = mirror.texture; }
+			frustum(Math.hypot(K.w, K.d) / 2 + .6);
+			if (z.sun) { L.sun.position.sub(L.sun.target.position); L.sun.target.position.set(z.cx, 0, 0); L.sun.position.add(L.sun.target.position); } // stands still while the player walks about
+			else { L.sun.target.position.set(z.cx, 0, 0); L.sun.position.set(z.cx + 7, 40, -5); L.sun.color.set(K.warm); L.sun.intensity = K.key; }
+		} else if (!z.sun) L.sun.intensity = 0;
+		if (z.sun) L.sun.intensity *= .8;
+		L.scene.environmentIntensity = z.env * (z.sun ? 1 - n * (K ? .2 : .55) : 1); L.hemi.intensity = z.hemi * (z.sun ? 1 - n * (K ? .1 : .3) : 1); L.hemi.color.set(z.sun ? 0xfff0de : K ? K.warm : 0xcbb8a4); L.renderer.toneMappingExposure = 1.05; ground ||= base.hemi.groundColor.clone(); base.hemi.groundColor.set(K ? 0xd6cdc0 : ground);
 		for (const l of L.lamps) l.intensity = 0;
 		if (!L.fx.intensity) { L.fx.position.set(z.kind === 'bldg' ? z.cx : z.spawn.x - (z.kind === 'fight' ? 4 : home.room?.door || 0), z.light.y, z.light.z || 0); L.fx.color.set(z.light.color); L.fx.intensity = z.light.i; L.fx.distance = z.light.dist; }
 	}
@@ -90,8 +103,10 @@ export function createLiving(base) {
 	}
 
 	// ------------------------------------------------ prompts
+	let ready = null;
 	function homePrompt(near) {
 		const h = near(world.pois.home) ? { id: 'base', name: '우리 집', x: world.pois.home.x, z: world.pois.home.z } : base.houses().find(h => near(h)); if (!h) return '';
+		if (ready !== h.id) { ready = h.id; home.prefetch(h.id); }
 		if (pressed.has('r')) { base.sleep(); return ''; }
 		if (pressed.has('f')) { home.enter(h.id, h.name, new V3(h.x, 0, h.z + .6)); return ''; }
 		return `<kbd>F</kbd> ${h.name} 들어가기 · <kbd>R</kbd> 휴식·저장`;

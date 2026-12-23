@@ -7,16 +7,21 @@ const TAN_V = .8, ASPECT = 1.8;
 export function createCityView({ scene, renderer, sun, lamps, night, cars, light }) {
 	const cam = new THREE.PerspectiveCamera(Math.atan(TAN_V) * 2 * 180 / Math.PI, ASPECT, .3, 5000);
 	let rt = null;
-	const mat = new THREE.ShaderMaterial({
-		uniforms: { map: { value: null }, gain: { value: 0 } },
+	const uniforms = { map: { value: null }, gain: { value: 0 } }, make = back => new THREE.ShaderMaterial({ // back: for windows in the wall opposite
+		uniforms, defines: back ? { BACK: 1 } : {},
 		vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
 		fragmentShader: `uniform sampler2D map; uniform float gain; varying vec3 vW;
-			void main(){ vec3 d = vW - cameraPosition; vec2 p = d.xy / max(-d.z, .02) / vec2(${(TAN_V * ASPECT).toFixed(3)}, ${TAN_V.toFixed(3)});
+			void main(){ vec3 d = vW - cameraPosition;
+				#ifdef BACK
+				d.xz = -d.xz;
+				#endif
+				vec2 p = d.xy / max(-d.z, .02) / vec2(${(TAN_V * ASPECT).toFixed(3)}, ${TAN_V.toFixed(3)});
 				gl_FragColor = vec4(texture2D(map, clamp(p * .5 + .5, .002, .998)).rgb * gain * vec3(.93, .97, .96) + .004, 1.);
 				#include <tonemapping_fragment>
 				#include <colorspace_fragment>
 			}`,
 	});
+	const mat = make(false), back = make(true);
 	// x, y, z: just outside the front wall, yaw: the way the front faces. Call while the lights are set for outdoors.
 	function shoot(x, y, z, yaw) {
 		if (!rt) { rt = new THREE.WebGLRenderTarget(1152, 640, { type: THREE.HalfFloatType }); mat.uniforms.map.value = rt.texture; }
@@ -47,5 +52,5 @@ export function createCityView({ scene, renderer, sun, lamps, night, cars, light
 		sh.needsUpdate = true;
 		mat.uniforms.gain.value = renderer.toneMappingExposure / 1.05;
 	}
-	return { mat, shoot };
+	return { mat, back, shoot };
 }
