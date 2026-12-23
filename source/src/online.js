@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import * as MD from './models.js';
 import { showVest } from './armor.js';
 import * as AS from './assets.js';
+import * as CU from './custom.js';
 import * as MO from './motion.js';
 import { Mqtt } from './mqtt.js';
 import { door } from './door.js';
@@ -99,7 +100,7 @@ export function createOnline(ctx) {
 		if (np.distanceTo(r.pos) > (m.cr ? 250 : fast ? 120 : 40)) r.pos.copy(np);
 		{ const a0 = r.s?.c?.a, a1 = m.c?.a; r.turn = a0 === undefined || a1 === undefined ? 0 : Math.max(-3, Math.min(3, Math.atan2(Math.sin(a1 - a0), Math.cos(a1 - a0)) / dts)); }
 		r.tgt.copy(np); r.last = now;
-		r.s = m; r.hp = m.h ?? 100;
+		r.s = m; if (typeof m.lk === 'string') r.lk = m.lk; r.hp = m.h ?? 100;
 		setCar(r, m.c); setCraft(r, m.cr);
 	}
 	function onEvent(m) {
@@ -269,7 +270,7 @@ export function createOnline(ctx) {
 				r.walkT += dt * Math.min(moved, 9) * 2.9;
 				r.k += ((m.k ?? 0) - r.k) * Math.min(1, dt * 10); r.run += ((m.r ?? 0) - r.run) * Math.min(1, dt * 6); r.aim += ((m.a ?? 0) - r.aim) * Math.min(1, dt * 14);
 				const h = r.model; h.visible = cam.distanceTo(r.pos) < 260; if (!h.userData.rig) showHuman(h, cam.distanceTo(r.pos) < 25 ? 'near' : 'far');
-				const near = h.visible && cam.distanceTo(r.pos) < (ctx.avDist?.() || 0); if (near) { AS.wantAvatarIdx(h, m.bd ?? hash(m.n || '') % AS.CITIZENS.length, true); if (h.userData.rig) AS.avatarShadow(h, cam.distanceTo(r.pos) < 30); } else if (h.userData.rig) AS.releaseAvatar(h);
+				const near = h.visible && cam.distanceTo(r.pos) < (ctx.avDist?.() || 0); if (near) { AS.wantAvatarIdx(h, m.bd ?? hash(m.n || '') % AS.CITIZENS.length, true); if (h.userData.rig) CU.put(h, r.lk, m.ad, now / 1000, AS); if (h.userData.rig) AS.avatarShadow(h, cam.distanceTo(r.pos) < 30); } else if (h.userData.rig) AS.releaseAvatar(h);
 				h.position.copy(r.pos); h.rotation.set(0, r.yaw, 0);
 				const wt = m.w && m.w !== 'fist' && !m.sw ? m.w : null;
 				if (wt && !r.guns[wt] && h.userData.handR) { const gun = MD.makeGun(wt); gun.position.set(0, -.08, .02); gun.rotation.set(Math.PI / 2, 0, 0); h.userData.handR.add(gun); r.guns[wt] = gun; }
@@ -287,7 +288,7 @@ export function createOnline(ctx) {
 		for (const [r, cab] of riding) { // passengers, once every vehicle is in its place
 			const h = r.model, d = cam.distanceTo(cab.pos); r.pos.copy(cab.pos); h.visible = d < 90; r.tagY = (cab.V.H || 1.5) + .5 + r.s.rd[1] * .32;
 			if (h.visible) {
-				if (!h.userData.rig) showHuman(h, d < 25 ? 'near' : 'far'); if (d < Math.min(60, ctx.avDist?.() || 0)) AS.wantAvatarIdx(h, r.s.bd ?? hash(r.s.n || '') % AS.CITIZENS.length, true); else if (h.userData.rig) AS.releaseAvatar(h);
+				if (!h.userData.rig) showHuman(h, d < 25 ? 'near' : 'far'); if (d < Math.min(60, ctx.avDist?.() || 0)) AS.wantAvatarIdx(h, r.s.bd ?? hash(r.s.n || '') % AS.CITIZENS.length, true); else if (h.userData.rig) AS.releaseAvatar(h); if (h.userData.rig) CU.put(h, r.lk, r.s.ad, now / 1000, AS);
 				for (const t in r.guns) r.guns[t].visible = false; r.k = r.run = r.aim = r.fall = 0; showVest(h, 0); if (r.chute) { ctx.scene.remove(r.chute); r.chute = null; }
 				ctx.sit(r, cab);
 			}
