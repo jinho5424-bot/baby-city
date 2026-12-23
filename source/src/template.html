@@ -111,6 +111,12 @@ label.chk{display:flex;gap:8px;align-items:center;font-size:14px;margin-top:12px
 .ctrl-grid{display:grid;grid-template-columns:1fr auto;gap:6px 14px;font-size:13px;margin-top:10px;color:#d3dacb}
 .photo{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);padding:12px 18px;display:flex;gap:14px;align-items:center;pointer-events:auto;font-size:14px;z-index:6}
 .photo button{background:#ffffff14;border:1px solid #ffffff30;border-radius:6px;padding:6px 12px}
+body.photoMode>:not(#game):not(#photoBar):not(#photoPad):not(#rotate):not(#recTime):not(#shotFlash){visibility:hidden!important}
+body.photoClean #photoBar,body.photoClean #photoPad{visibility:hidden!important}
+.photo button.lit{background:#e7ca7966;border-color:#e7ca79}#photoRec.lit{background:#d23a3a99;border-color:#ff6a6a}
+#recTime{position:fixed;top:calc(12px + var(--sat));right:calc(14px + var(--sar));z-index:7;padding:4px 10px;border-radius:6px;background:#0008;color:#ff5a5a;font:700 13px system-ui;pointer-events:none}
+#shotFlash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:7}#shotFlash.on{animation:shot .35s ease-out}@keyframes shot{0%{opacity:.75}100%{opacity:0}}
+#photoProg{width:120px;height:8px;border-radius:4px;background:#ffffff22;overflow:hidden;flex:none}#photoProg i{display:block;height:100%;width:0;background:#e7ca79;transition:width .2s}#photoProg.done i{background:#7fd38a}
 .fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .6s;z-index:8;display:flex;align-items:center;justify-content:center;flex-direction:column}
 .fade.on{opacity:1}
 .fade h2{font-size:clamp(30px,calc(6 * var(--vw)),70px);letter-spacing:10px;color:#d99d88;margin:0}
@@ -476,8 +482,11 @@ body.touch #shop:has(.fit) .panel{padding:14px 18px}body.touch #shop:has(.fit) #
 
 <div class="photo glass" id="photoBar" hidden>
 	<span>🎞 패스 트레이싱 포토 모드</span><span id="photoInfo">준비 중…</span>
-	<button id="photoSave">이미지 저장</button><button id="photoExit">종료 [P]</button>
+	<span id="photoProg" hidden><i></i></span><button id="photoQ" hidden>⚡ 빠르게</button>
+	<button id="photoSave">📷 사진 [F]</button><button id="photoRec">⏺ 녹화 [R]</button><button id="photoTrace">🎞 패스 트레이싱 [T]</button><button id="photoHide">👁 숨기기 [H]</button><button id="photoKeep" hidden></button><button id="photoExit">종료 [P]</button>
 </div>
+<div id="recTime" hidden>● REC 0:00</div>
+<div id="shotFlash"></div>
 <div id="photoPad" hidden>
 	<div id="pStick"><div id="pNub"></div></div>
 	<div id="pLift"><button id="pUp" aria-label="상승">▲<br>상승</button><button id="pDn" aria-label="하강">▼<br>하강</button></div>

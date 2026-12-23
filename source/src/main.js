@@ -115,7 +115,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.34.1 「손가락 바로」';
+const GAME_VERSION = 'v2.35.0 「찰칵 드론」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -3984,7 +3984,7 @@ const steps = [
 	{ id: 'exit', t: '하차', d: '멈춘 뒤 F 로 내리세요.', k: ['F'], ok: () => !player.car },
 	{ id: 'buy', t: '무기 받기', d: 'HARBOR RANGE 입구(파란 표시)에서 F 를 누르고 피스톨을 받으세요. 튜토리얼 중엔 무료입니다.', k: ['F'], marker: () => world.pois.gunshop, ok: () => S.weapons[1] && uiOpen !== 'shop' },
 	{ id: 'shoot', t: '사격 연습', d: '사격선(파란 표시)으로 가서 2 키로 피스톨을 꺼내고, 우클릭으로 조준해 좌클릭으로 표적을 3번 맞히세요.', k: ['2', '우클릭', '좌클릭', 'R'], marker: () => world.pois.rangeLine, ok: () => tut.hits >= 3 },
-	{ id: 'photo', t: '레이트레이싱 포토 모드', d: 'P 를 누르면 게임이 멈추고 패스 트레이싱(빛을 실제로 추적하는 레이트레이싱)으로 지금 장면을 그립니다. 멈춰 있으면 점점 선명해지고, WASD·E/Q 로 드론처럼 날며 마우스를 끌어 구도를 잡을 수 있어요. 다시 P 를 누르면 끝납니다.', k: ['P'], ok: () => tut.photo && !photo.active },
+	{ id: 'photo', t: '레이트레이싱 포토 모드', d: 'P 를 누르면 게임이 멈추고 화면의 버튼이 모두 사라집니다. WASD·E/Q 로 드론처럼 날며 마우스를 끌어 구도를 잡고, F 로 사진, R 로 동영상을 찍어요. T 를 누르면 패스 트레이싱(빛을 실제로 추적하는 레이트레이싱)으로 그립니다. 다시 P 를 누르면 끝납니다.', k: ['P'], ok: () => tut.photo && !photo.active },
 	{ id: 'end', t: '튜토리얼 완료!', d: 'M 은 큰 지도, ESC 는 메뉴와 그래픽 설정입니다. 시장의 초록 표시에서 배달 일을 받아 돈을 벌어 보세요. 완료 보상이 지급됩니다.', k: ['M', 'ESC'], ok: () => tut.t > 7 },
 ];
 function startTutorial() {
@@ -4039,35 +4039,55 @@ const photo = { active: false, tracer: null, ptScene: null, samples: 0, drag: fa
 // gathered again around the new spot once the drone has stopped.
 const PFLY = { range: 300, lift: 150, near: .5, rebuild: 45, still: .4, speeds: [2, 4, 8, 14, 24, 40] };
 const ptouch = { id: null, sx: 0, sy: 0, x: 0, y: 0, up: false, dn: false, fast: false, ready: false };
+// Photo mode opens at once with the normal picture and every on-screen control out of the way, so the screen is only the
+// town. Path tracing is an optional switch inside it. Photos and videos are taken from the 3D picture alone, so no
+// buttons, names or timers ever end up in them.
 async function enterPhoto() {
 	if (photo.active) return;
-	if (game.inside) { toast('포토 모드는 밖에서 쓸 수 있어요'); return; }
-	photo.active = true; tut.photo = true;
-	for (const n of npcs) if (n.model.userData.show === 'far') LOD.showHuman(n.model, 'near'); // the ray tracer can't read skinned meshes
-	$('photoBar').hidden = false; $('hud').hidden = true; $('photoInfo').textContent = '장면 준비 중… (몇 초 걸립니다)';
+	photo.active = true; tut.photo = true; photo.trace = false;
+	$('photoBar').hidden = false; $('hud').hidden = true; document.body.classList.add('photoMode');
 	document.exitPointerLock?.();
+	const e = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
+	photo.fly = { yaw: e.y, pitch: e.x, turned: false, vel: new V3(), idle: 0, base: camera.quaternion.clone(), pos: camera.position.clone(), start: camera.position.clone(), center: camera.position.clone(), rebuild: 0, speed: photo.fly?.speed ?? 2 };
+	// what the game draws only for playing: the gun held in first person, markers, hidden head and arms
+	const u = player?.model?.userData;
+	photo.hid = [];
+	const hide = o => { if (o?.visible) { o.visible = false; photo.hid.push(o); } };
+	hide(player?.vm?.group); for (const m of markers) hide(m.group);
+	if (u?.head) u.head.visible = true;
+	if (u?.armsHid) { [u.shL.visible, u.shR.visible] = u.armsHid; u.armsHid = null; u.armsOff = false; }
+	$('photoTrace').classList.remove('lit'); $('photoProg').hidden = $('photoQ').hidden = true;
+	showPhotoPad(); photoUI(true, 3.5);
+	photoSay(isTouch ? '화면을 한 번 탭하면 버튼이 나오고, 가만히 두면 사라져요' : 'H 버튼 숨기기 · F 사진 · R 녹화 · T 패스 트레이싱 · 화면을 클릭하면 버튼이 다시 나와요', 4);
+}
+// path tracing on or off inside photo mode
+async function setTrace(on) {
+	if (!photo.active || on === photo.trace) return;
+	if (on && game.inside) { photoSay('패스 트레이싱은 밖에서만 쓸 수 있어요'); return; }
+	photo.trace = on; $('photoTrace').classList.toggle('lit', on); $('photoProg').hidden = $('photoQ').hidden = !on;
+	if (!on) { photo.ptScene = null; photo.tracer?.reset(); return; }
+	for (const n of npcs) if (n.model.userData.show === 'far') LOD.showHuman(n.model, 'near'); // the ray tracer can't read skinned meshes
+	$('photoInfo').textContent = '패스 트레이싱 준비 중… (몇 초 걸립니다)';
 	await new Promise(r => setTimeout(r, 50));
+	if (!photo.trace) return;
 	try {
 		if (!photo.tracer) {
 			photo.tracer = new WebGLPathTracer(renderer);
-			photo.tracer.tiles.set(2, 2);
-			photo.tracer.bounces = 6;
 			photo.tracer.filterGlossyFactor = .5;
-			photo.tracer.renderScale = Math.min(1, 1 / renderer.getPixelRatio() * 1.0);
 			photo.tracer.dynamicLowRes = true;
 			photo.tracer.minSamples = 1;
-			photo.tracer.fadeDuration = 300;
+			photo.tracer.fadeDuration = 150;
+			photo.tracer.renderDelay = 60;
+			denoiseInto(photo.tracer);
 		}
+		photoQuality();
 		photo.ptScene = buildPTScene();
 		photo.tracer.setScene(photo.ptScene, camera);
-		photo.samples = 0;
-		const e = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
-		photo.fly = { yaw: e.y, pitch: e.x, turned: false, vel: new V3(), idle: 0, base: camera.quaternion.clone(), pos: camera.position.clone(), start: camera.position.clone(), center: camera.position.clone(), rebuild: 0, speed: photo.fly?.speed ?? 2 };
-		showPhotoPad();
+		photo.fly.center.copy(camera.position);
 	} catch (e) {
 		console.error(e);
-		$('photoInfo').textContent = '이 기기에서는 패스 트레이싱을 시작하지 못했습니다';
-		setTimeout(exitPhoto, 2500);
+		photo.ptScene = null; photo.trace = false; $('photoTrace').classList.remove('lit'); $('photoProg').hidden = $('photoQ').hidden = true;
+		photoSay('이 기기에서는 패스 트레이싱을 시작하지 못했어요');
 	}
 }
 function buildPTScene() {
@@ -4132,12 +4152,94 @@ function buildPTScene() {
 function exitPhoto() {
 	if (!photo.active) return;
 	photo.active = false;
-	$('photoBar').hidden = true; $('hud').hidden = false;
+	if (rec.mr) recStop();
+	$('photoBar').hidden = true; $('hud').hidden = false; document.body.classList.remove('photoMode', 'photoClean');
+	for (const o of photo.hid || []) o.visible = true; photo.hid = null;
+	photo.trace = false;
 	if (photo.fly) { camera.position.copy(photo.fly.pos); camera.quaternion.copy(photo.fly.base); camera.updateMatrixWorld(); photo.fly.vel.set(0, 0, 0); }
 	photo.ptScene = null;
 	showPhotoPad();
 	photo.tracer?.reset();
 	lockPointer();
+}
+// ---------------------------------------------------------------- photo speed
+// 빠르게 (default): fewer bounces, a lighter picture size and a stronger clean-up, done at a few dozen samples.
+// 고품질: the old settings (6 bounces, full size), done at several hundred samples.
+// Both trace as many samples per frame as the graphics chip keeps up with, instead of a quarter sample per frame.
+const pq = () => S.photoHQ ? { bounces: 6, trans: 10, scale: 1, target: isMobile ? 256 : 512 } : { bounces: isMobile ? 3 : 4, trans: 4, scale: isMobile ? .6 : .85, target: isMobile ? 32 : 64 };
+const pspf = { n: 1, slow: 0, fast: 0, last: 0 }; // samples per frame, raised while frames stay quick
+function photoQuality() {
+	const pt = photo.tracer; if (!pt) return;
+	const q = pq();
+	pt.tiles.set(1, 1); pt.bounces = q.bounces; pt.transmissiveBounces = q.trans;
+	pt.renderScale = Math.min(1, q.scale / renderer.getPixelRatio());
+	pt.pausePathTracing = false; pt.reset();
+	pspf.n = 1; pspf.slow = pspf.fast = 0;
+	$('photoQ').textContent = S.photoHQ ? '💎 고품질' : '⚡ 빠르게';
+}
+$('photoQ').onclick = () => { S.photoHQ = !S.photoHQ; save(); photoQuality(); photoSay(S.photoHQ ? '고품질: 오래 걸리지만 가장 깨끗해요' : '빠르게: 금방 깨끗한 사진이 나와요'); };
+// Edge-aware clean-up of the traced picture before it is shown: neighbours that look alike are averaged, edges are
+// kept. It is strong at the first samples and fades out as the picture fills in, so the end result keeps its detail.
+const DENOISE = new THREE.ShaderMaterial({
+	uniforms: { map: { value: null }, sigma: { value: 1 }, thr: { value: .1 } },
+	depthTest: false, depthWrite: false, blending: THREE.NoBlending,
+	vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+	fragmentShader: `
+		uniform sampler2D map; uniform float sigma, thr; varying vec2 vUv;
+		vec3 tm(vec3 c) { c = max(c, 0.0); return c / (1.0 + c); }
+		void main() {
+			ivec2 sz = textureSize(map, 0), p = clamp(ivec2(vUv * vec2(sz)), ivec2(0), sz - 1);
+			vec4 c0 = texelFetch(map, p, 0);
+			if (sigma < .35) { gl_FragColor = c0; return; }
+			vec3 g = vec3(0.0); // guide: the 3x3 average, so one bright speck in the middle doesn't decide alone
+			for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) g += tm(texelFetch(map, clamp(p + ivec2(x, y), ivec2(0), sz - 1), 0).rgb);
+			g /= 9.0;
+			int R = int(min(ceil(2.0 * sigma), 6.0));
+			float is2 = .5 / (sigma * sigma), it2 = .5 / (thr * thr), rr = float(R * R) + .5;
+			vec3 acc = vec3(0.0); float z = 0.0;
+			for (int y = -6; y <= 6; y++) for (int x = -6; x <= 6; x++) {
+				float d2 = float(x * x + y * y);
+				if (d2 > rr) continue;
+				vec3 s = texelFetch(map, clamp(p + ivec2(x, y), ivec2(0), sz - 1), 0).rgb;
+				vec3 dc = tm(s) - g;
+				float w = exp(-d2 * is2 - dot(dc, dc) * it2);
+				acc += w * min(max(s, 0.0), vec3(24.0)); z += w;
+			}
+			gl_FragColor = vec4(acc / max(z, 1e-5), c0.a);
+		}`,
+});
+function denoiseInto(pt) {
+	const q = pt._quad, draw = q.render.bind(q), fsq = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), DENOISE), fcam = new THREE.Camera(), rts = new Map();
+	fsq.frustumCulled = false;
+	q.render = r => {
+		const src = q.material.map;
+		if (!src || S.photoDenoise === false) return draw(r);
+		const low = src === pt._lowResPathTracer.target.texture, n = low ? 1 : Math.max(1, pt.samples);
+		DENOISE.uniforms.sigma.value = 5 / Math.sqrt(n) * (S.photoHQ ? .8 : 1);
+		DENOISE.uniforms.thr.value = .3 / Math.sqrt(n) + .015;
+		if (DENOISE.uniforms.sigma.value < .35) return draw(r);
+		const w = src.image.width, h = src.image.height;
+		let rt = rts.get(low);
+		if (!rt || rt.width !== w || rt.height !== h) { rt?.dispose(); rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); rts.set(low, rt); }
+		DENOISE.uniforms.map.value = src;
+		const prev = r.getRenderTarget(), ac = r.autoClear;
+		r.setRenderTarget(rt); r.autoClear = false; r.render(fsq, fcam); r.setRenderTarget(prev); r.autoClear = ac;
+		q.material.map = rt.texture; draw(r); q.material.map = src;
+	};
+}
+// several samples a frame while frames stay quick, fewer when they slow down (keeps the screen and phone responsive)
+function photoSamples(dt) {
+	const pt = photo.tracer, aim = isMobile ? 1 / 30 : 1 / 50;
+	if (pt.samples >= pq().target) { pt.pausePathTracing = true; pt.renderSample(); return; }
+	pt.pausePathTracing = false;
+	if (dt > aim * 1.35) { pspf.fast = 0; if (++pspf.slow > 2) { pspf.n = Math.max(1, pspf.n - 1); pspf.slow = 0; } }
+	else if (dt < aim) { pspf.slow = 0; if (++pspf.fast > 4) { pspf.n = Math.min(isMobile ? 6 : 16, pspf.n + 1); pspf.fast = 0; } }
+	const moving = photo.fly?.vel.lengthSq() > 0 || photo.fly?.idle === 0;
+	const n = moving ? 1 : pspf.n;
+	pt.renderToCanvas = false;
+	for (let i = 1; i < n && pt.samples < pq().target; i++) pt.renderSample();
+	pt.renderToCanvas = true;
+	pt.renderSample();
 }
 const photoBoost = () => keys.has('shift') || ptouch.fast ? 3 : 1;
 function flyPhoto(dt) {
@@ -4170,7 +4272,7 @@ function flyPhoto(dt) {
 	if (moved) {
 		if (f.turned) camera.quaternion.setFromEuler(new THREE.Euler(f.pitch, f.yaw, 0, 'YXZ'));
 		camera.updateMatrixWorld();
-		pt.updateCamera();
+		if (photo.ptScene) pt.updateCamera();
 		f.idle = 0;
 	} else f.idle += dt;
 	// flew away from the gathered scene and stopped: gather it again here (takes a moment, so the text shows first)
@@ -4180,23 +4282,124 @@ function flyPhoto(dt) {
 		catch (e) { console.error(e); }
 		return;
 	}
-	if (f.idle > PFLY.still && !pt.isCompiling && camera.position.distanceTo(f.center) > PFLY.rebuild) {
+	if (photo.ptScene && f.idle > PFLY.still && !pt.isCompiling && camera.position.distanceTo(f.center) > PFLY.rebuild) {
 		f.rebuild = 1; $('photoInfo').textContent = '이 자리 장면 다시 준비 중…';
 	}
 }
 function renderPhoto(dt = 1 / 60) {
-	const pt = photo.tracer; if (!pt || !photo.ptScene) return;
 	if (photo.fly) { flyPhoto(dt); if (photo.fly.rebuild) return; }
-	pt.renderSample();
-	const f = photo.fly, alt = f ? Math.round(camera.position.y - Math.max(0, groundY(camera.position.x, camera.position.z))) : 0;
+	const pt = photo.tracer, f = photo.fly, alt = f ? Math.round(camera.position.y - Math.max(0, groundY(camera.position.x, camera.position.z))) : 0;
 	const how = isTouch ? '조이스틱 이동 · 화면 드래그 시점' : 'WASD 이동 · E/Q 상승·하강 · Shift 빠르게 · 휠 속도 · 드래그 시점';
-	$('photoInfo').textContent = pt.isCompiling ? '셰이더 컴파일 중…' : f && f.vel.lengthSq() > 0 ? `드론 이동 중 · 고도 ${alt}m · ${Math.round(f.vel.length())}m/s` : `샘플 ${Math.floor(pt.samples)} · 반사 ${pt.bounces}회 · 고도 ${alt}m · 속도 ${PFLY.speeds[f?.speed ?? 2]}m/s · ${how}`;
-	if (photo.wantSave) { photo.wantSave = false; const a = document.createElement('a'); a.href = canvas.toDataURL('image/png'); a.download = `eungae-pathtraced-${Date.now()}.png`; a.click(); }
+	let info;
+	if (photo.trace && pt && photo.ptScene) {
+		photoSamples(dt);
+		const tgt = pq().target, done = pt.samples >= tgt && !pt.isCompiling;
+		$('photoProg').firstChild.style.width = `${Math.min(100, pt.samples / tgt * 100).toFixed(1)}%`; $('photoProg').classList.toggle('done', done);
+		info = pt.isCompiling ? '셰이더 컴파일 중…' : f && f.vel.lengthSq() > 0 ? `드론 이동 중 · 고도 ${alt}m · ${Math.round(f.vel.length())}m/s` : done ? `패스 트레이싱 완성 ✓ · 고도 ${alt}m` : `패스 트레이싱 ${Math.floor(pt.samples / tgt * 100)}% (샘플 ${Math.floor(pt.samples)}/${tgt}) · 고도 ${alt}m`;
+	} else if (photo.trace) {
+		info = null; // still getting ready: the text says so
+	} else {
+		// the normal picture, drawn from the drone; time stands still
+		sky.position.copy(camera.position);
+		guarded('photo', () => render(dt));
+		info = f && f.vel.lengthSq() > 0 ? `드론 이동 중 · 고도 ${alt}m · ${Math.round(f.vel.length())}m/s` : `고도 ${alt}m · 속도 ${PFLY.speeds[f?.speed ?? 2]}m/s · ${how}`;
+	}
+	if (photo.say > 0) photo.say -= dt; else if (info) $('photoInfo').textContent = info;
+	if (photo.ui > 0 && (photo.ui -= dt) <= 0 && !photoBusy()) photoUI(false);
+	if (photo.wantShot) { photo.wantShot = false; takeShot(); }
+	if (rec.mr) $('recTime').textContent = `● REC ${fmtRec((performance.now() - rec.t0) / 1000)}`;
 }
+// ---------------------------------------------------------------- clean screen
+// The buttons show for a few seconds after entering or touching them, then step aside. A short tap or click on the
+// picture (not a drag) brings them back; H does the same on a keyboard.
+const photoBusy = () => ptouch.id !== null || ptouch.up || ptouch.dn;
+function photoUI(show, secs = 4) {
+	document.body.classList.toggle('photoClean', !show);
+	photo.ui = show ? secs : 0;
+}
+function photoSay(msg, secs = 2.5) { $('photoInfo').textContent = msg; photo.say = secs; photoUI(true, Math.max(secs, 4)); }
+const ptap = { x: 0, y: 0, t: 0, on: false };
+canvas.addEventListener('pointerdown', e => { if (!photo.active) return; ptap.on = true; ptap.x = e.clientX; ptap.y = e.clientY; ptap.t = performance.now(); });
+canvas.addEventListener('pointerup', e => {
+	if (!photo.active || !ptap.on) return; ptap.on = false;
+	if (Math.hypot(e.clientX - ptap.x, e.clientY - ptap.y) < 10 && performance.now() - ptap.t < 350) photoUI(document.body.classList.contains('photoClean'));
+});
+for (const id of ['photoBar', 'photoPad']) for (const ev of ['pointerdown', 'touchstart']) $(id).addEventListener(ev, () => { if (photo.active) photoUI(true); }, { passive: true });
+function photoKeys() {
+	if (pressed.has('h')) photoUI(document.body.classList.contains('photoClean'));
+	if (pressed.has('f')) photo.wantShot = true;
+	if (pressed.has('r')) recToggle();
+	if (pressed.has('t')) setTrace(!photo.trace);
+}
+// ---------------------------------------------------------------- photos and videos
+const fmtRec = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const stamp = () => { const d = new Date(), z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`; };
+// phones get the share sheet (사진에 저장 on iPhone); computers, or a phone that refuses, get a download
+async function keepFile(blob, name) {
+	const file = new File([blob], name, { type: blob.type });
+	if (isTouch && navigator.canShare?.({ files: [file] })) {
+		try { await navigator.share({ files: [file] }); return true; }
+		catch (e) { if (e.name === 'AbortError') return true; if (e.name === 'NotAllowedError') { offerKeep(blob, name); return false; } }
+	}
+	const url = URL.createObjectURL(blob), a = document.createElement('a');
+	a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+	setTimeout(() => URL.revokeObjectURL(url), 60000);
+	return true;
+}
+// the browser wanted a fresh tap before sharing: a button that does it on the next tap
+function offerKeep(blob, name) {
+	const b = $('photoKeep'); b.hidden = false; b.textContent = blob.type.startsWith('video') ? '🎬 영상 저장' : '📷 사진 저장';
+	photoUI(true, 15);
+	b.onclick = () => { b.hidden = true; keepFile(blob, name); };
+}
+function takeShot() {
+	const flash = $('shotFlash'); flash.classList.remove('on'); void flash.offsetWidth; flash.classList.add('on');
+	navigator.vibrate?.(12);
+	const name = `eungae-${photo.trace ? 'pathtraced' : 'photo'}-${stamp()}.png`;
+	canvas.toBlob(b => { if (b) keepFile(b, name); else photoSay('사진을 만들지 못했어요'); }, 'image/png'); // copies the picture just drawn
+	photoSay('📷 찰칵! 사진을 저장해요', 2);
+}
+$('photoSave').onclick = () => photo.wantShot = true;
+const rec = { mr: null, parts: [], t0: 0, type: '' };
+function recType() {
+	if (!window.MediaRecorder) return null;
+	for (const t of ['video/mp4;codecs=avc1.42E01E', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']) if (MediaRecorder.isTypeSupported?.(t)) return t;
+	return '';
+}
+function recToggle() { if (rec.mr) recStop(); else recStart(); }
+function recStart() {
+	const type = recType();
+	if (type === null || !canvas.captureStream) { photoSay('이 브라우저는 화면 녹화를 지원하지 않아요'); return; }
+	try {
+		const stream = canvas.captureStream(30);
+		const mr = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), videoBitsPerSecond: isMobile ? 8e6 : 14e6 });
+		rec.parts = []; rec.type = mr.mimeType || type || 'video/webm';
+		mr.ondataavailable = e => { if (e.data?.size) rec.parts.push(e.data); };
+		mr.onstop = () => {
+			stream.getTracks().forEach(t => t.stop());
+			const blob = new Blob(rec.parts, { type: rec.type.split(';')[0] }); rec.parts = [];
+			if (!blob.size) { photoSay('녹화된 영상이 없어요'); return; }
+			keepFile(blob, `eungae-video-${stamp()}.${/mp4/.test(rec.type) ? 'mp4' : 'webm'}`);
+		};
+		mr.start(1000);
+		rec.mr = mr; rec.t0 = performance.now();
+		$('recTime').hidden = false; $('photoRec').classList.add('lit'); $('photoRec').textContent = '⏹ 녹화 끝';
+		photoUI(false); // clean screen while recording; the timer isn't part of the video
+	} catch (e) { console.error(e); rec.mr = null; photoSay('녹화를 시작하지 못했어요'); }
+}
+function recStop() {
+	const mr = rec.mr; rec.mr = null;
+	$('recTime').hidden = true; $('photoRec').classList.remove('lit'); $('photoRec').textContent = '⏺ 녹화';
+	try { mr?.stop(); } catch (e) { console.error(e); }
+	photoSay('🎬 녹화 끝, 영상을 저장해요');
+}
+$('photoRec').onclick = recToggle;
+$('photoTrace').onclick = () => setTrace(!photo.trace);
+$('photoHide').onclick = () => photoUI(false);
 function photoSpeed(dir) {
 	const f = photo.fly; if (!f) return;
 	f.speed = clamp(f.speed + dir, 0, PFLY.speeds.length - 1);
-	toast(`드론 속도 ${PFLY.speeds[f.speed]}m/s`);
+	photoSay(`드론 속도 ${PFLY.speeds[f.speed]}m/s`, 1.5);
 }
 // on-screen drone controls for phones: stick to fly, buttons to rise and sink, a toggle for speed
 function showPhotoPad() {
@@ -4231,7 +4434,6 @@ function showPhotoPad() {
 	$('pFast').addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); ptouch.fast = !ptouch.fast; $('pFast').classList.toggle('lit', ptouch.fast); navigator.vibrate?.(8); }, { passive: false });
 }
 $('photoExit').onclick = exitPhoto;
-$('photoSave').onclick = () => photo.wantSave = true;
 
 // ================================================================ main loop
 let last = performance.now(), acc = 0;
@@ -4287,7 +4489,7 @@ function drawFrame(now, raw) {
 	if ((!uiOpen || live) && !photo.active) game.modePrompt = modes.update(dt);
 	if (S.autoRes !== false && (S.quality !== 'ultra' || isMobile)) dynRes(raw); // ultra keeps full sharpness
 	fitView();
-	if (photo.active) { names.place(false); snd.update(dt, true); updateTouchUI(); if (pressed.has('p')) exitPhoto(); pressed.clear(); mouse.clicked = false; renderPhoto(dt); return; }
+	if (photo.active) { names.place(false); snd.update(dt, true); updateTouchUI(); if (pressed.has('p')) exitPhoto(); else photoKeys(); pressed.clear(); mouse.clicked = false; renderPhoto(dt); return; }
 	if (!uiOpen || live) { if (live) { pressed.clear(); mouse.left = mouse.clicked = false; } step(live ? dt : slowMo(dt)); if (live) $('prompt').hidden = true; } else updateTouchUI();
 	snd.update(dt, !!uiOpen && !live);
 	pressed.clear(); mouse.clicked = false;
@@ -4537,7 +4739,7 @@ const TOUCH_TEXT = {
 	exit: '멈춘 뒤 탑승 버튼으로 내리세요.',
 	buy: 'HARBOR RANGE 입구(파란 표시)에서 탑승 버튼(상호작용)을 눌러 피스톨을 받으세요. 튜토리얼 중엔 무료입니다.',
 	shoot: '사격선(파란 표시)으로 가서 무기 버튼으로 피스톨을 꺼내고, 조준 버튼을 켠 뒤 사격 버튼으로 표적을 3번 맞히세요.',
-	photo: '폰을 열고 카메라를 누르면 게임이 멈추고 패스 트레이싱(레이트레이싱)으로 장면을 그립니다. 조이스틱과 상승·하강 버튼으로 드론처럼 날고, 화면을 끌어 구도를 잡으세요. 멈추면 점점 선명해집니다. 다 보면 종료를 누르세요.',
+	photo: '폰을 열고 카메라를 누르면 게임이 멈추고 버튼이 모두 사라집니다. 화면을 한 번 탭하면 버튼이 나와요. 조이스틱과 상승·하강 버튼으로 드론처럼 날고, 화면을 끌어 구도를 잡은 뒤 사진이나 녹화를 누르세요. 다 보면 종료를 누르세요.',
 	end: '왼쪽 위 지도를 누르면 큰 지도가 열리고, 메뉴 버튼은 그래픽 설정입니다. 시장의 초록 표시에서 배달 일을 받아 돈을 벌어 보세요.',
 };
 function setTouchMode(on) {
