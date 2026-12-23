@@ -313,7 +313,7 @@ export function createAdmin(c) {
 	for (const [k, t] of TABS) { const b = el('button', '', t); b.dataset.t = k; b.onclick = () => { S.admTab = k; find.value = ''; armed = null; render(); body.scrollTop = 0; b.scrollIntoView({ block: 'nearest', inline: 'center' }); }; tabs.append(b); }
 	find.oninput = () => { armed = null; render(); body.scrollTop = 0; };
 	for (const k of ['keydown', 'keyup']) find.addEventListener(k, e => { if (e.key !== 'Escape') e.stopPropagation(); });
-	$('admX').onclick = close; $('adminBadge').onclick = open;
+	$('admX').onclick = close; $('adminBadge').onclick = $('admBtn').onclick = open;
 	addEventListener('keydown', e => { if (e.code !== 'Backquote' || e.repeat || !S.admin || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || !(isOpen || c.uiFree())) return; e.preventDefault(); if (isOpen) close(); else open(); });
 	return { open, close, render };
 }

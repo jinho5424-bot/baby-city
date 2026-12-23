@@ -32,7 +32,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .bar>div{height:100%;background:linear-gradient(90deg,#8fcf74,#c7e59a);transition:width .15s}
 .stars{font-size:22px;letter-spacing:3px;color:#efcd78;margin-top:8px;white-space:nowrap}
 .stars.flash{color:#fff2b5;text-shadow:0 0 10px #ff6a3a}
-.mapwrap{position:absolute;left:20px;bottom:20px;padding:8px}
+.mapwrap{position:absolute;left:20px;bottom:20px;padding:8px;pointer-events:auto;cursor:pointer;touch-action:none}
 #minimap{display:block;width:200px;height:200px;border-radius:50%}
 .mapcap{font-size:11px;text-align:center;margin-top:4px;color:#cfd6c5;letter-spacing:1px}
 .objective{position:absolute;left:20px;bottom:268px;max-width:300px;padding:10px 14px;font-size:13px;line-height:1.5;border-left:3px solid #e7ca79}
@@ -123,14 +123,12 @@ label.chk{display:flex;gap:8px;align-items:center;font-size:14px;margin-top:12px
 .xclose{position:sticky;top:0;float:right;margin:-12px -12px 0 8px;width:44px;height:44px;border-radius:50%;border:1px solid #ffffff55;background:rgba(14,24,22,.85);color:#fff;font:800 20px system-ui;z-index:3;cursor:pointer;pointer-events:auto}
 #updBtn{position:fixed;left:50%;top:calc(10px + var(--sat));transform:translateX(-50%);z-index:30;padding:10px 18px;border-radius:22px;border:0;background:#e7ca79;color:#1b1b14;font:800 14px system-ui;box-shadow:0 4px 18px #0008;pointer-events:auto}
 #pad #actBtn{position:absolute;left:0;right:0;margin:0 auto;bottom:calc(120px + var(--sab));width:max-content;height:auto;padding:12px 22px;border-radius:24px;background:#e7ca79;color:#1b1b14;font:800 15px system-ui}
-#onBadge{position:fixed;left:50%;transform:translateX(-50%);top:calc(6px + var(--sat));font:700 12px system-ui;color:#fff;background:#0a3a5acc;border:1px solid #6cc4ff66;border-radius:12px;padding:3px 10px;z-index:21;pointer-events:none}
+#topBar{position:fixed;left:50%;transform:translateX(-50%);top:calc(6px + var(--sat));display:flex;gap:8px;align-items:center;white-space:nowrap;z-index:21;pointer-events:none}body.touch #topBar{display:none}
+#onBadge{font:700 12px system-ui;color:#fff;background:#0a3a5acc;border:1px solid #6cc4ff66;border-radius:12px;padding:3px 10px}
+#adminBadge{font:800 12px system-ui;letter-spacing:1px;color:#ffd75e;background:#000a;border:1px solid #ffd75e66;padding:3px 10px;border-radius:12px;pointer-events:auto;cursor:pointer}
 #chatLog{position:fixed;left:calc(262px + var(--sal));bottom:calc(14px + var(--sab));max-width:min(60vw,460px);font:600 13px system-ui;color:#fff;text-shadow:0 1px 3px #000,0 0 2px #000;z-index:21;pointer-events:none;display:flex;flex-direction:column;gap:2px}
 #chatLog div{background:#0006;border-radius:6px;padding:2px 8px;width:fit-content;max-width:100%;overflow-wrap:anywhere}
-#chatBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(30% + var(--sab));width:min(92vw,520px);display:flex;gap:6px;z-index:40}
-#chatBar input{flex:1;padding:10px 12px;border-radius:10px;border:1px solid #ffffff40;background:#000c;color:#fff;font-size:16px}
-#chatBar button{padding:0 16px;border-radius:10px;border:0;background:#2b8fd6;color:#fff;font:700 15px system-ui}
 body.touch #chatLog{left:50%;transform:translateX(-50%);bottom:auto;top:calc(94px + var(--sat));align-items:center;max-width:70vw}
-body.touch #onBadge{top:calc(54px + var(--sat))}
 #shield{position:fixed;left:50%;transform:translateX(-50%);top:calc(34px + var(--sat));font:700 13px system-ui;color:#dff3ff;background:#0b4f86d9;border:1px solid #7fc8ff;border-radius:14px;padding:4px 12px;z-index:21;pointer-events:none;white-space:nowrap}body.touch #shield{top:auto;bottom:calc(8px + var(--sab))}
 #phone{z-index:12}
 .phoneBody{width:min(340px,calc(92 * var(--vw)));height:min(640px,calc(90 * var(--vh)));border-radius:34px;background:#0d1413;border:3px solid #2c3533;box-shadow:0 20px 60px #000c,inset 0 0 0 2px #000;padding:14px 14px 18px;display:flex;flex-direction:column;overflow:hidden}
@@ -143,6 +141,8 @@ body.touch #onBadge{top:calc(54px + var(--sat))}
 .phBank div{display:flex;justify-content:space-between;padding:10px 4px;border-bottom:1px solid #ffffff1a;font-size:14px}.phBank b{color:#e7ca79}
 .phMsg{font-size:12px;padding:7px 2px;border-bottom:1px solid #ffffff14}.phMsg small{opacity:.6}
 .phChat{display:flex;flex-direction:column;gap:6px;max-height:calc(100% - 120px);min-height:180px;overflow:auto;padding:4px 0 8px}.phChat div{max-width:78%;padding:8px 11px;border-radius:16px;font-size:13px;line-height:1.4;word-break:break-word}.phChat .me{align-self:flex-end;background:#3a7bff;color:#fff;border-bottom-right-radius:4px}.phChat .them{align-self:flex-start;background:#2c3436;border-bottom-left-radius:4px}
+/* touch: the message box sits above the messages, newest first, so the on-screen keyboard covers neither */
+body.touch .phTalk{display:flex;flex-direction:column}body.touch .phTalk .phBack{align-self:flex-start}body.touch .phTalk .phInput{order:1;margin:4px 0 8px}body.touch .phTalk .phChat{order:2;flex:1;min-height:0;max-height:none}
 .phInput{display:flex;gap:6px;margin-top:6px}.phInput input{flex:1;min-width:0;padding:10px 12px;border-radius:18px;border:1px solid #ffffff33;background:#0e1514;color:#fff;font-size:16px}.phInput button{border:0;border-radius:18px;padding:0 14px;background:#e7ca79;font-weight:800}
 #pad #gears{position:absolute;right:calc(262px + var(--sar));bottom:calc(18px + var(--sab));display:flex;flex-direction:column;gap:4px}#pad:not(.driving) #gears{display:none}
 #pad #gears button{width:40px;height:30px;border-radius:8px;font:800 14px system-ui}#pad #gears button.on{background:#e7ca79;color:#1b1b14}
@@ -164,7 +164,6 @@ body.touch #onBadge{top:calc(54px + var(--sat))}
 @media(max-height:480px){.rankp{padding:10px 14px}.rankp h2{font-size:17px;margin:0}#rkTabs{flex-wrap:nowrap;overflow-x:auto;margin-right:48px}#rkTabs button{white-space:nowrap;padding:5px 10px;flex:none}.rankp #rkSub{margin:0 0 4px}.rkRow{padding:4px 8px}#rkMe{padding-top:3px;margin-top:3px}}
 .netp{max-height:86vh;overflow:auto;width:min(560px,94vw)}.netp h3{margin:12px 0 6px;font-size:15px}.netp .row{display:flex!important;justify-content:space-between;align-items:center;gap:8px;margin:4px 0;padding:4px 0}.netp .row>span:first-child{flex:1;min-width:0;text-align:left}.netp .row small{display:block}.netp .btn{width:auto;display:inline-block;margin:4px 4px 0 0}
 .netp .dim{opacity:.7;font-size:12px}.netp .btn.sm{padding:4px 10px;font-size:13px;flex:none}.netp input{padding:6px 8px;border-radius:6px;border:1px solid #ffffff30;background:#0008;color:#fff;font-size:16px;flex:1}
-#chatBar #chatMode{background:#3a4b5a;padding:0 10px}
 #fps{position:fixed;right:calc(6px + var(--sar));bottom:calc(17px + var(--sab));font:600 10px/1.35 ui-monospace,monospace;color:#b8ffb8;text-shadow:0 1px 2px #000,0 0 3px #000;text-align:right;white-space:pre;pointer-events:none;z-index:101}
 #lockHint{position:fixed;left:50%;top:58%;transform:translateX(-50%);padding:12px 20px;font:700 15px system-ui;white-space:nowrap}
 #ver{position:fixed;right:calc(6px + var(--sar));bottom:calc(3px + var(--sab));font:600 10px system-ui;color:#ffffff80;text-shadow:0 1px 2px #000;pointer-events:none;z-index:101}
@@ -197,7 +196,8 @@ canvas#game{touch-action:none}
 #pad .right{position:absolute;right:calc(16px + var(--sar));bottom:calc(20px + var(--sab));display:grid;grid-template-columns:56px 56px 76px;gap:10px;align-items:end;justify-items:center}
 #pad #fireBtn{width:76px;height:76px;background:rgba(170,60,50,.7);font-size:14px}
 #pad .top{position:absolute;top:calc(10px + var(--sat));left:0;right:0;justify-content:center;display:flex;gap:8px}
-#pad .top button{border-radius:12px;width:58px;height:38px}
+#pad .top button{border-radius:12px;width:58px;height:38px;position:relative}#pad #admBtn{width:auto;padding:0 12px;color:#ffd75e;border-color:#ffd75e80;white-space:nowrap}
+#phNew{position:absolute;right:-6px;top:-6px;min-width:18px;height:18px;box-sizing:border-box;padding:0 4px;border-radius:9px;background:#e0341f;font:800 11px/18px system-ui;text-align:center}.phApp span{position:relative}.phApp u{position:absolute;right:-5px;top:-5px;min-width:20px;height:20px;box-sizing:border-box;padding:0 5px;border-radius:10px;background:#e0341f;font:800 12px/20px system-ui;text-decoration:none}
 #arrows{position:absolute;left:calc(18px + var(--sal));bottom:calc(30px + var(--sab));display:flex;gap:12px}#pad #arrows button{width:80px;height:80px;border-radius:18px;font-size:26px}body.arrows #steer,body:not(.arrows) #arrows{display:none!important}
 #pad.driving .foot{display:none}
 #pad:not(.driving) .drive{display:none}
@@ -206,12 +206,15 @@ body.touch.trip .objective{display:block!important;left:50%;bottom:calc(8px + va
 body.touch .mapwrap{left:calc(8px + var(--sal));top:calc(8px + var(--sat));bottom:auto}
 body.touch #minimap{width:110px;height:110px}
 /* blurring what lies behind costs a phone another copy of the screen for every button and window */
-body.touch *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}body.touch .glass{background:rgba(14,24,22,.8)}body.touch .overlay:not(#lock){background:rgba(6,12,11,.72)}body.touch:has(.overlay:not([hidden])) :is(#fps,#onBadge,#shield,#toast){visibility:hidden}
+body.touch *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}body.touch .glass{background:rgba(14,24,22,.8)}body.touch .overlay:not(#lock){background:rgba(6,12,11,.72)}body.touch:has(.overlay:not([hidden])) :is(#fps,#shield,#toast){visibility:hidden}
 #crashNote{border:1px solid #ffb35e80;border-radius:8px;padding:10px 12px;margin-bottom:12px}#crashNote p{margin:6px 0;user-select:text;-webkit-user-select:text}
 body.touch .top{display:none}
+/* touch: no empty stars and "not wanted" line, and other players' lines don't cover the phone or the map */
+body.touch .stats.calm :is(#stars,#wantedText){display:none}body.touch:has(:is(#phone,#bigmap,#admin):not([hidden])) #chatLog{visibility:hidden}
+.mapwrap::after{content:"⤢";position:absolute;right:4px;bottom:4px;width:26px;height:26px;border-radius:50%;background:#0e1816;border:1px solid #ffffff50;font:700 15px/26px system-ui;text-align:center;color:#f0eee3}
 body.touch .stats{transform:scale(.62);transform-origin:top right;right:calc(8px + var(--sar));top:calc(8px + var(--sat));max-width:270px}
 /* a phone held sideways: map, buttons and status side by side at the top, frame rate under the map, chat at the bottom between the controls */
-body.touch:not(.pui) #pad .top{left:calc(138px + var(--sal));right:calc(184px + var(--sar));gap:6px}body.touch:not(.pui) #pad .top button{flex:0 1 58px;min-width:0}
+body.touch:not(.pui) #pad .top{left:calc(138px + var(--sal));right:calc(184px + var(--sar));gap:6px}body.touch:not(.pui) #pad .top button:not(#admBtn){flex:0 1 58px;min-width:0}
 body.touch:not(.pui) #chatLog{top:auto;bottom:calc(42px + var(--sab));max-width:min(330px,calc(100 * var(--vw) - 480px));font-size:12px}body.touch:not(.pui) #chatLog div:nth-last-child(n+4){display:none}
 body.touch:not(.pui) .toast{top:calc(82px + var(--sat));max-width:50%;padding:7px 16px;font-size:14px}
 body.touch:not(.pui) #fps{right:auto;left:calc(12px + var(--sal));bottom:auto;top:calc(134px + var(--sat));text-align:left}
@@ -254,7 +257,7 @@ body.touch #shop:has(.fit) .panel{padding:14px 18px}body.touch #shop:has(.fit) #
 .fitS{display:grid;grid-template-columns:86px 1fr;align-items:center;gap:10px;min-height:42px;font-size:13px}.fitS input{width:100%;height:28px;accent-color:#ecd79b}
 .btyCard{display:flex;gap:12px;align-items:center;margin:4px 0 10px}.btyCard img{width:96px;height:118px;object-fit:cover;border-radius:10px;background:#0006;border:2px solid #e7ca79}.btyCard b{display:block;font-size:24px;color:#ecd79b}.btyCard small{display:block;font-size:12px;line-height:1.55;color:#d5dccd}
 .btyMap{width:100%;border-radius:12px;display:block;margin-bottom:8px}
-#pad.editing button[hidden]:not(#fsBtn){display:block!important}
+#pad.editing button[hidden]:not(#admBtn){display:block!important}
 #pad.editing:not(.driving) .drive,#pad.editing.driving .foot:not(#stick),#pad.editing.driving:not(.flying) #stick{display:none!important}
 #pad.editing #stick,#pad.editing #steer,#pad.editing #gears,#pad.editing button{outline:2px dashed #ffffff80;outline-offset:2px}
 #pad.editing #gears button{outline:0}
@@ -286,7 +289,7 @@ body.touch #shop:has(.fit) .panel{padding:14px 18px}body.touch #shop:has(.fit) #
 		<div class="bar" id="escapeBar" hidden><div id="escape" style="width:0;background:#9fd7c9"></div></div>
 	</div>
 	<div class="objective glass" id="objective"></div>
-	<div class="mapwrap glass" style="border-radius:50%;padding:6px"><canvas id="minimap" width="400" height="400"></canvas></div>
+	<div class="mapwrap glass" id="mapTap" role="button" aria-label="큰 지도 열기" style="border-radius:50%;padding:6px"><canvas id="minimap" width="400" height="400"></canvas></div>
 	<div class="glass" id="modeHud" hidden><div class="r"><img id="modeImg" alt="" hidden><div><div id="modeTitle"></div><div><span id="modeBig"></span><span id="modeBars" hidden></span></div></div></div><div id="modeLine"></div><div class="bar" hidden><div id="modeHp"></div></div><div id="modeSub"></div><canvas id="modeMap" width="400" height="300" hidden></canvas></div>
 	<div class="cross" id="cross"><i></i><i></i><i></i><i></i></div>
 	<div id="hitX"><i></i><i></i><i></i><i></i></div>
@@ -321,7 +324,7 @@ body.touch #shop:has(.fit) .panel{padding:14px 18px}body.touch #shop:has(.fit) #
 	</div>
 </div>
 <div class="hitflash" id="hitflash"></div>
-<div id="adminBadge" hidden style="position:fixed;left:50%;bottom:calc(6px + var(--sab));transform:translateX(-50%);z-index:6;font:800 11px system-ui;letter-spacing:2px;color:#ffd75e;background:#000a;padding:3px 10px;border-radius:10px;pointer-events:auto;cursor:pointer" role="button">👑 관리자 [`]</div>
+<div id="topBar"><div id="adminBadge" hidden role="button">👑 관리자 [`]</div><div id="onBadge" hidden></div></div>
 <div id="pad" hidden>
 	<div id="stick" class="foot"><div id="nub"></div></div><button id="runBtn" class="foot">달리기</button>
 	<div id="flyBtns" class="drive"><button data-key=" " id="flyUp">상승 ▲</button><button data-key="c" id="flyDn">하강 ▼</button><button data-key="x" id="flyFire" hidden>🚀 미사일</button><button data-key="aim" id="flySight" hidden>폭격<br>조준</button><button data-key="b" id="flyCarpet" hidden>융단폭격</button><button data-key="g" id="flyFlare" hidden>🎇 플레어</button></div>
@@ -330,7 +333,7 @@ body.touch #shop:has(.fit) .panel{padding:14px 18px}body.touch #shop:has(.fit) #
 	<button data-key="b" id="lampBtn" class="drive lamp" data-lamp="0" aria-label="전조등"><svg viewBox="0 0 32 24" aria-hidden="true"><path d="M17 3 H20 C27 3 30 8 30 12 S27 21 20 21 H17 Z" fill="none"/><path class="lo" d="M13 5 L3 8 M13 10 L3 13 M13 15 L3 18 M13 20 L3 23"/><path class="hi" d="M13 4.5 H2 M13 9.5 H2 M13 14.5 H2 M13 19.5 H2"/></svg></button>
 	<div id="arrows" class="drive"><button data-key="a" aria-label="왼쪽">◀</button><button data-key="d" aria-label="오른쪽">▶</button></div>
 	<div id="steer" class="drive"><div id="wheel"><svg viewBox="-60 -60 120 120" width="100%" height="100%"><circle r="52" fill="none" stroke="#e8e2c8" stroke-opacity=".85" stroke-width="10"/><circle r="52" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="2"/><path d="M-50 4 L-14 10 L0 34 L14 10 L50 4" fill="none" stroke="#e8e2c8" stroke-opacity=".8" stroke-width="9" stroke-linejoin="round"/><circle r="13" fill="#1b2421" stroke="#e8e2c8" stroke-opacity=".8" stroke-width="3"/><rect x="-4" y="-60" width="8" height="14" rx="3" fill="#e7ca79"/></svg></div></div>
-	<div class="top"><button data-key="v">시점</button><button data-key="t">폰</button><button data-key="z" id="slowBtn">슬로우</button><button data-key="m">지도</button><button data-key="p">포토</button><button data-key="escape">메뉴</button><button id="chatBtn" hidden>채팅</button><button data-key="k" id="netBtn" hidden>온라인</button><button id="fsBtn" hidden>전체<br>화면</button></div>
+	<div class="top"><button data-key="v">시점</button><button data-key="t">폰<i id="phNew" hidden></i></button><button data-key="escape">메뉴</button><button id="admBtn" hidden>👑 관리자</button></div>
 	<button data-key="r" id="actBtn" class="act" hidden>정비소</button>
 	<div class="right">
 		<button data-key="tab">무기</button><button data-key="r" class="foot">장전</button><button data-key="aim" id="aimBtn" class="foot">조준</button>
@@ -432,17 +435,15 @@ body.touch #shop:has(.fit) .panel{padding:14px 18px}body.touch #shop:has(.fit) #
 </div>
 
 <div id="admin" hidden role="dialog" aria-label="관리자 화면"><div class="admTop"><h2>👑 관리자</h2><input id="admFind" type="search" autocomplete="off" placeholder="기능 찾기"><button class="xclose" id="admX" aria-label="닫기">✕</button></div><div id="admStat"></div><div id="admTabs"></div><div id="admBody"></div></div>
-<div id="onBadge" hidden></div>
 <div id="shield" hidden></div>
 <div id="askBar" hidden><span id="askText"></span><button id="askYes"></button><button id="askNo">닫기</button></div>
 <div id="netInvite" hidden><span id="netInviteText"></span><button id="netInviteYes">수락</button><button id="netInviteNo">거절</button></div>
 <div class="overlay" id="net" hidden><div class="panel glass netp"><button class="xclose" id="netX" aria-label="닫기">✕</button><h2>🌐 온라인 플레이 <small style="font-size:12px;opacity:.7">[K]</small></h2><div id="netBody"></div></div></div>
 <div class="overlay" id="rank" hidden><div class="panel glass rankp"><button class="xclose" id="rkX" aria-label="닫기">✕</button><h2>🏆 리더보드 <small class="keyHint">[L]</small></h2><div id="rkTabs"></div><p id="rkSub"></p><div id="rkList"></div><div id="rkMe"></div></div></div>
 <div id="chatLog"></div>
-<div id="chatBar" hidden><button id="chatMode">전체</button><input id="chatIn" type="text" maxlength="120" autocomplete="off" enterkeyhint="send" placeholder="메시지 입력 (Enter 전송, ESC 취소)"><button id="chatSend">전송</button></div>
 <div id="netErr" hidden style="position:fixed;inset:0;z-index:9999;background:#0b0f14;color:#e8eef4;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;padding:24px;font:15px system-ui"><div style="font-size:44px">⚠️</div><b style="font-size:22px">네트워크 오류</b><span>서버에 연결할 수 없습니다.<br>인터넷 연결을 확인한 뒤 다시 시도해 주세요.</span><button class="btn" id="netErrGo">다시 시도</button><form id="netErrForm" style="display:flex;gap:6px;margin-top:18px;opacity:.75"><input id="netErrCode" type="text" placeholder="연결 코드 (있으면)" aria-label="연결 코드" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="40" style="width:170px;padding:8px 10px;border-radius:6px;border:1px solid #ffffff30;background:#0008;color:#fff;font-size:16px"><button class="btn ghost" id="netErrSend" style="width:auto;margin:0;padding:8px 14px">연결</button></form><small id="netErrMsg" role="status" style="min-height:18px;opacity:.8"></small></div>
 <div id="fps" hidden></div><div id="ver"></div><button id="updBtn" hidden></button>
-<div class="overlay" id="phone" hidden><div class="phoneBody"><div class="phoneTop"><span id="phTime">09:00</span><span>응애폰</span><button class="xclose" id="phoneX" aria-label="닫기">✕</button></div><div id="phScreen"></div></div></div>
+<div class="overlay" id="phone" hidden><div class="phoneBody"><div class="phoneTop"><span id="phTime">09:00</span><span id="phNet">응애폰</span><button class="xclose" id="phoneX" aria-label="닫기">✕</button></div><div id="phScreen"></div></div></div>
 <div class="overlay" id="shop" hidden>
 	<div class="panel glass">
 		<button class="xclose" id="shopX" aria-label="닫기">✕</button>
