@@ -2,6 +2,7 @@
 // Every payload is encrypted with the world key, which comes from the game password: see door.js.
 // Each client keeps its own NPCs/traffic; only players (position, car, weapon, shots, hits, chat) are shared.
 import { carLod, showHuman } from './perf.js';
+import { LAMPS } from './headlights.js';
 import { registerCar } from './assets.js';
 import * as THREE from 'three';
 import * as MD from './models.js';
@@ -236,7 +237,7 @@ export function createOnline(ctx) {
 			const m = { i: id, u: pid, n: name, p: L.p.map(r2), y: r2(L.yaw), k: r2(L.k), r: r2(L.run), a: r2(L.aim), g: L.ground ? 1 : 0, w: L.weapon, wb: L.weaponBase, pc: r2(L.pitch), d: L.dead ? 1 : 0, h: Math.round(L.health), l: myLook() };
 			if (ctx.isAdmin?.()) m.ad = 1;
 			if (L.x) Object.assign(m, L.x);
-			if (L.car) m.c = { t: L.car.type, col: L.car.color, sr: L.car.siren ? 1 : 0, a: r2(L.car.a), vf: r2(L.car.vf), st: r2(L.car.steer || 0) }; if (L.car?.pedal) m.c.th = 1;
+			if (L.car) m.c = { t: L.car.type, col: L.car.color, sr: L.car.siren ? 1 : 0, a: r2(L.car.a), vf: r2(L.car.vf), st: r2(L.car.steer || 0), lt: L.car.lamp }; if (L.car?.pedal) m.c.th = 1;
 			if (ctx.carrying?.()) m.tm = Math.round(now) / 1000;
 			pub(cli, base + 's', m);
 		}
@@ -261,6 +262,7 @@ export function createOnline(ctx) {
 				const o = r.car.obj, u = o.userData, c = m.c || {};
 				if (near_) r.car.a += r.glide.w * dt; r.car.a = lerpA(r.car.a, (c.a ?? r.car.a) + (near_ ? r.turn * age : 0), 1 - Math.exp(-(near_ ? 6 : 12) * dt)); r.car.vf = c.vf || 0;
 				o.position.copy(r.pos); o.rotation.set(0, r.car.a, 0);
+				if (u.head) { r.car.lamp = LAMPS[c.lt] ? c.lt : undefined; const k = ctx.lamp(r.car); u.head.emissiveIntensity = LAMPS[k].glass; u.tail.emissiveIntensity = k ? 1.6 : .3; ctx.dazzle(r.car, k); }
 				for (const w of u.wheels || []) { w.spin.rotation.x += (c.vf || 0) / (r.car.V.wr || .33) * dt; if (w.front) w.pivot.rotation.y = -(c.st || 0); }
 				if (u.siren) { const on = c.sr && Math.floor(now / 170) % 2; u.siren.r.emissiveIntensity = c.sr ? (on ? 12 : .5) : 0; u.siren.b.emissiveIntensity = c.sr ? (on ? .5 : 12) : 0; }
 				r.model.visible = false; if (r.car.V.light) { const q = r.car; q.vf = c.vf || 0; q.throttle = c.th || 0; q.steerA = (c.st || 0) * .5 / (1 + Math.abs(q.vf) * .035); const want = Math.max(-.6, Math.min(.6, Math.atan(q.vf * q.vf * Math.tan(q.steerA) / q.V.wb / 9.81))); q.roll = (q.roll || 0) + (want - (q.roll || 0)) * (1 - Math.exp(-6 * dt)); for (const w of u.wheels) if (w.front) w.pivot.rotation.y = -q.steerA; u.move(q, dt); r.model.visible = true; ctx.ride?.(q, r.model); }
