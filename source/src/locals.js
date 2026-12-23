@@ -39,7 +39,7 @@ export function createLocals(c, mobs) {
 	// guards who walk up and down between two points and look round at each end: [x, z, x, z]
 	const beats = () => { const { x0, z0, z1, gate } = world.army, gz = gate[1]; return [[x0 + 150, gz + 20, x0 + 300, gz + 20], [x0 + 160, z1 - 27, x0 + 296, z1 - 27], [x0 + 350, z0 + 58, x0 + 468, z0 + 58], [x0 + 26, gz - 38, x0 + 104, gz - 38], [x0 + 20, z1 - 66, x0 + 104, z1 - 66], [x0 + 330, gz + 30, x0 + 330, z1 - 24]]; };
 	const army = {
-		types: [0, 1, 2, 3].map(() => ({ hp: 130, corpse: 9000, bodies: i => i < 12, tint: 'army', twoHand: true, key: s => 'soldier' + s % 5, look })),
+		types: [0, 1, 2, 3].map(() => ({ hp: 130, corpse: 9000, bodies: c.AS.ARMY, twoHand: true, key: s => 'soldier' + s % 5, look })),
 		start(g) {
 			const A = world.army, [gx, gz] = A.gate, n = c.isMobile || c.lite() ? 8 : 16; g.meta = { t: Math.round(game.time) % 500, foe: 0 };
 			for (let k = 0; k < n; k++) mobs.spawn(g, 0, A.x0 + 160, 80 + k, { id: 1 + k }); for (const s of [-1, 1]) mobs.spawn(g, 1, gx - .8, gz + s * 5.6, { id: 30 + s, yaw: -Math.PI / 2 });
@@ -68,7 +68,8 @@ export function createLocals(c, mobs) {
 			mobs.walk(n, tx, tz, d > 1.2 ? 3.4 : 1.4, dt); if (d < 1.2) { turn(n, a, dt); n.walkT = g.meta.t * 1.35 * 3.2; } // everyone in step
 		},
 		local(g, n, dt) {
-			dress(n, 'army'); if (!n.gun) c.npcGun(n); n.gun.visible = !n.dead; const m = n.mob, p = me(); n.aim = m.st & ST.AIM ? 1 : 0;
+			dress(n, 'army'); for (const m of n.dressed) m.visible = !n.model.userData.rig; // the real soldiers wear their own cap
+		 if (!n.gun) c.npcGun(n); n.gun.visible = !n.dead; const m = n.mob, p = me(); n.aim = m.st & ST.AIM ? 1 : 0;
 			if (!n.aim || p.dead || g.meta.foe !== online.id) return;
 			const d = at().distanceTo(n.pos); if (d > 50 || (m.shootT = (m.shootT ?? .8 + Math.random()) - dt) > 0) return; m.shootT = 1 + Math.random() * 1.4;
 			const from = n.pos.clone().add(new V3(0, 1.4, 0)), to = at().clone().add(new V3((Math.random() - .5) * .8, 1 + Math.random() * .6, (Math.random() - .5) * .8)), dir = to.clone().sub(from).normalize(); if (c.raySolids(from, dir, d) < d - 1) return;

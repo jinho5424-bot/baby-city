@@ -89,7 +89,7 @@ function stripDev() { MD.WEAPONS.forEach((w, i) => { if (w.dev && !S.admin) S.we
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.6.0 「놀거리 가득」';
+const GAME_VERSION = 'v2.8.0 「새 얼굴들」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -597,7 +597,7 @@ let fxi = null; // dents, breakable things, recoil, hit feedback (impact.js)
 let hangarAt = null; // aircraft opened in the hangar shop
 let craft = null; // boats, yacht, helicopter, plane (craft.js)
 function buildEverything() {
-	buildWorld(scene, { night });
+	buildWorld(scene, { night, light: isMobile || isLow() });
 	// real cars draw less than the old stand-ins, so every quality level gets them
 	RC.state.on = S.real !== 'off'; RC.state.light = isMobile || isLow();
 	if (useRealModels()) {
@@ -980,7 +980,9 @@ class Human {
 }
 
 // NPC pool walking the sidewalk lattice
-const NPC_LOOKS = () => ({ skin: MD.SKINS[(rand() * 5) | 0], hair: MD.HAIRS[(rand() * 5) | 0], shirt: MD.SHIRTS[(rand() * 7) | 0], pants: MD.PANTS[(rand() * 5) | 0], longHair: rand() > .6, hat: rand() > .8 ? 'cap' : null, hatColor: ['#b03030', '#2a4a8a', '#e0c050'][(rand() * 3) | 0], short: rand() > .5 });
+// what a street really wears: mostly black, white, grey, navy and beige, with a strong colour now and then
+const WEAR = ['#1b1c20', '#e9e7e1', '#26282d', '#dcd8ce', '#7c7e82', '#a9abad', '#1f2a44', '#2f4260', '#c7b595', '#8a7a62', '#5c6650', '#f2f1ee', '#3d4046', '#8fa6bf', '#6b2a2e', '#d8c3b8', '#b9c7b4', ...MD.SHIRTS], LEGS = ['#17181b', '#1e2126', '#26324a', '#33435c', '#4c617e', '#7488a0', '#b7a78a', '#8d7f69', '#55585c', '#e2ded4', ...MD.PANTS];
+const NPC_LOOKS = () => ({ skin: MD.SKINS[(rand() * 5) | 0], hair: MD.HAIRS[(rand() * rand() * 5) | 0], shirt: WEAR[(rand() * WEAR.length) | 0], pants: LEGS[(rand() * LEGS.length) | 0], longHair: rand() > .6, hat: rand() > .8 ? 'cap' : null, hatColor: ['#b03030', '#2a4a8a', '#e0c050'][(rand() * 3) | 0], short: rand() > .5 });
 const LINES_X = RX.flatMap(x => [x - ROAD - 1.6, x + ROAD + 1.6]), LINES_Z = RZ.flatMap(z => [z - ROAD - 1.6, z + ROAD + 1.6]);
 const CIV_AMMO = 3;
 function placeNPC(n, near) {
@@ -1067,7 +1069,7 @@ function updateNPC(n, dt) {
 	if (!n.cop && !SP.inSpace(player.pos.x) && n.pos.distanceTo(player.pos) > 180) placeNPC(n, player.pos);
 	const busy = n.cop || n.hostile > 0, vis = dc < (busy ? 90 : isMobile ? 45 : 75) && (n.near || busy);
 	n.model.visible = vis;
-	AS.wantAvatar(n.model, vis && !n.cop && dc < avDist() && n.avOk, n.avSeed);
+	AS.wantAvatar(n.model, vis && dc < avDist() && (n.avOk || n.cop), n.avSeed, n.cop ? AS.POLICE : null);
 	if (!vis) return;
 	humanLod(n.model, dc);
 	// far ones animate at half / third rate; people behind the camera only slide along
