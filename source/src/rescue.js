@@ -449,7 +449,7 @@ export function createRescue(c) {
 		if (!P()) return; camera.getWorldDirection(fwd);
 		if (flashT > 0 && (flashT -= dt) <= 0) { flash.visible = false; scene.remove(flash); }
 		if ((pollT -= dt) <= 0) { pollT = .5; if (!game.inside) poll(); ambient(.5); }
-		for (const s of [...scenes]) tick(s, dt);
+		for (const s of [...scenes]) try { tick(s, dt); } catch (e) { console.error('rescue scene', e); try { wipe(s); } catch { scenes.splice(scenes.indexOf(s), 1); } } // a scene that fails is cleared, not tried again every frame
 		for (const k of [...leaving]) if (!cars.includes(k) || k === P().car || k.wrecked) leaving.delete(k); else if (seenBy(k.pos) > 95 && !inView(k.pos, 190)) { leaving.delete(k); k.rescue = null; k.remove(); }
 		for (const n of [...stray]) { if (!n.cop) { stray.delete(n); continue; } const d = seenBy(n.pos); if (d > 60 && !inView(n.pos, 90) || d > 170) putAway(n); else if (fit(n) && !n.cop.job) n.cop.job = strayed(n); }
 	}

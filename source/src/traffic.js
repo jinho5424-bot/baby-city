@@ -40,7 +40,7 @@ export function createTraffic(A) {
 	function drive(k, dt) {
 		const ai = k.ai, px = k.pos.x, pz = k.pos.z, p = c.player(), mode = ai.mode, sin = Math.sin(k.a), cos = Math.cos(k.a);
 		if (k.parked) { k.throttle = 0; k.brakeIn = 0; k.hand = true; k.steer = 0; if (k.crewless) { ai.mode = 'idle'; k.siren = true; } return; }
-		if (mode === 'rescue') { c.rescue.drive(k, dt); return; }
+		if (mode === 'rescue') { try { c.rescue.drive(k, dt); } catch (e) { console.error('rescue drive', e); k.rescue = null; ai.mode = 'traffic'; } return; }
 		let tx, tz, v = ai.cruise ||= 9.8 + rand() * 3.4; // everybody has their own pace
 		const chase = mode === 'chase', deliver = mode === 'deliver', flee = mode === 'flee', auto = mode === 'auto', calm = mode === 'traffic' || auto;
 		if (chase || deliver) {
