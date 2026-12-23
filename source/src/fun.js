@@ -22,7 +22,7 @@ export function createFun(ctx) {
 			if (k % 2 === 1 && (!cps.length || Math.hypot(q.x - cps.at(-1).x, q.y - cps.at(-1).z) > 60)) cps.push({ x: q.x, z: q.y });
 		}
 		let len = Math.hypot(cps[0].x - c.pos.x, cps[0].z - c.pos.z); for (let k = 1; k < cps.length; k++) len += Math.hypot(cps[k].x - cps[k - 1].x, cps[k].z - cps[k - 1].z);
-		G().race = { cps, i: 0, t: 0, limit: Math.round(len / 17 + 12), car: c, len };
+		G().race = { cps, i: 0, t: 0, limit: Math.round(len / 12 + 15), car: c, len };
 		ctx.setWaypoint(null); ctx.setWaypoint(cps[0].x, cps[0].z);
 		toast(`🏁 스트리트 레이스 · 체크포인트 ${cps.length}개 · 제한 ${G().race.limit}초`); ctx.closePhone?.();
 	}
