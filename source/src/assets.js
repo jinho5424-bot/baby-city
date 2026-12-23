@@ -127,7 +127,7 @@ function makeRig(t) {
 	const hi = items.findIndex(it => it.o === bones[rs + ' Hand']), fi = items.findIndex(it => it.o === bones[rs + ' Forearm']);
 	const armSet = new Set(); for (const S of ['L', 'R']) for (const b of ['UpperArm', 'Forearm', 'Hand']) if (bones[S + ' ' + b]) armSet.add(bones[S + ' ' + b]);
 	for (const it of items) { it.arm = armSet.has(it.o); it.offArm = it.arm && it.m && /L$/.test(it.m.d); } // offArm = the non-gun arm
-	const R = { src: t.gltf.scene, av, items, pelvis, fingers, hi, fi, grip: -1, sex: t.sex, variant: (Math.random() * 97) | 0, handBone: bones[rs + ' Hand'], preHand: map.get(bones[rs + ' Hand'])?.pre.clone(), p0: pelvis.position.clone(), headBone: bones.Head, rr: items.map(() => new THREE.Quaternion()), inv };
+	const R = { src: t.gltf.scene, av, items, pelvis, fingers, hi, fi, grip: -1, sex: t.sex, variant: (Math.random() * 97) | 0, handBone: bones[rs + ' Hand'], preHand: map.get(bones[rs + ' Hand'])?.pre.clone(), p0: pelvis.position.clone(), headBone: bones.Head, armBones: [bones['L UpperArm'], bones['R UpperArm']].filter(Boolean), rr: items.map(() => new THREE.Quaternion()), inv };
 	R.wear = wear.U; R.soft = wear.soft; R.hair = wear.hair; R.info = t.info; R.face = makeFace(bones);
 	// recorded motion writes straight to these 22 bones; the face and the fingers stay as they are, so their matrices are made once
 	R.bones = BONES.map(n => bones[n]);
@@ -163,7 +163,7 @@ function show(h, R) {
 		if (a < 0) { q.multiplyQuaternions(R.top, _q); R.bones[0].position.set(P[0] - R.topP.x, P[1] - R.topP.y, P[2] - R.topP.z).applyQuaternion(R.top); }
 		else q.multiplyQuaternions(_q2.fromArray(W, a * 4).conjugate(), _q);
 	}
-	R.headBone.scale.setScalar(h.userData.head.visible ? 1 : .001);
+	R.headBone.scale.setScalar(h.userData.head.visible ? 1 : .001); for (const b of R.armBones) b.scale.setScalar(h.userData.armsOff ? .001 : 1);
 	fingers(R, h.userData.mo); alive(h, R); carry(h, R);
 }
 // what only shows close up: the face and the finest hair
@@ -235,7 +235,7 @@ export function syncAvatar(h) {
 	const parentRR = R.items[pi].pi < 0 ? avq : R.rr[R.items[pi].pi];
 	_v.set(-u.hips.position.x, u.hips.position.y - .98, u.hips.position.z).applyQuaternion(_q2.copy(parentRR).invert());
 	R.pelvis.position.copy(R.p0).add(_v);
-	R.headBone.scale.setScalar(u.head.visible ? 1 : .001);
+	R.headBone.scale.setScalar(u.head.visible ? 1 : .001); for (const b of R.armBones) b.scale.setScalar(u.armsOff ? .001 : 1);
 	for (const f of R.fingers) f.b.updateMatrix();
 	alive(h, R); carry(h, R);
 }
