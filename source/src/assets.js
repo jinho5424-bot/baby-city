@@ -357,8 +357,9 @@ export function registerGun(g, type) {
 function swapGun(g, type) {
 	if (g.userData.real) return;
 	const att = new Set(Object.values(g.userData.att || {}));
-	const proc = g.children.filter(o => o.isMesh && !att.has(o));
+	const proc = g.children.filter(o => o.isMesh && !att.has(o)), parts = g.userData.parts, own = [];
 	const box = new THREE.Box3();
+	for (const k in parts) for (const o of parts[k].children) if (o.isMesh) { own.push([k, o]); if (!parts[k].userData.hidden) { o.geometry.computeBoundingBox(); box.union(o.geometry.boundingBox.clone().translate(parts[k].position)); } }
 	for (const o of proc) { o.geometry.computeBoundingBox(); box.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrix)); }
 	const t = gunTpl[type], real = t.scene.clone();
 	const holder = new THREE.Group(); holder.add(real);
@@ -373,6 +374,37 @@ function swapGun(g, type) {
 	holder.traverse(o => { if (o.isMesh) { o.castShadow = cast; o.receiveShadow = true; } });
 	for (const o of proc) o.visible = false;
 	g.add(holder); g.userData.real = holder;
+	for (const k in parts) { // the moving parts are cut out of the real model; what it has no trace of (a pistol's magazine) stays as drawn
+		if (!CUT[type]?.[k]) continue;
+		for (const [n, o] of own) if (n === k) o.visible = false;
+		const piece = holder.clone(), home = parts[k].userData.home; let any = false;
+		const pair = (a, b) => { if (a.isMesh) { const c = cutOut(a, type, k); if (c) { a.geometry = c.rest; b.geometry = c.part; any = true; } else b.visible = false; } a.children.forEach((q, i) => pair(q, b.children[i])); };
+		pair(holder, piece); if (!any) continue;
+		piece.position.sub(home); parts[k].add(piece); parts[k].userData.hidden = false; parts[k].visible = true;
+	}
+	const bolt = cuts.get(type + 'bolt'); if (bolt && parts?.bolt) { real.updateMatrix(); holder.updateMatrix(); g.userData.knob = new THREE.Vector3((bolt.min.x + bolt.max.x) / 2, bolt.min.y + .012, bolt.max.z - .005).applyMatrix4(real.matrix).applyMatrix4(holder.matrix); }
+	const m = parts?.mag && cuts.get(type + 'mag'); if (m && CUT[type]?.mag) { const w = new THREE.Mesh(new THREE.BoxGeometry((m.max.x - m.min.x) * .94, .003, (m.max.z - m.min.z) * .9), new THREE.MeshStandardMaterial({ color: 0x050505, roughness: .9 })); m.getCenter(w.position); w.position.y = m.max.y + .001; real.add(w); } // the dark well behind the magazine
+}
+// where the moving parts sit in the downloaded models (in the model's own metres). v: all three corners of a triangle; piece: the loose shell it belongs to
+const CUT = {
+	pistol: { slide: (v, piece) => piece.min.y > .0445 && !(piece.max.x < -.022 && piece.max.z - piece.min.z < .006) },
+	sniper: {
+		mag: v => v.every(p => p.x > -.243 && p.x < -.157 && p.y < .0062),
+		bolt: v => v.every(p => p.x > -.235 && p.x < -.213 && p.z > .0212),
+	},
+};
+const cuts = new Map();
+function cutOut(mesh, type, k) {
+	const key = mesh.geometry.uuid + k; if (cuts.has(key)) return cuts.get(key);
+	const g = mesh.geometry, P = g.attributes.position, I = g.index, M = mesh.matrix, n = P.count, pts = Array.from({ length: n }, (_, i) => new THREE.Vector3().fromBufferAttribute(P, i).applyMatrix4(M));
+	const par = new Uint32Array(n).map((_, i) => i), top = i => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; }, seen = new Map();
+	pts.forEach((p, i) => { const h = p.toArray().map(v => v.toFixed(5)).join(); if (seen.has(h)) par[top(i)] = top(seen.get(h)); else seen.set(h, i); });
+	for (let i = 0; i < I.count; i += 3) { par[top(I.getX(i))] = top(I.getX(i + 1)); par[top(I.getX(i + 1))] = top(I.getX(i + 2)); }
+	const boxes = new Map(); pts.forEach((p, i) => { const r = top(i); if (!boxes.has(r)) boxes.set(r, new THREE.Box3()); boxes.get(r).expandByPoint(p); });
+	const a = [], b = [];
+	for (let i = 0; i < I.count; i += 3) { const t = [I.getX(i), I.getX(i + 1), I.getX(i + 2)]; (CUT[type][k](t.map(j => pts[j]), boxes.get(top(t[0]))) ? a : b).push(...t); }
+	const sub = list => { const q = new THREE.BufferGeometry(); for (const n in g.attributes) q.setAttribute(n, g.attributes[n]); q.setIndex(list); const s = new THREE.Box3(); for (const j of list) s.expandByPoint(pts[j]); q.boundingSphere = s.applyMatrix4(M.clone().invert()).getBoundingSphere(new THREE.Sphere()); return q; };
+	const out = a.length ? { part: sub(a), rest: sub(b) } : null; cuts.set(key, out); if (out) { const s = new THREE.Box3(); for (const j of a) s.expandByPoint(pts[j]); cuts.set(type + k, s); } return out;
 }
 async function loadGuns() {
 	for (const type in GUNS) {

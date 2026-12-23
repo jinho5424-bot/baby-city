@@ -390,8 +390,11 @@ function hold(m, s, K, e) {
 	const kick = clamp(m.kick.x, -.03, .09), rise = clamp(m.rise.x, -.05, .45), br = Math.sin(clock * 1.7 + m.r * 9) * .004;
 	const cx = 0, cyy = (P[B.armL * 3 + 1] + P[B.armR * 3 + 1]) / 2, cz = (P[B.armL * 3 + 2] + P[B.armR * 3 + 2]) / 2;
 	// barrel direction: aimed / carried low across the body / running, muzzle up / tipped while the magazine is changed
-	let gp = lerp(two ? lerp(-.5, .55, run) : -.9, pitch, a) + rise * (two ? .55 : 1) - m.rel * (two ? -.25 : -.35) , gy = lerp(two ? lerp(.95, .8, run) : 0, 0, a) + m.rel * .3;
+	const R = s.rl, tip = R ? R.busy : m.rel; // s.rl: the gun's own timeline (gunplay.js)
+	let gp = lerp(two ? lerp(-.5, .55, run) : -.9, pitch, a) + rise * (two ? .55 : 1) - m.rel * (two ? -.25 : -.35) * (R ? .5 : 1) , gy = lerp(two ? lerp(.95, .8, run) : 0, 0, a) + (R ? tip * .18 + R.yaw : m.rel * .3);
+	if (R) gp += R.pitch * .8;
 	axis(QA, 0, 1, 0, gy); axis(QB, 1, 0, 0, -gp); qmul(GF, 0, QA, 0, QB, 0);
+	if (R && Math.abs(R.roll) > .002) { axis(QA, 0, 0, 1, R.roll * .8); qmul(QB, 0, GF, 0, QA, 0); for (let i = 0; i < 4; i++) GF[i] = QB[i]; }
 	// the grip hand, on an arc round the shoulder
 	const up = Math.sin(pitch), fw = Math.cos(pitch), hz = H.z - kick * (two ? .8 : 1.1) - m.rel * .1;
 	let gx = lerp(two ? -.16 : -.2, H.x, a), gY = cyy + lerp(two ? lerp(-.34, -.22, run) : -.45, H.y * fw + (hz) * up, a) + br - m.rel * .03, gz = cz + lerp(two ? .2 : .1, hz * fw - H.y * up, a);
@@ -408,7 +411,11 @@ function hold(m, s, K, e) {
 	const L = two ? LH.fore : LH.cup, px = two ? 0 : .012, pY = two ? H.fore[1] : -.05, pz = two ? H.fore[2] : .0;
 	rot(v3b, 0, GF, 0, px - L.f[0] * .085 - L.p[0] * .035, pY - L.f[1] * .085 - L.p[1] * .035, pz - L.f[2] * .085 - L.p[2] * .035);
 	let lx = RX_ + v3b[0], ly = RY + v3b[1], lz = RZ + v3b[2];
-	if (m.rel > .01) { const t = clock * 1.0 % 1.3 / 1.3, k = smooth(.12, .4, t) * (1 - smooth(.55, .85, t)) * m.rel; const hx = P[0] + .17, hy = P[1] + .02, hz2 = P[2] + .1; rot(v3b, 0, GF, 0, .0, -.16, .05); lx = lerp(lx, RX_ + v3b[0], m.rel); ly = lerp(ly, RY + v3b[1], m.rel); lz = lerp(lz, RZ + v3b[2], m.rel); lx = lerp(lx, hx, k); ly = lerp(ly, hy, k); lz = lerp(lz, hz2, k); }
+	if (R && (R.busy > .01 || R.pump > .01)) { // on the pump, at the magazine, or down at the belt
+		const k = Math.max(m.rel, Math.min(1, R.busy * 1.5)); rot(v3b, 0, GF, 0, R.hx, R.hy - .03, R.hz - (two ? .03 : 0)); const f = R.belt;
+		let tx = RX_ + v3b[0], ty = RY + v3b[1], tz = RZ + v3b[2]; if (f > 0) { rot(v3b, 0, GF, 0, 0, -.16, .05); const bx = P[0] + .17, by = P[1] + .02, bz = P[2] + .1; tx = lerp(f < 1 ? tx : bx, bx, f); ty = lerp(ty, by, f); tz = lerp(tz, bz, f); }
+		if (!R.reload) { rot(v3b, 0, GF, 0, 0, 0, -R.pump * .09); lx += v3b[0]; ly += v3b[1]; lz += v3b[2]; } else { lx = lerp(lx, tx, k); ly = lerp(ly, ty, k); lz = lerp(lz, tz, k); }
+	} else if (m.rel > .01 && !R) { const t = clock * 1.0 % 1.3 / 1.3, k = smooth(.12, .4, t) * (1 - smooth(.55, .85, t)) * m.rel; const hx = P[0] + .17, hy = P[1] + .02, hz2 = P[2] + .1; rot(v3b, 0, GF, 0, .0, -.16, .05); lx = lerp(lx, RX_ + v3b[0], m.rel); ly = lerp(ly, RY + v3b[1], m.rel); lz = lerp(lz, RZ + v3b[2], m.rel); lx = lerp(lx, hx, k); ly = lerp(ly, hy, k); lz = lerp(lz, hz2, k); }
 	reach(B.armL, B.foreL, B.handL, lx, ly, lz, .8, -1, .1, two ? 1 : Math.max(a, m.rel));
 	if (K.offInv) { const k = (two ? 1 : a) * (1 - m.rel * .8); qmul(QA, 0, GF, 0, L.q, 0); qmul(QC, 0, QA, 0, K.offInv, 0); setRot(B.handL, QC.slice(), k); }
 	m.leftGrip = two ? 1 : a;

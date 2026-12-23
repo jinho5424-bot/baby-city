@@ -25,8 +25,8 @@ const copy = src => { const g = src.clone(); g.traverse(o => { if (o.isMesh) o.m
 function cover(z0, z1, high, w = .37) {
 	const nx = 14, nz = 22, g = new THREE.PlaneGeometry(1, 1, nx, nz), P = g.attributes.position;
 	for (let j = 0, i = 0; j <= nz; j++) for (let k = 0; k <= nx; k++, i++) {
-		const u = k / nx * 2 - 1, v = j / nz, z = z0 + (z1 - z0) * v, a = Math.abs(u), foot = Math.max(0, 1 - Math.abs(z - .82) / .1) * .07, head = high ? Math.max(0, 1 - Math.abs(z + .8) / .16) * .05 : 0;
-		const body = .07 + .235 * Math.sqrt(Math.max(0, 1 - (a / .78) ** 2)) + (foot + head) * (1 - a), hang = a > .86 ? (a - .86) * 1.5 : 0;
+		const u = k / nx * 2 - 1, v = j / nz, z = z0 + (z1 - z0) * Math.min(1, v * 1.03), a = Math.abs(u), foot = Math.max(0, 1 - Math.abs(z - .82) / .1) * .07, head = high ? Math.max(0, 1 - Math.abs(z + .8) / .16) * .05 : 0;
+		const shut = Math.sqrt(Math.min(1, (1 - v) / .09)), body = .02 + shut * (.05 + .235 * Math.sqrt(Math.max(0, 1 - (a / .78) ** 2)) + (foot + head) * (1 - a)), hang = a > .86 ? (a - .86) * 1.5 : 0;
 		P.setXYZ(i, u * w, body - hang + Math.sin(z * 17 + u * 5) * .006 + Math.sin(u * 13 + z * 4) * .005, z);
 	}
 	g.computeVertexNormals(); return g;

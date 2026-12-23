@@ -60,6 +60,9 @@ import { createUltra } from './ultra/index.js';
 import { initOffline } from './offline.js';
 import { fastAO, finalGrade, createFpsMeter } from './post.js';
 import { createImpact } from './impact.js';
+import * as GP from './gunplay.js';
+import { createGunFx, createBullets } from './gunfx.js';
+import { makeArm, placeArm, showHeld, GRIP } from './viewarms.js';
 import { createWeather, WX } from './weather.js';
 import { createDisasters } from './disasters.js';
 import { createExplosives } from './explosives.js';
@@ -98,7 +101,7 @@ function stripDev() { MD.WEAPONS.forEach((w, i) => { if (w.dev && !S.admin) S.we
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.15.0 「119 출동」';
+const GAME_VERSION = 'v2.16.0 「119 출동」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -626,6 +629,7 @@ let living = null; // home interiors, fight club, fishing (living.js)
 let fitting = null; // the clothing shop's preview and character looks (fitting.js)
 let life = null; // clothes, barber/tattoo, stocks (life.js)
 let biz = null; // shops and companies to own (business.js)
+let gfx = null, bullets = null; // smoke, cases, streaks; bullets on their way (gunfx.js)
 let fxi = null; // dents, breakable things, recoil, hit feedback (impact.js)
 let hangarAt = null; // aircraft opened in the hangar shop
 let craft = null; // boats, yacht, helicopter, plane (craft.js)
@@ -641,6 +645,8 @@ function buildEverything() {
 	HS.attach(world, scene);
 	marks = DV.createMarks(scene, isMobile ? 300 : 900);
 	buildGrid();
+	gfx = createGunFx({ scene, camera, night, groundY, floorY, mobile: isMobile, sound: (key, p, vol) => snd.gun(key, p, vol) });
+	bullets = createBullets({ ray: shootRay, streak: (a, b) => gfx.streak(a, b), hit: bulletHit });
 	fxi = createImpact({ scene, camera, mobile: isMobile, cars, player: () => player, remotes: () => online.on ? online.remotes() : [], smoke, $, sfx: { at: snd.at, thud: sfxThud, glass: sfxGlass, metal: sfxMetal, tick: k => sfxTone(k === 'kill' ? 520 : k === 'head' ? 1500 : 1050, k === 'kill' ? .09 : .03, 'triangle', k === 'kill' ? .12 : .07), shake: v => { game.shake = Math.max(game.shake || 0, v); } } });
 	craft = createCraft({
 		scene, camera, get S() { return S; }, game, player: () => player, keys, pressed, touchState, get isTouch() { return isTouch; }, wheelSteer, toast, fmt, save, camState,
@@ -1100,7 +1106,7 @@ function civFight(n, dt) {
 	return true;
 }
 function updateNPC(n, dt) {
-	if (n.bed) { rescue.onBed(n); return; } // on a stretcher
+	if (n.bed) return; // on a stretcher: placed after the crew has moved it
 	if (n.mob) { if (n.mob.T.person) ai.feel(n); modes.mobTick(n, dt); n.hpSeen = n.hp; return; } // wanted criminals, soldiers, islanders (mobs.js)
 	if (n.bike && riders.body(n)) return; // riding an e-scooter or a bicycle (riders.js)
 	if (n.fly) { n.k = 0; n.pose(); n.model.rotation.x = n.tilt || 0; return; } // devitems.js moves it
@@ -1153,21 +1159,16 @@ function makePlayer() {
 	const pos = new V3(38, CURB, 65.2);
 	player = new Human(playerLook(), pos.x, pos.z); addTattoos(THREE, player.model, S.tattoos);
 	player.yaw = Math.PI / 2; player.car = null; player.weapon = 0; player.fireT = 0; player.reload = 0; player.camYaw = Math.PI / 2; player.camPitch = -.12;
-	const gm = {}; for (const t of GUN_MODELS) { gm[t] = AS.registerGun(MD.makeGun(t), t); gm[t].visible = false; player.model.userData.handR.add(gm[t]); gm[t].position.set(0, -.08, .02); gm[t].rotation.set(Math.PI / 2, 0, 0); }
+	const gm = {}; for (const t of GUN_MODELS) { gm[t] = AS.registerGun(MD.makeGun(t, true), t); gm[t].visible = false; player.model.userData.handR.add(gm[t]); gm[t].position.set(0, -.08, .02); gm[t].rotation.set(Math.PI / 2, 0, 0); }
 	player.guns = gm;
 	// first-person view model: arms + guns
 	const vm = new THREE.Group(); camera.add(vm); scene.add(camera);
 	const sleeve = new THREE.MeshStandardMaterial({ color: LOOK_PLAYER.shirt, roughness: .85, normalMap: T.fabric().normalMap });
 	const skin = new THREE.MeshPhysicalMaterial({ color: LOOK_PLAYER.skin, roughness: .55, sheen: .4, sheenColor: new THREE.Color(0xff9a80) });
-	const arm = (x) => {
-		const g = new THREE.Group();
-		const fa = new THREE.Mesh(new THREE.CapsuleGeometry(.04, .32, 4, 12), sleeve); fa.rotation.x = Math.PI / 2; fa.position.z = .2; g.add(fa);
-		const h = new THREE.Mesh(new THREE.CapsuleGeometry(.036, .06, 4, 10), skin); h.rotation.x = Math.PI / 2; h.position.z = -.0; g.add(h);
-		g.position.set(x, -.06, 0); return g;
-	};
 	const vmGuns = {};
-	for (const t of GUN_MODELS) { const g = AS.registerGun(MD.makeGun(t), t); g.visible = false; vm.add(g); vmGuns[t] = g; g.traverse(o => o.castShadow = false); }
-	const armR = arm(0), armL = arm(0); vm.add(armR, armL);
+	for (const t of GUN_MODELS) { const g = AS.registerGun(MD.makeGun(t, true), t); g.visible = false; vm.add(g); vmGuns[t] = g; g.traverse(o => o.castShadow = false); }
+	const armR = makeArm(true, skin, sleeve), armL = makeArm(false, skin, sleeve); vm.add(armR, armL); for (const k in armL.userData.held) vm.add(armL.userData.held[k]);
+	player.hands = GP.hands();
 	player.vm = { group: vm, guns: vmGuns, armR, armL, kick: 0, bob: 0 };
 	vm.visible = false;
 }
@@ -1700,17 +1701,19 @@ function updatePlayerFoot(dt) {
 	p.run = lerp(p.run, moving > 4 ? 1 : 0, 1 - Math.exp(-6 * dt));
 	p.walkT += dt * moving * 2.9;
 	if (game.fight && game.faceYaw != null) p.yaw += wrapA(game.faceYaw - p.yaw) * Math.min(1, dt * 14);
-	else if (aiming || S.view === 'first') p.yaw = p.camYaw;
+	else if (aiming || S.view === 'first' || p.raise > .5) p.yaw = p.camYaw;
 	else if (wish.lengthSq() > .001 || moving > .8) { const e = wrapA((wish.lengthSq() > .001 ? Math.atan2(wish.x, wish.z) : Math.atan2(p.vel.x, p.vel.z)) - p.yaw), max = lerp(11, 7.5, clamp(moving / 6, 0, 1)) * dt; p.yaw += clamp(e * Math.min(1, dt * 11), -max, max); }
 	p.aim = lerp(p.aim, aiming && !isMelee(weapon()) ? 1 : 0, 1 - Math.exp(-14 * dt));
+	p.raise = lerp(p.raise || 0, p.hands.cyc < 1.1 && !p.hands.R && p.hands.type ? 1 : 0, 1 - Math.exp(-(p.hands.cyc < 1.1 ? 30 : 9) * dt)); // whoever shoots from the hip still brings the gun up
 	p.punch = Math.max(0, p.punch - dt * 2.5);
 	// tutorial counters
 	if (moving > .5) tut.walk += moving * dt;
 	if (moving > 4.5) tut.run += dt;
 	// weapons
 	if (p.swim) p.reload = 0; else updateWeapon(dt, aiming); // both hands are busy
+	if (S.view !== 'first' && GP.spec(weapon().type)) { const w = weapon(), h = p.hands; GP.move(p.guns[w.type], w.type, h.o, { kick: h.kick, spin: h.spin, empty: S.ammo[p.weapon].mag <= 0, plain: !p.model.userData.rig }); }
 	for (const t in p.guns) p.guns[t].visible = weapon().type === t && S.view !== 'first' && !handEmpty() && !p.swim;
-	{ const w = weapon(), fp = S.view === 'first', melee = isMelee(w); p.pose({ pitch: p.camPitch, twoHand: !MD.oneHanded(w.base), gun: melee || fp || p.swim || w.base === 'throw' ? null : w.base, melee: w.base === 'melee' && !p.swim, blade: w.blade, fp, reload: p.reload, limp: game.legHurtT > 0, look: fp ? undefined : p.camYaw }); }
+	{ const w = weapon(), fp = S.view === 'first', melee = isMelee(w); p.pose({ aim: Math.max(p.aim, p.raise), pitch: p.camPitch, twoHand: !MD.oneHanded(w.base), gun: melee || fp || p.swim || w.base === 'throw' ? null : w.base, melee: w.base === 'melee' && !p.swim, blade: w.blade, fp, reload: p.reload, rl: melee || w.base === 'throw' || !GP.spec(w.type) ? undefined : p.hands.o, limp: game.legHurtT > 0, look: fp ? undefined : p.camYaw }); }
 	p.model.userData.head.visible = S.view !== 'first';
 	AS.wantAvatarIdx(p.model, S.avatar ?? 0);
 	AR.showVest(p.model, S.armor > 0 ? S.vest : 0);
@@ -1987,7 +1990,7 @@ function updateWeapon(dt, aiming, inCar = false) {
 	if (!game.inside) HS.prepare(p.pos.x, p.pos.z, isMelee(w) ? 30 : 130); // the city round here, ready for exact hits
 	p.fireT -= dt;
 	if (game.fight) return; // the fight club handles punches itself
-	if (p.reload > 0) { p.reload -= dt; if (p.reload <= 0) { const need = w.cap - am.mag, take = Math.min(need, am.res); am.mag += take; am.res -= take; } }
+	handleGun(dt, w, am);
 	{ const owned = S.weapons.map((o, i) => o ? i : -1).filter(i => i >= 0);
 	  for (let n = 1; n <= 10; n++) if (pressed.has(String(n % 10)) && owned[n - 1] !== undefined) selectWeapon(owned[n - 1]); }
 	if (pressed.has('q') && !inCar) cycleWeapon(-1);
@@ -1995,18 +1998,52 @@ function updateWeapon(dt, aiming, inCar = false) {
 	if (pressed.has('tab')) cycleWeapon(1);
 	w = weapon(); am = S.ammo[p.weapon]; // switched and fired in the same frame: the new weapon fires
 	if (game.inside) return; // no shooting indoors
-	if (pressed.has('r') && w.cap && am.mag < w.cap && am.res > 0 && p.reload <= 0) { p.reload = w.reloadT || (w.base === 'shotgun' ? 1.6 : 1.3); if (w.base === 'throw' || !snd.reload(w)) sfxTone(300, .08, 'square', .05); }
+	if (pressed.has('r') && w.cap && am.mag < w.cap && am.res > 0 && !(p.reload > 0)) startReload(w, am);
 	if (pressed.has('g')) bombs.detonate();
 	if (inCar && (isMelee(weapon()) || w.beam)) return; // no punching out of the window
 	const trigger = w.auto ? mouse.left : mouse.clicked;
-	if (!trigger || p.fireT > 0 || p.reload > 0 || !(mouse.locked || mouse.noLock)) return;
+	if (trigger && p.reload > 0 && am.mag > 0 && p.hands.R) { GP.hurry(p.hands.R); if (p.hands.R.cut) p.hands.then = true; } // loading shell by shell: stop there and shoot
+	const late = p.hands.then && !(p.reload > 0); if (late) p.hands.then = false;
+	if (!(trigger || late) || p.fireT > 0 || p.reload > 0 || !(mouse.locked || mouse.noLock)) return;
 	if (isMelee(w)) { p.fireT = w.rate; p.punch = 1; guard.drop(); melee(w); return; }
 	if (w.beam) { p.fireT = w.rate; dev.use(w); return; }
 	if (game.armHurtT > 0) { p.fireT = .3; return; }
-	if (am.mag <= 0) { if (am.res > 0) { p.reload = w.reloadT || 1.3; } else { toast(w.base === 'throw' ? `${w.name}을(를) 다 썼습니다 · 총포사에서 구매` : '탄약이 없습니다 · 사격장에서 구매'); if (!snd.dry()) sfxTone(120, .05, 'square', .05); } p.fireT = .3; return; }
+	if (am.mag <= 0) { if (am.res > 0) startReload(w, am); else { toast(w.base === 'throw' ? `${w.name}을(를) 다 썼습니다 · 총포사에서 구매` : '탄약이 없습니다 · 사격장에서 구매'); if (!snd.dry()) sfxTone(120, .05, 'square', .05); } p.fireT = .3; return; }
 	if (!(S.admin && S.infAmmo)) am.mag--; p.fireT = w.rate; guard.drop();
 	fire(w, aiming);
-	if (w.proj && am.mag <= 0 && am.res > 0) p.reload = w.reloadT; // the next one comes to hand by itself
+	if (w.proj && am.mag <= 0 && am.res > 0) { if (w.base === 'throw') p.reload = w.reloadT; else p.hands.auto = .45; } // the next one comes to hand by itself
+}
+// ---- reloading and working the action (timelines in gunplay.js)
+function startReload(w, am) {
+	const p = player; if (w.base === 'throw' || !GP.spec(w.type)) { p.reload = w.reloadT || 1.3; return; }
+	throwCase(w, true); p.hands.then = false; p.hands.auto = 0; p.hands.R = GP.begin(w.type, am.mag, w.cap, am.res); p.reload = p.hands.R.len;
+}
+function handleGun(dt, w, am) {
+	const p = player, h = p.hands, load = n => { const take = Math.min(w.cap - am.mag, am.res, n); if (take > 0) { am.mag += take; am.res -= take; } };
+	if (w.base === 'throw' || !GP.spec(w.type)) { h.R = null; h.type = ''; if (p.reload > 0 && (p.reload -= dt) <= 0) load(99); return; }
+	if (!(p.reload > 0)) h.R = null; // put away, or both hands were needed
+	GP.handle(h, w.type, dt, (name, n) => {
+		if (name === 'load') load(n); else if (name === 'magdrop') dropMag(w); else if (name === 'dump') { for (let i = 0; i < Math.min(w.cap, h.R.spent); i++) throwCase(w, true, .35); }
+		else if (!snd.gun(name) && (name === 'magin' || name === 'shell')) sfxTone(300, .06, 'square', .04);
+	});
+	p.reload = h.R ? Math.max(.001, h.R.len - h.R.t) : 0; if (!h.ejected && h.cyc >= (w.base === 'sniper' ? .5 : .3)) throwCase(w);
+	if (h.type && !h.R && h.auto > 0 && (h.auto -= dt) <= 0 && am.mag <= 0 && am.res > 0) startReload(w, am);
+	gfx.linger(w.type, dt, () => veh() || S.view === 'first' && !p.vm.group.visible ? null : muzzleWorld(w));
+}
+const heldGun = w => S.view === 'first' ? player.vm.guns[w.type] : player.guns[w.type];
+const _gx = new V3(), _gy = new V3(), _gz = new V3(), _gp = new V3();
+// a spent case leaves the ejection port to the gun's right. late: one that has been waiting for the pump or bolt; soft: it only falls out
+function throwCase(w, late = false, soft = 1) {
+	const p = player, h = p.hands, G = GP.spec(w.type); if (!G?.port) return; const dump = soft < 1; if (!dump) { if (late && h.ejected) return; h.ejected = true; }
+	const v = veh() ? new V3(veh().vel.x, 0, veh().vel.y) : p.vel;
+	if (veh()) { const d = aimRay().d; _gx.set(-d.z, 0, d.x).normalize(); _gp.copy(muzzleWorld(w)).addScaledVector(d, -.35); gfx.eject(G, _gp, _gx, _gy.set(0, 1, 0), _gz.copy(d).negate(), v); return; }
+	const g = heldGun(w); g.updateWorldMatrix(true, false); g.matrixWorld.extractBasis(_gx, _gy, _gz); _gx.normalize().negate(); _gy.normalize(); _gz.normalize().negate();
+	_gp.set(...G.port); if (dump) _gp.add(new V3((rand() - .5) * .03, (rand() - .5) * .02, -.02)); g.localToWorld(_gp);
+	if (dump) gfx.eject(G, _gp, _gx.multiplyScalar(rand() - .5), _gy.set(0, .3, 0), _gz, v, p.pos.y, .5 + rand() * .5); else gfx.eject(G, _gp, _gx, _gy, _gz, v, p.pos.y);
+}
+function dropMag(w) {
+	const p = player, m = !veh() && heldGun(w)?.userData.parts?.mag; if (!m) return;
+	m.updateWorldMatrix(true, false); gfx.dropMag(m.localToWorld(_gp.set(0, -.08, 0)).clone(), w.type === 'mp' ? [.026, .17, .036] : [.024, .115, .036], p.vel, p.pos.y);
 }
 function muzzleWorld(w = weapon()) {
 	if (veh()) { const c = veh(), d = aimRay().d, flat = new V3(d.x, 0, d.z).normalize(); return c.pos.clone().add(new V3(0, (c.V.H || 1.4) * .85, 0)).addScaledVector(flat, (c.V.W || 1.8) * .55); }
@@ -2015,24 +2052,20 @@ function muzzleWorld(w = weapon()) {
 	return g.userData.muzzle.getWorldPosition(new V3());
 }
 function fire(w, aiming) {
-	if (w.proj) { bombs.launch(w); if (w.base === 'launcher') { const { d } = aimRay(); muzzleFlash(muzzleWorld(), d); player.vm.kick = 1; fxi.recoil.fire(w, aiming); scare(player.pos, 40); } return; }
+	if (w.proj) { bombs.launch(w); if (w.base === 'launcher') { const { d } = aimRay(); GP.fired(player.hands, w.type); muzzleFlash(muzzleWorld(), d, 'launcher', false, w.type); player.vm.kick = 1; fxi.recoil.fire(w, aiming); scare(player.pos, 40); } return; }
 	const { o, d } = aimRay();
 	const mz = muzzleWorld(w);
 	const pellets = w.pellets || 1;
-	let anyHit = false; const skip = S.view === 'first' || veh() ? 0 : Math.max(0, player.pos.clone().setY(player.pos.y + 1.4).sub(o).dot(d) - .1); // the camera is behind: a lamp post or a person between it and the player is not in the way
+	const skip = S.view === 'first' || veh() ? 0 : Math.max(0, player.pos.clone().setY(player.pos.y + 1.4).sub(o).dot(d) - .1); // the camera is behind: a lamp post or a person between it and the player is not in the way
+	const G = GP.spec(w.type), climb = GP.climb(w.type), from = o.clone().addScaledVector(d, skip), range = w.range + 20 - skip, dmg = w.dmg * buffM('dmg');
 	for (let k = 0; k < pellets; k++) {
 		const spread = w.spread * (aiming ? .45 : 1) * (player.k > .5 ? 1.6 : 1) * buffM('acc') * (1 - skill('shooting') * .35);
 		const dir = d.clone().add(new V3((rand() - .5) * spread, (rand() - .5) * spread, (rand() - .5) * spread)).normalize();
-		const h = shootRay(o.clone().addScaledVector(dir, skip), dir, w.range + 20 - skip); h.t += skip;
-		// skip hits behind the muzzle (3rd person camera ray)
-		const end = o.clone().addScaledVector(dir, h.t);
-		tracer(mz, end);
-		if (k === 0 && online.on) online.shot(mz, end, w.base);
-		if (h.t < w.range + 20) { impact(h, dir, w.dmg * buffM('dmg'), true); anyHit ||= !!h.npc || !!h.car || !!h.target; }
+		if (k === 0 && online.on) { const h = shootRay(from, dir, range); online.shot(mz, from.clone().addScaledVector(dir, h.t), w.base); } // the others see the line at once
+		bullets.fire(from, dir, mz, range, G, climb, { dmg });
 	}
-	if (anyHit) game.hitMark = .15;
-	fxi.shell(w, S.view === 'first' && !veh() ? camera.position.clone().addScaledVector(d, .4).add(new V3(-Math.cos(player.camYaw) * .12, -.12, Math.sin(player.camYaw) * .12)) : mz.clone().addScaledVector(d, -.3), player.camYaw);
-	muzzleFlash(mz, d);
+	GP.fired(player.hands, w.type); if (G.act || w.type === 'revolver' || w.type === 'dbshotgun') { if (!G.act) player.hands.ejected = true; else if (G.act === 'pump') snd.gun('pump', null, .9, .14); else { snd.gun('boltback', null, .9, .2); snd.gun('boltfwd', null, .9, .56); } } else throwCase(w, false);
+	muzzleFlash(mz, d, w.type, w.quiet, w.type);
 	sfxShot(w.base, w.quiet ? .28 : 1, w.type, w.quiet);
 	player.vm.kick = 1; MO.shot(player, clamp(w.recoil * 12, .35, 2));
 	fxi.recoil.fire(w, aiming);
@@ -2042,6 +2075,7 @@ function fire(w, aiming) {
 	const inRange = world.lots.some(L => L.special === 'range' && player.pos.x > L.x0 - 3 && player.pos.x < L.x1 + 3 && player.pos.z > L.z0 - 3 && player.pos.z < L.z1 + 3);
 	if (!inRange && witnesses) crime(.25);
 }
+function bulletHit(h, dir, b) { impact(h, dir, b.dmg, true); if (h.npc || h.car || h.target) game.hitMark = .15; }
 // what a bullet meets first. Everything is hit where it is drawn: limbs, bodywork, railings, signs, branches
 function shootRay(o, d, maxD) {
 	const room = game.inside || o.x > 5000, walls = room ? raySolids(o, d, maxD) : rayGround(o, d, rayWalls(o, d, maxD)); let best = { t: walls, kind: 'world' };
@@ -2289,10 +2323,14 @@ function smoke(p, col = 0x333333, size = 1, life = 2) {
 	s.position.copy(p); s.scale.setScalar(size * .5); scene.add(s);
 	effects.push({ obj: s, vel: new V3((rand() - .5) * .4, 1.2, (rand() - .5) * .4), life, max: life, grow: size, kind: 'smoke' });
 }
-const flashTex = T.flashSprite();
-function muzzleFlash(p, d) {
+const flashTex = T.flashSprite(), _zero = new V3(), FLASH = { shotgun: 1.7, dbshotgun: 2, autoshotgun: 1.6, sniper: 1.9, dmr: 1.6, rifle: 1.35, ak: 1.5, lmg: 1.4, revolver: 1.3, heavy: 1.4, launcher: 1.6 };
+// quiet: with a suppressor there is hardly a flash; who: see gunfx.js, only for the player's own gun
+function muzzleFlash(p, d, type = 'pistol', quiet = false, who = null) {
+	gfx.shot(p, d, type, quiet, who);
+	if (!who && type !== 'shotgun' && type !== 'sniper' && p.distanceToSquared(camera.position) < 900) gfx.eject(GP.spec(type) || GP.spec('pistol'), _gp.copy(p).addScaledVector(d, -.3), _gx.set(-d.z, 0, d.x).normalize(), _gy.set(0, 1, 0), _gz.copy(d).negate(), _zero);
+	if (quiet) return;
 	const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, color: 0xffe0a0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
-	s.position.copy(p).addScaledVector(d, .08); s.scale.setScalar(.35 + rand() * .2); s.material.rotation = rand() * 6;
+	s.position.copy(p).addScaledVector(d, .08); s.scale.setScalar((.35 + rand() * .2) * (FLASH[type] || 1)); s.material.rotation = rand() * 6;
 	scene.add(s);
 	effects.push({ obj: s, vel: new V3(), life: .05, kind: 'flash' });
 	flashLight.position.copy(p); flashLight.intensity = 30; game.flashT = .05;
@@ -2406,15 +2444,7 @@ function updateWreck(c, dt) {
 		if (c.ai) { spawnTraffic(c, true); c.driver = 'npc'; c.clearOcc(); c.addOccupants(); }
 	}
 }
-const tracerMat = new THREE.MeshBasicMaterial({ color: 0xffe6a0, transparent: true, opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
-function tracer(a, b) {
-	const len = a.distanceTo(b); if (len < .5) return;
-	const m = new THREE.Mesh(new THREE.CylinderGeometry(.008, .008, 1, 4, 1, true), tracerMat);
-	m.position.copy(a).lerp(b, .5); m.scale.y = len;
-	m.quaternion.setFromUnitVectors(new V3(0, 1, 0), b.clone().sub(a).normalize());
-	scene.add(m);
-	effects.push({ obj: m, vel: new V3(), life: .06, kind: 'tracer' });
-}
+function tracer(a, b) { gfx.streak(a, b, .008, .06); }
 function bulletHole(p, n) { fxi?.fx.holes.add(p, n, .1); }
 const bloodMat = new THREE.MeshStandardMaterial({ color: 0x3a0504, roughness: .25, transparent: true, opacity: .9, polygonOffset: true, polygonOffsetFactor: -4, depthWrite: false });
 // blood spreads slowly from under the chest once the body has come to rest
@@ -2441,18 +2471,17 @@ function updateEffects(dt) {
 	for (let i = effects.length - 1; i >= 0; i--) {
 		const e = effects[i];
 		e.life -= dt;
-		if (e.life <= 0) { scene.remove(e.obj); if (e.kind === 'tracer') e.obj.geometry.dispose(); if (e.obj.material !== tracerMat) e.obj.material.dispose?.(); effects.splice(i, 1); continue; }
+		if (e.life <= 0) { scene.remove(e.obj); e.obj.material.dispose?.(); effects.splice(i, 1); continue; }
 		e.vel.y -= (e.g || 0) * dt;
 		e.obj.position.addScaledVector(e.vel, dt);
 		if (e.kind === 'fire') { const k = 1 - e.life / e.max; e.obj.scale.setScalar(e.size * (.6 + k * .8)); e.obj.material.opacity = 1 - k; }
 		if (e.kind === 'smoke') { const k = 1 - e.life / e.max; e.obj.scale.setScalar(.3 + k * e.grow * 2); e.obj.material.opacity = (1 - k) * .45; }
-		if (e.kind === 'tracer') e.obj.material.opacity = e.life / .06 * .8;
 	}
 	if (game.flashT > 0) { game.flashT -= dt; if (game.flashT <= 0) flashLight.intensity = 0; }
 	if (game.glowT > 0 && !(game.boomT > 0) && (game.glowT -= dt) <= 0) boomLight.intensity = 0;
 	if (game.boomT > 0) { game.boomT -= dt; boomLight.color.set(0xff8a3a); boomLight.intensity = Math.max(0, game.boomT / .7) ** 2 * 600; }
 	resolveFxLight();
-	fxi.late(dt);
+	bullets.update(dt); gfx.update(dt); fxi.late(dt);
 }
 
 // ================================================================ camera
@@ -2510,7 +2539,7 @@ function updateCamera(dt) {
 	const shake = (game.shake || 0);
 	game.shake = Math.max(0, shake - dt * 2);
 	const sh = new V3((rand() - .5), (rand() - .5), (rand() - .5)).multiplyScalar(shake * .15);
-	const targetFov = S.fov * (p.aim > .5 && !p.car ? (mouse.right && weapon().zoom ? weapon().zoom * (S.view === 'first' ? 1 : 1.6) : .78) : 1) * (veh() ? 1 + Math.min(.12, Math.abs(veh().vf) / 300) : 1);
+	const targetFov = S.fov * (p.aim > .5 && !p.car ? (mouse.right && weapon().zoom && !p.hands?.R ? weapon().zoom * (S.view === 'first' ? 1 : 1.6) : .78) : 1) * (veh() ? 1 + Math.min(.12, Math.abs(veh().vf) / 300) : 1);
 	camera.fov = lerp(camera.fov, targetFov, 1 - Math.exp(-10 * dt)); camera.updateProjectionMatrix();
 
 	if (veh()) {
@@ -2571,7 +2600,8 @@ function updateViewModel(dt) {
 	vm.group.visible = show;
 	if (!show) return;
 	for (const t in vm.guns) vm.guns[t].visible = t === w.type && !handEmpty();
-	const ads = mouse.right && !isMelee(w) ? 1 : 0;
+	const H = player.hands, o = H.o, act = !!GP.spec(w.type);
+	const ads = mouse.right && !isMelee(w) && !(act && o.reload) ? 1 : 0;
 	vm.ads = lerp(vm.ads || 0, ads, 1 - Math.exp(-14 * dt));
 	vm.kick = Math.max(0, vm.kick - dt * 9);
 	const bob = player.k * (player.run > .5 ? 1.8 : 1);
@@ -2581,13 +2611,11 @@ function updateViewModel(dt) {
 	const sightY = g.userData.sight;
 	const hip = new V3(.17, -.17, -.42), adsPos = new V3(0, -sightY, -.32);
 	const pos = hip.lerp(adsPos, vm.ads), kick = vm.kick * vm.kick * (3 - 2 * vm.kick) * fxi.recoil.k; // heavy guns jump further
-	vm.group.position.set(pos.x + bx, pos.y + by - (player.reload > 0 ? .12 : 0), pos.z + kick * .05);
-	vm.group.rotation.set(kick * .1 * (1 - vm.ads * .6) + (player.reload > 0 ? .5 : 0), Math.PI - kick * fxi.recoil.side * .018, kick * fxi.recoil.side * .05);
+	const low = act ? 0 : player.reload > 0 ? 1 : 0, q = act ? 1 - vm.ads * .75 : 0; // aiming down the sights the action is worked with less movement
+	vm.group.position.set(pos.x + bx + o.x * q, pos.y + by - low * .12 + o.y * q, pos.z + kick * .05 + o.z * q);
+	vm.group.rotation.set(kick * .1 * (1 - vm.ads * .6) + low * .5 + o.pitch * q, Math.PI + o.yaw * q - kick * fxi.recoil.side * .018, kick * fxi.recoil.side * .05 + o.roll * q);
 	g.position.set(0, 0, 0); g.rotation.set(0, 0, 0);
-	vm.armR.position.set(0, -.06, -.06); vm.armR.rotation.set(-.15, 0, 0);
-	const two = !MD.oneHanded(w.base);
-	vm.armL.visible = w.base !== 'melee' && w.base !== 'throw';
-	vm.armL.position.set(-.02, -.05, two ? (w.base === 'shotgun' || w.base === 'sniper' ? .26 : .17) : -.04); vm.armL.rotation.set(-.1, two ? -.35 : -.25, 0);
+	const two = !MD.oneHanded(w.base), throwing = w.base === 'throw';
 	if (w.base === 'melee') {
 		// held blade-up, swung down-and-across on attack
 		const sw = Math.sin(player.punch * Math.PI);
@@ -2595,7 +2623,20 @@ function updateViewModel(dt) {
 		vm.group.rotation.set(1.05 - sw * 1.7, Math.PI + .35 + sw * .45, .25 - sw * .5);
 	}
 	if (w.base === 'throw') { const sw = Math.sin(player.punch * Math.PI); vm.group.position.set(.2 + bx - sw * .08, -.2 + by + sw * .14, -.4 - sw * .2); vm.group.rotation.set(.15 - sw * .8, Math.PI, 0); }
+	// ---- hands: the right one on the grip, or at the bolt; the left one wherever the timeline has it
+	vm.group.updateMatrix(); const inv = _vi.copy(vm.group.matrix).invert(), eR = _e1.set(.3, -.42, .1).applyMatrix4(inv), eL = _e2.set(-.2, -.46, .02).applyMatrix4(inv);
+	const G = GP.spec(w.type), gr = throwing ? _hr.set(0, -.01, 0) : w.base === 'melee' ? _hr.set(0, 0, -.02) : _hr.set(0, -.045, w.type === 'pistol' ? -.045 : -.05);
+	if (o.right > 0 && G?.bolt) { const bz = G.bolt[2] - o.slide * G.stroke, up = o.boltUp; gr.lerp(_e3.set(G.bolt[0] - .005, G.bolt[1] + up * .045, bz), o.right); }
+	if (o.right > 0 && g.userData.knob) { gr.copy(_hr2.set(0, -.045, -.05)).lerp(_e3.copy(g.userData.knob).add(_e4.set(-.004, o.boltUp * .04, -o.slide * G.stroke)), o.right); }
+	placeArm(vm.armR, [gr.x, gr.y, gr.z], w.base === 'melee' ? _qm : GRIP.right, eR);
+	vm.armL.visible = act; for (const k in vm.armL.userData.held) vm.armL.userData.held[k].visible = false;
+	if (act) {
+		placeArm(vm.armL, [o.hx, o.hy, o.hz], two ? GRIP.fore : o.reload ? _qh.copy(GRIP.cup).slerp(GRIP.fore, Math.min(1, o.busy)) : GRIP.cup, eL);
+		const it = vm.armL.userData.held[o.held]; if (it) { it.visible = true; it.position.set(o.hx, o.hy, o.hz); }
+		GP.move(g, w.type, o, { kick: H.kick, spin: H.spin, empty: S.ammo[player.weapon].mag <= 0 });
+	}
 }
+const _vi = new THREE.Matrix4(), _e1 = new V3(), _e2 = new V3(), _e3 = new V3(), _e4 = new V3(), _hr2 = new V3(), _hr = new V3(), _qh = new THREE.Quaternion(), _qm = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -.5));
 
 // ================================================================ interactions, jobs, shops
 function interactions(dt) {
@@ -3225,7 +3266,7 @@ function updateHUD(dt) {
 	$('cash').textContent = fmt(S.cash);
 	const w = weapon(), am = S.ammo[player.weapon];
 	$('wname').textContent = player.car ? player.car.V.name : w.name;
-	$('ammo').textContent = player.car ? `차체 ${Math.round(player.car.health)}%` : w.cap ? (player.reload > 0 ? '재장전…' : `${am.mag} / ${am.res}`) : '—';
+	$('ammo').textContent = player.car ? `차체 ${Math.round(player.car.health)}%` : w.cap ? (player.reload > 0 ? (GP.spec(w.type)?.kind === 'shells' ? `재장전 ${am.mag}` : '재장전…') : `${am.mag} / ${am.res}`) : '—';
 	$('hp').style.width = S.health + '%'; $('hpv').textContent = Math.round(S.health);
 	$('armorBox').hidden = !S.vest;
 	if (S.vest) { const v = AR.VESTS[S.vest]; $('armorName').textContent = `방탄복 Lv.${S.vest}`; $('armorV').textContent = S.armor > 0 ? `${Math.ceil(S.armor)} / ${v.max}` : '파손'; $('armorBar').style.width = S.armor / v.max * 100 + '%'; }
@@ -3239,7 +3280,7 @@ function updateHUD(dt) {
 	$('loc').textContent = game.inside ? game.inside.name : districtName(player.pos.x, player.pos.z);
 	$('speedo').hidden = !veh(); $('controls').hidden = !!veh() || !!game.ride || tut.on || !!game.inside;
 	if (player.car) { $('kmh').textContent = Math.round(Math.abs(player.car.vf) * 3.6); $('gearHud').textContent = player.car.ap || player.car.taxi ? 'A' : (player.car.gear || 'D'); $('carname').textContent = player.car.V.name + (player.car.health < 40 ? ' · 엔진 손상' : '') + (player.car.V.nitro ? ` · 니트로 ${Math.round((player.car.nos ?? 1) * 100)}%` : '') + (player.car.V.light ? (player.car.V.light === 'bicycle' && !isTouch ? ' · SHIFT 전력 질주' : '') : ` · 연료 ${Math.round(carFuel(player.car) / tankSize(player.car) * 100)}%`) + (snd.station() ? ` · 📻 ${snd.station()}` : ''); }
-	const scoped = S.view === 'first' && mouse.right && weapon().scope && !veh() && !game.ride;
+	const scoped = S.view === 'first' && mouse.right && weapon().scope && !veh() && !game.ride && !player.hands?.R;
 	if (pool.cab) { $('kmh').textContent = Math.round(Math.abs(pool.cab.vf) * 3.6); $('gearHud').textContent = '👥'; $('carname').textContent = `${pool.cab.V.name} · 운전 ${pool.host?.name || ''}`; }
 	const showCross = (veh() ? !isMelee(weapon()) : true) && (S.view === 'third' || isMelee(weapon()) || !mouse.right || !!veh());
 	$('cross').hidden = game.fair ? !game.fair.cross : !showCross || !!game.ride || (S.view === 'first' && isMelee(weapon()));
@@ -4068,7 +4109,7 @@ function step(dt) {
 	ai.frame(dt);
 	for (const n of [...npcs]) updateNPC(n, dt);
 	living.update(dt); world.regions.update(performance.timeOrigin / 1000 % 86400 + performance.now() / 1000, dt, camera.position);
-	updatePolice(dt); rescue.update(dt);
+	updatePolice(dt); rescue.update(dt); for (const n of npcs) if (n.bed) rescue.onBed(n);
 	for (const tg of world.targets) if (tg.reset > 0) { tg.reset -= dt; if (tg.reset <= 0) { tg.hp = 3; setTarget(tg, true); } }
 	updateEffects(dt);
 	fxi.recoil.update(dt);
@@ -4431,11 +4472,19 @@ function drawChat() {
 }
 setInterval(drawChat, 1000);
 const r1 = v => Math.round(v * 10) / 10;
+// another player's gun: the same reload and pump movements, heard from where they stand
+function handleRemote(r, gun, type, reloading, dt) {
+	if (!gun || !GP.spec(type)) return null; const h = r.hands ||= GP.hands(); if (h.type !== type) GP.handle(h, type, 0);
+	if (reloading && !h.R && !h.done) h.R = GP.begin(type, 1, 7, 6); if (!reloading) { h.R = null; h.done = false; } if (r.flash) GP.fired(h, type);
+	if (GP.handle(h, type, dt, name => { if (!['load', 'magdrop', 'dump'].includes(name)) snd.gun(name, r.pos, .8); })) h.done = true;
+	GP.move(gun, type, h.o, { kick: h.kick, spin: h.spin, plain: !r.model.userData.rig }); return h.o;
+}
 const online = createOnline({
+	handle: handleRemote,
 	cabOf: id => pool.cabOf(id), sit: (r, cab) => cab !== player.car && pool.sit(r.model, cab, pool.typeOf(r.s.rd[0], cab), r.s.rd[1]), aboard: r => !!pool.cab && pool.host === r, mate: r => pool.mate(r), carrying: () => pool.carrying(), exposed: r => pool.exposed(r),
 	moved: dt => { if (pool.cab && pool.follow()) { updateCamera(dt); disasters.camera(); } },
 	scene, camera, makeCraft, ride: (k, h) => boarding.ride(k, h), avDist: () => useRealModels() ? avDist() : 0, makeChute, airTick: (r, dt) => craft?.remote(r, dt), airGone: o => craft?.dropFx(o),
-	getLocal: () => { const p = player, c = p?.car; const q = c ? c.pos : game.inside ? game.inside.back : game.seat?.on && game.seat.r.air ? new V3(game.seat.r.x, CURB, game.seat.r.z) : p?.pos; return p ? { p: [q.x, q.y, q.z], yaw: p.yaw, k: p.k, run: p.run, aim: p.aim, ground: p.onGround && !p.climb, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, x: { av: S.armor > 0 ? S.vest : 0, bd: S.avatar ?? 0, lk: fitting?.net(), pn: p.punch > .05 ? r1(p.punch) : undefined, rl: p.reload > 0 ? 1 : undefined, fl: p.fall > 0 ? r1(p.fall) : undefined, ...netplay.stateExtra(), ...modes.stateExtra(), rd: pool.state(), sp: guard.on && !p.dead ? 1 : undefined, sw: p.swim && !p.dead ? 1 : undefined, cr: airState(), ch: craft?.eject.open ? 1 : undefined }, car: c ? { pedal: c.V.light && c.throttle > 0, type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, a: c.a, vf: c.vf, steer: c.steerA, siren: c.siren } : null } : { p: [0, 0, 0] }; },
+	getLocal: () => { const p = player, c = p?.car; const q = c ? c.pos : game.inside ? game.inside.back : game.seat?.on && game.seat.r.air ? new V3(game.seat.r.x, CURB, game.seat.r.z) : p?.pos; return p ? { p: [q.x, q.y, q.z], yaw: p.yaw, k: p.k, run: p.run, aim: Math.max(p.aim, p.raise || 0), ground: p.onGround && !p.climb, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, x: { av: S.armor > 0 ? S.vest : 0, bd: S.avatar ?? 0, lk: fitting?.net(), pn: p.punch > .05 ? r1(p.punch) : undefined, rl: p.reload > 0 ? 1 : undefined, fl: p.fall > 0 ? r1(p.fall) : undefined, ...netplay.stateExtra(), ...modes.stateExtra(), rd: pool.state(), sp: guard.on && !p.dead ? 1 : undefined, sw: p.swim && !p.dead ? 1 : undefined, cr: airState(), ch: craft?.eject.open ? 1 : undefined }, car: c ? { pedal: c.V.light && c.throttle > 0, type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, a: c.a, vf: c.vf, steer: c.steerA, siren: c.siren } : null } : { p: [0, 0, 0] }; },
 	onHit: (dmg, from, inCar, fromId, push) => {
 		if (player.dead || game.inside || guard.on) return;
 		if (push) { // run over by another player's car; the driver may not have seen us get into a car or hide yet
@@ -4645,7 +4694,7 @@ window.eungaeOnline.subscribe = window.eungaeOnline.on_;
 if (isMobile) RD.setCap(3); // bodies falling at the same time
 // feet of someone whose body is on the surface (a developer, here or on another screen) stay up there too; motion.js asks from .3 above
 MO.init({ ground: (x, z, y) => { const g = Math.max(SW.footY(x, z, y), y > .5 ? carFloor(x, z, y) : -9); return g < SW.WATER_Y && y > SW.WATER_Y + .25 && SW.offshore(x, z, y) > 0 ? SW.WATER_Y : g; }, rest: SW.restY, wet: SW.inWater, solids: (x, z, r) => solidsNear(x, z, r + 1).flatMap(s => HS.partsOf(s) || s), cars: (x, z) => { const l = []; for (const c of cars) if (!c.V.bike && Math.abs(c.pos.x - x) < 5 && Math.abs(c.pos.z - z) < 5) l.push({ x: c.pos.x, y: c.pos.y, z: c.pos.z, c: Math.cos(c.a), s: Math.sin(c.a), w: c.V.W / 2, l: c.V.L / 2, h: c.V.H * .62 }); return l; } });
-window.__game = { rescue, weather, disasters, pool, DV, carSurface, setWeather, get biz() { return biz; }, HS, HB, occlusion, riders, boarding, bombs, dev, devCar, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, exitCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
+window.__game = { rescue, get gfx() { return gfx; }, get bullets() { return bullets; }, GP, weather, disasters, pool, DV, carSurface, setWeather, get biz() { return biz; }, HS, HB, occlusion, riders, boarding, bombs, dev, devCar, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, exitCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
 Object.defineProperty(window.__game, 'cullChunks', { get: () => cullChunks });
 window.__game.ultra = () => ultra;
 window.__craftSpots = craftSpots; window.__life = () => life; window.__living = () => living; window.__fun = () => fun; window.__trips = () => trips;
