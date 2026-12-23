@@ -329,12 +329,12 @@ export async function ensureBody(i) { await person?.(i); return !!tpl[i]; }
 export const PEOPLE_LABELS = PEOPLE.map((_, i) => { const w = isWoman(i); return (w ? '여자 ' : '남자 ') + PEOPLE.slice(0, i + 1).filter((_, k) => isWoman(k) === w).length; });
 export function avatarShadow(h, on) { const r = h.userData.rig; if (r && r.sh !== on) { r.sh = on; r.av.traverse(o => { if (o.isMesh && !o.userData.soft) o.castShadow = on; }); } }
 // colours of one person's clothes, shoes, hair and skin (see looks.js); call again when the body changes
-export function wear(h, w) { const r = h.userData.rig; if (r) LK.paint(r.wear, r.info, w); return !!r; }
+export function wear(h, w) { const r = h.userData.rig; if (r) { if (w.hair) LK.scalp(r.info, r.av); LK.paint(r.wear, r.info, { ...w, scalp: true }); } return !!r; }
 // the brightness of glowing clothes alone, cheap enough for every frame
 export function glow(h, power) { const r = h.userData.rig; if (r) r.wear.uGlow.value = power; }
 // for hats: takes the separate hair off (hair painted on the head stays). Call again when the body changes
 export function hideHair(h, on) { const u = h.userData, r = u.rig; u.noHair = !!on; if (r?.hair) r.hair.visible = !on; if (r?.soft && on) r.soft.visible = false; }
-export const canDye = h => { const r = h.userData.rig; return r ? LK.canPaint(r.info) : null; };
+export const canDye = h => { const r = h.userData.rig; if (r) LK.scalp(r.info, r.av); return r ? LK.canPaint(r.info) : null; };
 export const peopleReady = () => ready.length;
 
 // ================================================================ weapons
