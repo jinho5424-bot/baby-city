@@ -108,7 +108,7 @@ export function buildDistricts(t) {
 	const steps = (x, z, w, n, dz) => { for (let i = 0; i < n; i++) box('concrete', x - w / 2, 0, Math.min(z + dz * i * .4, z + dz * (i + 1) * .4), x + w / 2, CURB + (n - i) * .22, Math.max(z + dz * i * .4, z + dz * (i + 1) * .4), 0xc8c2b4, 3); };
 
 	const free0 = (x, z) => { // lawn of the amusement park: not on a path or under a ride
-		const [, , x0, z0] = DISTRICTS.find(q => q[0] === 'theme'), a = x - x0, b = z - z0, m = 4, R = [[10, 40, 276, 178], [140, 140, 164, 290], [110, 190, 276, 286], [0, 190, 164, 212], [20, 170, 42, 290], [38, 246, 128, 278], [100, 30, 200, 110], [270, 120, 304, 170]]; return !R.some(r => a > r[0] - m && a < r[2] + m && b > r[1] - m && b < r[3] + m) || (a > 176 && a < 270 && b > 106 && b < 124);
+		const [, , x0, z0] = DISTRICTS.find(q => q[0] === 'theme'), a = x - x0, b = z - z0, m = 4, R = [[84, 8, 184, 46], [10, 40, 276, 178], [140, 140, 164, 290], [110, 190, 276, 286], [0, 190, 164, 212], [20, 170, 42, 290], [38, 246, 128, 278], [100, 30, 200, 110], [270, 120, 304, 170]]; return !R.some(r => a > r[0] - m && a < r[2] + m && b > r[1] - m && b < r[3] + m) || (a > 176 && a < 270 && b > 106 && b < 124);
 	};
 	const D = {
 		// ------------------------------------------------------------ the mountain and its tower
@@ -185,8 +185,8 @@ export function buildDistricts(t) {
 		},
 		// ------------------------------------------------------------ the army base
 		army([, , x0, z0, x1, z1]) {
-			const A = 0x6d775c, G = '#8c9478', name = (n, o) => building({ mat: 'plaster', color: G, front: 0, lit: .3, ...o, name: n }), gz = 226;
-			fence(x0 + 3, z0 + 3, x1 + 336, z0 + 3, 'milfence', [], 3.2); fence(x0 + 3, z1 - 3, x1 + 336, z1 - 3, 'milfence', [], 3.2); fence(x0 + 3, z0 + 3, x0 + 3, z1 - 3, 'milfence', [[gz - 7, gz + 7]], 3.2); fence(x1 + 336, z0 + 3, x1 + 336, z1 - 3, 'milfence', [], 3.2);
+			const A = 0x6d775c, G = '#8c9478', name = (n, o) => building({ mat: 'plaster', color: G, front: 0, lit: .3, ...o, name: n }), gz = 226, hx = x0 + 269; // hx: somebody cut a hole in the fence there
+			fence(x0 + 3, z0 + 3, x1 + 336, z0 + 3, 'milfence', [], 3.2); fence(x0 + 3, z1 - 3, x1 + 336, z1 - 3, 'milfence', [[hx - 2, hx + 2]], 3.2); fence(x0 + 3, z0 + 3, x0 + 3, z1 - 3, 'milfence', [[gz - 7, gz + 7]], 3.2); fence(x1 + 336, z0 + 3, x1 + 336, z1 - 3, 'milfence', [], 3.2);
 			// main gate: arch, guard posts, barrier, zigzag
 			for (const s of [-1, 1]) { box('concrete', x0 + 1, 0, gz + s * 8 - 1.2, x0 + 5, 7.2, gz + s * 8 + 1.2, A, 3); solid(x0 + 1, gz + s * 8 - 1.2, x0 + 5, gz + s * 8 + 1.2, 7, 'wall'); box('concrete', x0 + 7, 0, gz + s * 9 - 1.6, x0 + 10.4, 2.8, gz + s * 9 + 1.6, 0x7d876a, 3); box('glassFront', x0 + 6.9, 1.3, gz + s * 9 - 1.3, x0 + 10.5, 2.3, gz + s * 9 + 1.3, 0xffffff); box('dark', x0 + 6.6, 2.8, gz + s * 9 - 2, x0 + 10.8, 3, gz + s * 9 + 2, 0x39442b); solid(x0 + 7, gz + s * 9 - 1.6, x0 + 10.4, gz + s * 9 + 1.6, 2.8, 'wall'); put('sandbags', x0 - 1.5, gz + s * 7, H); }
 			box('concrete', x0 + 1.4, 6, gz - 9.2, x0 + 4.6, 7.6, gz + 9.2, A, 3); sign('육군 응애부대', x0 + .9, 6.8, gz, -H, 12, '#2e3a22', '#f2e8b0'); sign('조국과 가족을 위하여', x0 + 5.1, 6.8, gz, H, 12, '#2e3a22', '#f2e8b0');
@@ -214,7 +214,7 @@ export function buildDistricts(t) {
 			for (const [x, z] of [[x0 + 9, z0 + 9], [x0 + 9, gz - 24], [x0 + 9, gz + 20], [x0 + 9, z1 - 9], [x0 + 230, z0 + 9], [x0 + 230, z1 - 9], [x1 - 8, z0 + 9], [x1 - 8, z1 - 9], [x1 + 326, z0 + 9], [x1 + 326, z1 - 9]]) { put('tower4', x, z); solid(x - 1.4, z - 1.4, x + 1.4, z + 1.4, 6.4, 'prop'); }
 			for (let k = 0; k < 26; k++) { const x = x0 + 130 + rnd() * 380, z = pick([z0 + 14, z1 - 16, gz - 9, gz + 10]); if (Math.abs(x - x0 - 334) > 9 && Math.abs(x - x0 - 230) > 7) tree(x, z, .8 + rnd() * .4, 'pine'); }
 			for (let k = 0; k < 8; k++) crate(x0 + 340 + k % 4 * 1.5 + 6, gz - 20 + (k / 4 | 0) * 1.6, rnd()); for (let k = 0; k < 14; k++) clut('drum', x0 + 116 - k % 2 * .7, CURB, mz + 8 + k * .75, 0, 1, 0x5a6844);
-			world.army = { x0, z0, x1: x1 + 342, z1, gate: [x0, gz] }; stop(x0 - 4, gz, '군부대 정문'); t.landmark('육군 응애부대', x0 - 6, gz + 3);
+			world.army = { x0, z0, x1: x1 + 342, z1, gate: [x0, gz], hole: hx }; stop(x0 - 4, gz, '군부대 정문'); t.landmark('육군 응애부대', x0 - 6, gz + 3);
 		},
 		drill([, , x0, z0, x1, z1]) {
 			const p = P('drill'), y = (x, z) => Y(p, x, z); for (let k = 0; k < 9; k++) { const x = p.x0 + 40 + rnd() * 240, z = p.z0 + 40 + rnd() * 400; put('wreck', x, z, rnd() * 6, 1, y(x, z) - .1); solid(x - 2.6, z - 2.6, x + 2.6, z + 2.6, y(x, z) + 1.6, 'prop'); }
@@ -237,7 +237,7 @@ export function buildDistricts(t) {
 			// stalls and food
 			for (const [n, k] of [['버거', 0], ['카페', 1], ['기념품', 2]]) building({ x0: cx + 40 + k * 28, z0: gz + 16, x1: cx + 62 + k * 28, z1: gz + 28, floors: 1, fh: 4, color: ['#f2a8b8', '#a8d8e8', '#f2e0a0'][k], front: 1, shop: n, awning: [0xd8402e, 0x2a6ab8, 0x3a9a5a][k], lit: .7 }); ['츄러스', '솜사탕', '아이스크림', '핫도그', '풍선'].forEach((n, i) => { const a = i / 5 * 6.283 + .6, x = cx + Math.cos(a) * 20, z = gz + Math.sin(a) * 20; clut('cart', x, CURB, z, -a + H, 1, [0xf2a8c0, 0x8ac8e8, 0xf2e0a0][i % 3]); solid(x - 1, z - 1, x + 1, z + 1, 1, 'prop'); });
 			disc('pond', cx, gz, 7, .5, 0xffffff); at(new THREE.TorusGeometry(7.2, .5, 8, 32).rotateX(H), 'concrete', 0xe8e2d4, cx, .45, gz); solid(cx - 5.4, gz - 5.4, cx + 5.4, gz + 5.4, .7, 'wall'); at(CY(.5, 1.2, 2.6, 12), 'concrete', 0xe8e2d4, cx, 1.4, gz); at(CY(2.4, .4, .5, 18), 'concrete', 0xe8e2d4, cx, 2.8, gz);
-			for (let k = 0; k < 46; k++) { const side = k % 4, u = rnd(), x = side < 2 ? x0 + 10 + u * (x1 - x0 - 20) : side === 2 ? x0 + 9 : x1 - 14, z = side === 0 ? z0 + 9 : side === 1 ? z1 - 9 : z0 + 10 + u * (z1 - z0 - 20); if (x > x1 - 20 && Math.abs(z - gz) < 24 || x < x0 + 20 && Math.abs(z - 969) < 9) continue; tree(x, z, .7 + rnd() * .4); }
+			for (let k = 0; k < 46; k++) { const side = k % 4, u = rnd(), x = side < 2 ? x0 + 10 + u * (x1 - x0 - 20) : side === 2 ? x0 + 9 : x1 - 14, z = side === 0 ? z0 + 9 : side === 1 ? z1 - 9 : z0 + 10 + u * (z1 - z0 - 20); if (x > x1 - 20 && Math.abs(z - gz) < 24 || x < x0 + 20 && Math.abs(z - 969) < 9 || side === 0 && x > x0 + 82 && x < x0 + 184) continue; tree(x, z, .7 + rnd() * .4); }
 			for (let k = 0; k < 10; k++) { const a = k / 10 * 6.283; bench(cx + Math.cos(a) * 14, gz + Math.sin(a) * 14, -a - H); addInst('lamp', cx + Math.cos(a + .3) * 24, CURB, gz + Math.sin(a + .3) * 24, -a); world.lamps.push(new THREE.Vector3(cx + Math.cos(a + .3) * 23, 6, gz + Math.sin(a + .3) * 23)); }
 			stop(x1 + 2, gz, '응애랜드'); t.landmark('응애랜드', x1 + 3, gz);
 		},

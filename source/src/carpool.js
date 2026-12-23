@@ -39,7 +39,7 @@ export function createCarpool(ctx) {
 	const aboard = id => ctx.online().remotes().filter(r => r.s?.rd?.[0] === id);
 	const cabOf = id => id === ctx.online().id ? ctx.player()?.car || null : remote(id)?.car || null;
 	const typeOf = (id, cab) => id === ctx.online().id ? cab.type : remote(id)?.s?.c?.t;
-	const busy = () => game.inside || game.ride || game.drone || game.seat || game.hiding || game.fishing || game.fight;
+	const busy = () => game.inside || game.ride || game.drone || game.seat || game.hiding || game.fishing || game.fight || game.fair;
 
 	// ---- the driver's side
 	function taken() {
