@@ -16,7 +16,7 @@ export function createFitting(c) { // c: { S, $, save, toast, renderer, scene, p
 	const { S } = c;
 	let tab = 'who', view = null, box = null, wanted = -1, turn = .3, close = false, stopSave = 0;
 	const body = () => S.avatar ?? 0, look = () => { const L = (S.looks ||= {})[body()] ||= {}; L.c ||= {}; L.s ||= {}; L.w ||= {}; return L; };
-	const sup = () => !!(S.admin && S.superDev), code = () => CU.encode(S.looks?.[body()], sup() ? S.glow : null); // glowing clothes: super developer only
+	const sup = () => !!(S.admin && S.superDev), code = () => CU.encode(S.looks?.[body()], sup() ? S.glow : null);
 	let sent = '', dirty = true; const text = () => { if (dirty) { sent = code(); dirty = false; } return sent; };
 	const changed = () => { dirty = true; clearTimeout(stopSave); stopSave = setTimeout(c.save, 300); };
 	const el = (t, cls, html, up) => { const e = document.createElement(t); if (cls) e.className = cls; if (html != null) e.innerHTML = html; up?.append(e); return e; };

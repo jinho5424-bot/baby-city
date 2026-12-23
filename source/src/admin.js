@@ -16,7 +16,7 @@ const TABS = [['me', '👤 플레이어'], ['gun', '🔫 무기'], ['car', '🚗
 
 export function createAdmin(c) {
 	const { S, $, game, save, fmt } = c;
-	const sup = () => !!(S.admin && S.superDev); // 슈퍼개발자: developer-only weapons, jet pack and car
+	const sup = () => !!(S.admin && S.superDev); // everything behind it is left out of the screen without a word
 	const root = $('admin'), body = $('admBody'), tabs = $('admTabs'), find = $('admFind');
 	const pick = { gun: 1, spawn: 'sedan', color: '', air: 'jet' };
 	let armed = null, isOpen = false, said = '', saidT = 0; // armed = the button waiting for its second press
@@ -115,7 +115,7 @@ export function createAdmin(c) {
 			btn('💎 최대로', () => { S.cash = CASH_MAX; });
 			number('현금 ($)', () => S.cash, v => { S.cash = v; }); number('은행 예금 ($)', () => S.savings || 0, v => { S.savings = v; });
 			sec('켜고 끄기');
-			tog('god', '무적', '체력·차가 안 닳음'); tog('noWanted', '수배 안 받기'); tog('infHunger', '배고픔 무한'); tog('infEnergy', '피로 무한'); tog('infArmor', '방탄복 무한', '입은 방탄복이 안 닳음'); tog('devRun', '초고속 달리기'); tog('devJump', '슈퍼 점프');
+			if (sup()) tog('god', '무적', '체력·차가 안 닳음'); tog('noWanted', '수배 안 받기'); tog('infHunger', '배고픔 무한'); tog('infEnergy', '피로 무한'); tog('infArmor', '방탄복 무한', '입은 방탄복이 안 닳음'); tog('devRun', '초고속 달리기'); tog('devJump', '슈퍼 점프');
 			sec('🌊 개발자 능력', '관리자 모드를 끄면 사라져요.');
 			tog('devWater', '물 위 걷기', '차로도 바다 위를 달려요'); tog('devGhost', '벽 통과', '건물과 차를 그냥 지나가요');
 			btn('✨ 보는 곳으로 순간이동', c.blink, { close: true, sub: '화면 한가운데로 가요' });
@@ -136,7 +136,7 @@ export function createAdmin(c) {
 			btn('🧩 모든 총 파츠', () => { S.att = {}; c.WEAPONS.forEach((w, i) => { if (w.cap) S.att[i] = partsFor(w); }); c.refreshAtts(); toast('모든 총에 파츠 장착'); });
 			btn('파츠 전부 떼기', () => { S.att = {}; c.WEAPONS.forEach((w, i) => { if (S.ammo[i]) S.ammo[i].mag = Math.min(S.ammo[i].mag, w.cap); }); c.refreshAtts(); });
 			tog('infAmmo', '무한 탄약');
-			sec('🛠 개발자 전용 아이템', sup() ? '관리자 모드를 끄면 사라져요.' : '슈퍼개발자 코드를 넣으면 쓸 수 있어요.');
+			if (sup()) sec('🛠 개발자 전용 아이템', '관리자 모드를 끄면 사라져요.');
 			if (sup()) c.WEAPONS.forEach((w, i) => { if (w.dev) btn(w.name, () => { S.weapons[i] = true; gunFull(i); c.selectWeapon(i); toast(`${w.name} 장착`); }, { close: true, on: me().weapon === i, sub: w.desc }); });
 			if (sup()) tog('devJet', '제트팩', '점프 키를 누르고 있으면 날아요');
 			sec('방탄복');
@@ -152,7 +152,7 @@ export function createAdmin(c) {
 		car() {
 			const V = c.VEHICLES, car = me().car;
 			sec('켜고 끄기'); tog('infFuel', '연료 무한'); tog('infNitro', '니트로 무한', '니트로가 달린 차');
-			sec('🛠 개발자 전용 차', sup() ? '관리자 모드를 끄면 사라져요.' : '슈퍼개발자 코드를 넣으면 쓸 수 있어요.');
+			if (sup()) sec('🛠 개발자 전용 차', '관리자 모드를 끄면 사라져요.');
 			if (sup()) btn('🛸 응애카 제로 타기', () => { if (outside()) { c.enterCar(c.devCar.summon(), true); toast(document.body.classList.contains('touch') ? '응애카 제로 · 비행 버튼으로 날고, 충격파 버튼으로 날려 버려요' : '응애카 제로 · SPACE 비행 · H 충격파 · SHIFT 니트로'); } }, { close: true, sub: '날아요 · 안 부서져요 · 물 위도 달려요 · 연료 무한' });
 			if (sup()) btn('앞에 세워 두기', () => { if (outside()) c.devCar.summon(); }, { close: true });
 			sec('차 부르기'); if (!V[pick.spawn]) pick.spawn = Object.keys(V)[0];

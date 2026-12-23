@@ -1,9 +1,11 @@
-// 개발자 전용 차 (VEHICLES.devcar): only there for the super developer (S.admin and S.superDev). Nothing breaks it, it needs no fuel, it flies while jump is held,
+// 개발자 전용 차 (VEHICLES.devcar): see on() for when it is there. Nothing breaks it, it needs no fuel, it flies while jump is held,
 // drives on water, and its horn throws everything around it away. The look is put on in makeVehicle(), so other players see it too.
 import * as THREE from 'three';
 
 const V3 = THREE.Vector3, rand = Math.random, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const TOP = 280, RISE = 24, SINK = 11, WAVE_R = 26, WAVE_WAIT = .7;
+const TOP = 400, RISE = 60, SINK = 16, WAVE_R = 45, WAVE_WAIT = .4;
+// on the road: 800 km/h (1,000 with nitro), there in a second and a half, and tyres that never let go
+const PULL = 160, NOS_PULL = 320, STOP = 240, BACK = 45, SIDE = 260, TURN = 2.6; // m/s² forwards, with nitro, braking; m/s backwards; m/s² sideways; rad/s
 
 // ---------------------------------------------------------------- the look: dark shifting paint, neon that wanders through the colours
 let paint = null; const neon = new THREE.MeshBasicMaterial({ toneMapped: false }), glows = new Set();
@@ -40,6 +42,20 @@ export function createDevCar(c) {
 		fold(q, q.pos.y > floor + .7 ? 1 : 0, dt);
 		return q.air;
 	}
+	// the player's hands on the wheel, instead of the ordinary car physics: it goes exactly where the nose points, wet or dry
+	function drive(q, dt) {
+		const f = q.fwd, side = Math.abs(q.vel.x * -f.y + q.vel.y * f.x), top = q.V.speed * (q.nosOn ? 1.25 : 1), gas = q.gear === 'D' || q.gear === 'R' ? q.throttle : 0, br = q.brakeIn || 0;
+		let v = q.vel.dot(f); const v0 = v, to = (goal, k) => { v += clamp(goal - v, -k * dt, k * dt); };
+		if (br > 0) to(0, STOP * br); else if (gas > 0) to(q.gear === 'R' ? -BACK : top, v > top ? 60 : (q.nosOn ? NOS_PULL : PULL) * gas); else to(0, q.gear === 'P' || q.hand ? STOP : 9);
+		const s = Math.abs(v), rate = Math.min(TURN, s / 4.5, SIDE / Math.max(s, 1)); // turning circle of 4.5 m when slow, 26 g when fast
+		q.steerA += (q.steer * .55 / (1 + s * .02) - q.steerA) * (1 - Math.exp(-18 * dt));
+		q.turn = (q.turn || 0) + (q.steer * rate * Math.sign(v) - (q.turn || 0)) * (1 - Math.exp(-16 * dt)); if (s < .3) q.turn = 0;
+		q.a -= q.turn * dt;
+		const n = q.fwd, slide = side > .05 ? (q.vel.x * -f.y + q.vel.y * f.x) * Math.exp(-40 * dt) : 0; // a knock from the side is gone at once
+		q.vel.set(n.x * v - n.y * slide, n.y * v + n.x * slide); q.pos.x += q.vel.x * dt; q.pos.z += q.vel.y * dt;
+		q.vf = v; q.slip = 0; q.drift = 0; q.yawV = 0; q.skid = q.gearN = q.rough = undefined; q.lastVf = v;
+		q.axS = clamp((v - v0) / Math.max(dt, 1e-3) * .05, -6, 8); q.latA = clamp(q.turn * v * .03, -5, 5); // the body stays flat
+	}
 	function fold(q, to, dt) { // the wheels turn flat and blow downwards
 		const k = q.foldK = (q.foldK || 0) + (to - (q.foldK || 0)) * (1 - Math.exp(-6 * dt)); if (k < .002 && !to) { if (q.folded) { q.folded = false; for (const w of q.obj.userData.wheels) w.pivot.rotation.z = 0; } return; }
 		q.folded = true; for (const w of q.obj.userData.wheels) w.pivot.rotation.z = Math.sign(w.pivot.position.x) * k * 1.45;
@@ -60,14 +76,15 @@ export function createDevCar(c) {
 	}
 
 	return {
-		summon, lift, wave, floorAt: c.floorAt,
+		summon, lift, wave, drive, floorAt: c.floorAt,
 		// fast enough to jump through a wall in one frame: it moves in shorter steps
-		steps: (q, dt) => Math.min(8, Math.max(1, Math.ceil(q.vel.length() * dt / 1.2))),
+		steps: (q, dt) => Math.min(16, Math.max(1, Math.ceil(q.vel.length() * dt / 1.2))),
 		update(dt) {
 			waitT -= dt; const q = find(); hue = (hue + dt * .06) % 1;
 			neon.color.setHSL(hue, 1, .6).multiplyScalar(2.2); for (const m of glows) m.color.setHSL((hue + .12) % 1, 1, .55);
 			if (ringT < .6) { ringT += dt; const k = Math.min(1, ringT / .6); ring.scale.setScalar(2 + (WAVE_R - 2) * (1 - (1 - k) ** 2)); ring.material.opacity = .9 * (1 - k); ring.material.color.setHSL(hue, 1, .65); if (k === 1) ring.visible = false; }
 			if (!q) return;
+			q.V0 ||= q.V; q.V = q.ap ? (q.VA ||= { ...q.V0, speed: 150, acc: 55, brake: 60, grip: 14 }) : q.V0; // the autopilot plans its corners with ordinary numbers
 			if (!on()) { q.remove(); return; } // developer mode is off: the car goes too
 			q.health = 100; q.damage = 0; q.fuel = 80; q.nos = 1; q.dryWarn = q.lowWarn = false;
 			if ((fixT -= dt) <= 0) { fixT = 1; c.fix(q); }
