@@ -44,7 +44,7 @@ export function createDisasters(c) {
 	}
 	function flood(dt) {
 		const W = WX[S.weather], want = W?.flood && !c.away() ? 1 : 0; if (want) high = lerp(high, W.flood, level < .05 ? 1 : 1 - Math.exp(-dt / 12));
-		if (want && st.ev && level < .02 && st.ev.e > 15) level = clamp((st.ev.e - 8) / 60, 0, 1); // came in late
+		if (want && st.ev) level = Math.max(level, clamp((st.ev.e - 8) / 60, 0, 1)); // the same height for everybody, also for those who come in late
 		level = want ? Math.min(1, level + ((st.ev?.e ?? 99) > 8 ? dt / 60 : 0)) : Math.max(0, level - dt / 75);
 		out.water = level > 0 ? lerp(-.3, .15 + high, ss(level, 0, 1)) + (level > .3 ? Math.sin(game.time * .7) * .012 : 0) : DRY;
 		if (level > 0 && !sheet) makeSheet();
