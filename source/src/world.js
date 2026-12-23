@@ -62,6 +62,7 @@ function lotAt(i, j) {
 
 // ---------------------------------------------------------------- geometry batching
 const col = new THREE.Color();
+const UNDER = new Set(['road', 'mark', 'walk', 'lot', 'grass', 'sand', 'earth', 'gravel', 'field', 'court', 'track', 'slab', 'line']);
 const SEE_THROUGH = new Set(['glassFront', 'balcony', 'wire', 'water']);
 class Batch {
 	constructor() { this.g = {}; }
@@ -93,6 +94,7 @@ class Batch {
 				const [ix, iz] = ck.split(',').map(Number); if (ground) mesh.userData.ground = true; else mesh.userData.chunk = new THREE.Vector3(ix * 120 + 60, 0, iz * 120 + 60);
 				mesh.castShadow = shadows && !ground && !['pond', 'poly', 'track', 'court', 'field', 'slab', 'line', 'road', 'mark', 'grass', 'water', 'sand', 'glassFront', 'shopIn', 'sign', 'lot', 'wire', 'balcony'].includes(k);
 				mesh.receiveShadow = true;
+				if (UNDER.has(k)) mesh.renderOrder = .5; // ground after everything that stands on it: what is covered costs nothing
 				mesh.userData.static = true;
 				scene.add(mesh);
 			}
