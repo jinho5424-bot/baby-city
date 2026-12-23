@@ -57,33 +57,45 @@ const swap = (s, from, to, n = 1) => {
 
 // ---------------------------------------------------------------- ambient occlusion
 // The stock pass, reading depth from the finished picture, rebuilds the surface direction from 9 depth reads for the
-// centre and again for each of the 16 blur samples. Here it is worked out once per pixel into a texture both steps read.
+// centre and again for each of the 16 blur samples. Here it is worked out once per pixel and handed on with the shade.
 export function fastAO(gtao, scale) {
 	const G = gtao.gtaoMaterial, P = gtao.pdMaterial;
-	const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
-	const shader = GTAOShader.fragmentShader, cut = shader.indexOf('void main()');
-	const mat = new THREE.ShaderMaterial({
-		defines: { ...G.defines, NORMAL_VECTOR_TYPE: 0 },
-		uniforms: { tDepth: { value: null }, cameraProjectionMatrixInverse: { value: new THREE.Matrix4() } },
-		vertexShader: GTAOShader.vertexShader,
-		fragmentShader: shader.slice(0, cut) + 'void main() { gl_FragColor = vec4( getDepth( vUv ) >= 1. ? vec3( 0., 0., 1. ) : computeNormalFromDepth( vUv ), 1. ); }',
-		depthTest: false, depthWrite: false, blending: THREE.NoBlending,
-	});
 	gtao._renderGBuffer = false;
-	for (const m of [G, P]) { m.defines.NORMAL_VECTOR_TYPE = 2; m.uniforms.tNormal.value = rt.texture; m.needsUpdate = true; }
-	const { setSize, dispose } = gtao;
+	for (const m of [G, P]) { m.defines.NORMAL_VECTOR_TYPE = 0; m.needsUpdate = true; }
+	// a perspective matrix is mostly zeros: the same positions without multiplying by them
+	const from = s => s.indexOf('vec3 getViewPosition('), place = `vec3 getViewPosition(const in vec2 p, const in float d) {
+			return vec3((p * 2. - 1.) * vec2(cameraProjectionMatrixInverse[0][0], cameraProjectionMatrixInverse[1][1]), -1.) / (cameraProjectionMatrixInverse[2][3] * (d * 2. - 1.) + cameraProjectionMatrixInverse[3][3]);
+		}
+`, simple = s => { const a = from(s), b = s.indexOf('}', a) + 1; if (a < 0) throw new Error('post.js: getViewPosition changed'); return s.slice(0, a) + place + s.slice(b); };
+	G.fragmentShader = swap(swap(simple(G.fragmentShader), 'vec4 sampleClipPos = cameraProjectionMatrix * vec4(sampleViewPos, 1.);', ''),
+		'sampleClipPos.xy / sampleClipPos.w * 0.5 + 0.5', 'vec2(cameraProjectionMatrix[0][0], cameraProjectionMatrix[1][1]) * sampleViewPos.xy / -sampleViewPos.z * 0.5 + 0.5');
+	// the shade carries the direction and distance of its surface along, so the blur learns all about a neighbour in one read
+	G.fragmentShader = swap(swap(G.fragmentShader, 'discard;', 'gl_FragColor = vec4(1., 0., 0., 6e4);', 2), 'gl_FragColor = FRAGMENT_OUTPUT;', 'gl_FragColor = vec4(ao, viewNormal.xy / max(1. + viewNormal.z, .02), -viewPos.z);');
+	P.fragmentShader = [
+		['vec4 sampleTexel = textureLod(tDiffuse, sampleUv, 0.0);', 'vec4 s = textureLod(tDiffuse, sampleUv, 0.); float l = dot(s.yz, s.yz);'],
+		['float sampleDepth = getDepth(sampleUv);', ''],
+		['vec3 sampleNormal = getViewNormal(sampleUv);', 'vec3 sampleNormal = vec3(2. * s.yz, 1. - l) / (1. + l);'],
+		['sampleTexel.rgb', 's.rrr'],
+		['getViewPosition(sampleUv, sampleDepth)', 'vec3((sampleUv * 2. - 1.) * vec2(cameraProjectionMatrixInverse[0][0], cameraProjectionMatrixInverse[1][1]), -1.) * s.a'],
+		['vec4 texel = textureLod(tDiffuse, vUv, 0.0);', ''],
+		['float depth = getDepth(vUv.xy);', 'vec4 texel = textureLod(tDiffuse, vUv, 0.0); float l = dot(texel.yz, texel.yz);'],
+		['vec3 viewNormal = getViewNormal(vUv);', 'vec3 viewNormal = vec3(2. * texel.yz, 1. - l) / (1. + l);'],
+		['depth == 1. || dot(viewNormal, viewNormal) == 0.', 'texel.a > 5e4'],
+		['getViewPosition(vUv, depth)', 'vec3((vUv * 2. - 1.) * vec2(cameraProjectionMatrixInverse[0][0], cameraProjectionMatrixInverse[1][1]), -1.) * texel.a'],
+		['vec3 center = texel.rgb;', 'vec3 center = texel.rrr;'],
+		['vec3 denoised = texel.rgb;', 'vec3 denoised = texel.rrr;'],
+	].reduce((s, [a, b]) => swap(s, a, b), simple(P.fragmentShader));
+	const { setSize } = gtao;
 	gtao.setSize = function (w, h) {
 		w = Math.max(1, Math.round(w * scale)); h = Math.max(1, Math.round(h * scale));
-		setSize.call(this, w, h); rt.setSize(w, h);
+		setSize.call(this, w, h);
 	};
-	gtao.dispose = function () { dispose.call(this); rt.dispose(); mat.dispose(); };
 	gtao.needsSwap = false; // the shade is multiplied straight onto the picture instead of onto a copy of it
 	gtao.render = function (renderer, write, read) {
 		const cam = this.camera, u = G.uniforms;
-		for (const m of [mat, G, P]) { m.uniforms.tDepth.value = read.depthTexture; m.uniforms.cameraProjectionMatrixInverse.value.copy(cam.projectionMatrixInverse); }
+		for (const m of [G, P]) { m.uniforms.tDepth.value = read.depthTexture; m.uniforms.cameraProjectionMatrixInverse.value.copy(cam.projectionMatrixInverse); }
 		u.cameraNear.value = cam.near; u.cameraFar.value = cam.far;
 		u.cameraProjectionMatrix.value.copy(cam.projectionMatrix); u.cameraWorldMatrix.value.copy(cam.matrixWorld);
-		this.renderPass(renderer, mat, rt);
 		this.renderPass(renderer, G, this.gtaoRenderTarget, 0xffffff, 1);
 		this.renderPass(renderer, P, this.pdRenderTarget, 0xffffff, 1);
 		this.blendMaterial.uniforms.intensity.value = this.blendIntensity;
