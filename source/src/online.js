@@ -90,10 +90,11 @@ export function createOnline(ctx) {
 		if (r.air) { ctx.airGone?.(r.air); ctx.scene.remove(r.air); r.air.traverse(o => o.isMesh && o.geometry.dispose()); r.air = null; }
 		r.airKey = key; if (key) { r.air = ctx.makeCraft?.(a[0], /^#[0-9a-f]{6}$/i.test(a[3]) ? a[3] : null) || null; if (r.air) ctx.scene.add(r.air); }
 	}
+	let onSince = 0;
 	function onState(m) {
 		if (!Array.isArray(m.p)) return;
 		let r = remotes.get(m.i);
-		if (!r) { if (remotes.size >= MAX_REMOTE) return; r = makeRemote(m); ctx.onChat?.(`🌐 ${r.name}님이 들어왔습니다`); ctx.onStatus?.(); }
+		if (!r) { if (remotes.size >= MAX_REMOTE) return; r = makeRemote(m); if (performance.now() - onSince > 6000) ctx.onChat?.(`🌐 ${r.name}님이 들어왔습니다`); /* whoever was here before us did not just come in */ ctx.onStatus?.(); }
 		const now = performance.now(), sent = m.tm - r.s?.tm, dts = sent > .02 && sent < 1 ? sent : Math.max(.05, (now - r.last) / 1000); // tm: the sender's own clock, so uneven delivery does not look like uneven speed
 		const np = new V3(...m.p), fast = !!MD.VEHICLES[m.c?.t]?.dev;
 		r.vel.copy(np).sub(r.tgt).divideScalar(dts); if (r.vel.length() > (m.cr ? 700 : fast ? 260 : 120)) r.vel.set(0, 0, 0);
@@ -194,7 +195,7 @@ export function createOnline(ctx) {
 			// public brokers may forget retained messages: admins put missing entries back
 			setTimeout(() => { if (cli === c && ctx.isAdmin?.()) for (const [u, v] of bans) if (!banSeen.has(u)) pub(c, root + 'b/' + u, v, true); }, 4000);
 			status = 'on'; ctx.onStatus?.();
-			ctx.onChat?.(`🌐 온라인 서버 접속 · ${name} · Enter(모바일: 채팅 버튼)로 채팅`);
+			onSince = performance.now(); ctx.onChat?.(`🌐 온라인 서버 접속 · ${name} · Enter(모바일: 채팅 버튼)로 채팅`);
 			sendT = 0;
 			return true;
 		}

@@ -41,7 +41,7 @@ export function normalFrom(hc, strength = 2) {
 		d[i + 2] = (1 / l * 0.5 + 0.5) * 255;
 		d[i + 3] = 255;
 	}
-	g.putImageData(img, 0, 0);
+	g.putImageData(img, 0, 0); hc.width = hc.height = 0; // done with it: phones are slow to give such memory back by themselves
 	return toTex(c, false);
 }
 
