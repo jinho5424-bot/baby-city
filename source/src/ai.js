@@ -53,11 +53,12 @@ export function createAI(c) {
 		n.sayT = game.time + 2.5 + rand() * 2.5; talk++;
 		try { const w = c.voice.fn(n, kind); n.model.userData.talkT = performance.now() / 1000 + (typeof w === 'string' && w ? .5 + w.length * .11 : 1.3); } catch (e) { console.warn('voice', e); }
 	}
+	const groan = (n, last) => say(n, last ? 'death' : 'hurt', true); // somebody dying slowly: moans, then the last breath
 	// anything that cost health since the last look: bullets, fists, cars, blasts
 	function feel(n) {
 		const lost = (n.hpSeen ?? n.hp) - n.hp; n.hpSeen = n.hp;
 		if (lost <= .5 || lost > 5000) return;
-		if (n.dead) { say(n, 'death', true); return; }
+		if (n.dead) { say(n, n.wound?.fatal && n.wound.zone !== 'head' ? 'hurt' : 'death', true); n.groanT = game.time + .9; return; }
 		say(n, lost > 45 || rand() < .25 ? 'hurt' : 'swear', true);
 		if (rand() < .7) n.curse = game.time + 1 + rand(); // and once more when the first shock is over
 		n.hitT = game.time;
@@ -102,12 +103,19 @@ export function createAI(c) {
 
 	// ---------------------------------------------------------------- walking anywhere (off the pavement lines)
 	function stand(n) { n.pos.y = groundY(n.pos.x, n.pos.z); n.swim = settle(n.pos) === 1; }
+	// nobody reaches full speed, or stops, within one frame, and turning costs speed
+	function pace(n, sp, dt, yaw) {
+		if (game.time - (n.spT ?? -9) > .45) n.sp = 0; n.spT = game.time;
+		n.sp += clamp(sp - n.sp, -7 * dt, (sp > 2.5 ? 8 : 3.2) * dt);
+		return yaw === undefined ? n.sp : n.sp * Math.max(.15, Math.cos(wrapA(yaw - n.yaw)));
+	}
+	const twist = (n, yaw, dt, k) => { const max = (n.run ? 7 : 4.2) * dt; n.yaw += clamp(wrapA(yaw - n.yaw) * Math.min(1, dt * k), -max, max); };
 	function step(n, x, z, sp, dt, face) {
 		if (n.swim) sp = Math.min(sp, 1.5);
 		const dx = x - n.pos.x, dz = z - n.pos.z, d = Math.hypot(dx, dz);
 		const yaw = face ?? Math.atan2(dx, dz);
-		if (d > .05 || face !== undefined) n.yaw += wrapA(yaw - n.yaw) * Math.min(1, dt * 9);
-		if (d > .05) { const s = Math.min(sp * dt, d); n.pos.x += dx / d * s; n.pos.z += dz / d * s; n.k = 1; n.walkT += dt * sp * 3.4; } else n.k = 0;
+		if (d > .05 || face !== undefined) twist(n, yaw, dt, 9);
+		if (d > .05) { sp = pace(n, sp, dt, face === undefined ? yaw : undefined); const s = Math.min(sp * dt, d); n.pos.x += dx / d * s; n.pos.z += dz / d * s; n.k = 1; n.walkT += dt * sp * 3.4; } else n.k = 0;
 		n.collide(.34); stand(n);
 		return d;
 	}
@@ -163,6 +171,7 @@ export function createAI(c) {
 			if (ahead > 0 && ahead < 28 && off < 9 && game.time > (m.turnT || 0)) { n.dir *= -1; m.turnT = game.time + 2; }
 			if (n.flee <= 0) calmDown(n, m);
 		} else n.run = 0;
+		sp = pace(n, sp, dt, n.horiz ? (n.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (n.dir > 0 ? 0 : Math.PI));
 		const prev = n.horiz ? n.pos.x : n.pos.z;
 		let cur = prev + n.dir * sp * dt;
 		if (!fleeing && c.rescue.scenes.length) { // the police line: have a look, then turn back
@@ -208,7 +217,7 @@ export function createAI(c) {
 	}
 	function turn(n, dt) {
 		const yaw = n.horiz ? (n.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (n.dir > 0 ? 0 : Math.PI);
-		n.yaw += wrapA(yaw - n.yaw) * Math.min(1, dt * 8);
+		twist(n, yaw, dt, 8);
 	}
 	const face = (n, x, z, dt) => { n.yaw += wrapA(Math.atan2(x - n.pos.x, z - n.pos.z) - n.yaw) * Math.min(1, dt * 7); };
 	function calmDown(n, m) {
@@ -314,7 +323,7 @@ export function createAI(c) {
 		}
 	}
 
-	const A = { c, near, sees, say, go, step, face, relax, reset, rejoin, target, mind, noise, feel, live, stride, frame, isGang, clamp, wrapA, rand, solidsNear, lastNoise: () => lastNoise };
+	const A = { c, near, sees, say, go, step, face, relax, reset, rejoin, target, mind, noise, feel, live, stride, frame, isGang, clamp, wrapA, rand, solidsNear, groan, lastNoise: () => lastNoise };
 	const squad = A.squad = createSquad(A), traffic = A.traffic = createTraffic(A);
 	return A;
 }

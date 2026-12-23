@@ -172,9 +172,12 @@ function alive(h, R) {
 	if (R.face) face(R.face, u, u.ps);
 }
 function fingers(R, m) {
-	const holding = !!R.handM?.children.some(c => c.visible), lg = m?.leftGrip > .4 && m.gun ? 1 : .3, key = holding + '|' + lg; if (R.fkey === key) return; R.fkey = key;
-	for (const f of R.fingers) { f.b.quaternion.copy(f.q0).multiply(f.thumb ? _q.setFromAxisAngle(AX_T, holding ? TUNE.thumb : .1) : _q.setFromAxisAngle(AX_F, f.curl * FCURL * (holding ? 1 : .3))); f.b.updateMatrix(); }
-	for (const f of R.off) { f.b.quaternion.copy(f.q0).multiply(_q.setFromAxisAngle(AX_F, f.curl * FCURL * lg)); f.b.updateMatrix(); }
+	// loose while walking, half closed while running, fists in a fight, and everybody's hands hang a little differently
+	const holding = !!R.handM?.children.some(c => c.visible), fist = m?.fist || 0, own = .22 + ((m?.r || 0) * 5 % 1) * .2, want = Math.max(own, fist), left = m?.leftGrip > .4 && m.gun ? 1 : want;
+	const go = (now, to) => now === undefined || Math.abs(to - now) < .03 ? to : now + (to - now) * .25; const a = go(R.fa, holding ? 1 : want), b = go(R.fb, left);
+	if (R.fkey === 1 && a === R.fa && b === R.fb) return; R.fkey = 1; R.fa = a; R.fb = b;
+	for (const [i, f] of R.fingers.entries()) { f.b.quaternion.copy(f.q0).multiply(f.thumb ? _q.setFromAxisAngle(AX_T, holding ? TUNE.thumb : a * .4) : _q.setFromAxisAngle(AX_F, f.curl * FCURL * (holding ? 1 : a * (.8 + (i / 3 | 0) * .13)))); f.b.updateMatrix(); }
+	for (const [i, f] of R.off.entries()) { f.b.quaternion.copy(f.q0).multiply(_q.setFromAxisAngle(AX_F, f.curl * FCURL * (b === 1 ? 1 : b * (.8 + (i / 3 | 0) * .13)))); f.b.updateMatrix(); }
 }
 // the stand-in's joints: straight limbs, mirrored (its gun hand is on the other side)
 const stand = { K: null, pre: null };
@@ -326,12 +329,12 @@ export async function ensureBody(i) { await person?.(i); return !!tpl[i]; }
 export const PEOPLE_LABELS = PEOPLE.map((_, i) => { const w = isWoman(i); return (w ? '여자 ' : '남자 ') + PEOPLE.slice(0, i + 1).filter((_, k) => isWoman(k) === w).length; });
 export function avatarShadow(h, on) { const r = h.userData.rig; if (r && r.sh !== on) { r.sh = on; r.av.traverse(o => { if (o.isMesh && !o.userData.soft) o.castShadow = on; }); } }
 // colours of one person's clothes, shoes, hair and skin (see looks.js); call again when the body changes
-export function wear(h, w) { const r = h.userData.rig; if (r) LK.paint(r.wear, r.info, w); return !!r; }
+export function wear(h, w) { const r = h.userData.rig; if (r) { if (w.hair) LK.scalp(r.info, r.av); LK.paint(r.wear, r.info, { ...w, scalp: true }); } return !!r; }
 // the brightness of glowing clothes alone, cheap enough for every frame
 export function glow(h, power) { const r = h.userData.rig; if (r) r.wear.uGlow.value = power; }
 // for hats: takes the separate hair off (hair painted on the head stays). Call again when the body changes
 export function hideHair(h, on) { const u = h.userData, r = u.rig; u.noHair = !!on; if (r?.hair) r.hair.visible = !on; if (r?.soft && on) r.soft.visible = false; }
-export const canDye = h => { const r = h.userData.rig; return r ? LK.canPaint(r.info) : null; };
+export const canDye = h => { const r = h.userData.rig; if (r) LK.scalp(r.info, r.av); return r ? LK.canPaint(r.info) : null; };
 export const peopleReady = () => ready.length;
 
 // ================================================================ weapons

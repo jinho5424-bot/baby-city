@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import * as MD from './models.js';
 import { showVest } from './armor.js';
 import * as AS from './assets.js';
+import * as CU from './custom.js';
 import * as MO from './motion.js';
 import { Mqtt } from './mqtt.js';
 import { door } from './door.js';
@@ -37,7 +38,7 @@ function browserId() {
 }
 
 export function createOnline(ctx) {
-	// ctx: { scene, camera, getLocal(), onHit(dmg, fromName, inCar, fromId, push: [vx, vz] when run over by a car), onChat(line), onStatus(), isAdmin(), onNetError(text), onBlocked() when online.blocked may have changed, shotFx(a, b, base, dist), onRank(browser id, record), onPlayerKill(), showName(remote) each frame }
+	// ctx: { scene, camera, getLocal(), onHit(dmg, fromName, inCar, fromId, push: [vx, vz] when run over by a car), onChat(line), onStatus(), isAdmin(), onNetError(text), onBlocked() when online.blocked may have changed, shotFx(a, b, base, dist), onRank(browser id, record), onPlayerKill(), showName(remote) each frame, cabOf(id), sit(remote, cab), aboard(remote) = this player rides in his car, mate(remote) = same vehicle, carrying(), moved(dt) once everybody is in place (carpool.js) }
 	const id = Math.random().toString(36).slice(2, 10);
 	const remotes = new Map();
 	const games = new Set(); // extra topics for the members of one game (bounty target, soldiers, islanders)
@@ -76,10 +77,10 @@ export function createOnline(ctx) {
 		const obj = MD.makeVehicle(c.t, c.col || MD.VEHICLES[c.t].color, { police: c.t === 'police' });
 		registerCar(obj);
 		const u = obj.userData;
-		if (MD.VEHICLES[c.t].light) { ctx.scene.add(obj); r.car = { obj, a: c.a, vf: 0, throttle: 0, driver: 'npc', V: MD.VEHICLES[c.t] }; return; } // his own body rides it
+		if (MD.VEHICLES[c.t].light) { ctx.scene.add(obj); r.car = { obj, a: c.a, vf: 0, throttle: 0, driver: 'npc', roll: 0, pos: r.pos, V: MD.VEHICLES[c.t] }; return; } // his own body rides it
 		const occ = MD.makeOccupant(r.look); if (u.seat) occ.position.set(...MD.riderAt(u, u.V)); (u.body || obj).add(occ);
 		ctx.scene.add(obj);
-		r.car = { obj, a: c.a, vf: 0, V: MD.VEHICLES[c.t] };
+		r.car = { obj, a: c.a, vf: 0, roll: 0, pos: r.pos, V: MD.VEHICLES[c.t] };
 	}
 
 	// aircraft: [type, pitch, roll, colour, throttle]
@@ -93,12 +94,13 @@ export function createOnline(ctx) {
 		if (!Array.isArray(m.p)) return;
 		let r = remotes.get(m.i);
 		if (!r) { if (remotes.size >= MAX_REMOTE) return; r = makeRemote(m); ctx.onChat?.(`🌐 ${r.name}님이 들어왔습니다`); ctx.onStatus?.(); }
-		const now = performance.now(), dts = Math.max(.05, (now - r.last) / 1000);
+		const now = performance.now(), sent = m.tm - r.s?.tm, dts = sent > .02 && sent < 1 ? sent : Math.max(.05, (now - r.last) / 1000); // tm: the sender's own clock, so uneven delivery does not look like uneven speed
 		const np = new V3(...m.p), fast = !!MD.VEHICLES[m.c?.t]?.dev;
 		r.vel.copy(np).sub(r.tgt).divideScalar(dts); if (r.vel.length() > (m.cr ? 700 : fast ? 260 : 120)) r.vel.set(0, 0, 0);
 		if (np.distanceTo(r.pos) > (m.cr ? 250 : fast ? 120 : 40)) r.pos.copy(np);
+		{ const a0 = r.s?.c?.a, a1 = m.c?.a; r.turn = a0 === undefined || a1 === undefined ? 0 : Math.max(-3, Math.min(3, Math.atan2(Math.sin(a1 - a0), Math.cos(a1 - a0)) / dts)); }
 		r.tgt.copy(np); r.last = now;
-		r.s = m; r.hp = m.h ?? 100;
+		r.s = m; if (typeof m.lk === 'string') r.lk = m.lk; r.hp = m.h ?? 100;
 		setCar(r, m.c); setCraft(r, m.cr);
 	}
 	function onEvent(m) {
@@ -228,22 +230,25 @@ export function createOnline(ctx) {
 		const now = performance.now();
 		// send own state
 		if ((sendT -= dt) <= 0) {
-			sendT = 1 / SEND_HZ;
+			sendT = 1 / (ctx.carrying?.() ? 14 : SEND_HZ); // smoother for the people in the car
 			const L = ctx.getLocal();
 			const m = { i: id, u: pid, n: name, p: L.p.map(r2), y: r2(L.yaw), k: r2(L.k), r: r2(L.run), a: r2(L.aim), g: L.ground ? 1 : 0, w: L.weapon, wb: L.weaponBase, pc: r2(L.pitch), d: L.dead ? 1 : 0, h: Math.round(L.health), l: myLook() };
 			if (ctx.isAdmin?.()) m.ad = 1;
 			if (L.x) Object.assign(m, L.x);
 			if (L.car) m.c = { t: L.car.type, col: L.car.color, sr: L.car.siren ? 1 : 0, a: r2(L.car.a), vf: r2(L.car.vf), st: r2(L.car.steer || 0) }; if (L.car?.pedal) m.c.th = 1;
+			if (ctx.carrying?.()) m.tm = Math.round(now) / 1000;
 			pub(cli, base + 's', m);
 		}
 		// animate remotes
-		const cam = ctx.camera.position;
+		const cam = ctx.camera.position, riding = [];
 		for (const r of [...remotes.values()]) {
 			if ((now - r.last) / 1000 > TIMEOUT) { ctx.onChat?.(`🌐 ${r.name}님의 연결이 끊겼습니다`); dropRemote(r); continue; }
 			const m = r.s || {}, age = Math.min(.35, (now - r.last) / 1000);
 			const want = r.tgt.clone().addScaledVector(r.vel, age);
 			const before = r.pos.clone();
-			r.pos.lerp(want, 1 - Math.exp(-12 * dt));
+			const near_ = r.car && ctx.aboard?.(r); if (near_) { const q = r.glide ||= { v: r.vel.clone(), w: 0 }, e = 1 - Math.exp(-7 * dt); q.v.lerp(r.vel, e); q.w += (r.turn - q.w) * e; r.pos.addScaledVector(q.v, dt); } else r.glide = null; // sitting in it, every jerk shows
+			r.pos.lerp(want, 1 - Math.exp(-(near_ ? 3.5 : 12) * dt));
+			if (Array.isArray(m.rd) && !r.car && !r.air) { const cab = ctx.cabOf?.(m.rd[0]); if (cab) { riding.push([r, cab]); continue; } }
 			const moved = Math.hypot(r.pos.x - before.x, r.pos.z - before.z) / Math.max(dt, 1e-4);
 			if (r.air) {
 				const o = r.air, u = o.userData, [, p = 0, ro = 0, , th = 0] = m.cr || [];
@@ -253,7 +258,7 @@ export function createOnline(ctx) {
 				ctx.airTick?.(r, dt); r.model.visible = false; r.tagY = 5;
 			} else if (r.car) {
 				const o = r.car.obj, u = o.userData, c = m.c || {};
-				r.car.a = lerpA(r.car.a, c.a ?? r.car.a, 1 - Math.exp(-12 * dt));
+				if (near_) r.car.a += r.glide.w * dt; r.car.a = lerpA(r.car.a, (c.a ?? r.car.a) + (near_ ? r.turn * age : 0), 1 - Math.exp(-(near_ ? 6 : 12) * dt)); r.car.vf = c.vf || 0;
 				o.position.copy(r.pos); o.rotation.set(0, r.car.a, 0);
 				for (const w of u.wheels || []) { w.spin.rotation.x += (c.vf || 0) / (r.car.V.wr || .33) * dt; if (w.front) w.pivot.rotation.y = (c.st || 0) * .5; }
 				if (u.siren) { const on = c.sr && Math.floor(now / 170) % 2; u.siren.r.emissiveIntensity = c.sr ? (on ? 12 : .5) : 0; u.siren.b.emissiveIntensity = c.sr ? (on ? .5 : 12) : 0; }
@@ -265,7 +270,7 @@ export function createOnline(ctx) {
 				r.walkT += dt * Math.min(moved, 9) * 2.9;
 				r.k += ((m.k ?? 0) - r.k) * Math.min(1, dt * 10); r.run += ((m.r ?? 0) - r.run) * Math.min(1, dt * 6); r.aim += ((m.a ?? 0) - r.aim) * Math.min(1, dt * 14);
 				const h = r.model; h.visible = cam.distanceTo(r.pos) < 260; if (!h.userData.rig) showHuman(h, cam.distanceTo(r.pos) < 25 ? 'near' : 'far');
-				const near = h.visible && cam.distanceTo(r.pos) < (ctx.avDist?.() || 0); if (near) { AS.wantAvatarIdx(h, m.bd ?? hash(m.n || '') % AS.CITIZENS.length, true); if (h.userData.rig) AS.avatarShadow(h, cam.distanceTo(r.pos) < 30); } else if (h.userData.rig) AS.releaseAvatar(h);
+				const near = h.visible && cam.distanceTo(r.pos) < (ctx.avDist?.() || 0); if (near) { AS.wantAvatarIdx(h, m.bd ?? hash(m.n || '') % AS.CITIZENS.length, true); if (h.userData.rig) CU.put(h, r.lk, m.ad, now / 1000, AS); if (h.userData.rig) AS.avatarShadow(h, cam.distanceTo(r.pos) < 30); } else if (h.userData.rig) AS.releaseAvatar(h);
 				h.position.copy(r.pos); h.rotation.set(0, r.yaw, 0);
 				const wt = m.w && m.w !== 'fist' && !m.sw ? m.w : null;
 				if (wt && !r.guns[wt] && h.userData.handR) { const gun = MD.makeGun(wt); gun.position.set(0, -.08, .02); gun.rotation.set(Math.PI / 2, 0, 0); h.userData.handR.add(gun); r.guns[wt] = gun; }
@@ -280,13 +285,23 @@ export function createOnline(ctx) {
 			}
 			ctx.showName?.(r);
 		}
+		for (const [r, cab] of riding) { // passengers, once every vehicle is in its place
+			const h = r.model, d = cam.distanceTo(cab.pos); r.pos.copy(cab.pos); h.visible = d < 90; r.tagY = (cab.V.H || 1.5) + .5 + r.s.rd[1] * .32;
+			if (h.visible) {
+				if (!h.userData.rig) showHuman(h, d < 25 ? 'near' : 'far'); if (d < Math.min(60, ctx.avDist?.() || 0)) AS.wantAvatarIdx(h, r.s.bd ?? hash(r.s.n || '') % AS.CITIZENS.length, true); else if (h.userData.rig) AS.releaseAvatar(h); if (h.userData.rig) CU.put(h, r.lk, r.s.ad, now / 1000, AS);
+				for (const t in r.guns) r.guns[t].visible = false; r.k = r.run = r.aim = r.fall = 0; showVest(h, 0); if (r.chute) { ctx.scene.remove(r.chute); r.chute = null; }
+				ctx.sit(r, cab);
+			}
+			ctx.showName?.(r);
+		}
+		ctx.moved?.(dt);
 	}
 
 	// ray vs remote players (for PvP shooting): returns { t, remote, car }
 	function rayHit(o, d, maxT, fat = .012) { // fat: wider limbs, for fists and touch screens
 		let best = { t: maxT };
 		for (const r of remotes.values()) {
-			if (r.s?.d) continue;
+			if (r.s?.d || ctx.mate?.(r) || r.s?.rd && !r.car && ctx.cabOf?.(r.s.rd[0]) && !ctx.exposed?.(r)) continue; // people inside a car are behind its bodywork
 			if (r.air) { const h = rayObject(r.air, o, d, best.t); if (h) best = { t: h.t, remote: r, air: true }; }
 			else if (r.car) { const t = rayCar(r.car.V, r.car.obj.userData, r.pos, r.car.a, o, d, best.t); if (t < best.t) best = { t, remote: r, car: true }; }
 			else { const h = rayHuman(r.model, r.pos, o, d, best.t, 1, fat); if (h) best = { t: h.t, remote: r, head: h.zone === 'head' }; }
