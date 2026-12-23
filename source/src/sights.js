@@ -4,6 +4,8 @@
 import * as THREE from 'three';
 import * as MD from './models.js';
 import { CURB, DISTRICTS, TOWER, LAKE, WATER_Y } from './land.js';
+import { buildAirTour } from './airtour.js';
+import { buildFair } from './fair.js';
 
 const BX = (w, h, d) => new THREE.BoxGeometry(w, h, d), CY = (a, b, h, s = 12, open = false) => new THREE.CylinderGeometry(a, b, h, s, 1, open), SP = (r, s = 10, t = 7) => new THREE.SphereGeometry(r, s, t), CO = (r, h, s = 12) => new THREE.ConeGeometry(r, h, s);
 const H = Math.PI / 2, V3 = THREE.Vector3;
@@ -85,13 +87,9 @@ export function buildSights(t) {
 		[[1600, 640, 0xd8402e], [1180, 1250, 0x3a7ac8], [1980, 940, 0xe8a82e], [820, 900, 0x8a4ab8]].forEach(([x, z, c], i) => { const b = mesh(env(c)); move(x, z, b, T => { b.position.set(x + Math.sin(T * .013 + i * 2) * 90, 95 + i * 14 + Math.sin(T * .11 + i) * 5, z + Math.cos(T * .011 + i) * 70); b.rotation.y = T * .03 + i; }, 1300); });
 	}
 
-	// ---------------------------------------------------------------- airliners: one lands, taxis in and leaves again; one is only passing
+	// ---------------------------------------------------------------- airliners: the sightseeing flights (airtour.js), and one that is only passing
 	{
-		const [a, b, rz] = world.airport.runway, ty = world.airport.taxi, LOOP = 170, S = 1.15, plane = new THREE.Group(), body = mesh(t.jet(0x2f7fb8, 0xe8e8e8)); body.scale.setScalar(S); plane.add(body); const lit = mesh([[SP(.35, 6, 4), 0xff3a2a, [17, 5, -7]], [SP(.35, 6, 4), 0x3aff5a, [-17, 5, -7]], [SP(.4, 6, 4), 0xffffff, [0, 3, 17]]], glow); plane.add(lit); plane.rotation.order = 'YXZ';
-		// [second, x, height, z, nose up]; it lands from the west and takes off to the east
-		const K = [[0, a - 1500, 150, rz, .03], [24, a + 90, 0, rz, .07], [30, a + 420, 0, rz, 0], [42, 640, 0, rz, 0], [47, 640, 0, rz - 26, 0], [54, 640, 0, ty, 0], [70, 300, 0, ty, 0], [98, 80, 0, ty, 0], [104, a + 50, 0, ty, 0], [112, a + 50, 0, rz - 20, 0], [117, a + 72, 0, rz, 0], [124, a + 76, 0, rz, 0], [134, a + 520, 0, rz, 0], [140, a + 900, 6, rz, -.16], [170, a + 3300, 420, rz, -.12]]; let yaw = H;
-		const pos = T => { const s = T % LOOP; let i = 1; while (K[i][0] < s) i++; const p = K[i - 1], q = K[i]; let u = (s - p[0]) / (q[0] - p[0]); if (i === 1) u = u; else if (i === 13) u = u * u; const e = v => p[v] + (q[v] - p[v]) * u; return [e(1), i === 1 ? p[2] * (1 - u) ** 1.25 : i === 14 ? e(2) : e(2), e(3), e(4)]; };
-		move((a + b) / 2, rz, plane, (T, dt) => { const [x, y, z, nose] = pos(T), [x2, , z2] = pos(T + .4), d = Math.hypot(x2 - x, z2 - z); if (d > .05 && d < 300) { const w = Math.atan2(x2 - x, z2 - z), k = Math.atan2(Math.sin(w - yaw), Math.cos(w - yaw)); yaw += Math.abs(k) > 2.6 ? k : k * Math.min(1, dt * 1.6); } plane.position.set(x, y + CURB, z); plane.rotation.set(-Math.abs(nose) * (y > .5 || nose ? 1 : 0), yaw, 0); world.airliner = plane.visible ? plane : null; }, 2600);
+		const S = 1.15, kit = { mesh, glow, move, rides, SP, BX, CY }; buildAirTour(t, kit); buildFair(t, kit);
 		const far = mesh(t.jet(0xc8402e, 0xe8e8e8)); far.scale.setScalar(S); far.rotation.order = 'YXZ'; move(1100, 700, far, T => { const u = (T % 95) / 95; far.position.set(-1600 + u * 5400, 330, 2500 - u * 3600); far.rotation.y = Math.atan2(5400, -3600); }, 6000);
 	}
 	{ // cable cars up the mountain
