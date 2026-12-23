@@ -115,7 +115,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.31.1 「문 앞에 딱」';
+const GAME_VERSION = 'v2.32.0 「드론 사진기」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -599,7 +599,7 @@ addEventListener('mousemove', e => {
 	if (mouse.locked && !isTouch && mouseSpike(e)) return;
 	if (mouse.locked || photo.drag || (mouse.noLock && mouse.drag && game.started && !uiOpen)) { mouse.dx += e.movementX; mouse.dy += e.movementY; mouse.lastMove = performance.now(); if (mouse.drag) mouse.dragDist = (mouse.dragDist || 0) + Math.abs(e.movementX) + Math.abs(e.movementY); }
 });
-canvas.addEventListener('wheel', e => { if (game.started && !uiOpen) { const dir = Math.sign(e.deltaY); cycleWeapon(dir); } }, { passive: true });
+canvas.addEventListener('wheel', e => { if (photo.active) { photoSpeed(-Math.sign(e.deltaY)); return; } if (game.started && !uiOpen) { const dir = Math.sign(e.deltaY); cycleWeapon(dir); } }, { passive: true });
 document.addEventListener('pointerlockerror', lockRefused);
 document.addEventListener('pointerlockchange', () => {
 	if (isTouch) { if (document.pointerLockElement) document.exitPointerLock(); return; }
@@ -3980,7 +3980,7 @@ const steps = [
 	{ id: 'exit', t: '하차', d: '멈춘 뒤 F 로 내리세요.', k: ['F'], ok: () => !player.car },
 	{ id: 'buy', t: '무기 받기', d: 'HARBOR RANGE 입구(파란 표시)에서 F 를 누르고 피스톨을 받으세요. 튜토리얼 중엔 무료입니다.', k: ['F'], marker: () => world.pois.gunshop, ok: () => S.weapons[1] && uiOpen !== 'shop' },
 	{ id: 'shoot', t: '사격 연습', d: '사격선(파란 표시)으로 가서 2 키로 피스톨을 꺼내고, 우클릭으로 조준해 좌클릭으로 표적을 3번 맞히세요.', k: ['2', '우클릭', '좌클릭', 'R'], marker: () => world.pois.rangeLine, ok: () => tut.hits >= 3 },
-	{ id: 'photo', t: '레이트레이싱 포토 모드', d: 'P 를 누르면 게임이 멈추고 패스 트레이싱(빛을 실제로 추적하는 레이트레이싱)으로 지금 장면을 그립니다. 몇 초 지켜본 뒤 다시 P 를 누르세요.', k: ['P'], ok: () => tut.photo && !photo.active },
+	{ id: 'photo', t: '레이트레이싱 포토 모드', d: 'P 를 누르면 게임이 멈추고 패스 트레이싱(빛을 실제로 추적하는 레이트레이싱)으로 지금 장면을 그립니다. 멈춰 있으면 점점 선명해지고, WASD·E/Q 로 드론처럼 날며 마우스를 끌어 구도를 잡을 수 있어요. 다시 P 를 누르면 끝납니다.', k: ['P'], ok: () => tut.photo && !photo.active },
 	{ id: 'end', t: '튜토리얼 완료!', d: 'M 은 큰 지도, ESC 는 메뉴와 그래픽 설정입니다. 시장의 초록 표시에서 배달 일을 받아 돈을 벌어 보세요. 완료 보상이 지급됩니다.', k: ['M', 'ESC'], ok: () => tut.t > 7 },
 ];
 function startTutorial() {
@@ -4029,7 +4029,12 @@ function updateTutorial(dt) {
 $('tutSkip').onclick = () => { tut.on = false; $('tut').hidden = true; S.tutorialDone = true; save(); canvas.focus(); };
 
 // ================================================================ path-traced photo mode
-const photo = { active: false, tracer: null, ptScene: null, samples: 0, drag: false, saved: null };
+const photo = { active: false, tracer: null, ptScene: null, samples: 0, drag: false, saved: null, fly: null };
+// drone camera: fly freely while the picture is traced. Moving restarts the picture (a coarse preview shows meanwhile),
+// stopping lets it sharpen again. The traced scene holds only what is near the camera, so after flying further it is
+// gathered again around the new spot once the drone has stopped.
+const PFLY = { range: 300, lift: 150, near: .5, rebuild: 45, still: .4, speeds: [2, 4, 8, 14, 24, 40] };
+const ptouch = { id: null, sx: 0, sy: 0, x: 0, y: 0, up: false, dn: false, fast: false, ready: false };
 async function enterPhoto() {
 	if (photo.active) return;
 	if (game.inside) { toast('포토 모드는 밖에서 쓸 수 있어요'); return; }
@@ -4052,7 +4057,9 @@ async function enterPhoto() {
 		photo.ptScene = buildPTScene();
 		photo.tracer.setScene(photo.ptScene, camera);
 		photo.samples = 0;
-		photo.orbit = { yaw: 0, pitch: 0, base: camera.quaternion.clone(), pos: camera.position.clone() };
+		const e = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
+		photo.fly = { yaw: e.y, pitch: e.x, turned: false, vel: new V3(), idle: 0, base: camera.quaternion.clone(), pos: camera.position.clone(), start: camera.position.clone(), center: camera.position.clone(), rebuild: 0, speed: photo.fly?.speed ?? 2 };
+		showPhotoPad();
 	} catch (e) {
 		console.error(e);
 		$('photoInfo').textContent = '이 기기에서는 패스 트레이싱을 시작하지 못했습니다';
@@ -4062,7 +4069,7 @@ async function enterPhoto() {
 function buildPTScene() {
 	const pt = new THREE.Scene();
 	const cp = camera.position;
-	const R = 170, RI = 90;
+	const lift = clamp(cp.y - Math.max(0, groundY(cp.x, cp.z)), 0, PFLY.lift), R = 170 + lift, RI = 90 + lift; // seen from up high, the ground below is further away
 	const sphere = new THREE.Sphere();
 	const matFor = (m) => {
 		if (Array.isArray(m)) return m.map(matFor);
@@ -4122,23 +4129,102 @@ function exitPhoto() {
 	if (!photo.active) return;
 	photo.active = false;
 	$('photoBar').hidden = true; $('hud').hidden = false;
-	if (photo.orbit) { camera.position.copy(photo.orbit.pos); camera.quaternion.copy(photo.orbit.base); }
+	if (photo.fly) { camera.position.copy(photo.fly.pos); camera.quaternion.copy(photo.fly.base); camera.updateMatrixWorld(); photo.fly.vel.set(0, 0, 0); }
 	photo.ptScene = null;
+	showPhotoPad();
 	photo.tracer?.reset();
 	lockPointer();
 }
-function renderPhoto() {
-	const pt = photo.tracer; if (!pt || !photo.ptScene) return;
-	if (photo.orbit && (mouse.dx || mouse.dy)) {
-		photo.orbit.yaw -= mouse.dx * .003; photo.orbit.pitch = clamp(photo.orbit.pitch - mouse.dy * .003, -1.2, 1.2);
-		mouse.dx = mouse.dy = 0;
-		camera.quaternion.copy(photo.orbit.base).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(photo.orbit.pitch, photo.orbit.yaw, 0, 'YXZ')));
+const photoBoost = () => keys.has('shift') || ptouch.fast ? 3 : 1;
+function flyPhoto(dt) {
+	const f = photo.fly, pt = photo.tracer;
+	let moved = false;
+	if (mouse.dx || mouse.dy) {
+		f.yaw -= mouse.dx * .003; f.pitch = clamp(f.pitch - mouse.dy * .003, -1.5, 1.5);
+		mouse.dx = mouse.dy = 0; f.turned = moved = true;
+	}
+	let mx = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
+	let mz = (keys.has('w') || keys.has('arrowup') ? 1 : 0) - (keys.has('s') || keys.has('arrowdown') ? 1 : 0);
+	if (ptouch.id !== null) { mx = ptouch.x; mz = -ptouch.y; }
+	const my = (keys.has('e') || keys.has(' ') || ptouch.up ? 1 : 0) - (keys.has('q') || keys.has('c') || ptouch.dn ? 1 : 0);
+	const sp = PFLY.speeds[f.speed] * photoBoost();
+	// forward and sideways stay level like a real drone; up and down are separate
+	const want = new V3(-Math.sin(f.yaw) * mz + Math.cos(f.yaw) * mx, my * .7, -Math.cos(f.yaw) * mz - Math.sin(f.yaw) * mx);
+	if (want.lengthSq() > 1) want.normalize();
+	want.multiplyScalar(sp);
+	f.vel.lerp(want, 1 - Math.exp(-dt * 5)); // eases in and out instead of jumping
+	if (!mx && !mz && !my && f.vel.lengthSq() < .0004) f.vel.set(0, 0, 0);
+	if (f.vel.lengthSq() > 0) {
+		const c = camera.position;
+		c.addScaledVector(f.vel, dt);
+		const off = new V3(c.x - f.start.x, 0, c.z - f.start.z);
+		if (off.length() > PFLY.range) { off.setLength(PFLY.range); c.x = f.start.x + off.x; c.z = f.start.z + off.z; }
+		const g = Math.max(0, groundY(c.x, c.z));
+		c.y = clamp(c.y, g + PFLY.near, g + PFLY.lift);
+		moved = true;
+	}
+	if (moved) {
+		if (f.turned) camera.quaternion.setFromEuler(new THREE.Euler(f.pitch, f.yaw, 0, 'YXZ'));
 		camera.updateMatrixWorld();
 		pt.updateCamera();
+		f.idle = 0;
+	} else f.idle += dt;
+	// flew away from the gathered scene and stopped: gather it again here (takes a moment, so the text shows first)
+	if (f.rebuild === 1) {
+		f.rebuild = 0;
+		try { photo.ptScene = buildPTScene(); pt.setScene(photo.ptScene, camera); f.center.copy(camera.position); }
+		catch (e) { console.error(e); }
+		return;
 	}
+	if (f.idle > PFLY.still && !pt.isCompiling && camera.position.distanceTo(f.center) > PFLY.rebuild) {
+		f.rebuild = 1; $('photoInfo').textContent = '이 자리 장면 다시 준비 중…';
+	}
+}
+function renderPhoto(dt = 1 / 60) {
+	const pt = photo.tracer; if (!pt || !photo.ptScene) return;
+	if (photo.fly) { flyPhoto(dt); if (photo.fly.rebuild) return; }
 	pt.renderSample();
-	$('photoInfo').textContent = pt.isCompiling ? '셰이더 컴파일 중…' : `샘플 ${Math.floor(pt.samples)} · 반사 ${pt.bounces}회 · 드래그로 시점 회전`;
+	const f = photo.fly, alt = f ? Math.round(camera.position.y - Math.max(0, groundY(camera.position.x, camera.position.z))) : 0;
+	const how = isTouch ? '조이스틱 이동 · 화면 드래그 시점' : 'WASD 이동 · E/Q 상승·하강 · Shift 빠르게 · 휠 속도 · 드래그 시점';
+	$('photoInfo').textContent = pt.isCompiling ? '셰이더 컴파일 중…' : f && f.vel.lengthSq() > 0 ? `드론 이동 중 · 고도 ${alt}m · ${Math.round(f.vel.length())}m/s` : `샘플 ${Math.floor(pt.samples)} · 반사 ${pt.bounces}회 · 고도 ${alt}m · 속도 ${PFLY.speeds[f?.speed ?? 2]}m/s · ${how}`;
 	if (photo.wantSave) { photo.wantSave = false; const a = document.createElement('a'); a.href = canvas.toDataURL('image/png'); a.download = `eungae-pathtraced-${Date.now()}.png`; a.click(); }
+}
+function photoSpeed(dir) {
+	const f = photo.fly; if (!f) return;
+	f.speed = clamp(f.speed + dir, 0, PFLY.speeds.length - 1);
+	toast(`드론 속도 ${PFLY.speeds[f.speed]}m/s`);
+}
+// on-screen drone controls for phones: stick to fly, buttons to rise and sink, a toggle for speed
+function showPhotoPad() {
+	const on = photo.active && isTouch;
+	$('photoPad').hidden = !on;
+	if (!on) { ptouch.id = null; ptouch.x = ptouch.y = 0; ptouch.up = ptouch.dn = false; $('pNub').style.transform = ''; $('pUp').classList.remove('on'); $('pDn').classList.remove('on'); return; }
+	if (ptouch.ready) return;
+	ptouch.ready = true;
+	const stick = $('pStick'), nub = $('pNub'), R = 60;
+	const findT = (e, id) => { for (const t of e.changedTouches) if (t.identifier === id) return t; return null; };
+	const put = t => {
+		let [x, y] = tdelta(t.clientX - ptouch.sx, t.clientY - ptouch.sy); x /= R; y /= R;
+		const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
+		if (m < .12) { x = 0; y = 0; }
+		ptouch.x = x; ptouch.y = y; nub.style.transform = `translate(${x * R}px, ${y * R}px)`;
+	};
+	stick.addEventListener('touchstart', e => {
+		e.preventDefault(); e.stopPropagation();
+		if (ptouch.id !== null) return;
+		const t = e.changedTouches[0], r = stick.getBoundingClientRect(); ptouch.id = t.identifier;
+		ptouch.sx = r.left + r.width / 2; ptouch.sy = r.top + r.height / 2; put(t);
+	}, { passive: false });
+	addEventListener('touchmove', e => { const t = ptouch.id !== null && findT(e, ptouch.id); if (t) put(t); }, { passive: false });
+	const end = e => { if (ptouch.id !== null && findT(e, ptouch.id)) { ptouch.id = null; ptouch.x = ptouch.y = 0; nub.style.transform = ''; } };
+	addEventListener('touchend', end); addEventListener('touchcancel', end);
+	for (const [id, k] of [['pUp', 'up'], ['pDn', 'dn']]) {
+		const b = $(id); let tid = null;
+		b.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); if (tid !== null) return; tid = e.changedTouches[0].identifier; ptouch[k] = true; b.classList.add('on'); navigator.vibrate?.(6); }, { passive: false });
+		const up = e => { if (tid === null || !findT(e, tid)) return; tid = null; ptouch[k] = false; b.classList.remove('on'); };
+		b.addEventListener('touchend', up); b.addEventListener('touchcancel', up);
+	}
+	$('pFast').addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); ptouch.fast = !ptouch.fast; $('pFast').classList.toggle('lit', ptouch.fast); navigator.vibrate?.(8); }, { passive: false });
 }
 $('photoExit').onclick = exitPhoto;
 $('photoSave').onclick = () => photo.wantSave = true;
@@ -4197,7 +4283,7 @@ function drawFrame(now, raw) {
 	if ((!uiOpen || live) && !photo.active) game.modePrompt = modes.update(dt);
 	if (S.autoRes !== false && (S.quality !== 'ultra' || isMobile)) dynRes(raw); // ultra keeps full sharpness
 	fitView();
-	if (photo.active) { names.place(false); snd.update(dt, true); updateTouchUI(); if (pressed.has('p')) exitPhoto(); pressed.clear(); mouse.clicked = false; renderPhoto(); return; }
+	if (photo.active) { names.place(false); snd.update(dt, true); updateTouchUI(); if (pressed.has('p')) exitPhoto(); pressed.clear(); mouse.clicked = false; renderPhoto(dt); return; }
 	if (!uiOpen || live) { if (live) { pressed.clear(); mouse.left = mouse.clicked = false; } step(live ? dt : slowMo(dt)); if (live) $('prompt').hidden = true; } else updateTouchUI();
 	snd.update(dt, !!uiOpen && !live);
 	pressed.clear(); mouse.clicked = false;
@@ -4447,7 +4533,7 @@ const TOUCH_TEXT = {
 	exit: '멈춘 뒤 탑승 버튼으로 내리세요.',
 	buy: 'HARBOR RANGE 입구(파란 표시)에서 탑승 버튼(상호작용)을 눌러 피스톨을 받으세요. 튜토리얼 중엔 무료입니다.',
 	shoot: '사격선(파란 표시)으로 가서 무기 버튼으로 피스톨을 꺼내고, 조준 버튼을 켠 뒤 사격 버튼으로 표적을 3번 맞히세요.',
-	photo: '폰을 열고 카메라를 누르면 게임이 멈추고 패스 트레이싱(레이트레이싱)으로 장면을 그립니다. 몇 초 지켜본 뒤 종료를 누르세요.',
+	photo: '폰을 열고 카메라를 누르면 게임이 멈추고 패스 트레이싱(레이트레이싱)으로 장면을 그립니다. 조이스틱과 상승·하강 버튼으로 드론처럼 날고, 화면을 끌어 구도를 잡으세요. 멈추면 점점 선명해집니다. 다 보면 종료를 누르세요.',
 	end: '왼쪽 위 지도를 누르면 큰 지도가 열리고, 메뉴 버튼은 그래픽 설정입니다. 시장의 초록 표시에서 배달 일을 받아 돈을 벌어 보세요.',
 };
 function setTouchMode(on) {
@@ -4465,6 +4551,7 @@ function setTouchMode(on) {
 		if (touchRot) { touchRot = 0; document.body.classList.remove('rot90', 'rotm90'); }
 		document.body.classList.remove('pui'); delete document.body.dataset.o;
 	}
+	if (photo.active) showPhotoPad();
 	fitView(true);
 	if (!game.started) return;
 	if (tut.on) stepText();

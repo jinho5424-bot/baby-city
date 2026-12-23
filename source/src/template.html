@@ -226,7 +226,14 @@ body.touch .speedo{right:auto;left:calc(24px + var(--sal));transform:none;bottom
 body.touch .speedo strong{font-size:26px}
 body.touch .prompt{bottom:46%;font-size:12px;white-space:normal;max-width:calc(60 * var(--vw));text-align:center}
 body.touch .prompt kbd{display:none}
-body.touch .photo{flex-wrap:wrap;justify-content:center;width:calc(92 * var(--vw));font-size:12px}
+body.touch .photo{flex-wrap:wrap;justify-content:center;width:calc(92 * var(--vw));font-size:12px;bottom:auto;top:calc(10px + var(--sat))}
+#photoPad{position:fixed;inset:0;pointer-events:none;z-index:6}
+#pStick{position:absolute;left:calc(24px + var(--sal));bottom:calc(24px + var(--sab));width:140px;height:140px;border-radius:50%;pointer-events:auto;touch-action:none;background:radial-gradient(circle,rgba(14,24,22,.25),rgba(14,24,22,.55));border:1px solid #ffffff40;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#pNub{position:absolute;left:40px;top:40px;width:60px;height:60px;border-radius:50%;background:rgba(240,238,227,.75);box-shadow:0 2px 8px #0006;pointer-events:none}
+#pLift{position:absolute;right:calc(24px + var(--sar));bottom:calc(24px + var(--sab));display:flex;flex-direction:column;gap:12px}
+#photoPad button{pointer-events:auto;touch-action:none;width:78px;height:64px;border-radius:14px;font:800 14px system-ui;color:#fff;background:rgba(14,24,22,.55);border:1px solid #ffffff40;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#photoPad button.on,#photoPad button.lit{background:rgba(231,202,121,.7);color:#1b2421}
+#pFast{position:absolute;left:calc(184px + var(--sal));bottom:calc(24px + var(--sab));height:48px!important}
 @media (max-width:760px){.controls,.objective{display:none}.stats{transform:scale(.8);transform-origin:top right}#minimap{width:140px;height:140px}}
 #rotate{display:none;position:fixed;inset:0;z-index:9999;background:#0c1312;color:#f0eee3;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;font-size:17px;padding:24px}
 #rotate .ph{width:54px;height:92px;border:4px solid #e2c77a;border-radius:12px;animation:rot 1.8s ease-in-out infinite}
@@ -470,6 +477,11 @@ body.touch #shop:has(.fit) .panel{padding:14px 18px}body.touch #shop:has(.fit) #
 <div class="photo glass" id="photoBar" hidden>
 	<span>🎞 패스 트레이싱 포토 모드</span><span id="photoInfo">준비 중…</span>
 	<button id="photoSave">이미지 저장</button><button id="photoExit">종료 [P]</button>
+</div>
+<div id="photoPad" hidden>
+	<div id="pStick"><div id="pNub"></div></div>
+	<div id="pLift"><button id="pUp" aria-label="상승">▲<br>상승</button><button id="pDn" aria-label="하강">▼<br>하강</button></div>
+	<button id="pFast">빠르게</button>
 </div>
 <div class="bigmap" id="bigmap" hidden><canvas id="bigmapCanvas" width="1000" height="560"></canvas><div class="mapBtns"><button class="btn" id="mapOut" aria-label="지도 축소">－</button><button class="btn" id="mapIn" aria-label="지도 확대">＋</button><button class="btn" id="mapClose">✕ 닫기</button></div></div>
 <div class="fade" id="fade"><h2 id="fadeTitle"></h2><p id="fadeSub"></p></div>
