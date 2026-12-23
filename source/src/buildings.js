@@ -197,7 +197,7 @@ export function createBuildings(ctx, home) {
 		const flat = solids.map(q => ({ ...q, x0: q.x0 - CX, x1: q.x1 - CX })), lamps = lampsOf(R, w, d, h, room.cells);
 		const walls = R.cells ? room.cells.flatMap(c => [[c.s * w / 2, (c.z0 + c.z1) / 2, -c.s * Math.PI / 2, c.z1 - c.z0], [(c.x0 + c.x1) / 2, c.z1, Math.PI, c.x1 - c.x0], [(c.x0 + c.x1) / 2, c.z0, 0, c.x1 - c.x0], [c.s * (HALL - .06), c.z1, -c.s * Math.PI / 2, 1.6]]) : [[-w / 2, -.4, Math.PI / 2, d - .8], [w / 2, -.9, -Math.PI / 2, d - 1.8]];
 		if (!R.bars && !R.cells && !room.counter && !R.screen && !R.board && !R.cross) walls.push([-w / 4 - .4, d / 2, Math.PI, w / 2 - 1.2]);
-		own.push(...shell(g, { cx: CX, w, d, h, R, wall: wallC, floor: R.floor, floorColor: R.floorColor || (R.floor === 'rug' ? R.neon ? 0x5a5670 : 0x9aa2b0 : R.floor === 'tile' ? 0xe4e1da : 0xffffff), solids: flat, lamps, extra, frontLow }).own);
+		own.push(...shell(g, { cx: CX, w, d, h, R, wall: wallC, floor: R.floor, floorColor: R.floorColor || (R.floor === 'rug' ? R.neon ? 0x5a5670 : 0x9aa2b0 : R.floor === 'tile' ? 0xe4e1da : 0xffffff), solids: flat, lamps, extra, bounce: S.quality === 'ultra', frontLow }).own);
 		trim(k, R, w, d, h, { door: up ? 0 : .87, frontLow });
 		// models still on the way: the plain pieces stand in for a moment
 		const fill = () => {

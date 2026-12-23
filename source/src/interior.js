@@ -113,15 +113,56 @@ export function fittings(k, R, w, d, h, lamps, cells) {
 
 // ---------------------------------------------------------------- floor, walls and ceiling, coloured with the light that reaches them
 // solids in room coordinates. extra: partition walls [geometry in room coordinates]. Returns meshes' materials (to free) and the lamps
-export function shell(g, { cx, w, d, h, R, wall, floor, floorColor, solids, lamps, extra = [], frontLow = .8, holes = null, glow = [] }) {
-	const own = [], made = [], lampL = lamps.map(l => l.slice(0, 4)), shine = q => lightOf([...lampL, ...glow], q, R.neon || R.dim ? .3 : .42), light = shine(solids);
+// ---------------------------------------------------------------- one bounce of light inside the room (ultra)
+// Each surface sends back its own colour times the lamp light it got: a wooden floor warms the walls and the ceiling, a red wall
+// tints what faces it, a lit patch of floor brightens the ceiling above it. Worked out once per room, from small maps of the light on
+// the floor, the ceiling and the four walls, looked up along 24 directions from every corner of the floor, walls and ceiling.
+const DIRS = Array.from({ length: 24 }, (_, i) => { const r = Math.sqrt((i + .5) / 24), a = i * 2.39996; return [Math.cos(a) * r, Math.sin(a) * r, Math.sqrt(1 - r * r)]; });
+const FLOOR_MEAN = { tile: '#dbd9d6', wood: '#ad8764', parquet: '#9e7d5e', rug: '#8f8f8f', concrete: '#94908a' };
+function bounceOf(w, d, h, light, ceil, albedo) {
+	const G = 8, GY = 4, W2 = w / 2, D2 = d / 2, grid = (n, m, f) => { const a = new Float32Array(n * m); for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) a[j * n + i] = f((i + .5) / n, (j + .5) / m); return a; };
+	const fl = grid(G, G, (u, v) => light(-W2 + u * w, .02, -D2 + v * d, 0, 1, 0)), ce = grid(G, G, (u, v) => ceil(-W2 + u * w, h, -D2 + v * d) * .5);
+	const x0 = grid(G, GY, (u, v) => light(-W2 + .02, v * h, -D2 + u * d, 1, 0, 0)), x1 = grid(G, GY, (u, v) => light(W2 - .02, v * h, -D2 + u * d, -1, 0, 0));
+	const z0 = grid(G, GY, (u, v) => light(-W2 + u * w, v * h, -D2 + .02, 0, 0, 1)), z1 = grid(G, GY, (u, v) => light(-W2 + u * w, v * h, D2 - .02, 0, 0, -1));
+	const at = (a, n, m, u, v) => a[Math.min(m - 1, Math.max(0, Math.floor(v * m))) * n + Math.min(n - 1, Math.max(0, Math.floor(u * n)))], { floor: F, wall: Wc, ceil: C } = albedo;
+	const cl = (v, a) => Math.min(a - .01, Math.max(-a + .01, v));
+	return (x, y, z, nx, ny, nz) => {
+		let tx = 1, tz = 0; if (Math.abs(ny) < .9) { const l = Math.hypot(nz, nx) || 1; tx = nz / l; tz = -nx / l; }
+		const bx = ny * tz, by = nz * tx - nx * tz, bz = -ny * tx, px = cl(x + nx * .03, W2), py = Math.min(h - .01, Math.max(.01, y + ny * .03)), pz = cl(z + nz * .03, D2);
+		let r = 0, gg = 0, b = 0;
+		for (const [a1, a2, a3] of DIRS) {
+			const dx = tx * a1 + bx * a2 + nx * a3, dy = by * a2 + ny * a3, dz = tz * a1 + bz * a2 + nz * a3;
+			const ix = dx > 1e-6 ? (W2 - px) / dx : dx < -1e-6 ? (-W2 - px) / dx : 1e9, iy = dy > 1e-6 ? (h - py) / dy : dy < -1e-6 ? -py / dy : 1e9, iz = dz > 1e-6 ? (D2 - pz) / dz : dz < -1e-6 ? (-D2 - pz) / dz : 1e9;
+			let e, c;
+			if (iy <= ix && iy <= iz) { const u = (px + dx * iy + W2) / w, v = (pz + dz * iy + D2) / d; if (dy > 0) { e = at(ce, G, G, u, v); c = C; } else { e = at(fl, G, G, u, v); c = F; } }
+			else if (ix <= iz) { e = at(dx > 0 ? x1 : x0, G, GY, (pz + dz * ix + D2) / d, (py + dy * ix) / h); c = Wc; }
+			else { e = at(dz > 0 ? z1 : z0, G, GY, (px + dx * iz + W2) / w, (py + dy * iz) / h); c = Wc; }
+			r += e * c.r; gg += e * c.g; b += e * c.b;
+		}
+		return [r / DIRS.length, gg / DIRS.length, b / DIRS.length];
+	};
+}
+// colours a geometry with light that has a colour: f returns [r, g, b]
+function litRGB(g, f) {
+	const P = g.attributes.position, N = g.attributes.normal, a = new Float32Array(P.count * 3), memo = new Map();
+	for (let i = 0; i < P.count; i++) { const v = [P.getX(i), P.getY(i), P.getZ(i), N.getX(i), N.getY(i), N.getZ(i)], key = v.map(q => Math.round(q * 50)).join(); let e = memo.get(key); if (!e) memo.set(key, e = f(...v)); a.set(e, i * 3); }
+	g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g;
+}
+
+export function shell(g, { cx, w, d, h, R, wall, floor, floorColor, solids, lamps, extra = [], frontLow = .8, holes = null, glow = [], bounce = false }) {
+	const base = R.neon || R.dim ? .3 : .42, own = [], made = [], lampL = lamps.map(l => l.slice(0, 4)), direct = q => lightOf([...lampL, ...glow], q, base), cL = ceilLight(lampL, w, d, h);
+	// with bounce: part of the flat fill light is replaced by what the room's own surfaces send back, in their colours
+	const albedo = { floor: new THREE.Color(FLOOR_MEAN[R.floor2 || floor] || '#999999').multiply(new THREE.Color(floorColor ?? 0xffffff)), wall: new THREE.Color(wall), ceil: new THREE.Color(R.ceilColor || '#f1efe9') };
+	const shine = q => { const L = direct(q); if (!bounce) return L; const B = bounceOf(w, d, h, L, cL, albedo), cut = base * .7; return (x, y, z, nx, ny, nz) => { const e = L(x, y, z, nx, ny, nz) - cut, c = B(x, y, z, nx, ny, nz), l = (c[0] + c[1] + c[2]) / 3, k = q => Math.max(.04, e + (l + (q - l) * 1.8) * .8); return [k(c[0]), k(c[1]), k(c[2])]; }; }; // colour of the bounce a little stronger than its share, as the eye sees it
+	const light = shine(solids), paint = (geo, L) => bounce ? litRGB(geo, L) : lit(geo, L);
+	const ceilOf = L => { if (!bounce) return cL; return (x, y, z) => { const c = L(x, y - .02, z, 0, -1, 0), m = (c[0] + c[1] + c[2]) / 3 || 1, e = cL(x, y, z); return [e * (.55 + .45 * c[0] / m), e * (.55 + .45 * c[1] / m), e * (.55 + .45 * c[2] / m)]; }; }; // the ceiling takes the colour of what lies below
 	const mesh = (geo, m) => { own.push(m); const o = new THREE.Mesh(geo, m); o.position.x = cx; o.receiveShadow = true; g.add(o); return o; };
-	const fl = mesh(lit(floorGeo(R.floor2 || floor, w, d), light), floorMat(R.floor2 || floor, floorColor, { cx, w, h, d })); made.push(fl);
+	const fl = mesh(paint(floorGeo(R.floor2 || floor, w, d), light), floorMat(R.floor2 || floor, floorColor, { cx, w, h, d })); made.push(fl);
 	const sides = [[w, 0, d / 2, PI], [w, 0, -d / 2, 0], [d, -w / 2, 0, H], [d, w / 2, 0, -H]];
-	made.push(mesh(lit(MD.merge([...holes ? sides.map(([l, x, z, ry], i) => MD.xf(wallFace(l, h, holes[i]), [x, 0, z], [0, ry + PI, 0])) : sides.map(([l, x, z, ry]) => wallGeo(l, h, x, z, ry)), ...extra]), light), wallMat(wall)));
-	if (R.dado) { const [kind, dh, c] = R.dado; mesh(lit(MD.merge(sides.map(([l, x, z, ry], i) => { const q = Math.min(dh, i === 1 ? frontLow : 9), n = [Math.sin(ry), Math.cos(ry)], G = wallGeo(l, q, x + n[0] * .009, z + n[1] * .009, ry), s = kind === 'paint' ? 1 : 1.2 / (kind === 'tile' ? 1.6 : 1.8), uv = G.attributes.uv; for (let j = 0; j < uv.count; j++) uv.setXY(j, uv.getX(j) * s, uv.getY(j) * s); return G; })), light), dadoMat(kind, c)); }
-	mesh(lit(ceilGeo(R.ceil || 'plain', w, d, h), ceilLight(lampL, w, d, h)), ceilMat(R.ceil || 'plain', new THREE.Color(R.ceilColor || '#f1efe9').multiplyScalar(R.neon ? 3.5 : R.dim ? 3.5 : 1)));
-	return { own, relight(q) { const L = shine(q); for (const o of made) { lit(o.geometry, L); o.geometry.attributes.color.needsUpdate = true; } } }; // after furniture was moved
+	made.push(mesh(paint(MD.merge([...holes ? sides.map(([l, x, z, ry], i) => MD.xf(wallFace(l, h, holes[i]), [x, 0, z], [0, ry + PI, 0])) : sides.map(([l, x, z, ry]) => wallGeo(l, h, x, z, ry)), ...extra]), light), wallMat(wall)));
+	if (R.dado) { const [kind, dh, c] = R.dado; made.push(mesh(paint(MD.merge(sides.map(([l, x, z, ry], i) => { const q = Math.min(dh, i === 1 ? frontLow : 9), n = [Math.sin(ry), Math.cos(ry)], G = wallGeo(l, q, x + n[0] * .009, z + n[1] * .009, ry), s = kind === 'paint' ? 1 : 1.2 / (kind === 'tile' ? 1.6 : 1.8), uv = G.attributes.uv; for (let j = 0; j < uv.count; j++) uv.setXY(j, uv.getX(j) * s, uv.getY(j) * s); return G; })), light), dadoMat(kind, c))); }
+	const ce = mesh(paint(ceilGeo(R.ceil || 'plain', w, d, h), ceilOf(light)), ceilMat(R.ceil || 'plain', new THREE.Color(R.ceilColor || '#f1efe9').multiplyScalar(R.neon ? 3.5 : R.dim ? 3.5 : 1)));
+	return { own, relight(q) { const L = shine(q); for (const o of made) { paint(o.geometry, L); o.geometry.attributes.color.needsUpdate = true; } if (bounce) { paint(ce.geometry, ceilOf(L)); ce.geometry.attributes.color.needsUpdate = true; } } }; // after furniture was moved
 }
 // rails, slats and skirting that go with it
 export function trim(k, R, w, d, h, { door = 0, frontLow = .8 } = {}) {
