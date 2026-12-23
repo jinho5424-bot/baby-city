@@ -287,6 +287,7 @@ export function createSound(c) {
 			loop('c' + i, m.p, m.k, h.g * (.15 + Math.min(.27, v * .02)) * m.vol, clamp(r / m.rpm, m.lo, m.hi) * clamp(1 + near_ / 340, .85, 1.18), h.pan, Math.min(muffle(h.d), 1200 + v * 220));
 		});
 		if (rider) { const h = hear(rider.pos, 3, 30); small('rider', rider, h.g, h.pan, muffle(h.d)); } else quiet('rider');
+		const hz = c.hosing?.(); if (hz && !inside) { const h = hear(hz.pos, 8, 90); loop('hose', 'rain', 'loop', h.g * .55, 1.55, h.pan, muffle(h.d * .7)); } else quiet('hose');
 		const cop = c.siren?.(); if (cop && !inside) { const h = hear(cop.pos, 12, 260); loop('siren', 'siren', 'wail', h.g * .5, 1, h.pan, muffle(h.d * .7)); } else quiet('siren');
 		// aircraft: your own (louder and higher with the throttle), or the police helicopter
 		const R = !inside && G.ride, own = R && (R.D?.kind === 'heli' || R.D?.kind === 'plane') ? R : null, thr = clamp(own?.D.kind === 'heli' ? own.rpm || 0 : own?.thr || 0, 0, 1), boost = own?.kick || 0;

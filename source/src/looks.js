@@ -10,7 +10,7 @@ const KIND = {
 	Business_Male_06: 'office', Business_Male_07: 'office', Medical_Female_02: 'bottom', Male_Adult_13: 'bottom', Male_Adult_17: 'bottom', Sports_Male_04: 'top',
 	Female_Adult_06: 'keep', Female_Adult_10: 'keep',
 };
-export const kindOf = name => KIND[name] || (/^(Police|Military)/.test(name) ? 'keep' : 'free');
+export const kindOf = name => KIND[name] || (/^(Police|Military|Fire|Medical_Male_02|Medical_Female_03)/.test(name) ? 'keep' : 'free');
 const SUITS = ['#1b1d24', '#20283a', '#2c2e33', '#3a3c41', '#17171a', '#3b332d', '#5a5c60', '#6d655a'], OFFICE = ['#e8e9ea', '#c9d6e6', '#dfe3ea', '#d9ccd6', '#b9c4d2', '#e6e0d2'];
 const HAIR = ['#0d0a09', '#120d0b', '#17100c', '#1d130e', '#26170f', '#33200f'], OWN_HAIR = /Business_Female_03|Male_Adult_0[136]$/; // these have hair painted on the head as well, which the dye does not reach
 const rnd = (s, k) => { const x = Math.sin((s + 1) * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
