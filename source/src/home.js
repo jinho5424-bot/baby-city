@@ -1,47 +1,16 @@
 // Home interiors: one furnished room per house, built only while the player is inside, plus the furniture shop and placement mode.
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import * as T from './tex.js';
 import * as MD from './models.js';
 import * as AS from './assets.js';
 import { ZONE_X, world } from './world.js';
 import { fishMesh } from './fishing.js';
+import { mat, kit, box, slab, cyl, need, tidy, free, setSmall, openSurfaces, wallMat, floorMat, floorGeo, lightOf, lit, reflections } from './roomkit.js';
+import { piece, ready, modelsOf } from './pieces.js';
+export { mat, kit, box, cyl, tileTex } from './roomkit.js';
 
 const V3 = THREE.Vector3;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const CX = ZONE_X + 1000; // rooms sit far out at sea, where nothing of the island is drawn
-
-// ---------------------------------------------------------------- shared materials (few, so a full room stays cheap)
-const _m = {};
-const std = (k, o) => _m[k] ||= new THREE.MeshStandardMaterial(o());
-export const mat = {
-	wood: () => std('wood', () => ({ color: 0xc9a27a, map: T.wood().map, normalMap: T.wood().normalMap, roughness: .5 })),
-	dark: () => std('dark', () => ({ color: 0x6a4630, map: T.wood().map, normalMap: T.wood().normalMap, roughness: .4 })),
-	white: () => std('white', () => ({ color: 0xeeece6, roughness: .35 })),
-	ceil: () => std('ceil', () => ({ color: 0xe9e6de, roughness: 1 })),
-	black: () => std('black', () => ({ color: 0x17181b, roughness: .35, metalness: .2 })),
-	metal: () => std('metal', () => ({ color: 0xb4b9be, roughness: .3, metalness: .85 })),
-	gold: () => std('gold', () => ({ color: 0xd9ab45, roughness: .25, metalness: .9 })),
-	cloth: () => std('cloth', () => ({ color: 0xd9d4c8, roughness: .95, normalMap: T.fabric().normalMap })),
-	blue: () => std('blue', () => ({ color: 0x34506b, roughness: .95, normalMap: T.fabric().normalMap })),
-	red: () => std('red', () => ({ color: 0x8c2f2b, roughness: .9, normalMap: T.fabric().normalMap })),
-	green: () => std('green', () => ({ color: 0x3f7a3d, roughness: .8 })),
-	felt: () => std('felt', () => ({ color: 0x1d6b45, roughness: 1 })),
-	lamp: () => std('lamp', () => ({ color: 0xfff0d0, emissive: 0xffd79a, emissiveIntensity: 1.6, roughness: .6 })),
-	screen: () => std('screen', () => ({ color: 0x05070a, emissive: 0x2f6f9f, emissiveIntensity: .9, roughness: .15 })),
-	glass: () => _m.glass ||= new THREE.MeshStandardMaterial({ color: 0xbfd8e2, roughness: .05, metalness: .1, transparent: true, opacity: .18, depthWrite: false }),
-	water: () => _m.water ||= new THREE.MeshStandardMaterial({ color: 0x2f8fb8, emissive: 0x1c6f98, emissiveIntensity: .5, roughness: .1, transparent: true, opacity: .4, depthWrite: false }),
-};
-export const box = (w, h, d, r = .025) => new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
-export const cyl = (a, b, h, s = 16) => new THREE.CylinderGeometry(a, b, h, s);
-export function kit() { // collects parts, one merged mesh per material
-	const by = {};
-	const k = {
-		add(m, geo, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) { (by[m] ||= []).push(MD.xf(geo, [x, y, z], [rx, ry, rz])); return k; },
-		build() { const g = new THREE.Group(); for (const m in by) { const o = new THREE.Mesh(MD.merge(by[m]), mat[m]()); o.castShadow = !['glass', 'water', 'lamp'].includes(m); o.receiveShadow = true; g.add(o); } return g; },
-	};
-	return k;
-}
 
 // ---------------------------------------------------------------- furniture: footprint w × d, height h (metres). No h = walk over it.
 const legs = (k, m, w, d, h, r = .03) => { for (const x of [-1, 1]) for (const z of [-1, 1]) k.add(m, cyl(r, r * .8, h, 8), x * (w / 2 - .07), h / 2, z * (d / 2 - .07)); return k; };
@@ -101,8 +70,6 @@ function trophies(S) {
 const SIZES = { base: [7, 6, 2.8, 14], h0: [6, 5.5, 2.7, 12], h1: [8, 7, 2.8, 18], h2: [9.5, 8, 3, 22], h3: [10.5, 9, 3, 26], h4: [12, 10, 3.2, 32], h5: [14, 11, 3.6, 38], h6: [18, 14, 4.2, 50] };
 export const WALLS = [['화이트', '#efebe2', 0], ['베이지', '#d9c6a4', 300], ['세이지 그린', '#93a68c', 300], ['네이비', '#33435e', 500], ['버건디', '#6e2f33', 500], ['차콜', '#3c3f44', 800]];
 export const FLOORS = [['원목 마루', 'wood', '#d2a878', 0], ['다크 월넛', 'wood', '#6d4a34', 900], ['흰 대리석', 'tile', '#ece9e4', 2500], ['검은 대리석', 'tile', '#25272b', 4000], ['회색 카펫', 'rug', '#8b8a88', 600]];
-let _tile = null;
-export function tileTex() { if (_tile) return _tile; const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#f4f4f2'; g.fillRect(0, 0, 256, 256); g.strokeStyle = '#b9bcc266'; for (let i = 0; i < 14; i++) { g.lineWidth = .6 + (i % 3); g.beginPath(); let x = (i * 83) % 256, y = 0; g.moveTo(x, y); while (y < 256) { x += Math.sin(i * 9 + y * .05) * 18; y += 22; g.lineTo(x, y); } g.stroke(); } g.strokeStyle = '#9a9a98'; g.lineWidth = 2; g.strokeRect(0, 0, 256, 256); _tile = new THREE.CanvasTexture(c); _tile.wrapS = _tile.wrapT = THREE.RepeatWrapping; _tile.colorSpace = THREE.SRGBColorSpace; _tile.anisotropy = 4; return _tile; }
 // walls with real window holes, so sunlight falls into the room
 export function wallMesh(len, h, holes, m, th = .16) {
 	const s = new THREE.Shape(); s.moveTo(-len / 2, 0); s.lineTo(len / 2, 0); s.lineTo(len / 2, h); s.lineTo(-len / 2, h); s.closePath();
