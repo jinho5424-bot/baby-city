@@ -283,7 +283,7 @@ export function createBuildings(ctx, home) {
 		for (const o of room.cars) room.group.remove(o); // vehicle meshes share their parts with the traffic
 		free(room.group); tidy();
 		for (const m of room.own) { m.userData.tex?.dispose(); m.dispose(); }
-		for (const e of room.people) { AS.wantAvatar(e.model, false); scene.remove(e.model); }
+		for (const e of room.people) { AS.wantAvatar(e.model, false); scene.remove(e.model); e.model.traverse(o => { if (o.geometry?.type === 'CapsuleGeometry') o.geometry.dispose(); }); } // each body is its own
 		room = null;
 	}
 
