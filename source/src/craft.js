@@ -189,7 +189,7 @@ export function createCraft(ctx) {
 		heli: '마우스로 방향 · W·S 앞뒤 · SPACE 상승 · C 하강 · SHIFT 부스트 · 손을 떼면 제자리 비행',
 		plane: '마우스로 가리키는 곳으로 날아가요 · W 가속 · S 감속·착륙 · SHIFT 부스트 · 속도가 붙으면 저절로 이륙',
 		gunship: '마우스로 조준 · W·S 앞뒤 · SPACE 상승 · C 하강 · SHIFT 부스트 · 좌클릭 기관포 · 우클릭 로켓 · G 플레어',
-		devjet: '안 부서지는 기체 · 좌클릭 기관포 · 우클릭 미사일 12발(누르고 있으면 계속) · B 핵폭탄 · SHIFT 부스트 · W 가속 · S 감속·착륙 · G 플레어',
+		devjet: '안 부서지는 기체 · 좌클릭 기관포 · 우클릭 미사일 12발(누르고 있으면 계속) · B 핵폭탄(누르고 있으면 계속) · SHIFT 부스트 · W 가속 · S 감속·착륙 · G 플레어',
 		jet: '마우스로 조준한 곳으로 날아가요 · W 가속 · S 감속·착륙 · SHIFT 부스트 · 좌클릭 기관포 · 우클릭 미사일 · G 플레어',
 		bomb: '마우스로 가리키는 곳으로 날아가요 · W 가속 · S 감속·착륙 · 좌클릭 폭탄 (빨간 원에 떨어져요) · 우클릭 폭격 조준 · B 융단폭격 · G 플레어',
 	};
@@ -323,7 +323,7 @@ export function createCraft(ctx) {
 		u.bayT = Math.max(0, (u.bayT || 0) - dt); if (bomber && ctx.mouse.right && u.air) u.bayT = .6;
 		if (bomber && ctx.pressed.has('b') && u.air) { if (u.ammo < 4) ctx.toast('폭탄이 부족해요'); else { u.carpet = Math.min(24, u.ammo); ctx.toast(`융단폭격! 폭탄 ${u.carpet}발`); } }
 		if (u.carpet > 0 && (u.ammo < 1 || !u.air)) u.carpet = 0;
-		if (D.nuke && (u.nukeT = Math.max(0, (u.nukeT || 0) - dt)) <= 0 && ctx.pressed.has('b') && u.air) { u.nukeT = D.nuke; ctx.attack(); ctx.tone(60, .9, 'sawtooth', .09); fireShell('bomb', u.pos.clone().add(new V3(0, -1, 0)), bombV(u, f), { r: 0, power: 0, nuke: true, last: 40 }); }
+		if (D.nuke && (u.nukeT = Math.max(0, (u.nukeT || 0) - dt)) <= 0 && (ctx.pressed.has('b') || ctx.keys.has('b')) && u.air) { u.nukeT = D.nuke; ctx.attack(); ctx.tone(60, .9, 'sawtooth', .09); fireShell('bomb', u.pos.clone().add(new V3(0, -1, 0)), bombV(u, f).add(new V3(0, -280, 0)), { r: 0, power: 0, nuke: true, last: 10 }); }
 		if (!(u.carpet > 0 || ctx.pressed.has('x') || D.rapid && ctx.keys.has('x') || (bomber ? left || ctx.keys.has('x') : launch)) || u.shotT > 0 || u.ammo < 1) return;
 		ctx.attack();
 		if (bomber) {
@@ -338,8 +338,8 @@ export function createCraft(ctx) {
 		for (let i = 0; i < n; i++) {
 			const aimAt = many?.length ? many[i % many.length] : lock, side = i - (n - 1) / 2, d = aim.clone().addScaledVector(right, side * (lock ? .05 : .018)).normalize();
 			const p0 = nose.clone().addScaledVector(right, side * 1.6 || (u.side = -(u.side || 1)) * .8), v0 = d.multiplyScalar(Math.max(u.v, 0) + 190), turn = .7 + D.homing * .55;
-			fireShell('missile', p0, v0, { r, power, lock: aimAt, turn });
-			if (!D.rapid || aimAt?.id || i % 3 === 0) ctx.emit({ t: 'msl', p: [p0.x, p0.y, p0.z].map(q => +q.toFixed(1)), v: [v0.x, v0.y, v0.z].map(Math.round), to: aimAt?.id, k: +turn.toFixed(2) }); // others see it fly, and hear the alarm if it follows them
+			fireShell('missile', p0, v0, { r, power, lock: aimAt, turn, smart: !!D.rapid, last: D.rapid ? 9 : 0 });
+			if (!D.rapid || aimAt?.id || i % 3 === 0) ctx.emit({ t: 'msl', p: [p0.x, p0.y, p0.z].map(q => +q.toFixed(1)), v: [v0.x, v0.y, v0.z].map(Math.round), to: aimAt?.id, k: +turn.toFixed(2), o: D.rapid ? 1 : 0 }); // others see it fly, and hear the alarm if it follows them
 		}
 	}
 	// the enemy closest to the ring: other players, police, then any car
@@ -369,9 +369,22 @@ export function createCraft(ctx) {
 		const ok = a => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite); if (!ok(m.p) || !ok(m.v)) return; const p = new V3(...m.p), v = new V3(...m.v).clampLength(0, 1600);
 		if (m.t === 'flare') { const L = fx.flare(p, v, +m.a || 0); for (const s of shells) if (s.lock?.id === m.i || s.lock?.of === m.i) s.lock = L; return; }
 		if (shells.length > 80) return; const r = m.to && ctx.remotes().find(r => r.id === m.to), lock = m.to === ctx.myId() ? (ctx.game.ride?.air ? me() : null) : r ? { of: r.id, pos: r.pos, gone: () => false } : null;
-		fireShell('missile', p, v, { ghost: true, lock, turn: clamp(+m.k || 1, .3, 4), r: 0, power: 0 });
+		fireShell('missile', p, v, { ghost: true, lock, turn: clamp(+m.k || 1, .3, 6), r: 0, power: 0, smart: m.o === 1, last: m.o === 1 ? 9 : 0 });
 	}
 	const endShell = (s, i) => { if (s.trail) s.trail.done = true; scene.remove(s.m); shells.splice(i, 1); };
+	// a missile that finds its own way: over whatever stands between it and the target, slower for the last stretch so that it can turn in
+	const to_ = new V3(), at_ = new V3();
+	function seek(s, dt) {
+		to_.copy(s.lock.pos).sub(s.p); to_.y += 1; const d = to_.length(), flat = Math.hypot(to_.x, to_.z), sp = lerp(s.v.length(), clamp(d * 1.6, 200, 1500), 1 - Math.exp(-5 * dt)); to_.divideScalar(Math.max(d, .1));
+		const look = Math.min(d - 5, Math.max(60, sp * .4)); let wall = false;
+		for (let q = 6; q < look && !wall; q += 9) wall = hitsSolid(at_.copy(s.p).addScaledVector(to_, q), 1.5);
+		if (wall) { // level towards the target while that is free, else climb
+			const k = 1 / Math.max(flat, 1), fx_ = to_.x * d * k, fz = to_.z * d * k; let ahead = false;
+			for (let q = 6; q < Math.min(flat, look) && !ahead; q += 9) ahead = hitsSolid(at_.set(s.p.x + fx_ * q, s.p.y - 2, s.p.z + fz * q), 1.5);
+			to_.set(fx_, ahead ? 2.2 : 0, fz).normalize();
+		}
+		const a = s.v.angleTo(to_); s.v.normalize(); if (a > 1e-3) { if (a > 3) s.v.y += .2; s.v.lerp(to_, Math.min(1, s.turn * 2.4 * dt / a)).normalize(); } s.v.multiplyScalar(sp);
+	}
 	function updateShells(dt) {
 		for (let i = shells.length - 1; i >= 0; i--) {
 			const s = shells[i]; s.t += dt;
@@ -379,15 +392,19 @@ export function createCraft(ctx) {
 			if (s.lock && s.kind === 'bomb') { // fins bring a guided bomb over its target
 				const h = Math.max(.1, s.p.y - s.lock.pos.y), t = Math.max(.15, (s.v.y + Math.sqrt(s.v.y * s.v.y + 2 * BOMB_G * h)) / BOMB_G), k = 1 - Math.exp(-3 * dt);
 				s.v.x = lerp(s.v.x, (s.lock.pos.x - s.p.x) / t, k); s.v.z = lerp(s.v.z, (s.lock.pos.z - s.p.z) / t, k);
-			} else if (s.lock) { // steer towards the target; one that has flown past goes straight on
+			} else if (s.lock && s.smart) seek(s, dt);
+			else if (s.lock) { // steer towards the target; one that has flown past goes straight on
 				const sp = s.v.length(), to = s.lock.pos.clone().sub(s.p); to.y += 1; const a = s.v.angleTo(to);
 				if (a > 1.6) s.lock = null; else if (a > 1e-3) s.v.normalize().lerp(to.normalize(), Math.min(1, s.turn * 2.4 * dt / a)).normalize().multiplyScalar(sp);
 			}
-			if (s.kind === 'bomb') s.v.y -= BOMB_G * dt; else if (!s.sam) s.v.multiplyScalar(1 + dt * .4);
+			if (s.kind === 'bomb') s.v.y -= BOMB_G * dt; else if (!s.sam && !(s.smart && s.lock)) s.v.multiplyScalar(1 + dt * .4);
 			// short steps: a missile covers 20 m in one slow frame
 			let boom = s.t > (s.last || (s.kind === 'bomb' ? 20 : 6)), ground = 0, struck = false; const u = ctx.game.ride; const n = Math.max(1, Math.ceil(s.v.length() * dt / 4));
 			for (let k = 0; k < n && !boom; k++) {
 				s.p.addScaledVector(s.v, dt / n); ground = isLand(s.p.x, s.p.z) ? groundUnder(s.p.x, s.p.z, s.p.y) : WATER_Y;
+				if (s.smart && s.lock && !(s.p.distanceTo(s.lock.pos) < 6) && hitsSolid(s.p, .5)) { // still met a wall: up along it
+					s.p.addScaledVector(s.v, -dt / n); s.p.y += s.v.length() * dt / n; continue;
+				}
 				boom = s.p.y <= ground + .3 || hitsSolid(s.p, .5) || (s.sam ? struck = !!u?.air && s.p.distanceTo(u.pos) < 5 + u.D.L * .12 : s.ghost ? !!s.lock?.pos && s.p.distanceTo(s.lock.pos) < 5 : s.t > .15 && ctx.hitTest?.(s.p, s.kind === 'bomb' ? 3 : 4));
 			}
 			s.m.position.copy(s.p); s.m.lookAt(s.p.clone().add(s.v)); s.trail?.push(s.p, .55, s.v.length());
