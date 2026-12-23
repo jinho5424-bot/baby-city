@@ -74,6 +74,7 @@ import { createBlackbox, letGo } from './blackbox.js';
 import { createDevCar } from './devcar.js';
 import { whichCode, DEV_ID, SUPER_ID } from './codes.js';
 import * as DV from './drive.js';
+import * as WH from './wheelie.js';
 import { patchAt } from './land.js';
 
 const $ = id => document.getElementById(id);
@@ -108,8 +109,10 @@ function isGod() { return !!(superDev() && S.god); }
 function stripDev() { MD.WEAPONS.forEach((w, i) => { if (w.dev && !superDev()) S.weapons[i] = false; }); if (!superDev()) { S.devJet = S.god = false; S.devSuit = null; } }
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
+// v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
+if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.21.2 「하늘에 멈춤」';
+const GAME_VERSION = 'v2.23.1 「하늘에 멈춤」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -525,7 +528,7 @@ function keyOf(e) {
 // for the next click or movement key (#lockHint says so). Only a browser that refuses clicks too, and never locked once,
 // gets the "hold a mouse button and drag to look" fallback, and every click there tries the lock again.
 const plock = { ever: false, tries: 0, badClicks: 0, timer: 0, lostT: -1e9, escT: -1e9, prev: 0, prevT: 0, frameMs: 16 };
-const wantsLock = () => !isTouch && game.started && !uiOpen && !photo.active && $('chatBar').hidden && !blockedNow;
+const wantsLock = () => !isTouch && game.started && !uiOpen && !photo.active && !blockedNow;
 function lockPointer() {
 	plock.tries = 0;
 	requestLock();
@@ -784,7 +787,8 @@ class Car {
 		marks.lay(this, sf.y, sf.mu < 1 ? 0 : this.slideNow * (wet < 1 ? .35 : 1), !(this.hand || this.spinNow > 0 || this.drift) || this.brk > .5, V.W * .11);
 	}
 	update(dt) {
-		if (this.V.light && !this.driver && this.vel.lengthSq() < 1e-4 && this.pos.y - groundY(this.pos.x, this.pos.z) < .01) { this.vf = this.roll = this.pitch = 0; this.sync(dt); return; } // parked on its stand
+		if (this.V.bike) { const e = WH.step(this, dt); if (e && this === player?.car) wheelieDone(e); }
+		if (this.V.light && !this.driver && !this.wh && this.vel.lengthSq() < 1e-4 && this.pos.y - groundY(this.pos.x, this.pos.z) < .01) { this.vf = this.roll = this.pitch = 0; this.sync(dt); return; } // parked on its stand
 		this.real = this === player?.car && !!this.gear && !this.ap && !this.taxi && !this.V.light && !this.V.dev && S.driveFeel !== 'easy';
 		if (this.real) this.handled(dt); else if (this.V.dev && this === player?.car && this.gear && !this.ap) devCar.drive(this, dt); else this.simple(dt);
 		const V = this.V, vf = this.vf, d = this.camD ?? 1e9, close = d < (isMobile ? 25 : 45);
@@ -896,7 +900,7 @@ class Car {
 	}
 	sync(dt = 0) {
 		const o = this.obj, u = o.userData;
-		o.position.copy(this.pos); o.rotation.set(-(this.tilt || 0), this.a, 0, 'YXZ');
+		o.position.copy(this.pos); o.rotation.set(-(this.tilt || 0), this.a, 0, 'YXZ'); if (this.wh) WH.raise(o, this.a, this.wh, this.tilt || 0);
 		u.body.rotation.set(this.pitch, 0, this.roll); if (!this.V.bike) u.body.position.y = this.sus?.y || 0;
 		if (this.V.bike) { u.body.rotation.z = this.roll; for (const w of u.wheels) w.pivot.parent === o && (w.pivot.rotation.z = this.roll); }
 		u.move?.(this, dt);
@@ -1391,59 +1395,77 @@ const CONTACTS = [
 ];
 S.chats ||= {};
 function chatPush(id, from, text) { (S.chats[id] ||= []).push([from, text, S.clock]); if (S.chats[id].length > 60) S.chats[id].shift(); }
+let sendingChat = false; // our own line comes back through the same event as everyone else's
 function chatSend(id, text) {
 	text = text.trim().slice(0, 200); if (!text) return;
 	chatPush(id, 'me', text);
 	const N = net();
-	if (id === 'room') { if (N) N.chat(text); else chatPush('room', '시스템', '온라인에 접속해야 보낼 수 있어요 (설정 > 온라인)'); }
-	else if (id.startsWith('p:')) { if (N) N.dm(id.slice(2), text); else chatPush(id, '시스템', '상대가 접속 중이 아닙니다'); }
-	else { const C = CONTACTS.find(c => c.id === id); if (C) setTimeout(() => { chatPush(id, C.name, C.replies[(rand() * C.replies.length) | 0]); if (uiOpen === 'phone' && phoneChatOpen === id) phoneChat(id); else toast(`💬 ${C.name}: 새 메시지`); }, 900 + rand() * 1500); }
-	save();
+	if (id === 'room' || id === 'crew') {
+		sendingChat = true; try { if (!N) chatPush(id, '시스템', '온라인에 접속해야 보낼 수 있어요 (폰 > 설정)'); else if (id === 'crew') netplay.crewChat(text); else N.chat(text); } finally { sendingChat = false; }
+	} else if (id.startsWith('p:')) { if (N) N.dm(id.slice(2), text); else chatPush(id, '시스템', '상대가 접속 중이 아닙니다'); }
+	else { const C = CONTACTS.find(c => c.id === id); if (C) setTimeout(() => { chatPush(id, C.name, C.replies[(rand() * C.replies.length) | 0]); if (!phoneTalk(id)) toast(`💬 ${C.name}: 새 메시지`); }, 900 + rand() * 1500); }
+	phoneTalk(id); save();
 }
-let phoneChatOpen = null;
+let phoneChatOpen = null, chatQuick = false;
+const unread = {}; // conversation id -> messages from other players not looked at yet
+const unreadSum = ids => ids.reduce((n, id) => n + (unread[id] || 0), 0);
+function showUnread() { const n = unreadSum(Object.keys(unread)), b = $('phNew'); b.hidden = !n; b.textContent = n > 9 ? '9+' : n; }
+// redraws the messages of the open conversation and leaves the half-typed message alone; false when another one is on screen
+function phoneTalk(id) {
+	const log = uiOpen === 'phone' && phoneChatOpen === id && $('phScreen').querySelector('.phChat'); if (!log) return false;
+	const list = (S.chats[id] || []).map(([from, text]) => { const b = document.createElement('div'); b.className = from === 'me' ? 'me' : 'them'; b.textContent = text; return b; });
+	log.replaceChildren(...(isTouch ? list.reverse() : list)); log.scrollTop = isTouch ? 0 : 1e6;
+	return true;
+}
 function hookPhoneOnline() {
-	const o = window.eungaeOnline; if (!o?.subscribe || hookPhoneOnline.done) return; hookPhoneOnline.done = true;
-	const refresh = id => { if (uiOpen === 'phone' && phoneChatOpen === id) phoneChat(id); };
-	o.subscribe('dm', (from, text) => { chatPush('p:' + from, from, text); refresh('p:' + from); save(); });
-	o.subscribe('chat', line => { chatPush('room', '', String(line)); refresh('room'); });
+	const o = window.eungaeOnline, got = id => { if (!phoneTalk(id)) { unread[id] = (unread[id] || 0) + 1; showUnread(); } };
+	o.subscribe('dm', (from, text) => { chatPush('p:' + from, from, text); got('p:' + from); save(); });
+	o.subscribe('chat', line => { if (sendingChat) return; line = String(line); const id = line.startsWith('[크루] ') ? 'crew' : 'room'; chatPush(id, '', id === 'crew' ? line.slice(5) : line); if (line.startsWith(o.name + ': ')) phoneTalk(id); else got(id); });
 	o.subscribe('pay', (amt, from, _id, memo) => { chatPush('p:' + from, from, `[송금] ${fmt(amt)}${memo ? ' · ' + memo : ''}`); save(); });
 }
 function phoneChat(id) {
-	phoneChatOpen = id;
-	const C = CONTACTS.find(c => c.id === id), name = C ? C.name : id === 'room' ? `🌐 ${net()?.room || '온라인'} 방 전체` : id.slice(2);
-	const sc = phonePage(name, '');
-	sc.querySelector('.phBack').onclick = () => phoneApp('msg');
-	const log = document.createElement('div'); log.className = 'phChat';
-	for (const [from, text] of S.chats[id] || []) { const b = document.createElement('div'); b.className = from === 'me' ? 'me' : 'them'; b.textContent = text; log.append(b); }
-	sc.append(log);
+	const C = CONTACTS.find(c => c.id === id), name = C ? C.name : id === 'room' ? '💬 전체 채팅' : id === 'crew' ? `👥 크루 ${S.crew?.name || ''}` : id.slice(2);
+	const sc = phonePage(name, ''); sc.classList.add('phTalk');
+	phoneChatOpen = id; delete unread[id]; showUnread();
+	sc.querySelector('.phBack').textContent = '‹ 대화 목록'; sc.querySelector('.phBack').onclick = () => phoneApp('msg');
+	const log = document.createElement('div'); log.className = 'phChat'; sc.append(log);
 	const f = document.createElement('form'); f.className = 'phInput';
-	const inp = document.createElement('input'); inp.placeholder = '메시지 입력'; inp.maxLength = 200; inp.enterKeyHint = 'send';
+	const inp = document.createElement('input'); inp.placeholder = '메시지 입력'; inp.maxLength = id === 'room' || id === 'crew' ? 120 : 200; inp.enterKeyHint = 'send'; inp.autocomplete = 'off';
 	const btn = document.createElement('button'); btn.textContent = '보내기';
 	f.append(inp, btn); sc.append(f);
-	f.onsubmit = e => { e.preventDefault(); chatSend(id, inp.value); phoneChat(id); };
-	inp.addEventListener('keydown', e => e.stopPropagation()); inp.addEventListener('keyup', e => e.stopPropagation());
-	setTimeout(() => { log.scrollTop = 1e6; }, 0);
+	f.onsubmit = e => { e.preventDefault(); const t = inp.value; inp.value = ''; chatSend(id, t); if (chatQuick) closePhone(); };
+	inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape' && !e.isComposing) closePhone(); }); inp.addEventListener('keyup', e => e.stopPropagation());
+	phoneTalk(id);
+	if (!isTouch) inp.focus();
 }
+// Enter on a keyboard: straight to the chat, and back to the game once the message is sent
+function quickChat() { openPhone(); phoneChat('room'); chatQuick = true; }
 
 // ---------------------------------------------------------------- smartphone (T / 폰 button)
 const APPS = [
+	['chat', '💬', '채팅'], ['net', '🌐', '온라인'],
 	['rank', '🏆', '순위'], ['bounty', '🎯', '현상금'],
 	['ins', '🛡️', '보험'], ['valet', '🚗', '차 호출'], ['mycar', '🔑', '내 차 관리'], ['auto', '🧭', '자율주행'], ['drone', '🛸', '드론'],
-	['jobs', '💼', '일자리'], ['taxi', '🚕', '택시'], ['map', '🗺️', '지도'], ['msg', '💬', '메시지'],
+	['jobs', '💼', '일자리'], ['taxi', '🚕', '택시'], ['msg', '✉️', '메시지'],
 	['todo', '🎡', '할 거리'],
 	['biz', '🏢', '사업'], ['stock', '📈', '주식'], ['race', '🏁', '레이스'], ['bank', '🏦', '은행'], ['lawyer', '⚖️', '변호사'], ['ammo', '📦', '탄약 배달'], ['cam', '📷', '카메라'],
-	['skills', '💪', '능력치'], ['set', '⚙️', '설정'],
+	['slow', '🐢', '슬로우'], ['skills', '💪', '능력치'], ['set', '⚙️', '설정'], ['full', '⛶', '전체 화면'],
 ];
+const HANDS_BUSY = ['chat', 'net', 'msg', 'rank', 'cam', 'slow', 'set', 'full']; // what works while flying or fishing
+const canFull = () => isTouch && !document.fullscreenElement && !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen); // never on iPhones
 const unAim = () => { for (const id of ['aimBtn', 'flySight']) $(id)?.classList.remove('lit'); };
-function openPhone() { hookPhoneOnline(); keys.clear(); mouse.left = mouse.right = false; unAim(); uiOpen = 'phone'; document.exitPointerLock?.(); $('phone').hidden = false; phoneHome(); }
-function closePhone() { $('phone').hidden = true; uiOpen = null; lockPointer(); }
+function openPhone() { keys.clear(); mouse.left = mouse.right = false; unAim(); uiOpen = 'phone'; document.exitPointerLock?.(); $('phone').hidden = false; phoneHome(); }
+function closePhone() { phoneChatOpen = null; chatQuick = false; document.activeElement?.blur?.(); $('phone').hidden = true; uiOpen = null; lockPointer(); }
 function phoneClock() { const h = Math.floor(S.clock / 60), m = Math.floor(S.clock % 60); return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`; }
 function phoneHome() {
-	$('phTime').textContent = phoneClock();
+	phoneChatOpen = null; chatQuick = false;
+	$('phTime').textContent = phoneClock(); $('phNet').textContent = online.on ? `🌐 ${online.players().length + 1}명 접속 중` : '응애폰';
 	const sc = $('phScreen'); sc.replaceChildren(); sc.className = 'phGrid';
-	for (const [id, ic, nm] of APPS) { const b = document.createElement('button'); b.className = 'phApp'; b.innerHTML = `<span>${ic}</span><small>${nm}</small>`; b.onclick = () => phoneApp(id); sc.append(b); }
+	const busy = game.ride || game.fishing;
+	for (const [id, ic, nm] of APPS) { if (busy && !HANDS_BUSY.includes(id) || id === 'full' && !canFull()) continue; const n = id === 'chat' ? unreadSum(['room']) : id === 'msg' ? unreadSum(Object.keys(unread).filter(k => k !== 'room')) : 0, b = document.createElement('button'); b.className = 'phApp'; b.innerHTML = `<span>${ic}${n ? `<u>${n > 9 ? '9+' : n}</u>` : ''}</span><small>${nm}</small>`; b.onclick = () => phoneApp(id); sc.append(b); }
 }
 function phonePage(title, sub) {
+	phoneChatOpen = null; chatQuick = false;
 	const sc = $('phScreen'); sc.replaceChildren(); sc.className = 'phPage';
 	const back = document.createElement('button'); back.className = 'phBack'; back.textContent = '‹ 홈'; back.onclick = phoneHome; sc.append(back);
 	const h = document.createElement('h3'); h.textContent = title; sc.append(h);
@@ -1491,6 +1513,10 @@ function bringCar(c) {
 function phoneApp(id) {
 	if (modes.app(id)) return;
 	if (id === 'rank') { $('phone').hidden = true; rank.open(); return; }
+	if (id === 'chat') { if (online.on) phoneChat('room'); else phoneApp('msg'); return; }
+	if (id === 'net') { closePhone(); openNet(); return; }
+	if (id === 'slow') { closePhone(); pressed.add('z'); return; }
+	if (id === 'full') { closePhone(); goFullscreen(); return; }
 	if (id === 'biz') { biz?.app(); return; }
 	if (life?.app(id) || trips?.app(id)) return;
 	if (game.inside && ['ins', 'valet', 'auto', 'drone', 'taxi', 'race', 'jobs', 'cam'].includes(id)) { toast('밖에 나가서 쓸 수 있어요'); return; }
@@ -1530,8 +1556,7 @@ function phoneApp(id) {
 	} else if (id === 'drone') {
 		const sc = phonePage('정찰 드론', '90초 동안 하늘에서 주변을 살펴봅니다. 반경 300m.');
 		phoneBtn(sc, '드론 띄우기', '이동: 조이스틱/WASD · 상승: 점프 · 하강: 조준/C · 복귀: 탑승/F', 0, true, () => { closePhone(); startDrone(); });
-	} else if (id === 'map') { closePhone(); uiOpen = 'map'; $('bigmap').hidden = false; drawBigMap(); }
-	else if (id === 'taxi') {
+	} else if (id === 'taxi') {
 		const free = biz.owns('taxi'), sc = phonePage('응애 택시', free ? '사장님은 무료예요.' : '기본요금 $3 + 마일당 $2.50 (미국 시세).');
 		const d = S.waypoint ? Math.hypot(S.waypoint.x - player.pos.x, S.waypoint.z - player.pos.z) : 0, est = Math.round(3 + d * 1.3 / 1609 * 2.5);
 		phoneBtn(sc, S.waypoint ? `택시 부르기 · 타고 가기 (${free ? '무료' : `약 ${fmt(est)}`})` : '목적지를 먼저 지도에서 찍으세요', game.wanted ? '수배 중에는 택시가 오지 않습니다' : '택시가 와서 목적지까지 운전합니다 · 도중에 F로 하차', null, !!S.waypoint && !veh() && !game.wanted, () => { callTaxi(); closePhone(); });
@@ -1575,9 +1600,9 @@ function phoneApp(id) {
 		sc.append(p);
 	} else if (id === 'msg') {
 		const sc = phonePage('메시지', '');
-		const N = net(), list = [...(N ? [['room', `🌐 ${N.room} 방 전체 채팅`]] : []), ...(N?.players() || []).map(n => ['p:' + n, '🌐 ' + n]), ...CONTACTS.map(c => [c.id, c.name])];
+		const N = net(), list = [...(N ? [['room', '💬 전체 채팅'], ...(S.crew ? [['crew', `👥 크루 ${S.crew.name}`]] : [])] : []), ...(N?.players() || []).map(n => ['p:' + n, '🌐 ' + n]), ...CONTACTS.map(c => [c.id, c.name])];
 		if (!N) { const q = document.createElement('p'); q.textContent = '설정 > 온라인에서 접속하면 다른 플레이어와 대화할 수 있어요.'; sc.append(q); }
-		for (const [cid, nm] of list) { const last = (S.chats[cid] || []).slice(-1)[0]; phoneBtn(sc, nm, last ? last[1] : '대화 시작하기', null, true, () => phoneChat(cid)); }
+		for (const [cid, nm] of list) { const last = (S.chats[cid] || []).slice(-1)[0]; phoneBtn(sc, nm + (unread[cid] ? ` 🔴 ${unread[cid]}` : ''), last ? last[1] : '대화 시작하기', null, true, () => phoneChat(cid)); }
 		const h = document.createElement('h3'); h.textContent = '알림'; sc.append(h);
 		for (const [t, m] of msgLog.slice(0, 15)) { const p = document.createElement('div'); p.className = 'phMsg'; p.innerHTML = `<small>${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}</small> `; p.append(m); sc.append(p); }
 	} else if (id === 'cam') { closePhone(); enterPhoto(); }
@@ -1881,8 +1906,14 @@ function startAutopilot(flatOut = false) {
 	c.ap = { mode: 'auto', from: n0, to: nb, speed: S.apPace }; c.gear = 'D';
 	toast(S.waypoint ? '자율주행 시작 · 목적지로 이동합니다 (조작하면 해제)' : '자율주행 시작 · 도로를 따라 주행합니다 (지도에서 목적지를 찍으면 그리로 가요)');
 }
+function wheelieDone({ hit, m, t }) {
+	if (hit > .8) { sfxThud(Math.min(.35, hit * .09)); game.shake = Math.max(game.shake || 0, Math.min(.25, hit * .06)); }
+	if (t < 1.2) return;
+	const bonus = Math.min(2000, Math.round(m * 5)), best = m > (S.wheelieBest || 0) + .5; if (best) S.wheelieBest = Math.round(m); S.cash += bonus;
+	toast(`윌리 ${Math.round(m)}m · ${t.toFixed(1)}초${best ? ' · 🏆 신기록' : ''} · 보너스 ${fmt(bonus)}`);
+}
 function updatePlayerCar(dt) {
-	const c = player.car;
+	const c = player.car; c.pull = false;
 	if (taxiRide(dt)) return;
 	if (pressed.has('y') || pressed.has('radio')) radioNext();
 	if (pressed.has('b')) { toast(LAMPS[headlights.next(c)].name); sfxTone(c.lamp ? 1500 : 1100, .03, 'square', .05); }
@@ -1942,9 +1973,15 @@ function updatePlayerCar(dt) {
 		game.driftPts = 0;
 	}
 	if (isTouch) wheelUpdate(dt);
-	const st = clamp((keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0) + (isTouch ? wheelSteer() : 0), -1, 1);
+	const st = clamp((keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0) + (isTouch ? wheelSteer() : 0), -1, 1) * WH.steering(c);
 	c.steer = lerp(c.steer, st, 1 - Math.exp(-(isTouch && S.steerMode !== 'arrows' ? 14 : 8) * dt));
 	c.hand = keys.has(c.V.dev ? 'x' : ' ') || c.gear === 'P'; // the developer car flies with the space bar
+	if (c.V.bike) {
+		// on a phone both thumbs are busy, so there the button switches it on and off; the brake ends it too
+		if (!isTouch || brk || c.vf < 1 && !gas) c.wheelieOn = false; else if (pressed.has('c')) c.wheelieOn = !c.wheelieOn;
+		c.pull = isTouch ? c.wheelieOn : keys.has('c');
+		if (!S.wheelieHint && c.vf > 4) { S.wheelieHint = 1; toast(isTouch ? '윌리 버튼을 누르면 앞바퀴를 들어요 (다시 누르면 내려요)' : 'C 키를 꾹 누르면 앞바퀴를 들어요 (윌리)'); }
+	}
 	c.wet = wetGrip();
 	// nitro: tank refills over ~12 s, burns in ~3 s
 	if (c.V.nitro) {
@@ -2568,7 +2605,7 @@ function updateCamera(dt) {
 			c.obj.updateWorldMatrix(true, true);
 			const eye = new V3(...(p.car ? u.eye : pool.eye())).applyMatrix4(u.body.matrixWorld);
 			camera.position.copy(eye).add(sh);
-			const yaw = c.a + camState.carYawOff, pitch = clamp(p.camPitch, -.6, .5) - (c.pitch || 0) * .6;
+			const yaw = c.a + camState.carYawOff, pitch = clamp(p.camPitch, -.6, .5) - (c.pitch || 0) * .6 + (c.wh || 0) * .5;
 			camera.quaternion.setFromEuler(new THREE.Euler(pitch, yaw + Math.PI, -(c.roll || 0) * (c.V.light ? 1 : c.V.bike ? .7 : .5), 'YXZ'));
 			c.obj.visible = true;
 		} else {
@@ -3304,6 +3341,7 @@ function updateHUD(dt) {
 	game.crimeFlash = Math.max(0, game.crimeFlash - dt);
 	$('stars').textContent = '★'.repeat(game.wanted) + '☆'.repeat(5 - game.wanted);
 	$('stars').classList.toggle('flash', game.crimeFlash > 0 && Math.floor(game.time * 6) % 2 === 0);
+	document.querySelector('.stats').classList.toggle('calm', !game.wanted);
 	$('wantedText').textContent = game.wanted ? (game.escape > .05 ? '시야에서 벗어남 · 수배 해제 중' : `경찰 수배 ${game.wanted}단계`) : '수배 없음';
 	$('escapeBar').hidden = !game.wanted; $('escape').style.width = game.escape * 100 + '%';
 	$('loc').textContent = game.inside ? game.inside.name : districtName(player.pos.x, player.pos.z);
@@ -3369,7 +3407,7 @@ function becomeSuper() {
 	MD.WEAPONS.forEach((w, i) => { if (w.dev) { S.weapons[i] = true; S.ammo[i] = { mag: w.cap, res: w.reserve }; } });
 	save(); return '🛠 개발자 전용 무기·옷·차가 켜졌어요! 관리자 화면에서 쓸 수 있어요';
 }
-function updateAdminBadge() { fitting?.refresh(); $('adminBadge').hidden = $('adminOpen').hidden = !S.admin; stripDev(); if (player && !S.weapons[player.weapon]) selectWeapon(0); }
+function updateAdminBadge() { fitting?.refresh(); $('adminBadge').hidden = $('admBtn').hidden = $('adminOpen').hidden = !S.admin; stripDev(); if (player && !S.weapons[player.weapon]) selectWeapon(0); }
 $('adminOpen').onclick = () => { closePause(); admin.open(); };
 $('codeGo').onclick = async () => {
 	const go = $('codeGo'), text = $('codeIn').value; if (go.disabled || !text.trim()) return;
@@ -3811,6 +3849,14 @@ $('bigmap').addEventListener('click', e => {
 	}
 	closeBigMap();
 });
+// the small map is the button for the big one: a tap, not a drag that began there
+{
+	const el = $('mapTap'), open = () => { if (game.started && !uiOpen && !photo.active) { audioInit(); pressed.add('m'); } }; let tap = null;
+	el.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); const t = e.changedTouches[0]; tap ||= [t.identifier, t.clientX, t.clientY]; }, { passive: false });
+	el.addEventListener('touchend', e => { e.preventDefault(); const t = tap && [...e.changedTouches].find(t => t.identifier === tap[0]); if (!t) return; if (Math.hypot(t.clientX - tap[1], t.clientY - tap[2]) < 24) { navigator.vibrate?.(8); open(); } tap = null; }, { passive: false });
+	el.addEventListener('touchcancel', () => { tap = null; });
+	el.addEventListener('click', open);
+}
 let wiped = false; // the save was deleted: don't write it again on the way out
 $('resetSave').onclick = () => { if (confirm('저장 데이터를 지우고 처음부터 시작할까요?')) { wiped = true; localStorage.removeItem(SAVE_KEY); location.reload(); } };
 
@@ -4039,7 +4085,7 @@ function drawFrame(now, raw) {
 	online.update(dt); updateGuard();
 	if (!uiOpen && !player.dead) netplay.update(dt);
 	// a running mode does not stop while the phone, map or online panel is open
-	const live = modes.live && (uiOpen === 'phone' || uiOpen === 'map' || uiOpen === 'net' || uiOpen === 'admin' || uiOpen === 'rank');
+	const live = modes.live && (uiOpen === 'phone' || uiOpen === 'map' || uiOpen === 'net' || uiOpen === 'admin' || uiOpen === 'rank') || uiOpen === 'phone' && !!phoneChatOpen && online.on; // nor does the town while chatting online
 	if ((!uiOpen || live) && !photo.active) game.modePrompt = modes.update(dt);
 	if (S.autoRes !== false && (S.quality !== 'ultra' || isMobile)) dynRes(raw); // ultra keeps full sharpness
 	fitView();
@@ -4088,7 +4134,7 @@ function warmShaders() {
 	const waiting = [...renderer.info.programs];
 	return new Promise(res => { const poll = () => waiting.every(p => !p.program || p.isReady()) ? res() : setTimeout(poll, 30); poll(); });
 }
-// slow motion (Z / 슬로우 button): world runs at 30% for up to 8 s, gauge refills; offline only
+// slow motion (Z / 슬로우 in the phone): world runs at 30% for up to 8 s, gauge refills; offline only
 const slow = { on: false, gauge: 8 };
 function slowMo(dt) {
 	if (pressed.has('z')) {
@@ -4099,7 +4145,6 @@ function slowMo(dt) {
 	if (slow.on && (window.eungaeOnline?.on || player?.dead)) slow.on = false;
 	if (slow.on) { slow.gauge -= dt; if (slow.gauge <= 0) { slow.on = false; toast('슬로우 해제'); } }
 	else slow.gauge = Math.min(8, slow.gauge + dt * .5);
-	$('slowBtn')?.classList.toggle('lit', slow.on);
 	if (grade) grade.uniforms.hurt.value = Math.max(grade.uniforms.hurt.value, slow.on ? .18 : 0);
 	const dev = S.admin ? (S.devSpeed || 1) : 1;
 	if (S.admin && S.devSlowInf && slow.on) slow.gauge = 8;
@@ -4141,7 +4186,7 @@ function step(dt) {
 			if (game.fishing) { living.fishing.update(dt); showPrompt(''); } else interactions(dt);
 			if (game.inside) { updateCamera(dt); updateHUD(dt); return; } // walked through a door this frame
 		}
-		if (pressed.has('t') && !game.drone && !game.ride && !game.fishing) openPhone();
+		if (pressed.has('t') && !game.drone) openPhone();
 	} else { player.deadT += dt; player.k = 0; player.pose(); }
 	for (const c of cars) {
 		if (c.fly) continue; // devitems.js moves it
@@ -4294,8 +4339,8 @@ const TOUCH_TEXT = {
 	exit: '멈춘 뒤 탑승 버튼으로 내리세요.',
 	buy: 'HARBOR RANGE 입구(파란 표시)에서 탑승 버튼(상호작용)을 눌러 피스톨을 받으세요. 튜토리얼 중엔 무료입니다.',
 	shoot: '사격선(파란 표시)으로 가서 무기 버튼으로 피스톨을 꺼내고, 조준 버튼을 켠 뒤 사격 버튼으로 표적을 3번 맞히세요.',
-	photo: '포토 버튼을 누르면 게임이 멈추고 패스 트레이싱(레이트레이싱)으로 장면을 그립니다. 몇 초 지켜본 뒤 종료를 누르세요.',
-	end: '지도 버튼은 큰 지도, 메뉴 버튼은 그래픽 설정입니다. 시장의 초록 표시에서 배달 일을 받아 돈을 벌어 보세요.',
+	photo: '폰을 열고 카메라를 누르면 게임이 멈추고 패스 트레이싱(레이트레이싱)으로 장면을 그립니다. 몇 초 지켜본 뒤 종료를 누르세요.',
+	end: '왼쪽 위 지도를 누르면 큰 지도가 열리고, 메뉴 버튼은 그래픽 설정입니다. 시장의 초록 표시에서 배달 일을 받아 돈을 벌어 보세요.',
 };
 function setTouchMode(on) {
 	if (forcedInput || on === isTouch || uiOpen === 'padedit') return;
@@ -4418,14 +4463,11 @@ function setupTouch() {
 	}, { passive: false });
 	const wheelEnd = e => { if (wheel.id !== null && findT(e, wheel.id)) { wheel.id = null; wheelEl?.classList.remove('held'); } };
 	addEventListener('touchend', wheelEnd); addEventListener('touchcancel', wheelEnd);
-	// fullscreen (Android Chrome etc.; iPhone browsers don't allow it, use Add to Home Screen instead)
-	const fsBtn = $('fsBtn'), de = document.documentElement;
-	if ((de.requestFullscreen || de.webkitRequestFullscreen) && !document.fullscreenElement) fsBtn.hidden = false;
-	fsBtn.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); goFullscreen(); fsBtn.hidden = true; }, { passive: false });
 	// tap the tutorial card to fold/unfold it
 	$('tut').addEventListener('touchstart', e => { if (e.target.closest('button')) return; $('tut').classList.toggle('mini'); });
 	document.addEventListener('gesturestart', e => e.preventDefault());
 }
+// Android Chrome etc.; iPhone browsers don't allow it, use Add to Home Screen instead
 function goFullscreen() {
 	const de = document.documentElement;
 	try { const r = (de.requestFullscreen || de.webkitRequestFullscreen).call(de, { navigationUI: 'hide' }); r?.then?.(() => S.orient !== 'auto' && screen.orientation?.lock?.(S.orient || 'landscape').catch(() => { })).catch(() => { }); } catch { }
@@ -4453,6 +4495,7 @@ function updateTouchUI() {
 	const fireTxt = rk && CRAFT[game.ride.type].weapon === 'bomb' ? '폭탄' : { hoop: '던지기', tower: '내리치기' }[game.fair?.id] || '사격'; if ($('fireBtn').textContent !== fireTxt) $('fireBtn').textContent = fireTxt;
 	{ const t = flying ? '부스트' : player?.car?.V.light ? '전력 질주' : '니트로'; if ($('nosBtn').textContent !== t) $('nosBtn').textContent = t; }
 	if (!rk && pad.dataset.rk) { pad.dataset.rk = ''; if ($('flySight').classList.contains('lit')) { $('flySight').classList.remove('lit'); mouse.right = false; } }
+	$('wheelieBtn').hidden = !!rk || !player?.car?.V.bike; $('wheelieBtn').classList.toggle('lit', !!player?.car?.pull);
 	$('lampBtn').hidden = !!rk; // aircraft and boats have none
 	if (rk && isTouch) wheelUpdate(1 / 60);
 	$('detBtn').hidden = !bombs.armed; $('jetBtn').textContent = S.admin && S.devJet ? '점프·비행' : '점프';
@@ -4540,8 +4583,8 @@ function chatLine(text, isChat) {
 }
 function drawChat() {
 	const box = $('chatLog'); if (!box) return;
-	const now = performance.now(), open = !$('chatBar').hidden;
-	box.replaceChildren(...chatLines.filter(l => open || now - l.t < 12000).map(l => { const d = document.createElement('div'); d.textContent = l.text; return d; }));
+	const now = performance.now();
+	box.replaceChildren(...chatLines.filter(l => now - l.t < 12000).map(l => { const d = document.createElement('div'); d.textContent = l.text; return d; }));
 }
 setInterval(drawChat, 1000);
 const r1 = v => Math.round(v * 10) / 10;
@@ -4558,7 +4601,7 @@ const online = createOnline({
 	cabOf: id => pool.cabOf(id), sit: (r, cab) => cab !== player.car && pool.sit(r.model, cab, pool.typeOf(r.s.rd[0], cab), r.s.rd[1]), aboard: r => !!pool.cab && pool.host === r, mate: r => pool.mate(r), carrying: () => pool.carrying(), exposed: r => pool.exposed(r),
 	moved: dt => { if (pool.cab && pool.follow()) { updateCamera(dt); disasters.camera(); } },
 	scene, camera, makeCraft, ride: (k, h) => boarding.ride(k, h), avDist: () => useRealModels() ? avDist() : 0, makeChute, airTick: (r, dt) => craft?.remote(r, dt), airGone: o => craft?.dropFx(o),
-	getLocal: () => { const p = player, c = p?.car; const q = c ? c.pos : game.inside ? game.inside.back : game.seat?.on && game.seat.r.air ? new V3(game.seat.r.x, CURB, game.seat.r.z) : p?.pos; return p ? { p: [q.x, q.y, q.z], yaw: p.yaw, k: p.k, run: p.run, aim: Math.max(p.aim, p.raise || 0), ground: p.onGround && !p.climb, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, x: { av: S.armor > 0 ? S.vest : 0, bd: S.avatar ?? 0, lk: fitting?.net(), pn: p.punch > .05 ? r1(p.punch) : undefined, rl: p.reload > 0 ? 1 : undefined, fl: p.fall > 0 ? r1(p.fall) : undefined, ...netplay.stateExtra(), ...modes.stateExtra(), rd: pool.state(), sp: guard.on && !p.dead ? 1 : undefined, sw: p.swim && !p.dead ? 1 : undefined, cr: airState(), ch: craft?.eject.open ? 1 : undefined }, car: c ? { lamp: c.lightsOut ? 0 : c.lamp, pedal: c.V.light && c.throttle > 0, type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, a: c.a, vf: c.vf, steer: c.steerA, siren: c.siren } : null } : { p: [0, 0, 0] }; },
+	getLocal: () => { const p = player, c = p?.car; const q = c ? c.pos : game.inside ? game.inside.back : game.seat?.on && game.seat.r.air ? new V3(game.seat.r.x, CURB, game.seat.r.z) : p?.pos; return p ? { p: [q.x, q.y, q.z], yaw: p.yaw, k: p.k, run: p.run, aim: Math.max(p.aim, p.raise || 0), ground: p.onGround && !p.climb, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, x: { av: S.armor > 0 ? S.vest : 0, bd: S.avatar ?? 0, lk: fitting?.net(), pn: p.punch > .05 ? r1(p.punch) : undefined, rl: p.reload > 0 ? 1 : undefined, fl: p.fall > 0 ? r1(p.fall) : undefined, ...netplay.stateExtra(), ...modes.stateExtra(), rd: pool.state(), sp: guard.on && !p.dead ? 1 : undefined, sw: p.swim && !p.dead ? 1 : undefined, cr: airState(), ch: craft?.eject.open ? 1 : undefined }, car: c ? { lamp: c.lightsOut ? 0 : c.lamp, pedal: c.V.light && c.throttle > 0, type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, a: c.a, vf: c.vf, steer: c.steerA, siren: c.siren, wh: c.wh } : null } : { p: [0, 0, 0] }; },
 	onHit: (dmg, from, inCar, fromId, push) => {
 		if (player.dead || game.inside || guard.on) return;
 		if (push) { // run over by another player's car; the driver may not have seen us get into a car or hide yet
@@ -4672,35 +4715,14 @@ const modes = createModes({
 function openNet() { uiOpen = 'net'; $('net').hidden = false; document.exitPointerLock?.(); keys.clear(); netplay.render(); }
 function closeNet() { $('net').hidden = true; if (uiOpen === 'net') uiOpen = null; lockPointer(); }
 $('netX').onclick = () => closeNet();
-let chatCrew = false;
-$('chatMode').onclick = e => { e.stopPropagation(); chatCrew = !chatCrew && !!S.crew; $('chatMode').textContent = chatCrew ? '크루' : '전체'; $('chatIn').focus(); };
-function sendChat(t) { if (chatCrew && S.crew) netplay.crewChat(t); else online.chat(t); }
 function updateOnlineUI() {
 	const st = online.status, on = online.on;
 	const label = { off: '오프라인', connecting: '접속 중…', on: `접속됨 · 온라인 ${online.players().length + 1}명`, fail: '네트워크 오류 (인터넷 확인 후 다시 시도)', lost: '네트워크 오류 · 다시 접속 중…' }[st] || st;
 	if ($('onStatus')) $('onStatus').textContent = label;
 	if ($('onList')) $('onList').textContent = on ? '접속자: ' + [online.name + ' (나)', ...online.players()].join(', ') : '';
 	const b = $('onBadge'); if (b) { b.hidden = !on; b.textContent = `🌐 ${online.name} · 온라인 ${online.players().length + 1}명`; }
-	const cb = $('chatBtn'); if (cb) cb.hidden = !on;
-	const nb = $('netBtn'); if (nb) nb.hidden = !on;
 }
-function openChat() {
-	if (!online.on) return;
-	$('chatBar').hidden = false; keys.clear(); document.exitPointerLock?.();
-	const i = $('chatIn'); i.value = ''; i.focus(); drawChat();
-}
-function closeChat() { $('chatBar').hidden = true; $('chatIn').blur(); keys.clear(); drawChat(); if (!uiOpen) lockPointer(); }
-$('chatIn').addEventListener('keydown', e => {
-	e.stopPropagation();
-	if (e.isComposing) return;
-	if (e.key === 'Enter') { sendChat($('chatIn').value); closeChat(); }
-	else if (e.key === 'Escape') closeChat();
-});
-$('chatIn').addEventListener('keyup', e => e.stopPropagation());
-$('chatSend').onclick = () => { sendChat($('chatIn').value); closeChat(); };
-$('chatBtn').addEventListener('click', e => { e.stopPropagation(); openChat(); });
-$('chatBtn').addEventListener('touchend', e => { e.preventDefault(); e.stopPropagation(); openChat(); }, { passive: false });
-addEventListener('keydown', e => { if (keyOf(e) === 'enter' && game.started && !uiOpen && online.on && $('chatBar').hidden && document.activeElement?.tagName !== 'INPUT') { e.preventDefault(); openChat(); } });
+addEventListener('keydown', e => { if (keyOf(e) === 'enter' && game.started && !uiOpen && !photo.active && online.on && !player.dead && !game.drone && !game.fight && !/INPUT|TEXTAREA|BUTTON|SELECT/.test(document.activeElement?.tagName)) { e.preventDefault(); quickChat(); } });
 // one world server for everyone: auto-connect at game start, no room code
 const WORLD_ROOM = 'world';
 let onlineWant = false, onlineRetry = 0;
@@ -4764,6 +4786,7 @@ window.eungaeOnline = {
 	on_: (evt, fn) => { onlineBus[evt]?.push(fn); },
 };
 window.eungaeOnline.subscribe = window.eungaeOnline.on_;
+hookPhoneOnline();
 
 // debug/testing hooks
 if (isMobile) RD.setCap(3); // bodies falling at the same time

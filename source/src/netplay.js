@@ -179,7 +179,7 @@ export function createNetPlay(c) {
 			case 'cchat': if (m.cid === myCrew()) c.chatLine(`[크루] ${m.n}: ${String(m.x).slice(0, 120)}`, true); return true;
 			case 'coop': if (m.cid === myCrew()) beginCoop(m, m.n); return true;
 			case 'coopn': if (m.cid === myCrew() && st.coop?.mid === m.mid) coopProgress(m.n); return true;
-			case 'ropen': st.lobbies.set(m.rid, { rid: m.rid, host: m.i, hostName: m.n, cps: m.cps, t: performance.now() }); c.chatLine(`🏁 ${m.n}님이 레이스를 열었습니다 · K(모바일: 온라인 버튼)에서 참가`); render(); return true;
+			case 'ropen': st.lobbies.set(m.rid, { rid: m.rid, host: m.i, hostName: m.n, cps: m.cps, t: performance.now() }); c.chatLine(`🏁 ${m.n}님이 레이스를 열었습니다 · K(모바일: 폰 > 온라인)에서 참가`); render(); return true;
 			case 'rjoin': if (st.race?.rid === m.rid) { st.race.racers.set(m.i, { name: m.n, cp: 0, fin: 0 }); c.chatLine(`🏁 ${m.n}님이 레이스에 참가했습니다`); render(); } return true;
 			case 'rleave': if (st.race?.rid === m.rid) { st.race.racers.delete(m.i); render(); } if (m.i === st.lobbies.get(m.rid)?.host) st.lobbies.delete(m.rid); return true;
 			case 'rgo': st.lobbies.delete(m.rid); if (st.race?.rid === m.rid && st.race.state === 'lobby') countdown(); render(); return true;
