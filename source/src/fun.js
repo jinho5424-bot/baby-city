@@ -1,5 +1,6 @@
 // v1.12 minigames (street race, shooting challenge, bowling, screen golf) and the big heist plan.
 // main.js passes in what it needs through ctx.
+import { passed } from './devcar.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -33,7 +34,8 @@ export function createFun(ctx) {
 		if (p.car !== r.car) { end(false, '차에서 내려서 레이스 실패'); return ''; }
 		if (r.t > r.limit) { end(false, '시간 초과 · 레이스 실패'); return ''; }
 		const cp = r.cps[r.i];
-		if (Math.hypot(cp.x - p.pos.x, cp.z - p.pos.z) < 12) {
+		const was = r.at || p.pos; r.at = { x: p.pos.x, z: p.pos.z };
+		if (passed(was, p.pos, cp.x, cp.z, 12)) {
 			r.i++; ctx.beep?.(880);
 			if (r.i >= r.cps.length) { end(true); return ''; }
 			ctx.setWaypoint(null); ctx.setWaypoint(r.cps[r.i].x, r.cps[r.i].z);
