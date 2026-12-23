@@ -36,7 +36,7 @@ export function createRally(c) {
 		let side = o.side; for (const w of cars) if (w !== k) { const dx = w.pos.x - x, dz = w.pos.z - z, f = dx * Math.sin(k.a) + dz * Math.cos(k.a); if (f > 0 && f < 12 && Math.hypot(dx, dz) < 13) side = (-(dx * Math.cos(k.a)) + dz * Math.sin(k.a)) > 0 ? -C.half * .5 : C.half * .5; } // somebody ahead: take the other half of the road
 		o.now = (o.now ?? side) + clamp(side - (o.now ?? side), -dt * 3, dt * 3);
 		const diff = wrapA(Math.atan2(p[0] - Math.cos(a) * o.now - x, p[1] + Math.sin(a) * o.now - z) - k.a);
-		k.steer = clamp(-diff * 2.6, -1, 1); const lead = (o.i - R.me.i) * STEP, tie = clamp(1 - lead / 420, .8, 1.14); let goal = Math.min(C.V[at(i + 1)], C.V[at(i + 3)]) * o.skill * tie; if (Math.abs(diff) > .5) goal = Math.min(goal, 9); if (o.i >= C.total) goal = C.loop ? 14 : 0;
+		k.steer = clamp(-diff * 2.6, -1, 1); const lead = (o.i - R.me.i) * STEP, tie = clamp(1 - lead / 420, .8, 1.14); let goal = Math.min(C.V[at(i + 1)], C.V[at(i + 3)]) * o.skill * tie; goal *= Math.sqrt(c.wet()); if (Math.abs(diff) > .5) goal = Math.min(goal, 9); if (o.i >= C.total) goal = C.loop ? 14 : 0;
 		k.throttle = clamp((goal - k.vf) * .5, -1, 1); k.ai.queue = false;
 		o.stuck = R.t > 1 && v < 1.5 && o.i < C.total ? (o.stuck || 0) + dt : 0; if (o.stuck > 2 || o.off > C.half + 5) { o.stuck = 0; put(k, C, o.i, o.side * .5); k.vel.set(Math.sin(k.a) * 6, Math.cos(k.a) * 6); }
 		if (o.i >= C.total && o.end == null) { o.end = R.t; R.done++; }

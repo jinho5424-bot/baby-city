@@ -93,7 +93,7 @@ function stripDev() { MD.WEAPONS.forEach((w, i) => { if (w.dev && !S.admin) S.we
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.10.0 「내 마음대로」';
+const GAME_VERSION = 'v2.12.0 「묵직한 운전」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -676,6 +676,7 @@ function buildEverything() {
 	});
 	biz.place(doorsteps);
 	trips = createTrips({
+		wet: () => wetGrip(),
 		scene, camera, S, game, player: () => player, keys, pressed, mouse, touchState, isTouch: () => isTouch, view: () => S.view, toast, fmt, save, setWaypoint, phonePage, phoneBtn, closePhone, blocked: blockedWhy,
 		cars, Car, board: c => boardCar(c), spawnTraffic, online, army: () => modes.locals.army, alarm: g => modes.locals.alarm(g), eject: () => craft.eject, raySolids, aimRay, tracer, night: () => night.value,
 		tone: sfxTone, thud: sfxThud, sfx: f => sfxTone(f, .16, 'sine', .1), shotSound: at => sfxShot('pistol', .35, 'pistol', true, at), snap: () => { camState.snap = true; }, shake: v => { game.shake = Math.max(game.shake || 0, v); },
