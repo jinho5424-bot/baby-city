@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import * as MD from './models.js';
 import { showVest } from './armor.js';
 import * as AS from './assets.js';
+import * as CU from './custom.js';
 import * as MO from './motion.js';
 import { Mqtt } from './mqtt.js';
 import { door } from './door.js';
@@ -98,7 +99,7 @@ export function createOnline(ctx) {
 		r.vel.copy(np).sub(r.tgt).divideScalar(dts); if (r.vel.length() > (m.cr ? 700 : fast ? 260 : 120)) r.vel.set(0, 0, 0);
 		if (np.distanceTo(r.pos) > (m.cr ? 250 : fast ? 120 : 40)) r.pos.copy(np);
 		r.tgt.copy(np); r.last = now;
-		r.s = m; r.hp = m.h ?? 100;
+		r.s = m; if (typeof m.lk === 'string') r.lk = m.lk; r.hp = m.h ?? 100;
 		setCar(r, m.c); setCraft(r, m.cr);
 	}
 	function onEvent(m) {
@@ -265,7 +266,7 @@ export function createOnline(ctx) {
 				r.walkT += dt * Math.min(moved, 9) * 2.9;
 				r.k += ((m.k ?? 0) - r.k) * Math.min(1, dt * 10); r.run += ((m.r ?? 0) - r.run) * Math.min(1, dt * 6); r.aim += ((m.a ?? 0) - r.aim) * Math.min(1, dt * 14);
 				const h = r.model; h.visible = cam.distanceTo(r.pos) < 260; if (!h.userData.rig) showHuman(h, cam.distanceTo(r.pos) < 25 ? 'near' : 'far');
-				const near = h.visible && cam.distanceTo(r.pos) < (ctx.avDist?.() || 0); if (near) { AS.wantAvatarIdx(h, m.bd ?? hash(m.n || '') % AS.CITIZENS.length, true); if (h.userData.rig) AS.avatarShadow(h, cam.distanceTo(r.pos) < 30); } else if (h.userData.rig) AS.releaseAvatar(h);
+				const near = h.visible && cam.distanceTo(r.pos) < (ctx.avDist?.() || 0); if (near) { AS.wantAvatarIdx(h, m.bd ?? hash(m.n || '') % AS.CITIZENS.length, true); if (h.userData.rig) CU.put(h, r.lk, m.ad, now / 1000, AS); if (h.userData.rig) AS.avatarShadow(h, cam.distanceTo(r.pos) < 30); } else if (h.userData.rig) AS.releaseAvatar(h);
 				h.position.copy(r.pos); h.rotation.set(0, r.yaw, 0);
 				const wt = m.w && m.w !== 'fist' && !m.sw ? m.w : null;
 				if (wt && !r.guns[wt] && h.userData.handR) { const gun = MD.makeGun(wt); gun.position.set(0, -.08, .02); gun.rotation.set(Math.PI / 2, 0, 0); h.userData.handR.add(gun); r.guns[wt] = gun; }
