@@ -300,6 +300,7 @@ export function seat(h, s, K) {
 		const [l, r] = s.grips, far = Math.hypot((l[1] + r[1]) / 2 - P[B.armL * 3 + 1], (l[2] + r[2]) / 2 - P[B.armL * 3 + 2]); turnBy(B.spine1, 1, 0, 0, clamp((far - .46) * 1.6, 0, .55)); turnBy(B.neck, 1, 0, 0, -clamp((far - .46) * 1.1, 0, .4));
 		reach(B.armL, B.foreL, B.handL, l[0], l[1] + .045, l[2] - .075, 1, -.6, -.3); reach(B.armR, B.foreR, B.handR, r[0], r[1] + .045, r[2] - .075, -1, -.6, -.3);
 	}
+	if (s.lap) { reach(B.armL, B.foreL, B.handL, .12, .13, .34, 1, -.5, -.5); reach(B.armR, B.foreR, B.handR, -.12, .13, .34, -1, -.5, -.5); } // a passenger: hands on the thighs
 	const w = s.wheel; if (w) { const a = clamp(m.st * 2.2, -1.1, 1.1), r = s.bike ? .28 : .165, c = Math.cos(a) * r, n = Math.sin(a) * r; reach(B.armL, B.foreL, B.handL, w.x + c, w.y - n + .02, w.z - .06, .7, -1, -.1); reach(B.armR, B.foreR, B.handR, w.x - c, w.y + n + .02, w.z - .06, -.7, -1, -.1); }
 	m.q.set(W); m.p[0] = P[0]; m.p[1] = P[1]; m.p[2] = P[2]; m.gun = 0; m.leftGrip = 0; return true;
 }
