@@ -308,6 +308,9 @@ export function pose(h, s, K, owner) {
 	if (s.handsUp || m.hu > .01) { m.hu = lerp(m.hu || 0, s.handsUp ? 1 : 0, e(7)); const w = m.hu, sh = P[B.armL * 3 + 1], n = Math.sin(clock * 5 + m.r * 9) * .012; reach(B.armL, B.foreL, B.handL, .36, sh + .3 + n, .1, 1, -.4, -.1, w); reach(B.armR, B.foreR, B.handR, -.36, sh + .3 - n, .1, -1, -.4, -.1, w); }
 	if (s.cower || m.co > .01) { m.co = lerp(m.co || 0, s.cower ? 1 : 0, e(6)); const w = m.co, H = B.head * 3; turnBy(B.spine1, 1, 0, 0, .5 * w); turnBy(B.neck, 1, 0, 0, .5 * w); reach(B.armL, B.foreL, B.handL, P[H] + .07, P[H + 1] + .13, P[H + 2] - .02, 1, -.3, .5, w); reach(B.armR, B.foreR, B.handR, P[H] - .07, P[H + 1] + .13, P[H + 2] - .02, -1, -.3, .5, w); }
 	if (s.phone || m.ph1 > .01) { m.ph1 = lerp(m.ph1 || 0, s.phone ? 1 : 0, e(5)); if (s.phone) m.film = lerp(m.film || 0, s.phone < .8 ? 1 : 0, e(6)); const H = B.head * 3, f = m.film; /* at the ear, or held up in front to film */ turnBy(B.head, 0, 0, 1, .12 * m.ph1 * (1 - f)); reach(B.armR, B.foreR, B.handR, P[H] - lerp(.115, .1, f), P[H + 1] - lerp(.01, .07, f), P[H + 2] + lerp(.035, .42, f), -.6, -1, .15, m.ph1); }
+	if (s.hands || m.hw > .01) { // both hands on something in front: a stretcher, a hose, a chest that needs pumping. [half width, height, forward]
+		m.hw = lerp(m.hw || 0, s.hands ? 1 : 0, e(8)); const H = m.hands = s.hands || m.hands; reach(B.armL, B.foreL, B.handL, H[0], H[1], H[2], 1, -1, -.3, m.hw); reach(B.armR, B.foreR, B.handR, -(H[3] ?? H[0]), H[4] ?? H[1], H[5] ?? H[2], -1, -1, -.3, m.hw);
+	}
 	// ---- weapon
 	if (s.grab && K.off) { // a hand on the door
 		const dx = s.grab.x - px, dy = s.grab.y - py, dz = s.grab.z - pz, x = dx * cy - dz * sy, z = dx * sy + dz * cy; m.gw = lerp(m.gw || 0, 1, e(14)); if (x > 0) reach(B.armL, B.foreL, B.handL, x, dy, z, 1, -1, 0, m.gw); else reach(B.armR, B.foreR, B.handR, x, dy, z, -1, -1, 0, m.gw); } else m.gw = 0;

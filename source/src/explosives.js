@@ -156,18 +156,19 @@ export function createExplosives(c) {
 
 	// ---------------------------------------------------------------- called once per frame
 	function update(dt) {
-		for (let i = flying.length - 1; i >= 0; i--) { const s = flying[i]; if (move(s, dt)) flying.splice(flying.indexOf(s), 1); }
+		// one thing that fails is thrown away: left in the list it would fail again every frame and stop the whole game
+		for (let i = flying.length - 1; i >= 0; i--) { const s = flying[i]; let done = true; try { done = move(s, dt); } catch (e) { oops(e); c.scene.remove(s.m); } if (done) flying.splice(flying.indexOf(s), 1); }
 		for (const k of [...charges]) if (k.car) { // stuck to a car: rides along
 			if (!k.car.obj.parent) { charges.splice(charges.indexOf(k), 1); remove(k); continue; }
 			k.car.obj.updateWorldMatrix(true, false); k.m.position.copy(k.at).applyMatrix4(k.car.obj.matrixWorld); k.m.quaternion.copy(k.car.obj.quaternion).multiply(k.q); k.p.copy(k.m.position); k.m.visible = k.car.obj.visible;
 		}
-		if (charges.length) mines(dt);
-		if (queue.length && (queueT -= dt) <= 0) { queueT = .12; setOff(queue.shift()); }
+		if (charges.length) try { mines(dt); } catch (e) { oops(e); }
+		if (queue.length && (queueT -= dt) <= 0) { queueT = .12; try { setOff(queue.shift()); } catch (e) { oops(e); } }
 		if (fires.length) {
 			const tick = (burnT -= dt) <= 0; if (tick) burnT = .5;
 			for (const f of [...fires]) {
 				if ((f.t -= dt) <= 0) { f.fl.free(); fires.splice(fires.indexOf(f), 1); continue; }
-				if (tick) burnTick(f);
+				if (tick) try { burnTick(f); } catch (e) { oops(e); }
 				const d = f.p.distanceTo(c.camera.position), near = f.fl.mesh.visible = d < 220; if (!near) continue;
 				f.fl.set(dt, Math.min(1, (FIRE_TIME - f.t) * 3 + .2, f.t / 1.6));
 				if ((f.puff -= dt) <= 0) { f.puff = d < 60 ? .16 : .3; const a = Math.random() * 6.28, q = Math.random() * f.r * .7; c.smoke(f.p.clone().add(new V3(Math.cos(a) * q, 2, Math.sin(a) * q)), 0x1c1a18, 2.2, 3); }
@@ -176,6 +177,7 @@ export function createExplosives(c) {
 		}
 		if ((sweepT -= dt) <= 0) { sweepT = 2; const here = new Set(c.online.on ? c.online.remotes().map(r => r.id) : []); for (const [k, g] of ghosts) if (!here.has(g.by)) dropGhost(k); }
 	}
+	let told = 0; function oops(e) { if (told++ < 5) console.error('explosives:', e); }
 	function dropGhost(k) { const g = ghosts.get(k); if (g) { c.scene.remove(g.m); ghosts.delete(k); } }
 
 	// messages from the other players; true when it was one of ours

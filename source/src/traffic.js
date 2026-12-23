@@ -16,14 +16,14 @@ export function createTraffic(A) {
 		let best = opts[0], bs = -Infinity; for (const o of opts) { const s = score(o); if (s > bs) { bs = s; best = o; } } return best;
 	}
 	function scare(p, r) {
-		for (const k of cars) if (k.ai?.mode === 'traffic' && k.driver === 'npc' && !k.police) {
+		for (const k of cars) if (k.ai?.mode === 'traffic' && k.driver === 'npc' && !k.police && !k.V.ems) {
 			const d = Math.hypot(k.pos.x - p.x, k.pos.z - p.z); if (d > r) continue;
 			const was = k.ai.panic > 0; k.ai.panic = 5 + rand() * 3; k.ai.fx = p.x; k.ai.fz = p.z;
 			if (!was) k.ai.panicIn = .2 + rand() * .5; // it takes a moment to react
 		}
 	}
 	function bail(k) { // the car is done for: everybody out, the driver runs
-		const p = c.player(), n = c.npcs.find(n => !n.mob && !n.cop && !n.waitHelp && !n.thief && !n.robber && !n.coopGang && (n.dead ? n.deadT > 5 && !n.model.visible : Math.hypot(n.pos.x - p.pos.x, n.pos.z - p.pos.z) > 110));
+		const p = c.player(), n = c.npcs.find(n => !n.mob && !n.cop && !n.waitHelp && !n.thief && !n.robber && !n.coopGang && !n.held && !n.bed && (n.dead ? n.deadT > 5 && !n.model.visible : Math.hypot(n.pos.x - p.pos.x, n.pos.z - p.pos.z) > 110));
 		if (n) { c.placeNPC(n); n.gang = null; n.armed = false; const s = Math.cos(k.a), t = -Math.sin(k.a), o = k.V.W / 2 + .6; n.pos.set(k.pos.x + s * o, 0, k.pos.z + t * o); n.collide(.34); A.rejoin(n); const m = A.mind(n); m.tx = k.pos.x; m.tz = k.pos.z; n.flee = 10; n.model.visible = true; A.say(n, 'swear', true); }
 		k.clearOcc(); k.ai = { mode: 'idle', left: game.time }; k.throttle = 0; k.hand = true;
 	}
@@ -40,6 +40,7 @@ export function createTraffic(A) {
 	function drive(k, dt) {
 		const ai = k.ai, px = k.pos.x, pz = k.pos.z, p = c.player(), mode = ai.mode, sin = Math.sin(k.a), cos = Math.cos(k.a);
 		if (k.parked) { k.throttle = 0; k.brakeIn = 0; k.hand = true; k.steer = 0; if (k.crewless) { ai.mode = 'idle'; k.siren = true; } return; }
+		if (mode === 'rescue') { try { c.rescue.drive(k, dt); } catch (e) { console.error('rescue drive', e); k.rescue = null; ai.mode = 'traffic'; } return; }
 		let tx, tz, v = ai.cruise ||= 9.8 + rand() * 3.4; // everybody has their own pace
 		const chase = mode === 'chase', deliver = mode === 'deliver', flee = mode === 'flee', auto = mode === 'auto', calm = mode === 'traffic' || auto;
 		if (chase || deliver) {
@@ -76,16 +77,23 @@ export function createTraffic(A) {
 			}
 			if (!(ai.panic > 0)) ai.turned = false;
 			if (remain < 8) {
-				const opts = c.neighbors(...ai.to).filter(o => !same(o, ai.from));
+				let opts = c.neighbors(...ai.to).filter(o => !same(o, ai.from)); const open = opts.filter(o => !c.rescue.shut(ai.to, o)); if (open.length < opts.length) opts = open; // closed by the police
 				let nx = opts.length ? opts[(rand() * opts.length) | 0] : ai.from;
 				if (auto && S.waypoint && opts.length) nx = nextHop(ai.to, S.waypoint.x, S.waypoint.z, opts);
 				if ((flee || scared) && opts.length) nx = awayNode(k, opts);
 				ai.from = ai.to; ai.to = nx; ai.pass = 0; ai.block = 0;
 				return drive(k, dt);
 			}
+			const bar = calm && !(auto && remain < 0) ? c.rescue.bar(ai.from, ai.to, along) : null; let shutV = 99;
+			if (bar != null) { // the street is closed ahead: turn round
+				const g = bar - along - k.V.L / 2; shutV = Math.max(0, (g - 1) * .9);
+				if (g < 9 && along > 9 && laneFree(k, dx, dz)) { [ai.from, ai.to] = [ai.to, ai.from]; ai.pass = 0; ai.block = 0; ai.around = 4; return drive(k, 0); }
+			}
+			if (ai.around > 0) ai.around -= dt;
 			ai.at = -(px - ax) * dz + (pz - az) * dx; // how far right of the centre line we are
 			let lane = LANE; ai.queue = false;
 			if (auto) v = ai.speed || 16; else if (flee) v = 24; else if (scared) v = 18;
+			v = Math.min(v, shutV, ai.around > 0 ? 5 : 99); if (shutV < 2) ai.queue = true;
 			if (remain < 18) v = Math.min(v, auto ? 9 : flee || scared ? 12 : 7);
 			// traffic light
 			const light = c.signalGreen(Math.abs(dx) > .5 ? 'x' : 'z');
@@ -141,7 +149,7 @@ export function createTraffic(A) {
 			}
 			const look = Math.min(len, along + (ai.pass > 0 ? 6.5 : 9));
 			tx = ax + dx * look - dz * lane; tz = az + dz * look + dx * lane;
-			if (mode === 'traffic' && !k.modeCar && !k.police && k.health < 32 && Math.abs(k.vf) < 5 && k.occ.length && !k.V.bike) { bail(k); return; }
+			if (mode === 'traffic' && !k.modeCar && !k.police && !k.V.ems && k.health < 32 && Math.abs(k.vf) < 5 && k.occ.length && !k.V.bike) { bail(k); return; }
 			if (scared && Math.abs(wrapA(Math.atan2(tx - px, tz - pz) - k.a)) > 1.2) v = Math.min(v, 5); // tight turn
 		}
 		const diff = wrapA(Math.atan2(tx - px, tz - pz) - k.a);

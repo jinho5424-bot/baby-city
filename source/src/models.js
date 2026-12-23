@@ -114,6 +114,9 @@ export const VEHICLES = {
 	suv: { model: 'hatch', name: '패밀리 SUV', price: 4800, real: 'suv', wing: 'roof', L: 4.53, W: 1.84, H: 1.63, wb: 2.67, wr: 0.36, speed: 45, acc: 9.5, grip: 6, color: '#5d6a73', mass: 1650, drive: 'A', off: 0.1 },
 	van: { model: 'hatch', name: '화물 밴', price: 4200, real: 'van', wing: 'roof', L: 6.08, W: 2.02, H: 2.54, wb: 3.67, wr: 0.37, speed: 37, acc: 7.5, grip: 5, color: '#e6e7e4', mass: 2300, drive: 'R' },
 	taxi: { model: 'sedan', name: '택시', price: 0, noSale: true, taxi: true, real: 'sedan', wing: 'trunk', L: 4.60, W: 1.84, H: 1.46, wb: 2.70, wr: 0.33, speed: 46, acc: 10, grip: 6.5, color: '#e0662a', mass: 1540, drive: 'F' },
+	// 119: only come when something happened (rescue.js)
+	ambulance: { model: 'hatch', name: '119 구급차', price: 0, noSale: true, ems: 'medic', real: 'ambulance', L: 6.35, W: 2.1, H: 2.43, wb: 3.77, wr: .355, speed: 40, acc: 8, grip: 6, color: '#f4f4f2', mass: 4600, drive: 'R' },
+	firetruck: { model: 'hatch', name: '119 소방차', price: 0, noSale: true, ems: 'fire', real: 'firetruck', L: 7.86, W: 2.66, H: 3.56, wb: 4.65, wr: .531, speed: 32, acc: 6.5, grip: 5.5, color: '#b3161a', mass: 13500, drive: 'R' },
 	// higher-end versions for sale (same bodies, tuned engines)
 	rally: { model: 'hatch', name: '랠리 해치백', price: 30000, real: 'rally', wing: 'roof', L: 4.66, W: 1.91, H: 1.57, wb: 3.02, wr: 0.38, speed: 58, acc: 14, grip: 8, color: '#1f4fa8', mass: 1300, drive: 'A', off: 0.2 },
 	patrol: { model: 'police', name: '퇴역 순찰차 (불하)', price: 25000, real: 'patrol', wing: 'roof', L: 4.67, W: 1.90, H: 1.46, wb: 2.79, wr: 0.32, speed: 50, acc: 11.5, grip: 7, color: '#141518', mass: 1780, drive: 'R' },
@@ -431,6 +434,7 @@ function carParts(type) {
 let plateNo = 1000;
 export const nextPlate = () => (12 + (plateNo % 87)) + '가 ' + (plateNo++);
 export const kitFit = { fn: null }; // set by realcars.js: body kits measured for the real models
+const carHeight = t => VEHICLES[t].H;
 export function makeVehicle(type, color, opts = {}) {
 	const m = mats();
 	const V = VEHICLES[type];
@@ -467,6 +471,11 @@ export function makeVehicle(type, color, opts = {}) {
 		const b = new THREE.Mesh(new RoundedBoxGeometry(.5, .09, .26, 2, .04), m.policeLightB); b.position.x = .3;
 		bar.add(r, b); body.add(bar);
 		g.userData.siren = { r: m.policeLightR, b: m.policeLightB };
+	}
+	if (V.ems) { // roof lights of its own: they keep turning after the police have left
+		const bar = new THREE.Group(), r = m.policeLightR.clone(), b = m.policeLightB.clone(); bar.userData.lightbar = true; bar.position.set(0, carHeight(type) + .06, 0);
+		for (const [q, x] of [[r, -.3], [b, .3]]) { const o = new THREE.Mesh(new RoundedBoxGeometry(.5, .09, .26, 2, .04), q); o.position.x = x; bar.add(o); }
+		body.add(bar); g.userData.siren = { r, b };
 	}
 	if (P.steer) {
 		const sw = new THREE.Group();

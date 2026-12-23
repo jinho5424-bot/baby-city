@@ -51,7 +51,7 @@ export function createAI(c) {
 		if (talk >= 2 && !force) return;
 		const p = c.player(); if (!p || (n.pos.x - p.pos.x) ** 2 + (n.pos.z - p.pos.z) ** 2 > 1600) return;
 		n.sayT = game.time + 2.5 + rand() * 2.5; talk++;
-		try { const w = c.voice.fn(n, kind); n.model.userData.talkT = performance.now() / 1000 + (typeof w === 'string' && w ? .5 + w.length * .11 : 1.3); } catch (e) { console.warn('voice', e); }
+		try { const w = c.voice.fn(n, kind); if (n.model) n.model.userData.talkT = performance.now() / 1000 + (typeof w === 'string' && w ? .5 + w.length * .11 : 1.3); /* a driver is heard, not seen */ } catch (e) { console.warn('voice', e); }
 	}
 	const groan = (n, last) => say(n, last ? 'death' : 'hurt', true); // somebody dying slowly: moans, then the last breath
 	// anything that cost health since the last look: bullets, fists, cars, blasts
@@ -62,6 +62,7 @@ export function createAI(c) {
 		say(n, lost > 45 || rand() < .25 ? 'hurt' : 'swear', true);
 		if (rand() < .7) n.curse = game.time + 1 + rand(); // and once more when the first shock is over
 		n.hitT = game.time;
+		if (n.cop?.ems) return; // crews at an accident: hurting them counts as hurting anybody
 		if (n.cop) c.addWanted(0, 'shoot-police');
 		const m = mind(n), t = target(); m.tx = t.x; m.tz = t.z;
 		if (!n.armed || n.armHurt) { relax(n); m.act = 'walk'; n.flee = Math.max(n.flee, 8); }
@@ -72,7 +73,7 @@ export function createAI(c) {
 	let lastNoise = { t: -9, x: 0, z: 0, r: 0 };
 	function noise(p, r = 30, kind = 'gun') {
 		if (kind !== 'horn' && game.time - lastNoise.t < .35 && lastNoise.r >= r && Math.hypot(p.x - lastNoise.x, p.z - lastNoise.z) < 6) return; // the same burst of fire
-		if (kind !== 'horn') lastNoise = { t: game.time, x: p.x, z: p.z, r };
+		if (kind !== 'horn') lastNoise = { t: game.time, x: p.x, z: p.z, r, gun: kind !== 'crash' };
 		near(p.x, p.z, r, (n, dx, dz) => {
 			if (n.mob || n.cop || n.down || n.waitHelp) return;
 			const d = Math.hypot(dx, dz), m = mind(n);
@@ -173,6 +174,10 @@ export function createAI(c) {
 		sp = pace(n, sp, dt, n.horiz ? (n.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (n.dir > 0 ? 0 : Math.PI));
 		const prev = n.horiz ? n.pos.x : n.pos.z;
 		let cur = prev + n.dir * sp * dt;
+		if (!fleeing && c.rescue.scenes.length) { // the police line: have a look, then turn back
+			const s = c.rescue.taped(n, prev, cur);
+			if (s) { n.dir *= -1; n.k = 0; if (m.lookedAt !== s && rand() < .6) { m.lookedAt = s; m.tx = s.x; m.tz = s.z; m.film = rand() < .3; setAct(n, 'watch', 8 + rand() * 14); } return; }
+		}
 		// kerb: wait for the lights (not when running for your life)
 		if (!fleeing) {
 			const roads = n.horiz ? RX : RZ, R = roads[nearestLine(roads, cur)];
@@ -235,7 +240,7 @@ export function createAI(c) {
 		if (m.act !== 'walk' || n.flee > 0 || n.waitHelp) return;
 		// somebody is lying there: go and help, once it is quiet
 		if (game.time - lastNoise.t > 6 && m.brave > .35) for (const w of wounded) {
-			if (w === n || !(w.down || w.dead) || (w.aid || 0) >= 2 || w.mob || w.cop) continue;
+			if (w === n || !(w.down || w.dead) || (w.aid || 0) >= 2 || w.mob || w.cop || w.medic || w.bed) continue;
 			if (Math.hypot(w.pos.x - n.pos.x, w.pos.z - n.pos.z) < 13) { w.aid = (w.aid || 0) + 1; m.help = w; setAct(n, 'aid', 16); return; }
 		}
 	}
@@ -263,7 +268,7 @@ export function createAI(c) {
 			if (d > 1.3) { go(n, w.pos.x, w.pos.z, 2.6, dt); n.run = 1; m.actT = Math.min(m.actT, 12); m.kneel = 0; return; }
 			face(n, w.pos.x, w.pos.z, dt); m.kneel = (m.kneel || 0) + dt;
 			if (w.dead) { n.phone = 1; if (m.kneel > 7) m.actT = 0; }
-			else { n.crouch = 1; if (m.kneel > 6) { w.down = false; w.legHits = 1; w.hp = Math.max(w.hp, 45); w.hpSeen = w.hp; w.fall = 0; w.deadT = 0; w.model.rotation.x = 0; } } // back on their feet, limping
+			else { n.crouch = 1; if (m.kneel > 6 && !w.held) { w.down = false; w.legHits = 1; w.hp = Math.max(w.hp, 45); w.hpSeen = w.hp; w.fall = 0; w.deadT = 0; w.model.rotation.x = 0; } } // back on their feet, limping (not when the ambulance is on its way: rescue.js)
 			return;
 		}
 		m.act = 'walk';
@@ -278,7 +283,7 @@ export function createAI(c) {
 			if (m.dodge.t <= 0) { m.dodge = null; n.run = 0; }
 			return;
 		}
-		if (n.cop) { squad.cop(n, dt); return; }
+		if (n.cop) { if (n.cop.ems) c.rescue.crew(n, dt); else squad.cop(n, dt); return; }
 		if (n.hostile > 0 && n.armed) {
 			if (isGang(n) ? squad.fight(n, dt) : c.civFight(n, dt)) return;
 			relax(n); n.squad = null; rejoin(n);

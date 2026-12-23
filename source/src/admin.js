@@ -9,12 +9,14 @@ import { STOCKS, CLOTHES, TATTOOS } from './life.js';
 import { BUSINESSES } from './business.js';
 import { VESTS } from './armor.js';
 import { AMOUNT } from './riders.js';
+import { HOW_OFTEN } from './rescue.js';
 
 const CASH_MAX = 999999999;
 const TABS = [['me', '👤 플레이어'], ['gun', '🔫 무기'], ['car', '🚗 자동차'], ['air', '✈️ 비행기·배'], ['own', '🏠 재산'], ['world', '🌍 세계'], ['go', '📍 이동'], ['job', '🎮 모드·일'], ['net', '🌐 접속자'], ['sys', '⚙️ 시스템']];
 
 export function createAdmin(c) {
 	const { S, $, game, save, fmt } = c;
+	const sup = () => !!(S.admin && S.superDev); // 슈퍼개발자: developer-only weapons, jet pack and car
 	const root = $('admin'), body = $('admBody'), tabs = $('admTabs'), find = $('admFind');
 	const pick = { gun: 1, spawn: 'sedan', color: '', air: 'jet' };
 	let armed = null, isOpen = false, said = '', saidT = 0; // armed = the button waiting for its second press
@@ -129,14 +131,14 @@ export function createAdmin(c) {
 		},
 		gun() {
 			sec('자주 쓰는 것');
-			btn('🔫 모든 무기·탄약', () => { S.weapons = S.weapons.map(() => true); c.WEAPONS.forEach((_, i) => gunFull(i)); toast('모든 무기 지급'); });
+			btn('🔫 모든 무기·탄약', () => { S.weapons = S.weapons.map((_, i) => !c.WEAPONS[i].dev || sup()); c.WEAPONS.forEach((_, i) => gunFull(i)); toast('모든 무기 지급'); });
 			btn('📦 탄약 가득', () => { c.WEAPONS.forEach((_, i) => gunFull(i)); toast('탄약 가득'); });
 			btn('🧩 모든 총 파츠', () => { S.att = {}; c.WEAPONS.forEach((w, i) => { if (w.cap) S.att[i] = partsFor(w); }); c.refreshAtts(); toast('모든 총에 파츠 장착'); });
 			btn('파츠 전부 떼기', () => { S.att = {}; c.WEAPONS.forEach((w, i) => { if (S.ammo[i]) S.ammo[i].mag = Math.min(S.ammo[i].mag, w.cap); }); c.refreshAtts(); });
 			tog('infAmmo', '무한 탄약');
-			sec('🛠 개발자 전용 아이템', '관리자 모드를 끄면 사라져요.');
-			c.WEAPONS.forEach((w, i) => { if (w.dev) btn(w.name, () => { S.weapons[i] = true; gunFull(i); c.selectWeapon(i); toast(`${w.name} 장착`); }, { close: true, on: me().weapon === i, sub: w.desc }); });
-			tog('devJet', '제트팩', '점프 키를 누르고 있으면 날아요');
+			sec('🛠 개발자 전용 아이템', sup() ? '관리자 모드를 끄면 사라져요.' : '슈퍼개발자 코드를 넣으면 쓸 수 있어요.');
+			if (sup()) c.WEAPONS.forEach((w, i) => { if (w.dev) btn(w.name, () => { S.weapons[i] = true; gunFull(i); c.selectWeapon(i); toast(`${w.name} 장착`); }, { close: true, on: me().weapon === i, sub: w.desc }); });
+			if (sup()) tog('devJet', '제트팩', '점프 키를 누르고 있으면 날아요');
 			sec('방탄복');
 			VESTS.forEach((v, lv) => { if (v) btn(v.name, () => wearFull(lv), { on: S.vest === lv, sub: `내구도 ${v.max}` }); });
 			btn('방탄복 벗기', () => c.AR.wear(S, 0), { off: !S.vest });
@@ -150,9 +152,9 @@ export function createAdmin(c) {
 		car() {
 			const V = c.VEHICLES, car = me().car;
 			sec('켜고 끄기'); tog('infFuel', '연료 무한'); tog('infNitro', '니트로 무한', '니트로가 달린 차');
-			sec('🛠 개발자 전용 차', '관리자 모드를 끄면 사라져요.');
-			btn('🛸 응애카 제로 타기', () => { if (outside()) { c.enterCar(c.devCar.summon(), true); toast(document.body.classList.contains('touch') ? '응애카 제로 · 비행 버튼으로 날고, 충격파 버튼으로 날려 버려요' : '응애카 제로 · SPACE 비행 · H 충격파 · SHIFT 니트로'); } }, { close: true, sub: '날아요 · 안 부서져요 · 물 위도 달려요 · 연료 무한' });
-			btn('앞에 세워 두기', () => { if (outside()) c.devCar.summon(); }, { close: true });
+			sec('🛠 개발자 전용 차', sup() ? '관리자 모드를 끄면 사라져요.' : '슈퍼개발자 코드를 넣으면 쓸 수 있어요.');
+			if (sup()) btn('🛸 응애카 제로 타기', () => { if (outside()) { c.enterCar(c.devCar.summon(), true); toast(document.body.classList.contains('touch') ? '응애카 제로 · 비행 버튼으로 날고, 충격파 버튼으로 날려 버려요' : '응애카 제로 · SPACE 비행 · H 충격파 · SHIFT 니트로'); } }, { close: true, sub: '날아요 · 안 부서져요 · 물 위도 달려요 · 연료 무한' });
+			if (sup()) btn('앞에 세워 두기', () => { if (outside()) c.devCar.summon(); }, { close: true });
 			sec('차 부르기'); if (!V[pick.spawn]) pick.spawn = Object.keys(V)[0];
 			select('차 종류', Object.keys(V).filter(t => !V[t].dev).map(t => [t, V[t].name]), () => pick.spawn, v => { pick.spawn = v; });
 			select('색', [['', '기본 색'], ...c.PAINTS], () => pick.color, v => { pick.color = v; });
@@ -223,6 +225,11 @@ export function createAdmin(c) {
 			btn('👥 15명 모으기', () => people().slice(0, 15).forEach((n, k) => n.pos.set(me().pos.x + Math.cos(k) * (4 + k * .4), c.CURB, me().pos.z + Math.sin(k) * (4 + k * .4))), { close: true });
 			btn('😱 겁주기', () => c.scare(me().pos, 60), { close: true }); btn('😡 주변 시민이 덤비게', () => near(40).forEach(n => { n.flee = 0; n.hostile = 40; }), { close: true }); btn('🕊 싸움 전부 멈추기', () => { for (const n of people()) n.hostile = 0; toast('모두 진정했어요'); });
 			btn('💚 쓰러진 시민 살리기', () => { for (const n of c.npcs) if (n.dead && !n.mob && !n.cop) c.placeNPC(n, me().pos); toast('시민이 다시 돌아다녀요'); });
+			sec('119 출동', '사고가 나면 구급차, 소방차, 경찰이 와요.');
+			select('사고가 나는 횟수', Object.keys(HOW_OFTEN).map(k => [k, HOW_OFTEN[k][0]]), () => S.accidents || 'normal', v => { S.accidents = v; });
+			const near119 = f => () => { if (!f()) toast('여기서는 안 돼요 · 큰길 근처에서 다시 눌러 주세요'); };
+			btn('🚗 근처에 교통사고', near119(() => c.rescue().accident('crash', [25, 110])), { close: true }); btn('🔥 근처에 차 화재', near119(() => c.rescue().accident('fire', [25, 110])), { close: true });
+			btn('🩹 앞에 다친 사람', () => c.rescue().hurtHere(), { close: true }); btn('↩ 119 모두 철수', () => { c.rescue().reset(); toast('모두 돌아갔어요'); });
 			sec('킥라니·자라니', '운전 중에 누르면 저 앞에서 튀어나와요.');
 			select('나오는 횟수', Object.keys(AMOUNT).map(k => [k, AMOUNT[k][0]]), () => S.riders || 'normal', v => { S.riders = v; });
 			for (const [k, t] of [['kick', '🛴 킥라니 소환'], ['bicycle', '🚲 자라니 소환']]) btn(t, () => { if (!c.riders().summon(k)) toast('지금은 탈 사람이 없어요. 잠시 뒤에 다시 눌러 주세요'); }, { close: true });
@@ -280,7 +287,7 @@ export function createAdmin(c) {
 				const { adminId } = S; for (const k of Object.keys(S)) delete S[k]; Object.assign(S, j, { admin: true, adminId }); save(); location.reload();
 			}, { sure: true, sub: '지금 진행 상황을 덮어써요' });
 			btn('📖 튜토리얼 다시', () => { onFoot(); c.startTutorial(); }, { close: true });
-			sec('관리자'); btn('🚪 관리자 끄기', () => { S.admin = false; save(); close(); c.onOff(); toast('관리자 모드를 껐어요'); }, { sure: true, sub: '코드를 넣으면 다시 켜져요' });
+			sec('관리자'); btn('🚪 관리자 끄기', () => { S.admin = false; S.superDev = false; save(); close(); c.onOff(); toast('관리자 모드를 껐어요'); }, { sure: true, sub: '코드를 넣으면 다시 켜져요' });
 		},
 	};
 

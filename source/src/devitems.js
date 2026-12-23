@@ -1,4 +1,4 @@
-// 개발자 전용 아이템: only usable while S.admin is on (the developer code). Nuke, lightning gun, gravity gun, giant toy hammer, jet pack.
+// 개발자 전용 아이템: only usable by the super developer (S.admin and S.superDev, the super developer code). Nuke, lightning gun, gravity gun, giant toy hammer, jet pack.
 // The guns are ordinary entries of WEAPONS with dev: true; what they do is here.
 import * as THREE from 'three';
 import * as MD from './models.js';
@@ -12,7 +12,7 @@ const rand = Math.random;
 
 export function createDevItems(c) {
 	// c: { S, scene, camera, cars, npcs, game, keys, mouse, player(), weapon(), online, shootRay, aimRay, muzzle, groundY, floorY, blastFx, hurtPlayer, killNPC, blood, friendly, attack(), flame, smoke, glow(p, col), spark, tone, thud, boom, shake(v), toast }
-	const { S } = c, on = () => !!S.admin;
+	const { S } = c, on = () => !!(S.admin && S.superDev); // the super developer code
 
 	// ---------------------------------------------------------------- lightning: thin glowing rods, all in one instanced mesh
 	let bolts = null; const segs = []; let segI = 0;

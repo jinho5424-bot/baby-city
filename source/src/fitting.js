@@ -16,7 +16,7 @@ export function createFitting(c) { // c: { S, $, save, toast, renderer, scene, p
 	const { S } = c;
 	let tab = 'who', view = null, box = null, wanted = -1, turn = .3, close = false, stopSave = 0;
 	const body = () => S.avatar ?? 0, look = () => { const L = (S.looks ||= {})[body()] ||= {}; L.c ||= {}; L.s ||= {}; L.w ||= {}; return L; };
-	const code = () => CU.encode(S.looks?.[body()], S.admin ? S.glow : null);
+	const sup = () => !!(S.admin && S.superDev), code = () => CU.encode(S.looks?.[body()], sup() ? S.glow : null); // glowing clothes: super developer only
 	let sent = '', dirty = true; const text = () => { if (dirty) { sent = code(); dirty = false; } return sent; };
 	const changed = () => { dirty = true; clearTimeout(stopSave); stopSave = setTimeout(c.save, 300); };
 	const el = (t, cls, html, up) => { const e = document.createElement(t); if (cls) e.className = cls; if (html != null) e.innerHTML = html; up?.append(e); return e; };
@@ -35,8 +35,8 @@ export function createFitting(c) { // c: { S, $, save, toast, renderer, scene, p
 	}
 	function draw_() {
 		const top = box.scrollTop, same = box.dataset.tab === tab; box.replaceChildren(); box.dataset.tab = tab;
-		const bar = el('div', 'fitT', null, box); if (tab === 'glow' && !S.admin) tab = 'who';
-		for (const [k, t] of TABS) if (k !== 'glow' || S.admin) { const b = el('button', k === tab ? 'on' : '', t, bar); b.onclick = () => { tab = k; if (k === 'face' && !close) c.$('shopList').querySelector('.fitB button').click(); draw_(); }; }
+		const bar = el('div', 'fitT', null, box); if (tab === 'glow' && !sup()) tab = 'who';
+		for (const [k, t] of TABS) if (k !== 'glow' || sup()) { const b = el('button', k === tab ? 'on' : '', t, bar); b.onclick = () => { tab = k; if (k === 'face' && !close) c.$('shopList').querySelector('.fitB button').click(); draw_(); }; }
 		({ who, color, body: () => sliders(CU.SHAPES.slice(0, CU.SHAPE_BODY)), face: () => sliders(CU.SHAPES.slice(CU.SHAPE_BODY)), worn, glow })[tab]();
 		if (same) box.scrollTop = top;
 	}
@@ -112,7 +112,7 @@ export function createFitting(c) { // c: { S, $, save, toast, renderer, scene, p
 		const had = me.userData.rig; AS.wantAvatarIdx(me, body(), true); if (!me.userData.rig) return;
 		if (had !== me.userData.rig && tab === 'color') draw_(); // only now is it known which colours this body can change
 		const p = { k: 0, run: 0, aim: 0, near: true }; me.rotation.y = turn; if (!AS.motion(me, p, own)) { MD.poseHuman(me, { t: 0, k: 0, run: 0, aim: 0 }); AS.syncAvatar(me); }
-		CU.put(me, text(), S.admin, time, AS);
+		CU.put(me, text(), sup(), time, AS);
 		const r = c.renderer, W = view.clientWidth, H = view.clientHeight; if (!W || !H) return;
 		r.getDrawingBufferSize(size); const k = Math.min(2, devicePixelRatio, size.x / W, size.y / H), w = Math.floor(W * k), h = Math.floor(H * k); if (view.width !== w || view.height !== h) { view.width = w; view.height = h; }
 		sc.environment = c.scene.environment; sc.environmentIntensity = .5;

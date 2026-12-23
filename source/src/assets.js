@@ -42,11 +42,11 @@ export const PEOPLE = [
 	// new ones go at the end: saved games and other players refer to people by number
 	...[11, 12, 13, 14, 16, 17, 18, 20].map(i => 'Male_Adult_' + i), 'Female_Adult_15', 'Female_Adult_17', 'Female_Party_02',
 	...[1, 2, 3, 4].map(i => 'Business_Female_0' + i), ...[1, 2, 4, 5, 6, 7].map(i => 'Business_Male_0' + i), 'Delivery_Male_01', 'Medical_Female_02', 'Sports_Male_04',
-	...[3, 6, 7].map(i => 'Police_Male_0' + i), ...[2, 5, 6].map(i => 'Military_Male_0' + i),
+	...[3, 6, 7].map(i => 'Police_Male_0' + i), ...[2, 5, 6].map(i => 'Military_Male_0' + i), 'Medical_Male_02', 'Medical_Female_03', 'Fire_Male_03',
 ];
 const team = re => PEOPLE.map((n, i) => re.test(n) ? i : -1).filter(i => i >= 0);
 // people in uniform are fetched when the first of them comes close, and never walk about as citizens
-export const POLICE = team(/^Police/), ARMY = team(/^Military/), CITIZENS = team(/^(?!Police|Military)/);
+export const POLICE = team(/^Police/), ARMY = team(/^Military/), MEDICS = team(/^Medical_(Male_02|Female_03)/), FIREMEN = team(/^Fire/), CITIZENS = team(/^(?!Police|Military|Fire|Medical_Male_02|Medical_Female_03)/);
 const citizen = i => i < CITIZENS.length;
 const isWoman = i => /Female/.test(PEOPLE[i]);
 const allRigs = [];

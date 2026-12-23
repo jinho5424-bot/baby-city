@@ -1,4 +1,4 @@
-// 개발자 전용 차 (VEHICLES.devcar): only there while S.admin is on. Nothing breaks it, it needs no fuel, it flies while jump is held,
+// 개발자 전용 차 (VEHICLES.devcar): only there for the super developer (S.admin and S.superDev). Nothing breaks it, it needs no fuel, it flies while jump is held,
 // drives on water, and its horn throws everything around it away. The look is put on in makeVehicle(), so other players see it too.
 import * as THREE from 'three';
 
@@ -19,7 +19,7 @@ export function dress(g, kit) { // kit: the parts of DEV_KIT, already built
 
 // c: { S, scene, player(), cars, npcs, online, floorAt(x, z, y), toss(o, isCar, v), friendly, keys, flame, smoke, tone, thud, shake, glow, drop(), fix(car), makeCar(x, z, a), toast }
 export function createDevCar(c) {
-	const { S } = c, on = () => !!S.admin, find = () => c.cars.find(q => q.V.dev);
+	const { S } = c, on = () => !!(S.admin && S.superDev), find = () => c.cars.find(q => q.V.dev);
 	let hue = .75, waitT = 0, fixT = 0;
 
 	// one of them at a time: calling it again brings it over, as new
