@@ -100,13 +100,14 @@ function load() {
 	stripDev();
 }
 // developer-only weapons go away together with developer mode
-// 슈퍼개발자: the developer-only weapons, jet pack, car and glowing clothes need the super developer code; the developer code alone gives the rest
+// what the developer code alone does not give; screens and patch notes stay silent about it
 function superDev() { return !!(S.admin && S.superDev); }
-function stripDev() { MD.WEAPONS.forEach((w, i) => { if (w.dev && !superDev()) S.weapons[i] = false; }); if (!superDev()) S.devJet = false; }
+function isGod() { return !!(superDev() && S.god); }
+function stripDev() { MD.WEAPONS.forEach((w, i) => { if (w.dev && !superDev()) S.weapons[i] = false; }); if (!superDev()) S.devJet = S.god = false; }
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.18.3 「편하게 서」';
+const GAME_VERSION = 'v2.19.0 「깔끔하게」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -656,7 +657,7 @@ function buildEverything() {
 	craft = createCraft({
 		scene, camera, get S() { return S; }, game, player: () => player, keys, pressed, touchState, get isTouch() { return isTouch; }, wheelSteer, toast, fmt, save, camState,
 		shake: v => { game.shake = Math.max(game.shake || 0, v); },
-		hurt: n => { if (!(S.admin && S.god)) S.health = Math.max(1, S.health - n); },
+		hurt: n => { if (!isGod()) S.health = Math.max(1, S.health - n); },
 		placePlayer: q => { player.pos.set(q.x, groundY(q.x, q.z), q.z); player.vel?.set(0, 0, 0); },
 		setSpeedInfo: h => { game.objOverride = h; },
 		mouse, blast, gunRay, boomFx: blastFx, hurtAir: d => hurtPlayer(d), tone: sfxTone, boom: sfxBoom, thud: sfxThud, foley: snd.foley, smoke, flame: fireBlob, smokeTex, flashTex, day: () => 1 - night.value,
@@ -781,20 +782,20 @@ class Car {
 	update(dt) {
 		if (this.V.light && !this.driver && this.vel.lengthSq() < 1e-4 && this.pos.y - groundY(this.pos.x, this.pos.z) < .01) { this.vf = this.roll = this.pitch = 0; this.sync(dt); return; } // parked on its stand
 		this.real = this === player?.car && !!this.gear && !this.ap && !this.taxi && !this.V.light && !this.V.dev && S.driveFeel !== 'easy';
-		if (this.real) this.handled(dt); else this.simple(dt);
+		if (this.real) this.handled(dt); else if (this.V.dev && this === player?.car && this.gear && !this.ap) devCar.drive(this, dt); else this.simple(dt);
 		const V = this.V, vf = this.vf, d = this.camD ?? 1e9, close = d < (isMobile ? 25 : 45);
 		if (d < 220 || this === player?.car) DV.suspend(this, dt, this.axS, this.latA, !this.air && (close || this === player?.car) ? groundY : null, Math.abs(vf) > .5 && close ? this.rough ?? .004 : 0);
 		fxi?.car(this, dt); // breakable things give way before the car is stopped
 		if (!(this === player?.car && ghost())) this.collideWorld();
 		const gy = groundY(this.pos.x, this.pos.z), off = gy > .01 ? -9 : SW.offshore(this.pos.x, this.pos.z, this.pos.y), s = surf(this.pos.x, this.pos.z), hill = off < -6 && (s === SURF.PATCH || s === SURF.BRIDGE);
 		if (V.dev && devCar.lift(this, Math.max(gy, off >= -6 ? SW.WATER_Y : gy), dt)) { this.tilt = lerp(this.tilt || 0, 0, 1 - Math.exp(-6 * dt)); this.sync(dt); return; }
-		if (off >= -6) { if (V.dev || seaWalk() && (this === player?.car ? this.dry = true : this.dry)) glideCar(this, dt); else sinkCar(this, dt); } else this.pos.y = lerp(this.pos.y, gy, 1 - Math.exp(-(hill ? 30 : 15) * dt));
+		if (off >= -6) { if (V.dev || seaWalk() && (this === player?.car ? this.dry = true : this.dry)) glideCar(this, dt); else sinkCar(this, dt); } else this.pos.y = lerp(this.pos.y, gy, 1 - Math.exp(-(V.dev ? 90 : hill ? 30 : 15) * dt));
 		if (hill || this.tilt) { // lean with the hill, roll down it
 			const w = this.fwd, L = this.V.wb / 2 + .2, dy = hill ? groundY(this.pos.x + w.x * L, this.pos.z + w.y * L) - groundY(this.pos.x - w.x * L, this.pos.z - w.y * L) : 0, k = clamp(Math.atan2(dy, 2 * L), -.7, .7);
 			this.tilt = lerp(this.tilt || 0, k, 1 - Math.exp(-12 * dt)); if (Math.abs(this.tilt) < .002 && !hill) this.tilt = 0;
 			if (Math.abs(this.tilt) > .03 && !this.parked && !(this.hand && Math.abs(vf) < 3) && this.driver) { const g = 7 * Math.sin(this.tilt) * dt; this.vel.x -= w.x * g; this.vel.y -= w.y * g; }
 		}
-		disasters.car(this, dt);
+		if (!V.dev) disasters.car(this, dt);
 		this.sync(dt);
 	}
 	// everybody else: the computer's drivers, the autopilot, e-scooters and bicycles, and the player with "easy" driving
@@ -1759,9 +1760,9 @@ function bumpPeople(dt) {
 	if (online.on) for (const r of online.remotes()) if (!r.car && !r.air && !r.s?.rd && !r.s?.d && !(r.fall > 0)) meet(r, r.yaw, false); // the other player's own game moves him
 }
 // off the feet: no control until the body has rolled up again (seconds)
-function knockPlayer(t) { if (!player.swim && !player.dead && !veh() && !guard.on && !game.inside && !(S.admin && S.god)) player.fall = Math.max(player.fall, t); }
+function knockPlayer(t) { if (!player.swim && !player.dead && !veh() && !guard.on && !game.inside && !isGod()) player.fall = Math.max(player.fall, t); }
 function hurtPlayer(d, shot = false, from = null) {
-	if (player.dead || guard.on || (S.admin && (S.god || player.car?.V.dev))) return;
+	if (player.dead || guard.on || isGod() || S.admin && player.car?.V.dev) return;
 	if (game.ride && craft.damage(d)) { game.hurt = Math.min(1, game.hurt + d / 200); return; }
 	if (from) fxi?.feedback.from(from);
 	if (shot && !veh()) { const a = rand() * 6.28, dir = from ? player.pos.clone().sub(from) : new V3(Math.sin(a), 0, Math.cos(a)), l = dir.length() || 1, y = player.pos.y + .7 + rand() * .75; MO.bodyHit(player, new V3(player.pos.x + dir.z / l * (rand() - .5) * .4, y, player.pos.z - dir.x / l * (rand() - .5) * .4), dir, 2.2); }
@@ -2548,7 +2549,7 @@ function updateCamera(dt) {
 	const shake = (game.shake || 0);
 	game.shake = Math.max(0, shake - dt * 2);
 	const sh = new V3((rand() - .5), (rand() - .5), (rand() - .5)).multiplyScalar(shake * .15);
-	const targetFov = S.fov * (p.aim > .5 && !p.car ? (mouse.right && weapon().zoom && !p.hands?.R ? weapon().zoom * (S.view === 'first' ? 1 : 1.6) : .78) : 1) * (veh() ? 1 + Math.min(.12, Math.abs(veh().vf) / 300) : 1);
+	const targetFov = S.fov * (p.aim > .5 && !p.car ? (mouse.right && weapon().zoom && !p.hands?.R ? weapon().zoom * (S.view === 'first' ? 1 : 1.6) : .78) : 1) * (veh() ? 1 + Math.min(veh().V.dev ? .4 : .12, Math.abs(veh().vf) / (veh().V.dev ? 600 : 300)) : 1);
 	camera.fov = lerp(camera.fov, targetFov, 1 - Math.exp(-10 * dt)); camera.updateProjectionMatrix();
 
 	if (veh()) {
@@ -3346,14 +3347,14 @@ const CODES = {
 // the developer code is not readable here on purpose: codes.js
 function becomeAdmin() {
 	if (S.admin) return '이미 관리자예요';
-	Object.assign(S, { admin: true, adminId: DEV_ID, god: true, infAmmo: true, noWanted: true }); maxSkills();
-	save(); return '👑 관리자가 되었어요! 능력치 최대 · 아래 관리자 화면에서 조정하세요 (개발자 전용 무기·옷·차는 슈퍼개발자 코드로)';
+	Object.assign(S, { admin: true, adminId: DEV_ID, infAmmo: true, noWanted: true }); maxSkills();
+	save(); return '👑 관리자가 되었어요! 능력치 최대 · 아래 관리자 화면에서 조정하세요';
 }
 function becomeSuper() {
-	if (superDev()) return '이미 슈퍼개발자예요';
-	const was = S.admin; Object.assign(S, { admin: true, adminId: DEV_ID, superDev: true, superId: SUPER_ID }); if (!was) { Object.assign(S, { god: true, infAmmo: true, noWanted: true }); maxSkills(); }
+	if (superDev()) return '이미 켜져 있어요';
+	const was = S.admin; Object.assign(S, { admin: true, adminId: DEV_ID, superDev: true, superId: SUPER_ID, god: true }); if (!was) { Object.assign(S, { infAmmo: true, noWanted: true }); maxSkills(); }
 	MD.WEAPONS.forEach((w, i) => { if (w.dev) { S.weapons[i] = true; S.ammo[i] = { mag: w.cap, res: w.reserve }; } });
-	save(); return '🛠 슈퍼개발자가 되었어요! 개발자 전용 무기·옷·차를 쓸 수 있어요';
+	save(); return '🛠 개발자 전용 무기·옷·차가 켜졌어요! 관리자 화면에서 쓸 수 있어요';
 }
 function updateAdminBadge() { fitting?.refresh(); $('adminBadge').hidden = $('adminOpen').hidden = !S.admin; stripDev(); if (player && !S.weapons[player.weapon]) selectWeapon(0); }
 $('adminOpen').onclick = () => { closePause(); admin.open(); };
@@ -3456,7 +3457,7 @@ function updateNeeds(dt) {
 	const gm = dt * (S.timeSpeed || 1); // game minutes
 	S.hunger = clamp((S.hunger ?? 100) - gm * 100 / 720, 0, 100);   // empty after 12 game hours
 	S.energy = clamp((S.energy ?? 100) - gm * 100 / 1200, 0, 100);  // tired after 20 game hours
-	if (S.hunger <= 0 && !(S.admin && S.god)) S.health = Math.max(1, S.health - dt * .4);
+	if (S.hunger <= 0 && !isGod()) S.health = Math.max(1, S.health - dt * .4);
 	if (S.hunger < 20 && !game.hungerWarn) { game.hungerWarn = true; toast('배고파요 · 편의점에서 뭐라도 먹으세요'); }
 	if (S.hunger > 30) game.hungerWarn = false;
 	if (S.energy < 15 && !game.sleepWarn) { game.sleepWarn = true; toast('너무 피곤해요 · 집에서 자거나 커피를 드세요'); }
@@ -4078,7 +4079,7 @@ function step(dt) {
 	if (S.admin) { if (S.infHunger) S.hunger = 100; if (S.infEnergy) S.energy = 100; const pc = player?.car; if (pc) { if (S.infFuel) { pc.fuel = tankSize(pc); pc.dryWarn = pc.lowWarn = false; } if (S.infNitro && pc.V.nitro) pc.nos = 1; } }
 	if (S.admin && S.infArmor && S.vest) AR.repair(S, S.vest);
 	if (S.admin && S.infCraft && game.ride) { const u = game.ride; u.boost = 1; if (u.D.shot) { u.ammo = u.D.shot[0]; u.plate = u.D.plate; u.flares = u.D.flares?.[0]; } }
-	if (S.admin) { if (S.god) { S.health = 100; if (player?.car) { player.car.health = 100; player.car.damage = 0; } } if (S.noWanted) { game.wanted = 0; game.heat = 0; } }
+	if (S.admin) { if (isGod()) { S.health = 100; if (player?.car) { player.car.health = 100; player.car.damage = 0; } } if (S.noWanted) { game.wanted = 0; game.heat = 0; } }
 	if (pressed.has('v')) { S.view = S.view === 'first' ? 'third' : 'first'; tut.views++; camState.snap = true; toast(S.view === 'first' ? '1인칭 시점' : '3인칭 시점'); }
 	if (pressed.has('p')) { enterPhoto(); return; }
 	if (pressed.has('k')) { openNet(); return; }
