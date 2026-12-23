@@ -150,8 +150,11 @@ export function createAdmin(c) {
 		car() {
 			const V = c.VEHICLES, car = me().car;
 			sec('켜고 끄기'); tog('infFuel', '연료 무한'); tog('infNitro', '니트로 무한', '니트로가 달린 차');
+			sec('🛠 개발자 전용 차', '관리자 모드를 끄면 사라져요.');
+			btn('🛸 응애카 제로 타기', () => { if (outside()) { c.enterCar(c.devCar.summon(), true); toast(document.body.classList.contains('touch') ? '응애카 제로 · 비행 버튼으로 날고, 충격파 버튼으로 날려 버려요' : '응애카 제로 · SPACE 비행 · H 충격파 · SHIFT 니트로'); } }, { close: true, sub: '날아요 · 안 부서져요 · 물 위도 달려요 · 연료 무한' });
+			btn('앞에 세워 두기', () => { if (outside()) c.devCar.summon(); }, { close: true });
 			sec('차 부르기'); if (!V[pick.spawn]) pick.spawn = Object.keys(V)[0];
-			select('차 종류', Object.keys(V).map(t => [t, V[t].name]), () => pick.spawn, v => { pick.spawn = v; });
+			select('차 종류', Object.keys(V).filter(t => !V[t].dev).map(t => [t, V[t].name]), () => pick.spawn, v => { pick.spawn = v; });
 			select('색', [['', '기본 색'], ...c.PAINTS], () => pick.color, v => { pick.color = v; });
 			const make = () => { const a = me().camYaw, p = me().pos, q = new c.Car(pick.spawn, pick.color || V[pick.spawn].color, p.x + Math.sin(a) * 6, p.z + Math.cos(a) * 6, a, { owned: true }); q.hand = true; return q; };
 			const outside = () => { if (me().dead) return toast('부활한 뒤에 하세요'), false; onFoot(); return true; };

@@ -144,16 +144,54 @@ export function bodyHit(owner, point, dir, power) {
 	m.hit = { t: clock, x: dir.x / l * power, y: (dir.y || 0) * power * .4, z: dir.z / l * power, h: y, side, power };
 	if (m.rag) { RD.push(m.rag, point, m.hit); return; }
 	if (m.die && m.die !== 'done' && m.die.t > .05) { m.die.len = Math.min(m.die.len, m.die.t + (power > 4.2 || y > 1.4 ? 0 : .15)); if (power > 2.5) m.lastDie = null; } // another bullet ends it
+	m.pain = Math.min(1, (m.pain || 0) + power * .22);
+	if (power > 1.8 && owner?.shoved !== undefined) { const v = Math.min(2.4, power * .55); m.sx = dir.x / l * v; m.sz = dir.z / l * v; } // knocked back a step or two
 	const k = clamp(power, 0, 6) * 2.3;
 	if (y > 1.4) { m.neck.v += lz * k * 2.6; m.roll.v -= lx * k * 1.2; m.pitch.v += lz * k * .8; }
 	else if (y > .85) { m.pitch.v += lz * k * 2.6; m.roll.v -= lx * k * 1.9; m.twist.v += (side * lz * 14 - lx * .6) * k * .55; if (Math.abs(side) > .12) (side > 0 ? m.shL : m.shR).v += k * 3; m.neck.v -= lz * k * .9; }
 	else { m.buckle.v += k * 1.3; m.roll.v += Math.sign(side || 1) * k * .7; m.pitch.v += k * .7; }
+}
+// Two people run into each other. who = either of them, b = { npc: may be knocked over, side, point, dir (the way who is pushed), force (m/s), other, me (ran into the
+// other) }. The one who runs in puts the shoulder forward; the other is turned round it, stumbles away, or goes down
+export function bump(who, b) {
+	const h = modelOf(who), m = h && data ? state(h) : null; if (!m) return false;
+	if (m.rag || m.up > 0 || m.die || who.dead || who.fall > 0 || m.sw > .1) return true;
+	const c = Math.cos(h.rotation.y), s = Math.sin(h.rotation.y), rx = b.point.x - h.position.x, rz = b.point.z - h.position.z, left = b.side === 'L' ? 1 : b.side === 'R' ? -1 : rx * c - rz * s >= 0 ? 1 : -1, f = clamp(b.force || 2, .8, 9), o = b.other?.pos;
+	if (b.me) { m.bump = { me: true, t: 0, len: .5, left, k: smooth(.8, 4.5, f) * .75 + .25 }; return true; }
+	if (b.npc && f > 4.6 && Math.random() < (f - 3.8) / 3) { bodyHit(who, b.point, b.dir, clamp(f * .85, 4.5, 7)); who.fall = 2.4; return true; }
+	const turn = Math.sign(rz * b.dir.x - rx * b.dir.z) || left, v = clamp(f * .42, .5, 2.7);
+	m.bump = { t: 0, len: .55 + f * .11, left, k: smooth(.6, 5, f), vx: b.dir.x * v, vz: b.dir.z * v, spin: turn * clamp(f * .75, .8, 4.2), ox: o?.x, oz: o?.z };
+	m.twist.v += turn * f * 1.1; m.roll.v += (b.dir.x * c - b.dir.z * s > 0 ? -1 : 1) * f * .8; m.neck.v += f * .7; (left > 0 ? m.shL : m.shR).v += f * .8;
+	if (who.sp !== undefined) who.sp = 0; return true;
+}
+function bumped(h, m, owner, dt) {
+	const b = m.bump, p = owner?.pos; b.t += dt; if (b.t > (b.me ? b.len : 3)) { m.bump = null; return; }
+	if (b.me || !p || owner.shoved === undefined || b.t > b.len + .5) return; // another player is moved by his own game
+	const k = Math.exp(-dt * 3.4); p.x += b.vx * dt; p.z += b.vz * dt; b.vx *= k; b.vz *= k; owner.collide?.(.34); h.position.x = p.x; h.position.z = p.z;
+	if (owner.yaw !== undefined) { owner.yaw += b.spin * dt; b.spin *= Math.exp(-dt * 5); h.rotation.y = owner.yaw; }
+}
+function leanIn(m, b) {
+	const w = (b.me ? Math.sin(clamp(b.t / b.len, 0, 1) ** .6 * Math.PI) : Math.sin(clamp(b.t / b.len, 0, 1) ** .5 * Math.PI)) * b.k; if (w <= 0) return;
+	if (b.me) { // chest turned, shoulder first, the arm close to the body
+		turnBy(B.spine1, 0, 1, 0, -b.left * .48 * w); turnBy(B.spine2, 0, 1, 0, -b.left * .42 * w); turnBy(B.spine1, 0, 0, 1, -b.left * .24 * w); turnBy(B.spine1, 1, 0, 0, .22 * w); turnBy(B.neck, 0, 1, 0, b.left * .75 * w);
+		const L = b.left > 0, S = (L ? B.armL : B.armR) * 3; reach(L ? B.armL : B.armR, L ? B.foreL : B.foreR, L ? B.handL : B.handR, P[S] - b.left * .16, P[S + 1] - .3, P[S + 2] + .2, b.left * .5, -1, -.2, w * .85);
+	} else { // arms thrown out for balance
+		turnBy(B.armL, 0, 0, 1, .62 * w); turnBy(B.armR, 0, 0, 1, -.62 * w); turnBy(B.foreL, 0, 0, 1, .25 * w); turnBy(B.foreR, 0, 0, 1, -.25 * w); turnBy(B.spine1, 1, 0, 0, .16 * w);
+	}
+}
+// the good hand on the arm that was shot
+function holdArm(m, w) {
+	if (w <= .01) return; const L = m.ws > 0, a = (L ? B.armL : B.armR) * 3, f = (L ? B.foreL : B.foreR) * 3, x = (P[a] + P[f]) / 2, y = (P[a + 1] + P[f + 1]) / 2, z = (P[a + 2] + P[f + 2]) / 2;
+	turnBy(B.spine1, 0, 0, 1, m.ws * -.12 * w); turnBy(B.spine1, 1, 0, 0, .14 * w);
+	reach(L ? B.armR : B.armL, L ? B.foreR : B.foreL, L ? B.handR : B.handL, x - m.ws * .02, y, z + .07, -m.ws * .6, -1, .3, w);
 }
 export function shot(owner, kick = 1) { const m = state(modelOf(owner)); m.kick.v = Math.min(m.kick.v + kick * 1.9, 5); m.rise.v = Math.min(m.rise.v + kick * 6, 14); m.pitch.v -= kick * .28; m.shotT = clock; }
 // play one movement on top of the rest: { clip, from, to, speed, mask, full }
 export function act(owner, a) { const m = state(modelOf(owner)); m.act = a; m.actT = 0; }
 // how far in front of the feet the head of a swimmer is
 export const headAhead = h => (h.userData.mo?.sw || 0) * (h.userData.mo?.swv || 0) * .85;
+// 2 = shot and still on the feet, 1 = in pain on the ground, 0 = neither
+export function suffering(owner) { const m = modelOf(owner).userData.mo; return !m ? 0 : m.die && m.die !== 'done' ? 2 : m.rag && clock < (m.writhe || 0) ? 1 : 0; }
 // where a fallen body's chest rests, once it has come to a stop
 export function restsAt(owner) { const R = modelOf(owner).userData.mo?.rag; return R && (R.asleep || R.age > 1.4) ? RD.chest(R) : null; }
 export const lying = owner => !!modelOf(owner).userData.mo?.rag;
@@ -198,14 +236,20 @@ const HF = new Float32Array(4), GF = new Float32Array(4);
 export function pose(h, s, K, owner) {
 	const m = state(h); let dt = clock - m.t; m.t = clock; stats.posed++;
 	if (dt > .5) dt = .5; // was not drawn for a while
-	const px = h.position.x, pz = h.position.z, py = h.position.y, yaw = h.rotation.y;
+	const px = h.position.x, pz = h.position.z, py = h.position.y; let yaw = h.rotation.y;
+	if (owner?.wound && owner.wound !== m.wo) { m.wo = owner.wound; m.wt = clock; const q = m.wo.point; m.ws = q && (q.x - px) * Math.cos(yaw) - (q.z - pz) * Math.sin(yaw) < 0 ? -1 : 1; }
 	// ---- lying: dead, knocked over, or shot in the legs
 	const want = s.dead || s.fall > 0 || s.down;
 	if (m.rag && Math.hypot(px - m.x, pz - m.z) > 1.5 && clock > m.t0 + .05) { RD.drop(m.rag); m.rag = null; m.up = 0; m.first = true; } // moved elsewhere: a new life
 	if (!s.dead) m.die = null;
-	else if (!m.rag && m.die !== 'done') { m.die ||= howToDie(m, s); if (m.die !== 'done' && (m.die.t += dt) >= m.die.len) m.die = 'done'; }
+	else if (!m.rag && m.die !== 'done') { m.die ||= howToDie(m, s, owner); if (m.die !== 'done' && (m.die.t += dt) >= m.die.len) m.die = 'done'; }
+	if (m.pain) m.pain = Math.max(m.die && m.die !== 'done' ? .9 : 0, m.pain - dt * .35);
+	if (m.sx || m.sz) { // the feet follow, because the body really moves
+		const k = Math.exp(-dt * 5); if (owner?.pos && !want) { owner.pos.x += m.sx * dt; owner.pos.z += m.sz * dt; owner.collide?.(.34); h.position.x = owner.pos.x; h.position.z = owner.pos.z; } m.sx *= k; m.sz *= k; if (Math.hypot(m.sx, m.sz) < .08) m.sx = m.sz = 0;
+	}
 	const dying = m.die && m.die !== 'done' ? m.die : null;
-	if (dying) staggerOn(h, m, dying, owner, dt);
+	if (dying) { staggerOn(h, m, dying, owner, dt); yaw = h.rotation.y; }
+	else if (m.bump && !want) { bumped(h, m, owner, dt); yaw = h.rotation.y; }
 	if (want && !dying && !m.rag && !m.up) startFall(h, m, s, K);
 	if (m.rag) { if (lie(h, m, s, K, owner, dt)) return true; }
 	else if (m.up > 0) { m.up = Math.max(0, m.up - dt); if (want && (s.dead || s.down)) { m.up = 0; startFall(h, m, s, K); if (lie(h, m, s, K, owner, 0)) return true; } }
@@ -234,7 +278,7 @@ export function pose(h, s, K, owner) {
 	// ---- in the air
 	if (s.air) { m.airT += dt; } else { if (m.airT > .28) { m.land = 1; m.landK = clamp(m.airT * 1.1, .35, 1); } m.airT = 0; }
 	m.air += ((s.air && m.airT > .02 ? 1 : 0) - m.air) * e(s.air ? 13 : 16);
-	if (m.air > .01) { sample('jumpUp', .55 + Math.min(m.airT, .5) * 1.1, tmp); mix(base, tmp, m.air); }
+	if (m.air > .01) { sample('jumpUp', .55 + Math.min(m.airT, .5) * 1.1, tmp); if (m.airT > .5) mix(tmp, sample('jumpAir', clock * 1.2 + m.r, tmp2), smooth(.5, .9, m.airT)); mix(base, tmp, m.air); }
 	if (m.land > 0) { m.land -= dt / .5; const k = Math.max(0, m.land); sample('land', (1 - k) * .55, tmp); mix(base, tmp, smooth(0, .5, k) * m.landK * (1 - m.mv * .55)); }
 	// ---- one-off movements: punches, swings, reloading, getting into a car ...
 	if (s.punch > m.lastPunch + .3 || s.punchL > m.lastPunchL + .3) strike(m, s);
@@ -246,7 +290,7 @@ export function pose(h, s, K, owner) {
 	}
 	if (m.up > 0) { sample(m.upClip, clips[m.upClip].d * (1 - m.up / m.upD) , tmp); mix(base, tmp, smooth(0, .18, m.up / m.upD)); }
 
-	if (dying?.clip) mix(base, sample(dying.clip, dying.from + dying.t, tmp), smooth(0, .22, dying.t));
+	if (dying?.clip && dying.t > dying.on) mix(base, sample(dying.clip, dying.from + dying.t - dying.on, tmp), smooth(0, .22, dying.t - dying.on));
 	fk(base, K); if (m.sw > .01) { const up = m.sw * m.swv * .44; for (let i = 1; i < NB * 3; i += 3) P[i] += up; } // stretched out, the back is at the surface
 	// ---- the body leans into speeding up, braking and corners
 	const run = smooth(2, 6, speed), af = m.ax * sy + m.az * cy, al = m.ax * cy - m.az * sy;
@@ -254,6 +298,7 @@ export function pose(h, s, K, owner) {
 	if (!s.fp) { turnBy(0, 1, 0, 0, leanF); turnBy(0, 0, 0, 1, leanS); }
 	if (Math.abs(m.legYaw) > .01) { turnBy(0, 0, 1, 0, m.legYaw); turnBy(B.spine1, 0, 1, 0, -m.legYaw * .55); turnBy(B.spine2, 0, 1, 0, -m.legYaw * .45); }
 	if (m.turnT) { const k = Math.sin(m.turnT * Math.PI), f = m.turnFrom > 0 === m.turnT < .5; const i = f ? B.thighL : B.thighR; turnBy(i, 1, 0, 0, -.42 * k * Math.abs(Math.sin(m.turnT * 2 * Math.PI))); turnBy(i + 1, 1, 0, 0, .75 * k * Math.abs(Math.sin(m.turnT * 2 * Math.PI))); }
+	if (!s.fp && m.sw < .1) manner(m, s, dt, speed);
 	// ---- hits, recoil: springs
 	spr(m.pitch, dt, 2.6, .5); spr(m.roll, dt, 2.4, .5); spr(m.twist, dt, 3, .5); spr(m.neck, dt, 3.4, .45); spr(m.buckle, dt, 2.2, .7); spr(m.shL, dt, 3.2, .5); spr(m.shR, dt, 3.2, .5); spr(m.kick, dt, 6, .6); spr(m.rise, dt, 4.2, .65);
 	const pt = clamp(m.pitch.x, -.9, .9), rl = clamp(m.roll.x, -.7, .7), tw = clamp(m.twist.x, -.8, .8);
@@ -265,18 +310,25 @@ export function pose(h, s, K, owner) {
 	// ---- weapon
 	if (s.grab && K.off) { // a hand on the door
 		const dx = s.grab.x - px, dy = s.grab.y - py, dz = s.grab.z - pz, x = dx * cy - dz * sy, z = dx * sy + dz * cy; m.gw = lerp(m.gw || 0, 1, e(14)); if (x > 0) reach(B.armL, B.foreL, B.handL, x, dy, z, 1, -1, 0, m.gw); else reach(B.armR, B.foreR, B.handR, x, dy, z, -1, -1, 0, m.gw); } else m.gw = 0;
-	if (s.haul > 0) { const y = s.haulY - py + .04; reach(B.armL, B.foreL, B.handL, .26, y, .42, 1, .2, -.6, s.haul); reach(B.armR, B.foreR, B.handR, -.26, y, .42, -1, .2, -.6, s.haul); } // hands on the edge
+	if (s.haul > 0) {
+		const y = s.haulY - py + .04, z = s.haulZ === undefined ? .42 : clamp(s.haulZ, -.3, .6), w = s.haul;
+		if (s.over) { turnBy(0, 0, 0, 1, -.5 * w); turnBy(B.spine1, 0, 0, 1, .12 * w); const hy = P[1] - .16, lz = P[2] + .3; reach(B.thighL, B.calfL, B.footL, -.42, hy, lz, .1, .7, .7, w); reach(B.thighR, B.calfR, B.footR, -.62, hy + .1, lz + .06, -.1, .7, .7, w); reach(B.armL, B.foreL, B.handL, .4, y, z, 1, 0, -.5, w); turnBy(B.armR, 0, 0, 1, -.9 * w); } // one hand on the wall, legs swung out to the other side
+		else { reach(B.armL, B.foreL, B.handL, .26, y, z, 1, .2, -.6, w); reach(B.armR, B.foreR, B.handR, -.26, y, z, -1, .2, -.6, w); }
+	} // hands on the edge
 	if (s.duck > 0) { turnBy(B.spine1, 1, 0, 0, s.duck * .5); turnBy(B.neck, 1, 0, 0, s.duck * .5); turnBy(B.spine1, 0, 0, 1, s.side * s.duck * .5); }
 	m.gun = 0; if (s.gun) hold(m, s, K, e);
 	else if (s.aim > .05 && !s.fp) { turnBy(B.spine2, 1, 0, 0, -(s.pitch || 0) * .3 * s.aim); }
 	// ---- head: looks where the eyes want to go
-	if (s.look !== undefined || m.lk) { const a = s.look === undefined ? 0 : clamp(wrap(s.look - yaw), -1.15, 1.15); m.lk = lerp(m.lk || 0, a, e(6)); if (Math.abs(m.lk) < .005) m.lk = 0; turnBy(B.neck, 0, 1, 0, m.lk * .4); turnBy(B.head, 0, 1, 0, m.lk * .5); }
+	const eyeing = m.bump && !m.bump.me && m.bump.ox !== undefined && m.bump.t > .35 ? Math.atan2(m.bump.ox - px, m.bump.oz - pz) : s.look; // who was that?
+	if (eyeing !== undefined || m.lk) { const a = eyeing === undefined ? 0 : clamp(wrap(eyeing - yaw), -1.15, 1.15); m.lk = lerp(m.lk || 0, a, e(6)); if (Math.abs(m.lk) < .005) m.lk = 0; turnBy(B.neck, 0, 1, 0, m.lk * .4); turnBy(B.head, 0, 1, 0, m.lk * .5); }
 	// ---- knees give way a little when hit in the legs or landing
-	if (dying) wound(m, dying, K);
+	if (dying) wound(m, dying, K); else if (m.wo && !m.wo.fatal && m.wo.zone === 'arm' && clock - m.wt < 9 && !m.act) holdArm(m, smooth(0, .4, clock - m.wt) * (1 - smooth(7.5, 9, clock - m.wt)));
+	if (m.bump) leanIn(m, m.bump);
 	const drop = clamp(m.buckle.x + (dying && !dying.clip ? dying.sag : 0), 0, .42); if (!s.swim && !s.haul) plant(h, m, s, K, drop, yaw, e);
 	if (s.yield || m.kn > .01) kneel(m, s, K, e);
 	if (dying?.knees) toKnees(m, dying, K);
 	if (m.up > 0) { const lo = Math.min(P[1] - .1, P[28] - .03, P[40] - .03, P[46] - .06, P[58] - .06, P[52] - .02, P[64] - .02); for (let i = 1; i < NB * 3; i += 3) P[i] -= lo; } // something always touches the ground while getting up
+	m.fist = m.act && /jab|cross|hook/.test(m.act.clip) || s.guard > .2 ? .95 : speed > 3.5 ? .55 : m.die && m.die !== 'done' ? .6 : 0;
 	finish(h, m, K, dt);
 	return true;
 }
@@ -300,6 +352,7 @@ export function seat(h, s, K) {
 		const [l, r] = s.grips, far = Math.hypot((l[1] + r[1]) / 2 - P[B.armL * 3 + 1], (l[2] + r[2]) / 2 - P[B.armL * 3 + 2]); turnBy(B.spine1, 1, 0, 0, clamp((far - .46) * 1.6, 0, .55)); turnBy(B.neck, 1, 0, 0, -clamp((far - .46) * 1.1, 0, .4));
 		reach(B.armL, B.foreL, B.handL, l[0], l[1] + .045, l[2] - .075, 1, -.6, -.3); reach(B.armR, B.foreR, B.handR, r[0], r[1] + .045, r[2] - .075, -1, -.6, -.3);
 	}
+	if (s.lap) { reach(B.armL, B.foreL, B.handL, .12, .13, .34, 1, -.5, -.5); reach(B.armR, B.foreR, B.handR, -.12, .13, .34, -1, -.5, -.5); } // a passenger: hands on the thighs
 	const w = s.wheel; if (w) { const a = clamp(m.st * 2.2, -1.1, 1.1), r = s.bike ? .28 : .165, c = Math.cos(a) * r, n = Math.sin(a) * r; reach(B.armL, B.foreL, B.handL, w.x + c, w.y - n + .02, w.z - .06, .7, -1, -.1); reach(B.armR, B.foreR, B.handR, w.x - c, w.y + n + .02, w.z - .06, -.7, -1, -.1); }
 	m.q.set(W); m.p[0] = P[0]; m.p[1] = P[1]; m.p[2] = P[2]; m.gun = 0; m.leftGrip = 0; return true;
 }
@@ -318,7 +371,7 @@ function finish(h, m, K, dt) {
 function strike(m, s) {
 	const left = (s.punchL || 0) > (m.lastPunchL || 0) + .3;
 	if (s.melee) m.act = s.blade ? (m.combo++ % 2 ? { clip: 'slashB', from: 0, to: .53, speed: 1.25, mask: STRIKE, out: .15 } : { clip: 'slashA', from: 0, to: .43, speed: 1.1, mask: STRIKE, out: .15 }) : { clip: 'swing', from: .2, to: 1.1, speed: 1.6, mask: STRIKE };
-	else { const c = left ? 'jab' : m.combo++ % 2 && !s.guard ? 'jab' : 'cross'; m.act = { clip: c, from: .08, to: c === 'jab' ? .7 : .8, speed: 1.5, full: 1, out: .2 }; }
+	else { const n = left ? 0 : m.combo++ % 3, c = left ? 'jab' : s.guard ? 'cross' : ['cross', 'jab', 'hook'][n]; m.act = { clip: c, from: .08, to: c === 'jab' ? .7 : c === 'hook' ? .46 : .8, speed: c === 'hook' ? 1.15 : 1.5, full: 1, out: .2 }; }
 	m.actT = 0;
 }
 // shoulders, arms and hands round the weapon. The barrel always points exactly where the shot goes.
@@ -364,6 +417,28 @@ function hold(m, s, K, e) {
 	m.leftGrip = two ? 1 : a;
 }
 // feet on kerbs and steps, for bodies near the camera; hips sink so the lower foot reaches
+// A foot that carries weight stays exactly where it was put down: the recorded steps never fit the real speed, a start, a stop or a
+// bend perfectly, and that small mismatch is what makes feet look like they skate. m.ft: per foot the distance (world, metres) it is held
+// away from the recorded place. Standing still with a foot in the wrong place, the person takes a small step to put it right.
+function holdFeet(h, m, K, c, sn) {
+	const F = m.ft ||= [0, 1].map(() => ({ x: 0, z: 0, ox: 0, oz: 0, up: 0, on: false, lx: 0, lz: 0, st: 0, sx: 0, sz: 0, n: 0 })), dt = Math.max(1e-3, clock - (m.fT ?? clock - .016)); m.fT = clock;
+	const lowest = Math.min(P[49], P[61]), speed = Math.hypot(m.vx, m.vz), still = m.mv < .35 && !m.turnT; let any = false;
+	for (let i = 0; i < 2; i++) {
+		const f = F[i], o = F[1 - i], b = i ? 60 : 48, wx = h.position.x + P[b] * c + P[b + 2] * sn, wz = h.position.z - P[b] * sn + P[b + 2] * c;
+		const v = Math.hypot(wx - f.x, wz - f.z) / dt; f.x = wx; f.z = wz; if (!f.n++ || dt > .2) { f.on = false; f.ox = f.oz = f.st = 0; continue; }
+		const down = P[b + 1] < Math.max(lowest, K.ankle) + .045 && v < .55 + speed * .5;
+		if (f.st > 0) { // the correcting step
+			f.st = Math.max(0, f.st - dt / .3); const k = smooth(0, 1, f.st); f.ox = f.sx * k; f.oz = f.sz * k; f.up = Math.sin(f.st * Math.PI) * .055; f.on = false;
+		} else if (down && !m.turnT) {
+			if (!f.on) { f.on = true; f.lx = wx + f.ox; f.lz = wz + f.oz; }
+			f.ox = f.lx - wx; f.oz = f.lz - wz; const l = Math.hypot(f.ox, f.oz), max = still ? .3 : .2;
+			if (l > max) { const k = max / l; f.ox *= k; f.oz *= k; f.lx = wx + f.ox; f.lz = wz + f.oz; }
+			f.up *= Math.exp(-20 * dt); if (still && speed < .15 && l > .045 && !(o.st > 0)) { f.st = 1; f.sx = f.ox; f.sz = f.oz; }
+		} else { f.on = false; const k = Math.exp(-(m.turnT ? 8 : 13) * dt); f.ox *= k; f.oz *= k; f.up *= k; }
+		if (Math.abs(f.ox) + Math.abs(f.oz) + f.up > .002) any = true;
+	}
+	return any;
+}
 function plant(h, m, s, K, drop, yaw, e) {
 	let dl = 0, dr = 0; const c = Math.cos(yaw), sn = Math.sin(yaw), y0 = h.position.y;
 	if (s.near && ctx && !s.air) {
@@ -371,13 +446,27 @@ function plant(h, m, s, K, drop, yaw, e) {
 		dl = gr(B.footL); dr = gr(B.footR);
 	}
 	m.gl = lerp(m.gl || 0, dl, e(16)); m.gr = lerp(m.gr || 0, dr, e(16)); m.gd = lerp(m.gd || 0, Math.min(0, dl, dr), e(10));
-	const low = m.gd - drop; if (Math.abs(low) + Math.abs(m.gl) + Math.abs(m.gr) < .004) return;
-	const lx = P[48], ly = P[49], lz = P[50], rx = P[60], ry = P[61], rz = P[62];
+	const low = m.gd - drop, held = s.near && !s.air && !s.yield && !(m.up > 0) && !(m.die?.t > m.die?.on) ? holdFeet(h, m, K, c, sn) : (m.ft = null);
+	if (!held && Math.abs(low) + Math.abs(m.gl) + Math.abs(m.gr) < .004) return;
+	let lx = P[48], ly = P[49], lz = P[50], rx = P[60], ry = P[61], rz = P[62];
+	if (held) { const [a, b] = m.ft; lx += a.ox * c - a.oz * sn; lz += a.ox * sn + a.oz * c; ly += a.up; rx += b.ox * c - b.oz * sn; rz += b.ox * sn + b.oz * c; ry += b.up; }
 	for (let i = 0; i < NB; i++) P[i * 3 + 1] += low;
 	QC.set(W.subarray(64, 68)); const fl = QC.slice(), fr = W.slice(80, 84);
-	reach(B.thighL, B.calfL, B.footL, lx, ly + m.gl, lz, .1, 0, 1); reach(B.thighR, B.calfR, B.footR, rx, ry + m.gr, rz, -.1, 0, 1); setRot(B.footL, fl); setRot(B.footR, fr);
+	reach(B.thighL, B.calfL, B.footL, lx, ly + m.gl, lz, .1 + Math.sin(m.legYaw), 0, Math.cos(m.legYaw)); reach(B.thighR, B.calfR, B.footR, rx, ry + m.gr, rz, -.1 + Math.sin(m.legYaw), 0, Math.cos(m.legYaw)); setRot(B.footL, fl); setRot(B.footR, fr);
 }
 
+// nobody walks quite like anybody else: posture, shoulders, how far the toes point out, how wide the arms hang. And everybody breathes,
+// harder after running
+function manner(m, s, dt, speed) {
+	const own = s.look === undefined ? 1 : .35, a = m.r, b = (m.r * 7.3) % 1, c = (m.r * 13.7) % 1, w = own * (1 - m.aim) * (1 - m.crouch);
+	const stoop = (a * a * .16 - .03) * w, toes = (b - .3) * .13 * w, wide = (c - .35) * .16 * w;
+	turnBy(B.spine1, 1, 0, 0, stoop); turnBy(B.neck, 1, 0, 0, -stoop * .7); turnBy(B.thighL, 0, 1, 0, toes); turnBy(B.thighR, 0, 1, 0, -toes);
+	turnBy(B.armL, 0, 0, 1, wide); turnBy(B.armR, 0, 0, 1, -wide);
+	const sway = (b - .5) * .07 * w * m.mv; if (Math.abs(sway) > .003) { const k = Math.sin(m.ph * Math.PI * 2) * sway; turnBy(B.spine1, 0, 0, 1, k); turnBy(B.neck, 0, 0, 1, -k); }
+	m.puff = clamp((m.puff || 0) + dt * (speed > 4.4 ? .16 : -.11), 0, 1); m.br = (m.br || 0) + dt * (.24 + .5 * m.puff);
+	const lung = Math.sin((m.br + m.r) * Math.PI * 2), tired = m.puff * (1 - m.mv), k = (.008 + .034 * m.puff) * lung;
+	turnBy(B.spine1, 1, 0, 0, tired * .16 - k); turnBy(B.neck, 1, 0, 0, k - tired * .05); turnBy(B.clavL, 0, 0, 1, k * 1.3 + m.puff * .02); turnBy(B.clavR, 0, 0, 1, -k * 1.3 - m.puff * .02);
+}
 // in the water: treading on the spot, or stretched out in a crawl whose strokes go with the speed
 function swimming(m, s, dt, speed, e) {
 	m.sw = lerp(m.sw || 0, s.swim ? 1 : 0, e(6)); if (m.sw < .01) { m.sw = 0; return; }
@@ -389,25 +478,33 @@ function swimming(m, s, dt, speed, e) {
 // ================================================================ dying on the feet
 // Only a shot to the head, a blast, a car or being off balance already drops somebody on the spot. Everybody else needs a moment:
 // a few failing steps with the hands on the wound, sinking to the knees, or a recorded collapse; then the weight takes over (startFall)
-function howToDie(m, s) {
-	const hit = m.hit && clock - m.hit.t < .35 ? m.hit : null, r = Math.random(); m.lastDie = null;
-	if (!data || m.first || s.fall > 0 || s.down || s.air || s.swim || s.fp || m.up > 0 || m.crouch > .4 || m.kn > .3 || m.sw > .1 || hit && (hit.power > 4.2 || hit.h > 1.4) || r < .14) return 'done';
-	const still = Math.hypot(m.vx, m.vz) < 1.2, h = hit ? clamp(hit.h, .95, 1.28) : 1.2, x = hit ? clamp(hit.side, -.16, .16) : 0;
-	const d = { t: 0, len: .55 + Math.random() * .5, h, x, sag: 0, arms: r < .8 ? 1 : .45, one: Math.random() < .4, vx: m.vx * .75 + (hit ? hit.x * .34 : 0), vz: m.vz * .75 + (hit ? hit.z * .34 : 0) };
-	if (still && r < .4) { d.clip = 'death'; d.from = .1; d.len = .66 + Math.random() * .12; d.vx *= .3; d.vz *= .3; }
-	else if (still && r < .78) { d.knees = .4 + Math.random() * .25; d.len = d.knees + .55 + Math.random() * .7; }
+function howToDie(m, s, owner) {
+	const hit = m.hit && clock - m.hit.t < .35 ? m.hit : null, r = Math.random(), head = owner?.wound?.fatal && m.wo === owner.wound && owner.wound.zone === 'head'; m.lastDie = null;
+	if (!data || m.first || s.fall > 0 || s.down || s.air || s.swim || s.fp || m.up > 0 || m.crouch > .4 || m.kn > .3 || m.sw > .1 || head || hit && (hit.power > 4.2 || hit.h > 1.42) || r < .02) return 'done';
+	const h = hit ? clamp(hit.h, .95, 1.28) : 1.2, x = hit ? clamp(hit.side, -.16, .16) : 0, on = 1 + Math.random() * 2; // seconds on the feet
+	const d = { t: 0, on, len: on, h, x, sag: 0, arms: 1, one: Math.random() < .35, vx: m.vx * .75 + (hit ? hit.x * .42 : 0), vz: m.vz * .75 + (hit ? hit.z * .42 : 0), px: hit ? hit.x / hit.power : 0, pz: hit ? hit.z / hit.power : 0, tx: 0, tz: 0, next: .4, spin: 0 };
+	if (r < .27) { d.clip = 'death'; d.from = .34; d.len = on + .46 + Math.random() * .12; }
+	else if (r < .8) { d.knees = on; d.len = on + .8 + Math.random() * 1.5; }
 	m.lastDie = d; return d;
 }
-// the last steps really move the body, so the feet walk instead of sliding
+// the last steps really move the body, so the feet walk instead of sliding: from one lurch to the next, further and further off balance
 function staggerOn(h, m, d, owner, dt) {
-	const k = Math.exp(-dt * (d.clip || d.t > (d.knees ?? 9) ? 9 : 2.1)); d.vx *= k; d.vz *= k; d.sag = .3 * smooth(.1, d.knees || d.len, d.t) ** 2;
-	const p = owner?.pos; if (!p) return;
-	p.x += d.vx * dt; p.z += d.vz * dt; owner.collide?.(.34); h.position.x = p.x; h.position.z = p.z;
+	const p = owner?.pos, up = d.t < d.on;
+	if (up && (d.next -= dt) <= 0) {
+		d.next = .35 + Math.random() * .5; const a = Math.random() * 6.28, v = .5 + Math.random() * 1.3, k = d.t < 1 ? .7 : .25; // first mostly the way the bullet pushed
+		d.tx = Math.sin(a) * v + d.px * k; d.tz = Math.cos(a) * v + d.pz * k; d.spin = (Math.random() - .5) * 2.4;
+	}
+	const k = 1 - Math.exp(-dt * (up ? 3.6 : 9)); d.vx += ((up ? d.tx : 0) - d.vx) * k; d.vz += ((up ? d.tz : 0) - d.vz) * k; if (!up) d.spin *= 1 - k;
+	d.sag = (.07 + .06 * Math.sin(d.t * 4.3 + m.r * 9)) * smooth(0, .5, d.t) + .2 * smooth(d.on * .4, d.on, d.t) ** 2;
+	if (!p) return;
+	p.x += d.vx * dt; p.z += d.vz * dt; owner.collide?.(.34); h.position.x = p.x; h.position.z = p.z; if (owner.yaw !== undefined) { owner.yaw += d.spin * dt; h.rotation.y = owner.yaw; }
 }
 // curled round the wound, a hand (or both) pressed on it, the head sinking
 function wound(m, d, K) {
-	const w = smooth(.06, .34, d.t) * (d.clip ? 1 - smooth(.45, .8, d.t) : 1) * d.arms, sink = smooth(.2, 1.2, d.t), low = d.h < 1.12 ? 1 : .6;
-	if (!d.clip) { turnBy(B.spine1, 1, 0, 0, (.2 + .3 * sink) * low * w); turnBy(B.spine2, 0, 0, 1, -d.x * 1.6 * w); turnBy(B.neck, 1, 0, 0, .15 * w + .45 * sink); turnBy(B.head, 0, 0, 1, Math.sin(d.t * 5 + m.r * 9) * .08); }
+	const w = smooth(.06, .34, d.t) * (d.clip ? 1 - smooth(.3, .6, d.t - d.on) : 1) * d.arms, sink = smooth(.2, 1.6, d.t), low = d.h < 1.12 ? 1 : .6;
+	if (d.t < d.on + .2) { const g = smooth(0, .4, d.t) * (1 - smooth(d.on - .15, d.on + .2, d.t)); turnBy(0, 0, 0, 1, Math.sin(d.t * 3.7 + m.r * 9) * .2 * g); turnBy(0, 1, 0, 0, (.06 + Math.sin(d.t * 2.6 + m.r * 5) * .12) * g); turnBy(B.spine2, 0, 1, 0, Math.sin(d.t * 3.1 + m.r * 7) * .24 * g); } // cannot find the balance any more
+	if (d.knees && d.t > d.on) { const g = smooth(d.on, d.on + .5, d.t); turnBy(B.spine1, 1, 0, 0, Math.sin(d.t * 2.9 + m.r * 6) * .24 * g); turnBy(B.spine1, 0, 0, 1, Math.sin(d.t * 2.1 + m.r * 4) * .2 * g); }
+	if (!d.clip || d.t < d.on) { turnBy(B.spine1, 1, 0, 0, (.24 + .34 * sink) * low * w); turnBy(B.spine2, 0, 0, 1, -d.x * 1.6 * w); turnBy(B.neck, 1, 0, 0, .15 * w + .45 * sink); turnBy(B.head, 0, 0, 1, Math.sin(d.t * 5 + m.r * 9) * .08); }
 	// the place on the body itself, wherever the chest has turned to
 	const b = (d.h > 1.12 ? B.spine2 : B.spine1) * 3, c = B.neck * 3, ux = P[c] - P[b], uy = P[c + 1] - P[b + 1], uz = P[c + 2] - P[b + 2], l = Math.hypot(ux, uy, uz) || 1, up = (d.h - (d.h > 1.12 ? 1.2 : 1.05)) / l;
 	const y = P[b + 1] + uy * up - uz / l * .13, z = P[b + 2] + uz * up + uy / l * .15, x = P[b] + ux * up + d.x, left = d.x > 0 ? 1 : 0; // a hand goes across to the other side
@@ -435,6 +532,7 @@ function startFall(h, m, s, K) {
 	const push = hit || (() => { const f = (s.fallDir || 1) * 1.6, c = Math.cos(h.rotation.y), n = Math.sin(h.rotation.y); return { x: -n * f, y: 0, z: -c * f, h: 1.3, side: 0, power: 1.6 }; })();
 	const spent = s.dead && m.lastDie; // staggered first: no second blow, only the weight of the body going over
 	m.rag = RD.make(h, P, W, K, { vx: m.vx, vz: m.vz, joints: m.jt && clock - m.jt < .1 ? m.jv : null }, spent ? topple(h, m) : push, clock); m.lastDie = null;
+	m.writhe = spent ? clock + 1.5 + Math.random() * 4.5 : 0; m.bump = null; // not dead yet: some seconds of pain on the ground
 	m.up = 0; m.fade = 0; m.act = null; m.land = 0; m.hit = null; for (const k of ['pitch', 'roll', 'twist', 'neck', 'buckle', 'shL', 'shR', 'kick', 'rise']) { m[k].x = 0; m[k].v = 0; }
 	m.t0 = clock; m.x = h.position.x; m.z = h.position.z; m.upAt = s.fall > 0 ? Math.min(1.35, s.fall * .55) : 0; m.frozen = false;
 }
@@ -442,6 +540,7 @@ function lie(h, m, s, K, owner, dt) {
 	const R = m.rag, up = !s.dead && !s.down && !(s.fall > m.upAt);
 	if (!up) {
 		if (R.asleep && m.frozen) { place(h, R, owner); W.set(m.q); P.set(m.p); return true; }
+		if (s.dead && clock < m.writhe && clock > (R.squirm ||= clock + .7)) { const k = (m.writhe - clock) / 5; R.squirm = clock + .6 + (1 - k) * .9 + Math.random() * .6; RD.squirm(R, .5 + k * .4); m.pain = .5 + k * .5; }
 		if (s.down && !s.dead && clock > (R.squirm || 0)) { R.squirm = clock + .7 + Math.random() * 1.1; RD.squirm(R); } // in pain
 		place(h, R, owner); RD.read(R, h, K, W, P); m.eye = RD.eye(R) - h.position.y; m.q.set(W); m.p.set(P.subarray(0, 3)); m.frozen = R.asleep; m.x = h.position.x; m.z = h.position.z; m.vx = m.vz = m.ax = m.az = 0; return true;
 	}
