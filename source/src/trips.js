@@ -1,0 +1,37 @@
+// Things to do in the new districts, in one place for main.js: the sightseeing flight and jump (airtour.js), sneaking into the army
+// base (raid.js), races (rally.js), the games at the amusement park (fair.js), and the phone page that lists them all.
+import { world, groundY } from './world.js';
+import { createJump } from './airtour.js';
+import { createRaid } from './raid.js';
+import { createRally } from './rally.js';
+import { createFair } from './fair.js';
+
+export function createTrips(c) {
+	const { S, game } = c; c.world = world; c.groundY = groundY;
+	const jump = createJump(c), raid = createRaid(c), rally = createRally(c), fair = createFair(c), T = world.airTour;
+	T.exit = s => { if (!s.on) return false; if (jump.high(s)) { jump.leave(s); return true; } if (s.st.P.now.fly < 0) return false; c.toast('지금은 내릴 수 없어요'); return true; };
+	T.hint = s => s.st.P.now.fly < 0 ? `${T.name} · ${Math.ceil(-s.st.P.now.fly)}초 뒤 출발 · <kbd>F</kbd> 내리기` : jump.high(s) ? '<kbd>F</kbd> 스카이다이빙 · <kbd>V</kbd> 창가 자리 / 밖에서 보기' : `${T.name} · <kbd>V</kbd> 창가 자리 / 밖에서 보기`;
+	const starts = rally.starts(), G = raid.start();
+	for (const s of starts) world.landmarks.push({ name: s.name, x: s.x, z: s.z }); world.landmarks.push({ name: '군부대 잠입', x: G.x, z: G.z });
+	for (const s of [...starts, { ...G, red: true }, ...['bump', 'range', 'hoop', 'tower'].map(k => world.fair[k]), T]) c.marker(s.x, groundY(s.x, s.z), s.z, s.red ? 0xff4a3a : 0x4adfff);
+	const LIST = () => [
+		['✈️ 여객기 시내 관광', `표 ${c.fmt(500)} · 하늘에서 뛰어내려 표적에 내리면 최대 ${c.fmt(30000)}${S.dropBest == null ? '' : ` · 최고 ${S.dropBest}m`}`, T],
+		['🪖 군부대 잠입', `기밀 서류 3개 · 안 들키면 ${c.fmt(350000)}${S.raids ? ` · 성공 ${S.raids}번` : ''}`, G],
+		...starts.map(s => ['🏁 ' + s.name, `상대 3명 · 1등 ${c.fmt(40000)}${rally.record(s.id) ? ` · 최고 ${rally.record(s.id)}` : ''}`, s]),
+		['🎡 미니게임 마당', `응애랜드 · 범퍼카, 사격장, 농구, 망치${S.fair ? ` · 최고 ${['bump', 'range', 'hoop', 'tower'].map(k => S.fair[k] || 0).join(' / ')}점` : ''}`, world.fair.range],
+		...world.rides.filter(r => r !== T).map(r => ['🎢 ' + r.name, `표 ${c.fmt(r.price)}`, r]),
+	];
+	return {
+		jump, raid, rally, fair,
+		update(dt) {
+			const s = game.seat, up = s?.on && s.r === T; jump.aboard(!!up); T.cabin(up ? s.st : null, !!up && S.view === 'first'); if (up && S.view === 'first' && T.saw !== 'first') { const p = c.player(); p.camYaw = p.yaw + 1.02; p.camPitch = -.12; } T.saw = up ? S.view : ''; if (up) c.player().model.visible = S.view !== 'first'; else if (T.was) c.player().model.visible = true; T.was = up;
+			return rally.update(dt) || raid.update(dt) || jump.update(dt) || fair.update();
+		},
+		hold: dt => fair.hold(dt),
+		prompt: () => fair.prompt() || rally.prompt() || raid.prompt(),
+		icons: () => [...rally.icons(), ...raid.icons(), ...jump.icons()],
+		app(id) { if (id !== 'todo') return false; const sc = c.phonePage('할 거리', '누르면 가는 길을 지도에 표시해요.'); for (const [t, d, q] of LIST()) c.phoneBtn(sc, t, d, null, true, () => { c.setWaypoint(null); c.setWaypoint(q.x, q.z); c.closePhone(); c.toast(`🧭 ${t} 길을 표시했어요`); }); return true; },
+		get busy() { return raid.on || rally.on || fair.on || jump.on; },
+		stop() { raid.stop(); rally.stop(); fair.stop(); jump.stop(); },
+	};
+}

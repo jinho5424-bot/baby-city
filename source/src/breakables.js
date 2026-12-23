@@ -2,6 +2,7 @@
 // Props stay in their instanced meshes until something hits them; only then one becomes a body of its own, and it returns once the player is away.
 import * as THREE from 'three';
 import { world, solidsNear, groundY } from './world.js';
+import { softNear } from './shapes.js';
 import { crackLines } from './debris.js';
 
 const V3 = THREE.Vector3, rand = Math.random, clamp = THREE.MathUtils.clamp;
@@ -26,6 +27,7 @@ export function createBreakables({ scene, fx, mobile, smoke, sound, player }) {
 			const m = new THREE.Matrix4(); im.getMatrixAt(i, m);
 			const p = { key, K: KIND[key], m, x: m.elements[12], z: m.elements[14], broken: false, hp: 3 };
 			if (p.K.solid) p.solid = solidsNear(p.x, p.z, 1).find(s => s.kind === p.K.solid && Math.abs((s.x0 + s.x1) / 2 - p.x) < .06 && Math.abs((s.z0 + s.z1) / 2 - p.z) < .06);
+			if (!p.solid) p.solid = softNear(p.x, p.z, .2).find(s => s.src?.[0][0] === key && Math.abs(s.src[0][1][s.src[0][2] + 12] - p.x) < .02 && Math.abs(s.src[0][1][s.src[0][2] + 14] - p.z) < .02); // hydrants, parasols
 			props.push(p); const c = cellOf(p.x, p.z); if (!grid.has(c)) grid.set(c, []); grid.get(c).push(p);
 		}
 	}
@@ -169,12 +171,8 @@ export function createBreakables({ scene, fx, mobile, smoke, sound, player }) {
 		// a car or a blast against a wall
 		smashPanes(p, r, v, max = 6) { let n = 0; for (const q of paneAt(p, r)) if (n < max && breakPane(q, v)) n++; return n; },
 		propAt(p, r = .12) { let best = null; near(p.x, p.z, 1, q => { const K = q.K, w = q.key === 'bench' ? 1 : K.r; if (p.y < K.h + .3 && Math.hypot(q.x - p.x, q.z - p.z) < w + r) best = q; }); return best; },
-		// props without a collision box (hydrants, parasols) can still be shot: distance along the ray
-		ray(o, d, max) {
-			let best = null, t = Math.min(max, 90);
-			for (let s = 0; s <= t; s += CELL / 2) near(o.x + d.x * s, o.z + d.z * s, CELL / 2, p => { if (p.solid) return; const dx = p.x - o.x, dz = p.z - o.z, l2 = d.x * d.x + d.z * d.z, k = (dx * d.x + dz * d.z) / (l2 || 1); if (k < 0 || k > t) return; const y = o.y + d.y * k; if (y < 0 || y > p.K.h || Math.hypot(o.x + d.x * k - p.x, o.z + d.z * k - p.z) > p.K.r) return; t = k; best = { t: k, prop: p }; });
-			return best;
-		},
+		// the prop whose model stands exactly here
+		at(key, x, z) { let b = null; if (KIND[key]) near(x, z, .1, q => { if (q.key === key && Math.abs(q.x - x) < .02 && Math.abs(q.z - z) < .02) b = q; }); return b; },
 		shot(p, point, dir, dmg) {
 			p.hp -= dmg / 30; const wood = p.K.mat === 'wood';
 			if (wood) fx.chip(point, _v.copy(dir).multiplyScalar(-1.5).clone(), 2.5, 0xa98455, 6, .05); else for (let i = 0; i < 5; i++) fx.spark(point, new V3(-dir.x * 2 + (rand() - .5) * 4, rand() * 3, -dir.z * 2 + (rand() - .5) * 4), 0xffd080);

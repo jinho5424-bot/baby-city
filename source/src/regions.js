@@ -15,18 +15,25 @@ function canvas(w, h, draw) { const c = document.createElement('canvas'); c.widt
 const tiled = (c, srgb = true) => { const t = T.canvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; if (!srgb) t.colorSpace = THREE.NoColorSpace; return t; };
 // facades: one texture tile is 4 floors high and 4 windows wide. Which windows are lit at night is worked out per window in the shader
 function facade(night, draw, o) {
-	const map = tiled(canvas(512, 512, (g, w) => draw(g, w / 4, false))), mask = tiled(canvas(256, 256, (g, w) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, w); draw(g, w / 4, true); }), false);
-	const m = new THREE.MeshStandardMaterial({ map, emissiveMap: mask, emissive: 0xffffff, vertexColors: true, metalnessMap: mask, roughnessMap: null, ...o });
+	const map = tiled(canvas(1024, 1024, g => { g.scale(2, 2); draw(g, 128, false); })), mask = tiled(canvas(256, 256, (g, w) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, w); draw(g, w / 4, true); }), false);
+	const deep = canvas(512, 512, (g, w) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, w); g.filter = 'blur(1.2px) invert(1)'; g.drawImage(mask.image, 0, 0, w, w); }), { lit = .4, cool = '.3', ...look } = o; // the glass lies deeper than what holds it
+	const m = new THREE.MeshStandardMaterial({ map, normalMap: T.normalFrom(deep, 2.2), emissiveMap: mask, emissive: 0xffffff, vertexColors: true, metalnessMap: mask, roughnessMap: null, ...look });
 	m.onBeforeCompile = s => {
 		s.uniforms.uNight = night;
-		s.fragmentShader = 'uniform float uNight;\n' + s.fragmentShader
-			.replace('#include <metalnessmap_fragment>', `float metalnessFactor = metalness * texture2D(metalnessMap, vMetalnessMapUv).r;`)
+		s.fragmentShader = 'uniform float uNight; float fGlass = 0.; vec2 fTilt = vec2(0.);\n' + s.fragmentShader
+			.replace('#include <color_fragment>', `#include <color_fragment>
+				{ vec2 u = vMapUv * 4., c = floor(u), f = fract(u); float far = 1. - smoothstep(.12, .4, max(fwidth(u.x), fwidth(u.y))), a = fract(sin(dot(c, vec2(41.3, 289.1))) * 9187.3), b = fract(a * 57.3);
+				fGlass = texture2D(metalnessMap, vMapUv).r; fTilt = (vec2(a, b) - .5) * .035 * fGlass * far; // no two panes hang quite alike, so each mirrors its own bit of the city
+				float blind = step(.66, a) * step(1. - (.15 + .55 * b), f.y) * fGlass * far; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42, .41, .38) * (.8 + .3 * step(.5, fract(f.y * 26.))), blind * .55); fGlass *= 1. - .55 * blind;
+				diffuseColor.rgb *= mix(1., .86 + .28 * b, fGlass * far); }`)
+			.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize(normal + vec3(fTilt, 0.));')
+			.replace('#include <metalnessmap_fragment>', `float metalnessFactor = metalness * fGlass;`)
 			.replace('#include <roughnessmap_fragment>', `float roughnessFactor = mix(.85, roughness, texture2D(metalnessMap, vMetalnessMapUv).r);`)
 			.replace('#include <roughnessmap_fragment>', '')
 			.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-				{ vec2 c = floor(vEmissiveMapUv * 4.); float h = fract(sin(dot(c, vec2(12.9898, 78.233))) * 43758.5453); totalEmissiveRadiance *= step(h, ${((o.lit || .4) * .7).toFixed(2)}) * uNight * (.035 + .16 * pow(fract(h * 91.7), 2.)) * mix(vec3(1., .74, .44), vec3(.72, .86, 1.), step(${o.cool || '.3'}, h)); }`);
+				{ vec2 c = floor(vEmissiveMapUv * 4.); float h = fract(sin(dot(c, vec2(12.9898, 78.233))) * 43758.5453); totalEmissiveRadiance *= step(h, ${(lit * .7).toFixed(2)}) * uNight * (.035 + .16 * pow(fract(h * 91.7), 2.)) * mix(vec3(1., .74, .44), vec3(.72, .86, 1.), step(${cool}, h)); }`);
 	};
-	delete m.lit; delete m.cool; return m;
+	return m;
 }
 function materials(M, night) {
 	const glassy = (tint, line) => (g, s, mask) => { for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const k = (i * 7 + j * 13) % 5; g.fillStyle = mask ? '#fff' : tint[k]; g.fillRect(i * s + s * .02, j * s + s * .16, s * .96, s * .82); if (mask) { g.fillStyle = '#ddd'; g.fillRect(i * s, j * s, s, s * .14); } else { g.fillStyle = line; g.fillRect(i * s, j * s, s, s * .14); g.fillRect(i * s - 1, j * s, 3, s); } } };

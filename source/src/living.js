@@ -61,7 +61,7 @@ export function createLiving(base) {
 
 	// ------------------------------------------------ indoor rooms
 	function openZone(z) {
-		const p = base.player(); z.back = z.back.clone(); game.inside = z; world.zone = { solids: z.solids, h: z.h }; scene.add(z.group);
+		const p = base.player(); z.back = z.back.clone(); game.inside = z; world.zone = { solids: z.solids, h: z.h, group: z.group }; scene.add(z.group);
 		base.hideCity(); base.setFar(70);
 		p.pos.copy(z.spawn); p.vel.set(0, 0, 0); p.onGround = true; p.yaw = p.camYaw = z.yaw; p.camPitch = -.08; base.snap(); base.mouse.right = false;
 		toast(z.name);

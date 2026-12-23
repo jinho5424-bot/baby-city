@@ -12,6 +12,8 @@ import * as MO from './motion.js';
 import { Mqtt } from './mqtt.js';
 import { door } from './door.js';
 import { nameTag } from './names.js';
+import { rayHuman } from './hitbox.js';
+import { rayCar, rayObject } from './shapes.js';
 
 export const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
 const QB = typeof location !== 'undefined' && new URLSearchParams(location.search).get('broker');
@@ -264,7 +266,7 @@ export function createOnline(ctx) {
 				r.walkT += dt * Math.min(moved, 9) * 2.9;
 				r.k += ((m.k ?? 0) - r.k) * Math.min(1, dt * 10); r.run += ((m.r ?? 0) - r.run) * Math.min(1, dt * 6); r.aim += ((m.a ?? 0) - r.aim) * Math.min(1, dt * 14);
 				const h = r.model; h.visible = cam.distanceTo(r.pos) < 260; if (!h.userData.rig) showHuman(h, cam.distanceTo(r.pos) < 25 ? 'near' : 'far');
-				const near = h.visible && cam.distanceTo(r.pos) < (ctx.avDist?.() || 0); if (near) { AS.wantAvatarIdx(h, m.bd ?? hash(m.n || '') % AS.PEOPLE.length, true); if (h.userData.rig) CU.put(h, r.lk, m.ad, now / 1000, AS); if (h.userData.rig) AS.avatarShadow(h, cam.distanceTo(r.pos) < 30); } else if (h.userData.rig) AS.releaseAvatar(h);
+				const near = h.visible && cam.distanceTo(r.pos) < (ctx.avDist?.() || 0); if (near) { AS.wantAvatarIdx(h, m.bd ?? hash(m.n || '') % AS.CITIZENS.length, true); if (h.userData.rig) CU.put(h, r.lk, m.ad, now / 1000, AS); if (h.userData.rig) AS.avatarShadow(h, cam.distanceTo(r.pos) < 30); } else if (h.userData.rig) AS.releaseAvatar(h);
 				h.position.copy(r.pos); h.rotation.set(0, r.yaw, 0);
 				const wt = m.w && m.w !== 'fist' && !m.sw ? m.w : null;
 				if (wt && !r.guns[wt] && h.userData.handR) { const gun = MD.makeGun(wt); gun.position.set(0, -.08, .02); gun.rotation.set(Math.PI / 2, 0, 0); h.userData.handR.add(gun); r.guns[wt] = gun; }
@@ -282,36 +284,15 @@ export function createOnline(ctx) {
 	}
 
 	// ray vs remote players (for PvP shooting): returns { t, remote, car }
-	function rayHit(o, d, maxT) {
+	function rayHit(o, d, maxT, fat = .012) { // fat: wider limbs, for fists and touch screens
 		let best = { t: maxT };
 		for (const r of remotes.values()) {
 			if (r.s?.d) continue;
-			if (r.air) { // a generous ball around the airframe
-				const R = 5, oc = new V3(r.pos.x, r.pos.y + 2, r.pos.z).sub(o), b = oc.dot(d), q = oc.lengthSq() - b * b;
-				if (b > 0 && q < R * R) { const t = b - Math.sqrt(R * R - q); if (t < best.t) best = { t: Math.max(0, t), remote: r, air: true }; }
-			} else if (r.car) {
-				const V = r.car.V, inv = new THREE.Matrix4().makeRotationY(-r.car.a);
-				const lo = o.clone().sub(r.pos).applyMatrix4(inv), ld = d.clone().applyMatrix4(inv);
-				const t = rayBoxT(lo, ld, -V.W / 2, .25, -V.L / 2, V.W / 2, V.H, V.L / 2);
-				if (t < best.t) best = { t, remote: r, car: true };
-			} else {
-				for (let i = 0; i < 4; i++) {
-					const c = new V3(r.pos.x, r.pos.y + .32 + 1.11 * i / 3, r.pos.z);
-					const oc = o.clone().sub(c), b = oc.dot(d), cc = oc.lengthSq() - .1024, disc = b * b - cc;
-					if (disc > 0) { const t = -b - Math.sqrt(disc); if (t > 0 && t < best.t) best = { t, remote: r, head: i === 3 }; }
-				}
-			}
+			if (r.air) { const h = rayObject(r.air, o, d, best.t); if (h) best = { t: h.t, remote: r, air: true }; }
+			else if (r.car) { const t = rayCar(r.car.V, r.car.obj.userData, r.pos, r.car.a, o, d, best.t); if (t < best.t) best = { t, remote: r, car: true }; }
+			else { const h = rayHuman(r.model, r.pos, o, d, best.t, 1, fat); if (h) best = { t: h.t, remote: r, head: h.zone === 'head' }; }
 		}
 		return best.remote ? best : null;
-	}
-	function rayBoxT(o, d, x0, y0, z0, x1, y1, z1) {
-		let tmin = 0, tmax = Infinity;
-		for (const [oa, da, a0, a1] of [[o.x, d.x, x0, x1], [o.y, d.y, y0, y1], [o.z, d.z, z0, z1]]) {
-			if (Math.abs(da) < 1e-9) { if (oa < a0 || oa > a1) return Infinity; continue; }
-			let t0 = (a0 - oa) / da, t1 = (a1 - oa) / da; if (t0 > t1) [t0, t1] = [t1, t0];
-			tmin = Math.max(tmin, t0); tmax = Math.min(tmax, t1); if (tmin > tmax) return Infinity;
-		}
-		return tmin;
 	}
 
 	return {

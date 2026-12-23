@@ -148,15 +148,26 @@ export const EARS = [
 export const WORN = [['hat', '모자', HATS, '#24324a'], ['glasses', '안경', GLASSES, '#16171a'], ['ears', '귀', EARS, '#d8d8dc']];
 
 // put on what is listed, e.g. { hat: ['cap', '#b03030'] }; rebuilds only what changed
-export function dress(h, w = {}, hideHair = null) {
+export function dress(h, w = {}) {
 	const R = h.userData.rig; if (!R) return;
 	const key = WORN.map(([k]) => (w[k] || []).join()).join('|'); if (R.wornKey === key) return; R.wornKey = key;
 	R.worn?.traverse(o => { if (o.material?.from) o.material.dispose(); }); R.worn?.parent?.remove(R.worn); R.worn = null;
-	const list = WORN.flatMap(([k, , L]) => { const d = L.find(q => q[0] === w[k]?.[0]); return d ? [[d, w[k][1], k]] : []; }); hideHair?.(h, !!list.find(q => q[2] === 'hat')); if (!list.length) return;
+	const list = WORN.flatMap(([k, , L]) => { const d = L.find(q => q[0] === w[k]?.[0]); return d ? [[d, w[k][1], k]] : []; }); const hat = list.find(q => q[2] === 'hat')?.[0][0]; trim(R, hat && hat !== 'crown'); if (!list.length) return;
 	const r = restOf(R.src), D = headSize(r), g = new THREE.Group(), box = new THREE.Group(); for (const [d, c] of list) g.add(item(R.src, D, d, c || '#222222'));
 	g.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
 	g.position.set(r.head.x, r.eyeY, r.head.z); if (r.fwd < 0) g.rotation.y = Math.PI;
 	box.add(g); box.matrixAutoUpdate = false; R.worn = box; R.headBone.add(box); fit(h);
+}
+// under a hat only what is below its edge is kept: the same meshes, without the triangles that would poke through
+const cut = new WeakMap();
+function trim(R, on) { R.av.traverse(o => { if (o.isSkinnedMesh && !/vest/i.test(o.name)) { o.userData.full ||= o.geometry; o.geometry = on ? under(R, o, o.userData.full) : o.userData.full; } }); }
+function under(R, o, G) {
+	let g = cut.get(G); if (g) return g; const r = restOf(R.src), P = G.attributes.position, I = G.attributes.skinIndex, S = o.skeleton, inv = S.plainInverses || S.boneInverses, m = new M4(), v = new V3(), up = [], low = o.material.name === 'hair' ? 0 : .012;
+	const names = S.bones.map(b => b.name.replace(/^Bip01[ _]?/, '').replace(/_/g, ' '));
+	for (let i = 0; i < P.count; i++) { const n = names[I.getX(i)]; if (!r.W[n]) { up.push(false); continue; } v.fromBufferAttribute(P, i).applyMatrix4(o.bindMatrix).applyMatrix4(m.multiplyMatrices(r.W[n], inv[I.getX(i)])); up.push(v.y > r.eyeY + low + ((v.z - r.head.z) * r.fwd > .05 ? .038 : .046)); }
+	const idx = [], X = G.index; for (let i = 0; i < X.count; i += 3) { const a = X.getX(i), b = X.getX(i + 1), c = X.getX(i + 2); if (low ? !(up[a] && up[b] && up[c]) : !(up[a] || up[b] || up[c])) idx.push(a, b, c); }
+	if (idx.length === X.count) g = G; else { g = new THREE.BufferGeometry(); for (const k in G.attributes) g.setAttribute(k, G.attributes[k]); g.setIndex(idx); }
+	cut.set(G, g); return g;
 }
 function headSize(r) {
 	const S = r.slices.filter((s, i) => i >= 6 && s.x); const rx = Math.max(.07, ...S.map(s => s.x)), z0 = Math.min(...S.map(s => s.z0)), z1 = Math.max(...S.map(s => s.z1));
@@ -193,10 +204,12 @@ export function put(h, text, admin, time, AS) {
 	const R = h.userData.rig; if (!R) return; text ||= '';
 	let L = looks.get(text); if (!L) { if (looks.size > 60) looks.clear(); looks.set(text, L = decode(text)); }
 	const G = admin ? L.glow : null;
-	if (R.look !== text) { R.look = text; R.glowed = false; shape(h, L.s); dress(h, L.w, AS.hideHair); if (!G) AS.wear(h, L.c); }
+	if (R.dyed === undefined) R.dyed = !!AS.canDye(h)?.hair; // some heads have hair the dye would only half cover
+	const C = R.dyed || !L.c.hair ? L.c : { ...L.c, hair: null };
+	if (R.look !== text) { R.look = text; R.glowed = false; shape(h, L.s); dress(h, L.w); if (!G) AS.wear(h, C); }
 	else if (!G && !R.glowed) return;
-	if (!G) { R.glowed = false; AS.wear(h, L.c); return; }
+	if (!G) { R.glowed = false; AS.wear(h, C); return; }
 	R.glowed = true; const glow = {}, one = i => G.mode === 'rainbow' ? '#' + col.setHSL((time * .15 + i * .12) % 1, 1, .5).getHexString() : G.color;
-	GLOW_PARTS.forEach((k, i) => { if (G[k]) glow[k] = one(i); });
-	AS.wear(h, { ...L.c, glow, glowPower: G.mode === 'pulse' ? 1.1 + Math.sin(time * 2.6) * .8 : 1.6 });
+	GLOW_PARTS.forEach((k, i) => { if (G[k] && (k !== 'hair' || R.dyed)) glow[k] = one(i); });
+	AS.wear(h, { ...C, glow, glowPower: G.mode === 'pulse' ? 1.1 + Math.sin(time * 2.6) * .8 : 1.6 });
 }

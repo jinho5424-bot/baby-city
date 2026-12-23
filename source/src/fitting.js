@@ -8,7 +8,7 @@ import { assetUrl } from './offline.js';
 
 const SW = {
 	top: ['#e9e6df', '#1f2328', '#b8393a', '#2f6fa8', '#3f8a5a', '#e3b23c', '#644c82', '#e07aa8'], bottom: ['#252c39', '#414e60', '#c8b48a', '#1b1b1b', '#5a6b4a', '#7a3030', '#e9e6df'], shoes: ['#f2f2f2', '#1b1715', '#b83030', '#2f6fa8', '#5a2e1a', '#e3b23c'],
-	hair: ['#1c1a1e', '#55352c', '#92513a', '#d8b25c', '#c6c5c3', '#e07aa8', '#3a6fd8', '#4aa86a'], skin: ['#f0c9ac', '#e0ac85', '#c68a62', '#a06a45', '#75482d', '#4c2e1e'], glow: ['#00e5ff', '#ff2bd6', '#39ff5a', '#ffd000', '#ff3b2f', '#7a5cff', '#ffffff'],
+	hair: ['#1c1a1e', '#55352c', '#92513a', '#d8b25c', '#c6c5c3', '#e07aa8', '#3a6fd8', '#4aa86a'], skin: ['#dcae90', '#c89270', '#b07a55', '#8a5a3a', '#65402a', '#45291a'], glow: ['#00e5ff', '#ff2bd6', '#39ff5a', '#ffd000', '#ff3b2f', '#7a5cff', '#ffffff'],
 };
 const TABS = [['who', '캐릭터'], ['color', '색'], ['body', '체형'], ['face', '얼굴'], ['worn', '액세서리'], ['glow', '✨ 관리자']];
 
@@ -50,7 +50,7 @@ export function createFitting(c) { // c: { S, $, save, toast, renderer, scene, p
 	}
 	function who() {
 		const grid = el('div', 'charGrid', null, box);
-		for (const i of AS.CITIZENS || AS.PEOPLE.keys()) {
+		for (const i of AS.CITIZENS) {
 			const on = i === body(), name = AS.PEOPLE_LABELS[i], b = el('button', on ? 'on' : '', `<img src="${assetUrl(`assets/mugs/${String(i).padStart(2, '0')}.webp`)}" alt="" loading="lazy">${on ? '지금 나' : name}`, grid);
 			b.onclick = async () => {
 				if (i === body()) { wanted = -1; return; }
@@ -64,7 +64,7 @@ export function createFitting(c) { // c: { S, $, save, toast, renderer, scene, p
 	function color() {
 		const L = look(), can = me?.userData.rig ? AS.canDye(me) : null;
 		for (const [k, n] of CU.PARTS) {
-			if (can && !(Array.isArray(can) ? can.includes(k) : can[k])) { if (k !== 'shoes') el('p', 'fitN', k === 'hair' ? '이 캐릭터는 머리색을 바꿀 수 없어요.' : `이 캐릭터는 ${n} 색을 바꿀 수 없어요.`, box); continue; }
+			if (can && !can[k]) { if (k !== 'shoes') el('p', 'fitN', k === 'hair' ? '이 캐릭터는 머리색을 바꿀 수 없어요.' : `이 캐릭터는 ${n} 색을 바꿀 수 없어요.`, box); continue; }
 			colours(n, L.c[k], SW[k], v => { if (v) look().c[k] = v; else delete look().c[k]; });
 		}
 	}
