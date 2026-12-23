@@ -9,6 +9,7 @@ import { STOCKS, CLOTHES, TATTOOS } from './life.js';
 import { BUSINESSES } from './business.js';
 import { VESTS } from './armor.js';
 import { AMOUNT } from './riders.js';
+import { HOW_OFTEN } from './rescue.js';
 
 const CASH_MAX = 999999999;
 const TABS = [['me', '👤 플레이어'], ['gun', '🔫 무기'], ['car', '🚗 자동차'], ['air', '✈️ 비행기·배'], ['own', '🏠 재산'], ['world', '🌍 세계'], ['go', '📍 이동'], ['job', '🎮 모드·일'], ['net', '🌐 접속자'], ['sys', '⚙️ 시스템']];
@@ -210,8 +211,9 @@ export function createAdmin(c) {
 		world() {
 			sec('수배'); slider('수배 단계', () => game.wanted, v => { game.wanted = v; game.heat = v * 3; if (v) { S.noWanted = false; game.lastSeen = game.time; } }, 0, 5);
 			btn('🚓 수배·경찰 전부 제거', () => { game.wanted = game.heat = 0; for (const q of [...c.cars]) if (q.police && q !== me().car) q.remove(); toast('경찰 철수'); });
-			sec('날씨'); for (const k in c.WX) btn(c.WX[k].name, () => { c.setWeather(k); c.redrawSky(); }, { on: (S.weather || 'clear') === k });
+			sec('날씨', '온라인이면 모두의 날씨가 같이 바뀌어요.'); for (const k in c.WX) if (!c.WX[k].dur) btn(c.WX[k].name, () => { c.setWeather(k); c.redrawSky(); }, { on: (S.weather || 'clear') === k });
 			tog('devWx', '날씨 고정', '저절로 안 바뀜');
+			sec('재난', '누르면 바로 시작해요. 멈추려면 위에서 다른 날씨를 고르세요.'); for (const [k, i] of [['typhoon', '🌀'], ['blizzard', '❄️'], ['flood', '🌊'], ['tornado', '🌪'], ['quake', '🫨']]) btn(`${i} ${c.WX[k].name}`, () => c.setWeather(k), { on: S.weather === k, close: true });
 			sec('시간'); slider('시각', () => S.clock, v => { S.clock = v; c.redrawSky(); }, 0, 1439, 1, v => `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(Math.floor(v % 60)).padStart(2, '0')}`);
 			for (const [t, h] of [['🌅 아침', 7], ['☀️ 낮', 13], ['🌇 노을', 18], ['🌙 밤', 23]]) btn(t, () => { S.clock = h * 60; c.redrawSky(); });
 			btn('⏭ 하루 건너뛰기', () => { S.clock = 420; S.day = ((S.day || 0) + 1) % 7; c.redrawSky(); toast('다음날 아침 7시'); });
@@ -222,6 +224,11 @@ export function createAdmin(c) {
 			btn('👥 15명 모으기', () => people().slice(0, 15).forEach((n, k) => n.pos.set(me().pos.x + Math.cos(k) * (4 + k * .4), c.CURB, me().pos.z + Math.sin(k) * (4 + k * .4))), { close: true });
 			btn('😱 겁주기', () => c.scare(me().pos, 60), { close: true }); btn('😡 주변 시민이 덤비게', () => near(40).forEach(n => { n.flee = 0; n.hostile = 40; }), { close: true }); btn('🕊 싸움 전부 멈추기', () => { for (const n of people()) n.hostile = 0; toast('모두 진정했어요'); });
 			btn('💚 쓰러진 시민 살리기', () => { for (const n of c.npcs) if (n.dead && !n.mob && !n.cop) c.placeNPC(n, me().pos); toast('시민이 다시 돌아다녀요'); });
+			sec('119 출동', '사고가 나면 구급차, 소방차, 경찰이 와요.');
+			select('사고가 나는 횟수', Object.keys(HOW_OFTEN).map(k => [k, HOW_OFTEN[k][0]]), () => S.accidents || 'normal', v => { S.accidents = v; });
+			const near119 = f => () => { if (!f()) toast('여기서는 안 돼요 · 큰길 근처에서 다시 눌러 주세요'); };
+			btn('🚗 근처에 교통사고', near119(() => c.rescue().accident('crash', [25, 110])), { close: true }); btn('🔥 근처에 차 화재', near119(() => c.rescue().accident('fire', [25, 110])), { close: true });
+			btn('🩹 앞에 다친 사람', () => c.rescue().hurtHere(), { close: true }); btn('↩ 119 모두 철수', () => { c.rescue().reset(); toast('모두 돌아갔어요'); });
 			sec('킥라니·자라니', '운전 중에 누르면 저 앞에서 튀어나와요.');
 			select('나오는 횟수', Object.keys(AMOUNT).map(k => [k, AMOUNT[k][0]]), () => S.riders || 'normal', v => { S.riders = v; });
 			for (const [k, t] of [['kick', '🛴 킥라니 소환'], ['bicycle', '🚲 자라니 소환']]) btn(t, () => { if (!c.riders().summon(k)) toast('지금은 탈 사람이 없어요. 잠시 뒤에 다시 눌러 주세요'); }, { close: true });

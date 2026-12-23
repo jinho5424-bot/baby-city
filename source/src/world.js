@@ -161,6 +161,7 @@ function makeMaterials(light) {
 	};
 	SF.paint(M.mark, a.map);
 	for (const [k, set, o, streak, dirt] of [['cladding', T.cladding(), { roughness: 1 }, .3, .5], ['stone', T.stone(), { roughness: 1 }, .35, .5], ['tile', T.tile(), { roughness: 1, envMapIntensity: .8 }, .45, .6], ['panel', T.panel(), { roughness: 1 }, .7, .7], ['sheet', T.sheet(), { roughness: 1, metalness: .25 }, .6, .8]]) M[k] = SF.wall(std({ ...set, vertexColors: true, ...o }), streak, dirt);
+	M.road.defines.SNOW_ROAD = M.mark.defines.SNOW_ROAD = ''; // cars keep it half clear (snowcover.js)
 	return M;
 }
 

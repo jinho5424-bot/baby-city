@@ -224,10 +224,10 @@ export function createSquad(A) {
 		for (let i = npcs.length - 1; i >= 0; i--) {
 			const n = npcs[i];
 			if (n.squad && !n.dead) { const b = board(n.squad.g); b.n++; if (b !== sb) { sb = b; sx = sz = 0; } sx += n.pos.x - t.x; sz += n.pos.z - t.z; b.bear = Math.atan2(sx, sz); }
-			if (!n.cop) continue;
+			if (!n.cop || n.cop.ems) continue;
 			out++;
 			const o = n.cop, far = Math.hypot(n.pos.x - c.camera.position.x, n.pos.z - c.camera.position.z);
-			if ((n.dead || n.down) && (n.dead ? n.deadT > 30 : !game.wanted) && far > 45 || far > 230) { recycle(n); out--; continue; }
+			if ((n.dead || n.down) && (n.dead ? n.deadT > 30 : !game.wanted) && far > 45 && !n.held && !n.bed || far > 230) { recycle(n); out--; continue; }
 			if (o.leave) { // back in the seat
 				const car = o.car; recycle(n); out--;
 				if (cars.includes(car) && !car.wrecked && car !== c.player().car && !car.crew?.some(q => !q.dead && !q.down)) { car.crew = null; car.parked = false; if (car.driver === 'npc' && !car.occ.length) car.addOccupants(); }
@@ -242,6 +242,6 @@ export function createSquad(A) {
 		if (p.car || p.dead || game.ride || game.hiding || game.inside || d > 27 || Math.abs(car.vf) > 2.5 || !clear) return false;
 		return getOut(car);
 	}
-	const seesPlayer = () => npcs.some(n => n.cop && !n.dead && n.squad?.sees);
+	const seesPlayer = () => npcs.some(n => n.cop && !n.cop.ems && !n.dead && n.squad?.sees);
 	return { fight, drop, cop, frame, patrol, seesPlayer, recycle, getOut, findCover, boards };
 }

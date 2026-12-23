@@ -7,6 +7,7 @@
 - **Hypercar body + alloy wheels** (`assets/cars/`): "Car Concept" by Eric Chadwick / Darmstadt Graphics Group GmbH, CC-BY 4.0, via the Khronos glTF Sample Assets (https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept). Khronos logos and licence plate removed, mesh simplified.
 - **Cars** (`assets/cars/` hatch, sedan, pickup, patrol, rally, sport, luxury, offroad, suv, van): openx-assets by Dogan Ulus, MPL-2.0 AND CC-BY-4.0 — https://github.com/vevalabs/openx-assets — based on these CC-BY 4.0 models from Sketchfab: Mini Countryman and Hyundai Tucson by razor24, Toyota Corolla by Armored Wave (armoredwave), Mazda Titan by kekomag, Volvo V60 by myedsu, Hyundai Ioniq 5 by andikapratamaw, Mercedes SL65 and GMC Hummer by Ajay Gawde (aagawde), Tesla Model 3 by wintrez, Mercedes Sprinter by Max (Max-7215). Changed: maker badges and number plates removed, simplified to three detail levels, recoloured, ambient occlusion baked in. Built with `source/tools/cars/`.
 - **Motorcycles** (`assets/cars/` street, superbike, cruiser, scooter): CARLA Simulator content, © Computer Vision Center (CVC) at the Universitat Autònoma de Barcelona, CC-BY 4.0 — https://bitbucket.org/carla-simulator/carla-content. Changed: brand names and number plates removed, tyres rebuilt, simplified to three detail levels, textures packed into one atlas per bike. Built with `source/tools/cars/bikes.py` and `bikes.mjs`.
+- **Ambulance and fire engine** (`assets/cars/` ambulance, firetruck): CARLA Simulator content, © Computer Vision Center (CVC) at the Universitat Autònoma de Barcelona, CC-BY 4.0 — https://bitbucket.org/carla-simulator/carla-content. Changed: lettering, maker badges and number plates removed, Korean 119 livery added, simplified to three detail levels (`source/tools/cars/trucks.py`, `trucks.mjs`). Lettering on the vehicles and uniforms: Black Han Sans, © The Black Han Sans Project Authors, SIL Open Font License 1.1.
 - **Ground and wall textures** (`assets/tex/`): Poly Haven, CC0 — asphalt_02, concrete_pavement, coast_sand_01, painted_plaster_wall, clay_roof_tiles_02, asphalt_04, red_brick, exterior_wall_cladding_02, concrete_wall_008, corrugated_iron_02, pavement_03. `stone` and `tile` are drawn by `source/tools/textures/build.py`.
 - **Furniture and things indoors** (`assets/room/`, built by `source/tools/furniture/build.mjs`): Poly Haven (https://polyhaven.com), CC0 — ArmChair_01, BarberShopChair_01, Chandelier_03, Drill_01, SchoolChair_01, SchoolDesk_01, Sofa_01, bananas, carrot_cake, ceramic_vase_01, ceramic_vase_02, chemistry_set, coffee_table_round_01, croissant, dartboard, desk_lamp_arm_01, dining_chair_02, drawer_cabinet, drill_press_01, food_apple_01, hanging_industrial_lamp, horse_statue_01, industrial_pipe_lamp, lemon, marble_bust_01, metal_office_desk, metal_stool_01, metal_tool_chest, mid_century_lounge_chair, modern_arm_chair_01, modern_ceiling_lamp_01, modern_coffee_table_01, modern_wooden_cabinet, old_military_crate, ornate_mirror_01, pachira_aquatica_01, pot_enamel_01, potted_plant_01, potted_plant_04, security_camera_01, side_table_01, sofa_02, standing_chalkboard_01, steel_frame_shelves_03, strawberry_chocolate_cake, throw_pillows_01, tool_cart, vintage_cabinet_01, vintage_microscope, vintage_suitcase, wall_clock, wine_bottles_01, wooden_bowl_01, wooden_crate_01, wooden_crate_02, wooden_cutting_board, wooden_table_02. Simplified and compressed.
 - **Indoor surfaces and framed photographs** (`assets/tex/in_*`, built by `source/tools/furniture/textures.py`): Poly Haven, CC0 — wood_floor, herringbone_parquet, concrete_floor_worn_02, curly_teddy_natural, oak_veneer_01, rough_linen, white_stucco; photographs cut from the panoramas drakensberg_solitary_mountain, bell_park_pier, chinese_garden, blaubeuren_night, autumn_park, champagne_castle_1, between_bridges, dusseldorf_bridge.
@@ -79,6 +80,10 @@ Everything was trimmed, levelled and converted to MP3; some effects are layered 
 | moto.mp3 — motorcycle | Ducati Panigale V4.wav, rsn267 | CC0 | https://freesound.org/people/rsn267/sounds/584115/ |
 | truck.mp3 — truck and van engine | Bus Motor/Engine Sound Loop, qubodup | CC0 | https://freesound.org/people/qubodup/sounds/54909/ |
 | sport.mp3 — sports car engine | S63 AMG V8 Engine Revs, marcelweiss | CC0 | https://freesound.org/people/marcelweiss/sounds/505321/ |
+| storm.mp3 — strong wind | Strong wind, lextrack | CC0 | https://freesound.org/s/344887/ |
+| storm.mp3 — howling wind | Wind Howling and whistling and banging louder.wav, markdmurray | CC0 | https://freesound.org/s/468209/ |
+| storm.mp3 — earthquake | Earthquake - COMP, JohannWard | CC0 | https://freesound.org/s/883348/ |
+| storm.mp3 — sirens | Tornado Warning Siren, Qvantor | CC0 | https://freesound.org/s/882920/ |
 | foley.mp3 — swings | Whoosh, qubodup | CC0 | https://freesound.org/people/qubodup/sounds/60013/ |
 | foley.mp3 — swings | Swing Woosh, Jofae | CC0 | https://freesound.org/people/Jofae/sounds/389590/ |
 | foley.mp3 — till | Cash Register Purchase, Zott820 | CC0 | https://freesound.org/people/Zott820/sounds/209578/ |
@@ -89,5 +94,18 @@ Everything was trimmed, levelled and converted to MP3; some effects are layered 
 | nature.mp3 — crickets | crickets, FreethinkerAnon | CC0 | https://freesound.org/people/FreethinkerAnon/sounds/129678/ |
 | air.mp3 — propeller layer | Propeller Plane, clif_creates | CC0 | https://freesound.org/people/clif_creates/sounds/251971/ |
 | sport.mp3 — electric motor | Some sounds, Ziph | CC0 | https://opengameart.org/content/some-sounds-0 |
+| reload.mp3 — reload sounds | sound 171208, brianhanson2nd | CC0 | https://freesound.org/s/171208/ |
+| reload.mp3 — reload sounds | sound 738334, SuHomunRiko | CC0 | https://freesound.org/s/738334/ |
+| reload.mp3 — reload sounds | sound 263513, wadaltmon | CC0 | https://freesound.org/s/263513/ |
+| reload.mp3 — reload sounds | sound 660975, mchrpt | CC0 | https://freesound.org/s/660975/ |
+| reload.mp3 — reload sounds | sound 854486, serøutōnin--deprivəd | CC0 | https://freesound.org/s/854486/ |
+| reload.mp3 — reload sounds | sound 882671, serøutōnin--deprivəd | CC0 | https://freesound.org/s/882671/ |
+| reload.mp3 — reload sounds | sound 693125, serøutōnin--deprivəd | CC0 | https://freesound.org/s/693125/ |
+| reload.mp3 — reload sounds | sound 881371, serøutōnin--deprivəd | CC0 | https://freesound.org/s/881371/ |
+| reload.mp3 — reload sounds | sound 370345, Zott820 | CC0 | https://freesound.org/s/370345/ |
+| reload.mp3 — reload sounds | sound 108793, CeebFrack | CC0 | https://freesound.org/s/108793/ |
+| reload.mp3 — reload sounds | sound 52202, sentryx86 | CC0 | https://freesound.org/s/52202/ |
+| reload.mp3 — reload sounds | sound 210102, GrayJoy | CC0 | https://freesound.org/s/210102/ |
+| reload.mp3 — reload sounds | sound 773860, MrGungus | CC0 | https://freesound.org/s/773860/ |
 
 **Other spoken English lines** (`v-*.mp3`) are synthetic speech, not recordings of people: generated with Kokoro-82M (hexgrad, Apache License 2.0) through kokoro-onnx (MIT), then processed.

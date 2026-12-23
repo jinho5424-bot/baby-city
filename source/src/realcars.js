@@ -9,12 +9,13 @@ import * as T from './tex.js';
 import { load } from './assets.js';
 import { lazy, lazyModel } from './perf.js';
 import * as BIKES from './realbikes.js';
+import * as TRUCKS from './realtrucks.js';
 import INDEX from './carindex.json';
 import PALETTE from './carpalette.json';
 
 const { Parts, rbox, box, cyl } = MD.shapes;
 export const state = { on: false, light: false, loaded: 0 };
-export const usable = V => state.on && (!!INDEX[V.real] || BIKES.usable(V));
+export const usable = V => state.on && (!!INDEX[V.real] || BIKES.usable(V) || TRUCKS.usable(V));
 
 // ---------------------------------------------------------------- shared materials
 let trimMat, lensMat, glassMat;
@@ -77,6 +78,7 @@ export function geometries(file) {
 export function register(g) {
 	const u = g.userData, I = INDEX[u.V.real];
 	if (BIKES.usable(u.V)) return BIKES.register(g);
+	if (TRUCKS.usable(u.V)) return TRUCKS.register(g);
 	materials();
 	u.seat = seatOf(I, u.V.real); u.eye = eyeOf(I); u.doorSide = Math.sign(u.seat[0]) || 1;
 	geometries(u.V.real).then(G => { swap(g, G); state.loaded++; }).catch(e => { state.failed = (state.failed || 0) + 1; console.warn('car', u.V.real, e); });
