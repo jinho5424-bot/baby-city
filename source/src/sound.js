@@ -45,7 +45,7 @@ export function createSound(c) {
 		for (const e of ['touchend', 'pointerup', 'click', 'keydown']) addEventListener(e, unlock, { capture: true, passive: true });
 		document.addEventListener('visibilitychange', () => { if (document.hidden) musicEl?.pause(); else tune.on = false; });
 		need('steps'); need('hits'); need('human'); need('car'); need('city');
-		setTimeout(() => { need('guns'); need('foley'); }, 2500); setTimeout(() => need('blast'), 6000);
+		setTimeout(() => { need('guns'); need('reload'); need('foley'); }, 2500); setTimeout(() => need('blast'), 6000);
 	}
 	function volume() {
 		if (audio.master) audio.master.gain.value = .5 * (S.volSfx ?? 1);
@@ -145,6 +145,8 @@ export function createSound(c) {
 		return ok(play('guns', K, { vol: (GUNV[kind] || .8), near: pos ? 1 : near, pos, ref: 14, max: 320, travel: true, must: near >= 1, cut: !pos && near < .9 ? 500 + 9000 * near * near : 0, rate: kind === 'lmg' ? .92 : kind === 'dbshotgun' ? .9 : 1, vary: .05 }));
 	}
 	const reload = w => ok(play('guns', w.base === 'shotgun' ? 'pump' : 'reload', { vol: .5 }));
+	// one step of handling a gun: magout, magin, slide, charge, boltback, boltfwd, shell, cylopen, cyleject, cylclose, breakopen, breakclose, pump; case and hull = hitting the ground
+	const gun = (key, pos = null, vol = 1, delay = 0) => ok(play(key === 'pump' ? 'guns' : 'reload', key, { vol: vol * (key === 'case' ? .5 : key === 'hull' ? .4 : .55), pos, ref: 2.5, max: 24, vary: .08, delay }));
 	const dry = () => ok(play('guns', 'dry', { vol: .5, vary: .02 }));
 	const thud = vol => ok(play('hits', 'punch', { vol: Math.min(1, vol * .9) }));
 	let crashT = 0;
@@ -355,5 +357,5 @@ export function createSound(c) {
 	const station = () => tune.st < 0 ? '' : STATIONS[tune.st].name;
 	const info = () => ({ state: ctx?.state, packs: [...packs].map(([n, p]) => n + (p.buf ? '' : '…')), loops: Object.keys(loops), live: live.size, radio: tune.st < 0 ? null : musicEl?.src.split('/').pop(), radioTime: musicEl?.currentTime, gear, rpm });
 
-	return { init, update, volume, shot, reload, dry, thud, crash, boom, thunder, at, horn, bell, door, swing, foley, voice, radioNext, station, flying, info, need, has: n => !!packs.get(n)?.buf };
+	return { init, update, volume, shot, reload, gun, dry, thud, crash, boom, thunder, at, horn, bell, door, swing, foley, voice, radioNext, station, flying, info, need, has: n => !!packs.get(n)?.buf };
 }

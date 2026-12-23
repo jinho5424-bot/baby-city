@@ -140,11 +140,6 @@ export function createImpact({ scene, camera, mobile, cars, player, remotes = ()
 			fx.chip(p, n.clone().multiplyScalar(1.6), 2.2, p.y < .2 ? 0x55534f : 0xb5aea2, 4, .035, 3);
 			return false;
 		},
-		shell(w, pos, yaw) { // spent case, out to the right
-			if (w.type === 'revolver' || w.type === 'dbshotgun') return;
-			const x = -Math.cos(yaw), z = Math.sin(yaw), s = 1.5 + rand() * 1.2, big = w.base === 'shotgun';
-			fx.boards.add(pos.x + x * .05, pos.y, pos.z + z * .05, x * s, 1.6 + rand(), z * s, big ? .02 : .011, big ? .02 : .011, big ? .06 : w.base === 'pistol' || w.base === 'smg' ? .024 : .045, 8, big ? 0xa3180f : 0xc9a14a);
-		},
 		// before a car is stopped by solid things
 		car(c, dt) {
 			c.crashT = Math.max(0, (c.crashT || 0) - dt);
