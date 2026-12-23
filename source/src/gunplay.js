@@ -23,7 +23,7 @@ export const GUNS = {
 	revolver: { kind: 'cyl', T: 2.7, E: 0, fore: [.012, -.05, -.02], port: [.05, .03, -.01], v: 380, drag: .0017, zero: 25, brass: [.0105, .032] },
 	launcher40: { kind: 'drum', T: 3.4, E: 0, fore: [0, -.05, .34] },
 	rocket: { kind: 'rocket', T: 2.8, E: 0, fore: [0, .0, .1] },
-	nuke: { kind: 'rocket', T: 2, E: 0, fore: [0, .0, .1] },
+	nuke: { kind: 'rocket', T: 1, E: 0, fore: [0, .0, .1] },
 	blackhole: { kind: 'rocket', T: 2, E: 0, fore: [0, .0, .16] },
 };
 export const spec = type => GUNS[type];

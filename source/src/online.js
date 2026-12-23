@@ -177,6 +177,7 @@ export function createOnline(ctx) {
 				if (!m) return;
 				if (topic.startsWith(root + 'b/')) { applyBan(topic.slice(root.length + 2), m); return; }
 				if (topic.startsWith(root + 'r/')) { ctx.onRank?.(topic.slice(root.length + 2), m); return; }
+				if (topic === root + 'w') { ctx.onWorld?.(m); return; }
 				if (cli !== c || m.i === id) return;
 				if (m.u) pidOf.set(m.i, m.u);
 				if (isBanned(pidOf.get(m.i))) return;
@@ -184,7 +185,7 @@ export function createOnline(ctx) {
 			};
 			c.onclose = () => { if (cli === c) { cli = null; status = 'lost'; for (const r of [...remotes.values()]) dropRemote(r); netError('연결이 끊겼습니다 · 다시 접속 중…'); ctx.onStatus?.(); } };
 			// read the ban list before showing up in the room
-			c.subscribe(root + 'b/+');
+			c.subscribe(root + 'b/+'); c.subscribe(root + 'w');
 			const until = performance.now() + 800;
 			while (performance.now() < until && !(banSeen.has(pid))) await sleep(50);
 			if (stale()) { c.close(); return false; }
@@ -318,6 +319,7 @@ export function createOnline(ctx) {
 		get on() { return !!cli; }, get status() { return status; }, get room() { return room; }, get name() { return name; }, get error() { return lastErr; },
 		nameTag, pid, pidOf: r => pidOf.get(r.id), isBanned,
 		putRank: (u, m) => { if (cli) pub(cli, base + 'r/' + u, m, true); },
+		putWorld: m => { if (cli) pub(cli, base + 'w', m, true); },
 		subGame: g => { games.add(g); cli?.subscribe(base + 'g/' + g); }, unsubGame: g => { games.delete(g); cli?.unsubscribe(base + 'g/' + g); },
 		sendGame: (g, m) => { if (cli) pub(cli, base + 'g/' + g, { i: id, n: name, ...m }); },
 		emit: ev => { if (!cli) return false; emit(ev); return true; },

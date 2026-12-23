@@ -65,6 +65,7 @@ import * as GP from './gunplay.js';
 import { createGunFx, createBullets } from './gunfx.js';
 import { makeArm, placeArm, showHeld, GRIP } from './viewarms.js';
 import * as FA from './fparms.js';
+import { createShared, serverTime } from './shared.js';
 import { createWeather, WX } from './weather.js';
 import { createDisasters } from './disasters.js';
 import { createExplosives } from './explosives.js';
@@ -107,17 +108,17 @@ function isGod() { return !!(superDev() && S.god); }
 function stripDev() { MD.WEAPONS.forEach((w, i) => { if (w.dev && !superDev()) S.weapons[i] = false; }); if (!superDev()) { S.devJet = S.god = false; S.devSuit = null; } }
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
-// v2.21.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
+// v2.22.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.21.0 「깔끔한 위쪽」';
+const GAME_VERSION = 'v2.22.0 「깔끔한 위쪽」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
 function checkUpdate() {
 	if (!/^https?:/.test(location.protocol)) return;
-	fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
+	fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => { if (r.ok) serverTime(r.headers.get('date')); return r.ok ? r.json() : null; }).then(j => {
 		if (!j?.version || j.version === GAME_VERSION) return;
 		const b = $('updBtn'), auto = !updTimer && mayAutoUpdate(j.version);
 		b.hidden = false;
@@ -2942,7 +2943,7 @@ function updateHeist(dt) {
 }
 function sleep() {
 	const h = S.clock / 60;
-	if (h >= 19 || h < 5 || (S.energy ?? 100) < 40) { if (h >= 5) newDay(); S.clock = 7 * 60; S.energy = 100; S.hunger = Math.max(30, (S.hunger ?? 100) - 20); toast('푹 잤습니다 · 아침 7시 · 피로 회복'); } else toast('저장했습니다');
+	if (h >= 19 || h < 5 || (S.energy ?? 100) < 40) { const together = shared.on; if (!together) { if (h >= 5) newDay(); S.clock = 7 * 60; } S.energy = 100; S.hunger = Math.max(30, (S.hunger ?? 100) - 20); toast(together ? '푹 쉬었습니다 · 피로 회복' : '푹 잤습니다 · 아침 7시 · 피로 회복'); } else toast('저장했습니다');
 	S.health = 100; save();
 }
 function openShop(kind) {
@@ -3066,7 +3067,7 @@ function die(title, sub, arrested = false) {
 		player.pos.set(at[0], at === first ? CURB : groundY(...at), at[1]); player.vel.set(0, 0, 0); player.dead = false; player.model.rotation.x = 0;
 		if (online.on) { guard.give(); if (at !== first) toast('🛡 근처에 다른 플레이어가 있어서 떨어진 곳에서 깨어났습니다'); }
 		player.camYaw = 0; camState.snap = true;
-		S.clock += 180; if (S.clock >= 1440) { S.clock -= 1440; newDay(); }
+		if (!shared.on) S.clock += 180; if (S.clock >= 1440) { S.clock -= 1440; newDay(); }
 		save();
 		$('fade').classList.remove('on'); game.fading = false;
 	}, 3600);
@@ -3077,9 +3078,12 @@ function newDay() { // midnight, awake or asleep
 	S.day = ((S.day || 0) + 1) % 7;
 	if (S.savings > 0) { const i = Math.round(S.savings * .045 / 365 * 100) / 100; S.savings += i; toast(`저축 이자 ${fmt(i)} 입금`); }
 }
+let shared = null; // the time and weather everybody online has in common (shared.js)
+const gameSpeed = () => shared?.on ? shared.speed() : S.timeSpeed ?? 1;
 function updateSky(dt) {
-	const min = dt * S.timeSpeed; // 1 real second = 1 game minute
-	S.clock += min; if (S.clock >= 1440) { S.clock %= 1440; newDay(); }
+	const min = dt * gameSpeed(); // 1 real second = 1 game minute
+	if (shared?.on) { const t = shared.clock(); if (S.clock > 1430 && t < 10) newDay(); S.clock = t; S.day = shared.day(); } // everybody has the same time
+	else { S.clock += min; if (S.clock >= 1440) { S.clock %= 1440; newDay(); } }
 	if (game.gig) game.gig.min += min;
 	const t = S.clock / 1440, ang = (t - .25) * Math.PI * 2;
 	sunDir.set(Math.cos(ang) * .75, Math.sin(ang), .55).normalize();
@@ -3358,7 +3362,7 @@ function updateHUD(dt) {
 // ================================================================ pause menu & settings
 function openPause() {
 	uiOpen = 'pause'; $('pause').hidden = false; document.exitPointerLock?.();
-	$('disSel').value = S.disasters || 'on'; $('ridersSel').value = S.riders || 'normal'; $('qPause').value = S.quality; $('realPause').value = S.real || 'auto'; $('viewSel').value = S.view; $('sens').value = S.sens; $('fov').value = S.fov; $('volSfx').value = S.volSfx ?? 1; $('volMusic').value = S.volMusic ?? 1; $('flyInv').value = S.flyInvert ? 'on' : 'off'; $('tod').value = Math.floor(S.clock); $('timeSpeed').value = S.timeSpeed; $('runMode').value = S.runMode || 'button'; $('wheelSens').value = S.wheelSens || 1.6; $('wheelSensV').textContent = (S.wheelSens || 1.6).toFixed(1); $('orientSel').value = S.orient || 'landscape'; $('autoResSel').value = S.autoRes === false ? 'off' : 'on';
+	showTimeRows(); $('ridersSel').value = S.riders || 'normal'; $('qPause').value = S.quality; $('realPause').value = S.real || 'auto'; $('viewSel').value = S.view; $('sens').value = S.sens; $('fov').value = S.fov; $('volSfx').value = S.volSfx ?? 1; $('volMusic').value = S.volMusic ?? 1; $('flyInv').value = S.flyInvert ? 'on' : 'off'; $('runMode').value = S.runMode || 'button'; $('wheelSens').value = S.wheelSens || 1.6; $('wheelSensV').textContent = (S.wheelSens || 1.6).toFixed(1); $('orientSel').value = S.orient || 'landscape'; $('autoResSel').value = S.autoRes === false ? 'off' : 'on';
 	$('fpsSel').value = S.showFps ? 'on' : 'off';
 	$('uRTSel').value = S.uRT === false ? 'off' : 'on'; $('uShaftSel').value = S.uShaft === false ? 'off' : 'on'; $('uLensSel').value = S.uLens === false ? 'off' : 'on'; $('uGISel').value = S.uGI === false ? 'off' : 'on'; showUltraRows();
 	updateAdminBadge();
@@ -3412,6 +3416,7 @@ function sosAlert(title, text) { // like the emergency messages phones get
 	msgLog.unshift([S.clock, `🚨 ${title} · ${text}`]); msgLog.length = Math.min(msgLog.length, 40);
 	if (!snd.alarm()) for (let i = 0; i < 6; i++) setTimeout(() => sfxTone(i % 2 ? 960 : 770, .3, 'square', .05), i * 320);
 }
+function holdWeather(on) { const e = weather.st.ev, p = here(); shared.hold(on, { k: S.weather, e: weather.st.e, id: e?.seed ?? 1, x: Math.round(e?.x ?? p.x), z: Math.round(e?.z ?? p.z) }); }
 function setWeather(k) { weather.set(k); } // weather and disasters are made further down, next to the characters' brains
 const wetGrip = () => weather.grip(); // how well tyres hold on the road right now
 
@@ -3487,7 +3492,7 @@ const FUEL_PRICE = 1.05; // $ per litre (~$4/gal)
 
 // ================================================================ hunger & fatigue
 function updateNeeds(dt) {
-	const gm = dt * (S.timeSpeed || 1); // game minutes
+	const gm = dt * (gameSpeed() || 1); // game minutes
 	S.hunger = clamp((S.hunger ?? 100) - gm * 100 / 720, 0, 100);   // empty after 12 game hours
 	S.energy = clamp((S.energy ?? 100) - gm * 100 / 1200, 0, 100);  // tired after 20 game hours
 	if (S.hunger <= 0 && !isGod()) S.health = Math.max(1, S.health - dt * .4);
@@ -3749,6 +3754,7 @@ function devOverlay() {
 }
 const admin = createAdmin({
 	riders: () => riders, devCar, rescue: () => rescue,
+	get shared() { return shared; }, setClock, holdWeather,
 	S, $, game, toast, save, fmt, AR, cars, npcs, CURB, WX, HOUSES, GARAGES, CRIMES, GIG_TYPES, TUNE, PAINTS, ATTS, SKILLS, WEAPONS: MD.WEAPONS, VEHICLES: MD.VEHICLES, KIT: MD.KIT, Car,
 	get craft() { return craft; }, get living() { return living; }, get life() { return life; }, get biz() { return biz; }, get modes() { return modes; }, get online() { return online; },
 	player: () => player, clock: phoneClock, setUi: v => { uiOpen = v; if (v) { keys.clear(); mouse.left = mouse.right = false; document.exitPointerLock?.(); } else lockPointer(); }, uiFree: () => !uiOpen && !photo.active,
@@ -3764,7 +3770,13 @@ $('uRTSel').onchange = e => { S.uRT = e.target.value === 'on'; save(); };
 $('uGISel').onchange = e => { S.uGI = e.target.value === 'on'; save(); };
 $('uLensSel').onchange = e => { S.uLens = e.target.value === 'on'; save(); };
 $('uShaftSel').onchange = e => { S.uShaft = e.target.value === 'on'; save(); };
-$('disSel').onchange = e => { S.disasters = e.target.value; save(); };
+$('disSel').onchange = e => { if (!shared.on) S.disasters = e.target.value; else shared.setQuiet(e.target.value === 'off'); save(); };
+// time and disasters in the pause menu: online they are everybody's, so only an admin can touch them
+function showTimeRows() {
+	const on = !!shared?.on; for (const k of ['tod', 'timeSpeed', 'disSel']) $(k).disabled = on && !S.admin;
+	$('tod').value = Math.floor(S.clock); $('timeSpeed').value = gameSpeed(); $('disSel').value = on ? shared.quiet ? 'off' : 'on' : S.disasters || 'on'; $('todNote').hidden = !on;
+	$('todNote').textContent = S.admin ? '온라인에서는 바꾸면 모두에게 바뀌어요.' : '온라인에서는 모두 같은 시간과 날씨예요. 관리자만 바꿀 수 있어요.';
+}
 $('ridersSel').onchange = e => { S.riders = e.target.value; save(); };
 $('realPause').onchange = e => { S.real = e.target.value; save(); toast('다음에 게임을 시작할 때 적용됩니다'); };
 $('viewSel').onchange = e => { S.view = e.target.value; };
@@ -3773,8 +3785,9 @@ $('flyInv').onchange = e => { S.flyInvert = e.target.value === 'on'; save(); };
 $('fov').oninput = e => { S.fov = +e.target.value; };
 $('volSfx').oninput = e => { S.volSfx = +e.target.value; snd.volume(); };
 $('volMusic').oninput = e => { S.volMusic = +e.target.value; snd.volume(); };
-$('tod').oninput = e => { S.clock = +e.target.value; };
-$('timeSpeed').onchange = e => S.timeSpeed = +e.target.value;
+$('tod').oninput = e => setClock(+e.target.value);
+function setClock(v) { if (!shared.on || shared.setTime(v)) S.clock = v; }
+$('timeSpeed').onchange = e => { if (!shared.on) S.timeSpeed = +e.target.value; else shared.setSpeed(+e.target.value); };
 $('orientSel').onchange = e => { S.orient = e.target.value; $('orientIntro').value = S.orient; applyOrient(); lockOrient(); save(); };
 $('autoResSel').onchange = e => { S.autoRes = e.target.value === 'on'; if (!S.autoRes) { DR.level = 0; if (DR.scale !== 1) { DR.scale = 1; setupPost(); } } save(); };
 $('wheelSens').oninput = e => { S.wheelSens = +e.target.value; $('wheelSensV').textContent = S.wheelSens.toFixed(1); save(); };
@@ -4144,7 +4157,7 @@ function step(dt) {
 	updateNeeds(dt);
 	updateFuelRun(dt);
 	game.funTxt = fun?.update(dt) || trips?.update(dt) || '';
-	life?.update(dt * (S.timeSpeed ?? 1)); biz?.update(dt, dt * (S.timeSpeed ?? 1));
+	life?.update(dt * gameSpeed()); biz?.update(dt, dt * gameSpeed());
 	if (game.ride && player.dead) craft.leave(true);
 	if (player.dead && craft?.eject.on) craft.eject.end();
 	if (craft && !game.ride) craft.update(dt);
@@ -4591,8 +4604,8 @@ const online = createOnline({
 	onChat: chatLine,
 	onDM: (from, text, fromId) => { chatLine(`✉️ ${from}: ${text}`); fire_('dm', from, text, fromId); },
 	onPay: (amt, from, fromId, memo) => { if (!amt) return; S.cash += amt; save(); chatLine(`💸 ${from}님이 ${fmt(amt)}을 보냈습니다${memo ? ' · ' + memo : ''}`); toast(`💸 ${from}님에게서 ${fmt(amt)} 입금`); sfxTone(1320, .12, 'sine', .08); fire_('pay', amt, from, fromId, memo); },
-	onRank: (u, m) => rank.onRank(u, m), onPlayerKill: () => { rank.add('pvp'); save(); },
-	onStatus: () => { updateOnlineUI(); fire_('status', online.status); },
+	onWorld: m => shared.receive(m), onRank: (u, m) => rank.onRank(u, m), onPlayerKill: () => { rank.add('pvp'); save(); },
+	onStatus: () => { shared?.onStatus(online.status); showTimeRows(); updateOnlineUI(); fire_('status', online.status); },
 	isAdmin: () => !!S.admin,
 	onBlocked: () => drawBlocked(),
 	onNetError: text => { chatLine('🌐 네트워크 오류 · ' + text); toast('⚠️ 네트워크 오류'); },
@@ -4648,9 +4661,10 @@ function blockedWhy() { // things that would clash with a mode that moves you an
 	if (game.hiding || game.wanted) return '수배부터 푸세요';
 	return '';
 }
+shared = createShared({ S, WX, online, isAdmin: () => !!S.admin, at: () => here() });
 const weather = createWeather({
 	S, scene, camera, toast, snd, boom: v => sfxBoom(v), player: () => player, isMobile, low: isLow, ultra: () => !!ultra?.on, photo, night: () => night.value, alert: sosAlert,
-	online: { get on() { return online.on; }, remotes: () => online.remotes() }, calm: () => tut.on, inside: () => !!game.inside, away: () => SP.inSpace(camera.position.x),
+	shared, calm: () => tut.on, inside: () => !!game.inside, away: () => SP.inSpace(camera.position.x),
 	spot: k => { const [i, j] = TOWN_NODES[Math.floor(k * TOWN_NODES.length)]; return { x: RX[i], z: RZ[j] }; }, // online disasters start where most people are
 });
 const TOWN_NODES = NODES.filter(([i, j]) => RX[i] < 700 && RZ[j] > 60 && RZ[j] < 1000);
@@ -4763,7 +4777,7 @@ hookPhoneOnline();
 if (isMobile) RD.setCap(3); // bodies falling at the same time
 // feet of someone whose body is on the surface (a developer, here or on another screen) stay up there too; motion.js asks from .3 above
 MO.init({ ground: (x, z, y) => { const g = Math.max(SW.footY(x, z, y), y > .5 ? carFloor(x, z, y) : -9); return g < SW.WATER_Y && y > SW.WATER_Y + .25 && SW.offshore(x, z, y) > 0 ? SW.WATER_Y : g; }, rest: SW.restY, wet: SW.inWater, solids: (x, z, r) => solidsNear(x, z, r + 1).flatMap(s => HS.partsOf(s) || s), cars: (x, z) => { const l = []; for (const c of cars) if (!c.V.bike && Math.abs(c.pos.x - x) < 5 && Math.abs(c.pos.z - z) < 5) l.push({ x: c.pos.x, y: c.pos.y, z: c.pos.z, c: Math.cos(c.a), s: Math.sin(c.a), w: c.V.W / 2, l: c.V.L / 2, h: c.V.H * .62 }); return l; } });
-window.__game = { headlights, headL, rescue, get gfx() { return gfx; }, get bullets() { return bullets; }, GP, weather, disasters, pool, DV, carSurface, setWeather, get biz() { return biz; }, HS, HB, occlusion, riders, boarding, bombs, dev, devCar, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, exitCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
+window.__game = { get shared() { return shared; }, headlights, headL, rescue, get gfx() { return gfx; }, get bullets() { return bullets; }, GP, weather, disasters, pool, DV, carSurface, setWeather, get biz() { return biz; }, HS, HB, occlusion, riders, boarding, bombs, dev, devCar, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, exitCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
 Object.defineProperty(window.__game, 'cullChunks', { get: () => cullChunks });
 window.__game.ultra = () => ultra;
 window.__craftSpots = craftSpots; window.__life = () => life; window.__living = () => living; window.__fun = () => fun; window.__trips = () => trips;

@@ -158,32 +158,34 @@ export function createDevItems(c) {
 		};
 	}
 	// the whole screen goes white for a moment; weaker the further away
-	let flashEl = null;
+	let flashEl = null, flashT = -9;
 	function flash(k) {
+		if (c.game.time - flashT < 2.5) return; flashT = c.game.time; // one after the other must not turn into a strobe light
 		if (!flashEl) { flashEl = document.createElement('div'); flashEl.style.cssText = 'position:fixed;inset:0;background:#fff6e2;pointer-events:none;opacity:0;z-index:4'; document.body.append(flashEl); }
 		flashEl.getAnimations().forEach(a => a.cancel()); flashEl.animate([{ opacity: k }, { opacity: k * .8, offset: .15 }, { opacity: 0 }], { duration: 1600, easing: 'ease-out' });
 	}
 	function mushroom(p) {
 		const live = waves.filter(W => W.cloud); if (live.length >= (c.touch() ? 1 : 3)) { live[0].cloud.free(); live[0].cloud = null; } // the oldest cloud makes room, its wave runs on
-		const d = p.distanceTo(c.camera.position); waves.push({ p, t: 0, r: 0, puff: 0, cloud: makeCloud(p), far: d }); c.blastFx(p, 40); c.shake(1); flash(Math.max(.12, Math.min(.95, 1.1 - d / 1800)));
+		const d = p.distanceTo(c.camera.position); waves.push({ p, t: 0, r: 0, puff: 0, cloud: makeCloud(p), far: d }); if (waves.filter(W => W.t < 1).length <= (c.touch() ? 1 : 2)) c.blastFx(p, 40); c.shake(1); flash(Math.max(.12, Math.min(.95, 1.1 - d / 1800)));
 	}
 	function nuke(p, w) {
 		mushroom(p); Object.assign(waves[waves.length - 1], { w, hit: new Set(), n: 0 });
 		if (c.online.on) c.online.emit({ t: 'xn', p: arr(p) });
 	}
 	function waveTick(dt) {
+		let cars = 0; // for all waves together
 		for (const W of [...waves]) {
 			W.t += dt; W.r = Math.min(1, W.t / NUKE_TIME) * NUKE_R;
-			if (W.t > CLOUD_TIME) { W.cloud?.free(); waves.splice(waves.indexOf(W), 1); continue; }
+			if (W.t > (W.cloud ? CLOUD_TIME : NUKE_TIME + 1.5)) { W.cloud?.free(); waves.splice(waves.indexOf(W), 1); continue; }
 			W.cloud?.set(W.t);
-			if (W.t < 4) { c.glow(W.p.clone().setY(W.p.y + 8), 0xffa050, 900 * (1 - W.t / 4)); if (c.camera.position.distanceTo(W.p) < W.r + 500) c.shake(.55 * (1 - W.t / 4)); }
-			if (!W.passed && W.far < NUKE_R * 1.6 && W.r >= Math.min(W.far, NUKE_R)) { W.passed = true; c.shake(1); c.boom(1); c.thud(1); } // when the wave gets here
-			if (W.t < NUKE_TIME && (W.puff -= dt) <= 0 && Math.abs(W.p.distanceTo(c.camera.position) - W.r) < 140) { W.puff = .06; for (let i = 0; i < 5; i++) { const to = Math.atan2(c.camera.position.z - W.p.z, c.camera.position.x - W.p.x), b = to + (rand() - .5) * Math.min(6.28, 160 / Math.max(W.r, 20)), q = W.p.clone().add(new V3(Math.cos(b) * W.r, 0, Math.sin(b) * W.r)); q.y = c.groundY(q.x, q.z) + 1.5; c.smoke(q, 0x8a7d6c, 9, 1.6); } } // dust, only where it can be seen
+			if (W.cloud && W.t < 4) { c.glow(W.p.clone().setY(W.p.y + 8), 0xffa050, 900 * (1 - W.t / 4)); if (c.camera.position.distanceTo(W.p) < W.r + 500) c.shake(.55 * (1 - W.t / 4)); }
+			if (W.cloud && !W.passed && W.far < NUKE_R * 1.6 && W.r >= Math.min(W.far, NUKE_R)) { W.passed = true; c.shake(1); c.boom(1); c.thud(1); } // when the wave gets here
+			if (W.cloud && W.t < NUKE_TIME && (W.puff -= dt) <= 0 && Math.abs(W.p.distanceTo(c.camera.position) - W.r) < 140) { W.puff = .06; for (let i = 0; i < (c.touch() ? 2 : 5); i++) { const to = Math.atan2(c.camera.position.z - W.p.z, c.camera.position.x - W.p.x), b = to + (rand() - .5) * Math.min(6.28, 160 / Math.max(W.r, 20)), q = W.p.clone().add(new V3(Math.cos(b) * W.r, 0, Math.sin(b) * W.r)); q.y = c.groundY(q.x, q.z) + 1.5; c.smoke(q, 0x8a7d6c, 9, 1.6); } } // dust, only where it can be seen
 			if (!W.hit || W.t > NUKE_TIME + 1.5) continue;
 			const power = d => W.w.dmg * Math.max(.12, 1 - d / NUKE_R), new_ = (o, q) => { if (W.hit.has(o)) return false; const d = q.distanceTo(W.p); if (d > W.r) return false; W.hit.add(o); return true; };
 			for (const n of c.npcs) if (!n.dead && new_(n, n.pos)) { n.hp -= power(n.pos.distanceTo(W.p)); if (n.pos.distanceTo(c.camera.position) < 150) c.knock(n, n.pos.clone().sub(W.p), 12); if (n.hp <= 0) { n.fallDir = 1; c.killNPC(n); } else n.flee = 8; }
 			// one car a frame, and only every eighth with the full fireball: hundreds of them would stop the picture. Your own cars are left alone
-			let cars = 0; for (const o of c.cars) if (cars < 1 && !o.wrecked && !o.owned && !o.V.dev && !o.V.light && o !== c.player().car && new_(o, o.pos)) { cars++; o.shotByPlayer = true; c.wreck(o, W.n++ % 8 > 0 || o.pos.distanceTo(c.camera.position) > 200); }
+			for (const o of c.cars) if (cars < 1 && !o.wrecked && !o.owned && !o.V.dev && !o.V.light && o !== c.player().car && new_(o, o.pos)) { cars++; o.shotByPlayer = true; c.wreck(o, W.n++ % 8 > 0 || o.pos.distanceTo(c.camera.position) > 200); }
 			// whoever fired it stands in its shelter: at this size there would be no getting away from it
 			if (c.game.heli && !W.heli && c.game.heli.pos.distanceTo(W.p) < W.r) { W.heli = true; c.game.heli.hp -= W.w.dmg; }
 			if (c.online.on) for (const r of c.online.remotes()) if (!r.s?.d && !c.friendly(r) && new_(r.id, r.pos)) c.online.hit(r, power(r.pos.distanceTo(W.p)) * .5, !!r.car);
@@ -295,7 +297,7 @@ export function createDevItems(c) {
 		update(dt) { holeTick(dt); airTick(dt); beamTick(dt); waveTick(dt); boltTick(dt); packTick(dt); },
 		onEvent(m) {
 			if (m.t === 'xz') { const q = Array.isArray(m.q) ? m.q.slice(0, 9).map(vec) : []; if (q.length > 1 && q.every(Boolean) && q[0].distanceTo(c.camera.position) < 300) { for (let i = 1; i < q.length; i++) if (q[i].distanceTo(q[i - 1]) < 200) bolt(q[i - 1], q[i], .03); c.glow(q[1], 0x60c8ff); } return true; }
-			if (m.t === 'xn') { const p = vec(m.p); if (p && p.distanceTo(c.camera.position) < 4000 && waves.length < 6) mushroom(p); return true; }
+			if (m.t === 'xn') { const p = vec(m.p); if (p && p.distanceTo(c.camera.position) < 4000 && waves.length < 16) mushroom(p); return true; }
 			if (m.t === 'xo') { const p = vec(m.p); if (p && p.distanceTo(c.camera.position) < 2500) beamAt(String(m.i), p); return true; }
 			if (m.t === 'xh') { const p = vec(m.p); if (p && p.distanceTo(c.camera.position) < 1500) openHole(p, null); return true; }
 			return false;
