@@ -88,7 +88,7 @@ function stripDev() { MD.WEAPONS.forEach((w, i) => { if (w.dev && !S.admin) S.we
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.8.0 「새 얼굴들」';
+const GAME_VERSION = 'v2.8.1 「등에 착」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
