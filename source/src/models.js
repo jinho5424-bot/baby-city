@@ -1096,15 +1096,16 @@ export const HAIRS = ['#25232b', '#55352c', '#92513a', '#b88b4d', '#c6c5c3'];
 export const SHIRTS = ['#31596b', '#bf653f', '#283542', '#637b47', '#a54948', '#644c82', '#d7c9b1'];
 export const PANTS = ['#252c39', '#414e60', '#514c46', '#273c32', '#666563'];
 
+const shoeMats = {}; let eyes = null; // the same for everybody
 export function makeHuman(look = {}) {
 	const G = humanGeos(), m = mats();
 	const skin = skinMat(look.skin || SKINS[1]);
 	const shirt = clothMat(look.shirt || SHIRTS[0]);
 	const pants = clothMat(look.pants || PANTS[0], .9);
-	const shoes = new THREE.MeshPhysicalMaterial({ color: look.shoes || '#2b2421', roughness: .35, clearcoat: .6 });
+	const shoes = shoeMats[look.shoes || '#2b2421'] ||= new THREE.MeshPhysicalMaterial({ color: look.shoes || '#2b2421', roughness: .35, clearcoat: .6 });
 	const hair = hairMat(look.hair || HAIRS[0]);
-	const eyeW = new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: .1 });
-	const eyeD = new THREE.MeshPhysicalMaterial({ color: 0x1e1410, roughness: .05, clearcoat: 1 });
+	eyes ||= [new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: .1 }), new THREE.MeshPhysicalMaterial({ color: 0x1e1410, roughness: .05, clearcoat: 1 })];
+	const [eyeW, eyeD] = eyes;
 	let mk = (geo, mat, parent, pos = [0, 0, 0], rot, scl) => {
 		const o = new THREE.Mesh(geo, mat); o.position.set(...pos); if (rot) o.rotation.set(...rot); if (scl) o.scale.set(...scl);
 		o.castShadow = true; o.receiveShadow = true; parent.add(o); return o;

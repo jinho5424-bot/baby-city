@@ -107,7 +107,7 @@ function stripDev() { MD.WEAPONS.forEach((w, i) => { if (w.dev && !superDev()) S
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.19.0 「깔끔하게」';
+const GAME_VERSION = 'v2.19.1 「차근차근」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -639,8 +639,9 @@ let gfx = null, bullets = null; // smoke, cases, streaks; bullets on their way (
 let fxi = null; // dents, breakable things, recoil, hit feedback (impact.js)
 let hangarAt = null; // aircraft opened in the hangar shop
 let craft = null; // boats, yacht, helicopter, plane (craft.js)
-function buildEverything() {
-	buildWorld(scene, { night, light: isMobile || isLow() });
+async function buildEverything() {
+	const rest = isMobile ? () => new Promise(r => setTimeout(r, 25)) : undefined;
+	await buildWorld(scene, { night, light: isMobile || isLow(), rest }); await rest?.();
 	// real cars draw less than the old stand-ins, so every quality level gets them
 	RC.state.on = S.real !== 'off'; RC.state.light = isMobile || isLow();
 	if (useRealModels()) {
@@ -3975,7 +3976,7 @@ let last = performance.now(), acc = 0;
 const DR = { scale: 1, level: 0, buf: [], good: 0, wait: 4, before: 0, useless: 0, hold: 0, need: 8, raised: false };
 const DETAIL = [1, .75, .55]; // share of people / view distance per detail level
 function setScale(v) {
-	DR.scale = v;
+	DR.scale = v; if (isMobile) S.phoneScale = { q: S.quality, v }; // kept with the next save
 	const pr = basePR() * v;
 	renderer.setPixelRatio(pr); composer.setPixelRatio(pr); fitView(true);
 }
@@ -4032,6 +4033,18 @@ function drawFrame(now, raw) {
 }
 // Turning the street lamps on or off changes every material's shader. Both variants are compiled in the background,
 // so neither the first seconds nor dusk and dawn freeze the picture.
+// phones: a few shaders at a time, waiting for each lot
+async function warmSlowly(list, rt, vis) {
+	const back = () => { renderer.setRenderTarget(rt); for (const [l, v] of vis) l.visible = v; }, lit = vis.map(([l]) => l.visible); back();
+	for (let i = 0; i < list.length; i += 12) {
+		const part = list.slice(i, i + 12).filter(o => o.parent), had = renderer.info.programs.length;
+		rt = renderer.getRenderTarget(); vis.forEach((v, k) => { v[1] = v[0].visible; v[0].visible = lit[k]; }); renderer.setRenderTarget(composer.renderTarget1);
+		try { renderer.compile({ traverse: f => part.forEach(f), traverseVisible() { } }, camera, scene); } finally { back(); }
+		const fresh = renderer.info.programs.slice(had); // nothing new: go straight on
+		if (fresh.length) await new Promise(res => { const t0 = performance.now(), poll = () => performance.now() - t0 > 1500 || fresh.every(p => !p.program || p.isReady()) ? res() : setTimeout(poll, 16); poll(); });
+	}
+	ultra?.warm();
+}
 function warmShaders() {
 	const reps = new Map();
 	scene.traverse(o => {
@@ -4044,8 +4057,9 @@ function warmShaders() {
 	renderer.setRenderTarget(composer.renderTarget1);
 	for (const on of isMobile ? [night.value > .08] : [night.value > .08, night.value <= .08]) { // phones: the other half of the day is built when it comes, all at once takes too much memory
 		lampLights.forEach((l, i) => l.visible = on && i < cap); headL.visible = on;
-		renderer.compile(proxy, camera, scene); // the driver compiles in the background
+		if (!isMobile) renderer.compile(proxy, camera, scene); // the driver compiles in the background
 	}
+	if (isMobile) return warmSlowly(list, rt, vis);
 	ultra?.warm();
 	renderer.setRenderTarget(rt);
 	for (const [l, v] of vis) l.visible = v;
@@ -4442,11 +4456,13 @@ function startGame() {
 	S.onlineMode = $('modeIntro').value; $('modeSel').value = S.onlineMode;
 	$('loading').textContent = '마을을 짓는 중… (텍스처와 모델을 생성합니다)';
 	$('start').disabled = true;
+	let onScreen = null; if (isMobile) AS.queueLoads(new Promise(r => { onScreen = r; }));
+	if (isMobile && S.autoRes !== false) DR.scale = S.quality === S.phoneScale?.q ? clamp(S.phoneScale.v, .6, 1) : S.quality === 'ultra' ? .8 : 1; // the sharpness this phone settled at last time
 	setTimeout(async () => {
 		await LOD.ready;
-		buildEverything();
+		await buildEverything();
 		if (isMobile) for (const m of world.bigPictures) letGo([m]); // sign pages, 16 MB each
-		setupPost();
+		setupPost(); if (isMobile) await new Promise(r => setTimeout(r, 25));
 		makePlayer(); refreshAtts();
 		// tutorial drive target on the road in front of the range
 		world.pois.tutDrive = new V3(world.pois.gunshop.x, 0, RZ[2] + 2.5);
@@ -4458,15 +4474,20 @@ function startGame() {
 		['sedan', 'pickup', 'hatch'].forEach((t, i) => { const c = new Car(t, MD.VEHICLES[t].color, L.x + 22 + i * 2.8 + 1.4, L.z, Math.PI, {}); c.hand = true; c.forSale = true; });
 		S.cars.forEach((t, i) => MD.VEHICLES[t] && spawnOwned(t, i)); // a car type from another version must not stop the game from starting
 		if (S.waypoint) { const { x, z } = S.waypoint; S.waypoint = null; setWaypoint(x, z); }
-		for (let i = 0; i < nPeople; i++) { const n = new Human(NPC_LOOKS(), 0, 0); n.avSeed = i * 7 + 3; LOD.lazyModel(n.model); n.model.traverse(o => { if (o.geometry && o.geometry.parameters?.radius < .03) o.visible = false; }); placeNPC(n); npcs.push(n); }
+		const addPerson = i => { const n = new Human(NPC_LOOKS(), 0, 0); n.avSeed = i * 7 + 3; LOD.lazyModel(n.model); n.model.traverse(o => { if (o.geometry && o.geometry.parameters?.radius < .03) o.visible = false; }); placeNPC(n); npcs.push(n); };
+		let have = isMobile ? 40 : nPeople; for (let i = 0; i < have; i++) addPerson(i);
 		riders.start();
 		// set initial camera
 		camState.snap = true;
 		updateSky(0);
-		await Promise.race([warmShaders(), new Promise(r => setTimeout(r, 6000))]).catch(e => console.warn('shader warm-up', e));
+		await Promise.race([warmShaders(), new Promise(r => setTimeout(r, isMobile ? 12000 : 6000))]).catch(e => console.warn('shader warm-up', e));
 		setTimeout(warmShaders, 20000); // again once the downloaded models are in
 		$('intro').hidden = true; $('hud').hidden = false;
 		game.started = true; blackbox?.start();
+		if (isMobile) { // the rest of the people and the downloaded models follow once the first pictures are drawn
+			setTimeout(onScreen, 1500);
+			const more = setInterval(() => { if (have >= nPeople) clearInterval(more); else addPerson(have++); }, 120);
+		}
 		canvas.focus();
 		lockPointer();
 		if (isTouch) setupTouch();
