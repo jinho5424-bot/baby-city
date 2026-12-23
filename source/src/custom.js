@@ -2,6 +2,7 @@
 // Shape is built into the body once, by changing the rig's own bind matrices: every movement, blink and fall then works on top of it,
 // and it costs nothing per frame.
 import * as THREE from 'three';
+import { wearOnBack } from './armor.js';
 
 // each slider runs from -1 to 1, 0 = as the body was made
 export const SHAPES = [
@@ -179,19 +180,83 @@ function fit(h) {
 	R.worn.matrix.copy(r.inv.Head).multiply(about(r.head, k * (R.faceW || 1), k, k)); R.worn.matrixWorldNeedsUpdate = true;
 }
 
+// ---------------------------------------------------------------- the armoured suit: the body's own surface turned into armour (looks.js), a closed helmet, shoulder plates and a cape.
+// Fits every body, whatever it wears underneath, and costs no extra triangles for the body itself
+export const SUITS = [['zero', '제로 블랙', '#0b0a12', '#8a4dff'], ['gold', '골드 킹', '#c28a22', '#ffe9a0'], ['ice', '아이스 화이트', '#dfe6ee', '#22c8ff'], ['blood', '블러드 레드', '#5a070b', '#ff3b20']];
+const bones = R => { if (!R.byName) { R.byName = {}; R.av.traverse(o => { if (/^Bip01/.test(o.name)) R.byName[o.name.replace(/^Bip01[ _]?/, '').replace(/_/g, ' ')] = o; }); } return R.byName; };
+function helmet(D, plate, light, dark) {
+	const g = new THREE.Group(), low = -.135, add = (geo, m) => { const k = new THREE.Mesh(geo, m); k.castShadow = true; g.add(k); return k; };
+	// one closed shell from under the chin over the crown, pushed out at the jaw
+	const shell = (grow, a0, a1, y0, y1, n = 48, m = 26) => {
+		const pos = [], idx = [], top = D.top - D.eyeY + .028, H = top - low;
+		for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) { const t = y0 + (y1 - y0) * j / m, a = a0 + (a1 - a0) * i / n, y = low + H * t, up = Math.max(0, (t - .5) / .5), k = Math.sqrt(Math.max(0, 1 - up ** 2.6)) * (t < .3 ? .8 + .2 * Math.sin(t / .3 * Math.PI / 2) : 1), f = Math.max(0, Math.cos(a)) ** 3; pos.push(Math.sin(a) * (D.rx + .022 + grow) * k, y, D.cz + Math.cos(a) * (D.rz + .024 + grow) * k + f * (.016 * k + (t < .45 ? .012 : 0))); }
+		for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + n + 1; idx.push(a, a + 1, b, a + 1, b + 1, b); }
+		const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); q.setIndex(idx); q.computeVertexNormals(); return q;
+	};
+	add(shell(0, -Math.PI, Math.PI, 0, 1), plate); add(shell(.004, -1.12, 1.12, .40, .60, 40, 8), dark); // visor
+	add(shell(.0065, -1.16, 1.16, .395, .408, 40, 1), light); add(shell(.0065, -1.16, 1.16, .592, .605, 40, 1), light); add(shell(.005, -.03, .03, .62, .97, 2, 16), light); // its edges and a crest line
+	add(new THREE.CylinderGeometry(.062, .078, .13, 24, 1, true).translate(0, -.165, D.cz - .012), dark); // collar
+	for (const s of [-1, 1]) { const e = add(new THREE.CylinderGeometry(.03, .034, .02, 24), dark), r = add(new THREE.TorusGeometry(.027, .003, 8, 28), light); e.rotation.z = Math.PI / 2; e.position.set(s * (D.rx + .027), -.012, D.cz); r.rotation.y = Math.PI / 2; r.position.set(s * (D.rx + .039), -.012, D.cz); }
+	return g;
+}
+const CW = 8, CH = 10, CAPE = 1.02; // cape: columns, rows, length in metres
+function capeMesh(col, glow) {
+	const pos = new Float32Array((CW + 1) * (CH + 1) * 3), c = new Float32Array(pos.length), idx = [], a = new THREE.Color(col), b = new THREE.Color(glow).multiplyScalar(1.4);
+	for (let j = 0; j <= CH; j++) for (let i = 0; i <= CW; i++) { const k = j * (CW + 1) + i, q = i === 0 || i === CW || j === CH ? b : a; c.set([q.r, q.g, q.b], k * 3); if (i < CW && j < CH) idx.push(k, k + 1, k + CW + 1, k + 1, k + CW + 2, k + CW + 1); }
+	const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.setIndex(idx);
+	const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: .55, metalness: .15 })); m.frustumCulled = false; m.castShadow = true; return m;
+}
+const _p = new V3(), _q = new THREE.Quaternion(), _f = new V3();
+function capeTick(h, W, time) {
+	const o = W.cape, dt = Math.min(.1, Math.max(.001, time - (W.t ?? time - .016))); W.t = time;
+	h.getWorldPosition(_p); if (W.at) { _f.copy(_p).sub(W.at).divideScalar(dt); const v = _f.length() < 60 ? _f : _f.set(0, 0, 0); _q.copy(h.getWorldQuaternion(_q)).invert(); v.applyQuaternion(_q); const e = 1 - Math.exp(-6 * dt); W.fwd = (W.fwd || 0) + (Math.max(-1, v.z) - (W.fwd || 0)) * e; W.up = (W.up || 0) + (v.y - (W.up || 0)) * e; W.side = (W.side || 0) + (v.x - (W.side || 0)) * e; } (W.at ||= new V3()).copy(_p);
+	const lift = Math.min(1.25, Math.max(0, W.fwd) * .15 + Math.max(0, -W.up) * .12), flap = .012 + Math.min(.05, Math.abs(W.fwd) * .009), P = o.geometry.attributes.position, seg = CAPE / CH;
+	for (let i = 0; i <= CW; i++) {
+		const u = i / CW * 2 - 1; let y = .17 - .035 * u * u, z = -.03;
+		for (let j = 0; j <= CH; j++) {
+			const t = j / CH, w = .17 + .16 * Math.sqrt(t), wave = Math.sin(time * (3 + Math.abs(W.fwd)) - j * .75 + u * 1.8) * flap * t;
+			P.setXYZ(j * (CW + 1) + i, u * w + Math.max(-.3, Math.min(.3, -W.side * .05)) * t, y, z + wave - Math.cos(u * 4.7) * .018 * t + .03 * u * u * (1 - t));
+			const a = .1 + lift * (.45 + .55 * t); y -= Math.cos(a) * seg; z -= Math.sin(a) * seg;
+		}
+	}
+	P.needsUpdate = true; o.geometry.computeVertexNormals();
+}
+function undress(h) { const W = h.userData.suit; if (!W) return; h.userData.suit = null; for (const o of W.parts) { o.removeFromParent(); o.traverse(q => { if (q.isMesh) q.geometry.dispose(); }); } for (const m of W.mats) m.dispose(); W.R.wear.uSuit.value = 0; if (h.userData.rig === W.R) W.AS.hideHair(h, false); else h.userData.noHair = false; }
+export function suit(h, id, time, AS) {
+	const R = h.userData.rig, d = R && SUITS.find(q => q[0] === id); let W = h.userData.suit; if (W && (W.R !== R || W.id !== id)) { undress(h); W = null; } if (!d) return;
+	if (!W) {
+		const r = restOf(R.src), D = headSize(r), [, , base, glow] = d, B = bones(R), U = R.wear;
+		const plate = new THREE.MeshPhysicalMaterial({ color: base, metalness: .8, roughness: .26, clearcoat: .8, clearcoatRoughness: .1, side: THREE.DoubleSide }), light = new THREE.MeshBasicMaterial({ color: new THREE.Color(glow).multiplyScalar(2.2), toneMapped: false, side: THREE.DoubleSide }), dark = new THREE.MeshPhysicalMaterial({ color: 0x030306, metalness: .4, roughness: .06, clearcoat: 1, side: THREE.DoubleSide });
+		W = h.userData.suit = { id, R, AS, fwd: 0, up: 0, side: 0, parts: [], mats: [plate, light, dark] };
+		const on = (bone, o) => { const box = new THREE.Group(); box.add(o); box.matrixAutoUpdate = false; box.matrix.copy(r.inv[bone]); box.matrixWorldNeedsUpdate = true; B[bone].add(box); W.parts.push(box); return box; };
+		const hm = helmet(D, plate, light, dark); hm.position.set(r.head.x, r.eyeY, r.head.z); if (r.fwd < 0) hm.rotation.y = Math.PI; on('Head', hm); W.head = W.parts[0];
+		for (const S of ['L', 'R']) { // shoulder plates: a bowl over the joint with a line of light
+			const a = r.at(S + ' UpperArm'), b = r.at(S + ' Forearm'), dir = b.clone().sub(a).normalize(), g = new THREE.Group(); const cup = new THREE.Mesh(new THREE.SphereGeometry(.092, 28, 12, 0, Math.PI * 2, 0, 1.45), plate), rim = new THREE.Mesh(new THREE.TorusGeometry(.0915, .0035, 8, 40).rotateX(Math.PI / 2).translate(0, .011, 0), light);
+			for (const m of [cup, rim]) { m.castShadow = m === cup; g.add(m); } g.scale.set(.95, 1.05, .95); g.position.copy(a).addScaledVector(dir, .03); g.position.y += .004; g.quaternion.setFromUnitVectors(new V3(0, 1, 0), dir.clone().multiplyScalar(.55).add(new V3(Math.sign(a.x - r.head.x) * .5, .55, 0)).normalize()); on(S + ' UpperArm', g);
+		}
+		W.cape = capeMesh(d[0] === 'ice' ? '#1c2a3c' : d[0] === 'gold' ? '#3a0d10' : '#120f1c', glow); W.mats.push(W.cape.material); W.parts.push(W.cape);
+		// where a point of the surface lies on the resting body: the same for every bone, so one matrix will do
+		R.av.traverse(o => { if (!o.isSkinnedMesh || o.material.name !== 'body') return; const S = o.skeleton, i = S.bones.findIndex(b => /Spine1$/.test(b.name)), n = 'Spine1', M = r.W[n].clone().multiply((S.plainInverses || S.boneInverses)[i]).multiply(o.bindMatrix); U.uSuitM.value.makeScale(1, 1 / r.eyeY, r.fwd).multiply(new M4().makeTranslation(-r.head.x, 0, -r.head.z)).multiply(M); });
+		const col = new THREE.Color(base); U.uSuitA.value.set(col.r, col.g, col.b); col.set(glow); U.uSuitG.value.set(col.r, col.g, col.b); U.uSuit.value = 1; AS.hideHair(h, true);
+	}
+	R.wear.uSuitT.value = time; if (R.hair?.visible) AS.hideHair(h, true); if (R.worn) R.worn.visible = false;
+	const k = R.headK || 1, fw = R.faceW || 1; if (W.hk !== k * 10 + fw) { W.hk = k * 10 + fw; W.head.matrix.copy(restOf(R.src).inv.Head).multiply(about(restOf(R.src).head, k * fw, k, k)); W.head.matrixWorldNeedsUpdate = true; }
+	wearOnBack(h, W.cape); if (h.visible) capeTick(h, W, time);
+}
+
 // ---------------------------------------------------------------- one short text for a whole look, saved and sent to other players
 // colours . shape . worn . glow; an empty part means "as the body was made"
 export const PARTS = [['top', '윗옷'], ['bottom', '아래옷'], ['shoes', '신발'], ['hair', '머리'], ['skin', '피부']];
 export const GLOWS = [['steady', '계속 빛나기'], ['pulse', '숨쉬듯 빛나기'], ['rainbow', '무지개']], GLOW_PARTS = ['top', 'bottom', 'shoes', 'hair'];
 const hex = c => /^#[0-9a-f]{6}$/i.test(c || '') ? c.slice(1).toLowerCase() : '', un = c => /^[0-9a-f]{6}$/.test(c || '') ? '#' + c : null;
-export function encode(L = {}, glow = null) {
+export function encode(L = {}, glow = null, suitId = null) {
 	const c = PARTS.map(([k]) => hex(L.c?.[k])).join(','), s = SHAPES.map(([k]) => Math.round((clamp1(L.s?.[k]) + 1) * 10).toString(36)).join('');
 	const w = WORN.map(([k, , T]) => { const i = T.findIndex(q => q[0] === L.w?.[k]?.[0]); return i < 0 ? '' : i.toString(36) + hex(L.w[k][1]); }).join(',');
 	const g = glow?.on ? Math.max(0, GLOWS.findIndex(q => q[0] === glow.mode)) + GLOW_PARTS.map(k => glow[k] === false ? 0 : 1).join('') + (hex(glow.color) || 'ffffff') : '';
-	const out = [/^,*$/.test(c) ? '' : c, /^a*$/.test(s) ? '' : s, /^,*$/.test(w) ? '' : w, g]; return out.join('') ? out.join('.') : '';
+	const u = SUITS.findIndex(q => q[0] === suitId), out = [/^,*$/.test(c) ? '' : c, /^a*$/.test(s) ? '' : s, /^,*$/.test(w) ? '' : w, g, ...(u < 0 ? [] : [String(u)])]; return out.join('') ? out.join('.') : '';
 }
 export function decode(t) {
-	const [c = '', s = '', w = '', g = ''] = String(t || '').slice(0, 120).split('.'), L = { c: {}, s: {}, w: {}, glow: null };
+	const [c = '', s = '', w = '', g = '', u = ''] = String(t || '').slice(0, 120).split('.'), L = { c: {}, s: {}, w: {}, glow: null, suit: SUITS[/^\d$/.test(u) ? +u : -1]?.[0] || null };
 	c.split(',').forEach((v, i) => { if (PARTS[i] && un(v)) L.c[PARTS[i][0]] = un(v); });
 	if (s.length === SHAPES.length) SHAPES.forEach(([k], i) => { const v = parseInt(s[i], 36); if (v !== 10) L.s[k] = clamp1((v - 10) / 10); });
 	w.split(',').forEach((v, i) => { const T = WORN[i], d = T && v && T[2][parseInt(v[0], 36)]; if (d) L.w[T[0]] = [d[0], un(v.slice(1)) || T[3]]; });
@@ -203,6 +268,7 @@ const col = new THREE.Color(), looks = new Map();
 export function put(h, text, admin, time, AS) {
 	const R = h.userData.rig; if (!R) return; text ||= '';
 	let L = looks.get(text); if (!L) { if (looks.size > 60) looks.clear(); looks.set(text, L = decode(text)); }
+	if (h.userData.suit || admin && L.suit) suit(h, admin ? L.suit : null, time, AS); if (R.worn && !h.userData.suit) R.worn.visible = true;
 	const G = admin ? L.glow : null;
 	if (R.dyed === undefined) R.dyed = !!AS.canDye(h)?.hair; // some heads have hair the dye would only half cover
 	const C = R.dyed || !L.c.hair ? L.c : { ...L.c, hair: null };

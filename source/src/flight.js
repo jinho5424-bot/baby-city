@@ -13,7 +13,7 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const ease = (k, dt) => 1 - Math.exp(-k * dt);
 const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
 export const dirOf = (a, p, out = new V3()) => out.set(Math.sin(a) * Math.cos(p), Math.sin(p), Math.cos(a) * Math.cos(p));
-const LEAD = 3.4;      // how hard the nose chases the aim point (1/s)
+const LEAD_ = 3.4;     // how hard the nose chases the aim point (1/s)
 const AIM_MAX = .95;   // the aim point stays within this angle of the nose, so the camera never swings round
 const RANGE = 3600;    // metres from the town before the aircraft is turned back
 export const BOOST_T = 7; // seconds of boost in a full tank
@@ -44,6 +44,10 @@ export function createFlight(ctx) {
 	}
 	// yaw and pitch rates that bring the nose onto the aim point; keys and stick push the aim point along in front of the nose
 	function steer(u, dt, inp, rate, pRate, resp) {
+		const LEAD = u.D.lead || LEAD_;
+		if (u.D.lead) { // very quick turns: a tap on a key nudges, holding it gives everything within .3 s
+			u.held = inp.turn || inp.pitch ? Math.min(1, (u.held || 0) + dt / .3) : 0; const k = .25 + .75 * u.held * u.held; inp.turn *= k; inp.pitch *= k;
+		}
 		if (inp.turn) u.aimA = u.a - inp.turn * rate / LEAD; else if (u.keyT) u.aimA = u.a + u.wa * .1; // let go: stop turning at once
 		if (inp.pitch) u.aimP = clamp(u.pitch + inp.pitch * pRate / LEAD, -1.35, 1.35); else if (u.keyP) u.aimP = clamp(u.pitch + u.wp * .1, -1.35, 1.35);
 		u.keyT = !!inp.turn; u.keyP = !!inp.pitch;
@@ -54,7 +58,7 @@ export function createFlight(ctx) {
 	function turnBack(u, dt) {
 		if (inSpace(u.pos.x)) { u.back = false; return; }
 		const dx = (MAP.x0 + MAP.x1) / 2 - u.pos.x, dz = (MAP.z0 + MAP.z1) / 2 - u.pos.z;
-		if (Math.hypot(dx, dz) < RANGE) { u.back = false; return; }
+		if (Math.hypot(dx, dz) < (u.D.range || RANGE)) { u.back = false; return; }
 		if (!u.back) { u.back = true; ctx.toast('마을에서 너무 멀어졌어요 · 마을 쪽으로 돌아갑니다'); }
 		u.aimA += wrapA(Math.atan2(dx, dz) - u.aimA) * ease(4, dt);
 	}
@@ -74,7 +78,7 @@ export function createFlight(ctx) {
 			if (u.v > D.vto && (inp.gas > 0 || inp.pitch > 0 || u.boosting)) { u.air = true; u.aimP = Math.max(u.aimP, .2); u.wp = .15; }
 		} else {
 			turnBack(u, dt);
-			const agile = lerp(1.3, .8, clamp((u.v - D.min) / (D.boost - D.min), 0, 1)), rate = D.turn * agile;
+			const agile = D.even ? 1 : lerp(1.3, .8, clamp((u.v - D.min) / (D.boost - D.min), 0, 1)), rate = D.turn * agile;
 			// hands off: a nearly level nose settles on the horizon
 			if (!inp.pitch && !u.mouseT && ctx.isTouch && Math.abs(u.aimP) < .16) u.aimP *= Math.exp(-1.5 * dt);
 			if (u.pos.y > 850) u.aimP = Math.min(u.aimP, 0);
@@ -88,7 +92,7 @@ export function createFlight(ctx) {
 		}
 		// ---- move, in short steps so that nothing is skipped at high speed
 		const f = dirOf(u.a, u.pitch), dist = u.v * dt, n = Math.max(1, Math.ceil(dist / 3));
-		for (let i = 0; i < n; i++) { u.pos.addScaledVector(f, dist / n); if (ctx.hits(u.pos, 2.2)) { ctx.crash(u); return null; } }
+		for (let i = 0; i < n; i++) { u.pos.addScaledVector(f, dist / n); if (ctx.hits(u.pos, 2.2)) { if (!D.tough) { ctx.crash(u); return null; } u.pos.addScaledVector(f, -dist / n); u.pos.y += dist / n; u.aimP = Math.max(u.aimP, .35); if (!(u.bumpT > ctx.game.time)) { u.bumpT = ctx.game.time + .5; ctx.shake(.5); ctx.thud?.(.7); } } } // a tough one slides up the wall and over it
 		const g2 = ctx.ground(u.pos);
 		if (!u.air) u.pos.y = g2;
 		else if (u.pos.y <= g2 + .05) {

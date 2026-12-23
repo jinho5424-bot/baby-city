@@ -15,6 +15,14 @@ export const MILITARY = {
 	b1b: { name: 'B-1B 랜서', role: '폭격기', kind: 'plane', price: 36000000, min: 65, cruise: 160, max: 275, boost: 370, acc: 75, vto: 42, turn: 1.15, pitchR: 1.05, resp: 6, bank: 1, L: 32, cam: [44, 11], eye: [4.1, 13], weapon: 'bomb', plate: 900, shot: [130, .55, 30, 1050], d_: '전투기만큼 빠른 폭격기. 폭탄도 제일 세요' },
 };
 
+// called from the developer screen only. Not enumerable: shops, the air base, upgrades and every list go over the others and never meet it
+export const count = n => n === Infinity ? '∞' : n;
+export const DEV_JET = 'devjet';
+Object.defineProperty(MILITARY, DEV_JET, { value: {
+	name: '응애 제로 전투기', role: '전투기', kind: 'plane', price: 0, dev: true, tough: true, min: 70, cruise: 320, max: 860, boost: 1280, boostT: 1e6, acc: 900, vto: 40, turn: 7, pitchR: 6, resp: 24, lead: 9, even: true, range: 5000, bank: 1.35, L: 18, cam: [25, 6], eye: [3, 6.2], weapon: 'jet', plate: 1e6, repair: 1, stealth: 12,
+	gun: [900, .035], shot: [Infinity, 1, 26, 4000], homing: 9, salvo: 12, reach: 2200, rapid: .45, spread: true, nuke: 4, dropT: .18, cluster: 0, guide: 0, flares: [Infinity, 1],
+} });
+
 // ---------------------------------------------------------------- upgrades: price is a share of a third of the aircraft's own price per level (aircraft went up threefold in v1.34.1, upgrades did not)
 const STEP = [.03, .05, .08, .13, .2, .3, .4, .5];
 export const UPGRADES = [
@@ -39,6 +47,7 @@ export const UPGRADES = [
 export const upgradesFor = t => UPGRADES.filter(U => !U.w || U.w === MILITARY[t].weapon);
 export const upgradePrice = (t, U, lv) => Math.round(MILITARY[t].price / 3 * STEP[lv - 1] * (U.k || 1) / 1000) * 1000;
 export function tuned(t, m = {}) {
+	if (MILITARY[t].dev) return { ...MILITARY[t] };
 	const B = MILITARY[t], v = id => m[id] | 0, spd = 1 + v('engine') * .06, sh = B.shot;
 	return {
 		...B, max: B.max * spd, cruise: B.cruise && B.cruise * spd, boost: B.boost * spd * (1 + v('burner') * .05), acc: B.acc && B.acc * (1 + v('engine') * .1), boostT: 7 * (1 + v('burner') * .25),
@@ -103,16 +112,16 @@ class Kit {
 	tips(x, y, z) { this.tip = [x, y, z]; return this; }
 	missile(x, y, z, l = 2.6) { this.add(at(tube(.09, .09, l, 10), x, y, z), 'white').add(at(new THREE.ConeGeometry(.09, .3, 10).rotateX(Math.PI / 2), x, y, z + l / 2 + .15), 'dark'); for (const r of [0, Math.PI / 2]) this.add(at(box(.5, .03, .3).rotateZ(r + Math.PI / 4), x, y, z - l / 2 + .2), 'white'); return this; }
 	nozzle(x, y, z, r) { this.add(at(tube(r, r * .8, .9, 18), x, y, z), 'dark').add(at(new THREE.CircleGeometry(r * .7, 18).rotateY(Math.PI), x, y, z - .46), 'white', 'glow'); return this; }
-	build(color) {
+	build(color, dev = false) {
 		const g = new THREE.Group();
-		const skin = PAINT.clone(); if (color) for (const m of [...this.l.paint, ...this.doors.flatMap(q => this.l[q.slot])]) { const c = new THREE.Color(color), a = m.attributes.color, b = m.attributes.livery; for (let i = 0; i < a.count; i++) if (b.getX(i)) a.setXYZ(i, c.r, c.g, c.b); }
+		const skin = dev ? DEV_SKIN : PAINT.clone(); if (color) for (const m of [...this.l.paint, ...this.doors.flatMap(q => this.l[q.slot])]) { const c = new THREE.Color(color), a = m.attributes.color, b = m.attributes.livery; for (let i = 0; i < a.count; i++) if (b.getX(i)) a.setXYZ(i, c.r, c.g, c.b); }
 		const put = (l, m) => { if (!l.length) return null; const k = new THREE.Mesh(mergeGeometries(l.map(q => { q.deleteAttribute('livery'); return q; })), m); k.castShadow = m !== GLASS; k.receiveShadow = true; g.add(k); return k; };
-		put(this.l.paint, skin); put(this.l.glass, GLASS);
+		put(this.l.paint, skin); put(this.l.glass, GLASS); if (this.l.edge) put(this.l.edge, DEV_EDGE).castShadow = false;
 		// moving parts, driven by airfx.js
 		const P = g.userData.parts = { legs: [], doors: [], flame: null, tips: this.tip };
 		for (const q of this.legs) { const m = put(this.l[q.slot], skin); m.position.set(q.x, q.y, q.z); P.legs.push(m); }
 		for (const q of this.doors) { const m = put(this.l[q.slot], skin); m.position.set(q.x, q.y, q.z); m.userData.side = q.s; P.doors.push(m); }
-		if (this.burn.length) { P.flame = new THREE.Mesh(flameGeo(this.burn), FLAME); P.flame.position.z = this.burn[0][2]; P.flame.visible = false; g.add(P.flame); }
+		if (this.burn.length) { P.flame = new THREE.Mesh(flameGeo(this.burn), dev ? Object.assign(FLAME.clone(), { color: DEV_FLAME }) : FLAME); P.flame.position.z = this.burn[0][2]; P.flame.visible = false; g.add(P.flame); }
 		if (this.l.glow.length) { const m = new THREE.MeshBasicMaterial({ color: 0xff9a40 }); put(this.l.glow, m).castShadow = false; g.userData.glow = m; }
 		return g;
 	}
@@ -129,6 +138,10 @@ function flameGeo(list) {
 	}
 	return mergeGeometries(out);
 }
+// the developer jet's own materials: dark shifting skin, and edges of light that wander through the colours (devJetTick, once a frame)
+const DEV_SKIN = new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: .45, roughness: .42, clearcoat: .5, clearcoatRoughness: .25, iridescence: .25, iridescenceIOR: 1.5, iridescenceThicknessRange: [420, 420], envMapIntensity: .45 });
+const DEV_EDGE = new THREE.MeshBasicMaterial({ toneMapped: false }), DEV_FLAME = new THREE.Color(.75, .7, 3.2); let devHue = .75;
+export function devJetTick(dt) { devHue = (devHue + dt * .06) % 1; DEV_EDGE.color.setHSL(devHue, 1, .6).multiplyScalar(2.4); }
 const PAINT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .78, metalness: .05, envMapIntensity: .45 });
 const GLASS = new THREE.MeshStandardMaterial({ color: 0x8a6a2a, roughness: .06, metalness: .85, transparent: true, opacity: .82 });
 const canopy = (z, y, w, h, l) => { const g = new THREE.SphereGeometry(1, 20, 12); g.scale(w, h, l); return at(g, 0, y, z); };
@@ -153,6 +166,23 @@ function fighter(o, color) {
 	return k.build(color);
 }
 const SHAPES = {
+	// forward canards, a wide cranked wing, four engines, two canted fins; every edge glows
+	devjet() {
+		const k = new Kit(), y = 1.8, h = 9; k.l.edge = [];
+		const strip = (a, b, r = .06) => { const p = new THREE.Vector3(...a), q = new THREE.Vector3(...b), g = new THREE.CylinderGeometry(r, r, p.distanceTo(q), 6, 1); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), q.clone().sub(p).normalize())); const m = p.add(q).multiplyScalar(.5); k.add(at(g, m.x, m.y, m.z), 'white', 'edge'); };
+		k.add(loft([[-8, y, 1.9, .42, 3], [-4.5, y, 2.1, .62, 3.4], [0, y + .05, 1.75, .74, 3], [3.4, y + .1, 1, .66, 2.5], [6, y + .02, .62, .46, 2.1], [8.4, y - .1, .24, .2], [9.6, y - .16, .03, .03]]));
+		k.add(canopy(3.6, y + .5, .5, .52, 2.3), 'white', 'glass').add(at(box(.3, .16, 5), 0, y + .74, -1.6), 'dark');
+		k.both(s => at(loft([[-2.6, 0, .46, .44, 4], [1, 0, .5, .46, 5], [2.4, .02, .46, .42, 6]]), s * 1.42, y - .22, .2)).both(s => at(box(.8, .7, .06), s * 1.42, y - .2, 2.6), 'black');
+		k.both(s => wing([s * 1.3, y, 3.8, -6.6, .34], [s * 4.1, y - .02, -.6, -6.2, .2])).both(s => wing([s * 4.1, y - .02, -.6, -6.2, .2], [s * 8, y - .2, -5.4, -7.2, .06]));
+		k.both(s => wing([s * .75, y + .12, 5.7, 4.1, .1], [s * 2.9, y + .3, 3.9, 3.2, .04])); // canards
+		k.both(s => wing([s * 1.5, y + .35, -3.6, -7.4, .2], [s * 2.9, y + 2.5, -6.7, -8.3, .05]));
+		for (const x of [-1.35, -.48, .48, 1.35]) k.nozzle(x, y, -8.05, .4).flame(x, y, -8.5, .4);
+		for (const s of [-1, 1]) {
+			strip([s * 1.3, y + .02, 3.8], [s * 4.1, y, -.6]); strip([s * 4.1, y, -.6], [s * 8, y - .2, -5.4]); strip([s * 8, y - .2, -5.4], [s * 8, y - .2, -7.2]); strip([s * .75, y + .13, 5.7], [s * 2.9, y + .3, 3.9], .045); strip([s * 1.5, y + .4, -3.6], [s * 2.9, y + 2.5, -6.7]); strip([s * 2.9, y + 2.5, -6.7], [s * 2.9, y + 2.5, -8.3]); strip([s * 1.05, y + .16, 3.3], [s * .58, y + .1, 6.4], .035);
+		}
+		for (const s of [-1, 1]) for (const x of [2.6, 3.7, 4.8]) k.missile(s * x, y - .4, -3.2 - (x - 2.6) * .5, 2.6);
+		k.tips(8, y - .2, -6.4).gear(0, 4.6, .26).gear(-1.7, -2.4, .34).gear(1.7, -2.4, .34); return k.build('#1a1238', true);
+	},
 	fa50: c => fighter({ L: 13, w: 1, span: 9.4, we: [.2, -.36, -.16, -.4], fin: 2.6, noz: .55, tipMsl: true, pyl: [.3] }, c),
 	kf21: c => fighter({ L: 17, w: 1.35, span: 11.4, we: [.22, -.42, -.2, -.42], twin: true, cant: .9, fin: 2.5, noz: .55, pyl: [.26, .38] }, c),
 	jet: c => fighter({ L: 19, w: 1.6, span: 13.6, we: [.24, -.4, -.24, -.38], twin: true, cant: 1.3, fin: 2.5, noz: .62 }, c),

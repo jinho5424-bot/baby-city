@@ -70,6 +70,21 @@ export const BOOM_MODELS = {
 		p.add('gunBlack', h.rbox(.05, .07, .12, .008), [.08, .12, .0]); p.add('neon', h.box(.036, .045, .004), [.08, .125, -.062]);
 		return [0, .08, .6];
 	},
+	// a dish that calls the beam down
+	orbital(p, h) {
+		p.add('gunBlack', h.rbox(.055, .075, .34, .014), [0, .04, .02]); p.add('chrome', h.rbox(.059, .02, .24, .008), [0, .075, .02]); p.add('neon', h.box(.061, .008, .2), [0, .045, .04]);
+		h.bar(p, 'gunmetal', .012, .3, .3, .05); p.add('chrome', h.cyl(.085, .02, .05, 28), [0, .05, .4], [HALF, 0, 0]); p.add('neon', h.ring(.083, .005), [0, .05, .425]); p.add('neon', h.sph(.016, 14, 10), [0, .05, .47]);
+		p.add('gunBlack', h.rbox(.04, .09, .2, .012), [0, .015, -.23]); p.add('lens', h.rbox(.04, .05, .07, .008), [0, .12, -.02]); h.pistolGrip(p, 'polymer', -.05, -.035);
+		return [0, .05, .49];
+	},
+	blackhole(p, h) {
+		h.bar(p, 'gunBlack', .058, .5, .04, .08, 0, 26); for (const z of [-.16, .04, .24]) p.add('chrome', h.cyl(.064, .064, .025, 26), [0, .08, z], [HALF, 0, 0]);
+		for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI * 2 + HALF; p.add('chrome', h.box(.018, .03, .2), [Math.cos(a) * .078, .08 + Math.sin(a) * .078, .37], [0, 0, a]); }
+		p.add('neon', h.ring(.07, .007), [0, .08, .3]); p.add('gunBlack', h.sph(.042, 22, 16), [0, .08, .38]); p.add('neon', h.ring(.052, .004), [0, .08, .38]);
+		p.add('gunBlack', h.rbox(.045, .1, .2, .014), [0, .05, -.28]); h.pistolGrip(p, 'polymer', .0, -.02); h.pistolGrip(p, 'polymer', .16, -.02);
+		return [0, .08, .5];
+	},
+	p_hole(p, h) { p.add('gunBlack', h.sph(.09, 20, 14), [0, 0, 0]); p.add('neon', h.ring(.12, .012), [0, 0, 0]); return [0, 0, .1]; },
 	zap(p, h) {
 		p.add('white', h.rbox(.05, .08, .3, .016), [0, .04, .02]); h.bar(p, 'gunBlack', .012, .34, .32, .05);
 		for (let i = 0; i < 6; i++) p.add(i % 2 ? 'neon' : 'brass', h.ring(.034 - i * .0025, .006), [0, .05, .2 + i * .045]);
