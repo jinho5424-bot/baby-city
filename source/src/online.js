@@ -15,6 +15,7 @@ import { door } from './door.js';
 import { nameTag } from './names.js';
 import { rayHuman } from './hitbox.js';
 import { rayCar, rayObject } from './shapes.js';
+import { raise } from './wheelie.js';
 
 export const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
 const QB = typeof location !== 'undefined' && new URLSearchParams(location.search).get('broker');
@@ -237,7 +238,7 @@ export function createOnline(ctx) {
 			const m = { i: id, u: pid, n: name, p: L.p.map(r2), y: r2(L.yaw), k: r2(L.k), r: r2(L.run), a: r2(L.aim), g: L.ground ? 1 : 0, w: L.weapon, wb: L.weaponBase, pc: r2(L.pitch), d: L.dead ? 1 : 0, h: Math.round(L.health), l: myLook() };
 			if (ctx.isAdmin?.()) m.ad = 1;
 			if (L.x) Object.assign(m, L.x);
-			if (L.car) m.c = { t: L.car.type, col: L.car.color, sr: L.car.siren ? 1 : 0, a: r2(L.car.a), vf: r2(L.car.vf), st: r2(L.car.steer || 0), lt: L.car.lamp }; if (L.car?.pedal) m.c.th = 1;
+			if (L.car) m.c = { t: L.car.type, col: L.car.color, sr: L.car.siren ? 1 : 0, a: r2(L.car.a), vf: r2(L.car.vf), st: r2(L.car.steer || 0), lt: L.car.lamp, wh: L.car.wh > .01 ? r2(L.car.wh) : undefined }; if (L.car?.pedal) m.c.th = 1;
 			if (ctx.carrying?.()) m.tm = Math.round(now) / 1000;
 			pub(cli, base + 's', m);
 		}
@@ -261,7 +262,8 @@ export function createOnline(ctx) {
 			} else if (r.car) {
 				const o = r.car.obj, u = o.userData, c = m.c || {};
 				if (near_) r.car.a += r.glide.w * dt; r.car.a = lerpA(r.car.a, (c.a ?? r.car.a) + (near_ ? r.turn * age : 0), 1 - Math.exp(-(near_ ? 6 : 12) * dt)); r.car.vf = c.vf || 0;
-				o.position.copy(r.pos); o.rotation.set(0, r.car.a, 0);
+				o.position.copy(r.pos); o.rotation.set(0, r.car.a, 0, 'YXZ');
+				if (r.car.V.bike) { const w = Math.max(0, Math.min(1.15, +c.wh || 0)); r.car.wh = (r.car.wh || 0) + (w - (r.car.wh || 0)) * (1 - Math.exp(-10 * dt)); if (!w && r.car.wh < .004) r.car.wh = 0; raise(o, r.car.a, r.car.wh); }
 				if (u.head) { r.car.lamp = LAMPS[c.lt] ? c.lt : undefined; const k = ctx.lamp(r.car); u.head.emissiveIntensity = LAMPS[k].glass; u.tail.emissiveIntensity = k ? 1.6 : .3; ctx.dazzle(r.car, k); }
 				for (const w of u.wheels || []) { w.spin.rotation.x += (c.vf || 0) / (r.car.V.wr || .33) * dt; if (w.front) w.pivot.rotation.y = -(c.st || 0); }
 				if (u.siren) { const on = c.sr && Math.floor(now / 170) % 2; u.siren.r.emissiveIntensity = c.sr ? (on ? 12 : .5) : 0; u.siren.b.emissiveIntensity = c.sr ? (on ? .5 : 12) : 0; }

@@ -74,7 +74,7 @@ export function createBoarding(ctx) {
 			if (!MO.ready()) { h.position.set(0, R.stand ? .18 : .1, R.hip[2]).applyMatrix4(u.body.matrixWorld); MD.poseHuman(h, { t: 0, k: 0, run: 0, aim: 0, sit: !R.stand }); if (R.stand) { const q = h.userData; for (const S of ['L', 'R']) { q['sh' + S].rotation.set(-.42, 0, S === 'L' ? .12 : -.12); q['el' + S].rotation.set(-.5, 0, 0); } } return; } // simple bodies on weak machines
 			h.position.set(...R.hip).applyMatrix4(u.body.matrixWorld);
 			const local = (o, q) => { b.set(...q); o.localToWorld(b); h.worldToLocal(b); return [b.x, b.y, b.z]; }; h.updateMatrixWorld();
-			ctx.AS.seated(h, { grips: R.grips.map(q => local(R.turning ? fork : u.body, q)), feet: R.feet.map(q => local(u.body, q)), stand: R.stand, steer: c.steerA || 0, bike: true });
+			ctx.AS.seated(h, { grips: R.grips.map(q => local(R.turning ? fork : u.body, q)), feet: R.feet.map(q => local(u.body, q)), stand: R.stand, steer: c.steerA || 0, bike: true, up: c.wh });
 		},
 		// the driver one sees through the glass
 		drive(c, show) {
@@ -90,7 +90,7 @@ export function createBoarding(ctx) {
 				const fork = u.parts?.fork, g = gripOf(fork, b); grips = [1, -1].map(k => { b.set(g[0] * k, g[1], g[2]); (fork || u.body).localToWorld(b); h.worldToLocal(b); return [b.x, b.y, b.z]; });
 				foot = c.V.real === 'scooter' ? [.12, .4 - s[1], .36 - s[2]] : c.V.real === 'cruiser' ? [.2, .4 - s[1], .3 - s[2]] : [.17, .42 - s[1], -.12 - s[2]];
 			}
-			ctx.AS.seated(h, { grips, foot, wheel: w, steer: c.steerA || 0, bike: c.V.bike });
+			ctx.AS.seated(h, { grips, foot, wheel: w, steer: c.steerA || 0, bike: c.V.bike, up: c.wh });
 		},
 	};
 }
