@@ -168,7 +168,6 @@ function locomotion(m, s, K, dt, speed) {
 	// standing: breathing, looking round, shifting weight; everybody drifts between takes on their own clock
 	const slot = Math.floor((clock + m.r * 60) / 11), k = smooth(0, .12, ((clock + m.r * 60) / 11) % 1), pick = n => g + IDLES[(id * 7 + n * 5 + (n * n) % 3) % (s.aim > .3 || s.fp ? 2 : 4)];
 	const mv = m.mv, standing = 1 - mv;
-	if (s.zombie) { sample('zidle', clock + m.r * 9, base); if (mv > .01) { m.ph += dt * speed / leg / clips.zwalk.v / clips.zwalk.d * .75; gait('zwalk', m.ph, tmp); mix(base, tmp, mv); if (speed > 2.6) { gait(g + '_limprun', m.ph, tmp); mix(base, tmp, smooth(2.4, 3.6, speed) * mv); } } return; }
 	if (standing > .01) { sample(pick(slot), clock + m.r * 30, base); if (k < 1) { sample(pick(slot - 1), clock + m.r * 30, tmp); mix(base, tmp, 1 - k); } if (s.talk > 0) { sample(g + '_talk', clock + m.r * 30, tmp); mix(base, tmp, s.talk); } }
 	if (mv > .01) {
 		const G = GAITS[g], v = speed / leg, sp = G.map(n => clips[n].v); let i = 0; while (i < 3 && v > sp[i + 1]) i++;
@@ -263,14 +262,13 @@ export function pose(h, s, K, owner) {
 	if (s.handsUp || m.hu > .01) { m.hu = lerp(m.hu || 0, s.handsUp ? 1 : 0, e(7)); const w = m.hu, sh = P[B.armL * 3 + 1], n = Math.sin(clock * 5 + m.r * 9) * .012; reach(B.armL, B.foreL, B.handL, .36, sh + .3 + n, .1, 1, -.4, -.1, w); reach(B.armR, B.foreR, B.handR, -.36, sh + .3 - n, .1, -1, -.4, -.1, w); }
 	if (s.cower || m.co > .01) { m.co = lerp(m.co || 0, s.cower ? 1 : 0, e(6)); const w = m.co, H = B.head * 3; turnBy(B.spine1, 1, 0, 0, .5 * w); turnBy(B.neck, 1, 0, 0, .5 * w); reach(B.armL, B.foreL, B.handL, P[H] + .07, P[H + 1] + .13, P[H + 2] - .02, 1, -.3, .5, w); reach(B.armR, B.foreR, B.handR, P[H] - .07, P[H + 1] + .13, P[H + 2] - .02, -1, -.3, .5, w); }
 	if (s.phone || m.ph1 > .01) { m.ph1 = lerp(m.ph1 || 0, s.phone ? 1 : 0, e(5)); if (s.phone) m.film = lerp(m.film || 0, s.phone < .8 ? 1 : 0, e(6)); const H = B.head * 3, f = m.film; /* at the ear, or held up in front to film */ turnBy(B.head, 0, 0, 1, .12 * m.ph1 * (1 - f)); reach(B.armR, B.foreR, B.handR, P[H] - lerp(.115, .1, f), P[H + 1] - lerp(.01, .07, f), P[H + 2] + lerp(.035, .42, f), -.6, -1, .15, m.ph1); }
-	if (s.zombie && !s.fp) { const w = .9 * (1 - (m.act ? .6 : 0)), sh = P[B.armL * 3 + 1], n = Math.sin(clock * 2.1 + m.r * 9) * .06; reach(B.armL, B.foreL, B.handL, .16, sh - .04 + n, .55, .6, -1, 0, w * .75); reach(B.armR, B.foreR, B.handR, -.2, sh - .12 - n, .5, -.6, -1, 0, w * .75); }
 	// ---- weapon
 	if (s.grab && K.off) { // a hand on the door
 		const dx = s.grab.x - px, dy = s.grab.y - py, dz = s.grab.z - pz, x = dx * cy - dz * sy, z = dx * sy + dz * cy; m.gw = lerp(m.gw || 0, 1, e(14)); if (x > 0) reach(B.armL, B.foreL, B.handL, x, dy, z, 1, -1, 0, m.gw); else reach(B.armR, B.foreR, B.handR, x, dy, z, -1, -1, 0, m.gw); } else m.gw = 0;
 	if (s.haul > 0) { const y = s.haulY - py + .04; reach(B.armL, B.foreL, B.handL, .26, y, .42, 1, .2, -.6, s.haul); reach(B.armR, B.foreR, B.handR, -.26, y, .42, -1, .2, -.6, s.haul); } // hands on the edge
 	if (s.duck > 0) { turnBy(B.spine1, 1, 0, 0, s.duck * .5); turnBy(B.neck, 1, 0, 0, s.duck * .5); turnBy(B.spine1, 0, 0, 1, s.side * s.duck * .5); }
-	m.gun = 0; if (s.gun && !s.zombie) hold(m, s, K, e);
-	else if (s.aim > .05 && !s.zombie && !s.fp) { turnBy(B.spine2, 1, 0, 0, -(s.pitch || 0) * .3 * s.aim); }
+	m.gun = 0; if (s.gun) hold(m, s, K, e);
+	else if (s.aim > .05 && !s.fp) { turnBy(B.spine2, 1, 0, 0, -(s.pitch || 0) * .3 * s.aim); }
 	// ---- head: looks where the eyes want to go
 	if (s.look !== undefined || m.lk) { const a = s.look === undefined ? 0 : clamp(wrap(s.look - yaw), -1.15, 1.15); m.lk = lerp(m.lk || 0, a, e(6)); if (Math.abs(m.lk) < .005) m.lk = 0; turnBy(B.neck, 0, 1, 0, m.lk * .4); turnBy(B.head, 0, 1, 0, m.lk * .5); }
 	// ---- knees give way a little when hit in the legs or landing
@@ -319,8 +317,7 @@ function finish(h, m, K, dt) {
 }
 function strike(m, s) {
 	const left = (s.punchL || 0) > (m.lastPunchL || 0) + .3;
-	if (s.zombie) m.act = { clip: 'zbite', from: .35, to: 1.5, speed: 1.35 };
-	else if (s.melee) m.act = s.blade ? (m.combo++ % 2 ? { clip: 'slashB', from: 0, to: .53, speed: 1.25, mask: STRIKE, out: .15 } : { clip: 'slashA', from: 0, to: .43, speed: 1.1, mask: STRIKE, out: .15 }) : { clip: 'swing', from: .2, to: 1.1, speed: 1.6, mask: STRIKE };
+	if (s.melee) m.act = s.blade ? (m.combo++ % 2 ? { clip: 'slashB', from: 0, to: .53, speed: 1.25, mask: STRIKE, out: .15 } : { clip: 'slashA', from: 0, to: .43, speed: 1.1, mask: STRIKE, out: .15 }) : { clip: 'swing', from: .2, to: 1.1, speed: 1.6, mask: STRIKE };
 	else { const c = left ? 'jab' : m.combo++ % 2 && !s.guard ? 'jab' : 'cross'; m.act = { clip: c, from: .08, to: c === 'jab' ? .7 : .8, speed: 1.5, full: 1, out: .2 }; }
 	m.actT = 0;
 }
@@ -387,7 +384,7 @@ function swimming(m, s, dt, speed, e) {
 // a few failing steps with the hands on the wound, sinking to the knees, or a recorded collapse; then the weight takes over (startFall)
 function howToDie(m, s) {
 	const hit = m.hit && clock - m.hit.t < .35 ? m.hit : null, r = Math.random(); m.lastDie = null;
-	if (!data || m.first || s.fall > 0 || s.down || s.air || s.swim || s.fp || s.zombie || m.up > 0 || m.crouch > .4 || m.kn > .3 || m.sw > .1 || hit && (hit.power > 4.2 || hit.h > 1.4) || r < .14) return 'done';
+	if (!data || m.first || s.fall > 0 || s.down || s.air || s.swim || s.fp || m.up > 0 || m.crouch > .4 || m.kn > .3 || m.sw > .1 || hit && (hit.power > 4.2 || hit.h > 1.4) || r < .14) return 'done';
 	const still = Math.hypot(m.vx, m.vz) < 1.2, h = hit ? clamp(hit.h, .95, 1.28) : 1.2, x = hit ? clamp(hit.side, -.16, .16) : 0;
 	const d = { t: 0, len: .55 + Math.random() * .5, h, x, sag: 0, arms: r < .8 ? 1 : .45, one: Math.random() < .4, vx: m.vx * .75 + (hit ? hit.x * .34 : 0), vz: m.vz * .75 + (hit ? hit.z * .34 : 0) };
 	if (still && r < .4) { d.clip = 'death'; d.from = .1; d.len = .66 + Math.random() * .12; d.vx *= .3; d.vz *= .3; }

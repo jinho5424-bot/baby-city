@@ -14,7 +14,7 @@ import { createFire } from './fire.js';
 import { createLens } from './lens.js';
 import { createNature } from './nature.js';
 import { person, rooms, dirt } from './skin.js';
-import { buildCityBVH, TRACE_GLSL } from './bvh.js';
+import { buildCityBVH, traceGLSL } from './bvh.js';
 
 const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp, sstep = THREE.MathUtils.smoothstep;
@@ -23,7 +23,8 @@ const NLAMP = 12;
 export function createUltra(ctx) {
 	const { renderer, scene, camera, sun, hemi, sky, sky2, stars, lampLights, headL, headT, fxLight, isMobile } = ctx;
 	const supported = !!renderer.getContext().getExtension('EXT_color_buffer_float');
-	let on = false, S3 = null, rain3 = null, sea = null, fire = null, lens = null, nature = null, lensOn = false, bvh = null, sized = [0, 0], saved = null, wet = 0, envWait = 0, lastEnv = '';
+	const rays = !isMobile, TRACE_GLSL = traceGLSL(rays); // ray tracing of any kind is for computers only, see bvh.js
+	let on = false, S3 = null, rain3 = null, sea = null, fire = null, lens = null, nature = null, lensOn = false, bvh = null, built = false, sized = [0, 0], saved = null, wet = 0, envWait = 0, lastEnv = '';
 	const world = () => ctx.world;
 	const one = new THREE.DataTexture(new Float32Array(4), 1, 1, THREE.RGBAFormat, THREE.FloatType); one.needsUpdate = true;
 	const movers = () => { // whatever moves by itself and is close enough for its blur to show
@@ -253,7 +254,9 @@ export function createUltra(ctx) {
 	};
 	// car paint: rays start on the car itself, so curved panels mirror the street correctly
 	const paint = s => {
-		uni(s, 'uNodes uTris uKeyDir uKeyCol uAmbUp uAmbLow uRtNight uRT uCamW'); dirt(s);
+		uni(s, 'uCamW'); dirt(s);
+		if (!rays) { s.fragmentShader = 'uniform mat4 uCamW;\n' + s.fragmentShader; return; }
+		uni(s, 'uNodes uTris uKeyDir uKeyCol uAmbUp uAmbLow uRtNight uRT');
 		s.fragmentShader = 'uniform float uRT; uniform mat4 uCamW;\n' + s.fragmentShader.replace('void main() {', TRACE_GLSL + '\nvoid main() {')
 			.replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
 			#if defined( USE_CLEARCOAT ) && defined( RE_IndirectSpecular )
@@ -308,14 +311,14 @@ export function createUltra(ctx) {
 	});
 
 	const api = {
-		get on() { return on; }, get sky() { return S3; }, get sea() { return sea; }, get fire() { return fire; }, supported, grade, U,
+		get on() { return on; }, rays, get sky() { return S3; }, get sea() { return sea; }, get fire() { return fire; }, supported, grade, U,
 		// called by setupPost(); turns everything on or off to match the quality setting
 		setMode(want) {
 			want = want && supported;
 			if (want === on) return; on = want;
 			if (!on) {
 				scene.userData.viewFog = 0; unpatch(); sky.visible = true; stars.visible = true; sky2.visible = true; S3.envMesh.removeFromParent(); S3.mesh.removeFromParent();
-				rain3.mesh.removeFromParent(); rain3.dispose(); rain3 = null; for (const o of [sea, fire]) { o.mesh.removeFromParent(); o.dispose(); } lens.dispose(); nature.dispose(); sea = fire = lens = nature = null; for (const n of [ctx.player(), ...ctx.npcs]) if (n) n.ultraBody = null; S3.dispose(); S3 = null; for (const k in rt) rt[k].dispose(); for (const k in mats) mats[k].dispose(); rt = mats = null; sized = [0, 0]; bvh?.dispose(); bvh = null; U.uNodes.value = U.uTris.value = one; for (const c of ctx.cars) c.ultraSeen = false;
+				rain3.mesh.removeFromParent(); rain3.dispose(); rain3 = null; for (const o of [sea, fire]) { o.mesh.removeFromParent(); o.dispose(); } lens.dispose(); nature.dispose(); sea = fire = lens = nature = null; for (const n of [ctx.player(), ...ctx.npcs]) if (n) n.ultraBody = null; S3.dispose(); S3 = null; for (const k in rt) rt[k].dispose(); for (const k in mats) mats[k].dispose(); rt = mats = null; sized = [0, 0]; bvh?.dispose(); bvh = null; built = false; U.uNodes.value = U.uTris.value = one; for (const c of ctx.cars) c.ultraSeen = false;
 				ctx.renewEnv(); return;
 			}
 			S3 = createUltraSky(renderer, { cloudSize: isMobile ? 1024 : 1536 });
@@ -326,13 +329,13 @@ export function createUltra(ctx) {
 		},
 		passes() { return [new GrabPass(), new LightPass()]; },
 		buildCity() { // once the city stands (and again if it changes)
-			if (!on || !world().materials) return; bvh?.dispose(); const t = performance.now(); bvh = buildCityBVH(scene, world());
+			if (!on || !world().materials) return; bvh?.dispose(); const t = performance.now(); bvh = rays ? buildCityBVH(scene, world()) : null; built = true;
 			if (bvh) { U.uNodes.value = bvh.nodes; U.uTris.value = bvh.tris; } nature.survey(scene, world()); nature.trees(world(), patch); api.cityMs = performance.now() - t; api.cityTris = bvh?.count;
 		},
 		// after the ordinary sky update: st = { el, sunDir, moonDir, night, wx, flash, inside }
 		update(dt, st) {
 			if (!on) return;
-			if (!bvh && world().materials) api.buildCity();
+			if (!built && world().materials) api.buildCity();
 			if (--sweepT < 0) { sweepT = 20; sweep(); }
 			const { sunDir, night, wx, S } = st, day = 1 - night, el = sunDir.y, haze = 1 + wx.grey * 1.5 + (wx.fog > 5 ? 4 : 0);
 			const cover = { clear: .27, cloudy: .66, rain: .95, fog: .7, storm: 1 }[S.weather || 'clear'], dark = { rain: .75, storm: 1, cloudy: .25 }[S.weather] || 0;

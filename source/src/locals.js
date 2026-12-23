@@ -36,14 +36,18 @@ export function createLocals(c, mobs) {
 	const look = s => ({ skin: c.MD.SKINS[s % 5], hair: '#1a1814', shirt: '#56603e', pants: '#4a5436', shoes: '#17160f' });
 	const COLS = 4, box = () => { const A = world.army; return [A.x0 + 156, 74, A.x0 + 306, 186]; };
 	const lap = t => { const [a, b, x, z] = box(), W = x - a, H = z - b, L = 2 * (W + H), q = ((t % L) + L) % L; return q < W ? [a + q, b, Math.PI / 2] : q < W + H ? [x, b + q - W, 0] : q < 2 * W + H ? [x - (q - W - H), z, -Math.PI / 2] : [a, z - (q - 2 * W - H), Math.PI]; };
+	// guards who walk up and down between two points and look round at each end: [x, z, x, z]
+	const beats = () => { const { x0, z0, z1, gate } = world.army, gz = gate[1]; return [[x0 + 150, gz + 20, x0 + 300, gz + 20], [x0 + 160, z1 - 27, x0 + 296, z1 - 27], [x0 + 350, z0 + 58, x0 + 468, z0 + 58], [x0 + 26, gz - 38, x0 + 104, gz - 38], [x0 + 20, z1 - 66, x0 + 104, z1 - 66], [x0 + 330, gz + 30, x0 + 330, z1 - 24]]; };
 	const army = {
-		types: [0, 1, 2].map(() => ({ hp: 130, corpse: 9000, bodies: i => i < 12, tint: 'army', twoHand: true, key: s => 'soldier' + s % 5, look })),
+		types: [0, 1, 2, 3].map(() => ({ hp: 130, corpse: 9000, bodies: i => i < 12, tint: 'army', twoHand: true, key: s => 'soldier' + s % 5, look })),
 		start(g) {
 			const A = world.army, [gx, gz] = A.gate, n = c.isMobile || c.lite() ? 8 : 16; g.meta = { t: Math.round(game.time) % 500, foe: 0 };
 			for (let k = 0; k < n; k++) mobs.spawn(g, 0, A.x0 + 160, 80 + k, { id: 1 + k }); for (const s of [-1, 1]) mobs.spawn(g, 1, gx - .8, gz + s * 5.6, { id: 30 + s, yaw: -Math.PI / 2 });
 			for (let k = 0; k < 3; k++) mobs.spawn(g, 2, A.x0 + 122, 60 + k * 60, { id: 40 + k });
+			beats().slice(0, n > 8 ? 6 : 3).forEach((b, k) => mobs.spawn(g, 3, b[0], b[1], { id: 50 + k }));
 		},
 		onHurt(g, n, dmg, by) { g.meta.foe = by; g.angry = 25; g.sendT = 0; return false; },
+		onMsg(g, m) { if (m.t === 'spot' && mobs.mine(g)) army.onHurt(g, null, 0, m.i); }, // somebody sneaking about was seen (raid.js)
 		tick(g, dt) { if (!mobs.mine(g)) return; g.meta.t = (g.meta.t || 0) + dt; if (g.meta.foe && (g.angry = (g.angry ?? 25) - dt) <= 0) { g.meta.foe = 0; g.sendT = 0; } },
 		think(g, n, dt) {
 			const m = n.mob, foe = g.meta.foe; n.run = 0; n.aim = 0;
@@ -56,6 +60,10 @@ export function createLocals(c, mobs) {
 			m.st = 0;
 			if (m.type === 1) { const A = world.army, x = A.gate[0] - .8, z = A.gate[1] + (m.id - 30) * 5.6; if (Math.hypot(x - n.pos.x, z - n.pos.z) > .3) mobs.walk(n, x, z, 1.5, dt); else { n.k = 0; turn(n, -Math.PI / 2, dt); } return; }
 			if (m.type === 2) { const A = world.army, z = A.z0 + 24 + (Math.sin(g.meta.t * .012 + m.id * 2.1) * .5 + .5) * (A.z1 - A.z0 - 48); mobs.walk(n, A.x0 + 122 + (m.id - 41) * .9, z, 1.4, dt); if (Math.abs(z - n.pos.z) < .3) n.k = .6; return; }
+			if (m.type === 3) {
+				const b = beats()[m.id - 50]; if (m.rest > 0) { m.rest -= dt; n.k = 0; n.yaw += Math.sin(m.rest * 1.4) * dt * .9; return; }
+				const e = m.back ? 0 : 2; if (mobs.walk(n, b[e], b[e + 1], 1.4, dt) < .4) { m.back = !m.back; m.rest = 3 + Math.random() * 2; } else if ((m.goT = (m.goT || 0) + dt) > 130) { m.goT = 0; m.back = !m.back; } return;
+			}
 			const k = m.id - 1, row = (k / COLS) | 0, col = k % COLS - (COLS - 1) / 2, [x, z, a] = lap(g.meta.t * 1.35 - row * 1.5), tx = x + Math.cos(a) * col * 1.15, tz = z - Math.sin(a) * col * 1.15, d = Math.hypot(tx - n.pos.x, tz - n.pos.z);
 			mobs.walk(n, tx, tz, d > 1.2 ? 3.4 : 1.4, dt); if (d < 1.2) { turn(n, a, dt); n.walkT = g.meta.t * 1.35 * 3.2; } // everyone in step
 		},
@@ -89,9 +97,9 @@ export function createLocals(c, mobs) {
 	// ---------------------------------------------------------------- open while somebody is near, closed when they leave
 	const places = [{ gid: 'army', kind: army, in: 90, out: 150, d: p => { const A = world.army; return Math.hypot(Math.max(A.x0 - p.x, 0, p.x - A.x1), Math.max(A.z0 - p.z, 0, p.z - A.z1)); } }, { gid: 'isle', kind: isle, in: 150, out: 210, d: p => Math.hypot(p.x - world.isle.x, p.z - world.isle.z) }];
 	let tick = 0, drum = 0, beat = 0, chest = null;
-	function update(dt, off) {
+	function update(dt) {
 		const p = at();
-		if ((tick -= dt) <= 0) { tick = .5; for (const q of places) { const d = q.d(p); if (!q.g && !off && d < q.in) q.g = mobs.open(q.gid, q.kind); else if (q.g && (off || d > q.out)) { mobs.close(q.g); q.g = null; } } }
+		if ((tick -= dt) <= 0) { tick = .5; for (const q of places) { const d = q.d(p); if (!q.g && d < q.in) q.g = mobs.open(q.gid, q.kind); else if (q.g && d > q.out) { mobs.close(q.g); q.g = null; } } }
 		const I = world.isle, d = Math.hypot(p.x - I.x, p.z - I.z);
 		if (!chest && d < 200) { chest = new THREE.Mesh(painted([[new THREE.BoxGeometry(.9, .45, .55), '#6a4426', [0, .22, 0]], [new THREE.CylinderGeometry(.275, .275, .9, 12, 1, false, 0, Math.PI), '#7a5030', [0, .45, 0], [0, 0, Math.PI / 2]], ...[-.32, 0, .32].map(x => [new THREE.BoxGeometry(.07, .74, .58), '#d8b040', [x, .36, 0]]), [new THREE.BoxGeometry(.14, .16, .06), '#f0cc58', [0, .42, .29]]]), cloth); chest.position.set(I.x - 7, c.groundY(I.x - 7, I.z - 11), I.z - 11); chest.castShadow = true; c.scene.add(chest); }
 		if (chest) chest.visible = d < 200;
@@ -102,5 +110,7 @@ export function createLocals(c, mobs) {
 		}
 		return '';
 	}
-	return { update, get army() { return places[0].g; }, get isle() { return places[1].g; } };
+	// everybody at the base goes after this player
+	function alarm(g) { if (mobs.mine(g)) army.onHurt(g, null, 0, online.id); else mobs.send(g, { t: 'spot' }); }
+	return { update, alarm, get army() { return places[0].g; }, get isle() { return places[1].g; } };
 }
