@@ -94,6 +94,11 @@ for name, B in TRUCKS.items():
         for i in np.unique(isl[s]):
             q = P[isl == i]
             if q[..., 2].min() > 3.59 and np.abs(q[..., 0]).max() < .2: mat[isl == i] = 'drop'
+    hub = {'ambulance': [.476, 1.319, 1.409], 'firetruck': [.68, 2.141, 2.951]}[name]  # and the badge on the steering wheel
+    s = (np.abs(c - hub) < [.06, .045, .055]).all(1) & (mat == 'trim'); isl = np.full(len(P), -1); isl[s] = islands(P[s])
+    for i in np.unique(isl[s]):
+        q = P[isl == i].reshape(-1, 3); lo, hi = q.min(0), q.max(0); size = hi - lo
+        if .055 < size[0] < .1 and size[1] < .06 and np.abs((lo + hi) / 2 - hub).max() < .004: mat[isl == i] = 'drop'
     q = P[g == B['plate']]; pf, pr = (q[q.mean(1)[:, 2] > 0], q[q.mean(1)[:, 2] < 0]); mid = lambda a: [float(v) for v in (a.min((0, 1)) + a.max((0, 1))) / 2]
     atlas, orm = Image.new('RGB', (2 * T, 2 * T), (20, 20, 21)), Image.new('RGB', (T, T), (255, 90, 0))
     uv = np.nan_to_num(uv); uv = np.where((uv < 0) | (uv > 1), uv % 1, uv); body = g == B['body']

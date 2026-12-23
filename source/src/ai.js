@@ -268,7 +268,7 @@ export function createAI(c) {
 			if (d > 1.3) { go(n, w.pos.x, w.pos.z, 2.6, dt); n.run = 1; m.actT = Math.min(m.actT, 12); m.kneel = 0; return; }
 			face(n, w.pos.x, w.pos.z, dt); m.kneel = (m.kneel || 0) + dt;
 			if (w.dead) { n.phone = 1; if (m.kneel > 7) m.actT = 0; }
-			else { n.crouch = 1; if (m.kneel > 6) { w.down = false; w.legHits = 1; w.hp = Math.max(w.hp, 45); w.hpSeen = w.hp; w.fall = 0; w.deadT = 0; w.model.rotation.x = 0; } } // back on their feet, limping
+			else { n.crouch = 1; if (m.kneel > 6 && !w.held) { w.down = false; w.legHits = 1; w.hp = Math.max(w.hp, 45); w.hpSeen = w.hp; w.fall = 0; w.deadT = 0; w.model.rotation.x = 0; } } // back on their feet, limping (not when the ambulance is on its way: rescue.js)
 			return;
 		}
 		m.act = 'walk';

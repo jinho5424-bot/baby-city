@@ -13,7 +13,7 @@ function mats() {
 	const m = MD.mats(), fab = T.fabric().normalMap;
 	return M = {
 		alu: m.alu, rubber: m.rubber, black: m.blackPlastic,
-		orange: std(0xd8481c, .75, 0, { normalMap: fab }), pad: std(0x23262b, .8, 0, { normalMap: fab }), sheet: std(0xe9ecee, .9, 0, { normalMap: fab, side: THREE.DoubleSide }), blanket: std(0x3f6f8f, .95, 0, { normalMap: fab, side: THREE.DoubleSide }),
+		orange: std(0xd8481c, .75, 0, { normalMap: fab }), pad: std(0x23262b, .8, 0, { normalMap: fab }), sheet: std(0xe9ecee, .9, 0, { side: THREE.DoubleSide }), blanket: std(0x3f6f8f, .95, 0, { side: THREE.DoubleSide }),
 		cone: std(0xe8501a, .6), white: std(0xf2f2ee, .4), yellow: std(0xf2c414, .55), hose: std(0xb9b2a0, .85, 0, { normalMap: fab }),
 	};
 }
@@ -26,7 +26,7 @@ function cover(z0, z1, high, w = .37) {
 	const nx = 14, nz = 22, g = new THREE.PlaneGeometry(1, 1, nx, nz), P = g.attributes.position;
 	for (let j = 0, i = 0; j <= nz; j++) for (let k = 0; k <= nx; k++, i++) {
 		const u = k / nx * 2 - 1, v = j / nz, z = z0 + (z1 - z0) * v, a = Math.abs(u), foot = Math.max(0, 1 - Math.abs(z - .82) / .1) * .07, head = high ? Math.max(0, 1 - Math.abs(z + .8) / .16) * .05 : 0;
-		const body = .06 + .17 * Math.sqrt(Math.max(0, 1 - (a / .78) ** 2)) + (foot + head) * (1 - a), hang = a > .86 ? (a - .86) * 1.5 : 0;
+		const body = .07 + .235 * Math.sqrt(Math.max(0, 1 - (a / .78) ** 2)) + (foot + head) * (1 - a), hang = a > .86 ? (a - .86) * 1.5 : 0;
 		P.setXYZ(i, u * w, body - hang + Math.sin(z * 17 + u * 5) * .006 + Math.sin(u * 13 + z * 4) * .005, z);
 	}
 	g.computeVertexNormals(); return g;
@@ -42,6 +42,7 @@ export function stretcher() {
 			for (const z of [-.28, .48]) p.add('alu', cyl(.009, .009, .2, 6), [s * .31, y + .1, z]);
 		}
 		for (const z of [-.96, .96]) p.add('alu', cyl(.018, .018, .58, 8), [0, y, z], [0, 0, Math.PI / 2]);
+		p.add('alu', cyl(.016, .016, .54, 8), [0, .92, -1.0], [0, 0, Math.PI / 2]); for (const s of [-1, 1]) p.add('alu', cyl(.013, .013, .29, 8), [s * .27, y + .13, -.985], [.12, 0, 0]);
 		p.add('alu', rbox(.5, .02, 1.5, .008), [0, .3, 0]);
 		p.add('orange', rbox(.56, .08, 1.9, .035), [0, y + .06, 0]); p.add('white', rbox(.4, .07, .3, .03), [0, BED + .03, -.78]);
 		for (const z of [-.25, .4]) p.add('pad', box(.57, .012, .05), [0, y + .105, z]);
@@ -122,6 +123,8 @@ export function marker(n) {
 	const o = new THREE.Mesh(geo, numberMat(n)); o.castShadow = o.receiveShadow = true; return o;
 }
 
+export const camera = () => copy(once('camera', () => { const p = new Parts(); p.add('black', rbox(.13, .085, .06, .012)); p.add('black', cyl(.034, .036, .07, 16), [0, 0, .06], [Math.PI / 2, 0, 0]); p.add('black', rbox(.05, .03, .04, .008), [0, .055, 0]); return meshes(p); }));
+
 // ---------------------------------------------------------------- fire hose and its water
 const RAD = 5, SEG = 26;
 export function hose(scene) {
@@ -153,8 +156,8 @@ const attr = (g, k) => g.attributes[k].array;
 let drop;
 export function water(scene, many) {
 	const N = many ? 260 : 120, pos = new Float32Array(N * 3).fill(-99), vel = new Float32Array(N * 3), life = new Float32Array(N), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-	drop ||= T.glowSprite();
-	const o = new THREE.Points(g, new THREE.PointsMaterial({ map: drop, color: 0xdceaf2, size: .34, transparent: true, opacity: .5, depthWrite: false, sizeAttenuation: true })); o.frustumCulled = false; scene.add(o);
+	if (!drop) { const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d'), q = x.createRadialGradient(16, 16, 0, 16, 16, 16); q.addColorStop(0, 'rgba(255,255,255,.95)'); q.addColorStop(.4, 'rgba(255,255,255,.45)'); q.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = q; x.fillRect(0, 0, 32, 32); drop = new THREE.CanvasTexture(c); }
+	const o = new THREE.Points(g, new THREE.PointsMaterial({ map: drop, color: 0xcfdde4, size: .3, transparent: true, opacity: .42, depthWrite: false, sizeAttenuation: true })); o.frustumCulled = false; scene.add(o);
 	let at = 0, owed = 0;
 	return {
 		// a jet from `from` that comes down on `to`; onHit(x, y, z) for a few of the drops

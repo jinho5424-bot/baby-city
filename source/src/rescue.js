@@ -212,6 +212,27 @@ export function createRescue(c) {
 		}
 	}
 
+	// the next point on the way to (gx, gz): the goal itself, or the best corner of the car in between
+	function via(n, gx, gz, r) {
+		let hit = null, ht = 2; const x = n.pos.x, z = n.pos.z;
+		const box = k => { const s = Math.sin(k.a), o = Math.cos(k.a), loc = (X, Z) => { const dx = X - k.pos.x, dz = Z - k.pos.z; return [dx * o - dz * s, dx * s + dz * o]; }; return { s, o, a: loc(x, z), b: loc(gx, gz) }; };
+		for (const k of cars) {
+			if (k === n.cop.pass || Math.abs(k.vf) > 4 || Math.abs(k.pos.x - x) > 26 || Math.abs(k.pos.z - z) > 26) continue;
+			const B = box(k), out = Math.max(Math.abs(B.b[0]) - k.V.W / 2, Math.abs(B.b[1]) - k.V.L / 2), q = Math.max(.05, Math.min(r, out - .1)), hw = k.V.W / 2 + q, hl = k.V.L / 2 + q; let t0 = 0, t1 = 1;
+			for (const [a, b, h] of [[B.a[0], B.b[0], hw], [B.a[1], B.b[1], hl]]) { const d = b - a; if (Math.abs(d) < 1e-6) { if (Math.abs(a) > h) t0 = 2; continue; } let u = (-h - a) / d, v = (h - a) / d; if (u > v) [u, v] = [v, u]; t0 = Math.max(t0, u); t1 = Math.min(t1, v); }
+			if (t0 < t1 - .01 && t0 < ht && t1 > .02) { ht = t0; hit = { k, B, hw: hw + .15, hl: hl + .15 }; }
+		}
+		if (!hit) return [gx, gz];
+		const { B, k, hw, hl } = hit; let best = null, bd = 1e9;
+		for (const [cx, cz] of [[hw, hl], [hw, -hl], [-hw, hl], [-hw, -hl]]) {
+			// from here to the corner without cutting through the car
+			const same = Math.abs(B.a[0]) >= hw - .3 && Math.sign(B.a[0]) === Math.sign(cx) || Math.abs(B.a[1]) >= hl - .3 && Math.sign(B.a[1]) === Math.sign(cz); if (!same) continue;
+			const from = Math.hypot(cx - B.a[0], cz - B.a[1]); if (from < .35) continue; const d = from + Math.hypot(cx - B.b[0], cz - B.b[1]) + (Math.sign(B.b[0]) !== Math.sign(cx) && Math.sign(B.b[1]) !== Math.sign(cz) ? 4 : 0);
+			if (d < bd) { bd = d; best = [cx, cz]; }
+		}
+		return best ? [k.pos.x + best[0] * B.o + best[1] * B.s, k.pos.z - best[0] * B.s + best[1] * B.o] : [gx, gz];
+	}
+
 	// ---------------------------------------------------------------- building blocks of the scripts
 	const kneel = (n, on) => { n.crouch = on ? 1 : 0; n.cop.kneel = on; };
 	const face = (n, x, z) => { n.k = 0; n.run = 0; A().face(n, x, z, n.cop.dt); };
@@ -219,10 +240,11 @@ export function createRescue(c) {
 	function* until(n, f, max = 60, look) { for (let t = 0; t < max && !f(); t += n.cop.dt) { const q = look?.(); if (q) face(n, q.x, q.z); else { n.k = 0; n.run = 0; } yield; } }
 	// at: [x, z] or a function that gives it
 	function* walk(n, at, sp = 4.3, r = .5, each, max = 24) {
-		const o = n.cop; kneel(n, false); n.phone = 0;
+		const o = n.cop; o.viaT = 0; kneel(n, false); n.phone = 0;
 		for (let t = 0; t < max; t += o.dt) {
 			const [x, z] = typeof at === 'function' ? at() : at; if (Math.hypot(x - n.pos.x, z - n.pos.z) < r) break;
-			o.gx = x; o.gz = z; o.sp = sp; n.run = sp > 2.6 ? 1 : 0; A().go(n, x, z, sp, o.dt); each?.(o.dt); yield;
+			if ((o.viaT = (o.viaT || 0) - o.dt) <= 0 || Math.hypot(o.via[0] - n.pos.x, o.via[1] - n.pos.z) < .3) { o.viaT = .25; o.via = via(n, x, z, o.wide || .5); }
+			o.gx = o.via[0]; o.gz = o.via[1]; o.sp = sp; n.run = sp > 2.6 ? 1 : 0; A().go(n, o.gx, o.gz, sp, o.dt); each?.(o.dt); yield;
 		}
 		n.k = 0; n.run = 0; o.sp = 0;
 	}
@@ -258,7 +280,7 @@ export function createRescue(c) {
 	}
 	function* porter(n, k, s) {
 		const R = k.rescue; k.open = K.rearDoors(-3.2); k.obj.userData.body.add(k.open); R.open = k.open;
-		const hold = bed => { n.hands = [.27, .9, .44]; const f = 1.38, y = bed.rotation.y + wrapA(n.yaw - bed.rotation.y) * Math.min(1, n.cop.dt * 6); bed.rotation.y = y; const x = n.pos.x + Math.sin(y) * f, z = n.pos.z + Math.cos(y) * f; bed.position.set(x, Math.max(groundY(x, z), groundY(n.pos.x, n.pos.z)), z); };
+		const hold = bed => { n.hands = [.25, .92, .4]; n.cop.wide = 1; const f = 1.38, y = bed.rotation.y + wrapA(n.yaw - bed.rotation.y) * Math.min(1, n.cop.dt * 6); bed.rotation.y = y; const x = n.pos.x + Math.sin(y) * f, z = n.pos.z + Math.cos(y) * f; bed.position.set(x, Math.max(groundY(x, z), groundY(n.pos.x, n.pos.z)), z); };
 		yield* walk(n, () => rear(k, 1.4), 3.4, .4);
 		for (; ;) {
 			yield* until(n, () => R.patient || R.done, 60); if (R.done || !R.patient) break;
@@ -266,14 +288,14 @@ export function createRescue(c) {
 			for (let t = 0; t < 1.1; t += n.cop.dt) { const [x, z] = rear(k, -.9 + t * 1.6), [gx, gz] = rear(k, 2.1 + t * 1.2); put(bed, x, z, k.a + Math.PI); bed.position.y += .12 * (1 - t); n.hands = [.27, .9, .44]; n.yaw = k.a; n.pos.x += (gx - n.pos.x) * .2; n.pos.z += (gz - n.pos.z) * .2; yield; }
 			n.yaw = k.a + Math.PI; n.pos.set(bed.position.x + Math.sin(k.a) * 1.38, n.pos.y, bed.position.z + Math.cos(k.a) * 1.38); n.cop.pass = k; let b = body(v);
 			yield* walk(n, () => [b.x, b.z], 3, 2.3, () => { hold(bed); if (n.cop.pass && flat(n.pos, k.pos) > k.V.L / 2 + .7) n.cop.pass = null; });
-			n.cop.pass = null; hold(bed); yield* until(n, () => R.ready === v || R.patient !== v, 25); if (R.patient !== v || !lies(v)) { unprop(s, bed); R.patient = null; R.bed = null; n.hands = null; yield* walk(n, () => rear(k, 1.4), 2.6, .5); continue; }
+			n.cop.pass = null; hold(bed); yield* until(n, () => R.ready === v || R.patient !== v, 25); if (R.patient !== v || !lies(v)) { unprop(s, bed); R.patient = null; R.bed = null; n.hands = null; n.cop.wide = 0; yield* walk(n, () => rear(k, 1.4), 2.6, .5); continue; }
 			// both lift: the patient lies on the stretcher
-			n.hands = null; kneel(n, true); yield* wait(n, .9, b.x, b.z); kneel(n, false);
+			n.hands = null; n.cop.wide = 0; kneel(n, true); yield* wait(n, .9, b.x, b.z); kneel(n, false);
 			const died = v.dead; bed.userData.full.visible = died; bed.userData.over.visible = !died; MO.reset(v); Object.assign(v, { dead: false, deadT: 0, down: false, fall: 0, k: 0, run: 0, bed, hid: died, posed: null }); R.loaded = v;
 			yield* walk(n, () => rear(k, 3.4), 1.9, .5, () => hold(bed), 40); // to the back of the ambulance
 			for (let t = 0; t < .6; t += n.cop.dt) { n.yaw += wrapA(k.a - n.yaw) * .15; hold(bed); yield; }
 			const x0 = bed.position.x, z0 = bed.position.z; for (let t = 0; t < 1; t += n.cop.dt / 1.6) { const [x, z] = rear(k, -1.15), e = Math.min(1, t); bed.position.set(x0 + (x - x0) * e, groundY(x0, z0) + .16 * e, z0 + (z - z0) * e); bed.rotation.y += wrapA(k.a - bed.rotation.y) * .2; const [gx, gz] = rear(k, .75); n.k = 1; n.walkT += n.cop.dt * 4; n.pos.x += (gx - n.pos.x) * n.cop.dt * 1.8; n.pos.z += (gz - n.pos.z) * n.cop.dt * 1.8; n.yaw = k.a; yield; }
-			unprop(s, bed); R.bed = null; n.hands = null; gone(v, s); R.carried = (R.carried || 0) + 1; if (!died) R.urgent = true; R.loaded = null; R.ready = null; R.patient = null;
+			unprop(s, bed); R.bed = null; n.hands = null; n.cop.wide = 0; gone(v, s); R.carried = (R.carried || 0) + 1; if (!died) R.urgent = true; R.loaded = null; R.ready = null; R.patient = null;
 			yield* wait(n, .8);
 		}
 		k.open?.removeFromParent(); k.open = null; yield* getIn(n, k);
@@ -290,7 +312,7 @@ export function createRescue(c) {
 		const y = b.rotation.y, s = Math.sin(y), k = Math.cos(y);
 		if (n.posed !== !!m.userData.avOn || (n.poseN || 0) < 3) { if (n.posed !== !!m.userData.avOn) n.poseN = 0; n.posed = !!m.userData.avOn; n.poseN = (n.poseN || 0) + 1; n.pos.set(b.position.x, b.position.y, b.position.z); n.yaw = y; n.k = 0; n.crouch = 0; n.lean = 0; MO.reset(n); n.pose(); }
 		c.humanLod(m, seenBy(b.position)); n.pos.set(b.position.x, b.position.y, b.position.z);
-		m.position.set(b.position.x + s * .84, b.position.y + K.BED + .1, b.position.z + k * .84); m.quaternion.copy(Q.setFromAxisAngle(Y, y)).multiply(LAID.setFromAxisAngle(X, -Math.PI / 2));
+		m.position.set(b.position.x + s * .84, b.position.y + K.BED + .07, b.position.z + k * .84); m.quaternion.copy(Q.setFromAxisAngle(Y, y)).multiply(LAID.setFromAxisAngle(X, -Math.PI / 2));
 	}
 
 	// ---------------------------------------------------------------- firefighters: one at the nozzle, one behind him on the hose
@@ -348,12 +370,12 @@ export function createRescue(c) {
 		for (let t0 = game.time; game.time - t0 < 60 && !s.pack;) {
 			const q = s.spots.find(q => !done.has(q)); if (!q) break; done.add(q);
 			if (lit(s).some(f => Math.hypot(f.pos.x - q[0], f.pos.z - q[1]) < 7)) { yield* until(n, () => !lit(s).length || s.pack, 40, () => ({ x: q[0], z: q[1] })); }
-			const a = Math.atan2(n.pos.x - q[0], n.pos.z - q[1]), blocked = cars.some(o => Math.hypot(o.pos.x - q[0], o.pos.z - q[1]) < 1.5), d = blocked ? 2.9 : 1.05, m = blocked ? 2.2 : .45;
+			const a = Math.atan2(n.pos.x - q[0], n.pos.z - q[1]), blocked = cars.some(o => Math.hypot(o.pos.x - q[0], o.pos.z - q[1]) < 1.5), d = blocked ? 2.9 : 1.4, m = blocked ? 2.2 : .8;
 			yield* walk(n, [q[0] + Math.sin(a) * d, q[1] + Math.cos(a) * d], 2.2, .4, null, 14); kneel(n, true);
 			for (let t = 0; t < 2.6; t += n.cop.dt) { face(n, ...q); n.hands = [.1, .34 + Math.sin(game.time * 3) * .04, .52, .12, .5, .4]; n.lean = .25; yield; }
 			n.hands = null; n.lean = 0; if (no < 5) signs.push(put(prop(s, K.marker(++no)), q[0] + Math.sin(a) * m, q[1] + Math.cos(a) * m, a)); kneel(n, false);
 			yield* walk(n, [q[0] + Math.sin(a) * (d + 1), q[1] + Math.cos(a) * (d + 1)], 1.5, .3, null, 3);
-			n.phone = .5; for (let i = 0; i < 2; i++) { yield* wait(n, 1.1, ...q); flash.position.set(n.pos.x + Math.sin(n.yaw) * .55, n.pos.y + 1.6, n.pos.z + Math.cos(n.yaw) * .55); scene.add(flash); flash.visible = true; flashT = .07; } n.phone = 0; // photographs
+			n.phone = .5; const eye = prop(s, K.camera()); for (let i = 0; i < 2; i++) { for (let t = 0; t < 1.1; t += n.cop.dt) { face(n, ...q); eye.visible = t > .3 || i > 0; eye.position.set(n.pos.x + Math.sin(n.yaw) * .46 - Math.cos(n.yaw) * .06, n.pos.y + 1.68, n.pos.z + Math.cos(n.yaw) * .46 + Math.sin(n.yaw) * .06); eye.rotation.set(.12, n.yaw, 0, 'YXZ'); yield; } flash.position.set(n.pos.x + Math.sin(n.yaw) * .55, n.pos.y + 1.6, n.pos.z + Math.cos(n.yaw) * .55); scene.add(flash); flash.visible = true; flashT = .07; } unprop(s, eye); n.phone = 0; // photographs
 		}
 		// somebody who saw it
 		const w = npcs.filter(o => !o.dead && !o.down && !o.cop && !o.mob && !o.bike && !o.bed && !o.hostile && !(o.flee > 0) && o.model.visible && flat(o.pos, n.pos) < 32).sort((a, b) => flat(a.pos, n.pos) - flat(b.pos, n.pos))[0];
@@ -436,7 +458,7 @@ export function createRescue(c) {
 	// ================================================================ accidents that simply happen
 	function ambient(dt) {
 		if (!want() || scenes.length || game.inside || game.ride || game.wanted || c.busy() || c.inSpace(P().pos.x)) return;
-		if ((nextT -= dt) > 0) return; nextT = accident() ? (230 + rand() * 170) * HOW_OFTEN[S.accidents || 'normal'][1] : 15;
+		if ((nextT -= dt / HOW_OFTEN[S.accidents || 'normal'][1]) > 0) return; nextT = accident() ? 230 + rand() * 170 : 15;
 	}
 	// kind: 'crash' | 'fire' | undefined (either); near: metres from the player
 	function accident(kind, near = [50, 125]) {
