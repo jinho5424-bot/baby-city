@@ -53,7 +53,7 @@ export function barsGeo() { // the steel bars villas have on their ground floor
 export function windowGlass(night) {
 	const m = new THREE.MeshStandardMaterial({ color: 0x334048, metalness: .9, roughness: .05, envMapIntensity: 1.3 });
 	m.onBeforeCompile = s => {
-		s.uniforms.uNight = night;
+		s.uniforms.uNight = night.glow;
 		s.vertexShader = 'varying vec3 vGP, vGV; flat varying float vGS;\n' + s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
 			vGP = position; vGS = 0.; vGV = vec3(0., 0., -1.);
 			#ifdef USE_INSTANCING
@@ -93,7 +93,7 @@ export const shopTag = (name, x, z, w) => new THREE.Color((shopKind(name) + .5) 
 export function shopInside(night) {
 	const m = new THREE.MeshStandardMaterial({ color: 0x000000, metalness: 0, roughness: .04, envMapIntensity: 1.25, vertexColors: true });
 	m.onBeforeCompile = s => {
-		s.uniforms.uNight = night;
+		s.uniforms.uNight = night.glow;
 		s.vertexShader = 'varying vec3 vSV; varying vec2 vSU;\n' + s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
 			vSU = uv; { vec3 n = normal, r = vec3(n.z, 0., -n.x), v = (modelMatrix * vec4(position, 1.)).xyz - cameraPosition; vSV = vec3(dot(v, r), v.y, -dot(v, n)); }`);
 		s.fragmentShader = 'uniform float uNight; varying vec3 vSV; varying vec2 vSU;\n' + s.fragmentShader

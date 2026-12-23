@@ -32,8 +32,8 @@ export const BOOM_MODELS = {
 	},
 	launcher40(p, h) { // six-shot grenade launcher
 		h.bar(p, 'gunBlack', .026, .3, .36, .05); p.add('gunmetal', h.cyl(.031, .031, .03, 20), [0, .05, .5], [HALF, 0, 0]);
-		p.add('gunmetal', h.cyl(.075, .075, .15, 24), [0, .03, .12], [HALF, 0, 0]);
-		for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; p.add('gunBlack', h.cyl(.021, .021, .154, 14), [Math.cos(a) * .046, .03 + Math.sin(a) * .046, .12], [HALF, 0, 0]); }
+		p.on('cyl', [0, .03, .12], p => { p.add('gunmetal', h.cyl(.075, .075, .15, 24), [0, .03, .12], [HALF, 0, 0]);
+		for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; p.add('gunBlack', h.cyl(.021, .021, .154, 14), [Math.cos(a) * .046, .03 + Math.sin(a) * .046, .12], [HALF, 0, 0]); } });
 		p.add('gunBlack', h.rbox(.05, .05, .2, .01), [0, .05, -.04]); p.add('gunBlack', h.box(.03, .014, .3), [0, .115, .12]);
 		p.add('gunBlack', h.rbox(.03, .05, .03, .006), [0, .145, .04]); p.add('lens', h.box(.022, .024, .003), [0, .15, .056]);
 		h.pistolGrip(p, 'polymer', -.06, -.03); p.add('polymer', h.rbox(.034, .1, .036, .01), [0, -.03, .34]);
@@ -43,7 +43,7 @@ export const BOOM_MODELS = {
 	rocket(p, h) { // shoulder tube with the warhead in front
 		h.bar(p, 'olive', .036, .95, .02, .07, 0, 22); p.add('gunBlack', h.cyl(.055, .036, .12, 22), [0, .07, -.5], [-HALF, 0, 0]); p.add('gunBlack', h.cyl(.041, .041, .03, 22), [0, .07, .48], [HALF, 0, 0]);
 		p.add('gunWood', h.cyl(.043, .043, .24, 20), [0, .07, -.02], [HALF, 0, 0]);
-		p.add('olive', h.cyl(.045, .03, .1, 18), [0, .07, .56], [HALF, 0, 0]); p.add('olive', h.cyl(.008, .045, .16, 18), [0, .07, .69], [HALF, 0, 0]); p.add('brass', h.cyl(.006, .008, .02, 10), [0, .07, .775], [HALF, 0, 0]);
+		p.on('head', [0, .07, .5], p => { p.add('olive', h.cyl(.045, .03, .1, 18), [0, .07, .56], [HALF, 0, 0]); p.add('olive', h.cyl(.008, .045, .16, 18), [0, .07, .69], [HALF, 0, 0]); p.add('brass', h.cyl(.006, .008, .02, 10), [0, .07, .775], [HALF, 0, 0]); });
 		h.pistolGrip(p, 'polymer', .1, -.01); h.pistolGrip(p, 'polymer', -.12, -.01);
 		p.add('gunBlack', h.rbox(.024, .06, .1, .006), [.045, .12, .12]); p.add('lens', h.cyl(.014, .014, .004, 14), [.045, .13, .172], [HALF, 0, 0]);
 		return [0, .07, .8];

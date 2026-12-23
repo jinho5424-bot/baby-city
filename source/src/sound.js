@@ -6,6 +6,7 @@
 import { offshore } from './swim.js';
 import CLIPS from './sounds.json';
 import { assetUrl } from './offline.js';
+import { GEARS } from './drive.js';
 const BASE = 'assets/sound/';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -19,7 +20,6 @@ export const STATIONS = [
 ];
 const MEN = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8'], WOMEN = ['f1', 'f2', 'f3', 'f4', 'f5', 'f6'], COPS = ['p1', 'p2', 'p3'];
 // top of each gear as a share of the car's top speed
-const GEARS = [.15, .29, .46, .68, 1.08];
 const REC_RPM = 2600; // engine speed in the recording
 
 // c: { audio, S, camera, cars, npcs, game, isMobile, player(), rain(), ground(x, z), sea(x, z), sexOf(n), blocked() }
@@ -45,7 +45,7 @@ export function createSound(c) {
 		for (const e of ['touchend', 'pointerup', 'click', 'keydown']) addEventListener(e, unlock, { capture: true, passive: true });
 		document.addEventListener('visibilitychange', () => { if (document.hidden) musicEl?.pause(); else tune.on = false; });
 		need('steps'); need('hits'); need('human'); need('car'); need('city');
-		setTimeout(() => { need('guns'); need('foley'); }, 2500); setTimeout(() => need('blast'), 6000);
+		setTimeout(() => { need('guns'); need('reload'); need('foley'); }, 2500); setTimeout(() => need('blast'), 6000);
 	}
 	function volume() {
 		if (audio.master) audio.master.gain.value = .5 * (S.volSfx ?? 1);
@@ -145,6 +145,8 @@ export function createSound(c) {
 		return ok(play('guns', K, { vol: (GUNV[kind] || .8), near: pos ? 1 : near, pos, ref: 14, max: 320, travel: true, must: near >= 1, cut: !pos && near < .9 ? 500 + 9000 * near * near : 0, rate: kind === 'lmg' ? .92 : kind === 'dbshotgun' ? .9 : 1, vary: .05 }));
 	}
 	const reload = w => ok(play('guns', w.base === 'shotgun' ? 'pump' : 'reload', { vol: .5 }));
+	// one step of handling a gun: magout, magin, slide, charge, boltback, boltfwd, shell, cylopen, cyleject, cylclose, breakopen, breakclose, pump; case and hull = hitting the ground
+	const gun = (key, pos = null, vol = 1, delay = 0) => ok(play(key === 'pump' ? 'guns' : 'reload', key, { vol: vol * (key === 'case' ? .5 : key === 'hull' ? .4 : .55), pos, ref: 2.5, max: 24, vary: .08, delay }));
 	const dry = () => ok(play('guns', 'dry', { vol: .5, vary: .02 }));
 	const thud = vol => ok(play('hits', 'punch', { vol: Math.min(1, vol * .9) }));
 	let crashT = 0;
@@ -154,6 +156,7 @@ export function createSound(c) {
 	}
 	const boom = (near, pos) => ok(play('blast', 'boom', { vol: 1, near: pos ? 1 : near, pos, ref: 25, max: 420, travel: true, must: true, vary: .15, cut: !pos && near < .8 ? 300 + 7000 * near * near : 0 }));
 	const thunder = () => { if (!need('thunder')) return false; play('thunder', 'thunder', { vol: .8, vary: .2, must: true }); return true; };
+	const alarm = () => { if (!need('storm')) return false; play('storm', 'alarm', { vol: .55, vary: 0, must: true }); return true; }; // the city's sirens
 	const at = (key, pos, vol = 1) => ok(play('hits', key, { vol, pos, ref: 5, max: 80 })); // glass, metal, stone, wood
 	const horn = (vol = 1, pos = null) => ok(play('car', 'horn', { vol: vol * .7, pos, ref: 9, max: 120, vary: pos ? .12 : 0 }));
 	const swing = blade => ok(play('foley', 'whoosh', { vol: .8, rate: blade ? 1.2 : 1, vary: .2 }));
@@ -223,7 +226,7 @@ export function createSound(c) {
 	let gear = 0, rpm = 900, near = [], nearT = 0, stepD = 0, last = null, wasCar = null;
 	function engineRpm(car, dt) {
 		const top = car.V.speed || 40, v = Math.abs(car.vf), th = Math.abs(car.throttle || 0);
-		let g = gear; while (g < 4 && v > top * GEARS[g] * .97) g++; while (g > 0 && v < top * GEARS[g - 1] * .72) g--;
+		let g = car.gearN ?? gear; if (car.gearN == null) while (g < 4 && v > top * GEARS[g] * .97) g++; if (car.gearN == null) while (g > 0 && v < top * GEARS[g - 1] * .72) g--;
 		if (/전기/.test(car.V.name || '')) { gear = 0; rpm += (300 + v / top * 7000 - rpm) * Math.min(1, dt * 8); return rpm; } // no gears
 		if (g !== gear) { if (g > gear && v > 3) play('car', 'gear', { vol: .16 }); gear = g; }
 		const want = Math.max(850 + th * 1500 * (v < 2 ? 1 : .3), 1100 + v / (top * GEARS[g]) * 5000 - (g ? 300 : 900));
@@ -253,7 +256,7 @@ export function createSound(c) {
 		const p = c.player(), pc = p?.car, G = c.game, inside = !!G.inside, dead = !p || p.dead;
 		// paying in a shop
 		if (cash != null && S.cash < cash && still && ctx.currentTime > cashT) { cashT = ctx.currentTime + .6; foley('cash', .7); } cash = S.cash;
-		if (still) { for (const id in loops) if (!['city', 'sea', 'rain'].includes(id)) quiet(id); return; }
+		if (still) { for (const id in loops) if (!['city', 'sea', 'rain', 'wind'].includes(id)) quiet(id); return; }
 		// own car
 		if (pc !== wasCar) { if (pc?.V.light || wasCar?.V.light) ; else if (pc && !pc.V.bike) { door(true); if (kindOf(pc) !== 'electric') play('car', 'start', { vol: .5, delay: .25 }); } else if (wasCar && !dead) door(true); wasCar = pc; gear = 0; rpm = 900; }
 		if (pc?.V.light && !inside) { quiet('eng'); quiet('skid'); small('own', pc, .9, 0, 20000); }
@@ -263,7 +266,7 @@ export function createSound(c) {
 			// a motorcycle idles on its own recording
 			let m = motor(pc); if (m.p === 'moto' && m.k === 'ride' && r < (loops.eng?.key === 'idle' ? 2000 : 1500)) m = { ...m, k: 'idle', rpm: 1100, lo: .8, hi: 1.9, vol: 1 };
 			loop('eng', m.p, m.k, (.34 + th * .34 + r / 6500 * .26) * m.vol * (first ? .8 : 1), clamp(r / m.rpm, m.lo, m.hi), 0, (first && !pc.V.bike ? 700 : 1400) + r * .6 + th * 2800);
-			const sl = Math.abs(pc.slip || 0), v = Math.abs(pc.vf), sk = v > 6 ? clamp((pc.drift ? .5 : 0) + (pc.hand ? .45 : 0) + (sl - .14) * 2.5, 0, 1) : 0;
+			const sl = Math.abs(pc.slip || 0), v = Math.abs(pc.vf), sk = pc.skid != null ? (v > 1.5 || pc.spinNow ? pc.skid * (c.rain() ? .35 : 1) : 0) : v > 6 ? clamp((pc.drift ? .5 : 0) + (pc.hand ? .45 : 0) + (sl - .14) * 2.5, 0, 1) : 0;
 			loop('skid', 'car', 'skid', sk * .55, .9 + v * .006, 0, 9000);
 		} else if (!pc?.V.light) { quiet('eng'); quiet('skid'); }
 		// the closest other things that move: cars, and the police helicopter
@@ -305,6 +308,8 @@ export function createSound(c) {
 		loop('city', 'city', 'loop', (.5 - night * .2) * (1 - sea * .75) * (1 - green * .45) * high * (inside ? .35 : pc ? .45 : 1), 1, 0, inside ? 500 : pc ? 2500 : 9000);
 		if (sea > .02 || loops.sea) loop('sea', 'sea', 'loop', sea * .4 * high, 1, 0, 9000);
 		if (rain || loops.rain) loop('rain', 'rain', 'loop', rain ? (rain > 1 ? .5 : .32) * (inside || pc ? .6 : 1) : 0, 1, 0, inside ? 600 : pc ? 1600 : 12000);
+		// storms, tornado, earthquake
+		const w = c.storm?.(), air = inside ? .35 : pc ? .55 : 1; if (w) { const cut = inside ? 500 : pc ? 1500 : 12000; if (w.wind > .02 || loops.wind) loop('wind', 'storm', 'wind', w.wind * air, .92 + w.rush * .25, 0, cut); if (w.howl > .02 || loops.howl) loop('howl', 'storm', 'howl', w.howl * air, 1, 0, cut); if (w.quake > .02 || loops.quake || w.rush > .3) loop('quake', 'storm', 'quake', Math.max(w.quake * 1.2, (w.rush - .3) * .8), 1, 0, 9000); }
 		// parks and woods: birds by day, crickets by night
 		const e = c.camera.matrixWorld.elements, park = !inside && !rain && !R && c.ground(e[12], e[14]) === 'grass'; green += ((park ? 1 : 0) - green) * Math.min(1, dt * .7);
 		if (green > .02 || loops.birds || loops.crickets) { const k = green * high * (pc ? .3 : 1); loop('birds', 'nature', 'birds', k * .5 * clamp(1 - night * 2, 0, 1), 1, 0, 14000); loop('crickets', 'nature', 'crickets', k * .45 * clamp(night * 2 - 1, 0, 1), 1, 0, 14000); }
@@ -355,5 +360,5 @@ export function createSound(c) {
 	const station = () => tune.st < 0 ? '' : STATIONS[tune.st].name;
 	const info = () => ({ state: ctx?.state, packs: [...packs].map(([n, p]) => n + (p.buf ? '' : '…')), loops: Object.keys(loops), live: live.size, radio: tune.st < 0 ? null : musicEl?.src.split('/').pop(), radioTime: musicEl?.currentTime, gear, rpm });
 
-	return { init, update, volume, shot, reload, dry, thud, crash, boom, thunder, at, horn, bell, door, swing, foley, voice, radioNext, station, flying, info, need, has: n => !!packs.get(n)?.buf };
+	return { init, update, volume, shot, reload, gun, dry, thud, crash, boom, thunder, alarm, at, horn, bell, door, swing, foley, voice, radioNext, station, flying, info, need, has: n => !!packs.get(n)?.buf };
 }

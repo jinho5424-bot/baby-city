@@ -101,32 +101,33 @@ export function paint(hex) {
 }
 
 // ---------------------------------------------------------------- vehicles
+// mass in kg; drive: driven wheels (F, R, A = all); off: how much better than others on grass and gravel (drive.js)
 export const VEHICLES = {
 	// light: two small wheels without an engine or a number plate (light.js, riders.js)
-	bicycle: { name: '자전거', price: 200, light: 'bicycle', L: 1.75, W: .6, H: 1.1, wb: 1.06, wr: .34, speed: 8.6, acc: 4.2, brake: 9, grip: 9, color: '#1f9d55', bike: true },
-	kick: { name: '전동킥보드', price: 600, light: 'kick', L: 1.2, W: .52, H: 1.2, wb: .91, wr: .125, speed: 12.5, acc: 5.5, brake: 10, grip: 9, color: '#1b1d22', bike: true },
-	hatch: { name: '도심형 해치백', price: 1400, real: 'hatch', wing: 'roof', L: 4.31, W: 1.79, H: 1.58, wb: 2.67, wr: 0.34, speed: 42, acc: 9.5, grip: 6, color: '#538b90' },
-	pickup: { name: '빈티지 픽업', price: 2400, real: 'pickup', wing: 'bed', L: 4.98, W: 1.71, H: 2.01, wb: 2.60, wr: 0.35, speed: 36, acc: 7.5, grip: 5, color: '#c28d4d' },
-	bike: { name: '스트리트 바이크', price: 850, real: 'street', L: 2.04, W: .8, H: 1.15, wb: 1.39, wr: .306, speed: 52, acc: 12, grip: 7, color: '#b86254', bike: true },
-	sedan: { name: '투어링 세단', price: 3200, real: 'sedan', wing: 'trunk', L: 4.60, W: 1.84, H: 1.46, wb: 2.70, wr: 0.33, speed: 48, acc: 10.5, grip: 6.5, color: '#d3d0bd' },
-	police: { name: '경찰 순찰차', price: 0, real: 'patrol', wing: 'roof', L: 4.67, W: 1.90, H: 1.46, wb: 2.79, wr: 0.32, speed: 36, acc: 8.5, grip: 6, color: '#f1f2f0', police: true, livery: { z: [-1.95, 1.75], y: [.4, 1.02] } },
-	suv: { model: 'hatch', name: '패밀리 SUV', price: 4800, real: 'suv', wing: 'roof', L: 4.53, W: 1.84, H: 1.63, wb: 2.67, wr: 0.36, speed: 45, acc: 9.5, grip: 6, color: '#5d6a73' },
-	van: { model: 'hatch', name: '화물 밴', price: 4200, real: 'van', wing: 'roof', L: 6.08, W: 2.02, H: 2.54, wb: 3.67, wr: 0.37, speed: 37, acc: 7.5, grip: 5, color: '#e6e7e4' },
-	taxi: { model: 'sedan', name: '택시', price: 0, noSale: true, taxi: true, real: 'sedan', wing: 'trunk', L: 4.60, W: 1.84, H: 1.46, wb: 2.70, wr: 0.33, speed: 46, acc: 10, grip: 6.5, color: '#e0662a' },
+	bicycle: { name: '자전거', price: 200, light: 'bicycle', L: 1.75, W: .6, H: 1.1, wb: 1.06, wr: .34, speed: 8.6, acc: 4.2, brake: 9, grip: 9, color: '#1f9d55', bike: true, mass: 90 },
+	kick: { name: '전동킥보드', price: 600, light: 'kick', L: 1.2, W: .52, H: 1.2, wb: .91, wr: .125, speed: 12.5, acc: 5.5, brake: 10, grip: 9, color: '#1b1d22', bike: true, mass: 95 },
+	hatch: { name: '도심형 해치백', price: 1400, real: 'hatch', wing: 'roof', L: 4.31, W: 1.79, H: 1.58, wb: 2.67, wr: 0.34, speed: 42, acc: 9.5, grip: 6, color: '#538b90', mass: 1250, drive: 'F' },
+	pickup: { name: '빈티지 픽업', price: 2400, real: 'pickup', wing: 'bed', L: 4.98, W: 1.71, H: 2.01, wb: 2.60, wr: 0.35, speed: 36, acc: 7.5, grip: 5, color: '#c28d4d', mass: 1850, drive: 'R', off: 0.12 },
+	bike: { name: '스트리트 바이크', price: 850, real: 'street', L: 2.04, W: .8, H: 1.15, wb: 1.39, wr: .306, speed: 52, acc: 12, grip: 7, color: '#b86254', bike: true, mass: 270 },
+	sedan: { name: '투어링 세단', price: 3200, real: 'sedan', wing: 'trunk', L: 4.60, W: 1.84, H: 1.46, wb: 2.70, wr: 0.33, speed: 48, acc: 10.5, grip: 6.5, color: '#d3d0bd', mass: 1480, drive: 'F' },
+	police: { name: '경찰 순찰차', price: 0, real: 'patrol', wing: 'roof', L: 4.67, W: 1.90, H: 1.46, wb: 2.79, wr: 0.32, speed: 36, acc: 8.5, grip: 6, color: '#f1f2f0', police: true, livery: { z: [-1.95, 1.75], y: [.4, 1.02] }, mass: 1780, drive: 'R' },
+	suv: { model: 'hatch', name: '패밀리 SUV', price: 4800, real: 'suv', wing: 'roof', L: 4.53, W: 1.84, H: 1.63, wb: 2.67, wr: 0.36, speed: 45, acc: 9.5, grip: 6, color: '#5d6a73', mass: 1650, drive: 'A', off: 0.1 },
+	van: { model: 'hatch', name: '화물 밴', price: 4200, real: 'van', wing: 'roof', L: 6.08, W: 2.02, H: 2.54, wb: 3.67, wr: 0.37, speed: 37, acc: 7.5, grip: 5, color: '#e6e7e4', mass: 2300, drive: 'R' },
+	taxi: { model: 'sedan', name: '택시', price: 0, noSale: true, taxi: true, real: 'sedan', wing: 'trunk', L: 4.60, W: 1.84, H: 1.46, wb: 2.70, wr: 0.33, speed: 46, acc: 10, grip: 6.5, color: '#e0662a', mass: 1540, drive: 'F' },
 	// higher-end versions for sale (same bodies, tuned engines)
-	rally: { model: 'hatch', name: '랠리 해치백', price: 30000, real: 'rally', wing: 'roof', L: 4.66, W: 1.91, H: 1.57, wb: 3.02, wr: 0.38, speed: 58, acc: 14, grip: 8, color: '#1f4fa8' },
-	patrol: { model: 'police', name: '퇴역 순찰차 (불하)', price: 25000, real: 'patrol', wing: 'roof', L: 4.67, W: 1.90, H: 1.46, wb: 2.79, wr: 0.32, speed: 50, acc: 11.5, grip: 7, color: '#141518' },
-	sport: { model: 'sedan', name: '스포츠 세단 GT', price: 45000, real: 'sport', wing: 'trunk', L: 4.64, W: 2.04, H: 1.29, wb: 2.56, wr: 0.34, speed: 66, acc: 15, grip: 8, color: '#b3121a' },
-	offroad: { model: 'pickup', name: '오프로드 트럭', price: 60000, real: 'offroad', wing: 'bed', L: 5.52, W: 2.12, H: 1.92, wb: 3.45, wr: 0.44, speed: 50, acc: 11, grip: 7, color: '#2f3a2c' },
-	scooter: { model: 'bike', name: '스쿠터', price: 450, real: 'scooter', L: 1.8, W: .86, H: 1.24, wb: 1.31, wr: .215, speed: 28, acc: 8, grip: 7, color: '#7fb8a8', bike: true },
-	cruiser: { model: 'bike', name: '클래식 크루저', price: 2600, real: 'cruiser', L: 2.36, W: .78, H: 1.28, wb: 1.62, wr: .36, speed: 48, acc: 11, grip: 6.6, color: '#7a1420', bike: true },
-	superbike: { model: 'bike', name: '슈퍼바이크', price: 90000, real: 'superbike', L: 2.2, W: .86, H: 1.25, wb: 1.55, wr: .33, speed: 80, acc: 18, grip: 8.5, color: '#e8e8e8', bike: true },
-	hyper: { name: '하이퍼카 X1', price: 1200000, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 95, acc: 24, grip: 10, color: '#ff6a00' },
-	hyperEV: { model: 'hyper', name: '전기 하이퍼카 볼트', price: 2000000, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 100, acc: 32, grip: 10.5, color: '#d8dde4' },
-	hyperTrack: { model: 'hyper', name: '센추리온 트랙 에디션', price: 3500000, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 112, acc: 29, grip: 12, color: '#101114' },
+	rally: { model: 'hatch', name: '랠리 해치백', price: 30000, real: 'rally', wing: 'roof', L: 4.66, W: 1.91, H: 1.57, wb: 3.02, wr: 0.38, speed: 58, acc: 14, grip: 8, color: '#1f4fa8', mass: 1300, drive: 'A', off: 0.2 },
+	patrol: { model: 'police', name: '퇴역 순찰차 (불하)', price: 25000, real: 'patrol', wing: 'roof', L: 4.67, W: 1.90, H: 1.46, wb: 2.79, wr: 0.32, speed: 50, acc: 11.5, grip: 7, color: '#141518', mass: 1780, drive: 'R' },
+	sport: { model: 'sedan', name: '스포츠 세단 GT', price: 45000, real: 'sport', wing: 'trunk', L: 4.64, W: 2.04, H: 1.29, wb: 2.56, wr: 0.34, speed: 66, acc: 15, grip: 8, color: '#b3121a', mass: 1560, drive: 'R' },
+	offroad: { model: 'pickup', name: '오프로드 트럭', price: 60000, real: 'offroad', wing: 'bed', L: 5.52, W: 2.12, H: 1.92, wb: 3.45, wr: 0.44, speed: 50, acc: 11, grip: 7, color: '#2f3a2c', mass: 2400, drive: 'A', off: 0.22 },
+	scooter: { model: 'bike', name: '스쿠터', price: 450, real: 'scooter', L: 1.8, W: .86, H: 1.24, wb: 1.31, wr: .215, speed: 28, acc: 8, grip: 7, color: '#7fb8a8', bike: true, mass: 190 },
+	cruiser: { model: 'bike', name: '클래식 크루저', price: 2600, real: 'cruiser', L: 2.36, W: .78, H: 1.28, wb: 1.62, wr: .36, speed: 48, acc: 11, grip: 6.6, color: '#7a1420', bike: true, mass: 380 },
+	superbike: { model: 'bike', name: '슈퍼바이크', price: 90000, real: 'superbike', L: 2.2, W: .86, H: 1.25, wb: 1.55, wr: .33, speed: 80, acc: 18, grip: 8.5, color: '#e8e8e8', bike: true, mass: 270 },
+	hyper: { name: '하이퍼카 X1', price: 1200000, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 95, acc: 24, grip: 10, color: '#ff6a00', mass: 1420, drive: 'R' },
+	hyperEV: { model: 'hyper', name: '전기 하이퍼카 볼트', price: 2000000, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 100, acc: 32, grip: 10.5, color: '#d8dde4', mass: 1950, drive: 'A' },
+	hyperTrack: { model: 'hyper', name: '센추리온 트랙 에디션', price: 3500000, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 112, acc: 29, grip: 12, color: '#101114', mass: 1250, drive: 'R' },
 	// developer only (devcar.js): never for sale, gone without the developer code
-	devcar: { model: 'hyper', name: '응애카 제로', price: 0, noSale: true, dev: true, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 150, acc: 55, brake: 60, grip: 14, nitro: 5, armorK: 0, color: '#1a0f3a' },
-	luxury: { model: 'sedan', name: '최고급 리무진 세단', price: 180000, real: 'luxury', wing: 'trunk', L: 4.69, W: 1.89, H: 1.43, wb: 2.95, wr: 0.37, speed: 62, acc: 12.5, grip: 7.5, color: '#0e0f12' },
+	devcar: { model: 'hyper', name: '응애카 제로', price: 0, noSale: true, dev: true, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 150, acc: 55, brake: 60, grip: 14, nitro: 5, armorK: 0, color: '#1a0f3a', mass: 1500 },
+	luxury: { model: 'sedan', name: '최고급 리무진 세단', price: 180000, real: 'luxury', wing: 'trunk', L: 4.69, W: 1.89, H: 1.43, wb: 2.95, wr: 0.37, speed: 62, acc: 12.5, grip: 7.5, color: '#0e0f12', mass: 2050, drive: 'R' },
 };
 
 function wheelGeo(r, w) {
@@ -680,7 +681,8 @@ export const WEAPONS = [
 // one hand holds it: no left hand on the barrel
 export const oneHanded = base => base === 'pistol' || base === 'melee' || base === 'throw';
 const bar = (p, mat, r, len, z, y = 0, x = 0, seg = 16) => p.add(mat, cyl(r, r, len, seg), [x, y, z], [Math.PI / 2, 0, 0]);
-function magTube(p, z, y) { p.add('gunmetal', rbox(.026, .2, .045, .006), [0, y, z], [.18, 0, 0]); }
+function magTube(p, z, y) { p.on('mag', [0, .0, z], q => q.add('gunmetal', rbox(.026, .2, .045, .006), [0, y, z], [.18, 0, 0])); }
+const pistolMag = (p, z, w = .022, l = .11, tilt = .25) => p.on('mag', [0, -.04, z], q => { q.add('gunmetal', rbox(w, l, .034, .004), [0, -.04, z], [tilt, 0, 0]); q.add('brass', cyl(.0045, .0045, .02, 8), [0, -.04 + l * .5, z + l * .12], [Math.PI / 2, 0, 0]); q.add('gunBlack', rbox(w + .006, .012, .044, .004), [0, -.04 - l * .5, z - l * .12], [tilt, 0, 0]); }, true);
 function pistolGrip(p, mat = 'polymer', z = -.05, y = -.06) {
 	p.add(mat, rbox(.034, .12, .05, .01), [0, y, z], [-.25, 0, 0]);
 	p.add('gunBlack', new THREE.TorusGeometry(.02, .004, 6, 16, Math.PI), [0, y + .055, z + .065], [0, Math.PI / 2, Math.PI]);
@@ -704,22 +706,28 @@ function bladeShape(pts) {
 }
 
 const SIGHT = { pistol: .066, smg: .1, shotgun: .052, revolver: .07, heavy: .08, mp: .07, dbshotgun: .062, autoshotgun: .115, rifle: .105, ak: .097, lmg: .105, dmr: .135, sniper: .125 };
-export function makeGun(type) {
+// moving: magazine, slide, bolt, pump, cylinder ... become groups of their own (userData.parts), which gunplay.js moves.
+// Guns nobody reloads on screen leave it out and stay one piece.
+export function makeGun(type, moving = false) {
 	const m = mats();
-	const p = new Parts();
+	const p = new Parts(), loose = {};
+	// a part that can move, turning round pivot; hidden: sits inside the gun and only shows once it is out
+	p.on = (name, pivot, fn, hidden = false) => { if (!moving) { if (!hidden) fn(p); return; } const L = loose[name] ||= { q: new Parts(), pivot, hidden }; fn(L.q); };
 	let muzzle = [0, 0, 0];
 	if (type === 'pistol') {
+		p.on('slide', [0, .045, .03], p => {
 		p.add('gunmetal', rbox(.032, .036, .19, .006), [0, .045, .03]);            // slide
 		for (let i = 0; i < 7; i++) p.add('gunBlack', box(.034, .028, .004), [0, .045, -.045 + i * .008]); // serrations
 		p.add('gunBlack', box(.008, .006, .012), [0, .066, .115]);                  // front sight
 		p.add('gunBlack', box(.026, .008, .012), [0, .067, -.055]);                  // rear sight
+		});
 		p.add('gunBlack', cyl(.009, .009, .02, 12), [0, .048, .13], [Math.PI / 2, 0, 0]); // barrel
 		p.add('polymer', rbox(.03, .03, .15, .006), [0, .015, .035]);               // frame
 		p.add('polymer', rbox(.03, .11, .05, .01), [0, -.03, -.025], [-.25, 0, 0]);   // grip
 		for (let i = 0; i < 6; i++) p.add('gunBlack', box(.032, .004, .04), [0, -.08 + i * .014, -.035 - i * .003], [-.25, 0, 0]);
 		p.add('polymer', new THREE.TorusGeometry(.018, .004, 6, 16, Math.PI), [0, -.002, .02], [0, Math.PI / 2, Math.PI]);
 		p.add('gunBlack', box(.004, .018, .004), [0, -.004, .012], [.3, 0, 0]);    // trigger
-		p.add('gunmetal', box(.028, .012, .045), [0, -.098, -.052], [-.25, 0, 0]);  // magazine base
+		pistolMag(p, -.03);
 		muzzle = [0, .048, .145];
 	} else if (type === 'smg') {
 		p.add('gunmetal', rbox(.045, .06, .3, .008), [0, .03, 0]);
@@ -731,20 +739,22 @@ export function makeGun(type) {
 		for (let i = 0; i < 5; i++) for (const s of [-1, 1]) p.add('gunBlack', cyl(.006, .006, .01, 8), [s * .022, .03, .17 + i * .025], [0, 0, Math.PI / 2]);
 		p.add('gunBlack', cyl(.012, .012, .05, 12), [0, .03, .32], [Math.PI / 2, 0, 0]);
 		p.add('polymer', rbox(.035, .12, .05, .01), [0, -.06, -.05], [-.25, 0, 0]);   // grip
-		p.add('gunmetal', rbox(.025, .2, .04, .006), [0, -.1, .07], [.12, 0, 0]);   // magazine
+		p.on('mag', [0, -.01, .07], p => p.add('gunmetal', rbox(.025, .2, .04, .006), [0, -.1, .07], [.12, 0, 0]));   // magazine
 		p.add('polymer', rbox(.03, .08, .035, .01), [0, -.04, .17]);                 // foregrip
 		p.add('polymer', new THREE.TorusGeometry(.022, .005, 6, 16, Math.PI), [0, -.005, .015], [0, Math.PI / 2, Math.PI]);
 		// folding wire stock
 		p.add('gunBlack', cyl(.006, .006, .22, 8), [.02, .03, -.26], [Math.PI / 2, 0, 0]);
 		p.add('gunBlack', cyl(.006, .006, .22, 8), [-.02, .03, -.26], [Math.PI / 2, 0, 0]);
 		p.add('polymer', rbox(.05, .1, .025, .008), [0, .0, -.37]);
-		p.add('gunBlack', box(.008, .02, .05), [.025, .05, -.05]);                  // charging handle
+		p.on('bolt', [.025, .05, -.02], p => p.add('gunBlack', box(.016, .014, .018), [.029, .05, .02]));                  // charging handle
 		muzzle = [0, .03, .35];
 	} else if (type === 'shotgun') {
 		p.add('gunmetal', cyl(.014, .014, .62, 16), [0, .045, .32], [Math.PI / 2, 0, 0]); // barrel
 		p.add('gunmetal', cyl(.016, .016, .5, 16), [0, .012, .27], [Math.PI / 2, 0, 0]);  // tube mag
+		p.on('pump', [0, .02, .26], p => {
 		p.add('gunWood', rbox(.05, .05, .22, .015), [0, .02, .26]);                  // pump
 		for (let i = 0; i < 8; i++) p.add('gunBlack', box(.054, .004, .012), [0, .02, .17 + i * .025]);
+		});
 		p.add('gunmetal', rbox(.048, .07, .22, .01), [0, .03, -.02]);                // receiver
 		p.add('brass', rbox(.002, .02, .05, .002), [.025, .04, .0]);                // ejection port detail
 		p.add('chrome', sph(.006), [0, .052, .63]);                                   // bead sight
@@ -755,8 +765,10 @@ export function makeGun(type) {
 	} else if (type === 'revolver') {
 		bar(p, 'chrome', .011, .17, .13, .05, 0, 14);                                   // barrel
 		p.add('chrome', box(.012, .014, .17), [0, .064, .13]);                         // rib
-		p.add('chrome', cyl(.026, .026, .045, 6), [0, .035, .02], [Math.PI / 2, 0, 0]); // cylinder
-		for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; p.add('gunBlack', cyl(.004, .004, .046, 8), [Math.cos(a) * .026, .035 + Math.sin(a) * .026, .02], [Math.PI / 2, 0, 0]); }
+		p.on('cyl', [0, .035, .02], p => {
+		p.add('chrome', cyl(.026, .026, .045, 24), [0, .035, .02], [Math.PI / 2, 0, 0]); // cylinder
+		for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; p.add('gunBlack', cyl(.004, .004, .046, 8), [Math.cos(a) * .026, .035 + Math.sin(a) * .026, .02], [Math.PI / 2, 0, 0]); p.add('gunBlack', cyl(.0062, .0062, .0465, 10), [Math.cos(a + .52) * .016, .035 + Math.sin(a + .52) * .016, .02], [Math.PI / 2, 0, 0]); p.add('brass', cyl(.0055, .0055, .002, 10), [Math.cos(a + .52) * .016, .035 + Math.sin(a + .52) * .016, -.0035], [Math.PI / 2, 0, 0]); }
+		});
 		p.add('chrome', rbox(.03, .06, .07, .008), [0, .035, -.025]);                  // frame
 		p.add('chrome', box(.008, .014, .02), [0, .072, -.05], [-.5, 0, 0]);            // hammer
 		p.add('chrome', box(.006, .01, .01), [0, .074, .21]);                           // front sight
@@ -765,31 +777,39 @@ export function makeGun(type) {
 		p.add('gunBlack', box(.004, .018, .004), [0, .002, -.004], [.3, 0, 0]);
 		muzzle = [0, .05, .22];
 	} else if (type === 'heavy') {
+		p.on('slide', [0, .05, .05], p => {
 		p.add('alu', rbox(.04, .045, .26, .006), [0, .05, .05]);                       // big slide
 		for (let i = 0; i < 6; i++) p.add('gunBlack', box(.042, .036, .004), [0, .05, -.06 + i * .009]);
 		for (let i = 0; i < 3; i++) p.add('gunBlack', box(.042, .01, .03), [0, .05, .12 + i * .04]); // flutes
 		p.add('gunBlack', box(.008, .008, .012), [0, .077, .17]);
 		p.add('gunBlack', box(.03, .01, .014), [0, .078, -.06]);
+		});
+		bar(p, 'gunmetal', .012, .12, .12, .05); pistolMag(p, -.045, .026, .13, -.22);
 		p.add('alu', rbox(.036, .03, .17, .006), [0, .015, .03]);
 		p.add('polymer', rbox(.036, .13, .055, .012), [0, -.04, -.04], [-.22, 0, 0]);
 		p.add('gunBlack', new THREE.TorusGeometry(.02, .004, 6, 16, Math.PI), [0, -.002, .02], [0, Math.PI / 2, Math.PI]);
 		p.add('gunBlack', box(.004, .018, .004), [0, -.004, .012], [.3, 0, 0]);
 		muzzle = [0, .05, .19];
 	} else if (type === 'mp') {
+		p.on('slide', [0, .045, .04], p => {
 		p.add('gunBlack', rbox(.036, .045, .2, .006), [0, .045, .04]);
 		for (let i = 0; i < 5; i++) p.add('gunmetal', box(.038, .03, .004), [0, .045, -.04 + i * .008]);
+		});
 		bar(p, 'gunmetal', .014, .07, .17, .045);                                       // compensator
 		p.add('polymer', rbox(.034, .03, .16, .006), [0, .012, .03]);
 		p.add('polymer', rbox(.032, .11, .05, .01), [0, -.035, -.03], [-.2, 0, 0]);
-		p.add('gunmetal', rbox(.026, .14, .036, .006), [0, -.11, -.045], [-.2, 0, 0]); // long magazine
+		p.on('mag', [0, -.04, -.04], p => p.add('gunmetal', rbox(.026, .14, .036, .006), [0, -.11, -.045], [-.2, 0, 0])); // long magazine
 		p.add('polymer', rbox(.03, .06, .025, .008), [0, -.02, .1]);                   // fold-down grip
 		p.add('gunBlack', new THREE.TorusGeometry(.02, .004, 6, 16, Math.PI), [0, -.002, .02], [0, Math.PI / 2, Math.PI]);
 		muzzle = [0, .045, .21];
 	} else if (type === 'dbshotgun') {
+		p.on('barrels', [0, .012, .05], p => {
 		for (const x of [-.013, .013]) bar(p, 'gunmetal', .013, .66, .32, .045, x);
 		p.add('gunmetal', box(.012, .006, .62), [0, .06, .32]);                         // rib
 		p.add('gunmetal', rbox(.05, .06, .12, .01), [0, .035, -.03]);                  // action
 		p.add('gunWood', rbox(.05, .035, .26, .012), [0, .022, .2]);                   // forend
+		for (const x of [-.013, .013]) p.add('gunBlack', cyl(.0105, .0105, .002, 16), [x, .045, -.0108], [Math.PI / 2, 0, 0]); // open ends
+		});
 		p.add('gunWood', extrudeStock(), [0, 0, 0]);
 		p.add('chrome', box(.006, .012, .03), [0, .075, -.06], [-.4, 0, 0]);            // top lever
 		p.add('gunBlack', new THREE.TorusGeometry(.02, .004, 6, 16, Math.PI), [0, -.008, -.03], [0, Math.PI / 2, Math.PI]);
@@ -805,6 +825,7 @@ export function makeGun(type) {
 		pistolGrip(p, 'polymer', -.07, -.045);
 		p.add('polymer', rbox(.045, .09, .26, .015), [0, .01, -.3]);                   // stock
 		p.add('rubber', rbox(.05, .1, .02, .006), [0, .0, -.44]);
+		p.on('bolt', [-.026, .05, .0], p => p.add('gunmetal', box(.018, .012, .016), [-.032, .05, .03]));
 		muzzle = [0, .05, .56];
 	} else if (type === 'rifle' || type === 'lmg' || type === 'dmr') {
 		const lmg = type === 'lmg', dmr = type === 'dmr';
@@ -820,15 +841,17 @@ export function makeGun(type) {
 		p.add('rubber', rbox(.048, .11, .02, .006), [0, .02, -.43]);
 		bar(p, 'gunBlack', .014, .18, -.18, .045);                                     // buffer tube
 		if (lmg) {
-			p.add('olive', rbox(.12, .1, .1, .02), [-.05, -.06, .04]);                  // ammo box
-			p.add('brass', box(.01, .012, .08), [.035, .05, .05], [0, 0, .3]);         // belt
-			p.add('gunBlack', rbox(.06, .03, .2, .01), [0, .095, .02]);                // feed cover
+			p.on('mag', [0, -.01, .04], p => {
+				p.add('olive', rbox(.12, .1, .1, .02), [.02, -.06, .04]);                  // ammo box
+				for (let i = 0; i < 6; i++) p.add('brass', cyl(.005, .005, .055, 8), [.062 - Math.max(0, i - 3) * .012, -.005 + Math.min(i, 3) * .018 + Math.max(0, i - 3) * .006, .05], [Math.PI / 2, 0, 0]); // belt
+			});
+			p.on('cover', [0, .085, .12], p => p.add('gunBlack', rbox(.06, .03, .2, .01), [0, .095, .02]));                // feed cover
 			for (const sx of [-1, 1]) p.add('gunBlack', cyl(.006, .006, .22, 8), [sx * .05, -.06, .65], [-.3 * sx, 0, sx * .35]); // bipod
 			p.add('gunBlack', cyl(.012, .012, .1, 10), [0, .085, .3], [0, 0, Math.PI / 2]); // carry handle
 		} else magTube(p, .07, -.07);
 		if (dmr) scope(p, .0, .135, .32, .022);
 		else { p.add('gunBlack', rbox(.03, .045, .04, .006), [0, .105, -.1]); p.add('gunBlack', rbox(.02, .05, .02, .005), [0, .105, .4]); }
-		p.add('gunBlack', box(.008, .02, .05), [.028, .05, -.05]);
+		p.on('bolt', [-.028, .05, -.03], p => p.add('gunBlack', box(.016, .014, .02), [-.032, .05, -.02]));
 		muzzle = [0, .04, lmg ? .81 : dmr ? .89 : .72];
 	} else if (type === 'ak') {
 		p.add('gunmetal', rbox(.05, .07, .36, .008), [0, .035, .0]);
@@ -839,18 +862,17 @@ export function makeGun(type) {
 		bar(p, 'gunmetal', .013, .22, .38, .075);                                       // gas tube
 		p.add('gunBlack', rbox(.02, .05, .02, .004), [0, .095, .6]);                  // front sight
 		p.add('gunBlack', cyl(.015, .015, .05, 8), [0, .04, .66], [Math.PI / 2, 0, 0]);
-		p.add('gunmetal', new THREE.TorusGeometry(.12, .02, 8, 16, .9), [0, -.12, .04], [0, Math.PI / 2, -.15]); // curved mag
+		p.on('mag', [0, -.0, .08], p => { for (let i = 0; i < 6; i++) p.add('gunmetal', rbox(.027, .046, .05, .005), [0, -.012 - i * .034, .068 + i * i * .0042], [-.06 - i * .085, 0, 0]); }); // curved mag
 		p.add('gunWood', rbox(.034, .11, .045, .01), [0, -.05, -.11], [-.3, 0, 0]);
 		p.add('gunBlack', new THREE.TorusGeometry(.02, .004, 6, 16, Math.PI), [0, -.005, -.07], [0, Math.PI / 2, Math.PI]);
 		p.add('gunWood', extrudeStock(), [0, -.01, .03]);
-		p.add('gunmetal', box(.012, .02, .05), [.03, .05, .1]);
+		p.on('bolt', [-.03, .05, .06], p => p.add('gunmetal', box(.02, .012, .02), [-.034, .055, .06]));
 		muzzle = [0, .04, .69];
 	} else if (type === 'sniper') {
 		bar(p, 'gunBlack', .013, .62, .5, .05);
 		p.add('gunBlack', cyl(.02, .02, .07, 12), [0, .05, .83], [Math.PI / 2, 0, 0]); // muzzle brake
 		p.add('gunmetal', rbox(.05, .06, .3, .01), [0, .05, .0]);                    // action
-		p.add('chrome', cyl(.008, .008, .06, 8), [.045, .06, -.05], [0, 0, Math.PI / 2]); // bolt handle
-		p.add('chrome', sph(.012), [.075, .06, -.05]);
+		p.on('bolt', [0, .06, -.05], p => { p.add('chrome', cyl(.006, .006, .05, 8), [-.045, .045, -.05], [0, 0, 2.2]); p.add('chrome', sph(.011), [-.066, .03, -.05]); p.add('chrome', cyl(.011, .011, .1, 12), [0, .06, -.02], [Math.PI / 2, 0, 0]); }); // bolt
 		p.add('olive', rbox(.07, .08, .5, .02), [0, .01, .18]);                       // stock fore
 		p.add('olive', rbox(.06, .13, .3, .02), [0, -.01, -.3]);                       // butt
 		p.add('olive', rbox(.04, .12, .06, .012), [0, -.06, -.12], [-.3, 0, 0]);       // grip
@@ -907,8 +929,17 @@ export function makeGun(type) {
 	for (const k in geos) { const mesh = new THREE.Mesh(geos[k], m[k]); mesh.castShadow = true; g.add(mesh); }
 	const mz = new THREE.Object3D(); mz.position.set(...muzzle); g.add(mz);
 	g.userData.muzzle = mz;
+	if (moving) {
+		const parts = g.userData.parts = {};
+		for (const name in loose) {
+			const { q, pivot, hidden } = loose[name], G = parts[name] = new THREE.Group(), geos = q.build(); G.position.set(...pivot); G.userData = { home: G.position.clone(), hidden };
+			for (const k in geos) { geos[k].translate(-pivot[0], -pivot[1], -pivot[2]); const mesh = new THREE.Mesh(geos[k], m[k]); mesh.castShadow = true; G.add(mesh); }
+			G.visible = !hidden; g.add(G);
+		}
+	}
 	g.userData.sight = SIGHT[type] ?? .07;
 	if (SIGHT[type] != null) g.userData.att = gunAttachments(g, muzzle, SIGHT[type], m);
+	const mag = g.userData.parts?.mag; if (mag && g.userData.att && !mag.userData.hidden) { const e = g.userData.att.ext; mag.add(e); e.position.copy(mag.position).negate(); } // the longer magazine comes out as well
 	return g;
 }
 // weapon parts (hidden until bought): suppressor, extended mag, foregrip, laser, 4x scope, red dot

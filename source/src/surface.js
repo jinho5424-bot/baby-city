@@ -64,7 +64,7 @@ export const wall = (m, streak = .5, dirt = .6) => patch(m, `wall${light ? 'L' :
 		diffuseColor.rgb *= .84 + .32 * a.r;
 		diffuseColor.rgb *= mix(vec3(1.03, 1., .96), vec3(.97, 1., 1.03), a.g);
 		float run = smoothstep(.52, .82, b.g) * (.45 + .8 * a.g) * ${f(streak)} * up;
-		float foot = smoothstep(1.5, 0., vWP.y - ${f(CURB)} + (texture2D(uNoise, q / 5.).r - .5) * 1.8) * ${f(dirt)} * up * step(-.3, vWP.y);
+		float foot = 0.; if (up > .5 && vWP.y > -.3 && vWP.y < ${f(CURB + 2.5)}) foot = smoothstep(1.5, 0., vWP.y - ${f(CURB)} + (texture2D(uNoise, q / 5.).r - .5) * 1.8) * ${f(dirt)}; // nothing of it reaches higher
 		diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.50, .47, .42), clamp(run * .55 + foot * .75, 0., .8));
 		gRough = 1. + .25 * (run + foot);`,
 });

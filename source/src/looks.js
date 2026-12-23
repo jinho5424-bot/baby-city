@@ -17,7 +17,7 @@ const rnd = (s, k) => { const x = Math.sin((s + 1) * 12.9898 + k * 78.233) * 437
 const pick = (a, r) => a[Math.floor(r * a.length) % a.length];
 
 const HEAD = /* glsl */`
-uniform vec4 uTop, uBot, uShoe, uHairC; uniform vec3 uSkinB, uSkinF, uGlowT, uGlowB, uGlowS, uGlowH; uniform float uGlow; vec4 pMap; float pNear, pShoe;
+uniform vec4 uTop, uBot, uShoe, uHairC, uHairF; uniform vec3 uSkinB, uSkinF, uGlowT, uGlowB, uGlowS, uGlowH; uniform float uGlow; vec4 pMap; float pNear, pShoe;
 float pHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float pNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(pHash(i), pHash(i + vec2(1., 0.)), f.x), mix(pHash(i + vec2(0., 1.)), pHash(i + 1.), f.x), f.y); }
 // repaints cloth: the folds and seams of the photo stay, the dye changes. a = 1 / the photo's mean brightness, 0 = leave it
@@ -36,6 +36,8 @@ const patch = U => s => {
 			#endif
 			#ifdef PERSON_HEAD
 				pMap = texture2D(roughnessMap, vRoughnessMapUv); diffuseColor.rgb *= mix(vec3(1.), uSkinF, pMap.b);
+				float pScalp = (1. - pMap.b) * (1. - pMap.r) * (1. - step(.57, vMapUv.y) * step(vMapUv.x, .37)) * (1. - smoothstep(.28, .31, vMapUv.y) * (1. - smoothstep(.17, .2, abs(vMapUv.x - .5)))); // hair and brows painted on the head; not the eyeballs and the mouth (lower left corner), nor the middle of the face, where beards keep their own colour
+				diffuseColor.rgb = dye(diffuseColor.rgb, uHairF, pScalp);
 			#endif
 			#ifdef PERSON_HAIR
 				diffuseColor.rgb = dye(diffuseColor.rgb, uHairC, 1.);
@@ -43,12 +45,17 @@ const patch = U => s => {
 		.replace('#include <emissivemap_fragment>', /* glsl */`#include <emissivemap_fragment>
 			if (uGlow > 0.) { // glowing clothes: the folds still show in the light they give
 				float fold = .55 + .45 * smoothstep(0., .5, dot(diffuseColor.rgb, vec3(.33)));
+				vec3 gl = vec3(0.);
 				#ifdef PERSON_BODY
-					totalEmissiveRadiance += (uGlowT * pMap.r + uGlowB * pMap.b + uGlowS * pShoe) * uGlow * fold;
+					gl = uGlowT * pMap.r + uGlowB * pMap.b + uGlowS * pShoe;
+				#endif
+				#ifdef PERSON_HEAD
+					gl = uGlowH * pScalp;
 				#endif
 				#ifdef PERSON_HAIR
-					totalEmissiveRadiance += uGlowH * uGlow * fold;
+					gl = uGlowH;
 				#endif
+				totalEmissiveRadiance += gl * uGlow * fold; diffuseColor.rgb *= 1. - .85 * clamp(max(gl.r, max(gl.g, gl.b)), 0., 1.); // the light's own colour, not washed out by the cloth
 			}`)
 		.replace('#include <normal_fragment_maps>', /* glsl */`#include <normal_fragment_maps>
 			#ifdef USE_NORMALMAP_TANGENTSPACE
@@ -98,7 +105,7 @@ const softHair = (o, U) => {
 	const s = new THREE.SkinnedMesh(o.geometry, m); s.bind(o.skeleton, o.bindMatrix); s.position.copy(o.position); s.quaternion.copy(o.quaternion); s.scale.copy(o.scale); s.name = 'softHair'; s.userData.soft = true; s.receiveShadow = true; s.renderOrder = 1; o.parent.add(s); return s;
 };
 export function own(av) {
-	const v3 = () => ({ value: new THREE.Vector3() }), U = { uGlowT: v3(), uGlowB: v3(), uGlowS: v3(), uGlowH: v3(), uGlow: { value: 0 }, uTop: { value: new THREE.Vector4() }, uBot: { value: new THREE.Vector4() }, uShoe: { value: new THREE.Vector4() }, uSkinB: { value: new THREE.Vector3(1, 1, 1) }, uSkinF: { value: new THREE.Vector3(1, 1, 1) }, uHairC: { value: new THREE.Vector4() } }, done = new Map();
+	const v3 = () => ({ value: new THREE.Vector3() }), U = { uGlowT: v3(), uGlowB: v3(), uGlowS: v3(), uGlowH: v3(), uGlow: { value: 0 }, uTop: { value: new THREE.Vector4() }, uBot: { value: new THREE.Vector4() }, uShoe: { value: new THREE.Vector4() }, uSkinB: { value: new THREE.Vector3(1, 1, 1) }, uSkinF: { value: new THREE.Vector3(1, 1, 1) }, uHairC: { value: new THREE.Vector4() }, uHairF: { value: new THREE.Vector4() } }, done = new Map();
 	av.traverse(o => { if (!o.isMesh) return; if (!done.has(o.material)) done.set(o.material, fit(o.material.clone(), U)); o.material = done.get(o.material); });
 	let hair = null; av.traverse(o => { if (o.isSkinnedMesh && o.material.name === 'hair') hair = o; });
 	return { U, hair, soft: hair && softHair(hair, U) };
@@ -109,11 +116,19 @@ const skin = (u, hex, mean) => { if (!hex || !mean) return u.value.set(1, 1, 1);
 // chosen colours: { top, bottom, shoes, hair, skin }, each a hex colour, or nothing for the colour in the photo.
 // glow: { top, bottom, shoes, hair } the same way (nothing = no light), glowPower: how bright (default 1)
 export function paint(U, info, w = {}) {
-	set(U.uTop, w.top, info.T); set(U.uBot, w.bottom, info.B); set(U.uShoe, w.shoes, info.F); set(U.uHairC, w.hair, info.H); skin(U.uSkinB, w.skin, info.skin); skin(U.uSkinF, w.skin, info.face);
+	set(U.uTop, w.top, info.T); set(U.uBot, w.bottom, info.B); set(U.uShoe, w.shoes, info.F); set(U.uHairC, w.hair, info.H); set(U.uHairF, w.scalp && w.hair, info.S); skin(U.uSkinB, w.skin, info.skin); skin(U.uSkinF, w.skin, info.face);
 	const g = w.glow, lit = (u, hex) => { if (hex) { c.set(hex); u.value.set(c.r, c.g, c.b); } else u.value.set(0, 0, 0); };
 	U.uGlow.value = g ? w.glowPower ?? 1 : 0; if (g) { lit(U.uGlowT, g.top); lit(U.uGlowB, g.bottom); lit(U.uGlowS, g.shoes); lit(U.uGlowH, g.hair); }
 }
-export const canPaint = info => ({ top: !!info.T, bottom: !!info.B, shoes: !!info.F, hair: !!info.H, skin: !!info.face });
+// the mean colour of the hair painted on a head (info.S), measured the first time somebody dyes it; null = next to none
+export function scalp(info, av) {
+	if (info.S !== undefined) return; info.S = null; let m = null; av.traverse(o => { if (o.isMesh && o.material.name === 'head') m = o.material; });
+	if (!m?.map?.image || !m.roughnessMap?.image) return;
+	const n = 96, read = t => { const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(t.image, 0, 0, n, n); return g.getImageData(0, 0, n, n).data; }, a = read(m.map), b = read(m.roughnessMap), lin = v => (v / 255) ** 2.2, s = [0, 0, 0]; let w = 0;
+	for (let i = 0; i < n * n; i++) { const k = i * 4; if (i >= n * n * .5 || a[k] + a[k + 1] + a[k + 2] < 9 || b[k + 2] > 90) continue; w++; for (let j = 0; j < 3; j++) s[j] += lin(a[k + j]); }
+	if (w > n * n * .03) info.S = s.map(v => v / w);
+}
+export const canPaint = info => ({ top: !!info.T, bottom: !!info.B, shoes: !!info.F, hair: !!info.S, skin: !!info.face });
 // look = the stand-in's look (models.js); without one (the player) the body keeps the colours of its photos
 export function colour(U, info, name, look, seed = 0) {
 	const k = look ? kindOf(name) : 'keep', free = k === 'free'; let top = null, bot = null, hair = null;

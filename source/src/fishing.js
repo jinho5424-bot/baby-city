@@ -106,7 +106,7 @@ export function createFishing(ctx) {
 		st = game.fishing = null; ctx.touchLabels(null); if (hud) hud.hidden = true;
 	}
 	function roll() {
-		const night = S.clock < 330 || S.clock > 1140, rain = ['rain', 'storm'].includes(S.weather), good = S.bait > 0;
+		const night = S.clock < 330 || S.clock > 1140, rain = ['rain', 'storm', 'typhoon', 'flood'].includes(S.weather), good = S.bait > 0;
 		const list = FISH.filter(f => f.at.includes(st.kind) && (!f.night || night)).map(f => [f, f.w * (f.rare ? (good ? 2.5 : 1) * (rain ? 1.6 : 1) : f.junk ? (good ? .2 : 1) : 1)]);
 		let r = Math.random() * list.reduce((a, q) => a + q[1], 0), f = list[0][0]; for (const q of list) { r -= q[1]; if (r <= 0) { f = q[0]; break; } }
 		if (good) S.bait--;

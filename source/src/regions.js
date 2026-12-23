@@ -19,7 +19,7 @@ function facade(night, draw, o) {
 	const deep = canvas(512, 512, (g, w) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, w); g.filter = 'blur(1.2px) invert(1)'; g.drawImage(mask.image, 0, 0, w, w); }), { lit = .4, cool = '.3', ...look } = o; // the glass lies deeper than what holds it
 	const m = new THREE.MeshStandardMaterial({ map, normalMap: T.normalFrom(deep, 2.2), emissiveMap: mask, emissive: 0xffffff, vertexColors: true, metalnessMap: mask, roughnessMap: null, ...look });
 	m.onBeforeCompile = s => {
-		s.uniforms.uNight = night;
+		s.uniforms.uNight = night.glow;
 		s.fragmentShader = 'uniform float uNight; float fGlass = 0.; vec2 fTilt = vec2(0.);\n' + s.fragmentShader
 			.replace('#include <color_fragment>', `#include <color_fragment>
 				{ vec2 u = vMapUv * 4., c = floor(u), f = fract(u); float far = 1. - smoothstep(.12, .4, max(fwidth(u.x), fwidth(u.y))), a = fract(sin(dot(c, vec2(41.3, 289.1))) * 9187.3), b = fract(a * 57.3);
@@ -137,7 +137,7 @@ export function buildRegions(tools) {
 			for (let j = 0; j <= nj; j++) for (let i = 0; i <= ni; i++) { const a = bi + i, b = bj + j, x = p.x0 + a * p.step, y = h(a, b), z = p.z0 + b * p.step; n.set(h(a - 1, b) - h(a + 1, b), 2 * p.step, h(a, b - 1) - h(a, b + 1)).normalize(); pos.push(x, y, z); nor.push(n.x, n.y, n.z); uv.push(x / 6, z / 6); const c = colour(x, y, z, n.y); cl.push(c.r, c.g, c.b); }
 			for (let j = 0; j < nj; j++) for (let i = 0; i < ni; i++) { const k = j * (ni + 1) + i; ix.push(k, k + ni + 1, k + 1, k + 1, k + ni + 1, k + ni + 2); }
 			const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3)); g.setIndex(ix);
-			const m = new THREE.Mesh(g, M.earth); m.receiveShadow = true; m.userData.static = true; m.userData.ground = true; scene.add(m);
+			const m = new THREE.Mesh(g, M.earth); m.receiveShadow = true; m.renderOrder = .5; m.userData.static = true; m.userData.ground = true; scene.add(m);
 		}
 	}
 	// a ribbon of road over uneven ground: path = [[x, z], ...], half width, height above the ground

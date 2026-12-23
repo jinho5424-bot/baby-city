@@ -79,7 +79,7 @@ export function createSea(U, SU, normals, light) {
 	const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.userData.skip = true; mesh.renderOrder = 4; // after the city, so covered water costs nothing
 	return {
 		mesh,
-		update(cam, dt, wx, show) { mesh.visible = show; own.uSeaT.value += dt; own.uCalm.value.set(cam.position.x, cam.position.z, 1 - THREE.MathUtils.smoothstep(cam.position.y, 4, 9), 0); const want = .75 + .25 * Math.min(1, wx.rain) + (wx.rain > 1 ? 1 : 0); own.uSwell.value += (want - own.uSwell.value) * Math.min(1, dt * .2); },
+		update(cam, dt, wx, show) { mesh.visible = show; own.uSeaT.value += dt; own.uCalm.value.set(cam.position.x, cam.position.z, 1 - THREE.MathUtils.smoothstep(cam.position.y, 4, 9), 0); const want = .75 + .25 * Math.min(1, wx.rain) + (wx.rain > 1 ? 1 : 0) + Math.max(0, wx.wind - .4) * .8; own.uSwell.value += (want - own.uSwell.value) * Math.min(1, dt * .2); },
 		swell(v) { own.uSwell.value = v; },
 		dispose() { g.dispose(); mat.dispose(); },
 	};
