@@ -115,7 +115,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.31.0 「재질의 빛」';
+const GAME_VERSION = 'v2.31.1 「문 앞에 딱」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -1517,28 +1517,49 @@ function unregisterCar(c) {
 	c.remove(); save();
 }
 function lastCar() { return player.car || ownedCars().find(c => c === game.lastCar) || null; }
-// called cars park side by side in front of you, taking turns left, middle, right; a spot another car already
-// stands on is skipped, and if all three are taken the next row out is used, so two cars never land on one spot
+// called cars park around you broadside, with the driver's door right at you: left, in front, right, in turn (clockwise).
+// A spot that another car or a wall already takes is skipped; if all three are taken the next ring out is used,
+// so two cars never land on one spot and none sticks out of a building in a photo.
 function valetSpot(c) {
-	const p = player.pos, a = player.camYaw, f = new V3(Math.sin(a), 0, Math.cos(a)), r = new V3(-Math.cos(a), 0, Math.sin(a));
-	const W = c.V.W || 2, L = c.V.L || 4, gap = Math.max(3.4, W + 1.3);
+	const p = player.pos, y = player.camYaw, f = [Math.sin(y), Math.cos(y)], r = [-Math.cos(y), Math.sin(y)];
+	const W = c.V.W || 2, L = c.V.L || 4, st = c.obj?.userData?.seat || [.35, .6, 0];
+	const sd = c.obj?.userData?.doorSide || Math.sign(st[0]) || 1, dz = (st[2] || 0) + .12; // driver's door side (car's own x) and where along the car it is
 	const v = game.valet; if (!v || Math.hypot(p.x - v.x, p.z - v.z) > 15) game.valet = { x: p.x, z: p.z, next: 0 };
-	const free = (x, z) => !cars.some(o => {
-		if (o === c || !o.pos || Math.abs(o.pos.y - p.y) > 4) return false;
-		const dx = o.pos.x - x, dz = o.pos.z - z, d = o.a - a, cs = Math.abs(Math.cos(d)), sn = Math.abs(Math.sin(d)), oW = o.V?.W || 2, oL = o.V?.L || 4;
-		return Math.abs(dx * r.x + dz * r.z) < W / 2 + (cs * oW + sn * oL) / 2 + .3 && Math.abs(dx * f.x + dz * f.z) < L / 2 + (cs * oL + sn * oW) / 2 + .3;
-	});
-	for (let row = 0; row < 4; row++) {
-		const ahead = 2.5 + L / 2 + row * (L + 1.5);
+	const box = (x, z, a, w, l) => ({ x, z, a, w: w / 2, l: l / 2 });
+	const axes = B => [[Math.cos(B.a), -Math.sin(B.a)], [Math.sin(B.a), Math.cos(B.a)]]; // the car's own x and forward
+	const hits = (A, B) => { // two turned boxes touch (separating axes)
+		const ax = [...axes(A), ...axes(B)], dx = B.x - A.x, dz = B.z - A.z;
+		for (const [ux, uz] of ax) {
+			const ra = (B2 => { const [X, F] = axes(B2); return B2.w * Math.abs(X[0] * ux + X[1] * uz) + B2.l * Math.abs(F[0] * ux + F[1] * uz); });
+			if (Math.abs(dx * ux + dz * uz) > ra(A) + ra(B)) return false;
+		}
+		return true;
+	};
+	const walled = B => { // any part of the car inside a wall, tree or post
+		const [X, F] = axes(B), list = solidsNear(B.x, B.z, B.l + 1);
+		for (let i = -2; i <= 2; i++) for (let j = -1; j <= 1; j++) {
+			const x = B.x + F[0] * B.l * i / 2 + X[0] * B.w * j, z = B.z + F[1] * B.l * i / 2 + X[1] * B.w * j;
+			if (list.some(s => s.h > .4 && p.y < s.h + CURB - .35 && x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1)) return true;
+		}
+		return false;
+	};
+	const free = B => !walled(B) && !cars.some(o => o !== c && o.pos && Math.abs(o.pos.y - p.y) < 4 && Math.hypot(o.pos.x - B.x, o.pos.z - B.z) < B.l + (o.V?.L || 4) && hits(B, box(o.pos.x, o.pos.z, o.a, (o.V?.W || 2) + .5, (o.V?.L || 4) + .5)));
+	for (let ring = 0; ring < 4; ring++) {
+		const gf = 1.6 + ring * 2.8, gs = 1 + ring * 2.8; // gap to the car's side: in front, beside
 		for (let t = 0; t < 3; t++) {
-			const k = (game.valet.next + t) % 3, side = (k - 1) * gap, x = p.x + f.x * ahead + r.x * side, z = p.z + f.z * ahead + r.z * side;
-			if (free(x, z)) { game.valet.next = (k + 1) % 3; return [x, z]; }
+			const k = (game.valet.next + t) % 3, n = k === 1 ? f : k === 0 ? [-r[0], -r[1]] : r, gap = k === 1 ? gf : gs; // n: from you out to the car
+			const a = Math.atan2(n[1] * sd, -n[0] * sd), F = [Math.sin(a), Math.cos(a)]; // turned so the driver's side faces you
+			let u = k === 1 ? 0 : -.6 * (F[0] * f[0] + F[1] * f[1]); // the door right in front of you, or just behind your shoulder
+			let cx = p.x + n[0] * (gap + W / 2) + F[0] * (u - dz), cz = p.z + n[1] * (gap + W / 2) + F[1] * (u - dz);
+			if (k !== 1) { const over = (cx - p.x) * f[0] + (cz - p.z) * f[1] + L / 2 - (gf - .4); if (over > 0) { cx -= f[0] * over; cz -= f[1] * over; } } // keep clear of the one in front
+			const B = box(cx, cz, a, W, L);
+			if (free(B)) { game.valet.next = (k + 1) % 3; return [cx, cz, a]; }
 		}
 	}
-	return [p.x + r.x * 4 + f.x * 3, p.z + r.z * 4 + f.z * 3];
+	return [p.x + r[0] * 4 + f[0] * 3, p.z + r[1] * 4 + f[1] * 3, y];
 }
 function bringCar(c) {
-	const a = player.camYaw, [x, z] = valetSpot(c);
+	const [x, z, a] = valetSpot(c);
 	c.pos.set(x, 0, z); c.a = a; c.vel.set(0, 0); c.vf = 0;
 	c.wrecked = false; c.health = 100; c.damage = 0; c.burn = 0; c.obj.traverse(o => { if (o.userData.origMat) { o.material = o.userData.origMat; delete o.userData.origMat; } }); fxi.fix(c);
 	c.sync();
