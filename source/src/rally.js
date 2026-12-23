@@ -43,7 +43,7 @@ export function createRally(c) {
 	}
 	function begin(id) {
 		const why = c.blocked(); if (why) { c.toast(why); return; } const p = c.player(), C = course(id); let car = p.car;
-		if (car && (car.V.light || car.police || car.taxi || car.V.dev)) { c.toast('이 차로는 레이스에 나갈 수 없어요'); return; }
+		if (car && (car.V.light || car.police || car.taxi)) { c.toast('이 차로는 레이스에 나갈 수 없어요'); return; }
 		if (!car) { car = new c.Car('rally', '#f2f2f0', p.pos.x, p.pos.z, 0, {}); car.oneOff = true; c.board(car); c.toast('경주차를 빌려드려요!'); }
 		car.ap = null; car.gear = 'D'; car.health = Math.max(car.health, 100); car.wrecked = false; car.racing = true; const base = C.loop ? 0 : 12, w = C.half * .45;
 		R = { C, car, h0: car.health, t: -3.6, me: { i: base }, foes: [], done: 0, beep: 4 }; put(car, C, base, -w);
@@ -66,7 +66,7 @@ export function createRally(c) {
 		if (!R) return ''; const p = c.player(), C = R.C, car = R.car, k0 = R.t; if (p.dead || car.wrecked) { clean(); c.toast('레이스 실패'); return ''; } if (p.car !== car) { clean(); c.toast('차에서 내려서 레이스가 끝났어요'); return ''; }
 		R.t += dt; if (R.t < 0) { car.vel.set(0, 0); car.vf = 0; const n = Math.ceil(-R.t); if (n < R.beep && n <= 3) { R.beep = n; c.tone(520, .16, 'sine', .1); } mark(C); return `🏁 ${n > 3 ? '준비' : n}`; }
 		if (k0 < 0) { c.tone(1040, .4, 'sine', .12); c.toast('출발!'); }
-		follow(R.me, car.pos.x, car.pos.z, C); mark(C); if (R.me.i >= C.total) { finish(); return ''; }
+		follow(R.me, car.pos.x, car.pos.z, C, 14 + Math.ceil(Math.abs(car.vf) * dt / STEP * 1.5)); mark(C); if (R.me.i >= C.total) { finish(); return ''; }
 		if (R.done === 3 && R.t > 20) R.late = (R.late || 45) - dt; if (R.late < 0) { clean(); c.toast('시간이 너무 오래 걸려서 레이스가 끝났어요'); return ''; }
 		if (R.me.off > C.half + 6) R.lost = (R.lost || 0) + dt; else R.lost = 0; if (c.pressed.has('r') || R.lost > 6) { R.lost = 0; put(car, C, R.me.i, 0); c.snap(); }
 		return `🏁 ${place()}등 · ${clock(R.t)} · ${C.loop ? `${Math.min(C.laps, 1 + Math.floor(R.me.i / C.N))}/${C.laps}바퀴` : `${Math.round(R.me.i / C.total * 100)}%`}`;
