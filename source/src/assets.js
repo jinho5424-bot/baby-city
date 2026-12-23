@@ -291,16 +291,15 @@ export function wantAvatar(h, on, seed = 0, bodies = null) {
 		setProcVisible(h, true);
 	}
 }
-// recoloured body (zombies, soldiers, islanders): swaps in tinted copies of the materials, shared by everyone with the same body
-const tints = new Map(), TINT = { zombie: 0xa8b795, army: 0xb4bc8c, isle: 0xd8a878 };
+// recoloured body (soldiers, islanders): swaps in tinted copies of the materials, shared by everyone with the same body
+const tints = new Map(), TINT = { army: 0xb4bc8c, isle: 0xd8a878 };
 export function tintRig(h, kind) {
 	const R = h.userData.rig; if (!R || (R.tint || null) === kind) return;
 	R.tint = kind; const T = TINT[kind];
 	R.av.traverse(o => {
 		if (!o.isMesh) return;
 		o.userData.plain ||= o.material;
-		const one = m => { if (!kind) return m; const id = kind + m.uuid; if (!tints.has(id)) { const t = LK.fit(m.clone(), m.look); t.color.multiply(new THREE.Color(T)).multiplyScalar(.85); if (kind === 'zombie' && t.emissive && t.map) { t.emissiveMap = t.map; t.emissive.set(0x3d4a30); } // the texture glows faintly, so faces and clothes stay readable at night
-			 t.roughness = Math.min(1, (t.roughness ?? .8) + .15); tints.set(id, t); } return tints.get(id); };
+		const one = m => { if (!kind) return m; const id = kind + m.uuid; if (!tints.has(id)) { const t = LK.fit(m.clone(), m.look); t.color.multiply(new THREE.Color(T)).multiplyScalar(.85); t.roughness = Math.min(1, (t.roughness ?? .8) + .15); tints.set(id, t); } return tints.get(id); };
 		o.material = Array.isArray(o.userData.plain) ? o.userData.plain.map(one) : one(o.userData.plain);
 	});
 }

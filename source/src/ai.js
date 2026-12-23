@@ -21,7 +21,7 @@ export function createAI(c) {
 	let gridT = 0;
 	function regrid() {
 		for (const l of cells.values()) l.length = 0;
-		for (const n of npcs) { if (n.dead || n.off) continue; const k = key(n.pos.x, n.pos.z); let l = cells.get(k); if (!l) cells.set(k, l = []); l.push(n); }
+		for (const n of npcs) { if (n.dead) continue; const k = key(n.pos.x, n.pos.z); let l = cells.get(k); if (!l) cells.set(k, l = []); l.push(n); }
 	}
 	function near(x, z, r, fn) {
 		const x0 = Math.floor((x - r) / CELL), x1 = Math.floor((x + r) / CELL), z0 = Math.floor((z - r) / CELL), z1 = Math.floor((z + r) / CELL), r2 = r * r;

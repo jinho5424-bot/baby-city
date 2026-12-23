@@ -77,16 +77,6 @@ Everything was trimmed, levelled and converted to MP3; some effects are layered 
 | moto.mp3 — motorcycle | Ducati Panigale V4.wav, rsn267 | CC0 | https://freesound.org/people/rsn267/sounds/584115/ |
 | truck.mp3 — truck and van engine | Bus Motor/Engine Sound Loop, qubodup | CC0 | https://freesound.org/people/qubodup/sounds/54909/ |
 | sport.mp3 — sports car engine | S63 AMG V8 Engine Revs, marcelweiss | CC0 | https://freesound.org/people/marcelweiss/sounds/505321/ |
-| animal.mp3 — dogs | LBS_FX DOG Small Alert Bark001.wav, LittleBigSounds | CC0 | https://freesound.org/people/LittleBigSounds/sounds/163459/ |
-| animal.mp3 — dogs | Single Dog Bark, kwahmah_02 | CC0 | https://freesound.org/people/kwahmah_02/sounds/277058/ |
-| animal.mp3 — dogs | Dog_Barking.wav, ken788 | CC0 | https://freesound.org/people/ken788/sounds/386766/ |
-| animal.mp3 — dogs | Dog_Bark_Agressive.wav, ivolipa | CC0 | https://freesound.org/people/ivolipa/sounds/332176/ |
-| animal.mp3 — dogs | dog_growling_mono_4824.wav, Mystikuum | CC0 | https://freesound.org/people/Mystikuum/sounds/401820/ |
-| zombie.mp3 | groaning.mp3, Philip_Daniels | CC0 | https://freesound.org/people/Philip_Daniels/sounds/244320/ |
-| zombie.mp3 | Burp Monster Zombie groan moan, EricsSoundschmiede | CC0 | https://freesound.org/people/EricsSoundschmiede/sounds/463721/ |
-| zombie.mp3 | Zombie Attack, soykevin | CC0 | https://freesound.org/people/soykevin/sounds/213509/ |
-| zombie.mp3 | Zombie, nanity05 | CC0 | https://freesound.org/people/nanity05/sounds/193759/ |
-| zombie.mp3 | Zombie Hit 1.wav, tonsil5 | CC0 | https://freesound.org/people/tonsil5/sounds/555420/ |
 | foley.mp3 — swings | Whoosh, qubodup | CC0 | https://freesound.org/people/qubodup/sounds/60013/ |
 | foley.mp3 — swings | Swing Woosh, Jofae | CC0 | https://freesound.org/people/Jofae/sounds/389590/ |
 | foley.mp3 — till | Cash Register Purchase, Zott820 | CC0 | https://freesound.org/people/Zott820/sounds/209578/ |

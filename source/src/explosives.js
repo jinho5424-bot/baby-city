@@ -94,7 +94,7 @@ export function createExplosives(c) {
 		}
 		// citizens exist in every browser separately: only the thrower's own die (and count as his crime), elsewhere they run from the flames
 		let hit = false;
-		for (const n of c.npcs) { if (n.dead || n.off || !inside(n.pos)) continue; if (!f.mine) { if (!n.mob) n.flee = 8; continue; } n.hp -= 16; hit = true; if (n.hp <= 0) { n.fallDir = 1; c.killNPC(n); } else { n.flee = 8; n.hostile = 0; } }
+		for (const n of c.npcs) { if (n.dead || !inside(n.pos)) continue; if (!f.mine) { if (!n.mob) n.flee = 8; continue; } n.hp -= 16; hit = true; if (n.hp <= 0) { n.fallDir = 1; c.killNPC(n); } else { n.flee = 8; n.hostile = 0; } }
 		for (const k of c.cars) { if (k.wrecked || k === p.car || !inside(k.pos, 1)) continue; k.health = Math.max(0, k.health - 7); if (f.mine) k.shotByPlayer = true; hit = true; }
 		if (hit && f.mine) c.crime(.3);
 	}
@@ -150,7 +150,7 @@ export function createExplosives(c) {
 		const p = c.player(), live = charges.filter(k => k.kind === 'mine' && !(k.armT > 0) && k.p.distanceTo(p.pos) < 260);
 		for (const k of live) {
 			const on = (q, r) => Math.abs(q.y - k.p.y) < 1.5 && Math.hypot(q.x - k.p.x, q.z - k.p.z) < r;
-			if (c.npcs.some(n => !n.dead && !n.off && on(n.pos, 1.1)) || c.cars.some(o => o !== p.car && !o.wrecked && o.vel.lengthSq() > 1 && on(o.pos, o.V.L * .5)) || c.online.on && c.online.remotes().some(r => !r.s?.d && !r.air && !c.friendly(r) && on(r.pos, r.car ? r.car.V.L * .5 : 1.2))) setOff(k);
+			if (c.npcs.some(n => !n.dead && on(n.pos, 1.1)) || c.cars.some(o => o !== p.car && !o.wrecked && o.vel.lengthSq() > 1 && on(o.pos, o.V.L * .5)) || c.online.on && c.online.remotes().some(r => !r.s?.d && !r.air && !c.friendly(r) && on(r.pos, r.car ? r.car.V.L * .5 : 1.2))) setOff(k);
 		}
 	}
 

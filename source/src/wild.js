@@ -141,7 +141,7 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute, 
 			out.push({ x, z, vx, vz, L, W, sin: Math.sin(a), cos: Math.cos(a), m });
 		};
 		for (const o of cars) if (o !== k) add(o, o.V.L, o.V.W, o.a, .3);
-		for (const n of npcs) if (!n.dead && !n.off) add(n, .7, .7, 0, ai.law ? .8 : .35);
+		for (const n of npcs) if (!n.dead) add(n, .7, .7, 0, ai.law ? .8 : .35);
 		for (const r of remotes()) if (r.pos) add(r, r.car ? 4.8 : .7, r.car ? 2 : .7, r.car?.a ?? 0, .5);
 		ai.seen = seen; ai.seenT = game.time;
 		return out;
