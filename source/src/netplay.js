@@ -74,7 +74,7 @@ export function createNetPlay(c) {
 		if (!coopMk) coopMk = mk('coop', 0x5dff9a);
 		if (d.kind === 'gang') {
 			// borrow pedestrians from the pool and turn them into armed gang members holding the hideout
-			const pool = c.npcs.filter(n => !n.dead && !n.coopGang && !n.gang && !n.mob && !n.off && !n.cop).sort((a, b) => b.pos.distanceTo(c.player().pos) - a.pos.distanceTo(c.player().pos)).slice(0, def.count);
+			const pool = c.npcs.filter(n => !n.dead && !n.coopGang && !n.gang && !n.mob && !n.cop).sort((a, b) => b.pos.distanceTo(c.player().pos) - a.pos.distanceTo(c.player().pos)).slice(0, def.count);
 			st.coop.gang = pool.map((n, i) => {
 				const a = i / def.count * Math.PI * 2, r = 4 + (i % 3) * 3;
 				const spot = new V3(d.x + Math.cos(a) * r, 0, d.z + Math.sin(a) * r); spot.y = c.groundY(spot.x, spot.z);
@@ -276,7 +276,7 @@ export function createNetPlay(c) {
 			for (const L of st.lobbies.values()) h += `<div class="row"><span>${esc(L.hostName)}님의 레이스 (체크포인트 ${L.cps.length - 1}개)</span><button class="btn ghost sm" data-a="rjoin" data-id="${esc(L.rid)}">참가</button></div>`;
 			h += '<button class="btn" data-a="ropen">레이스 열기</button>';
 		}
-		h += '<h3>🎮 온라인 모드</h3><div class="row"><span>현상금 사냥 · 경찰과 도둑 · 좀비 모드</span><span><button class="btn ghost sm" data-a="mode" data-id="bounty">🎯</button> <button class="btn ghost sm" data-a="mode" data-id="chase">🚓</button> <button class="btn ghost sm" data-a="mode" data-id="zombie">🧟</button></span></div>';
+		h += '<h3>🎮 온라인 모드</h3><div class="row"><span>현상금 사냥</span><span><button class="btn ghost sm" data-a="mode" data-id="bounty">🎯</button></span></div>';
 		box.innerHTML = h;
 		const ni = $('netCrewName'); if (ni) { ni.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') createCrew(ni.value); }); ni.addEventListener('keyup', e => e.stopPropagation()); }
 	}

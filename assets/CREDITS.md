@@ -1,13 +1,13 @@
 # 3D asset credits
 
-- **People** (`assets/people/`) and most of the **motion capture** (`assets/anims/motion.bin`): Microsoft Rocketbox Avatar Library, © Microsoft, MIT License — https://github.com/microsoft/Microsoft-Rocketbox (converted to glTF, textures resized to WebP). The wanted-poster portraits (`assets/mugs/`) are renders of the same avatars.
+- **People** (`assets/people/`) and most of the **motion capture** (`assets/anims/motion.bin`): Microsoft Rocketbox Avatar Library, © Microsoft, MIT License — https://github.com/microsoft/Microsoft-Rocketbox (converted to glTF, textures resized to WebP, roughness and colour masks made from its textures with `source/tools/people/`, flag patches on the army uniforms covered). The wanted-poster portraits (`assets/mugs/`) are renders of the same avatars.
 - **More movements** in `assets/anims/motion.bin` (built by `source/tools/motion/build.mjs`): Quaternius, Universal Animation Library 1 and 2 (Standard), CC0 — https://quaternius.com
 - **Getting up from the front**: the data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217. Carnegie Mellon University Graphics Lab Motion Capture Database, free for all uses — http://mocap.cs.cmu.edu (BVH conversion by Bruce Hahne)
 - **Weapons** (`assets/weapons/`) and **street props** (`assets/props/`): Poly Haven (https://polyhaven.com), CC0 — service_pistol, bolt_action_rifle_7_62, baseball_bat, machete, wooden_axe, antique_katana_01, fire_hydrant, painted_wooden_bench, utility_box_01/02, planter_box_01, Barrel_01, cardboard_box_01, korean_fire_extinguisher_01 (simplified, meshopt-compressed).
 - **Hypercar body + alloy wheels** (`assets/cars/`): "Car Concept" by Eric Chadwick / Darmstadt Graphics Group GmbH, CC-BY 4.0, via the Khronos glTF Sample Assets (https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept). Khronos logos and licence plate removed, mesh simplified.
 - **Cars** (`assets/cars/` hatch, sedan, pickup, patrol, rally, sport, luxury, offroad, suv, van): openx-assets by Dogan Ulus, MPL-2.0 AND CC-BY-4.0 — https://github.com/vevalabs/openx-assets — based on these CC-BY 4.0 models from Sketchfab: Mini Countryman and Hyundai Tucson by razor24, Toyota Corolla by Armored Wave (armoredwave), Mazda Titan by kekomag, Volvo V60 by myedsu, Hyundai Ioniq 5 by andikapratamaw, Mercedes SL65 and GMC Hummer by Ajay Gawde (aagawde), Tesla Model 3 by wintrez, Mercedes Sprinter by Max (Max-7215). Changed: maker badges and number plates removed, simplified to three detail levels, recoloured, ambient occlusion baked in. Built with `source/tools/cars/`.
 - **Motorcycles** (`assets/cars/` street, superbike, cruiser, scooter): CARLA Simulator content, © Computer Vision Center (CVC) at the Universitat Autònoma de Barcelona, CC-BY 4.0 — https://bitbucket.org/carla-simulator/carla-content. Changed: brand names and number plates removed, tyres rebuilt, simplified to three detail levels, textures packed into one atlas per bike. Built with `source/tools/cars/bikes.py` and `bikes.mjs`.
-- **Ground and wall textures** (`assets/tex/`): Poly Haven, CC0 — asphalt_02, concrete_pavement, coast_sand_01, painted_plaster_wall, brick_wall_02, clay_roof_tiles_02.
+- **Ground and wall textures** (`assets/tex/`): Poly Haven, CC0 — asphalt_02, concrete_pavement, coast_sand_01, painted_plaster_wall, clay_roof_tiles_02, asphalt_04, red_brick, exterior_wall_cladding_02, concrete_wall_008, corrugated_iron_02, pavement_03. `stone` and `tile` are drawn by `source/tools/textures/build.py`.
 - **meshoptimizer** (mesh simplifier, bundled in `index.html`): Arseny Kapoulkine, MIT License — https://github.com/zeux/meshoptimizer.
 
 # Sound credits (`assets/sound/`)
@@ -77,16 +77,6 @@ Everything was trimmed, levelled and converted to MP3; some effects are layered 
 | moto.mp3 — motorcycle | Ducati Panigale V4.wav, rsn267 | CC0 | https://freesound.org/people/rsn267/sounds/584115/ |
 | truck.mp3 — truck and van engine | Bus Motor/Engine Sound Loop, qubodup | CC0 | https://freesound.org/people/qubodup/sounds/54909/ |
 | sport.mp3 — sports car engine | S63 AMG V8 Engine Revs, marcelweiss | CC0 | https://freesound.org/people/marcelweiss/sounds/505321/ |
-| animal.mp3 — dogs | LBS_FX DOG Small Alert Bark001.wav, LittleBigSounds | CC0 | https://freesound.org/people/LittleBigSounds/sounds/163459/ |
-| animal.mp3 — dogs | Single Dog Bark, kwahmah_02 | CC0 | https://freesound.org/people/kwahmah_02/sounds/277058/ |
-| animal.mp3 — dogs | Dog_Barking.wav, ken788 | CC0 | https://freesound.org/people/ken788/sounds/386766/ |
-| animal.mp3 — dogs | Dog_Bark_Agressive.wav, ivolipa | CC0 | https://freesound.org/people/ivolipa/sounds/332176/ |
-| animal.mp3 — dogs | dog_growling_mono_4824.wav, Mystikuum | CC0 | https://freesound.org/people/Mystikuum/sounds/401820/ |
-| zombie.mp3 | groaning.mp3, Philip_Daniels | CC0 | https://freesound.org/people/Philip_Daniels/sounds/244320/ |
-| zombie.mp3 | Burp Monster Zombie groan moan, EricsSoundschmiede | CC0 | https://freesound.org/people/EricsSoundschmiede/sounds/463721/ |
-| zombie.mp3 | Zombie Attack, soykevin | CC0 | https://freesound.org/people/soykevin/sounds/213509/ |
-| zombie.mp3 | Zombie, nanity05 | CC0 | https://freesound.org/people/nanity05/sounds/193759/ |
-| zombie.mp3 | Zombie Hit 1.wav, tonsil5 | CC0 | https://freesound.org/people/tonsil5/sounds/555420/ |
 | foley.mp3 — swings | Whoosh, qubodup | CC0 | https://freesound.org/people/qubodup/sounds/60013/ |
 | foley.mp3 — swings | Swing Woosh, Jofae | CC0 | https://freesound.org/people/Jofae/sounds/389590/ |
 | foley.mp3 — till | Cash Register Purchase, Zott820 | CC0 | https://freesound.org/people/Zott820/sounds/209578/ |

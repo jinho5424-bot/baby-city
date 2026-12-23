@@ -7,8 +7,12 @@ import * as MD from './models.js';
 import { farProp } from './perf.js';
 import { LOOK, dressCity } from './streets.js';
 import { inSpace } from './space.js';
+import { topOf, rayParts } from './hitbox.js';
+import { partsOf, softNear } from './shapes.js';
 import { buildRegions } from './regions.js';
 import { buildStations } from './stations.js';
+import * as SF from './surface.js';
+import { dress, WALLS, FRAME_COLOURS, windowGeo, barsGeo, windowGlass, shopInside, shopTag, shopSub, nameHash, doorParts } from './facade.js';
 import { ROAD, WALK, CURB, WATER_Y, TOWN, BRIDGES, bridgeY, groundY, surf, SURF, setPier, uneven, districtAt } from './land.js';
 export { RX, RZ, ROAD, WALK, CURB, WATER_Y, TOWN, NODES, isNode, neighbors, nextNode, nearestNode, onStreet, nearestLine, groundY, isLand, shoreDist, toLand, surf, SURF, walkable, shoreAt, groundUnder, nextHop, EDGES, SEGS, DISTRICTS, STATIONS, districtAt, MAP } from './land.js';
 
@@ -87,7 +91,7 @@ class Batch {
 				const merged = mergeGeometries(chunks[ck], false);
 				const mesh = new THREE.Mesh(merged, materials[k]);
 				const [ix, iz] = ck.split(',').map(Number); if (ground) mesh.userData.ground = true; else mesh.userData.chunk = new THREE.Vector3(ix * 120 + 60, 0, iz * 120 + 60);
-				mesh.castShadow = shadows && !ground && !['pond', 'poly', 'track', 'court', 'field', 'slab', 'line', 'road', 'mark', 'grass', 'water', 'sand', 'glassFront', 'sign', 'lot', 'wire', 'balcony'].includes(k);
+				mesh.castShadow = shadows && !ground && !['pond', 'poly', 'track', 'court', 'field', 'slab', 'line', 'road', 'mark', 'grass', 'water', 'sand', 'glassFront', 'shopIn', 'sign', 'lot', 'wire', 'balcony'].includes(k);
 				mesh.receiveShadow = true;
 				mesh.userData.static = true;
 				scene.add(mesh);
@@ -127,21 +131,22 @@ function planeAt(x0, z0, x1, z1, y = 0, uvScale = 4) {
 }
 
 // ---------------------------------------------------------------- materials
-function makeMaterials(night) {
-	const a = T.asphalt(), sw = T.sidewalk(), gr = T.grass(), pl = T.plaster(), br = T.brick(), rf = T.roofTiles(), gv = T.gravel(), wd = T.wood(), sd = T.sand(), bk = T.bark();
+function makeMaterials(light) {
+	SF.setLight(light);
+	const a = T.street(), pv = T.paving(), sw = T.sidewalk(), gr = T.grass(), pl = T.plaster(), br = T.brick(), rf = T.roofTiles(), gv = T.gravel(), wd = T.wood(), sd = T.sand(), bk = T.bark();
 	const std = (o) => new THREE.MeshStandardMaterial(o);
 	const M = {
-		road: std({ map: a.map, normalMap: a.normalMap, roughnessMap: a.roughnessMap, roughness: .95, color: 0xffffff }),
+		road: SF.road(std({ map: a.map, normalMap: a.normalMap, roughnessMap: a.roughnessMap, roughness: .95, color: 0xffffff }), T.asphalt(), light),
 		mark: std({ color: 0xffffff, roughness: .6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, vertexColors: true }),
-		walk: std({ map: sw.map, normalMap: sw.normalMap, roughness: .85, vertexColors: true }),
-		grass: std({ map: gr.map, normalMap: gr.normalMap, roughness: .95, vertexColors: true }),
+		walk: SF.pavement(std({ map: pv.map, normalMap: pv.normalMap, roughness: .88, vertexColors: true })),
+		grass: SF.wall(std({ map: gr.map, normalMap: gr.normalMap, roughness: .95, vertexColors: true, color: 0xe6d8c8 }), 0, 0),
 		lot: std({ map: sw.map, normalMap: sw.normalMap, roughness: .9, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1 }),
 		sand: std({ map: sd.map, normalMap: sd.normalMap, roughness: 1, vertexColors: true }),
-		plaster: std({ map: pl.map, normalMap: pl.normalMap, roughness: .9, vertexColors: true }),
-		brick: std({ map: br.map, normalMap: br.normalMap, roughness: .88, vertexColors: true }),
+		plaster: SF.wall(std({ map: pl.map, normalMap: pl.normalMap, roughness: .9, vertexColors: true }), .6, .7),
+		brick: SF.wall(std({ map: br.map, normalMap: br.normalMap, roughnessMap: br.roughnessMap, roughness: .95, vertexColors: true }), .4, .6),
 		roof: std({ map: rf.map, normalMap: rf.normalMap, roughness: .7, vertexColors: true }),
 		gravel: std({ map: gv.map, normalMap: gv.normalMap, roughness: 1, vertexColors: true }),
-		concrete: std({ map: pl.map, normalMap: pl.normalMap, roughness: .85, vertexColors: true, color: 0xb9b6ae }),
+		concrete: SF.wall(std({ map: pl.map, normalMap: pl.normalMap, roughness: .85, vertexColors: true, color: 0xb9b6ae }), .45, .3),
 		metal: std({ color: 0xffffff, metalness: .8, roughness: .4, vertexColors: true }),
 		woodProp: std({ map: wd.map, normalMap: wd.normalMap, roughness: .75, vertexColors: true }),
 		glassFront: new THREE.MeshPhysicalMaterial({ color: 0x1a2a30, metalness: .1, roughness: .04, transparent: true, opacity: .55, clearcoat: 1, envMapIntensity: 1.5, vertexColors: true }),
@@ -149,21 +154,12 @@ function makeMaterials(night) {
 		dark: std({ color: 0x222222, roughness: .7, vertexColors: true }),
 		sign: std({ roughness: .5, vertexColors: true }),
 		wire: std({ color: 0xffffff, roughness: .8, vertexColors: true }),
+		leaf: std({ roughness: .42, vertexColors: true }),
 		balcony: std({ transparent: true, opacity: .45, roughness: .08, metalness: .2, vertexColors: true }),
 	};
+	SF.paint(M.mark, a.map);
+	for (const [k, set, o, streak, dirt] of [['cladding', T.cladding(), { roughness: 1 }, .3, .5], ['stone', T.stone(), { roughness: 1 }, .35, .5], ['tile', T.tile(), { roughness: 1, envMapIntensity: .8 }, .45, .6], ['panel', T.panel(), { roughness: 1 }, .7, .7], ['sheet', T.sheet(), { roughness: 1, metalness: .25 }, .6, .8]]) M[k] = SF.wall(std({ ...set, vertexColors: true, ...o }), streak, dirt);
 	return M;
-}
-
-// windows: per-instance "lit" colour drives emission at night only, never tints the reflective glass
-function makeWindowGlass(night) {
-	const m = new THREE.MeshStandardMaterial({ color: 0x334048, metalness: .9, roughness: .06, envMapIntensity: 1.4 });
-	m.onBeforeCompile = s => {
-		s.uniforms.uNight = night;
-		s.fragmentShader = 'uniform float uNight;\n' + s.fragmentShader
-			.replace('#include <color_fragment>', '')
-			.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#ifdef USE_COLOR\n totalEmissiveRadiance += vColor.rgb * uNight * 1.3;\n diffuseColor.rgb = mix(diffuseColor.rgb, vColor.rgb*.25, step(.01, uNight*vColor.r));\n#endif');
-	};
-	return m;
 }
 
 // ---------------------------------------------------------------- build
@@ -171,10 +167,10 @@ export function buildWorld(scene, env) {
 	T.setSeed(95871);
 	const rnd = T.rnd;
 	const pick = a => a[(rnd() * a.length) | 0];
-	const M = makeMaterials();
+	const M = makeMaterials(env.light); M.shopIn = shopInside(env.night);
 	const B = new Batch();
 	const night = env.night; // {value}
-	const winFrames = [], winGlass = [], winLit = [];
+	const winFrames = [], winGlass = [], winLit = [], winKind = [];
 	const inst = {}; // instanced props: key -> [matrix]
 	const addInst = (key, x, y, z, ry = 0, s = 1) => {
 		const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(s, s, s));
@@ -230,11 +226,6 @@ export function buildWorld(scene, env) {
 	const blockZs = [[Z0, RZ[0] - ROAD], ...RZ.slice(0, -1).map((z, i) => [z + ROAD, RZ[i + 1] - ROAD]), [RZ.at(-1) + ROAD, Z1]];
 	for (const [bi, [bx0, bx1]] of blockXs.entries()) for (const [bj, [bz0, bz1]] of blockZs.entries()) {
 		B.add('walk', boxAt(bx0, -.2, bz0, bx1, CURB, bz1, 3), LOOK[lotAt(bi - 1, bj - 1)[0]]?.walk ?? 0xffffff); // each neighbourhood has its own paving
-		// curb stones
-		B.add('concrete', boxAt(bx0, CURB - .005, bz0, bx1, CURB + .01, bz0 + .25, 2), 0xd8d5cc);
-		B.add('concrete', boxAt(bx0, CURB - .005, bz1 - .25, bx1, CURB + .01, bz1, 2), 0xd8d5cc);
-		B.add('concrete', boxAt(bx0, CURB - .005, bz0, bx0 + .25, CURB + .01, bz1, 2), 0xd8d5cc);
-		B.add('concrete', boxAt(bx1 - .25, CURB - .005, bz0, bx1, CURB + .01, bz1, 2), 0xd8d5cc);
 	}
 
 	// ----- street furniture along sidewalks
@@ -283,7 +274,9 @@ export function buildWorld(scene, env) {
 
 	// ----- buildings
 	const facadeColors = ['#c98a72', '#9aaba6', '#b4b493', '#d6c7a5', '#a7929e', '#cfc4b6', '#8fa3b5', '#d9b28c'];
-	function windowsOn(x0, z0, x1, z1, y0, floors, fh = 3.2, skipFront = null, lit = .35) {
+	let winBars = false, winStyle = 0; // which window frames the building under construction gets (facade.js)
+	function windowsOn(x0, z0, x1, z1, y0, floors, fh = 3.2, skipFront = null, lit = .35, dry = false) { // dry: only use up the same random numbers
+
 		// four facades
 		const faces = [
 			[x0, z1, x1, z1, 0],            // south (+z)
@@ -298,10 +291,11 @@ export function buildWorld(scene, env) {
 			for (let f = 0; f < floors; f++) {
 				if (f === 0 && skipFront === fi) continue;
 				for (let k = 0; k < n; k++) {
+					if (dry) { if (rnd() < lit) { rnd(); rnd(); } continue; }
 					const t = (k + .5) * step / len;
 					const x = ax + (bx - ax) * t + nx * .03, z = az + (bz - az) * t + nz * .03, y = y0 + f * fh + fh * .55;
 					const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(1, 1, 1));
-					winFrames.push(m); winGlass.push(m);
+					winFrames.push(m); winGlass.push(m); winKind.push(winStyle | (f === 0 && winBars ? 4 : 0));
 					const on = rnd() < lit;
 					winLit.push(on ? new THREE.Color().setHSL(.09 + rnd() * .04, .6, .45 + rnd() * .2) : new THREE.Color(0, 0, 0));
 				}
@@ -335,10 +329,10 @@ export function buildWorld(scene, env) {
 			B.add('dark', boxAt(cx - .45, y + 1.1, cz - .3, cx + .45, y + 1.14, cz + .3), 0x333333);
 		}
 	}
-	function gableRoof(x0, z0, x1, z1, y, color, s) {
+	function gableRoof(x0, z0, x1, z1, y, color, s, mat = 'plaster', wallColor = 0xe8e2d6) {
 		const w = x1 - x0, d = z1 - z0, alongX = w >= d;
 		const span = alongX ? d : w, len = alongX ? w : d, rise = span * .35;
-		const shape = new THREE.Shape([new THREE.Vector2(-span / 2 - .4, -.05), new THREE.Vector2(span / 2 + .4, -.05), new THREE.Vector2(0, rise)]);
+		const shape = new THREE.Shape([[-span / 2 - .4, -.05], [-span / 2 - .4, -.2], [0, rise - .17], [span / 2 + .4, -.2], [span / 2 + .4, -.05], [0, rise]].map(p => new THREE.Vector2(...p))); // two slabs with the gable wall set back under them
 		const g = new THREE.ExtrudeGeometry(shape, { depth: len + .6, bevelEnabled: false });
 		g.translate(0, 0, -(len + .6) / 2);
 		if (alongX) g.rotateY(Math.PI / 2);
@@ -347,9 +341,9 @@ export function buildWorld(scene, env) {
 		// roof tile uv along slope
 		B.add('roof', worldUV(gg, 2.4), color);
 		// gable wall fill (plaster)
-		const wall = new THREE.ExtrudeGeometry(new THREE.Shape([new THREE.Vector2(-span / 2, 0), new THREE.Vector2(span / 2, 0), new THREE.Vector2(0, rise - .2)]), { depth: len - .02, bevelEnabled: false });
+		const wall = new THREE.ExtrudeGeometry(new THREE.Shape([new THREE.Vector2(-span / 2, 0), new THREE.Vector2(span / 2, 0), new THREE.Vector2(0, rise - .08)]), { depth: len - .02, bevelEnabled: false });
 		wall.translate(0, 0, -(len - .02) / 2); if (alongX) wall.rotateY(Math.PI / 2); wall.translate((x0 + x1) / 2, y, (z0 + z1) / 2);
-		B.add('plaster', worldUV(wall.ni(), 4), 0xe8e2d6);
+		B.add(mat, worldUV(wall.ni(), WALLS[mat] || 6), wallColor);
 		// chimney
 		const cx = x0 + w * (.25 + rnd() * .5), cz = z0 + d * (.25 + rnd() * .5);
 		B.add('brick', boxAt(cx - .4, y, cz - .4, cx + .4, y + rise + .9, cz + .4, 2), 0xffffff);
@@ -362,20 +356,15 @@ export function buildWorld(scene, env) {
 	}
 	function door(x, z, ry, y = CURB) {
 		const g = new THREE.Group();
-		const add = (geo, key, c, p) => { geo = geo.clone(); geo.rotateY(ry); geo.translate(x + p[0] * Math.cos(ry) + p[2] * Math.sin(ry), y + p[1], z - p[0] * Math.sin(ry) + p[2] * Math.cos(ry)); B.add(key, worldUV(geo.ni(), 2), c); };
-		add(new THREE.BoxGeometry(1.5, 2.4, .12), 'dark', 0x3a2a20, [0, 1.2, .02]);
-		add(new THREE.BoxGeometry(1.8, .15, .2), 'concrete', 0xcfcac0, [0, 2.48, .05]);
-		add(new THREE.BoxGeometry(.12, 2.5, .18), 'concrete', 0xcfcac0, [-.83, 1.25, .05]);
-		add(new THREE.BoxGeometry(.12, 2.5, .18), 'concrete', 0xcfcac0, [.83, 1.25, .05]);
-		add(new THREE.BoxGeometry(.05, .3, .05), 'metal', 0xd4b56a, [.55, 1.1, .1]);
-		add(new THREE.BoxGeometry(2.2, .12, .8), 'concrete', 0xb8b4aa, [0, .06, .4]);
+		const add = (geo, key, c, p) => { geo = geo.clone(); geo.rotateY(ry); geo.translate(x + p[0] * Math.cos(ry) + p[2] * Math.sin(ry), y + p[1], z - p[0] * Math.sin(ry) + p[2] * Math.cos(ry)); B.add(key, worldUV(geo.ni(), key === 'concrete' ? 6 : 2), c); };
+		for (const [w, h, d, key, c, px, py, pz] of doorParts(x, z)) add(new THREE.BoxGeometry(w, h, d), key, c, [px, py, pz]);
 		return g;
 	}
 	function shopDoor(x, z, ry) { // metal-framed double door in a glass storefront
 		const add = (w, h, d, key, c, px, py, pz = 0) => { const g = new THREE.BoxGeometry(w, h, d); g.rotateY(ry); g.translate(x + px * Math.cos(ry) + pz * Math.sin(ry), CURB + py, z - px * Math.sin(ry) + pz * Math.cos(ry)); B.add(key, g.ni(), c); };
 		for (const s of [-.95, 0, .95]) add(s ? .12 : .07, 2.45, .14, 'metal', 0xd8dadc, s, 1.22);
 		add(2.02, .12, .14, 'metal', 0xd8dadc, 0, 2.45); add(1.9, .16, .1, 'metal', 0xd8dadc, 0, .1);
-		for (const s of [-.14, .14]) add(.04, .7, .06, 'metal', 0xd4b56a, s, 1.15, .1);
+		for (const s of [-.14, .14]) add(.04, .7, .06, 'metal', 0xd8dadc, s, 1.15, .1);
 	}
 	// register a building the player can walk into; front as in building()
 	function enterable(r) {
@@ -385,22 +374,23 @@ export function buildWorld(scene, env) {
 	}
 	const signs = [];
 	let lotKind = ''; // the kind of lot being built, kept on each building
-	function sign(text, x, y, z, ry, w = 6, bg = '#1d2a2a', fg = '#f4e7c0') {
-		signs.push({ text, x, y, z, ry, w, bg, fg });
+	function sign(text, x, y, z, ry, w = 6, bg = '#1d2a2a', fg = '#f4e7c0', shop = false) {
+		signs.push({ text, x, y, z, ry, w, bg, fg, shop });
 	}
 	function building({ x0, z0, x1, z1, floors = 2, mat = 'plaster', color, roof = 'flat', front = 0, shop = null, awning = null, fh = 3.2, lit = .35, kind = 'building', roofColor, name = null, type = null, hut = true, skin = null }) {
 		const h = floors * fh, y0 = CURB;
 		color ??= pick(LOOK[lotKind]?.walls || facadeColors);
-		if (skin) B.add(skin, boxAt(x0, y0, z0, x1, y0 + h, z1, fh * 4), color); else B.add(mat, boxAt(x0, y0 - .2, z0, x1, y0 + h, z1, mat === 'brick' ? 3 : 6), color); // a skin is a whole facade with its windows in one texture
+		const D = dress({ x0, z0, x1, z1, floors, mat, color, kind: lotKind, gable: roof !== 'flat', skin, shop }); ({ mat, color } = D); winStyle = D.frame; winBars = D.barred; skin ||= D.skin;
+		if (skin) B.add(skin, boxAt(x0, y0, z0, x1, y0 + h, z1, fh * 4), color); else B.add(mat, boxAt(x0, y0 - .2, z0, x1, y0 + h, z1, WALLS[mat] || 6), color); // a skin is a whole facade with its windows in one texture
 		// cornice band each floor
-		if (!skin) for (let f = 1; f <= floors; f++) {
+		if (!skin) for (let f = D.bands ? 1 : floors; f <= floors; f++) {
 			B.add('concrete', boxAt(x0 - .08, y0 + f * fh - .18, z0 - .08, x1 + .08, y0 + f * fh, z1 + .08, 2), 0xd9d4c8);
 		}
 		// base plinth
 		B.add('concrete', boxAt(x0 - .05, y0 - .2, z0 - .05, x1 + .05, y0 + .45, z1 + .05, 2), 0x8f8a82);
-		const sol = solid(x0, z0, x1, z1, h, kind);
-		sol.skin = skin; sol.tint = color; if (!skin) windowsOn(x0, z0, x1, z1, y0, floors, fh, shop ? front : null, lit);
-		if (roof === 'flat') flatRoof(x0, z0, x1, z1, y0 + h, sol, hut); else gableRoof(x0, z0, x1, z1, y0 + h, roofColor ?? pick([0x8a4a3a, 0x5b5e66, 0x7a5a3a, 0x3f5560]), sol);
+		const sol = solid(x0, z0, x1, z1, h, kind); sol.box = true; // its walls are its box: no outline to look for
+		sol.skin = skin; sol.tint = color; if (!skin || D.skin) windowsOn(x0, z0, x1, z1, y0, floors, fh, shop ? front : null, lit, !!skin);
+		if (roof === 'flat') flatRoof(x0, z0, x1, z1, y0 + h, sol, hut); else gableRoof(x0, z0, x1, z1, y0 + h, roofColor ?? pick([0x8a4a3a, 0x5b5e66, 0x7a5a3a, 0x3f5560]), sol, mat, color);
 		// front door on chosen face
 		const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
 		const fr = [[cx, z1, 0], [cx, z0, Math.PI], [x1, cz, Math.PI / 2], [x0, cz, -Math.PI / 2]][front];
@@ -412,8 +402,8 @@ export function buildWorld(scene, env) {
 			const len = front < 2 ? x1 - x0 : z1 - z0;
 			const along = front < 2 ? [1, 0] : [0, 1];
 			const sx = fr[0] + nx * .06, sz = fr[1] + nz * .06;
-			const g = new THREE.BoxGeometry(len - 2, 2.4, .06); g.rotateY(fr[2]); g.translate(sx, y0 + 1.6, sz);
-			B.add('glassFront', worldUV(g.ni(), 3), 0xffffff);
+			const g = new THREE.PlaneGeometry(len - 2, 2.4), gu = g.attributes.uv; for (let i = 0; i < 4; i++) gu.setXY(i, gu.getX(i) * (len - 2), gu.getY(i) * 2.4 + .15);
+			g.rotateY(fr[2]); g.translate(fr[0] + nx * .05, y0 + 1.6, fr[1] + nz * .05); B.add('shopIn', g.ni(), shopTag(shop, x0, z0, len - 2));
 			(world.panes ||= []).push({ x: sx, z: sz, y: y0 + 1.6, nx, nz, w: len - 2, door: true }); // for breaking
 			for (let k = 0; k <= Math.floor((len - 2) / 2.2); k++) {
 				const o = -((len - 2) / 2) + k * 2.2;
@@ -425,15 +415,18 @@ export function buildWorld(scene, env) {
 			B.add('metal', tb.clone().translate(sx, y0 + .38, sz).ni(), 0x2a2c2e);
 			if (awning) {
 				const aw = new THREE.PlaneGeometry(len - 1, 1.8, 1, 1);
-				aw.rotateX(-Math.PI / 2 + .45); aw.translate(0, 0, .8); aw.rotateY(fr[2]); aw.translate(fr[0] + nx * .05, y0 + 3.15, fr[1] + nz * .05);
+				aw.rotateX(-Math.PI / 2 + .45); aw.translate(0, 0, .8); aw.rotateY(fr[2]); aw.translate(fr[0] + nx * .05, y0 + 2.9, fr[1] + nz * .05);
 				B.add('awning', worldUV(aw.ni(), 2), awning);
 				// stripes
 				for (let k = 0; k < (len - 1) / 1.2; k += 2) {
-					const st = new THREE.PlaneGeometry(.6, 1.81); st.rotateX(-Math.PI / 2 + .45); st.translate(-(len - 1) / 2 + .3 + k * .6, .002, .8); st.rotateY(fr[2]); st.translate(fr[0] + nx * .05, y0 + 3.15, fr[1] + nz * .05);
+					const st = new THREE.PlaneGeometry(.6, 1.81); st.rotateX(-Math.PI / 2 + .45); st.translate(-(len - 1) / 2 + .3 + k * .6, .002, .8); st.rotateY(fr[2]); st.translate(fr[0] + nx * .05, y0 + 2.9, fr[1] + nz * .05);
 					B.add('awning', st.ni(), 0xf2efe6);
 				}
 			}
-			sign(shop, fr[0] + nx * .25, y0 + 3.9, fr[1] + nz * .25, fr[2], Math.min(len - 2, 9));
+			sign(shop, fr[0] + nx * .25, y0 + 4.02, fr[1] + nz * .25, fr[2], Math.min(len - 2, 9), undefined, undefined, true);
+			{ // lamps on bent arms over the sign
+				const w = Math.min(len - 2, 9), n = Math.max(2, Math.round(w / 2.4)), y = y0 + 4.02 + w * .1; for (let k = 0; k < n; k++) { const o = (k + .5) / n * w - w / 2; for (const [ww, hh, d, key, c, up, out] of [[.03, .03, .62, 'metal', 0x2a2c2e, .2, .48], [.24, .05, .09, 'metal', 0x2a2c2e, .185, .78], [.2, .012, .06, 'sign', 0xfff0c8, .155, .78]]) { const g = new THREE.BoxGeometry(ww, hh, d); g.rotateY(fr[2]); g.translate(fr[0] + along[0] * o + nx * out, y + up, fr[1] + along[1] * o + nz * out); B.add(key, g.ni(), c); } }
+			}
 		} else door(fr[0] + nx * .01, fr[1] + nz * .01, fr[2]);
 		return { door: new THREE.Vector3(fr[0] + nx * 2.2, 0, fr[1] + nz * 2.2), h, shopName: shop, rec };
 	}
@@ -668,9 +661,9 @@ export function buildWorld(scene, env) {
 					if (floors > 14) {
 						const inset = 2.2, y = CURB + floors * 3.5, top = 3 + (rnd() * 8 | 0);
 						const xb0 = x0 + inset, xb1 = x1 - inset, zb0 = L.z0 + 3 + inset, zb1 = L.z1 - 6 - inset;
-						B.add(glassy ? 'concrete' : 'plaster', boxAt(xb0, y, zb0, xb1, y + top * 3.5, zb1, 6), glassy ? '#6d7c88' : '#cfc4b6');
-						windowsOn(xb0, zb0, xb1, zb1, y, top, 3.5, null, .5);
-						const up = solid(xb0, zb0, xb1, zb1, (floors + top) * 3.5);
+						const sk = b.rec.skin; B.add(sk || (glassy ? 'panel' : 'plaster'), boxAt(xb0, y, zb0, xb1, y + top * 3.5, zb1, sk ? 14 : 6), sk ? 0xffffff : glassy ? '#6d7c88' : '#cfc4b6');
+						windowsOn(xb0, zb0, xb1, zb1, y, top, 3.5, null, .5, !!sk);
+						const up = solid(xb0, zb0, xb1, zb1, (floors + top) * 3.5); up.box = true;
 						flatRoof(xb0, zb0, xb1, zb1, y + top * 3.5, up); b.rec.roof = up.exit; b.rec.floors = floors + top; b.rec.upper = { from: floors, inset };
 						const mast = new THREE.CylinderGeometry(.12, .25, 10, 6); mast.translate((xb0 + xb1) / 2, y + top * 3.5 + 5, (zb0 + zb1) / 2); B.add('metal', mast.ni(), 0xb0b4b8);
 					}
@@ -758,7 +751,7 @@ export function buildWorld(scene, env) {
 				const sx0 = L.x0 + 2, sx1 = L.x1 - 2, sz0 = L.z0 + 2, sz1 = L.z1 - 2;
 				for (let r = 0; r < 5; r++) {
 					const y = CURB + r * 1.4, t = 2 + r * 1.2;
-					B.add('concrete', boxAt(sx0, CURB, sz0, sx1, y + 1.4, sz0 + t, 3), 0xb8b4ac); B.add('concrete', boxAt(sx0, CURB, sz1 - t, sx1, y + 1.4, sz1, 3), 0xb8b4ac);
+					B.add('panel', boxAt(sx0, CURB, sz0, sx1, y + 1.4, sz0 + t, 3.6), 0xd8d6d0); B.add('panel', boxAt(sx0, CURB, sz1 - t, sx1, y + 1.4, sz1, 3.6), 0xd8d6d0);
 				}
 				for (const [z0, z1, front] of [[sz1 - 6.8, sz1, 0], [sz0, sz0 + 6.8, 1]]) { // two stands with rooms underneath
 					solid(sx0, z0, sx1, z1, 7); door(cx, front ? z0 : z1, front ? Math.PI : 0);
@@ -845,7 +838,7 @@ export function buildWorld(scene, env) {
 		const back = new THREE.BoxGeometry(s.w, h, .12); back.rotateY(s.ry); back.translate(s.x, s.y, s.z);
 		B.add('dark', back.ni(), 0x1d2424);
 		const face = new THREE.PlaneGeometry(s.w - .08, h - .08); face.translate(0, 0, .065); face.rotateY(s.ry); face.translate(s.x, s.y, s.z);
-		const key = s.text + '|' + s.bg + '|' + s.fg;
+		const key = s.text + '|' + s.bg + '|' + s.fg + (s.shop ? '|shop' : '');
 		(faceGroups[key] ||= { s, geos: [] }).geos.push(face);
 	}
 	B.build(scene, M);
@@ -853,7 +846,7 @@ export function buildWorld(scene, env) {
 	const keys = Object.keys(faceGroups), PER = 60, pages = {};
 	keys.forEach((key, n) => {
 		const p = pages[(n / PER) | 0] ||= { c: Object.assign(document.createElement('canvas'), { width: 2080, height: 2048 }), chunks: {} }, i = n % PER, px = (i % 4) * 520 + 4, py = ((i / 4) | 0) * 136 + 4;
-		const { s, geos } = faceGroups[key], one = T.signTexture(s.text, s.bg, s.fg).image, g = p.c.getContext('2d');
+		const { s, geos } = faceGroups[key], nh = nameHash(s.text), one = s.shop ? T.shopSign(s.text, shopSub(s.text, nh >>> 9), s.bg, s.fg, nh) : T.signTexture(s.text, s.bg, s.fg).image, g = p.c.getContext('2d');
 		g.drawImage(one, 0, 0, 512, 128, px - 4, py - 4, 520, 136); g.drawImage(one, px, py); // a rim of its own colour, so mipmaps never mix neighbours
 		for (const f of geos) {
 			const uv = f.attributes.uv; for (let q = 0; q < uv.count; q++) uv.setXY(q, (px + uv.getX(q) * 512) / 2080, 1 - (py + (1 - uv.getY(q)) * 128) / 2048);
@@ -870,18 +863,11 @@ export function buildWorld(scene, env) {
 	}
 
 	// ----- windows (instanced)
-	const frameGeo = MD.merge([
-		MD.xf(new THREE.BoxGeometry(1.5, .1, .14), [0, .78, 0]),
-		MD.xf(new THREE.BoxGeometry(1.5, .1, .14), [0, -.78, 0]),
-		MD.xf(new THREE.BoxGeometry(.1, 1.66, .14), [-.7, 0, 0]),
-		MD.xf(new THREE.BoxGeometry(.1, 1.66, .14), [.7, 0, 0]),
-		MD.xf(new THREE.BoxGeometry(.06, 1.5, .08), [0, 0, 0]),
-		MD.xf(new THREE.BoxGeometry(1.7, .08, .32), [0, -.86, .1]),
-	]);
-	// far away only the front faces matter (72 -> 12 triangles, and there are 20k windows)
+	const frameGeo = windowGeo(), barGeo = barsGeo(), noBars = new THREE.BufferGeometry(); noBars.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); noBars.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(9), 3)); noBars.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(6), 2));
+	// far away only the front faces matter (about 90 -> 12 triangles, and there are 20k windows)
 	const strip = (w, h, x, y, z = .07) => { const g = new THREE.PlaneGeometry(w, h); g.translate(x, y, z); return g; };
-	const frameFar = MD.merge([strip(1.5, .1, 0, .78), strip(1.5, .1, 0, -.78), strip(.1, 1.66, -.7, 0), strip(.1, 1.66, .7, 0), strip(.06, 1.5, 0, 0, .04), strip(1.7, .08, 0, -.86, .26)]);
-	const frameMat = new THREE.MeshStandardMaterial({ color: 0xe6e2da, roughness: .6 }), glassMat = makeWindowGlass(night);
+	const frameFar = MD.merge([strip(1.5, .09, 0, .785, .11), strip(1.5, .09, 0, -.765, .11), strip(.09, 1.6, -.71, 0, .11), strip(.09, 1.6, .71, 0, .11), strip(.07, 1.5, 0, 0, .05), strip(1.68, .085, 0, -.85, .17)]);
+	const frameMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .45 }), barMat = new THREE.MeshStandardMaterial({ color: 0xb9bcbc, metalness: .7, roughness: .4 }), glassMat = windowGlass(night);
 	glassMat.userData.rtGlass = true; world.glassMat = glassMat;
 	const glassGeo = new THREE.PlaneGeometry(1.36, 1.5); glassGeo.translate(0, 0, .01);
 	const _p = new THREE.Vector3();
@@ -890,12 +876,14 @@ export function buildWorld(scene, env) {
 	for (const k in winChunks) {
 		const idx = winChunks[k];
 		const frameMesh = new THREE.InstancedMesh(frameGeo, frameMat, idx.length), glassMesh = new THREE.InstancedMesh(glassGeo, glassMat, idx.length);
-		idx.forEach((wi, n) => { frameMesh.setMatrixAt(n, winFrames[wi]); glassMesh.setMatrixAt(n, winFrames[wi]); glassMesh.setColorAt(n, winLit[wi]); });
+		idx.forEach((wi, n) => { frameMesh.setMatrixAt(n, winFrames[wi]); frameMesh.setColorAt(n, FRAME_COLOURS[winKind[wi] & 3]); glassMesh.setMatrixAt(n, winFrames[wi]); glassMesh.setColorAt(n, winLit[wi]); });
 		frameMesh.castShadow = true; frameMesh.receiveShadow = true; glassMesh.receiveShadow = true;
 		frameMesh.computeBoundingSphere(); glassMesh.computeBoundingSphere();
 		const [ix, iz, up] = k.split(',').map(Number); frameMesh.userData.chunk = glassMesh.userData.chunk = new THREE.Vector3(ix * 120 + 60, 0, iz * 120 + 60);
 		frameMesh.userData.noTrace = true;
 		frameMesh.userData.lod = { near: frameGeo, far: frameFar, at: 20, y0: up ? HIGH : -9, y1: up ? 999 : HIGH };
+		const barred = idx.filter(wi => winKind[wi] & 4);
+		if (barred.length) { const im = new THREE.InstancedMesh(barGeo, barMat, barred.length); barred.forEach((wi, n) => im.setMatrixAt(n, winFrames[wi])); im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); im.userData.chunk = frameMesh.userData.chunk; im.userData.noTrace = true; im.userData.lod = { near: barGeo, far: noBars, at: 20, hide: 60 }; scene.add(im); }
 		scene.add(frameMesh, glassMesh); (world.winGlass ||= []).push(glassMesh);
 	}
 
@@ -909,7 +897,7 @@ export function buildWorld(scene, env) {
 		leafBlob: new THREE.MeshStandardMaterial({ color: 0x2c4a1e, roughness: 1 }),
 		pineNeedle: new THREE.MeshStandardMaterial({ color: 0x24402a, roughness: 1, side: THREE.DoubleSide, map: T.leaves(1) }),
 		poleMetal: m.poleMetal, lampHead: m.lampHead, trim: m.trim, chrome: m.chrome,
-		trafficPlate: new THREE.MeshStandardMaterial({ color: 0xd8c830, roughness: .6 }),
+		trafficPlate: new THREE.MeshStandardMaterial({ color: 0x16181a, roughness: .6 }),
 		woodProp: new THREE.MeshStandardMaterial({ map: T.wood().map, normalMap: T.wood().normalMap, roughness: .75 }),
 		woodDark: new THREE.MeshStandardMaterial({ map: T.wood().map, color: 0x6a5040, roughness: .8 }),
 		hydrant: new THREE.MeshPhysicalMaterial({ color: 0xb8231d, roughness: .45, clearcoat: .6 }),
@@ -948,6 +936,9 @@ export function buildWorld(scene, env) {
 		}
 	}
 	world.targetMesh = world.instanced.target;
+	// the models behind the props, for their outlines (shapes.js). Leaves are left out: only trunks stop anybody
+	world.models = {}; for (const key in kinds) { const l = Object.keys(kinds[key]).filter(p => !['leaves', 'pineLeaves', 'leafBlob', 'pineNeedle', 'fir', 'oak'].includes(p)).map(p => kinds[key][p]); if (l.length) world.models[key] = () => l; }
+	for (const key in world.clutter.meshes) world.models['c:' + key] = () => [world.clutter.meshes[key].geometry];
 
 	// ----- traffic signal bulbs (6 instanced groups: axis × colour)
 	const bulbGeo = new THREE.SphereGeometry(.12, 8, 6); bulbGeo.scale(.4, 1, 1);
@@ -1002,8 +993,8 @@ const CELL = 16;
 export function buildGrid() {
 	grid = new Map();
 	for (const s of world.solids) {
-		for (let gx = Math.floor(s.x0 / CELL); gx <= Math.floor(s.x1 / CELL); gx++)
-			for (let gz = Math.floor(s.z0 / CELL); gz <= Math.floor(s.z1 / CELL); gz++) {
+		for (let gx = Math.floor((s.bx0 ?? s.x0) / CELL); gx <= Math.floor((s.bx1 ?? s.x1) / CELL); gx++) // bx0..: with what sticks out of the box
+			for (let gz = Math.floor((s.bz0 ?? s.z0) / CELL); gz <= Math.floor((s.bz1 ?? s.z1) / CELL); gz++) {
 				const k = gx * 10000 + gz;
 				if (!grid.has(k)) grid.set(k, []);
 				grid.get(k).push(s);
@@ -1038,7 +1029,9 @@ function surfaceY(s, x, z) {
 export function floorY(x, z, prevY) {
 	let y = groundY(x, z);
 	if (y > 1 && prevY < y - 1.6 && surf(x, z) === SURF.BRIDGE) y = WATER_Y; // passing under a bridge
+	for (const s of softNear(x, z, .2)) { const P = partsOf(s); if (P) y = Math.max(y, topOf(P, x, z, prevY)); }
 	for (const s of solidsNear(x, z, .5)) {
+		const P = s.par || s.gable ? null : partsOf(s); if (P) { const t = topOf(P, x, z, prevY); if (t > y) y = t; continue; }
 		if (x < s.x0 - .2 || x > s.x1 + .2 || z < s.z0 - .2 || z > s.z1 + .2) continue;
 		if (s.h >= 1.6 && s.kind !== 'building' && s.kind !== 'wall') continue; // lamp posts and tree trunks are not floors
 		const t = surfaceY(s, x, z); if (prevY >= t - .35 && t > y) y = t;
@@ -1070,7 +1063,7 @@ export function raySolids(o, d, maxD) {
 		const px = o.x + d.x * t, pz = o.z + d.z * t;
 		for (const s of solidsNear(px, pz, CELL / 2)) {
 			if (checked.has(s)) continue; checked.add(s);
-			const h = rayBox(o, d, s.x0, 0, s.z0, s.x1, s.h + CURB, s.z1);
+			const P = partsOf(s), h = P ? rayParts(P, o, d, best) : rayBox(o, d, s.x0, 0, s.z0, s.x1, s.h + CURB, s.z1);
 			if (h < best) best = h;
 			if (s.tops && Math.max(o.y, o.y + d.y * maxD) > s.h) { // up at roof level
 				for (const b of s.tops) { const q = rayBox(o, d, b.x0, s.h, b.z0, b.x1, b.h + CURB, b.z1); if (q < best) best = q; }
@@ -1082,6 +1075,10 @@ export function raySolids(o, d, maxD) {
 		}
 		if (t > best) break;
 	}
+	return rayGround(o, d, best);
+}
+// ceiling of a room, flat ground, hills and bridge decks
+export function rayGround(o, d, best) {
 	if (world.zone && o.x > ZONE_X && !inSpace(o.x) && d.y > 0) { const tc = (world.zone.h - .1 - o.y) / d.y; if (tc < best) best = Math.max(0, tc); } // ceiling
 	// ground plane
 	if (d.y < 0) { const tg = (o.y - 0) / -d.y; if (tg < best) best = tg; }
@@ -1091,6 +1088,15 @@ export function raySolids(o, d, maxD) {
 			if (y < 0 && y > -4) { best = Math.max(0, t - .5); break; }
 			t += Math.max(1, Math.min(12, Math.abs(y) * .4));
 		}
+	}
+	return best;
+}
+// for bullets: only the solids whose walls are exactly their box
+export function rayWalls(o, d, maxD) {
+	let best = maxD; const checked = new Set();
+	for (let i = 0; i <= Math.ceil(maxD / (CELL / 2)); i++) {
+		const t = Math.min(maxD, i * CELL / 2); if (t - CELL > best) break;
+		for (const s of solidsNear(o.x + d.x * t, o.z + d.z * t, CELL / 2)) { if (!s.box || checked.has(s)) continue; checked.add(s); const h = rayBox(o, d, s.x0, 0, s.z0, s.x1, s.h + CURB, s.z1); if (h < best) best = h; }
 	}
 	return best;
 }

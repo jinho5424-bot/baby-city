@@ -21,7 +21,7 @@ export function createAI(c) {
 	let gridT = 0;
 	function regrid() {
 		for (const l of cells.values()) l.length = 0;
-		for (const n of npcs) { if (n.dead || n.off) continue; const k = key(n.pos.x, n.pos.z); let l = cells.get(k); if (!l) cells.set(k, l = []); l.push(n); }
+		for (const n of npcs) { if (n.dead) continue; const k = key(n.pos.x, n.pos.z); let l = cells.get(k); if (!l) cells.set(k, l = []); l.push(n); }
 	}
 	function near(x, z, r, fn) {
 		const x0 = Math.floor((x - r) / CELL), x1 = Math.floor((x + r) / CELL), z0 = Math.floor((z - r) / CELL), z1 = Math.floor((z + r) / CELL), r2 = r * r;
@@ -51,7 +51,7 @@ export function createAI(c) {
 		if (talk >= 2 && !force) return;
 		const p = c.player(); if (!p || (n.pos.x - p.pos.x) ** 2 + (n.pos.z - p.pos.z) ** 2 > 1600) return;
 		n.sayT = game.time + 2.5 + rand() * 2.5; talk++;
-		try { c.voice.fn(n, kind); } catch (e) { console.warn('voice', e); }
+		try { const w = c.voice.fn(n, kind); n.model.userData.talkT = performance.now() / 1000 + (typeof w === 'string' && w ? .5 + w.length * .11 : 1.3); } catch (e) { console.warn('voice', e); }
 	}
 	// anything that cost health since the last look: bullets, fists, cars, blasts
 	function feel(n) {

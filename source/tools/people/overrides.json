@@ -1,0 +1,8 @@
+{
+	"Male_Adult_02": {"clothT": true},
+	"Male_Adult_05": {"clothT": true},
+	"Female_Adult_05": {"clothT": true},
+	"Military_Male_02": {"cover": [146, 536, 212, 594, 0, 150]},
+	"Military_Male_05": {"cover": [148, 514, 218, 572, 0, 150]},
+	"Military_Male_06": {"cover": [142, 534, 212, 594, 0, 150]}
+}

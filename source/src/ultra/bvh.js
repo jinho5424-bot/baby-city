@@ -51,7 +51,7 @@ export function weld(geo, g) {
 }
 
 export function buildCityBVH(scene, world) {
-	const M = world.materials, flat = new Set([M.road, M.mark, M.grass, M.lot, M.sand, M.walk]);
+	const M = world.materials, flat = new Set([M.road, M.mark, M.grass, M.lot, M.sand, M.walk, M.shopIn]);
 	const signs = new Set(world.signMats || []);
 	const pos = [], col = [], emi = [], kind = [];
 	const v = new THREE.Vector3(), mw = new THREE.Matrix4(), im = new THREE.Matrix4(), ic = new THREE.Color();
@@ -128,17 +128,22 @@ int ${name}(${args} vec3 o, vec3 d, float tm, bool any, out float th) {
 }
 `; };
 
-export const TRACE_GLSL = /* glsl */`
-uniform highp sampler2D uNodes, uTris; uniform vec3 uKeyDir, uKeyCol, uAmbUp, uAmbLow; uniform float uRtNight;
+const LIGHT = 'uniform vec3 uKeyDir, uKeyCol, uAmbUp, uAmbLow; uniform float uRtNight;\n';
+const TRACE = /* glsl */`
+uniform highp sampler2D uNodes, uTris;
 vec4 nodeAt(int i) { return texelFetch(uNodes, ivec2(i & ${W - 1}, i >> ${Math.log2(W)}), 0); }
 vec4 triAt(int i) { return texelFetch(uTris, ivec2(i & ${W - 1}, i >> ${Math.log2(W)}), 0); }
 vec3 unpackRt(float f) { int i = int(f); vec3 c = vec3(float(i >> 16), float((i >> 8) & 255), float(i & 255)) / 255.; return c * c; }
 float boxHit(vec3 lo, vec3 hi, vec3 o, vec3 id, float tm) { vec3 a = (lo - o) * id, b = (hi - o) * id, mn = min(a, b), mx = max(a, b); float n = max(max(mn.x, mn.y), max(mn.z, 0.)), f = min(min(mx.x, mx.y), min(mx.z, tm)); return n <= f ? n : 1e9; }
 ${walker('traceCity', 'cityAt', 32, '', '', '')}
+`;
+export const LIGHT_AT = /* glsl */`
 vec3 ambRt(vec3 n) { return mix(uAmbLow, uAmbUp, n.y * .5 + .5); }
 // light that arrives at a point a ray has hit: sun (where the shadow map knows better, with shadow), sky and lamps
 #ifdef SHADED
 	uniform highp sampler2D uShadowMap; uniform mat4 uShadowM; uniform float uShadowOn; uniform vec4 uLampP[SHADED]; uniform vec3 uLampL[SHADED];
+#endif
+#if defined(SHADED) && defined(RAYS)
 	float sunSeen(vec3 p) { if (uShadowOn < .5) return 1.; vec3 c = (uShadowM * vec4(p, 1.)).xyz; return any(lessThan(c.xy, vec2(.002))) || any(greaterThan(c.xy, vec2(.998))) ? 1. : step(c.z - .0025, unpackRGBAToDepth(texture2D(uShadowMap, c.xy))); }
 	vec3 lampsAt(vec3 p, vec3 n) { vec3 s = vec3(0.); for (int i = 0; i < SHADED; i++) if (uLampP[i].w > 0.) { vec3 l = uLampP[i].xyz - p; float r = dot(l, l); if (r < 1600.) s += uLampL[i] * max(0., dot(n, l)) / sqrt(r) / (r + .3) * smoothstep(1600., 100., r); } return s * .3183; }
 #else
@@ -146,6 +151,8 @@ vec3 ambRt(vec3 n) { return mix(uAmbLow, uAmbUp, n.y * .5 + .5); }
 	vec3 lampsAt(vec3 p, vec3 n) { return vec3(0.); }
 #endif
 vec3 lightAt(vec3 p, vec3 n) { float nl = dot(n, uKeyDir); return (nl > 0. ? uKeyCol * nl * .3183 * sunSeen(p + n * .06) : vec3(0.)) + ambRt(n) + lampsAt(p, n); }
+`;
+const SHADE = /* glsl */`
 // light leaving the surface a ray has hit, towards the ray's start
 vec3 shadeCity(int tri, vec3 o, vec3 d, float t) {
 	vec4 a = triAt(tri * 3), b = triAt(tri * 3 + 1), c = triAt(tri * 3 + 2);
@@ -155,5 +162,11 @@ vec3 shadeCity(int tri, vec3 o, vec3 d, float t) {
 	if (c.w > .5) { float f = .25 + .75 * pow(1. - abs(dot(n, d)), 5.); return mix(col * .3, ambRt(reflect(d, n)) * 1.2, f) + em * uRtNight * 4.; }
 	return col + em * (.12 + uRtNight * 1.5);
 }
-vec3 shadeGround(vec3 p) { return vec3(.13) * lightAt(p, vec3(0., 1., 0.)); }
 `;
+const GROUND = 'vec3 shadeGround(vec3 p) { return vec3(.13) * lightAt(p, vec3(0., 1., 0.)); }\n';
+// Phones get no rays: the structure takes hundreds of megabytes while it is built, and tracing on a car that fills the
+// screen is a sudden load; a phone closes the page for either. Same names, but nothing is ever hit.
+export const traceGLSL = rays => LIGHT + LIGHT_AT + (rays ? TRACE + SHADE : /* glsl */`
+int traceCity(vec3 o, vec3 d, float tm, bool any, out float th) { th = tm; return -1; }
+vec3 shadeCity(int tri, vec3 o, vec3 d, float t) { return vec3(0.); }
+`) + GROUND;

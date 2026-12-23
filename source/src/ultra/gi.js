@@ -3,8 +3,8 @@
 // swaps the even sky light every surface got for this one: alleys get darker, walls glow in the colour of what they face.
 import * as THREE from 'three';
 import { SKY_LOOKUP } from './sky.js';
-import { TRACE_GLSL } from './bvh.js';
-import { MOVERS_GLSL } from './movers.js';
+import { traceGLSL } from './bvh.js';
+import { moversGLSL } from './movers.js';
 
 const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 const HEAD = /* glsl */`
@@ -28,7 +28,7 @@ export function createGI(U, SU, lamps) {
 			vec3 dx = abs(zl - z) < abs(zr - z) ? P - ray(uv - vec2(px.x, 0.)) * zl : ray(uv + vec2(px.x, 0.)) * zr - P, dy = abs(zd - z) < abs(zu - z) ? P - ray(uv - vec2(0., px.y)) * zd : ray(uv + vec2(0., px.y)) * zu - P;
 			vec3 N = normalize(mat3(uCamW) * cross(dx, dy)); if (N.y > .93) N = vec3(0., 1., 0.); gl_FragColor = vec4(N, z);
 		}`);
-	const rays = mk('tGeo uSeed uNodes uTris uKeyDir uKeyCol uAmbUp uAmbLow uRtNight uShadowMap uShadowM uShadowOn uLampP uLampL uMov uMovN uShapes uSkyLut uCloudA uCloudB uCloudMix', '#include <packing>\n' + HEAD + SKY_LOOKUP + TRACE_GLSL + MOVERS_GLSL + /* glsl */`
+	const rays = mk('tGeo uSeed uNodes uTris uKeyDir uKeyCol uAmbUp uAmbLow uRtNight uShadowMap uShadowM uShadowOn uLampP uLampL uMov uMovN uShapes uSkyLut uCloudA uCloudB uCloudMix', '#include <packing>\n' + HEAD + SKY_LOOKUP + traceGLSL(true) + moversGLSL(true) + /* glsl */`
 		uniform sampler2D tGeo; uniform float uSeed; varying vec3 vSky;
 		uint hash(uvec3 v) { v = v * 1664525u + 1013904223u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> 16u; v.x += v.y * v.z; v.y += v.z * v.x; return v.x ^ v.y; }
 		void main() {
@@ -44,7 +44,7 @@ export function createGI(U, SU, lamps) {
 			else if (tri >= 0) L = shadeCity(tri, o, d, th);
 			else { vec3 s = skyLut(vec3(d.x, max(d.y, .01), d.z)); L = uAmbUp * mix(vec3(1.), min(s / max(vSky, vec3(1e-4)), vec3(4.)), .8) * (d.y < 0. ? .6 : 1.); }
 			float top = max(max(L.r, L.g), L.b), cap = 3. * max(uAmbUp.g, .9); gl_FragColor = vec4(L * min(1., cap / max(top, 1e-4)), 1.);
-		}`, SKY_LOOKUP + 'varying vec2 vUv; varying vec3 vSky; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); vSky = vec3(0.); for (int i = 0; i < 32; i++) { float r = sqrt((float(i) + .5) / 32.), a = float(i) * 2.39996; vSky += skyLut(vec3(cos(a) * r, sqrt(1. - r * r), sin(a) * r)) / 32.; } }', { SHADED: lamps });
+		}`, SKY_LOOKUP + 'varying vec2 vUv; varying vec3 vSky; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); vSky = vec3(0.); for (int i = 0; i < 32; i++) { float r = sqrt((float(i) + .5) / 32.), a = float(i) * 2.39996; vSky += skyLut(vec3(cos(a) * r, sqrt(1. - r * r), sin(a) * r)) / 32.; } }', { SHADED: lamps, RAYS: 1 });
 	const gather = mk('tGeo tGeoOld tRaw tHist uPrev uPrevP uKeep', HEAD + /* glsl */`
 		uniform sampler2D tGeo, tGeoOld, tRaw, tHist; uniform mat4 uPrev; uniform vec3 uPrevP; uniform vec2 uHalf; uniform float uKeep;
 		void main() {
@@ -90,8 +90,8 @@ export function createGI(U, SU, lamps) {
 }
 
 // for the combine pass: how much brighter or darker, and in which colour, a surface is than under the even sky light
-export const GI_APPLY = /* glsl */`
-uniform sampler2D tGI, tGeo; uniform float uGI; uniform vec3 uAmbUp, uAmbLow;
+export const giApply = rays => !rays ? 'uniform float uGI; vec3 bounced(vec3 c, float z, vec3 Wp, float lit) { return c; }\n' : /* glsl */`
+uniform sampler2D tGI, tGeo; uniform float uGI;
 vec3 bounced(vec3 c, float z, vec3 Wp, float lit) {
 	vec2 h = ceil(uRes * .5), f = vUv * uRes * .5 - .25, i = floor(f); f -= i; vec3 L = vec3(0.), N = vec3(0.); float w = 0.;
 	for (int k = 0; k < 4; k++) {

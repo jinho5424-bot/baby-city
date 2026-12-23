@@ -117,7 +117,8 @@ export function createMovers() {
 	};
 }
 
-export const MOVERS_GLSL = /* glsl */`
+const MOVER = 'struct Mover { float t; vec3 n, alb, em; };\n';
+export const moversGLSL = rays => MOVER + (!rays ? 'bool traceMovers(vec3 o, vec3 d, float tm, bool any, bool own, inout Mover m) { return false; }\n' : /* glsl */`
 uniform highp sampler2D uMov, uShapes; uniform float uMovN;
 vec4 movAt(int i) { return texelFetch(uMov, ivec2(i & ${W - 1}, i >> ${Math.log2(W)}), 0); }
 vec4 shapeAt(int i) { return texelFetch(uShapes, ivec2(i & ${CW - 1}, i >> ${Math.log2(CW)}), 0); }
@@ -127,7 +128,6 @@ float capsule(vec3 o, vec3 d, vec3 a, vec3 b, float r) {
 	if (h < 0.) return -1.; float t = A > 1e-7 ? (-B - sqrt(h)) / A : -1., y = bo + t * bd; if (A > 1e-7 && y > 0. && y < bb) return t;
 	vec3 oc = y <= 0. ? oa : o - b; B = dot(d, oc); C = dot(oc, oc) - r * r; h = B * B - C; return h > 0. ? -B - sqrt(h) : -1.;
 }
-struct Mover { float t; vec3 n, alb, em; };
 // nearest person or car along a ray. own: whatever the ray starts in or on is left out
 bool traceMovers(vec3 o, vec3 d, float tm, bool any, bool own, inout Mover m) {
 	if (uMovN < .5) return false;
@@ -161,4 +161,4 @@ bool traceMovers(vec3 o, vec3 d, float tm, bool any, bool own, inout Mover m) {
 	}
 	return hit;
 }
-`;
+`);

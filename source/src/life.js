@@ -1,4 +1,4 @@
-// v1.10 life content: clothing shop, hair salon + tattoos, owned businesses, stock market app.
+// v1.10 life content: clothing shop, hair salon + tattoos, stock market app.
 // Everything here is UI + numbers; main.js passes in what it needs through ctx.
 
 import { assetUrl } from './offline.js';
@@ -21,13 +21,6 @@ export const TATTOOS = [
 	{ id: 'sleeveL', name: '왼팔 슬리브 타투', price: 900 }, { id: 'sleeveR', name: '오른팔 슬리브 타투', price: 900 },
 	{ id: 'upperL', name: '왼쪽 어깨 타투', price: 350 }, { id: 'upperR', name: '오른쪽 어깨 타투', price: 350 },
 	{ id: 'neck', name: '목 타투', price: 500 },
-];
-export const BUSINESSES = [
-	{ id: 'wash', name: '하버 세차장', price: 60000, hr: 900, d: '꾸준한 현금 수입' },
-	{ id: 'mart', name: '응애24 가맹점', price: 150000, hr: 2100, d: '편의점 한 곳 운영' },
-	{ id: 'club', name: '네온 나이트클럽', price: 400000, hr: 5400, d: '밤 장사가 잘 돼요' },
-	{ id: 'taxi', name: '응애 택시 회사', price: 800000, hr: 10500, d: '택시 20대 운영' },
-	{ id: 'port', name: '하버 물류 창고', price: 2000000, hr: 27000, d: '항구 화물 독점' },
 ];
 export const STOCKS = [
 	{ id: 'EGE', name: '응애전자', p0: 120, vol: .018, drift: .0012 },
@@ -57,6 +50,7 @@ export function createLife(ctx) {
 		head(list, '캐릭터');
 		const grid = document.createElement('div'); grid.className = 'charGrid'; list.append(grid);
 		real.PEOPLE_LABELS.forEach((name, i) => {
+			if (i >= real.CITIZENS.length) return; // no police or army uniforms for sale
 			const b = document.createElement('button'), on = i === (S.avatar ?? 0);
 			b.className = on ? 'on' : ''; b.innerHTML = `<img src="${assetUrl(`assets/mugs/${String(i).padStart(2, '0')}.webp`)}" alt="" loading="lazy">${on ? '지금 나' : name}`;
 			b.onclick = async () => {
@@ -110,18 +104,6 @@ export function createLife(ctx) {
 			});
 		}
 	}
-	// ------------------------------------------------ businesses
-	const bizOwned = () => (S.biz ||= []);
-	const bizHourly = () => BUSINESSES.filter(b => bizOwned().includes(b.id)).reduce((a, b) => a + b.hr, 0);
-	function bizSection(list) {
-		const h = document.createElement('div'); h.style.cssText = 'margin:14px 0 4px;font-weight:800;color:#e7ca79'; h.textContent = '🏢 사업체 (게임 1시간마다 수익, 폰 사업 앱에서 수령)'; list.append(h);
-		for (const b of BUSINESSES) { const has = bizOwned().includes(b.id); item(list, '#e7ca79', b.name, `${b.d} · 시간당 ${fmt(b.hr)}`, b.price, !has, () => { bizOwned().push(b.id); toast(`🏢 ${b.name} 인수! 시간당 ${fmt(b.hr)}`); ctx.reopen('homes'); }, has); }
-	}
-	function bizApp() {
-		const sc = ctx.phonePage('사업', bizOwned().length ? `시간당 수익 ${fmt(bizHourly())} · 최대 48시간치까지 쌓여요` : '부동산에서 사업체를 사면 여기서 수익을 받아요');
-		ctx.phoneBtn(sc, '수익 수령', `쌓인 돈 ${fmt(Math.floor(S.bizPot || 0))}`, null, (S.bizPot || 0) >= 1, () => { const v = Math.floor(S.bizPot); S.cash += v; S.bizPot = 0; toast(`🏢 사업 수익 ${fmt(v)} 입금`); bizApp(); });
-		for (const b of BUSINESSES) if (bizOwned().includes(b.id)) ctx.phoneBtn(sc, b.name, `시간당 ${fmt(b.hr)}`, null, false, () => { });
-	}
 	// ------------------------------------------------ stocks
 	function market() {
 		const m = (S.market ||= { px: {}, hist: {}, hold: {}, cost: {} });
@@ -163,13 +145,12 @@ export function createLife(ctx) {
 		acc += gameMin;
 		while (acc >= 60) {
 			acc -= 60; tickStocks();
-			const hr = bizHourly(); if (hr) { const before = S.bizPot || 0; S.bizPot = Math.min(hr * 48, before + hr); if (before < hr * 12 && S.bizPot >= hr * 12) toast(`🏢 사업 수익 ${fmt(Math.floor(S.bizPot))} 쌓임 · 폰 사업 앱에서 받으세요`); }
 		}
 	}
-	function app(id) { if (id === 'biz') { bizApp(); return true; } if (id === 'stock') { stockApp(); return true; } return false; }
-	// what the businesses, their uncollected profit and the shares are worth
-	const worth = () => { const m = market(); return BUSINESSES.filter(b => bizOwned().includes(b.id)).reduce((a, b) => a + b.price, 0) + (S.bizPot || 0) + STOCKS.reduce((a, s) => a + m.hold[s.id] * m.px[s.id], 0); };
-	return { clothesShop, barberShop, bizSection, app, update, market, worth };
+	function app(id) { if (id === 'stock') { stockApp(); return true; } return false; }
+	// what the shares are worth
+	const worth = () => { const m = market(); return STOCKS.reduce((a, s) => a + m.hold[s.id] * m.px[s.id], 0); };
+	return { clothesShop, barberShop, app, update, market, worth };
 }
 
 // tattoo ink drawn onto a human model built by models.js (bands/sleeves on the arm groups)

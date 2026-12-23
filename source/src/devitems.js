@@ -2,6 +2,7 @@
 // The guns are ordinary entries of WEAPONS with dev: true; what they do is here.
 import * as THREE from 'three';
 import * as MD from './models.js';
+import { wearOnBack } from './armor.js';
 
 const V3 = THREE.Vector3, UP = new V3(0, 1, 0);
 const BOLTS = 160, NUKE_R = 60, NUKE_TIME = 1.6, CLOUD_TIME = 14;
@@ -44,7 +45,7 @@ export function createDevItems(c) {
 		// jumps on to whoever stands closest, up to six times
 		for (let i = 0; i < 6; i++) {
 			let best = null, bd = 13;
-			for (const n of c.npcs) { if (n.dead || n.off || done.has(n) || !n.model.visible) continue; const q = n.pos.distanceTo(from); if (q < bd) { bd = q; best = n; } }
+			for (const n of c.npcs) { if (n.dead || done.has(n) || !n.model.visible) continue; const q = n.pos.distanceTo(from); if (q < bd) { bd = q; best = n; } }
 			if (!best) break;
 			const e = chest(best); bolt(from, e, .024); hurt(best); from = e; path.push(e);
 		}
@@ -63,7 +64,7 @@ export function createDevItems(c) {
 		o.fly = true; if (car) { if (o.ai) o.ai.mode = 'idle'; o.vel.set(0, 0); } else { o.fall = 0; o.onGround = false; o.hostile = 0; }
 		air.push(e); return e;
 	}
-	const canLift = (o, car) => car ? !o.modeCar && !o.wrecked : !o.mob && !o.off && !o.dead;
+	const canLift = (o, car) => car ? !o.modeCar && !o.wrecked : !o.mob && !o.dead;
 	function hold(w) {
 		if (held) return;
 		const { o, d } = c.aimRay(), h = c.shootRay(o, d, w.range), q = h.kind === 'npc' ? h.npc : h.kind === 'car' ? h.car : null;
@@ -78,7 +79,7 @@ export function createDevItems(c) {
 		const o = e.o; air.splice(air.indexOf(e), 1); if (held === e) held = null; o.fly = false;
 		if (e.car) {
 			o.a = o.obj.rotation.y; o.vel.set(e.v.x * .4, e.v.z * .4); o.sync(0);
-			if (speed > 11) { o.shotByPlayer = !o.owned; o.health = 0; for (const n of c.npcs) if (!n.dead && !n.off && !n.fly && n.pos.distanceTo(o.pos) < 4) { n.hp -= 150; if (n.hp <= 0) { n.fallDir = 1; c.killNPC(n); } } } // main.js blows it up
+			if (speed > 11) { o.shotByPlayer = !o.owned; o.health = 0; for (const n of c.npcs) if (!n.dead && !n.fly && n.pos.distanceTo(o.pos) < 4) { n.hp -= 150; if (n.hp <= 0) { n.fallDir = 1; c.killNPC(n); } } } // main.js blows it up
 			else { c.thud(.8); if (o.ai) o.ai.mode = 'traffic'; }
 		} else {
 			o.pos.y = c.groundY(o.pos.x, o.pos.z); o.onGround = true; o.tilt = 0; o.hp -= speed * 5; c.knock(o, e.v, Math.min(10, speed * .5)); c.thud(.7); c.blood(o.pos.clone().setY(o.pos.y + .4), 5);
@@ -119,7 +120,7 @@ export function createDevItems(c) {
 		const p = c.player(); let n = 0; c.tone(1250, .07, 'square', .09); setTimeout(() => c.tone(760, .12, 'square', .07), 70);
 		const reach = (q, r) => { const dx = q.x - p.pos.x, dz = q.z - p.pos.z, d = Math.hypot(dx, dz); return Math.abs(q.y - p.pos.y) < 2.5 && d < r && (d < 1 || (dx * f.x + dz * f.z) / d > .35); };
 		const up = k => new V3(f.x * 16 * k, 15 * k, f.z * 16 * k);
-		for (const o of c.npcs) if (!o.dead && !o.off && reach(o.pos, w.range)) { n++; if (canLift(o, false)) lift(o, false, up(.9 + rand() * .3)); else { o.hp -= w.dmg; if (o.hp <= 0) c.killNPC(o); } }
+		for (const o of c.npcs) if (!o.dead && reach(o.pos, w.range)) { n++; if (canLift(o, false)) lift(o, false, up(.9 + rand() * .3)); else { o.hp -= w.dmg; if (o.hp <= 0) c.killNPC(o); } }
 		for (const o of c.cars) if (o !== p.car && canLift(o, true) && reach(o.pos, w.range + o.V.L / 2)) { n++; lift(o, true, up(.85)); }
 		if (c.online.on) for (const r of c.online.remotes()) if (!r.s?.d && !c.friendly(r) && reach(r.pos, w.range + .5)) { n++; c.online.runOver(r, 90, new THREE.Vector2(f.x * 30, f.z * 30)); }
 		if (n) { c.shake(.35); c.thud(1); c.game.hitMark = .15; }
@@ -165,7 +166,7 @@ export function createDevItems(c) {
 			if (W.t < NUKE_TIME && (W.puff -= dt) <= 0 && W.p.distanceTo(c.camera.position) < 300) { W.puff = .05; for (let i = 0; i < 5; i++) { const b = rand() * 6.28; c.smoke(W.p.clone().add(new V3(Math.cos(b) * W.r, 1, Math.sin(b) * W.r)), 0x8a7d6c, 6, 1.6); } }
 			if (!W.hit || W.t > NUKE_TIME + 1.5) continue;
 			const power = d => W.w.dmg * Math.max(.12, 1 - d / NUKE_R), new_ = (o, q) => { if (W.hit.has(o)) return false; const d = q.distanceTo(W.p); if (d > W.r) return false; W.hit.add(o); return true; };
-			for (const n of c.npcs) if (!n.dead && !n.off && new_(n, n.pos)) { n.hp -= power(n.pos.distanceTo(W.p)); c.knock(n, n.pos.clone().sub(W.p), 12); if (n.hp <= 0) { n.fallDir = 1; c.killNPC(n); } else n.flee = 8; }
+			for (const n of c.npcs) if (!n.dead && new_(n, n.pos)) { n.hp -= power(n.pos.distanceTo(W.p)); c.knock(n, n.pos.clone().sub(W.p), 12); if (n.hp <= 0) { n.fallDir = 1; c.killNPC(n); } else n.flee = 8; }
 			let cars = 0; for (const o of c.cars) if (cars < 1 && !o.wrecked && o !== c.player().car && new_(o, o.pos)) { cars++; o.health = Math.max(0, o.health - power(o.pos.distanceTo(W.p))); o.shotByPlayer = true; }
 			const p = c.player(); if (!W.me && !p.dead && !c.game.ride && p.pos.distanceTo(W.p) < Math.min(W.r, NUKE_R * .8)) { W.me = true; if (!p.car) c.knockMe(p.pos.clone().sub(W.p), 12); c.hurtPlayer(power(p.pos.distanceTo(W.p)) * .5); }
 			if (c.game.heli && !W.heli && c.game.heli.pos.distanceTo(W.p) < W.r) { W.heli = true; c.game.heli.hp -= 900; }
@@ -174,7 +175,7 @@ export function createDevItems(c) {
 	}
 
 	// ---------------------------------------------------------------- jet pack: hold jump
-	let pack = null, jetT = 0;
+	let pack = null, jetT = 0; const nozzles = [];
 	const jetting = () => on() && !!S.devJet && c.keys.has(' ');
 	function jet(p, dt) { // from updatePlayerFoot, after gravity; true while it burns
 		if (!jetting() || c.game.inside || c.game.fight) return false;
@@ -183,19 +184,20 @@ export function createDevItems(c) {
 	function packTick(dt) {
 		const p = c.player(), show = on() && !!S.devJet && !p.car && !p.dead && !c.game.ride && !c.game.drone && !c.game.inside;
 		if (!pack) {
-			if (!show) return; const m = MD.mats(); pack = new THREE.Group();
+			if (!show) return; const m = MD.mats(), body = new THREE.Group(); pack = new THREE.Group();
 			for (const x of [-.09, .09]) {
 				const t = new THREE.Mesh(new THREE.CapsuleGeometry(.07, .3, 6, 16), m.white); t.position.x = x; const n = new THREE.Mesh(new THREE.CylinderGeometry(.04, .065, .1, 16), m.gunBlack); n.position.set(x, -.26, 0);
-				const s = new THREE.Mesh(new THREE.CylinderGeometry(.072, .072, .03, 16), m.toyYellow); s.position.set(x, .08, 0); pack.add(t, n, s);
+				const s = new THREE.Mesh(new THREE.CylinderGeometry(.072, .072, .03, 16), m.toyYellow); s.position.set(x, .08, 0); body.add(t, n, s); nozzles.push(n);
 			}
-			const b = new THREE.Mesh(new THREE.BoxGeometry(.2, .2, .05), m.gunBlack); b.position.z = .06; pack.add(b); pack.traverse(o => { o.castShadow = true; }); c.scene.add(pack);
+			const b = new THREE.Mesh(new THREE.BoxGeometry(.2, .24, .06), m.gunBlack); b.position.z = .045; body.add(b); body.position.set(0, -.04, -.058); pack.add(body); pack.traverse(o => { o.castShadow = true; });
 		}
 		pack.visible = show && S.view !== 'first'; if (!show) return;
-		const f = new V3(Math.sin(p.yaw), 0, Math.cos(p.yaw)); pack.position.copy(p.pos).addScaledVector(f, -.2).setY(p.pos.y + 1.25); pack.rotation.y = p.yaw;
+		wearOnBack(p.model, pack); // hangs on the body's own chest, so it leans and turns with every movement
 		if (!jetting()) return;
 		if ((jetT -= dt) <= 0) {
-			jetT = .03; for (const s of [-.09, .09]) { const q = pack.position.clone().add(new V3(Math.cos(p.yaw) * s, -.38, -Math.sin(p.yaw) * s)); c.flame(q, .4, .16, new V3(0, -5, 0), 0xffb060); }
-			if (rand() < .3) c.smoke(pack.position.clone().setY(p.pos.y + .6), 0x9a948a, .6, .9); if (rand() < .4) c.tone(70 + rand() * 40, .1, 'sawtooth', .025);
+			jetT = .03; pack.updateWorldMatrix(true, true);
+			for (const n of nozzles) { const q = n.localToWorld(new V3(0, -.12, 0)), down = n.localToWorld(new V3(0, -1.12, -.4)).sub(q).normalize().multiplyScalar(5).add(p.vel); c.flame(q, .4, .16, down, 0xffb060); }
+			if (rand() < .3) c.smoke(nozzles[0].getWorldPosition(new V3()).setY(p.pos.y + .6), 0x9a948a, .6, .9); if (rand() < .4) c.tone(70 + rand() * 40, .1, 'sawtooth', .025);
 		}
 	}
 
@@ -203,6 +205,7 @@ export function createDevItems(c) {
 		// left button with one of the beam weapons
 		use(w) { if (!on()) return; if (w.beam === 'zap') { c.attack(); zap(w); } else hold(w); },
 		smash, nuke, jet, letGo,
+		toss(o, car, v) { if (canLift(o, car)) lift(o, car, v); }, // devcar.js: the horn
 		get busy() { return !!held; },
 		update(dt) { airTick(dt); waveTick(dt); boltTick(dt); packTick(dt); },
 		onEvent(m) {
