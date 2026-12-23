@@ -56,9 +56,9 @@ export function createHeadlights({ light, target, night, camera }) {
 		shine(c) {
 			const b = LAMPS[c ? state(c, true) : 0]; light.userData.air = b.air || 0;
 			if (!b.power) { light.intensity = 0; return; }
-			const tilt = c.tilt || 0;
+			const tilt = (c.tilt || 0) + (c.wh || 0);
 			f.set(Math.sin(c.a) * Math.cos(tilt), Math.sin(tilt), Math.cos(c.a) * Math.cos(tilt));
-			light.position.copy(c.pos).addScaledVector(f, c.V.L / 2); light.position.y += b.lift;
+			light.position.copy(c.pos).addScaledVector(f, c.V.L / 2); light.position.y += b.lift + Math.sin(c.wh || 0) * c.V.wb / 2;
 			target.position.copy(light.position).addScaledVector(f, 30); target.position.y -= 30 * b.drop;
 			light.color.set(b.color); light.distance = b.reach; light.angle = b.angle; light.penumbra = b.soft; light.decay = b.fall;
 			light.intensity = b.power * (c.V.light ? .5 : 1); // the small lamp of a bicycle or e-scooter
