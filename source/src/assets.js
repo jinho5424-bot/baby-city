@@ -596,6 +596,7 @@ export async function swapTextures(world) {
 			set.map.dispose(); set.map.image = c; if (light && !ground) shrink(set.map, 512); set.map.needsUpdate = true;
 			if (set.normalMap) { set.normalMap.dispose(); set.normalMap.image = n; if (light) shrink(set.normalMap, 512); set.normalMap.needsUpdate = true; }
 			if (set.roughnessMap) { set.roughnessMap.dispose(); set.roughnessMap.image = await img(k + '_r'); if (light) shrink(set.roughnessMap, 512); set.roughnessMap.needsUpdate = true; }
+			if (light) letGo([set.map, set.normalMap, set.roughnessMap].filter(Boolean));
 			status.tex = (status.tex || 0) + 1;
 		} catch (e) { status.failed++; console.warn('texture', fn, e); }
 	}
