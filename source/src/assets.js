@@ -5,6 +5,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as skClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import * as TX from './tex.js';
+import { letGo } from './blackbox.js';
 import { showHuman, slim } from './perf.js';
 import * as MO from './motion.js';
 import * as RC from './realcars.js';
@@ -26,8 +27,13 @@ function shrinkAll(root, max) {
 	const done = new Set();
 	root.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) for (const k in m) { const t = m[k]; if (t?.isTexture && !done.has(t.source)) { done.add(t.source); shrink(t, max); } } });
 }
+function release(root) { // see blackbox.js
+	const all = [], keep = new Set(); // looks.js reads the hair colour off the picture of a head
+	root.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) for (const k in m) if (m[k]?.isTexture) { all.push(m[k]); if (m.name === 'head') keep.add(m[k].source); } });
+	letGo(all.filter(t => !keep.has(t.source)));
+}
 function prepMaterials(root, shadow = true) {
-	if (light) shrinkAll(root, 512);
+	if (light) { shrinkAll(root, 512); release(root); }
 	root.traverse(o => {
 		if (!o.isMesh) return;
 		o.castShadow = shadow; o.receiveShadow = true;
@@ -612,6 +618,7 @@ export function start(opts = {}) {
 				const gl = await load('people/' + PEOPLE[i] + '.glb');
 				if (light) shrinkAll(gl.scene, 512);
 				gl.scene.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) { if (m.map) m.map.anisotropy = aniso; shrink(m.roughnessMap, m.name === 'head' || light ? 256 : 512); } });
+				if (light) release(gl.scene);
 				tpl[i] = bindTemplate(gl); tpl[i].sex = isWoman(i) ? 'f' : 'm'; ready.push(i); status.people++;
 			} catch (e) { status.failed++; people1[i] = null; console.warn('avatar', PEOPLE[i], e); }
 	})();
