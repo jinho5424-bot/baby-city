@@ -17,7 +17,22 @@ const rnd = (s, k) => { const x = Math.sin((s + 1) * 12.9898 + k * 78.233) * 437
 const pick = (a, r) => a[Math.floor(r * a.length) % a.length];
 
 const HEAD = /* glsl */`
-uniform vec4 uTop, uBot, uShoe, uHairC, uHairF; uniform vec3 uSkinB, uSkinF, uGlowT, uGlowB, uGlowS, uGlowH; uniform float uGlow; vec4 pMap; float pNear, pShoe;
+uniform vec4 uTop, uBot, uShoe, uHairC, uHairF; uniform vec3 uSkinB, uSkinF, uGlowT, uGlowB, uGlowS, uGlowH; uniform float uGlow, uSuit, uSuitT; uniform vec3 uSuitA, uSuitG; float pLine = 0.; vec4 pMap; float pNear, pShoe;
+#ifdef PERSON_BODY
+varying vec3 vSuit;
+float pStripe(float d, float w) { float e = fwidth(d) + 1e-5; return 1. - smoothstep(w, w + e * 1.5, abs(d)); }
+// lines of light on the armoured suit; q = where this spot is on the body standing at rest: x from the middle, y in eye heights, z from the head
+float pLines(vec3 q) {
+	float x = abs(q.x), l = 0., trunk = step(x, .17), arm = smoothstep(.2, .22, x) * step(.62, q.y);
+	l = max(l, trunk * step(.74, q.y) * step(q.y, .87) * pStripe(q.y - .76 - x * .75, .0032)); // a V over chest and back
+	l = max(l, trunk * step(.60, q.y) * step(q.y, .74) * pStripe(q.x, .0028));
+	l = max(l, trunk * pStripe(q.y - .60, .0035));
+	l = max(l, step(q.y, .55) * step(.09, q.y) * pStripe(q.z + .02, .0035) * step(.1, x)); // down the outside of the legs
+	l = max(l, step(q.y, .5) * max(pStripe(q.y - .33, .003), pStripe(q.y - .075, .003)));
+	l = max(l, arm * pStripe(fract(x * 7.) / 7. - .07, .0022));
+	return l;
+}
+#endif
 float pHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float pNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(pHash(i), pHash(i + vec2(1., 0.)), f.x), mix(pHash(i + vec2(0., 1.)), pHash(i + 1.), f.x), f.y); }
 // repaints cloth: the folds and seams of the photo stay, the dye changes. a = 1 / the photo's mean brightness, 0 = leave it
@@ -25,6 +40,7 @@ vec3 dye(vec3 c, vec4 d, float k) { if (d.a <= 0.) return c; float l = dot(c, ve
 `;
 const patch = U => s => {
 	Object.assign(s.uniforms, U);
+	s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n#ifdef PERSON_BODY\nuniform mat4 uSuitM; varying vec3 vSuit;\n#endif').replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef PERSON_BODY\nvSuit = (uSuitM * vec4(position, 1.)).xyz;\n#endif');
 	s.fragmentShader = s.fragmentShader
 		.replace('#include <common>', '#include <common>\n' + HEAD)
 		.replace('#include <map_fragment>', /* glsl */`#include <map_fragment>
@@ -32,7 +48,11 @@ const patch = U => s => {
 			#ifdef PERSON_BODY
 				pMap = texture2D(roughnessMap, vRoughnessMapUv);
 				pShoe = min(pMap.r, pMap.b); pMap.rb -= pShoe;
-				diffuseColor.rgb = dye(dye(dye(diffuseColor.rgb, uTop, pMap.r), uBot, pMap.b), uShoe, pShoe) * mix(vec3(1.), uSkinB, clamp(2. - 2. * pMap.a, 0., 1.));
+				if (uSuit > 0.) { // the armoured suit covers everything below the chin
+					vec2 hx = vSuit.xy * vec2(1., 1.6) * 46.; hx.x += mod(floor(hx.y), 2.) * .5; vec2 hc = abs(fract(hx) - .5); float seam = smoothstep(.40, .48, max(hc.x, hc.y)) * pNear;
+					float ink = dot(diffuseColor.rgb, vec3(.33)); pLine = pLines(vSuit) * (.75 + .25 * sin(uSuitT * 2.2 + vSuit.y * 9.));
+					diffuseColor.rgb = uSuitA * (.8 + .5 * smoothstep(0., .4, ink)) * (1. - .55 * seam) * (1. - pLine);
+				} else diffuseColor.rgb = dye(dye(dye(diffuseColor.rgb, uTop, pMap.r), uBot, pMap.b), uShoe, pShoe) * mix(vec3(1.), uSkinB, clamp(2. - 2. * pMap.a, 0., 1.));
 			#endif
 			#ifdef PERSON_HEAD
 				pMap = texture2D(roughnessMap, vRoughnessMapUv); diffuseColor.rgb *= mix(vec3(1.), uSkinF, pMap.b);
@@ -43,6 +63,9 @@ const patch = U => s => {
 				diffuseColor.rgb = dye(diffuseColor.rgb, uHairC, 1.);
 			#endif`)
 		.replace('#include <emissivemap_fragment>', /* glsl */`#include <emissivemap_fragment>
+			#ifdef PERSON_BODY
+				totalEmissiveRadiance += uSuitG * pLine * 2.4;
+			#endif
 			if (uGlow > 0.) { // glowing clothes: the folds still show in the light they give
 				float fold = .55 + .45 * smoothstep(0., .5, dot(diffuseColor.rgb, vec3(.33)));
 				vec3 gl = vec3(0.);
@@ -57,6 +80,10 @@ const patch = U => s => {
 				#endif
 				totalEmissiveRadiance += gl * uGlow * fold; diffuseColor.rgb *= 1. - .85 * clamp(max(gl.r, max(gl.g, gl.b)), 0., 1.); // the light's own colour, not washed out by the cloth
 			}`)
+		.replace('#include <metalnessmap_fragment>', /* glsl */`#include <metalnessmap_fragment>
+			#ifdef PERSON_BODY
+			if (uSuit > 0.) { metalnessFactor = .75; roughnessFactor = .34; }
+			#endif`)
 		.replace('#include <normal_fragment_maps>', /* glsl */`#include <normal_fragment_maps>
 			#ifdef USE_NORMALMAP_TANGENTSPACE
 			if (pNear > 0.) {
@@ -105,7 +132,7 @@ const softHair = (o, U) => {
 	const s = new THREE.SkinnedMesh(o.geometry, m); s.bind(o.skeleton, o.bindMatrix); s.position.copy(o.position); s.quaternion.copy(o.quaternion); s.scale.copy(o.scale); s.name = 'softHair'; s.userData.soft = true; s.receiveShadow = true; s.renderOrder = 1; o.parent.add(s); return s;
 };
 export function own(av) {
-	const v3 = () => ({ value: new THREE.Vector3() }), U = { uGlowT: v3(), uGlowB: v3(), uGlowS: v3(), uGlowH: v3(), uGlow: { value: 0 }, uTop: { value: new THREE.Vector4() }, uBot: { value: new THREE.Vector4() }, uShoe: { value: new THREE.Vector4() }, uSkinB: { value: new THREE.Vector3(1, 1, 1) }, uSkinF: { value: new THREE.Vector3(1, 1, 1) }, uHairC: { value: new THREE.Vector4() }, uHairF: { value: new THREE.Vector4() } }, done = new Map();
+	const v3 = () => ({ value: new THREE.Vector3() }), U = { uGlowT: v3(), uGlowB: v3(), uGlowS: v3(), uGlowH: v3(), uGlow: { value: 0 }, uSuit: { value: 0 }, uSuitT: { value: 0 }, uSuitA: v3(), uSuitG: v3(), uSuitM: { value: new THREE.Matrix4() }, uTop: { value: new THREE.Vector4() }, uBot: { value: new THREE.Vector4() }, uShoe: { value: new THREE.Vector4() }, uSkinB: { value: new THREE.Vector3(1, 1, 1) }, uSkinF: { value: new THREE.Vector3(1, 1, 1) }, uHairC: { value: new THREE.Vector4() }, uHairF: { value: new THREE.Vector4() } }, done = new Map();
 	av.traverse(o => { if (!o.isMesh) return; if (!done.has(o.material)) done.set(o.material, fit(o.material.clone(), U)); o.material = done.get(o.material); });
 	let hair = null; av.traverse(o => { if (o.isSkinnedMesh && o.material.name === 'hair') hair = o; });
 	return { U, hair, soft: hair && softHair(hair, U) };

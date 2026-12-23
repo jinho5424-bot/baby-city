@@ -682,10 +682,12 @@ export const WEAPONS = [
 	{ name: '유탄발사기', type: 'launcher40', base: 'launcher', proj: 'shell40', cap: 6, reserve: 18, rate: .5, reloadT: 3.2, dmg: 140, blast: 7, range: 150, price: 280000, recoil: .12, desc: '6연발 · 닿으면 바로 터져요' },
 	{ name: '로켓 발사기', type: 'rocket', base: 'launcher', proj: 'rocket', cap: 1, reserve: 6, rate: .8, reloadT: 2.6, dmg: 320, blast: 12, range: 400, price: 450000, recoil: .2, zoom: .7, desc: '차와 헬기를 한 방에 · 똑바로 멀리 날아가요' },
 	// developer-only items (devitems.js); they never show up in shops
-	{ name: '핵 발사기', type: 'nuke', base: 'launcher', proj: 'nuke', cap: 1, reserve: 5, rate: 1.5, reloadT: 2, dmg: 900, blast: 60, range: 400, price: 0, recoil: .3, dev: true, desc: '반경 60m를 날려요' },
+	{ name: '핵 발사기', type: 'nuke', base: 'launcher', proj: 'nuke', cap: 1, reserve: 5, rate: 1.5, reloadT: 2, dmg: 90000, blast: 600, range: 1000, price: 0, recoil: .3, dev: true, desc: '반경 600m가 통째로 날아가요' },
 	{ name: '번개총', type: 'zap', base: 'beam', beam: 'zap', cap: 0, reserve: 0, rate: .22, auto: true, dmg: 130, range: 120, price: 0, dev: true, desc: '번개가 주변으로 옮겨붙어요' },
 	{ name: '중력총', type: 'gravity', base: 'beam', beam: 'gravity', cap: 0, reserve: 0, rate: .1, auto: true, dmg: 0, range: 70, price: 0, dev: true, desc: '누르고 있으면 차나 사람을 들고, 놓으면 던져요' },
 	{ name: '왕뿅망치', type: 'toyhammer', base: 'melee', cap: 0, reserve: 0, rate: .55, dmg: 400, range: 3.4, price: 0, dev: true, smash: true, desc: '맞으면 하늘로 날아가요' },
+	{ name: '위성 레이저', type: 'orbital', base: 'beam', beam: 'orbital', cap: 0, reserve: 0, rate: .08, auto: true, dmg: 900, range: 1200, price: 0, dev: true, desc: '누르고 있으면 조준한 곳에 하늘에서 광선이 내려와요' },
+	{ name: '블랙홀 발사기', type: 'blackhole', base: 'launcher', proj: 'hole', cap: 3, reserve: 60, rate: .8, reloadT: 2, dmg: 4000, blast: 55, range: 400, price: 0, recoil: .25, dev: true, desc: '주변을 전부 빨아들인 뒤 터져요' },
 ];
 // one hand holds it: no left hand on the barrel
 export const oneHanded = base => base === 'pistol' || base === 'melee' || base === 'throw';
