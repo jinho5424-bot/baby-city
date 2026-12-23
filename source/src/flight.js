@@ -88,7 +88,7 @@ export function createFlight(ctx) {
 		}
 		// ---- move, in short steps so that nothing is skipped at high speed
 		const f = dirOf(u.a, u.pitch), dist = u.v * dt, n = Math.max(1, Math.ceil(dist / 3));
-		for (let i = 0; i < n; i++) { u.pos.addScaledVector(f, dist / n); if (ctx.hits(u.pos, 2.2)) { ctx.crash(u); return null; } }
+		for (let i = 0; i < n; i++) { u.pos.addScaledVector(f, dist / n); if (ctx.hits(u.pos, 2.2)) { if (!D.tough) { ctx.crash(u); return null; } u.pos.addScaledVector(f, -dist / n); u.pos.y += dist / n; u.aimP = Math.max(u.aimP, .35); if (!(u.bumpT > ctx.game.time)) { u.bumpT = ctx.game.time + .5; ctx.shake(.5); ctx.thud?.(.7); } } } // a tough one slides up the wall and over it
 		const g2 = ctx.ground(u.pos);
 		if (!u.air) u.pos.y = g2;
 		else if (u.pos.y <= g2 + .05) {

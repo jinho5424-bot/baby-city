@@ -16,8 +16,8 @@ export function createFitting(c) { // c: { S, $, save, toast, renderer, scene, p
 	const { S } = c;
 	let tab = 'who', view = null, box = null, wanted = -1, turn = .3, close = false, stopSave = 0;
 	const body = () => S.avatar ?? 0, look = () => { const L = (S.looks ||= {})[body()] ||= {}; L.c ||= {}; L.s ||= {}; L.w ||= {}; return L; };
-	const sup = () => !!(S.admin && S.superDev), code = () => CU.encode(S.looks?.[body()], sup() ? S.glow : null);
-	let sent = '', dirty = true; const text = () => { if (dirty) { sent = code(); dirty = false; } return sent; };
+	const sup = () => !!(S.admin && S.superDev), code = () => CU.encode(S.looks?.[body()], sup() ? S.glow : null, sup() ? S.devSuit : null);
+	let sent = '', dirty = true, worn_ = null; const text = () => { if (dirty || worn_ !== S.devSuit) { sent = code(); dirty = false; worn_ = S.devSuit; } return sent; };
 	const changed = () => { dirty = true; clearTimeout(stopSave); stopSave = setTimeout(c.save, 300); };
 	const el = (t, cls, html, up) => { const e = document.createElement(t); if (cls) e.className = cls; if (html != null) e.innerHTML = html; up?.append(e); return e; };
 
@@ -87,6 +87,8 @@ export function createFitting(c) { // c: { S, $, save, toast, renderer, scene, p
 		el('p', 'fitN', '관리자만 입을 수 있어요. 어떤 캐릭터로 바꿔도 계속 빛나고, 온라인에서 다른 사람에게도 보여요.', box);
 		const r = el('div', 'fitP', null, box); el('button', G.on ? '' : 'on', '끄기', r).onclick = () => { G.on = false; changed(); draw_(); };
 		for (const [k, n] of CU.GLOWS) el('button', G.on && G.mode === k ? 'on' : '', n, r).onclick = () => { G.on = true; G.mode = k; changed(); draw_(); };
+		el('div', 'shopHead', '코스튬', box); const q = el('div', 'fitP', null, box); el('button', S.devSuit ? '' : 'on', '벗기', q).onclick = () => { S.devSuit = null; changed(); draw_(); };
+		for (const [k, n] of CU.SUITS) el('button', S.devSuit === k ? 'on' : '', n, q).onclick = () => { S.devSuit = k; changed(); draw_(); };
 		if (!G.on) return;
 		if (G.mode !== 'rainbow') colours('빛 색', G.color, SW.glow, v => { G.color = v; }, false);
 		el('div', 'shopHead', '빛나는 곳', box); const p = el('div', 'fitP', null, box);

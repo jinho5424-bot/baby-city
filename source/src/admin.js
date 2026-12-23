@@ -2,6 +2,7 @@
 // Each tab is a function that lists its controls from the game's own data tables, so a new car, gun, aircraft or upgrade shows up here by itself.
 // main.js passes in what the controls act on through c; things that are built late (craft, life, living) are getters there.
 import { CRAFT } from './craft.js';
+import { SUITS } from './custom.js';
 import { MILITARY, PAINTS as AIR_PAINTS, upgradesFor } from './military.js';
 import { FISH, RODS } from './fishing.js';
 import { FIGHTERS } from './fight.js';
@@ -89,7 +90,7 @@ export function createAdmin(c) {
 	const people = () => c.npcs.filter(n => !n.dead && !n.mob && !n.cop);
 	const near = r => people().filter(n => n.pos.distanceTo(me().pos) < r);
 	function giveAll() {
-		S.weapons = S.weapons.map(() => true); S.att = {}; c.WEAPONS.forEach((w, i) => { if (w.cap) S.att[i] = partsFor(w); gunFull(i); }); c.refreshAtts();
+		S.weapons = S.weapons.map((_, i) => !c.WEAPONS[i].dev || sup()); S.att = {}; c.WEAPONS.forEach((w, i) => { if (w.cap) S.att[i] = partsFor(w); gunFull(i); }); c.refreshAtts();
 		wearFull(VESTS.length - 1);
 		S.houses = c.HOUSES.map(h => h.id); S.garages = c.GARAGES.map(g => g.id); showMarks();
 		for (const t in c.VEHICLES) if (forSale(t) && !S.cars.includes(t)) giveCar(t);
@@ -139,13 +140,14 @@ export function createAdmin(c) {
 			if (sup()) sec('🛠 개발자 전용 아이템', '관리자 모드를 끄면 사라져요.');
 			if (sup()) c.WEAPONS.forEach((w, i) => { if (w.dev) btn(w.name, () => { S.weapons[i] = true; gunFull(i); c.selectWeapon(i); toast(`${w.name} 장착`); }, { close: true, on: me().weapon === i, sub: w.desc }); });
 			if (sup()) tog('devJet', '제트팩', '점프 키를 누르고 있으면 날아요');
+			if (sup()) { sec('🦸 코스튬', '어떤 캐릭터에도 입을 수 있어요. 옷가게에서도 갈아입을 수 있어요.'); for (const [k, n] of SUITS) btn(n, () => { S.devSuit = S.devSuit === k ? null : k; save(); }, { on: S.devSuit === k }); }
 			sec('방탄복');
 			VESTS.forEach((v, lv) => { if (v) btn(v.name, () => wearFull(lv), { on: S.vest === lv, sub: `내구도 ${v.max}` }); });
 			btn('방탄복 벗기', () => c.AR.wear(S, 0), { off: !S.vest });
 			sec('무기 하나씩', '누르면 받고, 다시 누르면 없어져요.');
 			c.WEAPONS.forEach((w, i) => { if (i && !w.dev) btn(w.name, () => { S.weapons[i] = !S.weapons[i]; if (S.weapons[i]) gunFull(i); else if (me().weapon === i) c.selectWeapon(0); }, { on: !!S.weapons[i] }); });
 			sec('총 파츠 하나씩');
-			select('총', c.WEAPONS.map((w, i) => [i, w.name]).filter(([i]) => c.WEAPONS[i].cap), () => pick.gun, v => { pick.gun = +v; });
+			select('총', c.WEAPONS.map((w, i) => [i, w.name]).filter(([i]) => c.WEAPONS[i].cap && !c.WEAPONS[i].dev), () => pick.gun, v => { pick.gun = +v; });
 			const w = c.WEAPONS[pick.gun], a = (S.att ||= {})[pick.gun] || [];
 			for (const A of c.ATTS) if (A.ok(w)) btn(A.name, () => { const l = S.att[pick.gun] = [...a]; flip(l, A.id); c.refreshAtts(); if (S.weapons[pick.gun]) gunFull(pick.gun); }, { on: a.includes(A.id) });
 		},
@@ -180,6 +182,7 @@ export function createAdmin(c) {
 		air() {
 			sec('켜고 끄기'); tog('infCraft', '비행기 전부 무한', '미사일·폭탄·플레어·부스트·내구도');
 			btn('🎁 모두 받기 + 풀업', () => { c.craft.giveAll(); for (const t in MILITARY) maxAir(t); toast('비행기와 배를 전부 받았습니다'); });
+			if (sup()) { sec('🛠 개발자 전용 전투기'); btn('🛸 응애 제로 전투기 타기', () => { if (me().dead) return toast('부활한 뒤에 탈 수 있어요'); onFoot(); c.craft.launch('devjet'); }, { close: true, sub: '시속 2,300km · 안 부서져요 · 유도 미사일 8발씩 · 핵폭탄' }); }
 			sec('바로 타기', '비행기와 헬기는 하늘에서, 배는 바다에서 시작해요.');
 			for (const t in CRAFT) btn(CRAFT[t].name, () => { if (me().dead) return toast('부활한 뒤에 탈 수 있어요'); onFoot(); (S.crafts ||= {})[t] = 1; c.craft.launch(t); }, { close: true, sub: CRAFT[t].role || { boat: '배', heli: '헬기', plane: '비행기' }[CRAFT[t].kind] });
 			sec('갖고 있는 것', '누르면 받고, 다시 누르면 없어져요.');

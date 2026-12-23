@@ -94,7 +94,7 @@ let hadSave = false; // has this browser played before?
 function load() {
 	try { const j = localStorage.getItem(SAVE_KEY); hadSave = !!j; Object.assign(S, JSON.parse(j || '{}')); } catch { }
 	// older saves have fewer weapon slots
-	MD.WEAPONS.forEach((w, i) => { if (S.weapons[i] === undefined) S.weapons[i] = false; if (!S.ammo[i]) S.ammo[i] = { mag: w.cap, res: w.reserve }; });
+	MD.WEAPONS.forEach((w, i) => { if (S.weapons[i] === undefined) S.weapons[i] = !!(w.dev && S.superDev); if (!S.ammo[i]) S.ammo[i] = { mag: w.cap, res: w.reserve }; });
 	AR.migrate(S);
 	if (S.admin && S.adminId !== DEV_ID) S.admin = false; // the developer code has changed since
 	if (S.superDev && (S.superId !== SUPER_ID || !SUPER_ID)) S.superDev = false; // so has the super developer code
@@ -104,11 +104,11 @@ function load() {
 // what the developer code alone does not give; screens and patch notes stay silent about it
 function superDev() { return !!(S.admin && S.superDev); }
 function isGod() { return !!(superDev() && S.god); }
-function stripDev() { MD.WEAPONS.forEach((w, i) => { if (w.dev && !superDev()) S.weapons[i] = false; }); if (!superDev()) S.devJet = S.god = false; }
+function stripDev() { MD.WEAPONS.forEach((w, i) => { if (w.dev && !superDev()) S.weapons[i] = false; }); if (!superDev()) { S.devJet = S.god = false; S.devSuit = null; } }
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.20.0 「상향등」';
+const GAME_VERSION = 'v2.20.1 「가볍게 펑」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -665,7 +665,7 @@ async function buildEverything() {
 		setSpeedInfo: h => { game.objOverride = h; },
 		mouse, blast, gunRay, boomFx: blastFx, hurtAir: d => hurtPlayer(d), tone: sfxTone, boom: sfxBoom, thud: sfxThud, foley: snd.foley, smoke, flame: fireBlob, smokeTex, flashTex, day: () => 1 - night.value,
 		remotes: () => online.on ? online.remotes() : [], myId: () => online.id, emit: m => online.emit(m),
-		attack: () => guard.drop(),
+		attack: () => guard.drop(), nuke: p => dev.nuke(p, MD.WEAPONS.find(w => w.type === 'nuke')),
 		openHangar: t => { hangarAt = t || null; openShop('air'); },
 		// what a guided missile may chase
 		targets: () => [
@@ -2225,11 +2225,11 @@ function killNPC(n, mine = true) { // mine: the player did it
 }
 
 // ---------------------------------------------------------------- explosives (explosives.js) and developer items (devitems.js)
-const bombSfx = { shell40: () => { sfxThud(.9); sfxTone(150, .14, 'triangle', .12); }, rocket: () => { sfxShot('shotgun', .8, 'dbshotgun'); sfxTone(90, .5, 'sawtooth', .06); }, nuke: () => { sfxShot('shotgun', .9, 'dbshotgun'); sfxTone(60, .9, 'sawtooth', .09); } };
+const bombSfx = { shell40: () => { sfxThud(.9); sfxTone(150, .14, 'triangle', .12); }, rocket: () => { sfxShot('shotgun', .8, 'dbshotgun'); sfxTone(90, .5, 'sawtooth', .06); }, nuke: () => { sfxShot('shotgun', .9, 'dbshotgun'); sfxTone(60, .9, 'sawtooth', .09); }, hole: () => { sfxTone(420, .5, 'sine', .1); sfxTone(55, .8, 'sawtooth', .09); } };
 const boomCtx = {
 	S, scene, camera, cars, npcs, game, keys, mouse, player: () => player, weapon: () => weapon(), get online() { return online; }, shootRay, normalAt: estimateNormal, groundY, floorY, blast, blastFx, hurtPlayer, killNPC, crime, aimRay, muzzle: muzzleWorld, toast, spark,
 	wall: (o, d, max) => raySolids(o, d, max), friendly: r => friendly(r), attack: () => guard.drop(), touch: () => isTouch, blood: bloodPuff,
-	flame: fireBlob, smoke, tone: sfxTone, thud: sfxThud, boom: sfxBoom, glass: p => sfxGlass(clamp(1 - p.distanceTo(camera.position) / 60, 0, .8)), shot: k => bombSfx[k]?.(), nuke: (p, w) => dev.nuke(p, w),
+	flame: fireBlob, smoke, tone: sfxTone, thud: sfxThud, boom: sfxBoom, glass: p => sfxGlass(clamp(1 - p.distanceTo(camera.position) / 60, 0, .8)), shot: k => bombSfx[k]?.(), nuke: (p, w) => dev.nuke(p, w), hole: (p, w) => dev.hole(p, w), wreck: (o, quiet) => { if (o.wrecked) return; guarded('explodeCar', () => explodeCar(o, quiet)); o.wrecked = true; }, breakAt: (p, r) => fxi.blast(p, r),
 	shake: v => { game.shake = Math.max(game.shake || 0, v); },
 	get puffTex() { return smokeTex; },
 	knock: (n, dir, power, t = 2.6) => { MO.bodyHit(n, null, dir, power); if (n.hp > 0) n.fall = Math.max(n.fall, t); }, knockMe: (dir, power) => { MO.bodyHit(player, null, dir, power); knockPlayer(2.6); },
@@ -2358,18 +2358,18 @@ function fireBlob(p, size, life, vel, col = 0xff8a30, soft = false) { // soft: a
 	s.position.copy(p); s.scale.setScalar(size * .6); s.material.rotation = rand() * 6; scene.add(s);
 	effects.push({ obj: s, vel, life, max: life, size, kind: 'fire', g: 0 });
 }
-function explodeCar(c) {
+function explodeCar(c, quiet = false) { // quiet: one of very many at once, without its own fireball, noise and chain reaction
 	if (c.wrecked) return;
 	scare(c.pos, 60, 'blast');
 	c.wrecked = true; c.health = 0; c.burn = 14; c.wreckT = 0; c.clearOcc();
 	const p = c.pos.clone().add(new V3(0, .9, 0)), L = c.V.L || 4;
 	fxi.explode(c);
 	// fireball, debris, smoke
-	if (ultra?.fire) ultra.fire.boom(p, 6);
+	if (!quiet) { if (ultra?.fire) ultra.fire.boom(p, 6);
 	else for (let i = 0; i < 18; i++) fireBlob(p.clone().add(new V3((rand() - .5) * L * .7, rand() * 1.2, (rand() - .5) * L * .7)), 2.5 + rand() * 3.5, .6 + rand() * .5, new V3((rand() - .5) * 4, 2 + rand() * 4, (rand() - .5) * 4), i < 7 ? 0xffd590 : 0xff6a1e);
 	for (let i = 0; i < 40; i++) spark(p, new V3(rand() - .5, .3 + rand(), rand() - .5).multiplyScalar(10 + rand() * 10), i % 2 ? 0xffc070 : 0xffd080);
 	if (!ultra?.fire) for (let i = 0; i < 12; i++) smoke(p.clone().add(new V3((rand() - .5) * 2, .5 + rand() * 1.5, (rand() - .5) * 2)), 0x161412, 4 + rand() * 3, 3 + rand() * 3);
-	boomLight.position.set(p.x, p.y + 2, p.z); boomLight.intensity = 600; game.boomT = .7;
+	boomLight.position.set(p.x, p.y + 2, p.z); boomLight.intensity = 600; game.boomT = .7; }
 	// charred body (keep the originals so it can be repaired / respawned)
 	c.obj.traverse(o => {
 		if (!o.isMesh || o.userData.origMat) return;
@@ -2380,6 +2380,7 @@ function explodeCar(c) {
 	c.throttle = 0; c.hand = true; c.siren = false; c.steer = 0;
 	if (c.ai) c.ai.mode = 'idle';
 	c.vel.multiplyScalar(.3);
+	if (quiet) { if (c.shotByPlayer) crime(2); return; }
 	// blast: player, pedestrians, other cars (they can chain-explode)
 	const dP = Math.hypot(player.pos.x - c.pos.x, player.pos.z - c.pos.z);
 	const mine = c.shotByPlayer || c === player.car;
@@ -4017,7 +4018,7 @@ function frame(now) {
 	fpsMeter.end($('qPause').querySelector(`[value=${S.quality}]`)?.textContent.split(' ')[0]);
 }
 function drawFrame(now, raw) {
-	const dt = Math.min(.05, raw / 1000); last = now;
+	const dt = clamp(raw / 1000, 0, .05); last = now;
 	plock.frameMs = raw;
 	syncViewport(); applyOrient();
 	if (!game.started || online.blocked) return;
@@ -4432,7 +4433,7 @@ function updateTouchUI() {
 	if (rk && pad.dataset.rk !== game.ride.type) {
 		const ty = pad.dataset.rk = game.ride.type;
 		$('flyUp').hidden = $('flyDn').hidden = rk === 'plane'; // a plane is steered with the stick alone
-		$('flyFlare').hidden = !CRAFT[ty].plate; $('flySight').hidden = $('flyCarpet').hidden = CRAFT[ty].weapon !== 'bomb'; $('flyFire').hidden = CRAFT[ty].weapon !== 'jet'; $('flyFire').textContent = rk === 'heli' ? '🚀 로켓' : '🚀 미사일';
+		$('flyFlare').hidden = !CRAFT[ty].plate; $('flySight').hidden = CRAFT[ty].weapon !== 'bomb'; $('flyCarpet').hidden = CRAFT[ty].weapon !== 'bomb' && !CRAFT[ty].nuke; $('flyCarpet').textContent = CRAFT[ty].nuke ? '☢ 핵폭탄' : '융단폭격'; $('flyFire').hidden = CRAFT[ty].weapon !== 'jet'; $('flyFire').textContent = rk === 'heli' ? '🚀 로켓' : '🚀 미사일';
 	}
 	if (flying) $('nosBtn').hidden = false; else if (!player?.car) $('nosBtn').hidden = true;
 	const fireTxt = rk && CRAFT[game.ride.type].weapon === 'bomb' ? '폭탄' : { hoop: '던지기', tower: '내리치기' }[game.fair?.id] || '사격'; if ($('fireBtn').textContent !== fireTxt) $('fireBtn').textContent = fireTxt;
