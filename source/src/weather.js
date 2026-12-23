@@ -129,7 +129,9 @@ export function createWeather(c) {
 		air(W, dt);
 		// lightning + thunder
 		st.flash = Math.max(0, st.flash - dt * 4);
-		if ((W.rain > 1 || S.weather === 'tornado') && rand() < dt * (st.ev ? .14 : .08)) { st.flash = 1; setTimeout(() => { if (!c.snd.thunder()) c.boom(.35); }, 400 + rand() * 1800); }
+		// a stroke seldom comes alone: the same channel lights up again once or twice within a third of a second, so the light flickers
+		if (st.re?.length) { st.re = st.re.map(t => t - dt); if (st.re.some(t => t <= 0)) { st.flash = Math.max(st.flash, .55 + rand() * .45); st.re = st.re.filter(t => t > 0); } }
+		if ((W.rain > 1 || S.weather === 'tornado') && rand() < dt * (st.ev ? .14 : .08)) { st.flash = 1; st.bolt = (st.bolt || 0) + 1; st.re = rand() < .7 ? [.07 + rand() * .08, .2 + rand() * .15] : [.1 + rand() * .12]; setTimeout(() => { if (!c.snd.thunder()) c.boom(.35); }, 400 + rand() * 1800); }
 		return st.now;
 	}
 	return {

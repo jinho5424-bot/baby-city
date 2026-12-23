@@ -118,8 +118,10 @@ export function createNature(U, light) {
 	return {
 		meshes, trees, survey, uWind,
 		cull(cam) { if (!shown) return; frustum.setFromProjectionMatrix(pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); const c = at.setFromMatrixPosition(cam.matrixWorld); for (const m of meshes) m.visible = inView(m.userData.square, c); },
-		update(r, cam, wx, air, show) {
-			const want = .35 + .45 * Math.min(1, wx.rain) + (wx.rain > 1 ? .7 : 0) + wx.wind * 1.2; uWind.value.z += (want - uWind.value.z) * .01; uLampG.value = air > 0 ? 1 / (air * .22) : 0;
+		update(r, cam, wx, air, show, wind) {
+			// the trees lean the way the wind blows, and each gust bends them further (wind: m/s from weather.js, gusts included)
+			const ws = wind ? Math.hypot(wind.x, wind.z) : 0; if (ws > .3) { const k = Math.min(1, .02 + ws * .004); uWind.value.x += (wind.x / ws - uWind.value.x) * k; uWind.value.y += (wind.z / ws - uWind.value.y) * k; }
+			const want = .35 + .45 * Math.min(1, wx.rain) + (wx.rain > 1 ? .7 : 0) + wx.wind * 1.2 + ws * .06; uWind.value.z += (want - uWind.value.z) * (want > uWind.value.z ? .05 : .015); uLampG.value = air > 0 ? 1 / (air * .22) : 0;
 			show = show && cam.position.y < 45 && ground.children.length > 0; shown = show; if (!show) { for (const m of meshes) m.visible = false; return; }
 			const { x, z } = cam.position; if (Math.hypot(x - centre.x, z - centre.y) < 28) return; centre.set(x, z);
 			plan.position.set(x, 200, z); plan.lookAt(x, 0, z); plan.updateMatrixWorld(); uMap.value.x = x; uMap.value.y = z;
