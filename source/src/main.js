@@ -108,7 +108,7 @@ function stripDev() { MD.WEAPONS.forEach((w, i) => { if (w.dev && !superDev()) S
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.20.1 「가볍게 펑」';
+const GAME_VERSION = 'v2.20.2 「미끄럼 점수」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -1933,7 +1933,7 @@ function updatePlayerCar(dt) {
 	// drift smoke + score
 	if (c.drift && Math.abs(c.vf) > 6) {
 		if (rand() < dt * 30) { const back = c.pos.clone().add(new V3(-Math.sin(c.a) * c.V.L * .4, .3, -Math.cos(c.a) * c.V.L * .4)); smoke(back, 0xdddddd, 1.4, 1.6); }
-		game.driftPts = (game.driftPts || 0) + Math.abs(c.slip || 0) * Math.abs(c.vf) * dt * 10;
+		game.driftPts = (game.driftPts || 0) + Math.abs(c.slip || 0) * Math.min(60, Math.abs(c.vf)) * dt * 10;
 	} else if (c.slideNow > .55 && c.real && !c.V.bike) { if (rand() < dt * 14) smoke(c.pos.clone().add(new V3(-Math.sin(c.a) * c.V.L * .35, .25, -Math.cos(c.a) * c.V.L * .35)), 0xd4d4d4, .9, 1); }
 	else if (c.real && c.rough > .01 && Math.abs(c.vf) > 9 && rand() < dt * 10) smoke(c.pos.clone().add(new V3(-Math.sin(c.a) * c.V.L * .45, .25, -Math.cos(c.a) * c.V.L * .45)), 0xa08a66, 1.3, 1.3); // dust
 	if (!c.drift && game.driftPts > 0) {
@@ -1943,7 +1943,7 @@ function updatePlayerCar(dt) {
 	if (isTouch) wheelUpdate(dt);
 	const st = clamp((keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0) + (isTouch ? wheelSteer() : 0), -1, 1);
 	c.steer = lerp(c.steer, st, 1 - Math.exp(-(isTouch && S.steerMode !== 'arrows' ? 14 : 8) * dt));
-	c.hand = keys.has(' ') && !c.V.dev || c.gear === 'P'; // the developer car flies with that key
+	c.hand = keys.has(c.V.dev ? 'x' : ' ') || c.gear === 'P'; // the developer car flies with the space bar
 	c.wet = wetGrip();
 	// nitro: tank refills over ~12 s, burns in ~3 s
 	if (c.V.nitro) {
@@ -2239,6 +2239,7 @@ const bombs = createExplosives(boomCtx), dev = createDevItems(boomCtx);
 const devCar = createDevCar(Object.create(boomCtx, Object.getOwnPropertyDescriptors({
 	floorAt: (x, z, y) => SW.offshore(x, z, y) >= -6 ? Math.max(SW.footY(x, z, y + .3), SW.WATER_Y) : floorY(x, z, y + .3),
 	toss: (o, car, v) => dev.toss(o, car, v), drop: () => guard.drop(), fix: c => { if (fxi?.isWorn(c)) fxi.fix(c); },
+	mark: q => { const sf = carSurface(q.pos.x, q.pos.z); marks.lay(q, sf.y, sf.mu < 1 ? 0 : 1, false, q.V.W * .11); },
 	makeCar: (x, z, a) => new Car('devcar', MD.VEHICLES.devcar.color, x, z, a, { owned: true }),
 })));
 
@@ -2570,7 +2571,7 @@ function updateCamera(dt) {
 			camera.quaternion.setFromEuler(new THREE.Euler(pitch, yaw + Math.PI, -(c.roll || 0) * (c.V.light ? 1 : c.V.bike ? .7 : .5), 'YXZ'));
 			c.obj.visible = true;
 		} else {
-			camState.slide = lerp(camState.slide || 0, c.real && c.vf > 3 ? clamp(c.slip, -.9, .9) * .55 : 0, 1 - Math.exp(-4 * dt)); // in a slide one looks where the car is going, not where it points
+			camState.slide = lerp(camState.slide || 0, (c.real || c.V.dev) && c.vf > 3 ? clamp(c.slip, -.9, .9) * .55 : 0, 1 - Math.exp(-4 * dt)); // in a slide one looks where the car is going, not where it points
 			const yaw = c.a - camState.slide + camState.carYawOff + (c.vf < -1 ? Math.PI : 0);
 			const dist = c.V.bike ? 4.4 : c.V.L > 5.8 ? 8.6 : (c.V.model || c.type) === 'pickup' ? 7.6 : 6.6, height = c.V.bike ? 1.7 : c.V.H > 2.2 ? 2.7 : 2.1;
 			const pitch = clamp(p.camPitch, -.8, .6);
@@ -4442,7 +4443,7 @@ function updateTouchUI() {
 	$('lampBtn').hidden = !!rk; // aircraft and boats have none
 	if (rk && isTouch) wheelUpdate(1 / 60);
 	$('detBtn').hidden = !bombs.armed; $('jetBtn').textContent = S.admin && S.devJet ? '점프·비행' : '점프';
-	{ const d = !!player?.car?.V.dev; if ($('hornBtn').dataset.dev !== String(d)) { $('hornBtn').dataset.dev = d; $('hornBtn').textContent = d ? '충격파' : '경적'; $('handBtn').innerHTML = d ? '비행' : '핸드<br>브레이크'; } }
+	{ const d = !!player?.car?.V.dev; if ($('hornBtn').dataset.dev !== String(d)) { $('hornBtn').dataset.dev = d; $('hornBtn').textContent = d ? '충격파' : '경적'; $('handBtn').innerHTML = d ? '비행' : '핸드<br>브레이크'; $('sideBtn').hidden = !d; } }
 	pad.hidden = !!uiOpen || photo.active || !game.started;
 	padEditor.update();
 	if (player && !game.fight && isMelee(weapon()) && mouse.right && !game.ride) { mouse.right = false; unAim(); }

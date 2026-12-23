@@ -155,7 +155,7 @@ export function createAdmin(c) {
 			const V = c.VEHICLES, car = me().car;
 			sec('켜고 끄기'); tog('infFuel', '연료 무한'); tog('infNitro', '니트로 무한', '니트로가 달린 차');
 			if (sup()) sec('🛠 개발자 전용 차', '관리자 모드를 끄면 사라져요.');
-			if (sup()) btn('🛸 응애카 제로 타기', () => { if (outside()) { c.enterCar(c.devCar.summon(), true); toast(document.body.classList.contains('touch') ? '응애카 제로 · 비행 버튼으로 날고, 충격파 버튼으로 날려 버려요' : '응애카 제로 · SPACE 비행 · H 충격파 · SHIFT 니트로'); } }, { close: true, sub: '날아요 · 안 부서져요 · 물 위도 달려요 · 연료 무한' });
+			if (sup()) btn('🛸 응애카 제로 타기', () => { if (outside()) { c.enterCar(c.devCar.summon(), true); toast(document.body.classList.contains('touch') ? '응애카 제로 · 비행 버튼으로 날고, 충격파 버튼으로 날리고, 사이드브레이크 버튼으로 미끄러져요' : '응애카 제로 · SPACE 비행 · X 사이드브레이크 · H 충격파 · SHIFT 니트로'); } }, { close: true, sub: '날아요 · 안 부서져요 · 물 위도 달려요 · 연료 무한' });
 			if (sup()) btn('앞에 세워 두기', () => { if (outside()) c.devCar.summon(); }, { close: true });
 			sec('차 부르기'); if (!V[pick.spawn]) pick.spawn = Object.keys(V)[0];
 			select('차 종류', Object.keys(V).filter(t => !V[t].dev).map(t => [t, V[t].name]), () => pick.spawn, v => { pick.spawn = v; });
