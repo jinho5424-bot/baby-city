@@ -1,12 +1,12 @@
 {
-	"sofa_02": [2800, 512], "Sofa_01": [3600, 512], "ArmChair_01": [3600, 512], "modern_arm_chair_01": [4000, 512], "mid_century_lounge_chair": [4500, 512], "Ottoman_01": [1800, 256],
+	"sofa_02": [2800, 512], "Sofa_01": [3600, 512], "ArmChair_01": [3600, 512], "modern_arm_chair_01": [4000, 512], "mid_century_lounge_chair": [4500, 512], 
 	"dining_chair_02": [3000, 512], "SchoolChair_01": [2600, 256], "SchoolDesk_01": [2600, 256], "BarberShopChair_01": [4300, 512], "metal_stool_01": [3000, 256],
-	"coffee_table_round_01": [2200, 512], "modern_coffee_table_01": [2200, 512], "round_wooden_table_02": [2600, 512], "wooden_table_02": [196, 512], "metal_office_desk": [3600, 512], "side_table_01": [1400, 256],
-	"modern_wooden_cabinet": [6000, 512], "drawer_cabinet": [4500, 512], "steel_frame_shelves_01": [3200, 512], "steel_frame_shelves_03": [4000, 512], "vintage_cabinet_01": [6000, 512], "wooden_display_shelves_01": [1600, 512], "worn_metal_rack": [3000, 256],
-	"potted_plant_01": [6500, 512], "potted_plant_02": [5000, 512], "potted_plant_04": [2200, 256], "pachira_aquatica_01": [6000, 512, "_d$"],
+	"coffee_table_round_01": [2200, 512], "modern_coffee_table_01": [2200, 512],  "wooden_table_02": [196, 512], "metal_office_desk": [3600, 512], "side_table_01": [1400, 256],
+	"modern_wooden_cabinet": [6000, 512], "drawer_cabinet": [4500, 512],  "steel_frame_shelves_03": [4000, 512], "vintage_cabinet_01": [6000, 512], 
+	"potted_plant_01": [6500, 512],  "potted_plant_04": [2200, 256], "pachira_aquatica_01": [6000, 512, "_d$"],
 	"throw_pillows_01": [1600, 256], "ceramic_vase_01": [1000, 256], "ceramic_vase_02": [1000, 256], "marble_bust_01": [3500, 256], "horse_statue_01": [2500, 256],
-	"wall_clock": [1600, 256], "fancy_picture_frame_01": [938, 256], "ornate_mirror_01": [2400, 256], "Chandelier_03": [6000, 256], "modern_ceiling_lamp_01": [1800, 256], "hanging_industrial_lamp": [2600, 256], "industrial_pipe_lamp": [2400, 256], "desk_lamp_arm_01": [3000, 256], "ceiling_fan": [2600, 256],
-	"croissant": [500, 256], "carrot_cake": [1200, 256], "strawberry_chocolate_cake": [1800, 256], "food_apple_01": [400, 128], "bananas": [900, 256, "bunch"], "lemon": [300, 128], "wooden_cutting_board": [500, 256], "wooden_bowl_01": [900, 256], "pot_enamel_01": [1600, 256], "wicker_basket_01": [2500, 256], "wine_bottles_01": [2400, 256], "all_purpose_cleaner": [1200, 256],
+	"wall_clock": [1600, 256],  "ornate_mirror_01": [2400, 256], "Chandelier_03": [6000, 256], "modern_ceiling_lamp_01": [1800, 256], "hanging_industrial_lamp": [2600, 256], "industrial_pipe_lamp": [2400, 256], "desk_lamp_arm_01": [3000, 256], 
+	"croissant": [500, 256], "carrot_cake": [1200, 256], "strawberry_chocolate_cake": [1800, 256], "food_apple_01": [400, 128], "bananas": [900, 256, "bunch"], "lemon": [300, 128], "wooden_cutting_board": [500, 256], "wooden_bowl_01": [900, 256], "pot_enamel_01": [1600, 256],  "wine_bottles_01": [2400, 256], 
 	"metal_tool_chest": [3000, 256], "tool_cart": [3500, 256], "drill_press_01": [4000, 256], "Drill_01": [1400, 256], "wooden_crate_01": [2000, 256], "wooden_crate_02": [2000, 256], "old_military_crate": [3000, 256],
-	"vintage_microscope": [2600, 256], "chemistry_set": [5000, 256], "medical_box": [1200, 256], "security_camera_01": [1600, 256], "standing_chalkboard_01": [1200, 256], "binder_notebook": [1200, 256], "dartboard": [1000, 256], "vintage_suitcase": [2600, 256, "_01_"]
+	"vintage_microscope": [2600, 256], "chemistry_set": [5000, 256],  "security_camera_01": [1600, 256], "standing_chalkboard_01": [1200, 256],  "dartboard": [1000, 256], "vintage_suitcase": [2600, 256, "_01_"]
 }

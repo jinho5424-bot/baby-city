@@ -658,7 +658,7 @@ function buildEverything() {
 	setupUnderworld();
 	living = createLiving({
 		cityView: createCityView({ scene, renderer, sun, lamps: lampLights, night, cars, light: isMobile || isLow() }),
-		scene, camera, S, $, game, npcs, keys, pressed, mouse, touchState, toast, fmt, save, Human, phonePage, phoneBtn, setWaypoint, sleep, openShop, closeShop, closePhone, skill, skillUp, buffM, selectWeapon,
+		renderer, sun, hemi, scene, camera, S, $, game, npcs, keys, pressed, mouse, touchState, toast, fmt, save, Human, phonePage, phoneBtn, setWaypoint, sleep, openShop, closeShop, closePhone, skill, skillUp, buffM, selectWeapon,
 		get isTouch() { return isTouch; }, get biz() { return biz; }, isMobile, player: () => player, night: () => night.value, real: useRealModels, tone: sfxTone, thud: sfxThud, swing: snd.swing, blood: bloodPuff,
 		reopen: k => { const st = $('shopList').scrollTop; openShop(k); $('shopList').scrollTop = st; },
 		openApp: id => { openPhone(); phoneApp(id); }, openMini: k => fun.openMini(k), snap: () => { camState.snap = true; },

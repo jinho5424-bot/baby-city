@@ -1,6 +1,7 @@
 // Every building in town can be entered, on every floor: one floor at a time is built on the way in, from the building's size and
 // what floorplan.js says is there, with stairs up to the roof and a lift in the taller ones.
-// Doors and roof exits come from world.buildings (world.js); furniture and materials are shared with home.js.
+// Doors and roof exits come from world.buildings (world.js). Furniture is in pieces.js, the shell of the rooms and what hangs on the
+// walls in interior.js; the plain pieces here and in upstairs.js only stand in while the real models are being fetched.
 import * as THREE from 'three';
 import * as T from './tex.js';
 import * as MD from './models.js';
@@ -8,7 +9,11 @@ import * as AS from './assets.js';
 import { world, groundY } from './world.js';
 import { plan, seedOf } from './floorplan.js';
 import { PIECES_UP, TRADES_UP } from './upstairs.js';
-import { CX, FURN, kit, mat, box, cyl, tileTex } from './home.js';
+import { CX, FURN } from './home.js';
+import { kit, mat, box, slab, cyl, turned, place, have, need, tidy, free, openSurfaces, wallMat, wallGeo, boxUV, curtain } from './roomkit.js';
+import { PIECES as REAL, pieceKit, ready, modelsOf } from './pieces.js';
+import { STYLE, EDGE, ITEMS, FEW, BACK, BESIDE, styleModels, lampsOf, fittings, shell, trim, decorate, fixtures, dressWindow } from './interior.js';
+import { SHOW, AISLES, show, row, photo, books, lying } from './goods.js';
 
 const V3 = THREE.Vector3, M4 = new THREE.Matrix4();
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -31,6 +36,8 @@ const PIECES = {
 	mailboxes: { w: 1.6, d: .35, h: 1.7, make: () => { const k = kit().add('metal', box(1.6, 1.2, .3), 0, 1.1, 0).add('black', box(1.5, .5, .2), 0, .25, 0); for (let i = 0; i < 5; i++) for (let j = 0; j < 4; j++) k.add('white', box(.28, .25, .02, .004), -.62 + i * .31, .66 + j * .29, .155); return k; } },
 };
 const DEF = { ...FURN, ...PIECES, ...PIECES_UP };
+for (const n in REAL) if (REAL[n].w) { const { w, d, h, solid } = REAL[n]; DEF[n] = { ...DEF[n], w, d, h, solid }; }
+for (const n of ['loungeset', 'classicset', 'lounge', 'classic', 'classicchair']) DEF[n].use = 'rest';
 
 // ---------------------------------------------------------------- what each trade looks like: floor, walls, pieces, service at the counter
 const S_ = (floor, wall, items, serve = null, o = {}) => ({ floor, wall, items, serve, ...o });
@@ -38,7 +45,7 @@ const TRADES = {
 	retail: S_('tile', '#e9e7e0', ['goods', 'goods', 'goods', 'fridge'], 'store'),
 	shop: S_('tile', '#e4dfd2', ['goods', 'shelf', 'goods', 'plant']),
 	food: S_('wood', '#d8c09a', ['table', 'table', 'plant', 'table'], 'food'),
-	cafe: S_('wood', '#8a6f58', ['table', 'coffee', 'table', 'plant'], 'food'),
+	cafe: S_('wood', '#cdb9a0', ['table', 'coffee', 'table', 'plant'], 'food'),
 	clothes: S_('wood', '#efeae2', ['clothes', 'clothes', 'plant', 'clothes'], 'clothes'),
 	barber: S_('tile', '#dfe4e4', ['barberchair', 'barberchair', 'plant'], 'barber'),
 	play: S_('rug', '#2f2a48', ['arcade', 'arcade', 'chair', 'arcade'], 'arcade', { neon: 1 }),
@@ -57,7 +64,7 @@ const TRADES = {
 	office: S_('rug', '#dfe2e4', ['desk', 'desk', 'shelf', 'plant']),
 	library: S_('wood', '#d9cdb8', ['shelf', 'shelf', 'table', 'shelf']),
 	gallery: S_('wood', '#f1efea', ['coffee', 'plant'], null, { art: 1 }),
-	cinema: S_('rug', '#40262a', ['seats'], null, { screen: 1, h: 4.6, noLane: 1 }),
+	cinema: S_('rug', '#7a464c', ['seats'], null, { screen: 1, h: 4.6, noLane: 1 }),
 	school: S_('wood', '#e6e3d2', ['schooldesk'], null, { board: 1 }),
 	church: S_('wood', '#efe8da', ['pew'], null, { h: 5.6, cross: 1 }),
 	house: S_('wood', '#e6dcc8', ['sofa', 'tv', 'table', 'shelf', 'kitchen', 'plant', 'bed', 'lamp'], null, { nobody: 1 }),
@@ -67,6 +74,8 @@ const TRADES = {
 	lighthouse: S_('concrete', '#f0ece4', ['lamp', 'crates'], null, { nobody: 1, h: 4 }),
 };
 Object.assign(TRADES, TRADES_UP);
+for (const n in TRADES) Object.assign(TRADES[n], STYLE[n], ITEMS[n] && !TRADES[n].cells ? { items: ITEMS[n] } : null, { edge: TRADES[n].cells ? null : EDGE[n], back: BACK[n], beside: BESIDE[n] });
+const modelsFor = R => [...modelsOf([...R.items || [], ...R.edge || [], ...R.cells || [], R.hall, R.back, R.beside].filter(Boolean)), ...styleModels(R)];
 const BY_NAME = {
 	retail: ['PX', '구멍가게', '기념품', '치즈 가게', '편의점', '마트', 'MARKET', '백화점'], cafe: ['전통 찻집', '한옥 카페', '궁궐 찻집', '카페', '빵집'], food: ['병영식당', '한정식', '레스토랑', '스시', '핫도그', '치킨집', '피자', '버거', '국밥집', '중국집', '분식', '횟집', '고깃집', '수산시장'],
 	clothes: ['옷가게', '의류'], barber: ['BARBER', '미용실'], play: ['오락실', '볼링장'], pool: ['당구장'], club: ['노래방', '클럽', '카지노'], pc: ['PC방'], gym: ['헬스장'], bank: ['은행'], broker: ['증권사'],
@@ -76,11 +85,13 @@ const BY_NAME = {
 const tradeOf = {}; for (const k in BY_NAME) for (const n of BY_NAME[k]) tradeOf[n] = k;
 const trade = b => b.type === 'shop' ? tradeOf[b.name] || 'shop' : b.type;
 const SERVE = { store: '물건 고르기', food: '주문하기', clothes: '옷 고르기', barber: '머리·타투 하기', arcade: '게임하기', bank: '은행 업무 보기', stock: '주식 거래', medical: '치료 받기', hotel: '객실 잡기', guns: '무기 보기', cars: '차량 구매 상담' };
-const USABLE = { sofa: '앉아서 쉬기', chair: '앉아서 쉬기', tv: 'TV 켜기·끄기', bench: '운동하기', mic: '노래하기', piano: '연주하기' };
+const USABLE = { sofa: '앉아서 쉬기', chair: '앉아서 쉬기', tv: 'TV 켜기·끄기', bench: '운동하기', mic: '노래하기', piano: '연주하기', loungeset: '앉아서 쉬기', classicset: '앉아서 쉬기', lounge: '앉아서 쉬기', classic: '앉아서 쉬기', classicchair: '앉아서 쉬기' };
+const FACE = new Set(['sofa', 'chair', 'lounge', 'loungeset', 'classicset', 'desk', 'steeldesk', 'gunwall', 'tvwall', 'washers', 'fridge', 'arcade', 'gamedesk']); // turned towards the aisle where that fits
 
+const HALL = 1.08, GAP = 1.1; // corridor floors: half the width of the corridor, and the doorways
 export function createBuildings(ctx, home) {
 	const { game, S, pressed, toast, scene } = ctx;
-	let room = null;
+	let room = null, soon = null;
 
 	const enter = (b, fromRoof = false) => build(b, fromRoof ? plan(b).length : 1, fromRoof ? 'stair' : 'door');
 	function goFloor(n, at) { const b = room.b; ctx.scene.remove(room.group); dispose(); build(b, n, at); }
@@ -92,59 +103,67 @@ export function createBuildings(ctx, home) {
 		const w = clamp((along ? b.x1 - b.x0 : b.z1 - b.z0) - .8 - slim, 7, 20), d = clamp((along ? b.z1 - b.z0 : b.x1 - b.x0) - .8 - slim, 7, 14), h = R.h || 3.2;
 		const g = new THREE.Group(), k = kit(), solids = [], objs = [], own = [];
 		room = { b, kind, R, w, d, h, group: g, objs, own, cars: [], people: [], staff: null, n: n0, N, stair: { x: CX + w / 2 - 1.2, z: d / 2 }, lift: N > 3 ? { x: CX + w / 2 - 2.75, z: d / 2 } : null, counter: null, stale: true };
-		// shell
-		const wm = new THREE.MeshStandardMaterial({ color: R.walls ? R.walls[seed % R.walls.length] : R.wall, roughness: .92, normalMap: T.fabric().normalMap, normalScale: new THREE.Vector2(.3, .3) });
-		const fm = new THREE.MeshStandardMaterial(R.floor === 'tile' ? { color: 0xe6e4df, map: tileTex(), roughness: .2 } : R.floor === 'wood' ? { color: 0xc49a70, map: T.wood().map, normalMap: T.wood().normalMap, roughness: .45 } : R.floor === 'rug' ? { color: 0x4c5160, normalMap: T.fabric().normalMap, roughness: 1 } : { color: 0x9a9b98, map: T.plaster().map, roughness: .85 });
-		own.push(wm, fm);
-		const fg = new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), uv = fg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / 1.4, uv.getY(i) * d / 1.4);
-		const fl = new THREE.Mesh(fg, fm); fl.position.x = CX; fl.receiveShadow = true; g.add(fl);
-		const walls = new THREE.Mesh(MD.merge([[w + .4, .2, 0, d / 2 + .1], [w + .4, .2, 0, -d / 2 - .1], [.2, d, w / 2 + .1, 0], [.2, d, -w / 2 - .1, 0]].map(([a, c, x, z]) => MD.xf(new THREE.BoxGeometry(a, h, c), [x, h / 2, z], [0, 0, 0]))), wm); walls.position.x = CX; walls.receiveShadow = true; g.add(walls);
-		k.add('ceil', new THREE.BoxGeometry(w + .4, .12, d + .4), 0, h + .06, 0);
+		openSurfaces();
+		const wallC = new THREE.Color(R.walls ? R.walls[seed % R.walls.length] : R.wall).multiplyScalar(R.neon ? 4 : R.dim ? 3.6 : 1), wm = wallMat(wallC); own.push(wm);
 		for (const [x0, z0, x1, z1] of [[-w / 2 - .5, -d / 2 - .5, w / 2 + .5, -d / 2], [-w / 2 - .5, d / 2, w / 2 + .5, d / 2 + .5], [-w / 2 - .5, -d / 2, -w / 2, d / 2], [w / 2, -d / 2, w / 2 + .5, d / 2]]) solids.push({ x0: CX + x0, z0, x1: CX + x1, z1, h: 9, kind: 'building' });
 		// front: door in the middle, daylight through the windows beside it
-		const gm = ctx.cityView.mat, panes = [];
-		const pane = (x, y, pw, ph) => { panes.push(MD.xf(new THREE.PlaneGeometry(pw, ph), [x, y, -d / 2 + .012], [0, 0, 0])); for (const [a, c, W, H] of [[0, ph / 2, pw + .1, .07], [0, -ph / 2, pw + .1, .07], [-pw / 2, 0, .07, ph], [pw / 2, 0, .07, ph]]) k.add('white', new THREE.BoxGeometry(W, H, .07), x + a, y + c, -d / 2 + .03); };
-		const tallGlass = up && N > 9; // office towers are glazed from knee height to the ceiling
-		for (const s of [-1, 1]) for (let x = 1.9; x + .8 < w / 2; x += 1.9) if (tallGlass) pane(s * x, 1.65, 1.78, 2.5); else pane(s * x, 1.65, 1.5, 1.6);
-		if (up) pane(0, 1.65, tallGlass ? 1.9 : 1.5, tallGlass ? 2.5 : 1.6);
-		else for (const s of [-1, 1]) { panes.push(MD.xf(new THREE.PlaneGeometry(.7, 2), [s * .4, 1.12, -d / 2 + .03], [0, 0, 0])); k.add('black', new THREE.BoxGeometry(.07, 2.3, .1), s * .8, 1.15, -d / 2 + .05).add('gold', new THREE.BoxGeometry(.03, .6, .05), s * .08, 1.1, -d / 2 + .1); }
-		if (!up) k.add('black', new THREE.BoxGeometry(1.67, .1, .1), 0, 2.3, -d / 2 + .05).add('black', new THREE.BoxGeometry(.05, 2.3, .08), 0, 1.15, -d / 2 + .05).add('red', new THREE.BoxGeometry(1.7, .02, 1), 0, .01, -d / 2 + .7);
-		const pm = new THREE.Mesh(MD.merge(panes), gm); pm.position.x = CX; g.add(pm);
-		// ceiling lights and skirting
-		for (let x = -w / 2 + 1.8; x < w / 2 - .8; x += 3.4) for (let z = -d / 2 + 1.8; z < d / 2 - .8; z += 3.6) k.add('lamp', new THREE.BoxGeometry(1.2, .05, .3), x, h - .03, z);
-		k.add('white', new THREE.BoxGeometry(w, .1, .03), 0, .05, d / 2 - .015); for (const s of [-1, 1]) k.add('white', new THREE.BoxGeometry(.03, .1, d), s * (w / 2 - .015), .05, 0);
+		const gm = ctx.cityView.mat, panes = [], FR = R.curtain || R.nobody ? 'white' : 'black';
+		const tallGlass = up && N > 9, frontLow = tallGlass ? .38 : .8, zf = -d / 2; // office towers are glazed from knee height to the ceiling
+		const pane = (x, y, pw, ph, n) => {
+			panes.push(MD.xf(new THREE.PlaneGeometry(pw, ph), [x, y, zf + .012], [0, 0, 0]));
+			for (const [a, c, W, H] of [[0, ph / 2, pw + .12, .06], [0, -ph / 2, pw + .12, .06], [-pw / 2, 0, .06, ph], [pw / 2, 0, .06, ph], [0, 0, .035, ph]]) k.add(FR, box(W, H, .08, .006), x + a, y + c, zf + .035);
+			k.add(R.dado?.[0] === 'wood' ? 'dark' : 'marble', box(pw + .2, .035, .13, .006), x, y - ph / 2 - .035, zf + .065); dressWindow(k, R, x, y, pw, ph, zf, n);
+		};
+		for (const s of [-1, 1]) for (let x = 1.9, n = 0; x + .8 < w / 2; x += 1.9, n++) if (tallGlass) pane(s * x, 1.65, 1.78, 2.5, n); else pane(s * x, 1.65, 1.5, 1.6, n);
+		if (up) pane(0, 1.65, tallGlass ? 1.9 : 1.5, tallGlass ? 2.5 : 1.6, 1);
+		else { // glass double door with long handles, a mat inside
+			for (const s of [-1, 1]) {
+				panes.push(MD.xf(new THREE.PlaneGeometry(.7, 2), [s * .4, 1.12, zf + .03], [0, 0, 0])); k.add('black', box(.07, 2.3, .12, .008), s * .82, 1.15, zf + .06);
+				for (const [a, c, W, H] of [[0, 1.02, .76, .07], [0, -1.02, .76, .13], [-.36, 0, .055, 2.1], [.36, 0, .055, 2.1]]) k.add('metal', box(W, H, .045, .006), s * .4 + a, 1.12 + c, zf + .05);
+				k.add('chrome', cyl(.014, .014, .62, 12), s * .1, 1.1, zf + .13); for (const c of [-.24, .24]) k.add('chrome', cyl(.008, .008, .06, 8), s * .1, 1.1 + c, zf + .1, Math.PI / 2);
+				k.add('metal', box(.2, .07, .06, .01), s * .5, 2.12, zf + .1);
+			}
+			k.add('black', box(1.71, .1, .12, .008), 0, 2.3, zf + .06).add('rubber', box(1.7, .014, 1.05, .006), 0, .008, zf + .72); for (let i = 0; i < 20; i++) k.add('leather', slab(1.6, .004, .022), 0, .016, zf + .24 + i * .05);
+		}
+		room.views = panes.map(q => { q.computeBoundingBox(); const b = q.boundingBox; return [(b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, -d / 2 + .05, b.max.x - b.min.x, b.max.y - b.min.y]; }); const pm = new THREE.Mesh(MD.merge(panes), gm); pm.position.x = CX; g.add(pm);
 		// stairs to the roof, back right
-		const sx = w / 2 - 1.2; k.add('metal', new THREE.BoxGeometry(1.1, 2.15, .08), sx, 1.08, d / 2 - .04).add('black', new THREE.BoxGeometry(1.24, .08, .12), sx, 2.19, d / 2 - .05).add('gold', new THREE.BoxGeometry(.2, .04, .08), sx - .38, 1.05, d / 2 - .12); for (const s of [-1, 1]) k.add('black', new THREE.BoxGeometry(.07, 2.2, .12), sx + s * .58, 1.1, d / 2 - .05);
+		const sx = w / 2 - 1.2, zb = d / 2; k.add('gloss:#8b9296', box(1.08, 2.13, .05, .006), sx, 1.07, zb - .03).add('glass', slab(.2, .6, .01), sx + .25, 1.55, zb - .058).add('black', slab(.2, .6, .004), sx + .25, 1.55, zb - .0565).add('metal', box(.26, .66, .012, .004), sx + .25, 1.55, zb - .056).add('chrome', box(.13, .025, .02, .006), sx - .4, 1.04, zb - .1).add('chrome', box(.05, .15, .012, .004), sx - .45, 1.04, zb - .062).add('chrome', slab(1, .22, .004), sx, .16, zb - .057).add('metal', box(.24, .06, .05, .01), sx + .3, 2.02, zb - .08);
+		for (const s of [-1, 1]) k.add('gloss:#5b6166', box(.08, 2.2, .12, .006), sx + s * .58, 1.1, zb - .05); k.add('gloss:#5b6166', box(1.24, .08, .12, .006), sx, 2.19, zb - .05);
 		if (room.lift) { // lift doors beside the stairs
-			const lx = sx - 1.55; k.add('metal', new THREE.BoxGeometry(.53, 2.1, .06), lx - .27, 1.05, d / 2 - .03).add('metal', new THREE.BoxGeometry(.53, 2.1, .06), lx + .27, 1.05, d / 2 - .03).add('black', new THREE.BoxGeometry(1.3, .1, .1), lx, 2.15, d / 2 - .05).add('screen', new THREE.BoxGeometry(.3, .12, .04), lx, 2.3, d / 2 - .04).add('gold', new THREE.BoxGeometry(.1, .22, .04), lx - .8, 1.15, d / 2 - .03);
-			for (const s of [-1, 1]) k.add('black', new THREE.BoxGeometry(.08, 2.15, .1), lx + s * .61, 1.07, d / 2 - .05);
+			const lx = sx - 1.55; for (const s of [-1, 1]) k.add('metal', slab(.53, 2.1, .02), lx + s * .268, 1.05, zb - .02).add('metal', box(.1, 2.2, .12, .006), lx + s * .6, 1.1, zb - .05); k.add('metal', box(1.3, .12, .12, .006), lx, 2.16, zb - .05).add('black', box(.34, .13, .03, .006), lx, 2.32, zb - .015).add('screen', slab(.26, .07, .004), lx, 2.32, zb - .032).add('metal', slab(1.1, .01, .1), lx, .006, zb - .05);
+			k.add('metal', box(.1, .26, .016, .004), lx - .77, 1.15, zb - .01); for (const y of [1.2, 1.1]) k.add('chrome', cyl(.022, .022, .008, 16), lx - .77, y, zb - .022, Math.PI / 2).add('lamp', cyl(.012, .012, .004, 12), lx - .77, y, zb - .027, Math.PI / 2);
 		}
 		const sign = (t, x, y, z, sw, bg, fg2, ry = Math.PI) => { const tx = T.signTexture(t, bg, fg2), m = new THREE.MeshStandardMaterial({ map: tx, emissiveMap: tx, emissive: 0xffffff, emissiveIntensity: .8, roughness: .5 }), o = new THREE.Mesh(new THREE.PlaneGeometry(sw, sw / 4), m); own.push(m); m.userData.tex = tx; o.position.set(CX + x, y, z); o.rotation.y = ry; g.add(o); };
 		sign(N === 1 ? '계단 · 옥상' : `계단 · ${n0}층`, sx, 2.45, d / 2 - .02, 1.4, '#0b3a1c', '#d8ffe4'); if (!up) sign('출구', 0, 2.55, -d / 2 + .02, .9, '#0b3a1c', '#d8ffe4', 0);
 		// counter with a member of staff behind it, back left
+		const later = [];
 		const taken = [[-.8, -d / 2, .8, d / 2 - 2.4], [0, d / 2 - 2.4, w / 2, d / 2], [-1.2, -d / 2, 1.2, -d / 2 + 1.8]]; if (R.noLane) taken.shift(); if (up) taken.pop();
 		if (room.lift) taken.push([sx - 2.4, d / 2 - 2, sx - .7, d / 2]);
 		if (!R.nobody && !R.board && !R.cross && !R.screen && !R.cells && (!up || R.serve)) {
 			const cw = Math.min(3, w / 2 - 1.2), cxx = -w / 2 + .5 + cw / 2, cz = d / 2 - 1.7;
-			k.add('dark', box(cw, 1, .6), cxx, .5, cz).add('white', box(cw + .08, .05, .68, .01), cxx, 1.02, cz).add('black', box(.42, .3, .04), cxx - cw / 4, 1.22, cz).add('screen', box(.36, .24, .01, .003), cxx - cw / 4, 1.23, cz + .025);
+			counter(k, R, kind, cxx, cz, cw);
 			solids.push({ x0: CX + cxx - cw / 2, x1: CX + cxx + cw / 2, z0: cz - .3, z1: cz + .3, h: 1.05, kind: 'prop' });
 			taken.push([-w / 2, cz - 1.4, cxx + cw / 2 + .3, d / 2]); room.counter = { x: CX + cxx, z: cz, w: cw };
 			sign(up ? spec.label : ctx.biz?.sign(b) || b.name, cxx, Math.min(2.6, h - .6), d / 2 - .02, Math.min(3, cw), '#1d2a2a', '#f4e7c0');
 			room.staff = person(cxx, cz + .75, Math.PI, seed);
+			later.push(() => { if (R.back && DEF[R.back].w <= cw + .5) { const f = DEF[R.back]; put(R.back, -w / 2 + .06 + Math.max(f.w, cw) / 2, d / 2 - f.d / 2 - .02, 2, seed); } if (R.beside) { const f = DEF[R.beside], x = cxx + cw / 2 + f.w / 2 + .04; if (x + f.w / 2 < (up ? sx - (room.lift ? 2.5 : .8) : -.85)) { put(R.beside, x, cz, 2); taken.push([x - f.w / 2, cz - 1.2, x + f.w / 2, d / 2]); } } });
 		}
-		// furniture that stands more than once is one instanced draw per material, collected here and built at the end
-		const spots = {};
-		const put = (t, x, z, q) => { // q: quarter turns
-			const f = DEF[t], fw = q % 2 ? f.d : f.w, fd = q % 2 ? f.w : f.d; (spots[t] ||= []).push([x, z, q * Math.PI / 2]); objs.push({ t, x: CX + x, z, r: Math.max(fw, fd) / 2 });
-			if (f.h) solids.push({ x0: CX + x - fw / 2, x1: CX + x + fw / 2, z0: z - fd / 2, z1: z + fd / 2, h: f.h, kind: 'prop' });
+		// furniture is collected here and built at the end: single pieces melt into one mesh per material, more copies are instanced
+		const used = {}, full = t => (used[t] || 0) >= (R.nobody && !['shelf', 'plant', 'chair', 'hay'].includes(t) ? 1 : FEW[t] ?? 99); // a home has one of most things
+		const spots = new Map(), kits = new Map(); room.spots = spots; room.kits = kits;
+		const put = (t, x, z, q, v = 0) => { // q: quarter turns, v: which variant
+			const f = DEF[t], fw = q % 2 ? f.d : f.w, fd = q % 2 ? f.w : f.d, key = t + '|' + v % 4, m = new THREE.Matrix4().makeRotationY(q * Math.PI / 2).setPosition(CX + x, 0, z); used[t] = (used[t] || 0) + 1;
+			if (!spots.has(key)) spots.set(key, []); spots.get(key).push(m); objs.push({ t, x: CX + x, z, r: Math.max(fw, fd) / 2 }); if (!f.h) return;
+			const geos = kits => kits.get(key)?.shapes(m) || [], c = [1, 0, -1, 0][q % 4], n = [0, 1, 0, -1][q % 4];
+			for (const [a, b, e, g, y] of f.solid || [[-f.w / 2, -f.d / 2, f.w / 2, f.d / 2, f.h]]) { const X = [a * c + b * n, e * c + g * n], Z = [-a * n + b * c, -e * n + g * c]; solids.push({ x0: CX + x + Math.min(...X), x1: CX + x + Math.max(...X), z0: z + Math.min(...Z), z1: z + Math.max(...Z), h: y, kind: 'prop', geos: () => geos(kits) }); }
 		};
 		const wide = Math.min(6, w * .5);
-		if (R.cells) cells(R, k, g, wm, solids, taken, w, d, h, seed);
-		if (R.screen) { k.add('black', box(wide + .2, 2.7, .06), -.6, 2.5, d / 2 - .04).add('screen', box(wide, 2.5, .02, .004), -.6, 2.5, d / 2 - .08); taken.push([-w / 2, d / 2 - 2.6, w / 2, d / 2]); }
-		if (R.board) { k.add('wood', box(4.2, 1.4, .05), -1, 1.6, d / 2 - .03).add('felt', box(4, 1.2, .03, .004), -1, 1.6, d / 2 - .06).add('dark', box(1, 1.1, .5), -1, .55, d / 2 - 1.2); solids.push({ x0: CX - 1.5, x1: CX - .5, z0: d / 2 - 1.45, z1: d / 2 - .95, h: 1.1, kind: 'prop' }); taken.push([-w / 2, d / 2 - 2.6, w / 2, d / 2]); }
-		if (R.cross) { k.add('gold', box(.14, 2.2, .1), 0, 3.2, d / 2 - .06).add('gold', box(1.2, .14, .1), 0, 3.7, d / 2 - .06).add('white', box(2.2, 1, .8), 0, .5, d / 2 - 1.2); solids.push({ x0: CX - 1.1, x1: CX + 1.1, z0: d / 2 - 1.6, z1: d / 2 - .8, h: 1, kind: 'prop' }); taken.push([-w / 2, d / 2 - 2.6, w / 2, d / 2]); }
-		if (R.neon) for (const s of [-1, 1]) k.add('lamp', new THREE.BoxGeometry(.04, .04, d - .2), s * (w / 2 - .03), h - .4, 0).add('screen', new THREE.BoxGeometry(.04, .1, d - .2), s * (w / 2 - .03), 1.2, 0);
-		if (R.art) for (const s of [-1, 1]) for (let z = -d / 2 + 1.6; z < d / 2 - 2.8; z += 2.1) { const o = FURN.painting.make(); o.position.set(CX + s * (w / 2 - .03), 1.6, z); o.rotation.y = -s * Math.PI / 2; g.add(o); }
+		const extra = []; if (R.cells) cells(R, k, extra, solids, taken, w, d, h, seed);
+		if (R.screen) { k.add('black', box(wide + .2, 2.7, .06), -.6, 2.5, d / 2 - .04).add('tv', photo(wide, 2.5, seed % 8), -.6, 2.5, d / 2 - .08, 0, Math.PI); for (const s of [-1, 1]) k.add('dye:' + R.drape, curtain(1, .1, h - .1, s * 3), -.6 + s * (wide / 2 + .62), 0, d / 2 - .16, 0, Math.PI); k.add('dye:' + R.drape, curtain(wide + 2.3, h - .75, h - .08, 9), -.6, 0, d / 2 - .2, 0, Math.PI); taken.push([-w / 2, d / 2 - 2.6, w / 2, d / 2]); }
+		if (R.board) { k.add('metal', box(4.2, 1.4, .05, .008), -1, 1.6, d / 2 - .03).add('gloss:#22402f', slab(4.1, 1.3, .01), -1, 1.6, d / 2 - .058).add('metal', box(4.1, .02, .09, .004), -1, .93, d / 2 - .09).add('wood', box(1, 1.05, .5, .01), -1, .53, d / 2 - 1.2).add('wood', box(1.06, .035, .56, .008), -1, 1.07, d / 2 - 1.2, .12); for (let i = 0; i < 7; i++) k.add('gloss:#dfe8e0', slab(.5 + i * 37 % 6 * .16, .014, .002), .3 - i % 2 * .16 - i * 13 % 3 * .5, 2.1 - i * .15, d / 2 - .064); for (let i = 0; i < 4; i++) k.add('gloss:' + ['#fff', '#ffe27a', '#fff', '#f49a9a'][i], cyl(.006, .006, .07, 6), -.2 + i * .12, .95, d / 2 - .1, 0, 0, Math.PI / 2); solids.push({ x0: CX - 1.5, x1: CX - .5, z0: d / 2 - 1.45, z1: d / 2 - .95, h: 1.1, kind: 'prop' }); taken.push([-w / 2, d / 2 - 2.6, w / 2, d / 2]); }
+		if (R.cross) { k.add('dark', box(.14, 2.2, .1), 0, 3.2, d / 2 - .06).add('dark', box(1.2, .14, .1), 0, 3.7, d / 2 - .06).add('wood', box(2.1, .92, .7), 0, .46, d / 2 - 1.2).add('dye:#f4f0e6', box(2.3, .03, .86, .01), 0, .95, d / 2 - 1.2).add('dye:#7a1f2a', slab(.5, .55, .01), 0, .68, d / 2 - 1.64); for (const s of [-1, 1]) { k.add('gloss:#f7f0dc', cyl(.025, .025, .22, 12), s * .8, 1.13, d / 2 - 1.2).add('gold', cyl(.03, .06, .05, 14), s * .8, .99, d / 2 - 1.2).add('lamp', cyl(.002, .008, .03, 8), s * .8, 1.255, d / 2 - 1.2); } solids.push({ x0: CX - 1.1, x1: CX + 1.1, z0: d / 2 - 1.6, z1: d / 2 - .8, h: 1, kind: 'prop' }); taken.push([-w / 2, d / 2 - 2.6, w / 2, d / 2]); }
+		if (R.neon) for (const s of [-1, 1]) k.add('neon', slab(.025, .025, d - .2), s * (w / 2 - .03), h - .4, 0).add('neon2', slab(.025, .025, d - .2), s * (w / 2 - .03), 1.2, 0).add('black', slab(.02, .05, d - .2), s * (w / 2 - .01), 1.2, 0);
+		if (R.art) for (const s of [-1, 1]) for (let z = -d / 2 + 1.6; z < d / 2 - 2.8; z += 2.1) { const q = pieceKit('painting', S, Math.round(z * 3) + s); k.put(q, s * (w / 2 - .03), 1.6, z, -s * Math.PI / 2).add('panel', cyl(.03, .03, .03, 12), s * (w / 2 - .75), h - .03, z).add('black', cyl(.045, .045, .12, 14), s * (w / 2 - .75), h - .1, z, 0, 0, -s * .5); }
 		if (R.cars) R.cars.forEach((t, i) => {
 			const V = MD.VEHICLES[t], x = (i ? 1 : -1) * (w / 4 + .4), z = -d / 2 + 4.4; if (w < 11) return;
 			const o = MD.makeVehicle(t, V.color); o.userData.show = true; AS.registerCar(o); o.position.set(CX + x, 0, z); o.rotation.y = i ? .35 : -.35; g.add(o); room.cars.push(o);
@@ -152,25 +171,46 @@ export function createBuildings(ctx, home) {
 		});
 		// furniture on a loose grid either side of the aisle, skipping whatever does not fit
 		const fits = (x0, z0, x1, z1) => x0 > -w / 2 + .04 && x1 < w / 2 - .04 && z0 > -d / 2 + .3 && z1 < d / 2 - .05 && !taken.some(q => x0 < q[2] && x1 > q[0] && z0 < q[3] && z1 > q[1]);
-		const step = R.sparse ? 3.6 : R.tight ? 1.9 : ['pew', 'seats', 'schooldesk'].includes(R.items[0]) ? 1.35 : 2.5, gap = R.items[0] === 'schooldesk' ? 1.5 : 2.9;
-		let n = seed % (R.items.length || 1);
-		if (R.items.length) for (let z = -d / 2 + 1.9; z < d / 2 - .8; z += step) for (let i = 0; ; i++) {
-			const off = (R.noLane ? 0 : 2.35) + Math.floor(i / 2) * gap; if (off > w / 2 - .5) break;
-			if (!off && i) continue;
-			const x = (i % 2 ? 1 : -1) * off, t = R.items[n % R.items.length], f = DEF[t], was = n;
-			// try upright, then turned to face the aisle
-			for (const turn of [0, 1]) { const fw = turn ? f.d : f.w, fd = turn ? f.w : f.d; if (!fits(x - fw / 2, z - fd / 2, x + fw / 2, z + fd / 2)) continue;
-				put(t, x, z, turn ? (x < 0 ? 1 : 3) : 0);
-				taken.push([x - fw / 2 - .75, z - fd / 2 - (step < 2 ? .3 : .55), x + fw / 2 + .75, z + fd / 2 + (step < 2 ? .3 : .55)]); n++; break;
+		for (const f of later) f();
+		const rows = ['pew', 'seats', 'schooldesk'].includes(R.items[0]);
+		// first along the side walls, backs to the wall, with room to stand in front
+		if (R.edge) for (const s of [-1, 1]) { const E = R.nobody && R.edge.length > 3 ? R.edge.filter((_, i) => i % 2 === (s + 1) / 2) : R.edge; for (let z = -d / 2 + .35, n = seed % E.length + (s > 0 ? 2 : 0), v = 0, miss = 0; z < d / 2 - .6 && miss < 400;) {
+			let done = false; for (let i = 0; i < E.length && !done; i++) {
+				const t = E[(n + i) % E.length], f = DEF[t], x = s * (w / 2 - f.d / 2 - .05), z1 = z + f.w; if (full(t) || !fits(x - f.d / 2, z, x + f.d / 2, z1) || Math.abs(x) - f.d / 2 < .85) continue;
+				put(t, x, z + f.w / 2, s < 0 ? 1 : 3, v++); taken.push([Math.min(x - f.d / 2, x - s * .7 - f.d / 2), z, Math.max(x + f.d / 2, x - s * .7 + f.d / 2), z1]); z = z1 + (f.w < 1.2 ? .22 : .06); n += i + 1; done = true;
 			}
-			if (n === was) n++; // does not fit here: try the next piece in the next spot
+			if (!done) { z += .1; miss++; }
+		} }
+		// then rows across the middle, on both sides of the aisle
+		if (R.items.length) for (let z = -d / 2 + (rows ? 1.5 : up ? 1 : 1.3), n = seed % R.items.length, v = 0; z < d / 2 - .8;) {
+			let deep = 0; for (const s of R.nobody && z > -d / 2 + 2 ? [1, -1] : [-1, 1]) for (let x = .85, miss = 0; x < w / 2 - .4 && miss < 90;) {
+				let done = false; for (let i = 0; i < R.items.length && !done; i++) for (const turn of FACE.has(R.items[(n + i) % R.items.length]) ? [1, 0] : [0, 1]) {
+					const t = R.items[(n + i) % R.items.length], f = DEF[t], fw = turn ? f.d : f.w, fd = turn ? f.w : f.d, a = s > 0 ? x : -x - fw; if (full(t) || turn && rows || deep && fd > deep + .6 || !fits(a, z, a + fw, z + fd)) continue;
+					put(t, a + fw / 2, z + fd / 2, t === 'schooldesk' ? 2 : turn ? (s < 0 ? 1 : 3) : 0, v++); taken.push([a, z, a + fw, z + fd]); x += fw + (rows ? .12 : R.tight ? .5 : .75); deep = Math.max(deep, fd); n += i + 1; done = true; if (R.nobody) miss = 99; break;
+				}
+				if (!done) { x += .15; miss++; }
+			}
+			z += deep ? deep + (rows ? .28 : R.sparse ? 1.8 : R.tight ? .7 : .85) : .2;
 		}
 		if (R.cells) furnishCells(R, taken, put, w, d, seed);
-		for (const t in spots) {
-			const m = DEF[t].make(S), o = m.build ? m.build() : m, L = spots[t];
-			if (L.length < 3 || o.children.some(c => !c.isMesh || c.children.length || c.userData.shared)) L.forEach(([x, z, ry], i) => { const c = i ? o.clone() : o; c.position.set(CX + x, 0, z); c.rotation.y = ry; g.add(c); });
-			else for (const c of o.children) { const im = new THREE.InstancedMesh(c.geometry, c.material, L.length); im.castShadow = c.castShadow; im.receiveShadow = true; L.forEach(([x, z, ry], i) => im.setMatrixAt(i, M4.makeRotationY(ry).setPosition(CX + x, 0, z))); im.computeBoundingSphere(); g.add(im); }
-		}
+		// lamps, what hangs on the walls, and the shell coloured with the light that reaches it
+		const flat = solids.map(q => ({ ...q, x0: q.x0 - CX, x1: q.x1 - CX })), lamps = lampsOf(R, w, d, h, room.cells);
+		const walls = R.cells ? room.cells.flatMap(c => [[c.s * w / 2, (c.z0 + c.z1) / 2, -c.s * Math.PI / 2, c.z1 - c.z0], [(c.x0 + c.x1) / 2, c.z1, Math.PI, c.x1 - c.x0], [(c.x0 + c.x1) / 2, c.z0, 0, c.x1 - c.x0], [c.s * (HALL - .06), c.z1, -c.s * Math.PI / 2, 1.6]]) : [[-w / 2, -.4, Math.PI / 2, d - .8], [w / 2, -.9, -Math.PI / 2, d - 1.8]];
+		if (!R.bars && !R.cells && !room.counter && !R.screen && !R.board && !R.cross) walls.push([-w / 4 - .4, d / 2, Math.PI, w / 2 - 1.2]);
+		own.push(...shell(g, { cx: CX, w, d, h, R, wall: wallC, floor: R.floor, floorColor: R.floorColor || (R.floor === 'rug' ? R.neon ? 0x5a5670 : 0x9aa2b0 : R.floor === 'tile' ? 0xe4e1da : 0xffffff), solids: flat, lamps, extra, frontLow }).own);
+		trim(k, R, w, d, h, { door: up ? 0 : .87, frontLow });
+		// models still on the way: the plain pieces stand in for a moment
+		const fill = () => {
+			const old = room.furn; if (old) { g.remove(old); free(old); } const all = room.furn = new THREE.Group(), one = kit(), many = []; kits.clear();
+			for (const [key, L] of spots) {
+				const [t, v] = key.split('|'), q = pieceKit(t, S, +v);
+				if (!q) { const m = REAL[t] && !DEF[t].make ? null : DEF[t].make?.(S), o = m && (m.build ? m.build() : m); if (o) many.push([o, L]); continue; }
+				kits.set(key, q); if (L.length < 3) for (const m of L) one.put(q, 0, 0, 0, 0, m); else { for (const [n, a] of q.models()) for (const m of L) one.model(n, m.clone().multiply(a)); many.push([q.build(false), L]); }
+			}
+			const f = kit(); fittings(f, R, w, d, h, lamps, R.cells && room.cells); decorate(f, R, walls, flat, h, seed); fixtures(f, R, w, d, h, { shop: !!R.serve, up });
+			const fx = f.build(); fx.position.x = CX; fx.children.forEach(o => { o.castShadow = false; }); all.add(one.build(), fx); place(all, many); g.add(all); world.zone?.group === g && solids.forEach(q => { if (q.geos) delete q.parts; });
+		};
+		fill(); const lack = modelsFor(R), mine = room; if (!have(lack)) need(lack).then(() => { if (room === mine) fill(); });
 		// a few people about the place, standing where there is room
 		const crowd = up ? R.people || 0 : ctx.biz?.guests(b) || 0; // downstairs: customers of the player's own shop
 		for (let i = 0, a = 0; i < (ctx.isMobile ? Math.min(up ? 1 : 2, crowd) : crowd) && a < 24; a++) {
@@ -181,33 +221,43 @@ export function createBuildings(ctx, home) {
 		const fx = k.build(); fx.position.x = CX; fx.children.forEach(o => { o.castShadow = false; }); g.add(fx);
 		const back = b.door.clone(); g.userData.indoor = true;
 		const spawn = at === 'stair' ? new V3(room.stair.x, 0, d / 2 - 1.1) : at === 'lift' && room.lift ? new V3(room.lift.x, 0, d / 2 - 1.1) : new V3(CX, 0, -d / 2 + 1.2);
-		ctx.openZone({ kind: 'bldg', of: b, name: N > 1 ? `${b.name} ${n0}층${up ? ' · ' + spec.label : ''}` : b.name, back, backYaw: b.yaw, cx: CX, group: g, solids, h, spawn, yaw: at === 'door' ? 0 : Math.PI, light: { y: h - .7, z: 0, i: (14 + w * d * .16) * (R.cells ? .38 : R.dim ? .55 : 1), color: R.neon ? 0xd9b0ff : R.cool ? 0xcfe6ff : R.dim ? 0xffc890 : 0xfff0dc, dist: 34 }, env: R.cells && !R.neon ? .6 : .42, hemi: R.neon || R.dim ? .4 : R.cells ? 1.1 : .75, sun: false });
+		ctx.openZone({ kind: 'bldg', of: b, name: N > 1 ? `${b.name} ${n0}층${up ? ' · ' + spec.label : ''}` : b.name, back, backYaw: b.yaw, cx: CX, group: g, solids, h, spawn, yaw: at === 'door' ? 0 : Math.PI, light: { y: h - 1.3, z: 0, i: R.neon ? 7 + w * d * .05 : .01, color: R.neon ? 0xc79aff : R.cool ? 0xcfe6ff : R.dim ? 0xffc890 : 0xfff0dc, dist: 34 }, env: R.neon ? 1.5 : R.dim ? .7 : 1, hemi: R.neon ? 1.3 : R.dim ? .5 : 1.1, sun: false,
+			look: { w, d, h, floor: R.floor === 'rug' ? 0x5a6068 : R.floor === 'wood' ? 0x8a6848 : 0xb8b6b0, wall: wallC, ceil: R.ceilColor || 0xeae7e0, lamps, lampSize: R.ceil === 'raw' ? [.3, .3] : R.ceil === 'grid' ? [1.2, .6] : [.45, .45], glow: R.neon || R.dim ? 5 : 9, warm: R.cool ? 0xe4f0ff : R.ceil === 'grid' ? 0xfff6e8 : 0xffe6c4, windows: room.views, boxes: flat, key: R.neon ? .5 : R.dim ? .7 : 1 } });
+	}
+	// the counter: panelled front, a stone or wooden top, a till, a card reader and what this trade keeps by it
+	function counter(k, R, kind, x, z, w) {
+		const top = R.top === 'marble' ? 'marble' : 'wood', c = R.dado?.[0] === 'wood' ? R.dado[2] : { retail: '#e8e6df', medical: '#e6efec', dental: '#e6efec', barber: '#3a4448' }[kind] || '#8a6a4e', q = kit();
+		q.add('dye:' + c, box(w, .92, .54, .008), 0, .55, 0).add('black', slab(w - .06, .1, .48), 0, .05, 0).add(top, box(w + .08, .045, .68, .008), 0, 1.025, 0).add('lamp', slab(w - .1, .012, .012), 0, .99, .285); // front looks along +z here
+		for (let i = 0, n = Math.round(w / .14); i < n; i++) q.add('dye:' + c, slab(.05, .84, .02), -w / 2 + (i + .5) * w / n, .55, .28);
+		const tx = w / 4; q.add('black', box(.3, .03, .26, .01), tx, 1.062, -.05).add('black', box(.03, .16, .03, .006), tx, 1.14, -.08).add('black', box(.4, .3, .025, .008), tx, 1.29, -.09, .2).add('show', show(.375, .275, SHOW.till), tx, 1.29, -.105, -.2, Math.PI).add('gloss:#e9e7df', box(.2, .14, .012, .003), tx, 1.29, -.072, .2);
+		q.add('black', box(.075, .03, .15, .01), tx - .38, 1.066, .16, .15).add('screen', slab(.055, .002, .05), tx - .38, 1.084, .125, .15).add('gloss:#efece4', cyl(.03, .03, .05, 14), tx + .3, 1.07, -.14);
+		if (kind === 'retail') { q.add('metal', box(.6, .015, .2, .003), -w / 4, 1.056, .16).add('metal', box(.6, .015, .16, .003), -w / 4, 1.2, .1); row(q, AISLES.snack.concat(AISLES.home), .56, 1.066, .2, 2, 1); row(q, AISLES.drug, .56, 1.21, .13, 1, 1); }
+		else { lying(q, -w / 4, 1.05, .02, 3, 4, .2); q.add('gloss:#f6f4ee', slab(.15, .2, .004), -w / 4 + .3, 1.15, .14, -.25).add('gloss:#2c3a44', slab(.11, .02, .002), -w / 4 + .3, 1.2, .13, -.25).add('gloss:#d9d5ca', turned([[0, 0], [.05, 0], [.06, .1], [.05, .11], [0, .1]], 18), -w / 4 - .3, 1.048, .08); for (let i = 0; i < 9; i++) q.add('green', box(.012, .13, .004, .002), -w / 4 - .3 + Math.sin(i * 2.4) * .03, 1.2, .08 + Math.cos(i * 2.4) * .03, Math.cos(i * 2.4) * .35, 0, -Math.sin(i * 2.4) * .35); }
+		k.put(q, x, 0, z, Math.PI);
 	}
 	function person(x, z, yaw, seed) {
 		const e = new ctx.Human({ shirt: MD.SHIRTS[seed % MD.SHIRTS.length], pants: MD.PANTS[seed % MD.PANTS.length], skin: MD.SKINS[(seed >> 3) % MD.SKINS.length], hair: MD.HAIRS[(seed >> 5) % MD.HAIRS.length] }, CX + x, z);
 		e.pos.y = 0; e.yaw = yaw; e.seed = seed % 100000; e.model.userData.indoor = true; room.people.push(e); return e;
 	}
 	// a corridor down the middle with rooms on both sides; walls, or bars for a jail. room.cells keeps each room's inside.
-	const HALL = 1.08, GAP = 1.1;
-	function cells(R, k, g, wm, solids, taken, w, d, h) {
-		const z0 = -d / 2, z1 = d / 2 - 2.4, n = Math.max(1, Math.round((z1 - z0) / 3.9)), len = (z1 - z0) / n, geos = [], T_ = .12;
+	function cells(R, k, geos, solids, taken, w, d, h) {
+		const z0 = -d / 2, z1 = d / 2 - 2.4, n = Math.max(1, Math.round((z1 - z0) / 3.9)), len = (z1 - z0) / n, T_ = .12;
 		room.cells = []; taken.length = 0; taken.push([0, d / 2 - 2.4, w / 2, d / 2], [-w / 2, z1 + .1, w / 2, d / 2]);
 		const wall = (x0, za, x1, zb, y = 0) => {
 			const W = Math.max(T_, x1 - x0), D = Math.max(T_, zb - za), x = (x0 + x1) / 2, z = (za + zb) / 2;
 			if (R.bars && !y) { const m = Math.round(Math.max(W, D) / .14); for (let i = 0; i <= m; i++) k.add('metal', cyl(.016, .016, 2.6, 6), W > D ? x0 + i / m * W : x, 1.3, W > D ? z : za + i / m * D); for (const q of [.1, 1.3, 2.55]) k.add('metal', new THREE.BoxGeometry(W > D ? W : .04, .05, W > D ? .04 : D), x, q, z); }
-			else geos.push(MD.xf(new THREE.BoxGeometry(W, h - y, D), [x, (h + y) / 2, z], [0, 0, 0]));
+			else { geos.push(MD.xf(boxUV(new THREE.BoxGeometry(W, h - y, D, Math.ceil(W / .5), Math.ceil((h - y) / .35), Math.ceil(D / .5)), 1.2), [x, (h + y) / 2, z], [0, 0, 0])); if (!y) k.add('white', box(W + .02, .1, D + .02, .004), x, .05, z); }
 			if (!y) solids.push({ x0: CX + x - W / 2, x1: CX + x + W / 2, z0: z - D / 2, z1: z + D / 2, h: 9, kind: 'building' });
 		};
 		for (const s of [-1, 1]) for (let i = 0; i < n; i++) {
 			const a = z0 + i * len, b = a + len, m = (a + b) / 2, x = s * HALL, X0 = Math.min(x, s * w / 2), X1 = Math.max(x, s * w / 2);
 			wall(x, a, x, m - GAP / 2); wall(x, m + GAP / 2, x, b); if (!R.bars) wall(x, m - GAP / 2, x, m + GAP / 2, 2.15);
 			wall(X0, b, X1, b);
-			if (!R.bars) for (const q of [-1, 1]) k.add('white', new THREE.BoxGeometry(.2, 2.15, .06), x, 1.07, m + q * GAP / 2); // door frame
-			if (!R.bars) k.add('white', new THREE.BoxGeometry(.2, .07, GAP + .1), x, 2.15, m).add('white', new THREE.BoxGeometry(.95, 2.05, .045), x + s * .55, 1.03, m + GAP / 2 - .02).add('metal', new THREE.BoxGeometry(.12, .03, .1), x + s * .92, 1, m + GAP / 2 - .05); // open door
+			if (!R.bars) for (const q of [-1, 1]) k.add('white', box(.2, 2.15, .06, .006), x, 1.07, m + q * GAP / 2); // door frame
+			if (!R.bars) { k.add('white', box(.2, .07, GAP + .1, .006), x, 2.15, m).add('wood', box(.95, 2.05, .04, .006), x + s * .55, 1.03, m + GAP / 2 - .02).add('chrome', box(.12, .022, .02, .006), x + s * .92, 1, m + GAP / 2 - .09).add('chrome', cyl(.012, .012, .05, 10), x + s * .97, 1, m + GAP / 2 - .065, Math.PI / 2).add('dark', slab(.09, .012, GAP), x, .006, m); k.put(kit().add('black', box(.24, .1, .012, .004), 0, 0, 0).add('white', slab(.14, .02, .002), 0, 0, .008), x - s * .07, 1.6, m - GAP / 2 - .22, -s * Math.PI / 2); } // open door
 			room.cells.push({ s, x0: X0 + (s > 0 ? T_ / 2 : 0), x1: X1 - (s > 0 ? 0 : T_ / 2), z0: a + (i ? T_ / 2 : .05), z1: b - T_ / 2 });
 			taken.push(s > 0 ? [0, m - GAP / 2 - .1, x + 1.1, m + GAP / 2 + .1] : [x - 1.1, m - GAP / 2 - .1, 0, m + GAP / 2 + .1]);
 		}
-		if (geos.length) { const o = new THREE.Mesh(MD.merge(geos), wm); o.position.x = CX; o.receiveShadow = true; g.add(o); }
 	}
 	// furniture stands with its back to a wall: the outer wall first, then the side walls
 	function furnishCells(R, taken, put, w, d, seed) {
@@ -231,7 +281,7 @@ export function createBuildings(ctx, home) {
 	function dispose() {
 		if (!room) return;
 		for (const o of room.cars) room.group.remove(o); // vehicle meshes share their parts with the traffic
-		room.group.traverse(o => { if (o.geometry && !o.userData.shared) o.geometry.dispose(); });
+		free(room.group); tidy();
 		for (const m of room.own) { m.userData.tex?.dispose(); m.dispose(); }
 		for (const e of room.people) { AS.wantAvatar(e.model, false); scene.remove(e.model); }
 		room = null;
@@ -242,9 +292,8 @@ export function createBuildings(ctx, home) {
 		const p = ctx.player(), n = ctx.night(), { stair, lift, counter, staff, R, d, b, N } = room, F = pressed.has('f'), up = room.n > 1;
 		if (room.stale || Math.abs(n - room.seenAt) > .12) { // the view from this floor; again when dusk or dawn has moved on
 			room.stale = false; room.seenAt = n; const s = b.upper && room.n > b.upper.from ? b.upper.inset : 0, o = 1 + s;
-			ctx.cityView.shoot(b.door.x - Math.sin(b.yaw) * o, Math.min((room.n - 1) * (b.fh || 3.2), 400) + 1.75, b.door.z - Math.cos(b.yaw) * o, b.yaw);
+			ctx.outdoors(); ctx.cityView.shoot(b.door.x - Math.sin(b.yaw) * o, Math.min((room.n - 1) * (b.fh || 3.2), 400) + 1.75, b.door.z - Math.cos(b.yaw) * o, b.yaw);
 		}
-		mat.screen().emissiveIntensity = .9 + Math.sin(game.time * 5) * .1;
 		if (staff) { // turns to whoever walks in
 			const to = Math.atan2(p.pos.x - staff.pos.x, p.pos.z - staff.pos.z); staff.yaw += Math.atan2(Math.sin(to - staff.yaw), Math.cos(to - staff.yaw)) * Math.min(1, dt * 4); staff.pose();
 		}
@@ -291,6 +340,7 @@ export function createBuildings(ctx, home) {
 	function enterPrompt(prompt) {
 		const p = ctx.player(), b = nearest(q => q.door, 2); if (!b || p.pos.y > groundY(p.pos.x, p.pos.z) + 2.4) return prompt;
 		if (b.type === 'myhome' || prompt.includes('<kbd>R</kbd>')) return prompt;
+		if (soon !== b) { soon = b; openSurfaces(); need(modelsFor(TRADES[trade(b)])); } // have the furniture ready by the time the door opens
 		const key = prompt.includes('<kbd>F</kbd>') ? 'r' : 'f';
 		if (pressed.has(key)) { pressed.delete(key); enter(b); return ''; }
 		return `${prompt ? prompt + ' · ' : ''}<kbd>${key.toUpperCase()}</kbd> ${key === 'r' ? '안으로 들어가기' : b.name + ' 들어가기'}`;

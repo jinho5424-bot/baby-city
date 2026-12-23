@@ -102,7 +102,7 @@ function cityTriangles(s, Q) {
 	return out;
 }
 function roomTriangles(s) { // furniture: rooms are small, so their meshes are simply looked through
-	const g = world.zone?.group, out = []; if (!g) return null; const R = new THREE.Box3(new V3(s.x0, .05, s.z0), new V3(s.x1, Math.min(3, s.h + .4), s.z1)), t = [];
+	const g = world.zone?.group, out = []; if (!g) return null; if (s.geos) { for (const [geo, m] of s.geos()) HB.trianglesOf(geo, m, out); return out; } const R = new THREE.Box3(new V3(s.x0, .05, s.z0), new V3(s.x1, Math.min(3, s.h + .4), s.z1)), t = [];
 	g.updateMatrixWorld(true);
 	g.traverse(o => {
 		if (!o.isMesh || !o.visible || o.isSkinnedMesh || !o.geometry.attributes.position) return; if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
