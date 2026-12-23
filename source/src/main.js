@@ -1718,6 +1718,10 @@ function updatePlayerFoot(dt) {
 	for (const t in p.guns) p.guns[t].visible = weapon().type === t && S.view !== 'first' && !handEmpty() && !p.swim;
 	{ const w = weapon(), fp = S.view === 'first', melee = isMelee(w); p.pose({ aim: Math.max(p.aim, p.raise), pitch: p.camPitch, twoHand: !MD.oneHanded(w.base), gun: melee || fp || p.swim || w.base === 'throw' ? null : w.base, melee: w.base === 'melee' && !p.swim, blade: w.blade, fp, reload: p.reload, rl: melee || w.base === 'throw' || !GP.spec(w.type) ? undefined : p.hands.o, limp: game.legHurtT > 0, look: fp ? undefined : p.camYaw }); }
 	p.model.userData.head.visible = S.view !== 'first';
+	{ // in first person with a gun out the view model has its own arms: the body's arms would only show up in the picture as a second pair
+		const u = p.model.userData, w = weapon(), off = S.view === 'first' && !veh() && w.base !== 'fist' && !photo.active && !p.dead;
+		u.armsOff = off; if (u.shL && u.shR && off !== !!u.armsHid) { if (off) { u.armsHid = [u.shL.visible, u.shR.visible]; u.shL.visible = u.shR.visible = false; } else { [u.shL.visible, u.shR.visible] = u.armsHid; u.armsHid = null; } }
+	}
 	AS.wantAvatarIdx(p.model, S.avatar ?? 0);
 	AR.showVest(p.model, S.armor > 0 ? S.vest : 0);
 	p.model.visible = true;
