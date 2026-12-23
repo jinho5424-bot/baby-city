@@ -336,7 +336,7 @@ body.touch #shop:has(.fit) .panel{padding:14px 18px}body.touch #shop:has(.fit) #
 	<button data-key="r" id="actBtn" class="act" hidden>정비소</button>
 	<div class="right">
 		<button data-key="tab">무기</button><button data-key="r" class="foot">장전</button><button data-key="aim" id="aimBtn" class="foot">조준</button>
-		<button data-key="h" id="hornBtn" class="drive">경적</button><button data-key="y" class="drive">라디오</button>
+		<button data-key="h" id="hornBtn" class="drive">경적</button><button data-key="y" class="drive">라디오</button><button data-key="x" id="sideBtn" class="drive" hidden>사이드<br>브레이크</button>
 		<button data-key="g" id="detBtn" hidden>💥 기폭</button><button data-key="f">탑승</button><button data-key=" "><span class="foot" id="jetBtn">점프</span><span class="drive" id="handBtn">핸드<br>브레이크</span></button><button data-key="fire" id="fireBtn">사격</button>
 	</div>
 </div>
@@ -402,6 +402,7 @@ body.touch #shop:has(.fit) .panel{padding:14px 18px}body.touch #shop:has(.fit) #
 		<div class="row"><span>운전대 감도 (모바일) <b id="wheelSensV"></b></span><input type="range" id="wheelSens" min="0.6" max="3" step="0.1"></div>
 		<div class="row"><span>달리기 (모바일)</span><select id="runMode"><option value="button">버튼으로 켜기</option><option value="auto">항상 자동 달리기</option></select></div>
 		<div class="row"><span>시간 흐름</span><select id="timeSpeed"><option value="0">멈춤</option><option value="1">보통</option><option value="4">빠르게</option></select></div>
+		<p class="dim" id="todNote" hidden></p>
 		<div class="ctrl-grid">
 			<span>이동 · 달리기 · 점프</span><span><kbd>WASD</kbd><kbd>SHIFT</kbd><kbd>SPACE</kbd></span>
 			<span>차 타기 / 내리기 · 상호작용</span><span><kbd>F</kbd></span>

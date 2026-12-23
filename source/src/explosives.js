@@ -15,7 +15,7 @@ const PROJ = {
 	shell40: { v: 46, up: 1.5, r: .04, fuse: 6, touch: true, model: 'p_shell40' },
 	rocket: { v: 58, up: 0, r: .06, fuse: 6, touch: true, fly: true, smoke: true, model: 'p_rocket' },
 	hole: { v: 75, up: 1, r: .1, fuse: 4, touch: true, model: 'p_hole' },
-	nuke: { v: 95, up: 2, r: .16, fuse: 12, touch: true, smoke: true, model: 'p_nuke' },
+	nuke: { v: 420, up: 1, r: .16, fuse: 5, touch: true, smoke: true, model: 'p_nuke' },
 };
 const r1 = v => Math.round(v * 10) / 10, arr = p => [r1(p.x), r1(p.y), r1(p.z)];
 const vec = a => { const q = Array.isArray(a) && a.length === 3 ? a.map(Number) : []; return q.length === 3 && q.every(Number.isFinite) ? new V3(...q) : null; };

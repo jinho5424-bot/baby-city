@@ -155,7 +155,7 @@ export function createAdmin(c) {
 			const V = c.VEHICLES, car = me().car;
 			sec('켜고 끄기'); tog('infFuel', '연료 무한'); tog('infNitro', '니트로 무한', '니트로가 달린 차');
 			if (sup()) sec('🛠 개발자 전용 차', '관리자 모드를 끄면 사라져요.');
-			if (sup()) btn('🛸 응애카 제로 타기', () => { if (outside()) { c.enterCar(c.devCar.summon(), true); toast(document.body.classList.contains('touch') ? '응애카 제로 · 비행 버튼으로 날고, 충격파 버튼으로 날려 버려요' : '응애카 제로 · SPACE 비행 · H 충격파 · SHIFT 니트로'); } }, { close: true, sub: '날아요 · 안 부서져요 · 물 위도 달려요 · 연료 무한' });
+			if (sup()) btn('🛸 응애카 제로 타기', () => { if (outside()) { c.enterCar(c.devCar.summon(), true); toast(document.body.classList.contains('touch') ? '응애카 제로 · 비행 버튼으로 날고, 충격파 버튼으로 날리고, 사이드브레이크 버튼으로 미끄러져요' : '응애카 제로 · SPACE 비행 · X 사이드브레이크 · H 충격파 · SHIFT 니트로'); } }, { close: true, sub: '날아요 · 안 부서져요 · 물 위도 달려요 · 연료 무한' });
 			if (sup()) btn('앞에 세워 두기', () => { if (outside()) c.devCar.summon(); }, { close: true });
 			sec('차 부르기'); if (!V[pick.spawn]) pick.spawn = Object.keys(V)[0];
 			select('차 종류', Object.keys(V).filter(t => !V[t].dev).map(t => [t, V[t].name]), () => pick.spawn, v => { pick.spawn = v; });
@@ -182,7 +182,7 @@ export function createAdmin(c) {
 		air() {
 			sec('켜고 끄기'); tog('infCraft', '비행기 전부 무한', '미사일·폭탄·플레어·부스트·내구도');
 			btn('🎁 모두 받기 + 풀업', () => { c.craft.giveAll(); for (const t in MILITARY) maxAir(t); toast('비행기와 배를 전부 받았습니다'); });
-			if (sup()) { sec('🛠 개발자 전용 전투기'); btn('🛸 응애 제로 전투기 타기', () => { if (me().dead) return toast('부활한 뒤에 탈 수 있어요'); onFoot(); c.craft.launch('devjet'); }, { close: true, sub: '시속 2,300km · 안 부서져요 · 유도 미사일 8발씩 · 핵폭탄' }); }
+			if (sup()) { sec('🛠 개발자 전용 전투기'); btn('🛸 응애 제로 전투기 타기', () => { if (me().dead) return toast('부활한 뒤에 탈 수 있어요'); onFoot(); c.craft.launch('devjet'); }, { close: true, sub: '시속 4,600km · 안 부서져요 · 유도 미사일 12발씩 무제한 · 핵폭탄' }); }
 			sec('바로 타기', '비행기와 헬기는 하늘에서, 배는 바다에서 시작해요.');
 			for (const t in CRAFT) btn(CRAFT[t].name, () => { if (me().dead) return toast('부활한 뒤에 탈 수 있어요'); onFoot(); (S.crafts ||= {})[t] = 1; c.craft.launch(t); }, { close: true, sub: CRAFT[t].role || { boat: '배', heli: '헬기', plane: '비행기' }[CRAFT[t].kind] });
 			sec('갖고 있는 것', '누르면 받고, 다시 누르면 없어져요.');
@@ -216,12 +216,13 @@ export function createAdmin(c) {
 			sec('수배'); slider('수배 단계', () => game.wanted, v => { game.wanted = v; game.heat = v * 3; if (v) { S.noWanted = false; game.lastSeen = game.time; } }, 0, 5);
 			btn('🚓 수배·경찰 전부 제거', () => { game.wanted = game.heat = 0; for (const q of [...c.cars]) if (q.police && q !== me().car) q.remove(); toast('경찰 철수'); });
 			sec('날씨', '온라인이면 모두의 날씨가 같이 바뀌어요.'); for (const k in c.WX) if (!c.WX[k].dur) btn(c.WX[k].name, () => { c.setWeather(k); c.redrawSky(); }, { on: (S.weather || 'clear') === k });
-			tog('devWx', '날씨 고정', '저절로 안 바뀜');
+			if (c.shared.on) btn('날씨 고정', () => c.holdWeather(!c.shared.held), { on: c.shared.held, sub: '모두에게 · 최대 1시간' }); else tog('devWx', '날씨 고정', '저절로 안 바뀜');
 			sec('재난', '누르면 바로 시작해요. 멈추려면 위에서 다른 날씨를 고르세요.'); for (const [k, i] of [['typhoon', '🌀'], ['blizzard', '❄️'], ['flood', '🌊'], ['tornado', '🌪'], ['quake', '🫨']]) btn(`${i} ${c.WX[k].name}`, () => c.setWeather(k), { on: S.weather === k, close: true });
-			sec('시간'); slider('시각', () => S.clock, v => { S.clock = v; c.redrawSky(); }, 0, 1439, 1, v => `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(Math.floor(v % 60)).padStart(2, '0')}`);
-			for (const [t, h] of [['🌅 아침', 7], ['☀️ 낮', 13], ['🌇 노을', 18], ['🌙 밤', 23]]) btn(t, () => { S.clock = h * 60; c.redrawSky(); });
-			btn('⏭ 하루 건너뛰기', () => { S.clock = 420; S.day = ((S.day || 0) + 1) % 7; c.redrawSky(); toast('다음날 아침 7시'); });
-			tog('devFreeze', '시간 멈춤', '', on => { S.timeSpeed = on ? 0 : 1; });
+			if (c.shared.on) btn('재난 안 오게', () => c.shared.setQuiet(!c.shared.quiet), { on: c.shared.quiet, sub: '모두에게 · 버튼으로는 시작 가능' });
+			sec('시간', c.shared.on ? '온라인이면 모두의 시간이 같이 바뀌어요.' : ''); slider('시각', () => S.clock, v => { c.setClock(v); c.redrawSky(); }, 0, 1439, 1, v => `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(Math.floor(v % 60)).padStart(2, '0')}`);
+			for (const [t, h] of [['🌅 아침', 7], ['☀️ 낮', 13], ['🌇 노을', 18], ['🌙 밤', 23]]) btn(t, () => { c.setClock(h * 60); c.redrawSky(); });
+			btn('⏭ 하루 건너뛰기', () => { if (c.shared.on) c.shared.skipDay(420); else { S.clock = 420; S.day = ((S.day || 0) + 1) % 7; } c.redrawSky(); toast('다음날 아침 7시'); });
+			if (c.shared.on) btn('시간 멈춤', () => c.shared.setSpeed(c.shared.speed() ? 0 : 1), { on: !c.shared.speed(), sub: '모두에게 · 최대 1시간' }); else tog('devFreeze', '시간 멈춤', '', on => { S.timeSpeed = on ? 0 : 1; });
 			slider('게임 속도', () => S.devSpeed || 1, v => { S.devSpeed = v; }, .1, 3, .1, v => `x${(+v).toFixed(1)}`); btn('보통 속도로', () => { S.devSpeed = 1; });
 			tog('devSlowInf', '슬로우 무제한', '혼자 할 때만');
 			sec('시민');
