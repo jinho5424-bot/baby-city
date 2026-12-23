@@ -1,6 +1,7 @@
 // Falling bodies: 13 joints with real weight, held together by bones, that hit the ground, kerbs and walls.
 // Works on plain numbers; motion.js decides when a body falls and turns the joints back into a pose.
 // Joints: 0 hipL 1 hipR 2 shoulderL 3 shoulderR 4 head 5 elbowL 6 elbowR 7 handL 8 handR 9 kneeL 10 kneeR 11 footL 12 footR
+import { edgeDist } from './hitbox.js';
 const N = 13, JOINT = [14, 18, 7, 11, 5, 8, 12, 9, 13, 15, 19, 16, 20]; // -> bone numbers in motion.js
 const RAD = [.115, .115, .105, .105, .1, .045, .045, .035, .035, .06, .06, .065, .065], INV = [.7, .7, .7, .7, 1.3, 1.6, 1.6, 2, 2, 1.2, 1.2, 1.5, 1.5]; // INV: lighter parts give way more
 const H = 1 / 60, G = -9.81;
@@ -105,7 +106,7 @@ function sim(R) {
 			const j = i * 3, r = RAD[i] * S, g = R.g[i] + r;
 			if (p[j + 1] < g) { p[j + 1] = g; const f = it === 6 ? .55 : 0; if (f) { o[j] += (p[j] - o[j]) * f; o[j + 2] += (p[j + 2] - o[j + 2]) * f; } o[j + 1] = g; /* no bounce, and no launch out of a kerb */ }
 			if (it & 2) continue; // walls and cars every other round
-			for (const s of R.solids) if (p[j + 1] < s.h + .1 && p[j] > s.x0 - r && p[j] < s.x1 + r && p[j + 2] > s.z0 - r && p[j + 2] < s.z1 + r) { const a = p[j] - s.x0 + r, b = s.x1 + r - p[j], c = p[j + 2] - s.z0 + r, d = s.z1 + r - p[j + 2], m = Math.min(a, b, c, d); if (m > .6) continue; if (m === a) shove(p, o, j, -a, 0); else if (m === b) shove(p, o, j, b, 0); else if (m === c) shove(p, o, j, 0, -c); else shove(p, o, j, 0, d); }
+			for (const s of R.solids) if (s.p) { if (p[j + 1] < s.y1 && p[j + 1] > s.y0 - r && p[j] > s.x0 - r && p[j] < s.x1 + r && p[j + 2] > s.z0 - r && p[j + 2] < s.z1 + r) { const e = edgeDist(s.p, p[j], p[j + 2]); if (e.d < r && e.d > -.6) { if (p[j + 1] > s.y1 - .12) p[j + 1] = s.y1; else shove(p, o, j, e.nx * (r - e.d), e.nz * (r - e.d)); } } } else if (p[j + 1] < s.h + .1 && p[j] > s.x0 - r && p[j] < s.x1 + r && p[j + 2] > s.z0 - r && p[j + 2] < s.z1 + r) { const a = p[j] - s.x0 + r, b = s.x1 + r - p[j], c = p[j + 2] - s.z0 + r, d = s.z1 + r - p[j + 2], m = Math.min(a, b, c, d); if (m > .6) continue; if (m === a) shove(p, o, j, -a, 0); else if (m === b) shove(p, o, j, b, 0); else if (m === c) shove(p, o, j, 0, -c); else shove(p, o, j, 0, d); }
 			// cars: out through the nearest side, and carried along if it is moving
 			for (const c of R.cars) { const x = p[j] - c.x, z = p[j + 2] - c.z, lx = x * c.c - z * c.s, lz = x * c.s + z * c.c, w = c.w + r, l = c.l + r; if (Math.abs(lx) > w || Math.abs(lz) > l || p[j + 1] > c.y + c.h) continue; let ox = 0, oz = 0; if (p[j + 1] > c.y + c.h - .25) { p[j + 1] = c.y + c.h; continue; } if (w - Math.abs(lx) < l - Math.abs(lz)) ox = (lx < 0 ? -w : w) - lx; else oz = (lz < 0 ? -l : l) - lz; shove(p, o, j, (ox * c.c + oz * c.s) * .5, (-ox * c.s + oz * c.c) * .5); }
 		}
