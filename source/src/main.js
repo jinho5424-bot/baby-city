@@ -106,7 +106,7 @@ function stripDev() { MD.WEAPONS.forEach((w, i) => { if (w.dev && !superDev()) S
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.18.2 「가벼운 주머니」';
+const GAME_VERSION = 'v2.18.3 「편하게 서」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -1030,7 +1030,7 @@ class Human {
 		if (this.shot) { this.shot = false; MO.shot(this); }
 		if (this.gun?.visible) { extra.gun = 'pistol'; }
 		const near = this === player || this.model.userData.avOn || this.pos.distanceToSquared(camera.position) < 900;
-		if (near && AS.motion(this.model, { k: this.k, run: this.run, aim: this.aim, punch: this.punch, punchL: this.punchL, guard: this.guard, lean: this.lean, air: !this.onGround, dead: this.dead, fall: this.fall, fallDir: this.fallDir, down: this.down, limp: this.legHits > 0, crouch: this.crouch, handsUp: this.handsUp, cower: this.cower, phone: this.phone, hands: this.hands, swim: this.swim, near: this === player || this.pos.distanceToSquared(camera.position) < 100, ...extra }, this)) return;
+		if (near && AS.motion(this.model, { k: this.k, run: this.run, aim: this.aim, punch: this.punch, punchL: this.punchL, guard: this.guard, lean: this.lean, air: !this.onGround, dead: this.dead, fall: this.fall, fallDir: this.fallDir, down: this.down, limp: this.legHits > 0, crouch: this.crouch, handsUp: this.handsUp, cower: this.cower, phone: this.phone, hands: Array.isArray(this.hands) ? this.hands : undefined /* the player's .hands is the gun timeline (gunplay.js), not a place to hold on to */, swim: this.swim, near: this === player || this.pos.distanceToSquared(camera.position) < 100, ...extra }, this)) return;
 		if (this.dead || this.fall > 0) {
 			const f = this.dead ? Math.min(1, this.deadT * 2.5) : Math.sin(Math.min(1, this.fall) * Math.PI);
 			this.model.rotation.x = -f * Math.PI / 2 * (this.fallDir || 1);
