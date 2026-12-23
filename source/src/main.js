@@ -99,12 +99,12 @@ function load() {
 }
 // developer-only weapons go away together with developer mode
 // 슈퍼개발자: the developer-only weapons, jet pack, car and glowing clothes need the super developer code; the developer code alone gives the rest
-const superDev = () => !!(S.admin && S.superDev);
+function superDev() { return !!(S.admin && S.superDev); }
 function stripDev() { MD.WEAPONS.forEach((w, i) => { if (w.dev && !superDev()) S.weapons[i] = false; }); if (!superDev()) S.devJet = false; }
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.16.0 「119 출동」';
+const GAME_VERSION = 'v2.16.1 「안 멈추는 폭발」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
