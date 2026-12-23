@@ -205,6 +205,7 @@ export function createDevItems(c) {
 		// left button with one of the beam weapons
 		use(w) { if (!on()) return; if (w.beam === 'zap') { c.attack(); zap(w); } else hold(w); },
 		smash, nuke, jet, letGo,
+		toss(o, car, v) { if (canLift(o, car)) lift(o, car, v); }, // devcar.js: the horn
 		get busy() { return !!held; },
 		update(dt) { airTick(dt); waveTick(dt); boltTick(dt); packTick(dt); },
 		onEvent(m) {
