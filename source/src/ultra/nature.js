@@ -39,13 +39,12 @@ export function createNature(U, light) {
 		scene.traverse(o => { if (!o.isMesh || o.isInstancedMesh || !o.userData.static) return; const m = new THREE.Mesh(o.geometry, o.material === M.grass ? lawn : o.material === M.field ? meadow : block); m.matrixAutoUpdate = false; m.matrixWorld.copy(o.matrixWorld); m.matrix.copy(o.matrixWorld); ground.add(m); });
 		centre.x = 1e6;
 	}
-	const uMap = { value: new THREE.Vector4(0, 0, 1 / SPAN, 0) }, tLawn = { value: rt.texture }, uLampG = { value: 0 }, meshes = [];
+	const uMap = { value: new THREE.Vector4(0, 0, 1 / SPAN, 0) }, tLawn = { value: rt.texture }, uLampG = { value: 0 }, meshes = [], at = new THREE.Vector3(); let shown = false;
 	const BL = light ? 3 : 5, pos = [], idx = []; // a tuft: blades of five corners, bending outwards
 	for (let b = 0; b < BL; b++) { const o = pos.length / 3; for (const [x, y] of [[-1, 0], [1, 0], [-.7, .55], [.7, .55], [0, 1]]) pos.push(x, y, b); idx.push(o, o + 1, o + 2, o + 2, o + 1, o + 3, o + 2, o + 3, o + 4); }
 	const nl = U.uLampP.value.length;
 	for (const [box, count, tall] of light ? [[34, 7000, 1]] : [[34, 24000, 1], [84, 26000, 1.25]]) {
-		const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
-		const r = new Float32Array(count * 4); for (let i = 0; i < r.length; i++) r[i] = Math.random(); g.setAttribute('seed', new THREE.InstancedBufferAttribute(r, 4)); g.instanceCount = count;
+		const P = new THREE.Float32BufferAttribute(pos, 3), I = new THREE.Uint16BufferAttribute(idx, 1);
 		const m = new THREE.ShaderMaterial({
 			side: THREE.DoubleSide, uniforms: { uWTime: U.uWTime, uWind, uMap, tLawn, uLampG, uKeyDir: U.uKeyDir, uKeyCol: U.uKeyCol, uAmbUp: U.uAmbUp, uAmbLow: U.uAmbLow, uShadowMap: U.uShadowMap, uShadowM: U.uShadowM, uShadowOn: U.uShadowOn, uLampP: U.uLampP, uLampC: U.uLampC, uWet: U.uWet },
 			vertexShader: '#include <common>\n#include <packing>\n' + /* glsl */`
@@ -54,6 +53,7 @@ export function createNature(U, light) {
 					const float B = ${box.toFixed(1)}; gl_Position = vec4(0., 0., 2., 1.); vC = vec3(0.);
 					vec2 p = mod(seed.xy * B - cameraPosition.xz + B * .5, B) - B * .5 + cameraPosition.xz; float d = distance(p, cameraPosition.xz), grow = smoothstep(B * .5, B * .36, d);
 					vec2 u = (p - uMap.xy) * uMap.z + .5; u.y = 1. - u.y; vec4 l = texture2D(tLawn, u); if (l.a < .5 || grow <= 0.) return;
+					vec4 cp = projectionMatrix * viewMatrix * vec4(p.x, l.a - 2., p.y, 1.); vec2 room = abs(cp.xy) - cp.w - .7 * (1. + vec2(projectionMatrix[0][0], projectionMatrix[1][1])); if (max(room.x, room.y) > 0.) return; // out of the picture
 					float a = seed.z * 6.283 + position.z * 2.4, h = (.07 + .11 * seed.w * fract(seed.z * 7.3 + position.z * .37)) * ${tall.toFixed(2)} * grow, y = position.y;
 					vec2 o = vec2(cos(a), sin(a)), side = vec2(-o.y, o.x); vec3 q = vec3(p.x, l.a - 2., p.y);
 					float gust = .5 + .5 * sin(uWTime * 1.7 - dot(p, vec2(.35, .28))) + .35 * sin(uWTime * 5.3 + seed.w * 40.);
@@ -68,17 +68,34 @@ export function createNature(U, light) {
 				}`,
 			fragmentShader: 'varying vec3 vC; void main(){ gl_FragColor = vec4(vC, 1.); }',
 		});
-		const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.userData.skip = true; mesh.renderOrder = 3; meshes.push(mesh);
+		// the lawn is a carpet of N x N squares that wraps around the camera: only squares inside the picture are drawn
+		const N = 4, each = Math.round(count / N / N);
+		for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+			const r = new Float32Array(each * 4); for (let k = 0; k < r.length; k += 4) { r[k] = (i + Math.random()) / N; r[k + 1] = (j + Math.random()) / N; r[k + 2] = Math.random(); r[k + 3] = Math.random(); }
+			const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', P); g.setIndex(I); g.setAttribute('seed', new THREE.InstancedBufferAttribute(r, 4)); g.instanceCount = each;
+			const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.userData.skip = true; mesh.renderOrder = 3; mesh.userData.square = [box, i * box / N, j * box / N, box / N]; meshes.push(mesh);
+		}
+	}
+	const frustum = new THREE.Frustum(), pv = new THREE.Matrix4(), part = new THREE.Box3();
+	// where the square lies around this camera (cut in two or four where it wraps), and whether any of it is in the picture
+	function inView([B, a, b, w], c) {
+		for (let x = a + Math.floor((c.x - B / 2 - a) / B) * B; x < c.x + B / 2; x += B) for (let z = b + Math.floor((c.z - B / 2 - b) / B) * B; z < c.z + B / 2; z += B) {
+			const x0 = Math.max(x, c.x - B / 2), x1 = Math.min(x + w, c.x + B / 2), z0 = Math.max(z, c.z - B / 2), z1 = Math.min(z + w, c.z + B / 2); if (x0 >= x1 || z0 >= z1) continue;
+			const dx = Math.max(x0 - c.x, 0, c.x - x1), dz = Math.max(z0 - c.z, 0, c.z - z1); if (dx * dx + dz * dz > B * B / 4) continue; // the blades end in a circle
+			part.min.set(x0 - .6, -4, z0 - .6); part.max.set(x1 + .6, 320, z1 + .6); if (frustum.intersectsBox(part)) return true;
+		}
+		return false;
 	}
 	return {
 		meshes, trees, survey, uWind,
+		cull(cam) { if (!shown) return; frustum.setFromProjectionMatrix(pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); const c = at.setFromMatrixPosition(cam.matrixWorld); for (const m of meshes) m.visible = inView(m.userData.square, c); },
 		update(r, cam, wx, air, show) {
 			const want = .35 + .45 * Math.min(1, wx.rain) + (wx.rain > 1 ? .7 : 0); uWind.value.z += (want - uWind.value.z) * .01; uLampG.value = air > 0 ? 1 / (air * .22) : 0;
-			show = show && cam.position.y < 45 && ground.children.length > 0; for (const m of meshes) m.visible = show; if (!show) return;
+			show = show && cam.position.y < 45 && ground.children.length > 0; shown = show; if (!show) { for (const m of meshes) m.visible = false; return; }
 			const { x, z } = cam.position; if (Math.hypot(x - centre.x, z - centre.y) < 28) return; centre.set(x, z);
 			plan.position.set(x, 200, z); plan.lookAt(x, 0, z); plan.updateMatrixWorld(); uMap.value.x = x; uMap.value.y = z;
 			const old = r.getRenderTarget(), a = r.getClearAlpha(), ac = r.autoClear; r.getClearColor(clearC); r.setClearColor(0, 0); r.autoClear = true; r.setRenderTarget(rt); r.render(ground, plan); r.setRenderTarget(old); r.setClearColor(clearC, a); r.autoClear = ac;
 		},
-		dispose() { for (const im of given) im.customDepthMaterial = undefined; for (const d of depths.values()) d.dispose(); rt.dispose(); lawn.dispose(); meadow.dispose(); block.dispose(); for (const m of meshes) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); } ground.clear(); },
+		dispose() { for (const im of given) im.customDepthMaterial = undefined; for (const d of depths.values()) d.dispose(); rt.dispose(); lawn.dispose(); meadow.dispose(); block.dispose(); for (const m of meshes) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); } shown = false; ground.clear(); },
 	};
 }

@@ -6,6 +6,7 @@
 import { offshore } from './swim.js';
 import CLIPS from './sounds.json';
 import { assetUrl } from './offline.js';
+import { GEARS } from './drive.js';
 const BASE = 'assets/sound/';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -19,7 +20,6 @@ export const STATIONS = [
 ];
 const MEN = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8'], WOMEN = ['f1', 'f2', 'f3', 'f4', 'f5', 'f6'], COPS = ['p1', 'p2', 'p3'];
 // top of each gear as a share of the car's top speed
-const GEARS = [.15, .29, .46, .68, 1.08];
 const REC_RPM = 2600; // engine speed in the recording
 
 // c: { audio, S, camera, cars, npcs, game, isMobile, player(), rain(), ground(x, z), sea(x, z), sexOf(n), blocked() }
@@ -225,7 +225,7 @@ export function createSound(c) {
 	let gear = 0, rpm = 900, near = [], nearT = 0, stepD = 0, last = null, wasCar = null;
 	function engineRpm(car, dt) {
 		const top = car.V.speed || 40, v = Math.abs(car.vf), th = Math.abs(car.throttle || 0);
-		let g = gear; while (g < 4 && v > top * GEARS[g] * .97) g++; while (g > 0 && v < top * GEARS[g - 1] * .72) g--;
+		let g = car.gearN ?? gear; if (car.gearN == null) while (g < 4 && v > top * GEARS[g] * .97) g++; if (car.gearN == null) while (g > 0 && v < top * GEARS[g - 1] * .72) g--;
 		if (/전기/.test(car.V.name || '')) { gear = 0; rpm += (300 + v / top * 7000 - rpm) * Math.min(1, dt * 8); return rpm; } // no gears
 		if (g !== gear) { if (g > gear && v > 3) play('car', 'gear', { vol: .16 }); gear = g; }
 		const want = Math.max(850 + th * 1500 * (v < 2 ? 1 : .3), 1100 + v / (top * GEARS[g]) * 5000 - (g ? 300 : 900));
@@ -265,7 +265,7 @@ export function createSound(c) {
 			// a motorcycle idles on its own recording
 			let m = motor(pc); if (m.p === 'moto' && m.k === 'ride' && r < (loops.eng?.key === 'idle' ? 2000 : 1500)) m = { ...m, k: 'idle', rpm: 1100, lo: .8, hi: 1.9, vol: 1 };
 			loop('eng', m.p, m.k, (.34 + th * .34 + r / 6500 * .26) * m.vol * (first ? .8 : 1), clamp(r / m.rpm, m.lo, m.hi), 0, (first && !pc.V.bike ? 700 : 1400) + r * .6 + th * 2800);
-			const sl = Math.abs(pc.slip || 0), v = Math.abs(pc.vf), sk = v > 6 ? clamp((pc.drift ? .5 : 0) + (pc.hand ? .45 : 0) + (sl - .14) * 2.5, 0, 1) : 0;
+			const sl = Math.abs(pc.slip || 0), v = Math.abs(pc.vf), sk = pc.skid != null ? (v > 1.5 || pc.spinNow ? pc.skid * (c.rain() ? .35 : 1) : 0) : v > 6 ? clamp((pc.drift ? .5 : 0) + (pc.hand ? .45 : 0) + (sl - .14) * 2.5, 0, 1) : 0;
 			loop('skid', 'car', 'skid', sk * .55, .9 + v * .006, 0, 9000);
 		} else if (!pc?.V.light) { quiet('eng'); quiet('skid'); }
 		// the closest other things that move: cars, and the police helicopter

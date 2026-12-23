@@ -191,7 +191,8 @@ export function act(owner, a) { const m = state(modelOf(owner)); m.act = a; m.ac
 // how far in front of the feet the head of a swimmer is
 export const headAhead = h => (h.userData.mo?.sw || 0) * (h.userData.mo?.swv || 0) * .85;
 // 2 = shot and still on the feet, 1 = in pain on the ground, 0 = neither
-export function suffering(owner) { const m = modelOf(owner).userData.mo; return !m ? 0 : m.die && m.die !== 'done' ? 2 : m.rag && clock < (m.writhe || 0) ? 1 : 0; }
+export const suffering = owner => hurting(modelOf(owner).userData.mo);
+export function hurting(m) { return !m ? 0 : m.die && m.die !== 'done' ? 2 : m.rag && clock < (m.writhe || 0) ? 1 : 0; }
 // where a fallen body's chest rests, once it has come to a stop
 export function restsAt(owner) { const R = modelOf(owner).userData.mo?.rag; return R && (R.asleep || R.age > 1.4) ? RD.chest(R) : null; }
 export const lying = owner => !!modelOf(owner).userData.mo?.rag;
@@ -353,7 +354,7 @@ export function seat(h, s, K) {
 		reach(B.armL, B.foreL, B.handL, l[0], l[1] + .045, l[2] - .075, 1, -.6, -.3); reach(B.armR, B.foreR, B.handR, r[0], r[1] + .045, r[2] - .075, -1, -.6, -.3);
 	}
 	if (s.lap) { reach(B.armL, B.foreL, B.handL, .12, .13, .34, 1, -.5, -.5); reach(B.armR, B.foreR, B.handR, -.12, .13, .34, -1, -.5, -.5); } // a passenger: hands on the thighs
-	const w = s.wheel; if (w) { const a = clamp(m.st * 2.2, -1.1, 1.1), r = s.bike ? .28 : .165, c = Math.cos(a) * r, n = Math.sin(a) * r; reach(B.armL, B.foreL, B.handL, w.x + c, w.y - n + .02, w.z - .06, .7, -1, -.1); reach(B.armR, B.foreR, B.handR, w.x - c, w.y + n + .02, w.z - .06, -.7, -1, -.1); }
+	const w = s.wheel; if (w) { const a = clamp(m.st * 2.2, -1.1, 1.1), r = s.bike ? .28 : .165, c = Math.cos(a) * r, n = Math.sin(a) * r; reach(B.armL, B.foreL, B.handL, w.x + c, w.y + n + .02, w.z - .06, .7, -1, -.1); reach(B.armR, B.foreR, B.handR, w.x - c, w.y - n + .02, w.z - .06, -.7, -1, -.1); }
 	m.q.set(W); m.p[0] = P[0]; m.p[1] = P[1]; m.p[2] = P[2]; m.gun = 0; m.leftGrip = 0; return true;
 }
 // where the eyes are, in the body's space (height above the feet)
