@@ -1,7 +1,7 @@
 // How aircraft fly (v1.30). Arcade model in the style of mouse-aim flight games: the player points, the aircraft flies there.
 //  - mouse / right thumb moves an aim point; the nose chases it and the wings bank by themselves
 //  - keys and the touch stick turn directly; letting go levels the wings
-//  - W full speed, nothing = cruise, S slow down (slower = tighter turns), SHIFT / N = boost
+//  - planes speed up only while W or boost is held, keep their speed when it is let go, and S brakes down to a standstill in the air
 //  - close to the ground the nose is held up, unless S is held to land
 import * as THREE from 'three';
 import { groundY, world, MAP } from './world.js';
@@ -64,12 +64,13 @@ export function createFlight(ctx) {
 	}
 
 	function plane(u, dt) {
-		const D = u.D, inp = readInput(u, dt), ground = ctx.ground(u.pos), alt = u.pos.y - ground, slowest = D.vto * .8, landing = inp.gas < 0;
-		// ---- speed: always recovers by itself, there is no stall to fight with
-		const want = u.boosting ? D.boost : u.air ? (inp.gas > 0 ? D.max : landing ? (alt < 60 ? slowest : D.min) : D.cruise) : inp.gas > 0 ? D.max : 0;
+		const D = u.D, inp = readInput(u, dt), ground = ctx.ground(u.pos), alt = u.pos.y - ground, landing = inp.gas < 0;
+		// ---- speed: only the throttle adds any, letting go keeps it, and there is no stall: at zero it hangs in the air
+		const want = u.boosting ? D.boost : u.air ? (inp.gas > 0 ? D.max : landing ? 0 : Math.min(u.v, D.max)) : inp.gas > 0 ? D.max : 0;
 		const A = D.acc * (u.boosting ? 1.8 : 1) * (u.air ? 1 : .5);
-		u.v += clamp((want - u.v) * 1.6, u.air ? -A * 1.2 : landing ? -45 : -9, A) * dt - (u.air ? Math.sin(u.pitch) * D.acc * .12 * dt : 0);
-		u.v = Math.max(0, u.v); u.thr = lerp(u.thr, clamp(want / D.max, .12, 1), ease(4, dt));
+		u.v += clamp((want - u.v) * 1.6, u.air ? -A * 1.2 : landing ? -45 : -9, A) * dt;
+		u.v = u.air && landing && u.v < 1 ? 0 : Math.max(0, u.v); u.thr = lerp(u.thr, clamp(want / D.max, .12, 1), ease(4, dt));
+		const hang = u.air ? 1 - clamp(u.v / (D.vto * .8), 0, 1) : 0; // 1 = standing still in the air
 		// ---- attitude
 		if (!u.air) {
 			const r = 1.1 * clamp(u.v / 7, 0, 1) * lerp(1, .35, clamp(u.v / D.vto, 0, 1));
@@ -84,15 +85,24 @@ export function createFlight(ctx) {
 			if (u.pos.y > 850) u.aimP = Math.min(u.aimP, 0);
 			// ground assist: never dives into the ground; with S held it comes down gently and touches down
 			const sink = landing ? 2.5 + alt * .7 : Math.max(0, alt - 7) * 1.15, lo = -Math.asin(clamp(sink / Math.max(u.v, 1), 0, 1));
-			if (landing && alt < 30 && !inp.mouse && inp.pitch <= 0 && u.aimP < .12) u.aimP = Math.min(u.aimP, Math.max(lo, -.12));
+			if (landing && alt < 30 && !inp.mouse && inp.pitch <= 0 && u.aimP < .12) u.aimP = lerp(Math.min(u.aimP, Math.max(lo, -.12)), 0, hang);
 			u.aimP = Math.max(u.aimP, lo);
 			steer(u, dt, inp, rate, D.pitchR * agile, D.resp);
 			u.a += u.wa * dt / Math.max(.45, Math.cos(u.pitch)); u.pitch = clamp(Math.max(u.pitch + u.wp * dt, lo), -1.35, 1.35);
-			u.roll = lerp(u.roll, clamp(-u.wa / rate, -1, 1) * (alt < 6 ? .25 : D.bank), ease(D.resp * .9, dt));
+			u.roll = lerp(u.roll, clamp(-u.wa / rate, -1, 1) * (alt < 6 ? .25 : D.bank * (1 - hang * .7)), ease(D.resp * .9, dt));
 		}
+		// slow or stopped: the up and down keys (or the stick) lift and lower it, and S close to the ground sets it down
+		if (hang) {
+			const up = (inp.pitch * 12 - (landing && alt < 40 && inp.pitch <= 0 ? 2 + alt * .3 : 0)) * hang; u.lift = lerp(u.lift || 0, up, ease(4, dt)); const y = u.pos.y;
+			u.pos.y = Math.max(ground, y + Math.max(u.lift, -(1.5 + alt)) * dt); if (ctx.hits(u.pos, 2.2)) {
+				u.pos.y = y; const down = u.lift < 0; u.lift = 0;
+				if (down && !u.spot) for (let k = 0; k < 24 && !u.spot; k++) { const r = 3 + (k >> 3) * 3, q = new V3(u.pos.x + Math.cos(k * .785) * r, y, u.pos.z + Math.sin(k * .785) * r); if (!ctx.hits(q, 2.4) && !ctx.hits(q.clone().setY(ctx.ground(q) + .3), 2.4)) u.spot = q; } // a lamp post or tree below: ease over to a clear place beside it
+				if (down && u.spot) { const d = u.spot.clone().setY(y).sub(u.pos); u.pos.add(d.clampLength(0, 5 * dt)); }
+			} else u.spot = null;
+		} else { u.lift = 0; u.spot = null; }
 		// ---- move, in short steps so that nothing is skipped at high speed
 		const f = dirOf(u.a, u.pitch), dist = u.v * dt, n = Math.max(1, Math.ceil(dist / 3));
-		for (let i = 0; i < n; i++) { u.pos.addScaledVector(f, dist / n); if (ctx.hits(u.pos, 2.2)) { if (!D.tough) { ctx.crash(u); return null; } u.pos.addScaledVector(f, -dist / n); u.pos.y += dist / n; u.aimP = Math.max(u.aimP, .35); if (!(u.bumpT > ctx.game.time)) { u.bumpT = ctx.game.time + .5; ctx.shake(.5); ctx.thud?.(.7); } } } // a tough one slides up the wall and over it
+		for (let i = 0; i < n; i++) { u.pos.addScaledVector(f, dist / n); if (ctx.hits(u.pos, 2.2)) { if (u.air && u.v < 14) { u.pos.addScaledVector(f, -dist / n); u.v = 0; ctx.shake(.3); break; } if (!D.tough) { ctx.crash(u); return null; } u.pos.addScaledVector(f, -dist / n); u.pos.y += dist / n; u.aimP = Math.max(u.aimP, .35); if (!(u.bumpT > ctx.game.time)) { u.bumpT = ctx.game.time + .5; ctx.shake(.5); ctx.thud?.(.7); } } } // a tough one slides up the wall and over it
 		const g2 = ctx.ground(u.pos);
 		if (!u.air) u.pos.y = g2;
 		else if (u.pos.y <= g2 + .05) {

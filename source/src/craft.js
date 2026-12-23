@@ -187,15 +187,15 @@ export function createCraft(ctx) {
 	const HELP = {
 		boat: '보트 · 가속/후진: W·S (엑셀·브레이크) · 방향: A·D (운전대) · 부두·해변에서 F로 내리기',
 		heli: '마우스로 방향 · W·S 앞뒤 · SPACE 상승 · C 하강 · SHIFT 부스트 · 손을 떼면 제자리 비행',
-		plane: '마우스로 가리키는 곳으로 날아가요 · W 가속 · S 감속·착륙 · SHIFT 부스트 · 속도가 붙으면 저절로 이륙',
+		plane: '마우스로 가리키는 곳으로 날아가요 · W를 누를 때만 가속 · S 감속, 공중 정지, 땅 가까이에서는 착륙 · SHIFT 부스트 · 속도가 붙으면 저절로 이륙',
 		gunship: '마우스로 조준 · W·S 앞뒤 · SPACE 상승 · C 하강 · SHIFT 부스트 · 좌클릭 기관포 · 우클릭 로켓 · G 플레어',
-		devjet: '안 부서지는 기체 · 좌클릭 기관포 · 우클릭 미사일 12발(누르고 있으면 계속) · B 핵폭탄(누르고 있으면 계속) · SHIFT 부스트 · W 가속 · S 감속·착륙 · G 플레어',
-		jet: '마우스로 조준한 곳으로 날아가요 · W 가속 · S 감속·착륙 · SHIFT 부스트 · 좌클릭 기관포 · 우클릭 미사일 · G 플레어',
-		bomb: '마우스로 가리키는 곳으로 날아가요 · W 가속 · S 감속·착륙 · 좌클릭 폭탄 (빨간 원에 떨어져요) · 우클릭 폭격 조준 · B 융단폭격 · G 플레어',
+		devjet: '안 부서지는 기체 · 좌클릭 기관포 · 우클릭 미사일 12발(누르고 있으면 계속) · B 핵폭탄(누르고 있으면 계속) · SHIFT 부스트 · W를 누를 때만 가속 · S 감속, 공중 정지, 땅 가까이에서는 착륙 · G 플레어',
+		jet: '마우스로 조준한 곳으로 날아가요 · W를 누를 때만 가속 · S 감속, 공중 정지, 땅 가까이에서는 착륙 · SHIFT 부스트 · 좌클릭 기관포 · 우클릭 미사일 · G 플레어',
+		bomb: '마우스로 가리키는 곳으로 날아가요 · W를 누를 때만 가속 · S 감속, 공중 정지, 땅 가까이에서는 착륙 · 좌클릭 폭탄 (빨간 원에 떨어져요) · 우클릭 폭격 조준 · B 융단폭격 · G 플레어',
 	};
 	const TOUCH_HELP = {
 		heli: '왼쪽 스틱: 앞뒤·회전 · 상승/하강 버튼 · 화면을 끌어도 방향이 바뀌어요 · 손을 떼면 제자리 비행',
-		plane: '왼쪽 스틱으로 조종 · 엑셀을 누르면 저절로 이륙 · 브레이크를 누르고 있으면 착륙 · 부스트로 더 빨리',
+		plane: '왼쪽 스틱으로 조종 · 엑셀을 누를 때만 빨라지고 저절로 이륙 · 브레이크로 공중 정지, 땅 가까이에서는 착륙 · 부스트로 더 빨리',
 	};
 	function board_(u) {
 		const g = ctx.game;
@@ -224,14 +224,15 @@ export function createCraft(ctx) {
 			}
 		}
 		p.vel?.set(0, 0, 0); p.model.visible = true; p.yaw = p.camYaw = u.a; flight.off(u); ring.visible = false; ctx.game.ride = null; ctx.camState.snap = true; ctx.game.objOverride = null;
-		if (force && u.air) u.ghost = 25; // nobody at the controls: it glides on and comes down by itself
+		if (force && u.air) { u.ghost = 25; u.fall = 0; } // nobody at the controls: it glides on and comes down by itself
 	}
 	const velOf = u => u.D.kind === 'heli' ? u.vel.clone() : new V3(Math.sin(u.a) * Math.cos(u.pitch), Math.sin(u.pitch), Math.cos(u.a) * Math.cos(u.pitch)).multiplyScalar(u.v);
 	function bail(u) { const v = velOf(u); leave(true); eject.start(u, v); ctx.toast('비상 탈출! 낙하산은 저절로 펴져요 · SPACE로 먼저 펼 수 있어요'); }
 	// an abandoned aircraft
 	function drift(u, dt) {
 		u.ghost -= dt; u.pitch = Math.max(-.7, u.pitch - dt * .22); u.roll += dt * .35; u.rpm = Math.max(0, u.rpm - dt * .1);
-		if (u.D.kind === 'heli') u.vel.y = Math.max(-30, u.vel.y - 9 * dt); const v = velOf(u), n = Math.max(1, Math.ceil(v.length() * dt / 4)); let hit = u.ghost <= 0;
+		if (u.D.kind === 'heli') u.vel.y = Math.max(-30, u.vel.y - 9 * dt); const v = velOf(u); if (u.D.kind === 'plane') v.y -= u.fall = Math.min(40, (u.fall || 0) + 9 * dt); // also one that was standing still
+		const n = Math.max(1, Math.ceil(v.length() * dt / 4)); let hit = u.ghost <= 0;
 		for (let i = 0; i < n && !hit; i++) { u.pos.addScaledVector(v, dt / n); hit = u.pos.y <= Math.max(groundY(u.pos.x, u.pos.z), WATER_Y) + .3 || hitsSolid(u.pos, 2); }
 		if (!hit) { if (u.obj.userData.parts) fx.tick(u.obj, { v: u.v, g: .2, boost: 0, gear: 0, bay: 0, alt: 0 }, dt); return; }
 		ctx.blast?.(u.pos.clone(), u.D.weapon ? 18 : 10, u.D.weapon ? 400 : 200); respawn(u.type);
@@ -422,7 +423,7 @@ export function createCraft(ctx) {
 		if (D.weapon === 'bomb') bombSight(u, f);
 		mend(u, dt);
 		weapons(u, dt, f);
-		ctx.setSpeedInfo(`<b>${D.name}</b>${u.air ? `${Math.round(u.v * 3.6)} km/h · 고도 ${Math.round(u.pos.y - groundY(u.pos.x, u.pos.z))}m${boostTxt(u)}` : `W(엑셀)를 누르고 있으면 이륙 · ${Math.round(u.v * 3.6)} km/h`}${armsTxt(u)}`);
+		ctx.setSpeedInfo(`<b>${D.name}</b>${u.air ? `${u.v < 1 ? '공중 정지' : Math.round(u.v * 3.6) + ' km/h'} · 고도 ${Math.round(u.pos.y - groundY(u.pos.x, u.pos.z))}m${boostTxt(u)}` : `W(엑셀)를 누르고 있으면 이륙 · ${Math.round(u.v * 3.6)} km/h`}${armsTxt(u)}`);
 	}
 	function update(dt) {
 		updateShells(dt); fx.update(dt); devJetTick(dt);
