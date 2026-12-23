@@ -1,6 +1,7 @@
 // A living face on the skinned bodies: blinking, eyes that wander, a mouth that moves with the voice, fear, anger, pain and death.
 // Only the face bones, only on people close enough to see it. The body belongs to motion.js, which also turns the head.
 import * as THREE from 'three';
+import { hurting } from './motion.js';
 
 const NAMES = { eyeL: 'LEye', eyeR: 'REye', topL: 'LEyeBlinkTop', topR: 'REyeBlinkTop', botL: 'LEyeBlinkBottom', botR: 'REyeBlinkBottom', jaw: 'MJaw', lip: 'MBottomLip', up: 'MUpperLip', corL: 'LMouthCorner', corR: 'RMouthCorner', inL: 'LInnerEyebrow', inR: 'RInnerEyebrow', midB: 'MMiddleEyebrow', outL: 'LOuterEyebrow', outR: 'ROuterEyebrow' };
 const _q = new THREE.Quaternion(), _e = new THREE.Euler(), rnd = (a, b) => a + Math.random() * (b - a);
@@ -30,7 +31,7 @@ export function face(F, u, s = {}, now = performance.now() / 1000) {
 	if (!u.lodD) { if (!F.rest) { F.rest = true; F.gx = F.gy = F.brow = F.frown = F.pain = 0; apply(F, 0, 0); } return; }
 	F.rest = false; const m = u.mo || {}, dt = Math.min(.1, now - F.last); if (dt <= 0) return; F.last = now; F.t += dt;
 	const ease = (k, to, sp) => { F[k] += (to - F[k]) * Math.min(1, dt * sp); };
-	if (s.dead) { // the eyes stay half open and look at nothing, the jaw goes slack
+	if (s.dead && !hurting(m)) { // no longer staggering or writhing: the eyes stay half open and look at nothing, the jaw goes slack
 		F.lid += (.45 - F.lid) * Math.min(1, dt * 3); F.open += (.07 - F.open) * Math.min(1, dt * 2); ease('gx', 0, 2); ease('gy', -.08, 2); ease('brow', 0, 3); ease('frown', 0, 3); ease('pain', 0, 2); ease('wide', 0, 3);
 		apply(F, F.lid, F.open); return;
 	}

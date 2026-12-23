@@ -1,5 +1,6 @@
 // Races against three other drivers: up the mountain road, down it again, and two laps of the circuit.
-// The others are real cars with the same physics as the player's; drive() below only works their pedals and wheel.
+// The others are real cars; drive() below only works their pedals and wheel. Their V is set so that they pull and brake
+// about as hard as the player's rental car does on its tyres (drive.js).
 import * as THREE from 'three';
 import { world } from './world.js';
 
@@ -26,7 +27,7 @@ export function createRally(c) {
 		let b = o.i, bd = 1e9; for (let k = -6; k <= wide; k++) { const i = o.i + k; if (!C.loop && (i < 0 || i >= C.N)) continue; const p = C.g(((i % C.N) + C.N) % C.N), d = Math.hypot(p[0] - x, p[1] - z); if (d < bd) { bd = d; b = i; } }
 		o.off = bd; if (bd < C.half + 9) o.i = b;
 	}
-	const put = (car, C, i, side) => { const k = ((i % C.N) + C.N) % C.N, [x, z] = C.g(k), a = C.dir(k); car.pos.set(x - Math.cos(a) * side, 0, z + Math.sin(a) * side); car.pos.y = c.groundY(car.pos.x, car.pos.z); car.a = a; car.vel.set(0, 0); car.vf = 0; car.steerA = car.steer = 0; car.drift = 0; car.tilt = 0; car.sync(); };
+	const put = (car, C, i, side) => { const k = ((i % C.N) + C.N) % C.N, [x, z] = C.g(k), a = C.dir(k); car.pos.set(x - Math.cos(a) * side, 0, z + Math.sin(a) * side); car.pos.y = c.groundY(car.pos.x, car.pos.z); car.a = a; car.vel.set(0, 0); car.vf = 0; car.steerA = car.steer = car.yawV = 0; car.drift = 0; car.tilt = 0; car.sync(); };
 
 	function drive(o, dt) {
 		const C = R.C, k = o.car, x = k.pos.x, z = k.pos.z; k.health = 100; follow(o, x, z, C);
@@ -35,7 +36,7 @@ export function createRally(c) {
 		let side = o.side; for (const w of cars) if (w !== k) { const dx = w.pos.x - x, dz = w.pos.z - z, f = dx * Math.sin(k.a) + dz * Math.cos(k.a); if (f > 0 && f < 12 && Math.hypot(dx, dz) < 13) side = (-(dx * Math.cos(k.a)) + dz * Math.sin(k.a)) > 0 ? -C.half * .5 : C.half * .5; } // somebody ahead: take the other half of the road
 		o.now = (o.now ?? side) + clamp(side - (o.now ?? side), -dt * 3, dt * 3);
 		const diff = wrapA(Math.atan2(p[0] - Math.cos(a) * o.now - x, p[1] + Math.sin(a) * o.now - z) - k.a);
-		k.steer = clamp(-diff * 2.6, -1, 1); const lead = (o.i - R.me.i) * STEP, tie = clamp(1 - lead / 420, .8, 1.14); let goal = Math.min(C.V[at(i + 1)], C.V[at(i + 3)]) * o.skill * tie; if (Math.abs(diff) > .5) goal = Math.min(goal, 9); if (o.i >= C.total) goal = C.loop ? 14 : 0;
+		k.steer = clamp(-diff * 2.6, -1, 1); const lead = (o.i - R.me.i) * STEP, tie = clamp(1 - lead / 420, .8, 1.14); let goal = Math.min(C.V[at(i + 1)], C.V[at(i + 3)]) * o.skill * tie; goal *= Math.sqrt(c.wet()); if (Math.abs(diff) > .5) goal = Math.min(goal, 9); if (o.i >= C.total) goal = C.loop ? 14 : 0;
 		k.throttle = clamp((goal - k.vf) * .5, -1, 1); k.ai.queue = false;
 		o.stuck = R.t > 1 && v < 1.5 && o.i < C.total ? (o.stuck || 0) + dt : 0; if (o.stuck > 2 || o.off > C.half + 5) { o.stuck = 0; put(k, C, o.i, o.side * .5); k.vel.set(Math.sin(k.a) * 6, Math.cos(k.a) * 6); }
 		if (o.i >= C.total && o.end == null) { o.end = R.t; R.done++; }
@@ -47,7 +48,7 @@ export function createRally(c) {
 		car.ap = null; car.gear = 'D'; car.health = Math.max(car.health, 100); car.wrecked = false; car.racing = true; const base = C.loop ? 0 : 12, w = C.half * .45;
 		R = { C, car, h0: car.health, t: -3.6, me: { i: base }, foes: [], done: 0, beep: 4 }; put(car, C, base, -w);
 		for (const o of cars.slice()) if (o !== car && !o.owned && !o.modeCar && Math.hypot(o.pos.x - car.pos.x, o.pos.z - car.pos.z) < 45) { if (o.ai?.mode === 'traffic') c.spawnTraffic(o, true); else if (o.oneOff) o.remove(); }
-		RIVALS.forEach(([type, col, name], k) => { const o = { name, skill: [.94, .87, .8][k], side: (k % 2 ? -1 : 1) * w * .8 }, i = base + [0, 3, 3][k], f = new c.Car(type, col, 0, 0, 0, { ai: { mode: 'racer' }, driver: 'npc' }); f.V = { ...f.V, speed: 62, acc: 15, grip: 9, brake: 24 }; f.modeCar = f.racing = true; f.ai.drive = dt => R && drive(o, dt); o.car = f; o.i = i; put(f, C, i, k === 0 ? w : k === 1 ? -w : w); R.foes.push(o); });
+		RIVALS.forEach(([type, col, name], k) => { const o = { name, skill: [.94, .87, .8][k], side: (k % 2 ? -1 : 1) * w * .8 }, i = base + [0, 3, 3][k], f = new c.Car(type, col, 0, 0, 0, { ai: { mode: 'racer' }, driver: 'npc' }); f.V = { ...f.V, speed: 62, acc: 11, grip: 9, brake: 17 }; f.modeCar = f.racing = true; f.ai.drive = dt => R && drive(o, dt); o.car = f; o.i = i; put(f, C, i, k === 0 ? w : k === 1 ? -w : w); R.foes.push(o); });
 		c.snap(); c.toast(`🏁 ${C.name} · 상대 3명${C.loop ? ` · ${C.laps}바퀴` : ''}`);
 	}
 	function clean() { const r = R; R = null; if (r) { r.car.racing = false; if (!r.car.wrecked) { r.car.health = Math.max(r.car.health, r.h0); r.car.damage = 100 - r.car.health; } } if (gate) gate.visible = false; if (r) for (const o of r.foes) o.car.remove(); }

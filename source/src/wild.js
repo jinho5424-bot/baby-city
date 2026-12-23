@@ -21,7 +21,7 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute, 
 	function route(k, goal) {
 		const P = onStreet(k.pos.x, k.pos.z), f = k.fwd, V = 40, dist = new Map(), open = [], key = (i, j, d) => (i * NZ + j) * 4 + d;
 		const behind = d => { const c = DIRS[d][0] * f.x + DIRS[d][1] * f.y; return c < -.3 ? 4 + Math.abs(k.vf) * .3 : c < .5 ? 1 : 0; };
-		const early = run => k.vf * k.vf > CORNER * 24 + 2 * (k.V.brake || 20) * .8 * Math.max(0, run - 20) ? 900 : 0; // too fast to make that corner
+		const early = run => k.vf * k.vf > CORNER * grip(k) * 24 + 2 * (k.V.brake || 20) * grip(k) * .8 * Math.max(0, run - 20) ? 900 : 0; // too fast to make that corner
 		const put = (i, j, d, c, from, run) => { const q = key(i, j, d), o = dist.get(q); if (o && o.c <= c) return; const s = { i, j, d, c, from, run }; dist.set(q, s); open.push(s); };
 		let best = null;
 		const finish = (s, d, c) => { if (!best || c < best.c) best = { c, s }; };
@@ -46,7 +46,8 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute, 
 		return pts;
 	}
 
-	const brakes = k => (k.V.brake || 20) + (k.V.bike ? 0 : HAND);
+	const grip = k => k.wet || 1; // rain
+	const brakes = k => (k.V.brake || 20) * grip(k) + (k.V.bike ? 0 : HAND);
 	// the driving line: straight down the middle between both lanes, swinging wide before a corner and cutting it
 	function line(pts, k, vTop, end, corner) {
 		const V = []; // drop doubled points and the ones we just drive straight past
@@ -93,7 +94,7 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute, 
 		return P;
 	}
 
-	const ahead = k => k.vf * k.vf / (2 * (k.V.brake || 20) * .72) + 90; // look this far ahead before the route runs out
+	const ahead = k => k.vf * k.vf / (2 * (k.V.brake || 20) * grip(k) * .72) + 90; // look this far ahead before the route runs out
 	function plan(k, ai) {
 		if (S.waypoint) ai.fin = false;
 		const wp = S.waypoint || (ai.fin ? { x: ai.wpx, z: ai.wpz } : null); let goal;
@@ -104,7 +105,7 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute, 
 			goal = ai.roam;
 		}
 		const pts = route(k, goal);
-		ai.path = line(pts, k, k.V.speed * 1.5, !!wp, ai.law ? CORNER_LAW : CORNER); ai.stops = ai.law ? stops(pts, ai.path) : []; ai.at = 0; ai.planT = game.time; ai.wpx = wp?.x; ai.wpz = wp?.z; ai.lat = null; ai.thinkT = 0;
+		ai.path = line(pts, k, k.V.speed * 1.5, !!wp, (ai.law ? CORNER_LAW : CORNER) * grip(k)); ai.stops = ai.law ? stops(pts, ai.path) : []; ai.at = 0; ai.planT = game.time; ai.wpx = wp?.x; ai.wpz = wp?.z; ai.lat = null; ai.thinkT = 0;
 		onRoute?.(pts);
 	}
 
