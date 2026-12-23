@@ -64,6 +64,8 @@ import { createExplosives } from './explosives.js';
 import { createDevItems } from './devitems.js';
 import { createDevCar } from './devcar.js';
 import { whichCode, DEV_ID } from './codes.js';
+import * as DV from './drive.js';
+import { patchAt } from './land.js';
 
 const $ = id => document.getElementById(id);
 const V3 = THREE.Vector3;
@@ -94,7 +96,7 @@ function stripDev() { MD.WEAPONS.forEach((w, i) => { if (w.dev && !S.admin) S.we
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.12.0 「비틀비틀」';
+const GAME_VERSION = 'v2.13.1 「아픈 표정」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -223,6 +225,7 @@ function makeWater() {
 	waterSimple.material.normalMap.repeat.set(450, 450);
 	waterSimple.rotation.x = -Math.PI / 2; waterSimple.position.copy(water.position); waterSimple.userData.water = true;
 	scene.add(waterSimple);
+	water.renderOrder = waterSimple.renderOrder = .7; // under everything: after the city and its ground
 }
 makeWater();
 const waterFx = SW.createWaterFx(scene);
@@ -385,7 +388,10 @@ const snd = createSound({
 		const i = n.model?.userData.rig?.idx; if (i == null) return (n.avSeed | 0) % 2 ? 'm' : 'f';
 		const x = AS.PEOPLE_LABELS[i < 0 ? -1 - i : i].startsWith('여자') ? 'f' : 'm'; sexes.set(n, x); return x;
 	},
-	ground(x, z) {
+	ground: groundKind,
+	sea: (x, z) => shore(x, z),
+});
+function groundKind(x, z) {
 		if (SP.inSpace(x)) return 'grass';
 		const s = surf(x, z); if (s === SURF.ROAD || s === SURF.WALK || s === SURF.BRIDGE || s === SURF.PIER) return 'hard';
 		if (s === SURF.LOW) return 'gravel'; if (s === SURF.PATCH) return 'grass';
@@ -393,9 +399,16 @@ const snd = createSound({
 		const b = world.bounds; if (x < b.X0 || x > b.X1 || z < b.Z0 || z > b.Z1) return shore(x, z) > .85 ? 'gravel' : 'grass';
 		const L = world.lots.find(q => x >= q.x0 && x <= q.x1 && z >= q.z0 && z <= q.z1);
 		return ({ park: 'grass', woods: 'grass', farm: 'grass', pitch: 'grass', homes: 'grass', home: 'grass', beach: 'gravel' })[L?.special] || 'hard';
-	},
-	sea: (x, z) => shore(x, z),
-});
+}
+// what the tyres stand on: mu = grip, soft = how much it holds a car back, rough = bumps in metres, y = height of the drawn surface (for tyre marks)
+const TARMAC = { mu: 1, soft: 0, rough: .004, y: (x, z) => groundY(x, z) + .03 }, TRACK = { ...TARMAC, rough: .002, y: () => CURB + .085 }, HILLROAD = { ...TARMAC, y: (x, z) => groundY(x, z) + .125 };
+const GRASS = { mu: .66, soft: 1.3, rough: .022, y: groundY }, GRAVEL = { mu: .6, soft: 2, rough: .017, y: groundY };
+function carSurface(x, z) {
+	const s = surf(x, z); if (!SP.inSpace(x) && (s === SURF.ROAD || s === SURF.WALK || s === SURF.BRIDGE || s === SURF.PIER)) return TARMAC;
+	if (s === SURF.PATCH) { const p = patchAt(x, z); return p?.path && p.near(x, z)[0] < 4.8 ? HILLROAD : GRASS; }
+	if (world.circuit && districtAt(x, z)?.[0] === 'circuit') { if (world.circuit.path.some(q => (q[0] - x) ** 2 + (q[1] - z) ** 2 < 49)) return TRACK; return GRASS; }
+	const k = groundKind(x, z); return k === 'grass' ? GRASS : k === 'gravel' ? GRAVEL : TARMAC;
+}
 const SOFT = new Set(['mountain', 'lakepark', 'drill', 'army', 'paddy', 'farmland', 'village', 'golf', 'wind', 'ranch', 'forest', 'rock', 'island', 'central', 'airport']); // districts one walks on grass or earth
 // 0 in town, 1 at the water's edge and beyond
 function shore(x, z) {
@@ -585,7 +598,7 @@ function onEscape() {
 
 // ================================================================ game state
 const game = { started: false, time: 0, paused: false, fading: false, wanted: 0, heat: 0, lastSeen: 0, escape: 0, crimeFlash: 0, job: null, dead: false, hurt: 0, msgT: 0, hitMark: 0 };
-const cars = [], npcs = [], effects = [], decals = [];
+const cars = [], npcs = [], effects = [], decals = []; let marks = null; // tyre marks
 const AIVOICE = { fn: (n, kind) => snd.voice(n, kind) }; // (person, kind) => plays a spoken line
 let player, tutCar = null;
 const tut = { on: false, i: 0, look: 0, walk: 0, run: 0, jumps: 0, views: 0, hits: 0, photo: false, t: 0 };
@@ -612,6 +625,7 @@ function buildEverything() {
 		AS.swapTextures(world);
 	}
 	HS.attach(world, scene);
+	marks = DV.createMarks(scene, isMobile ? 300 : 900);
 	buildGrid();
 	fxi = createImpact({ scene, camera, mobile: isMobile, cars, player: () => player, remotes: () => online.on ? online.remotes() : [], smoke, $, sfx: { at: snd.at, thud: sfxThud, glass: sfxGlass, metal: sfxMetal, tick: k => sfxTone(k === 'kill' ? 520 : k === 'head' ? 1500 : 1050, k === 'kill' ? .09 : .03, 'triangle', k === 'kill' ? .12 : .07), shake: v => { game.shake = Math.max(game.shake || 0, v); } } });
 	craft = createCraft({
@@ -666,6 +680,7 @@ function buildEverything() {
 	});
 	biz.place(doorsteps);
 	trips = createTrips({
+		wet: () => wetGrip(),
 		scene, camera, S, game, player: () => player, keys, pressed, mouse, touchState, isTouch: () => isTouch, view: () => S.view, toast, fmt, save, setWaypoint, phonePage, phoneBtn, closePhone, blocked: blockedWhy,
 		cars, Car, board: c => boardCar(c), spawnTraffic, online, army: () => modes.locals.army, alarm: g => modes.locals.alarm(g), eject: () => craft.eject, raySolids, aimRay, tracer, night: () => night.value,
 		tone: sfxTone, thud: sfxThud, sfx: f => sfxTone(f, .16, 'sine', .1), shotSound: at => sfxShot('pistol', .35, 'pistol', true, at), snap: () => { camState.snap = true; }, shake: v => { game.shake = Math.max(game.shake || 0, v); },
@@ -684,7 +699,7 @@ function buildEverything() {
 const markers = []; let jobMarker, tutMarker;
 function makeMarker(pos, color, kind) {
 	const group = new THREE.Group();
-	const beamMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .25, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+	const beamMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .25, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, forceSinglePass: true });
 	const beam = new THREE.Mesh(new THREE.CylinderGeometry(.55, .55, 40, 24, 1, true), beamMat); beam.position.y = 20;
 	const ring = new THREE.Mesh(new THREE.TorusGeometry(1.1, .05, 8, 48), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .9, blending: THREE.AdditiveBlending, depthWrite: false })); ring.rotation.x = Math.PI / 2; ring.position.y = .25;
 	group.add(beam, ring); group.position.copy(pos); group.userData.skip = true;
@@ -731,10 +746,35 @@ class Car {
 		if (this.V.bike) return [[this.pos.x, this.pos.z]];
 		return [[this.pos.x + f.x * o, this.pos.z + f.y * o], [this.pos.x - f.x * o, this.pos.z - f.y * o]];
 	}
+	// the player's own hands on the wheel: tyres, weight and springs (drive.js)
+	handled(dt) {
+		const V = this.V, nl = V.nitro || 1, bad = this.health <= 0 ? .2 : 1, sf = carSurface(this.pos.x, this.pos.z), wet = this.wet || 1;
+		(V.bike ? DV.stepBike : DV.stepCar)(this, dt, { surface: sf, wet, hold: this.skillGrip || 1, maxS: V.speed * bad * (this.nosOn ? 1.1 + nl * .03 : 1), boost: this.nosOn ? 1.25 + nl * .1 : 1 });
+		this.pos.x += this.vel.x * dt; this.pos.z += this.vel.y * dt; this.lastVf = this.vf; this.rough = sf.rough;
+		marks.lay(this, sf.y, sf.mu < 1 ? 0 : this.slideNow * (wet < 1 ? .35 : 1), !(this.hand || this.spinNow > 0 || this.drift) || this.brk > .5, V.W * .11);
+	}
 	update(dt) {
 		if (this.V.light && !this.driver && this.vel.lengthSq() < 1e-4 && this.pos.y - groundY(this.pos.x, this.pos.z) < .01) { this.vf = this.roll = this.pitch = 0; this.sync(dt); return; } // parked on its stand
+		this.real = this === player?.car && !!this.gear && !this.ap && !this.taxi && !this.V.light && !this.V.dev && S.driveFeel !== 'easy';
+		if (this.real) this.handled(dt); else this.simple(dt);
+		const V = this.V, vf = this.vf, d = this.camD ?? 1e9, close = d < (isMobile ? 25 : 45);
+		if (d < 220 || this === player?.car) DV.suspend(this, dt, this.axS, this.latA, !this.air && (close || this === player?.car) ? groundY : null, Math.abs(vf) > .5 && close ? this.rough ?? .004 : 0);
+		fxi?.car(this, dt); // breakable things give way before the car is stopped
+		if (!(this === player?.car && ghost())) this.collideWorld();
+		const gy = groundY(this.pos.x, this.pos.z), off = gy > .01 ? -9 : SW.offshore(this.pos.x, this.pos.z, this.pos.y), s = surf(this.pos.x, this.pos.z), hill = off < -6 && (s === SURF.PATCH || s === SURF.BRIDGE);
+		if (V.dev && devCar.lift(this, Math.max(gy, off >= -6 ? SW.WATER_Y : gy), dt)) { this.tilt = lerp(this.tilt || 0, 0, 1 - Math.exp(-6 * dt)); this.sync(dt); return; }
+		if (off >= -6) { if (V.dev || seaWalk() && (this === player?.car ? this.dry = true : this.dry)) glideCar(this, dt); else sinkCar(this, dt); } else this.pos.y = lerp(this.pos.y, gy, 1 - Math.exp(-(hill ? 30 : 15) * dt));
+		if (hill || this.tilt) { // lean with the hill, roll down it
+			const w = this.fwd, L = this.V.wb / 2 + .2, dy = hill ? groundY(this.pos.x + w.x * L, this.pos.z + w.y * L) - groundY(this.pos.x - w.x * L, this.pos.z - w.y * L) : 0, k = clamp(Math.atan2(dy, 2 * L), -.7, .7);
+			this.tilt = lerp(this.tilt || 0, k, 1 - Math.exp(-12 * dt)); if (Math.abs(this.tilt) < .002 && !hill) this.tilt = 0;
+			if (Math.abs(this.tilt) > .03 && !this.parked && !(this.hand && Math.abs(vf) < 3) && this.driver) { const g = 7 * Math.sin(this.tilt) * dt; this.vel.x -= w.x * g; this.vel.y -= w.y * g; }
+		}
+		this.sync(dt);
+	}
+	// everybody else: the computer's drivers, the autopilot, e-scooters and bicycles, and the player with "easy" driving
+	simple(dt) {
 		const V = this.V, f = this.fwd, r = new THREE.Vector2(-f.y, f.x);
-		let vf = this.vel.dot(f), vr = this.vel.dot(r);
+		let vf = this.vel.dot(f), vr = this.vel.dot(r); const brake = (V.brake || 20) * (this.wet || 1);
 		const nl = this.V.nitro || 1, nos = this.nosOn ? 1.25 + nl * .1 : 1;
 		const maxS = V.speed * (this.health <= 0 ? .2 : 1) * (this.nosOn ? 1.1 + nl * .03 : 1) * (this.sprint ? 1.4 : 1);
 		const th = this.throttle;
@@ -745,14 +785,14 @@ class Car {
 			else if (this.gear === 'R' && th > 0) { if (vf > -12) vf -= (vf > 0 ? Math.max(V.acc * .55, 15) : V.acc * .55) * th * dt; }
 			else vf -= Math.sign(vf) * Math.min(Math.abs(vf), 1.8 * dt); // coasting / engine braking
 			if (br > 0) {
-				vf -= Math.sign(vf) * Math.min(Math.abs(vf), (V.brake || 20) * br * dt);
+				vf -= Math.sign(vf) * Math.min(Math.abs(vf), brake * br * dt);
 				if (V.airbrake && vf > 25) vf -= vf * .12 * V.airbrake * dt;
 				if (V.chute && vf > 42) vf -= vf * .9 * dt;
 			}
 			if (this.gear === 'P') vf -= Math.sign(vf) * Math.min(Math.abs(vf), 12 * dt);
 		} else {
 			if (th > 0) { if (vf < -.5) vf += 22 * dt * th; else if (vf < maxS) vf += V.acc * nos * th * dt * (1 - Math.max(0, vf) / maxS * .65); }
-			else if (th < 0) { if (vf > .5) { vf += (V.brake || 20) * dt * th; if (V.airbrake && vf > 25) vf -= vf * .12 * V.airbrake * dt; if (V.chute && vf > 42) vf -= vf * .9 * dt; } else if (vf > -10) vf += V.acc * .6 * th * dt; }
+			else if (th < 0) { if (vf > .5) { vf += brake * dt * th; if (V.airbrake && vf > 25) vf -= vf * .12 * V.airbrake * dt; if (V.chute && vf > 42) vf -= vf * .9 * dt; } else if (vf > -10) vf += V.acc * .6 * th * dt; }
 			else vf -= Math.sign(vf) * Math.min(Math.abs(vf), 1.8 * dt);
 		}
 		// handbrake locks the rear wheels: scrubs speed (less when already sliding)
@@ -784,22 +824,9 @@ class Car {
 		const nf = this.fwd, nr = new THREE.Vector2(-nf.y, nf.x);
 		this.vel.set(nf.x * vf + nr.x * vr, nf.y * vf + nr.y * vr);
 		this.pos.x += this.vel.x * dt; this.pos.z += this.vel.y * dt;
-		// body dynamics
-		const acc = (vf - this.lastVf) / Math.max(dt, 1e-3); this.lastVf = vf;
-		this.pitch = lerp(this.pitch, clamp(-acc * .006, -.05, .05), 1 - Math.exp(-6 * dt));
-		this.roll = lerp(this.roll, clamp(yawRate * vf * .0035 * (V.bike ? -6 : 1), V.bike ? -.6 : -.06, V.bike ? .6 : .06), 1 - Math.exp(-6 * dt));
+		// what the springs feel (drive.js)
+		this.axS = (vf - this.lastVf) / Math.max(dt, 1e-3); this.lastVf = vf; this.latA = yawRate * vf; this.yawV = 0; this.skid = this.gearN = undefined; this.rough = undefined;
 		this.vf = vf;
-		fxi?.car(this, dt); // breakable things give way before the car is stopped
-		if (!(this === player?.car && ghost())) this.collideWorld();
-		const gy = groundY(this.pos.x, this.pos.z), off = gy > .01 ? -9 : SW.offshore(this.pos.x, this.pos.z, this.pos.y), s = surf(this.pos.x, this.pos.z), hill = off < -6 && (s === SURF.PATCH || s === SURF.BRIDGE);
-		if (V.dev && devCar.lift(this, Math.max(gy, off >= -6 ? SW.WATER_Y : gy), dt)) { this.tilt = lerp(this.tilt || 0, 0, 1 - Math.exp(-6 * dt)); this.sync(dt); return; }
-		if (off >= -6) { if (V.dev || seaWalk() && (this === player?.car ? this.dry = true : this.dry)) glideCar(this, dt); else sinkCar(this, dt); } else this.pos.y = lerp(this.pos.y, gy, 1 - Math.exp(-(hill ? 30 : 15) * dt));
-		if (hill || this.tilt) { // lean with the hill, roll down it
-			const w = this.fwd, L = this.V.wb / 2 + .2, dy = hill ? groundY(this.pos.x + w.x * L, this.pos.z + w.y * L) - groundY(this.pos.x - w.x * L, this.pos.z - w.y * L) : 0, k = clamp(Math.atan2(dy, 2 * L), -.7, .7);
-			this.tilt = lerp(this.tilt || 0, k, 1 - Math.exp(-12 * dt)); if (Math.abs(this.tilt) < .002 && !hill) this.tilt = 0;
-			if (Math.abs(this.tilt) > .03 && !this.parked && !(this.hand && Math.abs(vf) < 3) && this.driver) { const g = 7 * Math.sin(this.tilt) * dt; this.vel.x -= w.x * g; this.vel.y -= w.y * g; }
-		}
-		this.sync(dt);
 	}
 	collideWorld() {
 		let hit = 0, hx = 0, hz = 0, hn = 0, nx = 0, nz = 0; // speed, middle of the touching points, direction the metal is pushed
@@ -809,7 +836,7 @@ class Car {
 		const push = (B, at) => {
 			const o = HB.overlap(A, B, this.vel.x, this.vel.y); if (!o) return; const { d, nx: ux, nz: uz } = o, v = -(this.vel.x * ux + this.vel.y * uz), c = at(B, ux, uz);
 			hx += c.x; hz += c.z; hn++; this.pos.x += ux * d; this.pos.z += uz * d; A = HS.carPoly(this);
-			if (v > 0) { if (v > hit) { hit = v; nx = ux; nz = uz; } this.vel.x += ux * v * 1.25; this.vel.y += uz * v * 1.25; }
+			if (v > 0) { if (v > hit) { hit = v; nx = ux; nz = uz; } this.vel.x += ux * v * 1.25; this.vel.y += uz * v * 1.25; if (this.real) DV.knock(this, c.x, c.z, ux, uz, v * 1.25); }
 		}, at = (B, x, z) => HB.contact(A, B, x, z);
 		for (const s of list) {
 			if (s.h < .5 && s.kind !== 'prop' && s.kind !== 'soft') continue;
@@ -839,14 +866,14 @@ class Car {
 	sync(dt = 0) {
 		const o = this.obj, u = o.userData;
 		o.position.copy(this.pos); o.rotation.set(-(this.tilt || 0), this.a, 0, 'YXZ');
-		u.body.rotation.set(this.pitch, 0, this.roll);
+		u.body.rotation.set(this.pitch, 0, this.roll); if (!this.V.bike) u.body.position.y = this.sus?.y || 0;
 		if (this.V.bike) { u.body.rotation.z = this.roll; for (const w of u.wheels) w.pivot.parent === o && (w.pivot.rotation.z = this.roll); }
 		u.move?.(this, dt);
 		for (const w of u.wheels) {
 			w.spin.rotation.x += this.vf / this.V.wr * dt;
-			if (w.front) w.pivot.rotation.y = this.steerA;
+			if (w.front) w.pivot.rotation.y = -this.steerA;
 		}
-		if (u.steerWheel) u.steerWheel.rotation.z = -this.steerA * 4;
+		if (u.steerWheel) u.steerWheel.rotation.z = this.steerA * 5;
 		const n = night.value;
 		u.head.emissiveIntensity = !this.lightsOut && (n > .25 || (this.police || this.V.ems) && this.siren) ? 6 : 0;
 		u.tail.emissiveIntensity = (this.throttle < 0 && this.vf > .3) || this.brakeIn > 0 || this.hand ? 5 : n > .25 ? 1.6 : .3;
@@ -914,12 +941,13 @@ function carCollisions() {
 			const same = Math.hypot(A.pos.x - Bc.pos.x, A.pos.z - Bc.pos.z) < 1e-3; if (same) A.pos.x -= .05; // two cars on the very same spot part sideways
 			const pa = HS.carPoly(A), pb = HS.carPoly(Bc), hit = HB.overlap(pa, pb, A.vel.x - Bc.vel.x, A.vel.y - Bc.vel.y);
 			if (hit) {
-				const nx = -hit.nx, nz = -hit.nz, push = hit.d / 2, touch = HB.contact(pa, pb, -nx, -nz); // n points from A to B
-				A.pos.x -= nx * push; A.pos.z -= nz * push; Bc.pos.x += nx * push; Bc.pos.z += nz * push;
+				const ma = DV.massOf(A.V), mb = DV.massOf(Bc.V), sa = mb / (ma + mb), sb = 1 - sa, nx = -hit.nx, nz = -hit.nz, touch = HB.contact(pa, pb, -nx, -nz); // n points from A to B
+				A.pos.x -= nx * hit.d * sa; A.pos.z -= nz * hit.d * sa; Bc.pos.x += nx * hit.d * sb; Bc.pos.z += nz * hit.d * sb; // the lighter one gives way
 				const rv = (Bc.vel.x - A.vel.x) * nx + (Bc.vel.y - A.vel.y) * nz;
 				if (rv < 0) {
-					const la = !!A.V.light, lb = !!Bc.V.light, ja = -rv * (la === lb ? .65 : la ? 1.2 : .05), jb = -rv * (la === lb ? .65 : lb ? 1.2 : .05); // a bicycle hardly slows a car
+					const la = !!A.V.light, lb = !!Bc.V.light, ja = -rv * (la === lb ? 1.3 * sa : la ? 1.2 : .05), jb = -rv * (la === lb ? 1.3 * sb : lb ? 1.2 : .05); // a bicycle hardly slows a car
 					A.vel.x -= nx * ja; A.vel.y -= nz * ja; Bc.vel.x += nx * jb; Bc.vel.y += nz * jb;
+					if (A.real) DV.knock(A, touch.x, touch.z, -nx, -nz, ja); if (Bc.real) DV.knock(Bc, touch.x, touch.z, nx, nz, jb);
 					if (la || lb) {
 						if (la) riders.hit(A, -rv, Bc, { x: -nx * -rv, y: -nz * -rv }); if (lb) riders.hit(Bc, -rv, A, { x: nx * -rv, y: nz * -rv });
 						if (la !== lb && -rv > 6) (la ? Bc : A).crash(-rv * .2, touch, la ? { x: nx, z: nz } : { x: -nx, z: -nz });
@@ -1153,7 +1181,7 @@ function tunedV(type, mods) {
 	const e = mods.engine || 0, t = mods.trans || 0, b = mods.brakes || 0, su = mods.susp || 0, ti = mods.tires || 0, a = mods.armor || 0, n = mods.nitro || 0;
 	const ab = mods.abs || 0, co = mods.cool || 0, ae = mods.aero || 0;
 	const kp = MD.kitPerf(mods.kit);
-	return { ...B, speed: B.speed * (1 + e * .05) * (1 + kp.speed), acc: B.acc * (1 + e * .08) * (1 + t * .06) * (1 + kp.acc), brake: Math.min(95, (B.brake || 20) * (1 + b * .12) * (1 + ab * .1) * (1 + co * .08) * (1 + ae * .05) * (1 + kp.brake)), grip: B.grip * (1 + su * .07) * (1 + ti * .06) * (1 + ae * .05) * (1 + kp.grip), armorK: 1 - a * .08, nitro: n, airbrake: mods.airbrake || 0, chute: !!mods.chute };
+	return { ...B, speed: B.speed * (1 + e * .05) * (1 + kp.speed), acc: B.acc * (1 + e * .08) * (1 + t * .06) * (1 + kp.acc), brake: Math.min(95, (B.brake || 20) * (1 + b * .12) * (1 + ab * .1) * (1 + co * .08) * (1 + ae * .05) * (1 + kp.brake)), grip: B.grip * (1 + su * .07) * (1 + ti * .06) * (1 + ae * .05) * (1 + kp.grip), armorK: 1 - a * .08, nitro: n, airbrake: mods.airbrake || 0, chute: !!mods.chute, abs: ab, aero: ae, susp: su };
 }
 function applyTune(c) {
 	if (c.ownIdx == null) return;
@@ -1872,7 +1900,9 @@ function updatePlayerCar(dt) {
 	if (c.drift && Math.abs(c.vf) > 6) {
 		if (rand() < dt * 30) { const back = c.pos.clone().add(new V3(-Math.sin(c.a) * c.V.L * .4, .3, -Math.cos(c.a) * c.V.L * .4)); smoke(back, 0xdddddd, 1.4, 1.6); }
 		game.driftPts = (game.driftPts || 0) + Math.abs(c.slip || 0) * Math.abs(c.vf) * dt * 10;
-	} else if (game.driftPts > 0) {
+	} else if (c.slideNow > .55 && c.real && !c.V.bike) { if (rand() < dt * 14) smoke(c.pos.clone().add(new V3(-Math.sin(c.a) * c.V.L * .35, .25, -Math.cos(c.a) * c.V.L * .35)), 0xd4d4d4, .9, 1); }
+	else if (c.real && c.rough > .01 && Math.abs(c.vf) > 9 && rand() < dt * 10) smoke(c.pos.clone().add(new V3(-Math.sin(c.a) * c.V.L * .45, .25, -Math.cos(c.a) * c.V.L * .45)), 0xa08a66, 1.3, 1.3); // dust
+	if (!c.drift && game.driftPts > 0) {
 		if (game.driftPts > 60) { const bonus = Math.round(game.driftPts); S.cash += bonus; toast(`드리프트 ${Math.round(game.driftPts)}점 · 보너스 ${fmt(bonus)}`); }
 		game.driftPts = 0;
 	}
@@ -2475,11 +2505,12 @@ function updateCamera(dt) {
 			c.obj.updateWorldMatrix(true, true);
 			const eye = new V3(...(p.car ? u.eye : pool.eye())).applyMatrix4(u.body.matrixWorld);
 			camera.position.copy(eye).add(sh);
-			const yaw = c.a + camState.carYawOff, pitch = clamp(p.camPitch, -.6, .5);
-			camera.quaternion.setFromEuler(new THREE.Euler(pitch, yaw + Math.PI, c.roll * (c.V.bike ? 1 : .5), 'YXZ'));
+			const yaw = c.a + camState.carYawOff, pitch = clamp(p.camPitch, -.6, .5) - (c.pitch || 0) * .6;
+			camera.quaternion.setFromEuler(new THREE.Euler(pitch, yaw + Math.PI, -(c.roll || 0) * (c.V.light ? 1 : c.V.bike ? .7 : .5), 'YXZ'));
 			c.obj.visible = true;
 		} else {
-			const yaw = c.a + camState.carYawOff + (c.vf < -1 ? Math.PI : 0);
+			camState.slide = lerp(camState.slide || 0, c.real && c.vf > 3 ? clamp(c.slip, -.9, .9) * .55 : 0, 1 - Math.exp(-4 * dt)); // in a slide one looks where the car is going, not where it points
+			const yaw = c.a - camState.slide + camState.carYawOff + (c.vf < -1 ? Math.PI : 0);
 			const dist = c.V.bike ? 4.4 : c.V.L > 5.8 ? 8.6 : (c.V.model || c.type) === 'pickup' ? 7.6 : 6.6, height = c.V.bike ? 1.7 : c.V.H > 2.2 ? 2.7 : 2.1;
 			const pitch = clamp(p.camPitch, -.8, .6);
 			const piv = c.pos.clone().add(new V3(0, height * .7, 0));
@@ -3296,7 +3327,7 @@ function updateWeather(dt) {
 	weather.flash = Math.max(0, weather.flash - dt * 4);
 	if (wx.rain > 1 && rand() < dt * .08) { weather.flash = 1; setTimeout(() => { if (!snd.thunder()) sfxBoom?.(.35); }, 400 + rand() * 1800); }
 }
-const wetGrip = () => (WX[S.weather || 'clear'].rain ? .78 : 1);
+const wetGrip = () => [1, .66, .57][WX[S.weather || 'clear'].rain]; // how well tyres hold on the road right now
 
 // ================================================================ fuel & gas stations
 const TANK_BASE = { bike: 15, superbike: 18, scooter: 7, cruiser: 19, hyper: 80, hyperEV: 90, hyperTrack: 75, devcar: 80, pickup: 90, offroad: 110, police: 70 };
@@ -3455,7 +3486,7 @@ function makeHeli() {
 	const rotor = new THREE.Group(); rotor.position.y = 1.35; g.add(rotor);
 	for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(.28, .04, 5.2), dark); b.position.z = 2.6; const arm = new THREE.Group(); arm.rotation.y = i * Math.PI / 2; arm.add(b); rotor.add(arm); }
 	const tr = new THREE.Group(); tr.position.set(.15, .8, -6.1); g.add(tr); for (let i = 0; i < 2; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(.03, 1.3, .12), dark); b.rotation.x = i * Math.PI / 2; tr.add(b); }
-	const beam = new THREE.Mesh(new THREE.ConeGeometry(6, 40, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff4d0, transparent: true, opacity: .1, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }));
+	const beam = new THREE.Mesh(new THREE.ConeGeometry(6, 40, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff4d0, transparent: true, opacity: .1, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false, forceSinglePass: true }));
 	beam.geometry.translate(0, -20, 0); beam.position.set(0, -1, 1.2); g.add(beam);
 	g.traverse(o => { if (o.isMesh && o !== beam) o.castShadow = true; });
 	g.userData = { rotor, tr, beam }; scene.add(g); return g;
@@ -3663,6 +3694,8 @@ function applySteerMode() {
 	const v = S.steerMode === 'arrows' ? 'arrows' : 'wheel';
 	document.body.classList.toggle('arrows', v === 'arrows'); $('steerSel').value = v; wheel.ang = 0; wheel.id = null;
 }
+$('driveSel').onchange = e => { S.driveFeel = e.target.value; save(); };
+$('driveSel').value = S.driveFeel === 'easy' ? 'easy' : 'real';
 $('steerSel').onchange = e => { S.steerMode = e.target.value; applySteerMode(); if (tut.on) stepText(); save(); };
 $('runMode').onchange = e => { S.runMode = e.target.value; $('runBtn').hidden = S.runMode === 'auto'; save(); };
 $('saveNow').onclick = () => { save(); toast('저장했습니다'); };
@@ -4082,6 +4115,7 @@ function step(dt) {
 	for (const m of markers) {
 		const d = m.pos.distanceTo(camera.position);
 		m.beamMat.opacity = clamp((d - 4) / 30, 0, 1) * .28;
+		m.ring.visible = d < 500; // a speck under its beam beyond that
 		m.ring.rotation.z += dt; m.ring.scale.setScalar(1 + Math.sin(game.time * 3) * .08);
 	}
 }
@@ -4609,7 +4643,7 @@ window.eungaeOnline.subscribe = window.eungaeOnline.on_;
 if (isMobile) RD.setCap(3); // bodies falling at the same time
 // feet of someone whose body is on the surface (a developer, here or on another screen) stay up there too; motion.js asks from .3 above
 MO.init({ ground: (x, z, y) => { const g = Math.max(SW.footY(x, z, y), y > .5 ? carFloor(x, z, y) : -9); return g < SW.WATER_Y && y > SW.WATER_Y + .25 && SW.offshore(x, z, y) > 0 ? SW.WATER_Y : g; }, rest: SW.restY, wet: SW.inWater, solids: (x, z, r) => solidsNear(x, z, r + 1).flatMap(s => HS.partsOf(s) || s), cars: (x, z) => { const l = []; for (const c of cars) if (!c.V.bike && Math.abs(c.pos.x - x) < 5 && Math.abs(c.pos.z - z) < 5) l.push({ x: c.pos.x, y: c.pos.y, z: c.pos.z, c: Math.cos(c.a), s: Math.sin(c.a), w: c.V.W / 2, l: c.V.L / 2, h: c.V.H * .62 }); return l; } });
-window.__game = { rescue, pool, get biz() { return biz; }, HS, HB, occlusion, riders, boarding, bombs, dev, devCar, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, exitCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
+window.__game = { rescue, pool, DV, carSurface, setWeather, get biz() { return biz; }, HS, HB, occlusion, riders, boarding, bombs, dev, devCar, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, exitCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
 Object.defineProperty(window.__game, 'cullChunks', { get: () => cullChunks });
 window.__game.ultra = () => ultra;
 window.__craftSpots = craftSpots; window.__life = () => life; window.__living = () => living; window.__fun = () => fun; window.__trips = () => trips;

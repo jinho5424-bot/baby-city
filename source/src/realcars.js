@@ -127,7 +127,7 @@ function swap(g, G) {
 	}
 	for (const w of u.wheels) {
 		const front = w.pivot.position.z > 0, left = w.pivot.position.x > 0, at = front ? I.wF : I.wR;
-		w.pivot.position.set(left ? at[0] : -at[0], at[1], at[2]); w.x0 = w.pivot.position.x;
+		w.pivot.position.set(left ? at[0] : -at[0], at[1], at[2]); w.x0 = w.pivot.position.x; w.sus = 0;
 		for (const o of [...w.spin.children, ...w.pivot.children]) if (o.isMesh || o !== w.spin) o.removeFromParent();
 		const o = mesh(front ? 'wheelF.trim' : 'wheelR.trim', w.spin); if (!left) o.rotation.y = Math.PI;
 	}
