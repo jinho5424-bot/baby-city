@@ -1,5 +1,7 @@
 // 온라인 플레이: 크루(팀), 크루 협동 미션, 플레이어 간 레이스. Built on online.js events.
 // Every client runs its own city, so missions are synced as shared counters/checkpoints, not as shared NPCs.
+import { passed } from './devcar.js';
+
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const uid = () => Math.random().toString(36).slice(2, 9);
@@ -211,7 +213,8 @@ export function createNetPlay(c) {
 				if (performance.now() >= R.goAt) { R.state = 'run'; R.startT = performance.now(); R.mine.cp = 1; c.toast('🏁 출발!'); c.sfx?.(1040); raceCp(R, 1); }
 			} else if (R.state === 'run') {
 				const [x, z] = R.cps[R.mine.cp];
-				if (Math.hypot(pos.x - x, pos.z - z) < 11) { R.mine.cp++; online.emit({ t: 'rcp', rid: R.rid, cp: R.mine.cp }); raceCp(R, R.mine.cp); }
+				const was = R.at || pos; R.at = { x: pos.x, z: pos.z };
+				if (passed(was, pos, x, z, 11)) { R.mine.cp++; online.emit({ t: 'rcp', rid: R.rid, cp: R.mine.cp }); raceCp(R, R.mine.cp); }
 			}
 		}
 		// drop stale lobbies (host left or 5 min old)

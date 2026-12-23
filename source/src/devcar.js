@@ -4,12 +4,17 @@ import * as THREE from 'three';
 
 const V3 = THREE.Vector3, rand = Math.random, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const TOP = 400, RISE = 60, SINK = 16, WAVE_R = 45, WAVE_WAIT = .4;
-// on the road: 800 km/h (1,000 with nitro), there in a second and a half, and tyres that never let go
-const PULL = 160, NOS_PULL = 320, STOP = 240, BACK = 45, SIDE = 260, TURN = 2.6; // m/s² forwards, with nitro, braking; m/s backwards; m/s² sideways; rad/s
+// on the road: 1,500 km/h, 3,000 with nitro, there in about two seconds, and tyres that never let go
+const PULL = 240, NOS = 2, NOS_PULL = 600, STOP = 480, BACK = 45, SIDE = 600, EDGE = 6000, TURN = 2.6; // m/s² forwards, with nitro, braking; m/s backwards; m/s² sideways; rad/s
 
 // ---------------------------------------------------------------- the look: dark shifting paint, neon that wanders through the colours
 let paint = null; const neon = new THREE.MeshBasicMaterial({ toneMapped: false }), glows = new Set();
 export function devPaint() { return paint ||= new THREE.MeshPhysicalMaterial({ color: 0x2c0f8c, metalness: .85, roughness: .24, clearcoat: 1, clearcoatRoughness: .03, iridescence: .45, iridescenceIOR: 1.6, iridescenceThicknessRange: [420, 420], envMapIntensity: 1.5 }); }
+// did somebody on the way from a to b come within r of (x, z)? At this speed a checkpoint is passed between two frames
+export function passed(a, b, x, z, r) {
+	const dx = b.x - a.x, dz = b.z - a.z, l = dx * dx + dz * dz, t = l && l < 6400 ? clamp(((x - a.x) * dx + (z - a.z) * dz) / l, 0, 1) : 1; // a longer jump is a teleport
+	return Math.hypot(a.x + dx * t - x, a.z + dz * t - z) < r;
+}
 export const DEV_KIT = { spoiler: 3, lip: 2, skirt: 2, diff: 1, exhaust: 2, glow: 4 };
 export function dress(g, kit) { // kit: the parts of DEV_KIT, already built
 	const u = g.userData, { L, W } = u.V, parts = new THREE.Group(); parts.name = 'dev'; if (kit) { parts.add(kit); kit.traverse(o => { if (o.isMesh && o.material.alphaMap) { o.scale.setScalar(1.25); u.devGlow = o.material; } }); }
@@ -44,15 +49,16 @@ export function createDevCar(c) {
 	}
 	// the player's hands on the wheel, instead of the ordinary car physics: it goes exactly where the nose points, wet or dry
 	function drive(q, dt) {
-		const f = q.fwd, side = Math.abs(q.vel.x * -f.y + q.vel.y * f.x), top = q.V.speed * (q.nosOn ? 1.25 : 1), gas = q.gear === 'D' || q.gear === 'R' ? q.throttle : 0, br = q.brakeIn || 0;
+		const f = q.fwd, side = Math.abs(q.vel.x * -f.y + q.vel.y * f.x), top = q.V.speed * (q.nosOn ? NOS : 1), gas = q.gear === 'D' || q.gear === 'R' ? q.throttle : 0, br = q.brakeIn || 0;
 		let v = q.vel.dot(f); const v0 = v, to = (goal, k) => { v += clamp(goal - v, -k * dt, k * dt); };
-		if (br > 0) to(0, STOP * br); else if (gas > 0) to(q.gear === 'R' ? -BACK : top, v > top ? 60 : (q.nosOn ? NOS_PULL : PULL) * gas); else to(0, q.gear === 'P' || q.hand ? STOP : 9);
-		const s = Math.abs(v), rate = Math.min(TURN, s / 4.5, SIDE / Math.max(s, 1)); // turning circle of 4.5 m when slow, 26 g when fast
+		if (br > 0) to(0, STOP * br); else if (gas > 0) to(q.gear === 'R' ? -BACK : top, v > top ? 160 : (q.nosOn ? NOS_PULL : PULL) * gas); else to(0, q.gear === 'P' || q.hand ? STOP : 9);
+		const s = Math.abs(v), rate = Math.min(TURN, s / 4.5, SIDE / Math.max(s, 1)); // turning circle of 4.5 m when slow, 60 g when fast
 		q.steerA += (q.steer * .55 / (1 + s * .02) - q.steerA) * (1 - Math.exp(-18 * dt));
 		q.turn = (q.turn || 0) + (q.steer * rate * Math.sign(v) - (q.turn || 0)) * (1 - Math.exp(-16 * dt)); if (s < .3) q.turn = 0;
 		q.a -= q.turn * dt;
 		const n = q.fwd, slide = side > .05 ? (q.vel.x * -f.y + q.vel.y * f.x) * Math.exp(-40 * dt) : 0; // a knock from the side is gone at once
 		q.vel.set(n.x * v - n.y * slide, n.y * v + n.x * slide); q.pos.x += q.vel.x * dt; q.pos.z += q.vel.y * dt;
+		if (q.pos.x < 11000) { const x = clamp(q.pos.x, -EDGE, EDGE), z = clamp(q.pos.z, -EDGE, EDGE); if (x !== q.pos.x || z !== q.pos.z) { q.pos.x = x; q.pos.z = z; q.vel.set(0, 0); v = 0; if (!(q.edgeT > performance.now())) { q.edgeT = performance.now() + 5000; c.toast('여기부터는 바다뿐이에요 · 차를 돌리세요'); } } } // the rooms and the open space lie further out
 		q.vf = v; q.slip = 0; q.drift = 0; q.yawV = 0; q.skid = q.gearN = q.rough = undefined; q.lastVf = v;
 		q.axS = clamp((v - v0) / Math.max(dt, 1e-3) * .05, -6, 8); q.latA = clamp(q.turn * v * .03, -5, 5); // the body stays flat
 	}
@@ -78,7 +84,7 @@ export function createDevCar(c) {
 	return {
 		summon, lift, wave, drive, floorAt: c.floorAt,
 		// fast enough to jump through a wall in one frame: it moves in shorter steps
-		steps: (q, dt) => Math.min(16, Math.max(1, Math.ceil(q.vel.length() * dt / 1.2))),
+		steps: (q, dt) => Math.min(24, Math.max(1, Math.ceil(q.vel.length() * dt / 2))),
 		update(dt) {
 			waitT -= dt; const q = find(); hue = (hue + dt * .06) % 1;
 			neon.color.setHSL(hue, 1, .6).multiplyScalar(2.2); for (const m of glows) m.color.setHSL((hue + .12) % 1, 1, .55);

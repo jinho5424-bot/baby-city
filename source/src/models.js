@@ -129,7 +129,7 @@ export const VEHICLES = {
 	hyperEV: { model: 'hyper', name: '전기 하이퍼카 볼트', price: 2000000, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 100, acc: 32, grip: 10.5, color: '#d8dde4', mass: 1950, drive: 'A' },
 	hyperTrack: { model: 'hyper', name: '센추리온 트랙 에디션', price: 3500000, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 112, acc: 29, grip: 12, color: '#101114', mass: 1250, drive: 'R' },
 	// developer only (devcar.js): never for sale, gone without the developer code
-	devcar: { model: 'hyper', name: '응애카 제로', price: 0, noSale: true, dev: true, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 222.3, acc: 160, brake: 200, grip: 40, nitro: 5, armorK: 0, color: '#1a0f3a', mass: 60000 },
+	devcar: { model: 'hyper', name: '응애카 제로', price: 0, noSale: true, dev: true, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 416.8, acc: 240, brake: 400, grip: 40, nitro: 5, armorK: 0, color: '#1a0f3a', mass: 60000 },
 	luxury: { model: 'sedan', name: '최고급 리무진 세단', price: 180000, real: 'luxury', wing: 'trunk', L: 4.69, W: 1.89, H: 1.43, wb: 2.95, wr: 0.37, speed: 62, acc: 12.5, grip: 7.5, color: '#0e0f12', mass: 2050, drive: 'R' },
 };
 
