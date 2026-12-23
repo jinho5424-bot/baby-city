@@ -2,6 +2,7 @@
 // ctx: { player(), S, MO, AS, MD, groundY, board(c) = hand over the wheel, evict(c) = drag the driver out, onFoot(c, x, z) = place the player beside the car }
 import * as MD from './models.js';
 import { ridePose } from './light.js';
+import { LOW } from './carpool.js';
 // where a hand closes round the handlebar (left side, in the fork's space), measured once from the bike's model
 const barAt = new WeakMap(), BAR = [.3, 1, .4];
 function gripOf(fork, b) {
@@ -80,7 +81,7 @@ export function createBoarding(ctx) {
 			const p = ctx.player(), h = p.model, u = c.obj.userData; h.visible = show; if (!show) return;
 			if (c.V.light) { for (const t in p.guns) p.guns[t].visible = false; h.userData.head.visible = true; this.ride(c, h); return; }
 			// on a bike the hips sit on the saddle itself
-			const s = c.V.bike ? [u.seat[0], u.seat[1] - .17, u.seat[2]] : u.seat; u.body.updateWorldMatrix(true, false); h.quaternion.setFromRotationMatrix(u.body.matrixWorld); h.position.set(s[0], s[1], s[2]).applyMatrix4(u.body.matrixWorld);
+			const s = c.V.bike ? [u.seat[0], u.seat[1] - .17, u.seat[2]] : c.V.model === 'hyper' || c.type === 'hyper' ? [u.seat[0], u.seat[1] - LOW, u.seat[2]] : u.seat; u.body.updateWorldMatrix(true, false); h.quaternion.setFromRotationMatrix(u.body.matrixWorld); h.position.set(s[0], s[1], s[2]).applyMatrix4(u.body.matrixWorld);
 			for (const t in p.guns) p.guns[t].visible = false; h.userData.head.visible = true;
 			if (!MO.ready()) { h.translateY(-.42); MD.poseHuman(h, { t: 0, k: 0, run: 0, aim: 0, sit: true }); return; } // simple bodies on weak machines sit too, instead of standing through the roof
 			let w = null; if (u.steerWheel) { u.steerWheel.getWorldPosition(a); w = h.worldToLocal(a); }

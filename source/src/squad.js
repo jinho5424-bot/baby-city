@@ -178,7 +178,7 @@ export function createSquad(A) {
 	const officer = (car, i) => {
 		const n = spare.pop() || c.newHuman({ skin: c.MD.SKINS[(rand() * 5) | 0], hair: c.MD.HAIRS[0], shirt: '#1c2a44', pants: '#1a1d24', shoes: '#101114', hat: 'cap', hatColor: '#141f38' });
 		const s = i ? -1 : 1, fx = Math.sin(car.a), fz = Math.cos(car.a);
-		Object.assign(n, { dead: false, deadT: 0, fall: 0, fallDir: 1, down: false, legHits: 0, armHurt: false, armed: true, hostile: 0, flee: 0, gang: null, coopGang: null, off: false, k: 0, run: 0, hp: 100, horiz: false, dir: 1, line: 0, speed: 1.1, avSeed: 0, near: true });
+		Object.assign(n, { dead: false, deadT: 0, fall: 0, fallDir: 1, down: false, legHits: 0, armHurt: false, armed: true, hostile: 0, flee: 0, gang: null, coopGang: null, off: false, k: 0, run: 0, hp: 100, horiz: false, dir: 1, line: 0, speed: 1.1, avSeed: (rand() * 997) | 0, near: true });
 		A.reset(n); n.cop = { car, seat: i, mode: 'on' }; n.yaw = car.a;
 		n.pos.set(car.pos.x + fz * s * (car.V.W / 2 + .5), 0, car.pos.z - fx * s * (car.V.W / 2 + .5)); n.collide(.34); n.pos.y = c.groundY(n.pos.x, n.pos.z);
 		if (!npcs.includes(n)) { npcs.push(n); c.scene.add(n.model); }
