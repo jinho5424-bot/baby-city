@@ -389,7 +389,7 @@ export function createUltra(ctx) {
 			const gw = U.uRT.value && S.uGI !== false && !st.inside && !st.space; if (gw && !giOn) gi.forget(); giOn = !!gw; U.uGI.value = giOn ? 1 : 0;
 			nature.update(renderer, camera, wx, air, !st.inside);
 			lensOn = S.uLens !== false; if (lensOn) lens.update(dt, { on: true, aim: st.aim, sunCol: U.uKeyCol.value, day: st.inside ? 0 : clamp(el * 20, 0, 1) * (1 - wx.grey) * .5, movers: movers(), camera }); else lens.still();
-			U.uHeadP.value.set(headL.position.x, headL.position.y, headL.position.z, headL.visible && headL.intensity > 0 ? air * 34 : 0); U.uHeadD.value.copy(headT.position).sub(headL.position).normalize();
+			U.uHeadP.value.set(headL.position.x, headL.position.y, headL.position.z, headL.visible && headL.intensity > 0 ? air * 34 * (headL.userData.air ?? 1) : 0); U.uHeadD.value.copy(headT.position).sub(headL.position).normalize();
 			// the sky that lights the city follows the weather, not only the sun
 			const key = S.weather + '|' + Math.round(S3.U.uCover.value * 8) + '|' + S.quality; envWait -= dt;
 			if (all || (key !== lastEnv && envWait < 0)) { lastEnv = key; envWait = 6; ctx.renewEnv(); }
