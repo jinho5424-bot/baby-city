@@ -43,7 +43,7 @@ export function createRally(c) {
 	}
 	function begin(id) {
 		const why = c.blocked(); if (why) { c.toast(why); return; } const p = c.player(), C = course(id); let car = p.car;
-		if (car && (car.V.light || car.police || car.taxi)) { c.toast('이 차로는 레이스에 나갈 수 없어요'); return; }
+		if (car && (car.V.light || car.police || car.taxi || car.V.dev)) { c.toast('이 차로는 레이스에 나갈 수 없어요'); return; }
 		if (!car) { car = new c.Car('rally', '#f2f2f0', p.pos.x, p.pos.z, 0, {}); car.oneOff = true; c.board(car); c.toast('경주차를 빌려드려요!'); }
 		car.ap = null; car.gear = 'D'; car.health = Math.max(car.health, 100); car.wrecked = false; car.racing = true; const base = C.loop ? 0 : 12, w = C.half * .45;
 		R = { C, car, h0: car.health, t: -3.6, me: { i: base }, foes: [], done: 0, beep: 4 }; put(car, C, base, -w);

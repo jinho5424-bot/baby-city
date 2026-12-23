@@ -95,7 +95,7 @@ export function stepCar(c, dt, o) {
 		const roll0 = 1 - smooth((Math.hypot(u, v) - 1.5) / 4); if (roll0 > 0) { const wk = u * Math.tan(d) / s.L, k = roll0 * (1 - Math.exp(-h * 16)); w += (wk - w) * k; v += (wk * s.b - v) * k; }
 		c.a -= w * h;
 	}
-	const speed = Math.hypot(u, v), beta = Math.atan2(v, Math.max(Math.abs(u), .1)), S = Math.sin(c.a), C = Math.cos(c.a);
+	const speed = Math.hypot(u, v), beta = speed > 1 ? Math.atan2(v, Math.max(Math.abs(u), .1)) : 0, S = Math.sin(c.a), C = Math.cos(c.a);
 	if (c.hand && !pull && speed < .25 || c.gear === 'P' && speed < .4) { u = v = w = 0; }
 	// sliding on purpose, or by accident: counts for points, smoke and the way the wheel is caught
 	if (!c.drift && speed > 7 && u > 0 && Math.abs(beta) > .2) { c.drift = 1; c.driftT = 0; } else if (c.drift && (speed < 4.5 || Math.abs(beta) < .08 && !c.hand && c.driftT > .3)) c.drift = 0;
