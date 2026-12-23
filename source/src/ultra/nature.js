@@ -1,5 +1,6 @@
 // Wind for ultra: crowns of trees bend and their leaves tremble, and lawns near the camera grow real blades of grass.
 import * as THREE from 'three';
+import { plant } from './trees.js';
 
 export const WIND = /* glsl */`
 #ifdef USE_INSTANCING
@@ -12,15 +13,42 @@ export const WIND = /* glsl */`
 #endif`;
 const bend = (s, leaf) => { s.vertexShader = `#define LEAF ${leaf ? '1.' : '0.'}\n` + 'uniform float uWTime; uniform vec3 uWind;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + WIND); };
 
+// lawns: gusts roll across the grass as lighter waves, where the blades lean over and show their paler side
+export const lawn = (U, uWind) => s => {
+	s.uniforms.uWTime = U.uWTime; s.uniforms.uWind = uWind;
+	s.fragmentShader = 'uniform float uWTime; uniform vec3 uWind;\n' + s.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+	{
+		float up = step(.6, vWN.y), d = length(vViewPosition), ws = length(uWind.xy); vec2 wd = ws > 1e-3 ? uWind.xy / ws : vec2(1., 0.);
+		float ph = dot(vWP.xz, wd) * .28 - uWTime * (1.2 + uWind.z * 1.4) + texture2D(uNoise, vWP.xz / 40.).r * 6.;
+		float sheen = pow(.5 + .5 * sin(ph), 4.) * (.35 + uWind.z) * up * smoothstep(420., 30., d) * (.6 + .8 * texture2D(uNoise, vWP.xz / 13. + wd * uWTime * .05).g);
+		diffuseColor.rgb *= 1. + .22 * sheen; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.08, 1.12, .85), .3 * min(sheen, 1.)); roughnessFactor = mix(roughnessFactor, .7, .3 * min(sheen, 1.));
+	}`);
+};
 export function createNature(U, light) {
 	const uWind = { value: new THREE.Vector3(.8, .6, .35) };
 	const sway = leaf => s => { s.uniforms.uWTime = U.uWTime; s.uniforms.uWind = uWind; bend(s, leaf); }, crown = sway(true), wood = sway(false);
+	// leaves: deep in the crown darker (aShade from trees.js), each tree a slightly different green, and light shining through when the sun is behind
+	const look = s => {
+		s.vertexShader = 'attribute float aShade; varying float vShade, vTint;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+			vShade = aShade; vTint = .5;
+			#ifdef USE_INSTANCING
+				vTint = fract(sin(dot(instanceMatrix[3].xz, vec2(12.99, 78.23))) * 43758.5);
+			#endif`);
+		s.fragmentShader = 'varying float vShade, vTint;\n' + s.fragmentShader
+			.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= mix(vec3(1.), vec3(.40, .46, .38), vShade) * mix(vec3(.88, 1., .84), vec3(1.10, 1.05, .86), vTint);')
+			.replace('#include <opaque_fragment>', `#if NUM_DIR_LIGHTS > 0
+				{ float bl = pow(max(0., dot(directionalLights[0].direction, -normalize(vViewPosition))), 3.); outgoingLight += diffuseColor.rgb * directionalLights[0].color * vec3(1., 1.12, .55) * bl * .5 * (1. - .75 * vShade); }
+			#endif
+			#include <opaque_fragment>`);
+	}, foliage = s => { crown(s); look(s); };
+	let unplant = null;
 	// shadows move with the leaves
 	const given = [], depths = new Map();
 	function trees(world, patch) {
+		if (!unplant) unplant = plant(world); // branching trees with real leaves in place of the simple ones (trees.js)
 		for (const k of ['tree', 'pine', 'bush']) for (const im of world.instanced[k] || []) {
 			const m = im.material, leaf = !m.normalMap, how = leaf ? crown : wood, key = leaf ? 'sway' : 'swaywood'; // only bark has a relief
-			patch(m, key, how);
+			patch(m, leaf ? 'foliage' : key, leaf ? foliage : how);
 			if (!depths.has(m)) { const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: m.map, alphaTest: m.alphaTest, side: m.side }); d.onBeforeCompile = how; d.customProgramCacheKey = () => 'ultra-' + key; depths.set(m, d); }
 			im.customDepthMaterial = depths.get(m); given.push(im);
 		}
@@ -97,6 +125,6 @@ export function createNature(U, light) {
 			plan.position.set(x, 200, z); plan.lookAt(x, 0, z); plan.updateMatrixWorld(); uMap.value.x = x; uMap.value.y = z;
 			const old = r.getRenderTarget(), a = r.getClearAlpha(), ac = r.autoClear; r.getClearColor(clearC); r.setClearColor(0, 0); r.autoClear = true; r.setRenderTarget(rt); r.render(ground, plan); r.setRenderTarget(old); r.setClearColor(clearC, a); r.autoClear = ac;
 		},
-		dispose() { for (const im of given) im.customDepthMaterial = undefined; for (const d of depths.values()) d.dispose(); rt.dispose(); lawn.dispose(); meadow.dispose(); block.dispose(); for (const m of meshes) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); } shown = false; ground.clear(); },
+		dispose() { unplant?.(); unplant = null; for (const im of given) im.customDepthMaterial = undefined; for (const d of depths.values()) d.dispose(); rt.dispose(); lawn.dispose(); meadow.dispose(); block.dispose(); for (const m of meshes) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); } shown = false; ground.clear(); },
 	};
 }

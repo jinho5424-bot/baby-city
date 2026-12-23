@@ -943,7 +943,7 @@ export async function buildWorld(scene, env) {
 			let mat = propMats[part] || m[part];
 			if (key === 'pine' && part === 'leaves') mat = propMats.pineLeaves;
 			const list = chunks[ck];
-			const im = new THREE.InstancedMesh(geos[part], mat, list.length);
+			const im = new THREE.InstancedMesh(geos[part], mat, list.length); im.userData.part = part; // ultra grows other trees in their place (ultra/trees.js)
 			list.forEach((mm, i) => im.setMatrixAt(i, mm));
 			im.castShadow = true; im.receiveShadow = true;
 			im.computeBoundingSphere();

@@ -13,7 +13,7 @@ import { createRain } from './rain.js';
 import { createSea } from './sea.js';
 import { createFire } from './fire.js';
 import { createLens } from './lens.js';
-import { createNature } from './nature.js';
+import { createNature, lawn } from './nature.js';
 import { person, rooms, dirt } from './skin.js';
 import { buildCityBVH, traceGLSL, LIGHT_AT } from './bvh.js';
 import { createMovers, moversGLSL } from './movers.js';
@@ -354,7 +354,8 @@ export function createUltra(ctx) {
 			const M = world().materials;
 			if (M) { patch(M.road, 'road', street(1)); patch(M.mark, 'mark', street(1)); patch(M.walk, 'walk', street(.8)); patch(M.lot, 'lot', street(.9)); patch(world().glassMat, 'pane', pane);
 				for (const k in WALL_LOOK) if (M[k]) patch(M[k], 'facade-' + k, wallFx(U, WALL_LOOK[k])); // building fronts (facades.js)
-				for (const k of ['glassBlue', 'glassDark', 'glassGold', 'office', 'apt']) if (M[k]) patch(M[k], 'tower-' + k, towerFx(U)); }
+				for (const k of ['glassBlue', 'glassDark', 'glassGold', 'office', 'apt']) if (M[k]) patch(M[k], 'tower-' + k, towerFx(U));
+				if (M.grass) patch(M.grass, 'lawn', lawn(U, nature.uWind)); }
 		},
 		passes() { return [new GrabPass(), new LightPass()]; },
 		warm() { if (!on) return; const old = renderer.getRenderTarget(); renderer.setRenderTarget(rt.fire); renderer.compile(fireScene, camera); renderer.setRenderTarget(old); }, // explosions: their fire shader is otherwise built at the first blast, which stalls the picture
