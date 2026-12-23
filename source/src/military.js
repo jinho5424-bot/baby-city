@@ -117,7 +117,7 @@ class Kit {
 		return g;
 	}
 }
-const FLAME = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+const FLAME = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, forceSinglePass: true });
 // orange plume that fades to nothing, a short blue-white core and three shock diamonds. z = 0 at the nozzle
 function flameGeo(list) {
 	const out = [], paint = (g, f) => { g = g.toNonIndexed(); g.deleteAttribute('uv'); g.deleteAttribute('normal'); const p = g.attributes.position, c = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) c.set(f(p.getZ(i)), i * 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); out.push(g); };

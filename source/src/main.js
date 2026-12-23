@@ -656,7 +656,7 @@ function buildEverything() {
 const markers = []; let jobMarker, tutMarker;
 function makeMarker(pos, color, kind) {
 	const group = new THREE.Group();
-	const beamMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .25, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+	const beamMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .25, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, forceSinglePass: true });
 	const beam = new THREE.Mesh(new THREE.CylinderGeometry(.55, .55, 40, 24, 1, true), beamMat); beam.position.y = 20;
 	const ring = new THREE.Mesh(new THREE.TorusGeometry(1.1, .05, 8, 48), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .9, blending: THREE.AdditiveBlending, depthWrite: false })); ring.rotation.x = Math.PI / 2; ring.position.y = .25;
 	group.add(beam, ring); group.position.copy(pos); group.userData.skip = true;
@@ -3336,7 +3336,7 @@ function makeHeli() {
 	const rotor = new THREE.Group(); rotor.position.y = 1.35; g.add(rotor);
 	for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(.28, .04, 5.2), dark); b.position.z = 2.6; const arm = new THREE.Group(); arm.rotation.y = i * Math.PI / 2; arm.add(b); rotor.add(arm); }
 	const tr = new THREE.Group(); tr.position.set(.15, .8, -6.1); g.add(tr); for (let i = 0; i < 2; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(.03, 1.3, .12), dark); b.rotation.x = i * Math.PI / 2; tr.add(b); }
-	const beam = new THREE.Mesh(new THREE.ConeGeometry(6, 40, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff4d0, transparent: true, opacity: .1, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }));
+	const beam = new THREE.Mesh(new THREE.ConeGeometry(6, 40, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff4d0, transparent: true, opacity: .1, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false, forceSinglePass: true }));
 	beam.geometry.translate(0, -20, 0); beam.position.set(0, -1, 1.2); g.add(beam);
 	g.traverse(o => { if (o.isMesh && o !== beam) o.castShadow = true; });
 	g.userData = { rotor, tr, beam }; scene.add(g); return g;
@@ -3962,6 +3962,7 @@ function step(dt) {
 	for (const m of markers) {
 		const d = m.pos.distanceTo(camera.position);
 		m.beamMat.opacity = clamp((d - 4) / 30, 0, 1) * .28;
+		m.ring.visible = d < 500; // a speck under its beam beyond that
 		m.ring.rotation.z += dt; m.ring.scale.setScalar(1 + Math.sin(game.time * 3) * .08);
 	}
 }

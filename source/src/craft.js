@@ -264,7 +264,7 @@ export function createCraft(ctx) {
 		respawn(u.type); if (!inSpace(ctx.player().pos.x)) ctx.placePlayer?.(craftSpots()[u.type].board);
 	}
 	// ---- weapons: F-22 cannon + missiles, B-2 bombs (very strong on purpose)
-	const ring = new THREE.Mesh(new THREE.RingGeometry(.86, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff3b2a, transparent: true, opacity: .85, depthWrite: false, depthTest: false, side: THREE.DoubleSide, toneMapped: false, fog: false }));
+	const ring = new THREE.Mesh(new THREE.RingGeometry(.86, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff3b2a, transparent: true, opacity: .85, depthWrite: false, depthTest: false, side: THREE.DoubleSide, toneMapped: false, forceSinglePass: true, fog: false }));
 	ring.visible = false; ring.renderOrder = 8; scene.add(ring);
 	const bombV = (u, f) => { const v = f.clone().multiplyScalar(u.v * .9); v.y = Math.min(v.y, 0); return v; };
 	// where a bomb dropped right now would land

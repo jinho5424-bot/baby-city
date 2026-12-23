@@ -95,7 +95,7 @@ export function createUltra(ctx) {
 					vec3 vr = mat3(uView) * R; vec3 col = vec3(0.); float got = 0.;
 					// through the picture
 					float jit = ign(gl_FragCoord.xy), st = .12 + z * .012, t = st * jit + .03; vec3 vp = P + mat3(uView) * N * eps; float pt = 0.;
-					for (int i = 0; i < 40; i++) {
+					if (vr.z < .35) for (int i = 0; i < 40; i++) { // rays that come back towards the camera find nothing in the picture
 						vec3 q = vp + vr * t; if (q.z > -.1) break;
 						vec4 c = uProj * vec4(q, 1.); vec2 uv = c.xy / c.w * .5 + .5; if (any(lessThan(uv, vec2(0.))) || any(greaterThan(uv, vec2(1.)))) break;
 						float sz = zAt(uv), df = -q.z - sz;
@@ -153,7 +153,7 @@ export function createUltra(ctx) {
 						sum += vec3(1., .93, .8) * a * M / 20. * uHeadP.w;
 					}
 				}
-				gl_FragColor = vec4(sum, 1.);
+				gl_FragColor = vec4(sum, min(z, 6e4));
 			}`);
 		const combine = mk(POST + 'tFire uFire uRT uShadowM uShadowOn tTrace tShaft uFog uKeyDir uKeyCol uSkyLut uNight uWet', COMMON + LUT_ONLY + /* glsl */`
 			uniform sampler2D tTrace, tShaft, tFire; uniform float uFire; uniform mat4 uShadowM; uniform float uFog, uNight, uWet, uRT, uShadowOn; uniform vec3 uKeyDir, uKeyCol;
@@ -188,7 +188,7 @@ export function createUltra(ctx) {
 						vec3 d = mat3(uCamW) * normalize(ray(vUv)); c.rgb = mix(c.rgb, min(vec3(1.1), .85 * skyLut(normalize(vec3(d.x, max(abs(d.y) * .4, .025), d.z)))), 1. - exp(-(uFog - .0008) * 300. / (abs(d.y) + .1)));
 					}
 					vec2 hp = 2. / uRes; vec3 sh = vec3(0.); float w = 0.;
-					for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 uv = vUv + vec2(x, y) * hp; float zz = texture2D(tGrab, uv).r, k = 1. / (.02 + abs(zz - z) / z); sh += texture2D(tShaft, uv).rgb * k; w += k; }
+					for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 uv = vUv + vec2(x, y) * hp; vec4 q = texture2D(tShaft, uv); float k = 1. / (.02 + abs(q.a - z) / z); sh += q.rgb * k; w += k; }
 					c.rgb += sh / w;
 				}
 				if (uFire > .5) { vec4 f = texture2D(tFire, vUv); c.rgb = c.rgb * (1. - f.a) + f.rgb; }
@@ -220,6 +220,7 @@ export function createUltra(ctx) {
 	}
 
 	// ---- materials: each patch is removed again when ultra is switched off
+	scene.onBeforeRender = (r, s, cam) => nature?.cull(cam); // with the camera this very picture is taken with
 	const patched = new Map();
 	function patch(m, key, fn) {
 		if (patched.has(m)) return;

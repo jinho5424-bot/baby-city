@@ -69,7 +69,7 @@ export function createFight(ctx) {
 		const fx = k.build(); fx.position.x = CX; g.add(fx);
 		const sign = (t, x, y, z, w, bg, fg) => { const tx = T.signTexture(t, bg, fg), m = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 4), new THREE.MeshStandardMaterial({ map: tx, emissiveMap: tx, emissive: 0xffffff, emissiveIntensity: 1.1 })); m.position.set(CX + x, y, z); g.add(m); };
 		sign('응애 격투장', 0, 4.1, -D / 2 + .03, 4.4, '#160b0b', '#ff4a3a'); sign('베팅', -5.4, 2.5, -D / 2 + .03, 1.7, '#101410', '#ffd23a'); sign('출구', 4, 2.62, -D / 2 + .03, 1, '#0b1a10', '#5dff9a');
-		const cone = new THREE.Mesh(new THREE.CylinderGeometry(.5, RING * .95, H - 1, 28, 1, true), new THREE.MeshBasicMaterial({ color: 0xffe9c0, transparent: true, opacity: .035, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); cone.position.set(CX, (H - 1) / 2 + .1, RZ0); g.add(cone);
+		const cone = new THREE.Mesh(new THREE.CylinderGeometry(.5, RING * .95, H - 1, 28, 1, true), new THREE.MeshBasicMaterial({ color: 0xffe9c0, transparent: true, opacity: .035, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true })); cone.position.set(CX, (H - 1) / 2 + .1, RZ0); g.add(cone);
 		// crowd around three sides
 		bakeCrowd(); const crowd = [], cm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8 }), spots = [];
 		for (let r = 0; r < 2; r++) for (let i = 0; i < 24; i++) { const a = -2.15 + 4.3 * (i + r * .5) / 24; const R = RING + 1.05 + r * .95; spots.push([Math.sin(a) * R, Math.cos(a) * R + RZ0, a + Math.PI]); }
