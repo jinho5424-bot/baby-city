@@ -217,6 +217,7 @@ function makeWater() {
 	waterSimple.material.normalMap.repeat.set(450, 450);
 	waterSimple.rotation.x = -Math.PI / 2; waterSimple.position.copy(water.position); waterSimple.userData.water = true;
 	scene.add(waterSimple);
+	water.renderOrder = waterSimple.renderOrder = .7; // under everything: after the city and its ground
 }
 makeWater();
 const waterFx = SW.createWaterFx(scene);

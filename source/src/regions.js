@@ -137,7 +137,7 @@ export function buildRegions(tools) {
 			for (let j = 0; j <= nj; j++) for (let i = 0; i <= ni; i++) { const a = bi + i, b = bj + j, x = p.x0 + a * p.step, y = h(a, b), z = p.z0 + b * p.step; n.set(h(a - 1, b) - h(a + 1, b), 2 * p.step, h(a, b - 1) - h(a, b + 1)).normalize(); pos.push(x, y, z); nor.push(n.x, n.y, n.z); uv.push(x / 6, z / 6); const c = colour(x, y, z, n.y); cl.push(c.r, c.g, c.b); }
 			for (let j = 0; j < nj; j++) for (let i = 0; i < ni; i++) { const k = j * (ni + 1) + i; ix.push(k, k + ni + 1, k + 1, k + 1, k + ni + 1, k + ni + 2); }
 			const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3)); g.setIndex(ix);
-			const m = new THREE.Mesh(g, M.earth); m.receiveShadow = true; m.userData.static = true; m.userData.ground = true; scene.add(m);
+			const m = new THREE.Mesh(g, M.earth); m.receiveShadow = true; m.renderOrder = .5; m.userData.static = true; m.userData.ground = true; scene.add(m);
 		}
 	}
 	// a ribbon of road over uneven ground: path = [[x, z], ...], half width, height above the ground
