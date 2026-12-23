@@ -198,7 +198,7 @@ export function createOnline(ctx) {
 			// public brokers may forget retained messages: admins put missing entries back
 			setTimeout(() => { if (cli === c && ctx.isAdmin?.()) for (const [u, v] of bans) if (!banSeen.has(u)) pub(c, root + 'b/' + u, v, true); }, 4000);
 			status = 'on'; ctx.onStatus?.();
-			onSince = performance.now(); ctx.onChat?.(`🌐 온라인 서버 접속 · ${name} · Enter(모바일: 채팅 버튼)로 채팅`);
+			onSince = performance.now(); ctx.onChat?.(`🌐 온라인 접속 · 채팅은 폰에서 (키보드: Enter)`);
 			sendT = 0;
 			return true;
 		}
