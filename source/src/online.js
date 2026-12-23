@@ -94,9 +94,9 @@ export function createOnline(ctx) {
 		let r = remotes.get(m.i);
 		if (!r) { if (remotes.size >= MAX_REMOTE) return; r = makeRemote(m); ctx.onChat?.(`🌐 ${r.name}님이 들어왔습니다`); ctx.onStatus?.(); }
 		const now = performance.now(), sent = m.tm - r.s?.tm, dts = sent > .02 && sent < 1 ? sent : Math.max(.05, (now - r.last) / 1000); // tm: the sender's own clock, so uneven delivery does not look like uneven speed
-		const np = new V3(...m.p);
-		r.vel.copy(np).sub(r.tgt).divideScalar(dts); if (r.vel.length() > (m.cr ? 700 : 120)) r.vel.set(0, 0, 0);
-		if (np.distanceTo(r.pos) > (m.cr ? 250 : 40)) r.pos.copy(np);
+		const np = new V3(...m.p), fast = !!MD.VEHICLES[m.c?.t]?.dev;
+		r.vel.copy(np).sub(r.tgt).divideScalar(dts); if (r.vel.length() > (m.cr ? 700 : fast ? 260 : 120)) r.vel.set(0, 0, 0);
+		if (np.distanceTo(r.pos) > (m.cr ? 250 : fast ? 120 : 40)) r.pos.copy(np);
 		{ const a0 = r.s?.c?.a, a1 = m.c?.a; r.turn = a0 === undefined || a1 === undefined ? 0 : Math.max(-3, Math.min(3, Math.atan2(Math.sin(a1 - a0), Math.cos(a1 - a0)) / dts)); }
 		r.tgt.copy(np); r.last = now;
 		r.s = m; r.hp = m.h ?? 100;

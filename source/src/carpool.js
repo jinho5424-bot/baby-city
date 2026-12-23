@@ -13,7 +13,7 @@ const ROWS = {
 	sedan: { rows: [[.78, 3, .14]] }, taxi: { rows: [[.78, 3, .14]] }, luxury: { rows: [[.9, 3]] }, suv: { rows: [[.88, 3]] },
 	van: { rows: [[1, 3], [1.9, 3]] }, pickup: { rows: [], bed: 4 }, offroad: { rows: [[.95, 2]], bed: 2 },
 };
-const rowsOf = type => { const V = MD.VEHICLES[type]; return ROWS[type] || ROWS[V?.model] || (V ? V.bike ? { pillion: 1 } : { rows: [] } : null); }; // a new kind of car has two seats until it is listed
+const rowsOf = type => { const V = MD.VEHICLES[type]; return V?.dev ? null : ROWS[type] || ROWS[V?.model] || (V ? V.bike ? { pillion: 1 } : { rows: [] } : null); }; // a new kind of car has two seats until it is listed; the developer's car takes nobody along
 export const LOW = .15; // metres: the roof of the hypercars is that much too low for a grown-up on the normal seat
 export const seatCount = type => { const R = rowsOf(type); return !R ? 1 : R.pillion ? 2 : 2 + R.rows.reduce((n, r) => n + r[1], 0) + (R.bed || 0); };
 // -> [{ at: [x, y, z] of the hips in the body's space, name, open: no roof over it }], the driver first
