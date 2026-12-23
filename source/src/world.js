@@ -7,6 +7,8 @@ import * as MD from './models.js';
 import { farProp } from './perf.js';
 import { LOOK, dressCity } from './streets.js';
 import { inSpace } from './space.js';
+import { topOf, rayParts } from './hitbox.js';
+import { partsOf, softNear } from './shapes.js';
 import { buildRegions } from './regions.js';
 import { buildStations } from './stations.js';
 import { ROAD, WALK, CURB, WATER_Y, TOWN, BRIDGES, bridgeY, groundY, surf, SURF, setPier, uneven, districtAt } from './land.js';
@@ -399,7 +401,7 @@ export function buildWorld(scene, env) {
 		}
 		// base plinth
 		B.add('concrete', boxAt(x0 - .05, y0 - .2, z0 - .05, x1 + .05, y0 + .45, z1 + .05, 2), 0x8f8a82);
-		const sol = solid(x0, z0, x1, z1, h, kind);
+		const sol = solid(x0, z0, x1, z1, h, kind); sol.box = true; // its walls are its box: no outline to look for
 		sol.skin = skin; sol.tint = color; if (!skin) windowsOn(x0, z0, x1, z1, y0, floors, fh, shop ? front : null, lit);
 		if (roof === 'flat') flatRoof(x0, z0, x1, z1, y0 + h, sol, hut); else gableRoof(x0, z0, x1, z1, y0 + h, roofColor ?? pick([0x8a4a3a, 0x5b5e66, 0x7a5a3a, 0x3f5560]), sol);
 		// front door on chosen face
@@ -671,7 +673,7 @@ export function buildWorld(scene, env) {
 						const xb0 = x0 + inset, xb1 = x1 - inset, zb0 = L.z0 + 3 + inset, zb1 = L.z1 - 6 - inset;
 						B.add(glassy ? 'concrete' : 'plaster', boxAt(xb0, y, zb0, xb1, y + top * 3.5, zb1, 6), glassy ? '#6d7c88' : '#cfc4b6');
 						windowsOn(xb0, zb0, xb1, zb1, y, top, 3.5, null, .5);
-						const up = solid(xb0, zb0, xb1, zb1, (floors + top) * 3.5);
+						const up = solid(xb0, zb0, xb1, zb1, (floors + top) * 3.5); up.box = true;
 						flatRoof(xb0, zb0, xb1, zb1, y + top * 3.5, up); b.rec.roof = up.exit; b.rec.floors = floors + top; b.rec.upper = { from: floors, inset };
 						const mast = new THREE.CylinderGeometry(.12, .25, 10, 6); mast.translate((xb0 + xb1) / 2, y + top * 3.5 + 5, (zb0 + zb1) / 2); B.add('metal', mast.ni(), 0xb0b4b8);
 					}
@@ -949,6 +951,9 @@ export function buildWorld(scene, env) {
 		}
 	}
 	world.targetMesh = world.instanced.target;
+	// the models behind the props, for their outlines (shapes.js). Leaves are left out: only trunks stop anybody
+	world.models = {}; for (const key in kinds) { const l = Object.keys(kinds[key]).filter(p => !['leaves', 'pineLeaves', 'leafBlob', 'pineNeedle', 'fir', 'oak'].includes(p)).map(p => kinds[key][p]); if (l.length) world.models[key] = () => l; }
+	for (const key in world.clutter.meshes) world.models['c:' + key] = () => [world.clutter.meshes[key].geometry];
 
 	// ----- traffic signal bulbs (6 instanced groups: axis × colour)
 	const bulbGeo = new THREE.SphereGeometry(.12, 8, 6); bulbGeo.scale(.4, 1, 1);
@@ -1003,8 +1008,8 @@ const CELL = 16;
 export function buildGrid() {
 	grid = new Map();
 	for (const s of world.solids) {
-		for (let gx = Math.floor(s.x0 / CELL); gx <= Math.floor(s.x1 / CELL); gx++)
-			for (let gz = Math.floor(s.z0 / CELL); gz <= Math.floor(s.z1 / CELL); gz++) {
+		for (let gx = Math.floor((s.bx0 ?? s.x0) / CELL); gx <= Math.floor((s.bx1 ?? s.x1) / CELL); gx++) // bx0..: with what sticks out of the box
+			for (let gz = Math.floor((s.bz0 ?? s.z0) / CELL); gz <= Math.floor((s.bz1 ?? s.z1) / CELL); gz++) {
 				const k = gx * 10000 + gz;
 				if (!grid.has(k)) grid.set(k, []);
 				grid.get(k).push(s);
@@ -1039,7 +1044,9 @@ function surfaceY(s, x, z) {
 export function floorY(x, z, prevY) {
 	let y = groundY(x, z);
 	if (y > 1 && prevY < y - 1.6 && surf(x, z) === SURF.BRIDGE) y = WATER_Y; // passing under a bridge
+	for (const s of softNear(x, z, .2)) { const P = partsOf(s); if (P) y = Math.max(y, topOf(P, x, z, prevY)); }
 	for (const s of solidsNear(x, z, .5)) {
+		const P = s.par || s.gable ? null : partsOf(s); if (P) { const t = topOf(P, x, z, prevY); if (t > y) y = t; continue; }
 		if (x < s.x0 - .2 || x > s.x1 + .2 || z < s.z0 - .2 || z > s.z1 + .2) continue;
 		if (s.h >= 1.6 && s.kind !== 'building' && s.kind !== 'wall') continue; // lamp posts and tree trunks are not floors
 		const t = surfaceY(s, x, z); if (prevY >= t - .35 && t > y) y = t;
@@ -1071,7 +1078,7 @@ export function raySolids(o, d, maxD) {
 		const px = o.x + d.x * t, pz = o.z + d.z * t;
 		for (const s of solidsNear(px, pz, CELL / 2)) {
 			if (checked.has(s)) continue; checked.add(s);
-			const h = rayBox(o, d, s.x0, 0, s.z0, s.x1, s.h + CURB, s.z1);
+			const P = partsOf(s), h = P ? rayParts(P, o, d, best) : rayBox(o, d, s.x0, 0, s.z0, s.x1, s.h + CURB, s.z1);
 			if (h < best) best = h;
 			if (s.tops && Math.max(o.y, o.y + d.y * maxD) > s.h) { // up at roof level
 				for (const b of s.tops) { const q = rayBox(o, d, b.x0, s.h, b.z0, b.x1, b.h + CURB, b.z1); if (q < best) best = q; }
@@ -1083,6 +1090,10 @@ export function raySolids(o, d, maxD) {
 		}
 		if (t > best) break;
 	}
+	return rayGround(o, d, best);
+}
+// ceiling of a room, flat ground, hills and bridge decks
+export function rayGround(o, d, best) {
 	if (world.zone && o.x > ZONE_X && !inSpace(o.x) && d.y > 0) { const tc = (world.zone.h - .1 - o.y) / d.y; if (tc < best) best = Math.max(0, tc); } // ceiling
 	// ground plane
 	if (d.y < 0) { const tg = (o.y - 0) / -d.y; if (tg < best) best = tg; }
@@ -1092,6 +1103,15 @@ export function raySolids(o, d, maxD) {
 			if (y < 0 && y > -4) { best = Math.max(0, t - .5); break; }
 			t += Math.max(1, Math.min(12, Math.abs(y) * .4));
 		}
+	}
+	return best;
+}
+// for bullets: only the solids whose walls are exactly their box
+export function rayWalls(o, d, maxD) {
+	let best = maxD; const checked = new Set();
+	for (let i = 0; i <= Math.ceil(maxD / (CELL / 2)); i++) {
+		const t = Math.min(maxD, i * CELL / 2); if (t - CELL > best) break;
+		for (const s of solidsNear(o.x + d.x * t, o.z + d.z * t, CELL / 2)) { if (!s.box || checked.has(s)) continue; checked.add(s); const h = rayBox(o, d, s.x0, 0, s.z0, s.x1, s.h + CURB, s.z1); if (h < best) best = h; }
 	}
 	return best;
 }

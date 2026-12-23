@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { NORTH, SOUTH, BEACH, ISLE, LAKE } from '../land.js';
 import { SKY_LOOKUP } from './sky.js';
-import { TRACE_GLSL } from './bvh.js';
+import { traceGLSL } from './bvh.js';
 import { WET } from './wet.js';
 
 const f1 = v => v.toFixed(1), rect = R => `box(p, vec4(${[R.x0 - BEACH, R.z0 - BEACH, R.x1 + BEACH, R.z1 + BEACH].map(f1).join()}))`;
@@ -41,7 +41,7 @@ export function createSea(U, SU, normals, light) {
 				if (sh < .5) p.y = -1.6; // under the island
 				vW = p; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
 			}`,
-		fragmentShader: WAVES + WET + SKY_LOOKUP + TRACE_GLSL + /* glsl */`
+		fragmentShader: WAVES + WET + SKY_LOOKUP + traceGLSL(!light) + /* glsl */`
 			uniform sampler2D uWaveN; uniform float uRT; varying vec3 vW; varying float vH;
 			vec2 nmap(vec2 uv) { return texture2D(uWaveN, uv).xy * 2. - 1.; }
 			void main() {
