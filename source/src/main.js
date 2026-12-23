@@ -3081,6 +3081,7 @@ function updateSky(dt) {
 		water.material.uniforms.waterColor.value.setRGB(lerp(.04, .01, night.value), lerp(.2, .04, night.value), lerp(.26, .07, night.value));
 	}
 	ultra?.update(dt, { S, sunDir, moonDir, ld, night: night.value, wx, flash: weather.st.flash, drops: weather.st.drops, wind: weather.st.wind, snow: weather.st.snow, power: disasters.power, inside: !!game.inside, aim: mouse.right && !player?.car && !uiOpen, space: SP.inSpace(camera.position.x) });
+	if (gtao && ultra?.on) gtao.blendIntensity = ultra.bounce ? .55 : .9;
 	// environment map regeneration when the sun moved noticeably
 	envTimer -= dt;
 	if (!envRT || (envTimer < 0 && sunDir.distanceTo(lastEnvSun) > .045)) {
@@ -3314,11 +3315,11 @@ function openPause() {
 	uiOpen = 'pause'; $('pause').hidden = false; document.exitPointerLock?.();
 	$('disSel').value = S.disasters || 'on'; $('ridersSel').value = S.riders || 'normal'; $('qPause').value = S.quality; $('realPause').value = S.real || 'auto'; $('viewSel').value = S.view; $('sens').value = S.sens; $('fov').value = S.fov; $('volSfx').value = S.volSfx ?? 1; $('volMusic').value = S.volMusic ?? 1; $('flyInv').value = S.flyInvert ? 'on' : 'off'; $('tod').value = Math.floor(S.clock); $('timeSpeed').value = S.timeSpeed; $('runMode').value = S.runMode || 'button'; $('wheelSens').value = S.wheelSens || 1.6; $('wheelSensV').textContent = (S.wheelSens || 1.6).toFixed(1); $('orientSel').value = S.orient || 'landscape'; $('autoResSel').value = S.autoRes === false ? 'off' : 'on';
 	$('fpsSel').value = S.showFps ? 'on' : 'off';
-	$('uRTSel').value = S.uRT === false ? 'off' : 'on'; $('uShaftSel').value = S.uShaft === false ? 'off' : 'on'; $('uLensSel').value = S.uLens === false ? 'off' : 'on'; showUltraRows();
+	$('uRTSel').value = S.uRT === false ? 'off' : 'on'; $('uShaftSel').value = S.uShaft === false ? 'off' : 'on'; $('uLensSel').value = S.uLens === false ? 'off' : 'on'; $('uGISel').value = S.uGI === false ? 'off' : 'on'; showUltraRows();
 	updateAdminBadge();
 }
 function showUltraRows() { // switches for the heavy ultra effects; automatic resolution never touches ultra on a computer
-	document.querySelectorAll('.ultraRow').forEach(r => r.hidden = !ultra?.on); if (!ultra?.rays) $('uRTRow').hidden = true; $('autoResRow').hidden = S.quality === 'ultra' && !isMobile;
+	document.querySelectorAll('.ultraRow').forEach(r => r.hidden = !ultra?.on); if (!ultra?.rays) $('uRTRow').hidden = $('uGIRow').hidden = true; $('autoResRow').hidden = S.quality === 'ultra' && !isMobile;
 }
 function closePause() { $('pause').hidden = true; uiOpen = null; lockPointer(); save(); }
 $('resume').onclick = closePause;
@@ -3715,6 +3716,7 @@ const admin = createAdmin({
 updateAdminBadge();
 $('qPause').onchange = e => { S.quality = e.target.value; DR.scale = 1; DR.level = 0; DR.wait = 4; DR.hold = 0; setupPost(); showUltraRows(); try { ultra?.warm(); } catch (e) { console.warn(e); } save(); };
 $('uRTSel').onchange = e => { S.uRT = e.target.value === 'on'; save(); };
+$('uGISel').onchange = e => { S.uGI = e.target.value === 'on'; save(); };
 $('uLensSel').onchange = e => { S.uLens = e.target.value === 'on'; save(); };
 $('uShaftSel').onchange = e => { S.uShaft = e.target.value === 'on'; save(); };
 $('disSel').onchange = e => { S.disasters = e.target.value; save(); };
@@ -4211,7 +4213,7 @@ function render(dt) {
 	if (!game.inside) world.clutter?.update(camera, photo.active);
 	updateWaterMode();
 	// positions first (once for all passes): hidden things still cast shadows from where they are now
-	scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false;
+	scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false; if (ultra?.on) ultra.track();
 	if (!game.inside && !photo.active) occlusion.update(camera, chunkObjs, movingThings, cullChunks.reach);
 	// shadows are redrawn every other frame (every third when the device struggles); the sun moves slowly
 	renderer.shadowMap.autoUpdate = false; if ((render.f = (render.f || 0) + 1) % (DR.level ? 3 : 2) === 0) renderer.shadowMap.needsUpdate = true;
