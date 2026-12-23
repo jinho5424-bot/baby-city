@@ -34,7 +34,7 @@ const photos = () => _s.photos ||= scan('in_photos', true, '#50606a');
 
 // ---------------------------------------------------------------- shared materials (few, so a full room stays cheap)
 const _m = {};
-const std = (k, o) => _m[k] ||= new THREE.MeshStandardMaterial(o());
+const std = (k, o) => _m[k] ||= Object.assign(new THREE.MeshStandardMaterial(o()), { name: 'kit:' + k }); // the name tells ultra how it treats light (ultra/materials.js)
 const veneer = c => ({ color: c, ...surf('veneer', '#d8c8b8'), roughness: .5 });
 const linen = (c, r = .95) => ({ color: c, ...surf('linen', '#c0c0c0'), roughness: r });
 export const mat = {
@@ -66,9 +66,9 @@ export const mat = {
 	screen: () => std('screen', () => ({ color: 0x05070a, emissive: 0x2f6f9f, emissiveIntensity: .9, roughness: .15 })),
 	photo: () => std('photo', () => ({ map: photos(), roughness: .55 })),
 	tv: () => std('tv', () => ({ color: 0x050607, emissiveMap: photos(), emissive: 0xffffff, emissiveIntensity: 1.1, roughness: .12 })),
-	sheer: () => _m.sheer ||= new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, transparent: true, opacity: .62, side: THREE.DoubleSide, depthWrite: false }),
-	glass: () => _m.glass ||= new THREE.MeshStandardMaterial({ color: 0xbfd8e2, roughness: .05, metalness: .1, transparent: true, opacity: .18, depthWrite: false }),
-	water: () => _m.water ||= new THREE.MeshStandardMaterial({ color: 0x2f8fb8, emissive: 0x1c6f98, emissiveIntensity: .5, roughness: .1, transparent: true, opacity: .4, depthWrite: false }),
+	sheer: () => _m.sheer ||= Object.assign(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, transparent: true, opacity: .62, side: THREE.DoubleSide, depthWrite: false }), { name: 'kit:sheer' }),
+	glass: () => _m.glass ||= Object.assign(new THREE.MeshStandardMaterial({ color: 0xbfd8e2, roughness: .05, metalness: .1, transparent: true, opacity: .18, depthWrite: false }), { name: 'kit:glass' }),
+	water: () => _m.water ||= Object.assign(new THREE.MeshStandardMaterial({ color: 0x2f8fb8, emissive: 0x1c6f98, emissiveIntensity: .5, roughness: .1, transparent: true, opacity: .4, depthWrite: false }), { name: 'kit:water' }),
 };
 // other files add their own (goods.js: packs and displays)
 export const addMat = (k, make) => { mat[k] = () => _m[k] ||= make(); };

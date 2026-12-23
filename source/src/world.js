@@ -971,6 +971,7 @@ export async function buildWorld(scene, env) {
 		world.signals[axis].push(mat);
 	}
 
+	for (const k in M) M[k].name ||= k; for (const k in propMats) if (propMats[k]) propMats[k].name ||= k; // names say how ultra treats their light (ultra/materials.js)
 	world.materials = M;
 	world.lampMat = m.lampHead;
 	world.bounds = { X0, X1, Z0, Z1 };

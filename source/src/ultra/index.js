@@ -20,6 +20,7 @@ import { createMovers, moversGLSL } from './movers.js';
 import { createGI, giApply } from './gi.js';
 import { WALL_LOOK, wallFx, towerFx, FXAA } from './facades.js';
 import { createStorm } from './storm.js';
+import { sweepMaterials } from './materials.js';
 
 const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp, sstep = THREE.MathUtils.smoothstep;
@@ -253,12 +254,12 @@ export function createUltra(ctx) {
 	function patch(m, key, fn) {
 		if (patched.has(m)) return;
 		const old = { obc: m.onBeforeCompile, key: m.customProgramCacheKey };
-		patched.set(m, old);
+		patched.set(m, old); if (!m.userData.ultraBye) { m.userData.ultraBye = true; m.addEventListener('dispose', () => patched.delete(m)); } // rooms come and go
 		m.onBeforeCompile = (s, r) => { old.obc.call(m, s, r); fn(s); };
 		m.customProgramCacheKey = () => 'ultra-' + key + old.obc.toString().length;
 		m.needsUpdate = true;
 	}
-	function unpatch() { for (const [m, o] of patched) { m.onBeforeCompile = o.obc; m.customProgramCacheKey = o.key; m.needsUpdate = true; } patched.clear(); }
+	function unpatch() { matSeen = new WeakSet(); for (const [m, o] of patched) { m.onBeforeCompile = o.obc; m.customProgramCacheKey = o.key; m.needsUpdate = true; } patched.clear(); }
 	const uni = (s, k) => { for (const n of k.split(' ')) s.uniforms[n] = U[n]; };
 	const street = amount => s => {
 		uni(s, 'uWet uRainNow uWTime');
@@ -297,7 +298,7 @@ export function createUltra(ctx) {
 			}
 			#endif`);
 	};
-	const skin = person(U); let sweepT = 0;
+	const skin = person(U); let sweepT = 0, matT = 30, matSeen = new WeakSet();
 	function sweep() { // cars arrive while playing
 		for (const c of ctx.cars) if (c.obj && !c.ultraSeen && c.obj.visible) {
 			c.ultraSeen = true;
@@ -383,6 +384,7 @@ export function createUltra(ctx) {
 			if (!on) return;
 			if (!built && world().materials) api.buildCity();
 			if (--sweepT < 0) { sweepT = 20; sweep(); }
+			if (--matT < 0) { matT = 90; sweepMaterials(scene, patch, m => patched.has(m), matSeen); } // what each material does with light (materials.js)
 			const { sunDir, night, wx, S } = st, day = 1 - night, el = sunDir.y, haze = 1 + wx.grey * 1.5 + (wx.fog > 5 ? 4 : 0);
 			const { cover, dark } = wx;
 			if (lastSun.distanceToSquared(sunDir) > .01) S3.jump(); // the clock was moved: new clouds at once
