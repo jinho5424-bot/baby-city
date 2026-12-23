@@ -68,7 +68,7 @@ import { createDisasters } from './disasters.js';
 import { createExplosives } from './explosives.js';
 import { createDevItems } from './devitems.js';
 import { createDevCar } from './devcar.js';
-import { whichCode, DEV_ID } from './codes.js';
+import { whichCode, DEV_ID, SUPER_ID } from './codes.js';
 import * as DV from './drive.js';
 import { patchAt } from './land.js';
 
@@ -94,10 +94,13 @@ function load() {
 	MD.WEAPONS.forEach((w, i) => { if (S.weapons[i] === undefined) S.weapons[i] = false; if (!S.ammo[i]) S.ammo[i] = { mag: w.cap, res: w.reserve }; });
 	AR.migrate(S);
 	if (S.admin && S.adminId !== DEV_ID) S.admin = false; // the developer code has changed since
+	if (S.superDev && (S.superId !== SUPER_ID || !SUPER_ID)) S.superDev = false; // so has the super developer code
 	stripDev();
 }
 // developer-only weapons go away together with developer mode
-function stripDev() { MD.WEAPONS.forEach((w, i) => { if (w.dev && !S.admin) S.weapons[i] = false; }); }
+// 슈퍼개발자: the developer-only weapons, jet pack, car and glowing clothes need the super developer code; the developer code alone gives the rest
+const superDev = () => !!(S.admin && S.superDev);
+function stripDev() { MD.WEAPONS.forEach((w, i) => { if (w.dev && !superDev()) S.weapons[i] = false; }); if (!superDev()) S.devJet = false; }
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
@@ -1612,7 +1615,7 @@ function cycleWeapon(dir) {
 	selectWeapon(owned[(idx + dir + owned.length) % owned.length]);
 }
 function selectWeapon(i) {
-	if (!S.weapons[i] || MD.WEAPONS[i].dev && !S.admin) return;
+	if (!S.weapons[i] || MD.WEAPONS[i].dev && !superDev()) return;
 	dev.letGo(0);
 	player.weapon = i; player.reload = 0;
 	sfxTone(600, .05, 'square', .05);
@@ -2397,7 +2400,7 @@ function blastFx(p, r) {
 }
 // explosion at any point: fireball, damage to people and cars nearby (bombs, missiles)
 function blast(p, r = 10, power = 150, mine = false) {
-	blastFx(p, r);
+	guarded('blastFx', () => blastFx(p, r)); // a picture that fails must not stop the damage
 	let hit = false;
 	for (const n of npcs) {
 		if (n.dead) continue;
@@ -3324,7 +3327,7 @@ const CODES = {
 	'방독면': () => {
 		if ((S.usedCodes ||= []).includes('방독면')) return '이미 받은 코드예요';
 		S.usedCodes.push('방독면');
-		S.weapons = MD.WEAPONS.map(w => !w.dev || !!S.admin); S.ammo = MD.WEAPONS.map(w => ({ mag: w.cap, res: w.reserve })); S.cash += 100000;
+		S.weapons = MD.WEAPONS.map(w => !w.dev || superDev()); S.ammo = MD.WEAPONS.map(w => ({ mag: w.cap, res: w.reserve })); S.cash += 100000;
 		save(); return '🎁 방독면 보상! 모든 총기 + $100,000';
 	},
 };
@@ -3332,8 +3335,13 @@ const CODES = {
 function becomeAdmin() {
 	if (S.admin) return '이미 관리자예요';
 	Object.assign(S, { admin: true, adminId: DEV_ID, god: true, infAmmo: true, noWanted: true }); maxSkills();
+	save(); return '👑 관리자가 되었어요! 능력치 최대 · 아래 관리자 화면에서 조정하세요 (개발자 전용 무기·옷·차는 슈퍼개발자 코드로)';
+}
+function becomeSuper() {
+	if (superDev()) return '이미 슈퍼개발자예요';
+	const was = S.admin; Object.assign(S, { admin: true, adminId: DEV_ID, superDev: true, superId: SUPER_ID }); if (!was) { Object.assign(S, { god: true, infAmmo: true, noWanted: true }); maxSkills(); }
 	MD.WEAPONS.forEach((w, i) => { if (w.dev) { S.weapons[i] = true; S.ammo[i] = { mag: w.cap, res: w.reserve }; } });
-	save(); return '👑 관리자가 되었어요! 능력치 최대 · 개발자 아이템 지급 · 아래 관리자 화면에서 조정하세요';
+	save(); return '🛠 슈퍼개발자가 되었어요! 개발자 전용 무기·옷·차를 쓸 수 있어요';
 }
 function updateAdminBadge() { fitting?.refresh(); $('adminBadge').hidden = $('adminOpen').hidden = !S.admin; stripDev(); if (player && !S.weapons[player.weapon]) selectWeapon(0); }
 $('adminOpen').onclick = () => { closePause(); admin.open(); };
@@ -3343,7 +3351,7 @@ $('codeGo').onclick = async () => {
 	if (!f) {
 		go.disabled = true; $('codeMsg').textContent = '확인 중…';
 		const k = await whichCode(text).catch(e => console.warn(e)); go.disabled = false;
-		msg = k === 'dev' ? becomeAdmin() : k === 'link' ? '연결에 문제가 없어요' : '';
+		msg = k === 'dev' ? becomeAdmin() : k === 'super' ? becomeSuper() : k === 'link' ? '연결에 문제가 없어요' : '';
 	}
 	$('codeMsg').textContent = msg || '잘못된 코드예요'; $('codeIn').value = ''; $('codeIn').blur();
 	if (msg) { toast(msg); updateAdminBadge(); }
@@ -3705,7 +3713,7 @@ const admin = createAdmin({
 	cancelJobs: () => { endHeist(false, '의뢰를 취소했습니다'); endGig(false); endEvent(false, ''); if (game.job) { game.job = null; jobMarker.group.visible = false; } toast('하던 일을 모두 취소했습니다'); },
 });
 updateAdminBadge();
-$('qPause').onchange = e => { S.quality = e.target.value; DR.scale = 1; DR.level = 0; DR.wait = 4; DR.hold = 0; setupPost(); showUltraRows(); save(); };
+$('qPause').onchange = e => { S.quality = e.target.value; DR.scale = 1; DR.level = 0; DR.wait = 4; DR.hold = 0; setupPost(); showUltraRows(); try { ultra?.warm(); } catch (e) { console.warn(e); } save(); };
 $('uRTSel').onchange = e => { S.uRT = e.target.value === 'on'; save(); };
 $('uLensSel').onchange = e => { S.uLens = e.target.value === 'on'; save(); };
 $('uShaftSel').onchange = e => { S.uShaft = e.target.value === 'on'; save(); };
@@ -4005,7 +4013,7 @@ function drawFrame(now, raw) {
 	pressed.clear(); mouse.clicked = false;
 	devOverlay();
 	showSelfName(); names.place(true);
-	CU.put(player.model, fitting.text(), S.admin, now / 1000, AS); if (uiOpen === 'shop') fitting.draw(now / 1000);
+	CU.put(player.model, fitting.text(), superDev(), now / 1000, AS); if (uiOpen === 'shop') fitting.draw(now / 1000);
 	render(dt);
 }
 // Turning the street lamps on or off changes every material's shader. Both variants are compiled in the background,
@@ -4024,6 +4032,7 @@ function warmShaders() {
 		lampLights.forEach((l, i) => l.visible = on && i < cap); headL.visible = on;
 		renderer.compile(proxy, camera, scene); // the driver compiles in the background
 	}
+	ultra?.warm();
 	renderer.setRenderTarget(rt);
 	for (const [l, v] of vis) l.visible = v;
 	// (compileAsync throws when a material is thrown away meanwhile, so the waiting is done here)
@@ -4047,6 +4056,10 @@ function slowMo(dt) {
 	if (S.admin && S.devSlowInf && slow.on) slow.gauge = 8;
 	return (slow.on ? dt * .3 : dt) * dev;
 }
+// a part of the game that throws is skipped for this frame only; unguarded, the same error would come back every frame and
+// stop the rest of the frame, which looks like a frozen game
+const failed = {};
+function guarded(name, f) { try { f(); } catch (e) { if ((failed[name] = (failed[name] || 0) + 1) <= 3) console.error(name, e); } }
 function step(dt) {
 	game.time += dt; MO.tick(dt); waterFx.update(dt); updateBlood(dt);
 	if (S.admin) { if (S.infHunger) S.hunger = 100; if (S.infEnergy) S.energy = 100; const pc = player?.car; if (pc) { if (S.infFuel) { pc.fuel = tankSize(pc); pc.dryWarn = pc.lowWarn = false; } if (S.infNitro && pc.V.nitro) pc.nos = 1; } }
@@ -4097,8 +4110,8 @@ function step(dt) {
 	if ((game.tidyT = (game.tidyT || 0) + 1) % 90 === 0) tidyCars();
 	if (player.car && !game.ride) boarding.drive(player.car, S.view !== 'first' && !player.car.wrecked && !player.car.taxi);
 	if (player.car) pool.seatMine(); // after the car has moved
-	bombs.update(dt); dev.update(dt); devCar.update(dt);
-	fxi.update(dt);
+	guarded('bombs', () => bombs.update(dt)); guarded('dev', () => dev.update(dt)); guarded('devCar', () => devCar.update(dt));
+	guarded('fxi', () => fxi.update(dt));
 	// only the closest pedestrians are drawn (the rest keep walking unseen) so a 10x crowd stays smooth
 	if ((game.npcTick = (game.npcTick || 0) + 1) % 12 === 1) {
 		const cp = camera.position, cap = (isMobile || isLow() ? 22 : 48) * DETAIL[DR.level] * (S.quality === 'min' ? .6 : 1), avCap = (isMobile ? 8 : S.quality === 'medium' ? 14 : 24) * DETAIL[DR.level];
@@ -4109,9 +4122,9 @@ function step(dt) {
 	ai.frame(dt);
 	for (const n of [...npcs]) updateNPC(n, dt);
 	living.update(dt); world.regions.update(performance.timeOrigin / 1000 % 86400 + performance.now() / 1000, dt, camera.position);
-	updatePolice(dt); rescue.update(dt); for (const n of npcs) if (n.bed) rescue.onBed(n);
+	updatePolice(dt); guarded('rescue', () => { rescue.update(dt); for (const n of npcs) if (n.bed) rescue.onBed(n); });
 	for (const tg of world.targets) if (tg.reset > 0) { tg.reset -= dt; if (tg.reset <= 0) { tg.hp = 3; setTarget(tg, true); } }
-	updateEffects(dt);
+	guarded('effects', () => updateEffects(dt));
 	fxi.recoil.update(dt);
 	if (!pool.cab) { updateCamera(dt); disasters.camera(); } // else once the driver has moved: online.moved
 	if (!veh() && !game.ride && !game.drone) fxi.recoil.camera();

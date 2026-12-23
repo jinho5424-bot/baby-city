@@ -329,6 +329,7 @@ export function createUltra(ctx) {
 			if (M) { patch(M.road, 'road', street(1)); patch(M.mark, 'mark', street(1)); patch(M.walk, 'walk', street(.8)); patch(M.lot, 'lot', street(.9)); patch(world().glassMat, 'pane', pane); }
 		},
 		passes() { return [new GrabPass(), new LightPass()]; },
+		warm() { if (!on) return; const old = renderer.getRenderTarget(); renderer.setRenderTarget(rt.fire); renderer.compile(fireScene, camera); renderer.setRenderTarget(old); }, // explosions: their fire shader is otherwise built at the first blast, which stalls the picture
 		buildCity() { // once the city stands (and again if it changes)
 			if (!on || !world().materials) return; bvh?.dispose(); const t = performance.now(); bvh = rays ? buildCityBVH(scene, world()) : null; built = true;
 			if (bvh) { U.uNodes.value = bvh.nodes; U.uTris.value = bvh.tris; } nature.survey(scene, world()); nature.trees(world(), patch); api.cityMs = performance.now() - t; api.cityTris = bvh?.count;
