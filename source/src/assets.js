@@ -8,6 +8,8 @@ import * as TX from './tex.js';
 import { showHuman, slim } from './perf.js';
 import * as MO from './motion.js';
 import * as RC from './realcars.js';
+import * as LK from './looks.js';
+import { makeFace, face } from './face.js';
 
 export const BASE = 'assets/';
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -37,7 +39,16 @@ function prepMaterials(root, shadow = true) {
 export const PEOPLE = [
 	...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(i => 'Male_Adult_' + String(i).padStart(2, '0')),
 	...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].map(i => 'Female_Adult_' + String(i).padStart(2, '0')),
+	// new ones go at the end: saved games and other players refer to people by number
+	...[11, 12, 13, 14, 16, 17, 18, 20].map(i => 'Male_Adult_' + i), 'Female_Adult_15', 'Female_Adult_17', 'Female_Party_02',
+	...[1, 2, 3, 4].map(i => 'Business_Female_0' + i), ...[1, 2, 4, 5, 6, 7].map(i => 'Business_Male_0' + i), 'Delivery_Male_01', 'Medical_Female_02', 'Sports_Male_04',
+	...[3, 6, 7].map(i => 'Police_Male_0' + i), ...[2, 5, 6].map(i => 'Military_Male_0' + i),
 ];
+const team = re => PEOPLE.map((n, i) => re.test(n) ? i : -1).filter(i => i >= 0);
+// people in uniform are fetched when the first of them comes close, and never walk about as citizens
+export const POLICE = team(/^Police/), ARMY = team(/^Military/), CITIZENS = team(/^(?!Police|Military)/);
+const citizen = i => i < CITIZENS.length;
+const isWoman = i => /Female/.test(PEOPLE[i]);
 const allRigs = [];
 const tpl = []; // loaded avatar templates by PEOPLE index
 const ready = []; // indices that finished loading
@@ -62,19 +73,20 @@ function bindTemplate(gltf) {
 	const eye = new THREE.Vector3(), head = new THREE.Vector3();
 	(bones.LEye || bones.MNose).getWorldPosition(eye); bones.Head.getWorldPosition(head);
 	const yRot = eye.z < head.z ? Math.PI : 0;
-	return { gltf, yRot, sex: 'm' };
+	return { gltf, yRot, sex: 'm', info: LK.prepare(gltf) };
 }
 
 function makeRig(t) {
 	const av = skClone(t.gltf.scene);
 	av.traverse(o => { if (o.isSkinnedMesh) o.updateMorphTargets?.(); });
+	const wear = LK.own(av);
 	av.rotation.y = t.yRot;
 	av.updateMatrixWorld(true);
 	const bones = {};
 	av.traverse(o => {
 		if (/^Bip01/.test(o.name)) bones[o.name.replace(/^Bip01[ _]?/, '').replace(/_/g, ' ')] = o;
 		if (o.isMesh) {
-			o.castShadow = true; o.receiveShadow = true;
+			o.castShadow = !o.userData.soft; o.receiveShadow = true;
 			// fixed bounds round the whole body, so people behind the camera are not drawn
 			const inv = new THREE.Matrix4().copy(o.matrixWorld).invert();
 			o.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .95, 0), 1.5).applyMatrix4(inv);
@@ -116,6 +128,7 @@ function makeRig(t) {
 	const armSet = new Set(); for (const S of ['L', 'R']) for (const b of ['UpperArm', 'Forearm', 'Hand']) if (bones[S + ' ' + b]) armSet.add(bones[S + ' ' + b]);
 	for (const it of items) { it.arm = armSet.has(it.o); it.offArm = it.arm && it.m && /L$/.test(it.m.d); } // offArm = the non-gun arm
 	const R = { src: t.gltf.scene, av, items, pelvis, fingers, hi, fi, grip: -1, sex: t.sex, variant: (Math.random() * 97) | 0, handBone: bones[rs + ' Hand'], preHand: map.get(bones[rs + ' Hand'])?.pre.clone(), p0: pelvis.position.clone(), headBone: bones.Head, rr: items.map(() => new THREE.Quaternion()), inv };
+	R.wear = wear.U; R.soft = wear.soft; R.hair = wear.hair; R.info = t.info; R.face = makeFace(bones);
 	// recorded motion writes straight to these 22 bones; the face and the fingers stay as they are, so their matrices are made once
 	R.bones = BONES.map(n => bones[n]);
 	R.K = MO.measure(R.bones, R.sex, rp(bones['L Foot']).y);
@@ -151,7 +164,12 @@ function show(h, R) {
 		else q.multiplyQuaternions(_q2.fromArray(W, a * 4).conjugate(), _q);
 	}
 	R.headBone.scale.setScalar(h.userData.head.visible ? 1 : .001);
-	fingers(R, h.userData.mo); carry(h, R);
+	fingers(R, h.userData.mo); alive(h, R); carry(h, R);
+}
+// what only shows close up: the face and the finest hair
+function alive(h, R) {
+	const u = h.userData; if (R.soft) R.soft.visible = !!u.lodD && !light && !u.noHair;
+	if (R.face) face(R.face, u, u.ps);
 }
 function fingers(R, m) {
 	const holding = !!R.handM?.children.some(c => c.visible), lg = m?.leftGrip > .4 && m.gun ? 1 : .3, key = holding + '|' + lg; if (R.fkey === key) return; R.fkey = key;
@@ -216,7 +234,7 @@ export function syncAvatar(h) {
 	R.pelvis.position.copy(R.p0).add(_v);
 	R.headBone.scale.setScalar(u.head.visible ? 1 : .001);
 	for (const f of R.fingers) f.b.updateMatrix();
-	carry(h, R);
+	alive(h, R); carry(h, R);
 }
 // held items follow the avatar's right hand
 function carry(h, R) {
@@ -249,18 +267,20 @@ function handRestore(h, R) {
 }
 
 const setProcVisible = (h, on) => showHuman(h, on ? 'near' : 'none');
-// give (or take back) a realistic body; idx is any integer (picked mod the loaded set)
+// give (or take back) a realistic body; seed is any integer (picked mod the loaded set). bodies = a test on the number, or a team (POLICE, ARMY)
 let lastRig = 0;
 export function wantAvatar(h, on, seed = 0, bodies = null) {
 	const u = h.userData;
 	if (on && !u.rig) {
-		if (!ready.length) return;
-		const from = bodies ? ready.filter(bodies) : ready; if (!from.length) return;
+				let from;
+		if (Array.isArray(bodies)) { const i = bodies[Math.abs(seed | 0) % bodies.length]; if (!tpl[i]) { person?.(i); return; } from = [i]; }
+		else from = ready.filter(bodies ? i => citizen(i) && bodies(i) : citizen);
+		if (!from.length) return;
 		const idx = from[Math.abs(seed | 0) % from.length];
 		const free = pool.get(idx);
 		if (!(free && free.length)) { const now = performance.now(); if (now - lastRig < 60) return; lastRig = now; } // building a body takes a few ms: never several in one frame
 		const rig = free && free.length ? free.pop() : makeRig(tpl[idx]);
-		rig.idx = idx;
+		rig.idx = idx; LK.colour(rig.wear, rig.info, PEOPLE[idx], u.look, seed);
 		h.add(rig.av); u.rig = rig; u.avOn = true; handMirror(h, rig);
 		setProcVisible(h, false);
 		syncAvatar(h);
@@ -279,7 +299,7 @@ export function tintRig(h, kind) {
 	R.av.traverse(o => {
 		if (!o.isMesh) return;
 		o.userData.plain ||= o.material;
-		const one = m => { if (!kind) return m; const id = kind + m.uuid; if (!tints.has(id)) { const t = m.clone(); t.color.multiply(new THREE.Color(T)).multiplyScalar(.85); t.roughness = Math.min(1, (t.roughness ?? .8) + .15); tints.set(id, t); } return tints.get(id); };
+		const one = m => { if (!kind) return m; const id = kind + m.uuid; if (!tints.has(id)) { const t = LK.fit(m.clone(), m.look); t.color.multiply(new THREE.Color(T)).multiplyScalar(.85); t.roughness = Math.min(1, (t.roughness ?? .8) + .15); tints.set(id, t); } return tints.get(id); };
 		o.material = Array.isArray(o.userData.plain) ? o.userData.plain.map(one) : one(o.userData.plain);
 	});
 }
@@ -303,8 +323,15 @@ export function releaseAvatar(h) {
 }
 // loads one body on demand (clothing shop); false when it could not be fetched
 export async function ensureBody(i) { await person?.(i); return !!tpl[i]; }
-export const PEOPLE_LABELS = PEOPLE.map(n => (/^Female/.test(n) ? '여자 ' : '남자 ') + (+n.slice(-2)));
-export function avatarShadow(h, on) { const r = h.userData.rig; if (r && r.sh !== on) { r.sh = on; r.av.traverse(o => { if (o.isMesh) o.castShadow = on; }); } }
+export const PEOPLE_LABELS = PEOPLE.map((_, i) => { const w = isWoman(i); return (w ? '여자 ' : '남자 ') + PEOPLE.slice(0, i + 1).filter((_, k) => isWoman(k) === w).length; });
+export function avatarShadow(h, on) { const r = h.userData.rig; if (r && r.sh !== on) { r.sh = on; r.av.traverse(o => { if (o.isMesh && !o.userData.soft) o.castShadow = on; }); } }
+// colours of one person's clothes, shoes, hair and skin (see looks.js); call again when the body changes
+export function wear(h, w) { const r = h.userData.rig; if (r) LK.paint(r.wear, r.info, w); return !!r; }
+// the brightness of glowing clothes alone, cheap enough for every frame
+export function glow(h, power) { const r = h.userData.rig; if (r) r.wear.uGlow.value = power; }
+// for hats: takes the separate hair off (hair painted on the head stays). Call again when the body changes
+export function hideHair(h, on) { const u = h.userData, r = u.rig; u.noHair = !!on; if (r?.hair) r.hair.visible = !on; if (r?.soft && on) r.soft.visible = false; }
+export const canDye = h => { const r = h.userData.rig; return r ? LK.canPaint(r.info) : null; };
 export const peopleReady = () => ready.length;
 
 // ================================================================ weapons
@@ -538,8 +565,8 @@ export function start(opts = {}) {
 	status.peopleTotal = PEOPLE.length;
 	const people = async () => {
 		// shuffle so each visit shows a different mix first
-		const order = PEOPLE.map((_, i) => i).sort(() => Math.random() - .5);
-		const first = opts.player ?? 0; order.splice(order.indexOf(first), 1); order.unshift(first);
+		const order = [...CITIZENS].sort(() => Math.random() - .5);
+		const first = opts.player ?? 0; const at = order.indexOf(first); if (at >= 0) order.splice(at, 1); order.unshift(first);
 		order.length = Math.min(order.length, opts.people || order.length);
 		for (const i of order) await person(i);
 	};
@@ -547,8 +574,8 @@ export function start(opts = {}) {
 			try {
 				const gl = await load('people/' + PEOPLE[i] + '.glb');
 				if (light) shrinkAll(gl.scene, 512);
-				gl.scene.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) { if (m.map) m.map.anisotropy = aniso; m.envMapIntensity = .8; } });
-				tpl[i] = bindTemplate(gl); tpl[i].sex = /^Female/.test(PEOPLE[i]) ? 'f' : 'm'; ready.push(i); status.people++;
+				gl.scene.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) { if (m.map) m.map.anisotropy = aniso; shrink(m.roughnessMap, m.name === 'head' || light ? 256 : 512); } });
+				tpl[i] = bindTemplate(gl); tpl[i].sex = isWoman(i) ? 'f' : 'm'; ready.push(i); status.people++;
 			} catch (e) { status.failed++; people1[i] = null; console.warn('avatar', PEOPLE[i], e); }
 	})();
 	MO.load(BASE + 'anims/').catch(e => { status.failed++; console.warn('motion', e); }); people();

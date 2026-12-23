@@ -1105,7 +1105,7 @@ export function makeHuman(look = {}) {
 		limbs['sh' + side] = sh; limbs['el' + side] = el; limbs['hand' + side] = hand;
 		limbs['hip' + side] = hp; limbs['knee' + side] = kn; limbs['foot' + side] = ft;
 	}
-	root.userData = { torso, hips, spine, neck, head, ...limbs, det, all, lodD: 1, lodS: 1 };
+	root.userData = { look, torso, hips, spine, neck, head, ...limbs, det, all, lodD: 1, lodS: 1 };
 	return root;
 }
 
