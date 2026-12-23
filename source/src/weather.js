@@ -1,7 +1,7 @@
 // The weather: what it is now, what comes next, and everything that falls or flies through the air (rain, snow, leaves).
 // What a disaster does to the city (flood, tornado, earthquake) is in disasters.js, lying snow is drawn by snowcover.js.
 // Offline the weather is drawn by lot. Online it follows the clock, so everybody has the same sky without sending anything;
-// weather an admin sets by hand travels in the player state (wz) and wins until it is over.
+// weather an admin sets by hand reaches everybody and wins until it is over (shared.js).
 import * as THREE from 'three';
 import { setSnow } from './snowcover.js';
 
@@ -24,14 +24,15 @@ export const WX = {
 const ODDS = [['clear', 34], ['cloudy', 14], ['rain', 11], ['fog', 5], ['storm', 5], ['snow', 6], ['blizzard', 5], ['typhoon', 6], ['flood', 5], ['tornado', 5], ['quake', 4]];
 const TAME = { blizzard: 'snow', typhoon: 'storm', flood: 'rain', tornado: 'cloudy', quake: 'cloudy' }; // with disasters switched off
 const draw = r => { r *= ODDS.reduce((a, o) => a + o[1], 0); for (const [k, w] of ODDS) if ((r -= w) < 0) return k; return 'clear'; };
+const turn = a => Math.atan2(Math.sin(a), Math.cos(a)); // the short way round
 const SLOT = 600; // online the weather changes every ten minutes
 const hash = n => { n = Math.imul(n ^ (n >>> 15), 0x2c1b3c6d); n = Math.imul(n ^ (n >>> 12), 0x297a2d39); return ((n ^ (n >>> 15)) >>> 0) / 4294967296; };
 
-// c: { S, scene, camera, online, toast, snd, boom, player, isMobile, low(), ultra(), photo, calm(), night(), inside(), away(), spot(seed), alert(title, text) }
+// c: { S, scene, camera, shared (shared.js), toast, snd, boom, player, isMobile, low(), ultra(), photo, calm(), night(), inside(), away(), spot(seed), alert(title, text) }
 export function createWeather(c) {
 	const { S, scene, camera } = c;
-	const st = { t: 0, flash: 0, drops: null, snow: 0, ev: null, now: null, wind: new THREE.Vector3(), gust: 0, base: 0, dir: rand() * 6.28 };
-	let forced = null, slot = -1, clock = 0; // forced: weather set by hand, here or by an admin elsewhere
+	const st = { t: 0, flash: 0, drops: null, snow: 0, ev: null, now: null, wind: new THREE.Vector3(), gust: 0, base: 0, dir: rand() * 6.28, dirTo: null, e: 0 };
+	const sh = c.shared; let seen = ''; // seen: which of the shared weathers is on
 
 	// o: { e: seconds already gone, x, z: where, seed, quiet }
 	function begin(k, o = {}) {
@@ -40,24 +41,21 @@ export function createWeather(c) {
 		if (o.quiet) return;
 		if (W.alert && st.ev.e < 20) c.alert(...W.alert); else c.toast(`날씨: ${W.name}`);
 	}
-	// by hand: online it reaches everybody
-	function set(k) { const id = 1 + Math.floor(rand() * 1e6); begin(k, { seed: id }); forced = { k, id, mine: true, until: clock + (WX[k].dur || 900) }; slot = -1; }
+	// by hand: online it reaches everybody, see shared.js
+	function set(k) { if (sh.on) { if (sh.setWeather(k)) schedule(0); } else begin(k); }
 	function schedule(dt) {
-		clock += dt;
+		if (sh.on) { // the same for everybody
+			const q = sh.weather(SLOT, s => draw(hash(s))), byHand = q.x !== undefined, k = TAME[q.k] && (c.calm() || sh.quiet && !byHand) ? TAME[q.k] : q.k, key = k + q.id;
+			if (key !== seen) { seen = key; const id = Math.floor(q.id); if (k !== S.weather || WX[k].dur) begin(k, { e: q.e, seed: id, ...(byHand ? { x: q.x, z: q.z } : c.spot(hash(id + 7))) }); const d = hash(id + 3) * 6.28; if (st.dirTo === null) st.dir = d; st.dirTo = d; }
+			st.e = q.e; if (st.ev) st.ev.e = q.e; return;
+		}
+		seen = ''; st.e = 0; st.dirTo = null;
 		if (st.ev && (st.ev.e += dt) > WX[st.ev.k].dur && !(S.admin && S.devWx && st.ev.k !== 'tornado' && st.ev.k !== 'quake')) { st.ev = null; begin('cloudy', { quiet: true }); }
 		const ok = k => TAME[k] && (S.disasters === 'off' || c.calm()) ? TAME[k] : k;
-		if (c.online.on) {
-			for (const r of c.online.remotes()) { const w = r.s?.wz; if (!w || !r.s.ad || !WX[w[0]] || r.wzSeen === w[1]) continue; r.wzSeen = w[1]; const k = ok(w[0]); forced = { k, id: w[1], until: clock + (WX[k].dur || 900) - w[2] }; begin(k, { e: w[2], x: w[3], z: w[4], seed: w[1] }); slot = -1; }
-			if (forced && (clock < forced.until || S.admin && S.devWx && forced.mine)) return; forced = null;
-			const s = Math.floor(Date.now() / 1000 / SLOT), e = Date.now() / 1000 - s * SLOT; if (s === slot) return;
-			slot = s; const k = ok(draw(hash(s))); if (WX[k].dur && e > WX[k].dur - 15) { if (S.weather !== 'cloudy') begin('cloudy'); return; }
-			if (k !== S.weather || WX[k].dur) begin(k, { e, seed: s, ...c.spot(hash(s + 7)) }); return;
-		}
-		slot = -1; forced = null; if (S.admin && S.devWx || st.ev) return;
+		if (S.admin && S.devWx || st.ev) return;
 		st.t -= dt * (S.timeSpeed ?? 1); if (st.t > 0) return;
 		const k = ok(draw(rand())); if (k !== S.weather || WX[k].dur) begin(k); else st.t = 480 + rand() * 600;
 	}
-	const wire = () => forced?.mine && S.admin && clock < forced.until ? [forced.k, forced.id, Math.round(st.ev?.e || 0), Math.round(st.ev?.x || 0), Math.round(st.ev?.z || 0)] : undefined;
 
 	// ---------------------------------------------------------------- things in the air: moved on the graphics chip in a box around the camera
 	const lit = { value: new THREE.Color() }, time = { value: 0 };
@@ -119,12 +117,13 @@ export function createWeather(c) {
 		for (const k of ['sun', 'fog', 'grey', 'cover', 'dark']) st.now[k] = lerp(st.now[k] ?? W[k], W[k], f);
 		st.now.rain = W.rain; st.now.snow = W.snow || 0; st.now.wind = st.base;
 		// wind: slow swells and sharp gusts, turning a little all the time
-		const t = performance.now() / 1000; st.base = lerp(st.base, (W.wind || 0) * clamp(.25 + e / 22, 0, 1), dt ? 1 - Math.exp(-dt / 3) : 0);
-		st.gust = clamp(.62 + .24 * Math.sin(t * .53) + .2 * Math.sin(t * 1.31 + 1) + .16 * Math.sin(t * 2.9 + 2), .15, 1.15); st.dir += dt * .012 * Math.sin(t * .05);
+		const t = sh.on ? sh.now() % 86400 : performance.now() / 1000; st.base = lerp(st.base, (W.wind || 0) * clamp(.25 + e / 22, 0, 1), dt ? 1 - Math.exp(-dt / 3) : 0);
+		st.gust = clamp(.62 + .24 * Math.sin(t * .53) + .2 * Math.sin(t * 1.31 + 1) + .16 * Math.sin(t * 2.9 + 2), .15, 1.15); st.dir += st.dirTo === null ? dt * .012 * Math.sin(t * .05) : turn(st.dirTo + .4 * Math.sin(t * .02) - st.dir) * (1 - Math.exp(-dt * 1.2));
 		st.wind.set(Math.cos(st.dir), 0, Math.sin(st.dir)).multiplyScalar(st.base * 30 * st.gust);
 		// lying snow
 		const most = W.snow ? .35 + .65 * W.snow : 0;
 		if (st.ev?.k === 'blizzard' && e - dt < .5 && dt) st.snow = Math.max(st.snow, .02); if (W.snow && st.ev && e > 40 && st.snow < .2) st.snow = clamp(e / 80, 0, most); // came in late
+		if (W.snow && sh.on) st.snow = Math.max(st.snow, Math.min(most, st.e / 80 * W.snow)); // as deep as for those who were here before
 		st.snow = st.snow < most ? Math.min(most, st.snow + dt / 80 * W.snow) : Math.max(most, st.snow - dt / (W.rain ? 45 : 170));
 		const p = c.player(), car = p?.car, q = car ? car.pos : p?.pos; setSnow(c.away() ? 0 : st.snow, q?.x ?? 0, (q?.y ?? 0) + .3, q?.z ?? 0, car ? Math.max(1.6, car.V.L * .5) : 1.1);
 		air(W, dt);
@@ -134,7 +133,7 @@ export function createWeather(c) {
 		return st.now;
 	}
 	return {
-		st, set, update, wire, get kind() { return WX[S.weather] || WX.clear; },
+		st, set, update, get kind() { return WX[S.weather] || WX.clear; },
 		hideAir() { if (st.drops) st.drops.visible = false; if (flakes) flakes.mesh.visible = false; if (leaves) leaves.mesh.visible = false; },
 		grip: () => [1, .66, .57][WX[S.weather]?.rain || 0] * (1 - .55 * st.snow), // 1 = dry; drive.js and Car read it as c.wet
 	};
