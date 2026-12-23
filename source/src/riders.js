@@ -19,7 +19,7 @@ export function createRiders(c) {
 	const colour = kind => pick(kind === 'kick' ? KICKS : BIKES);
 
 	// ------------------------------------------------------------ getting on and off
-	const spare = () => { const p = here(); return npcs.find(n => !n.bike && !n.mob && !n.cop && !n.waitHelp && !n.thief && !n.robber && !n.coopGang && !n.gang && !n.down && n.fall <= 0 && (n.dead ? n.deadT > 8 && !n.model.visible : Math.hypot(n.pos.x - p.x, n.pos.z - p.z) > 115)); };
+	const spare = () => { const p = here(); return npcs.find(n => !n.bike && !n.mob && !n.cop && !n.held && !n.bed && !n.waitHelp && !n.thief && !n.robber && !n.coopGang && !n.gang && !n.down && n.fall <= 0 && (n.dead ? n.deadT > 8 && !n.model.visible : Math.hypot(n.pos.x - p.x, n.pos.z - p.z) > 115)); };
 	function seat(k) {
 		k.riders = [];
 		for (let i = 0, want = k.type === 'kick' && rand() < .3 ? 2 : 1; i < want; i++) {

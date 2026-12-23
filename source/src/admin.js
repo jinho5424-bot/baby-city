@@ -9,6 +9,7 @@ import { STOCKS, CLOTHES, TATTOOS } from './life.js';
 import { BUSINESSES } from './business.js';
 import { VESTS } from './armor.js';
 import { AMOUNT } from './riders.js';
+import { HOW_OFTEN } from './rescue.js';
 
 const CASH_MAX = 999999999;
 const TABS = [['me', '👤 플레이어'], ['gun', '🔫 무기'], ['car', '🚗 자동차'], ['air', '✈️ 비행기·배'], ['own', '🏠 재산'], ['world', '🌍 세계'], ['go', '📍 이동'], ['job', '🎮 모드·일'], ['net', '🌐 접속자'], ['sys', '⚙️ 시스템']];
@@ -223,6 +224,11 @@ export function createAdmin(c) {
 			btn('👥 15명 모으기', () => people().slice(0, 15).forEach((n, k) => n.pos.set(me().pos.x + Math.cos(k) * (4 + k * .4), c.CURB, me().pos.z + Math.sin(k) * (4 + k * .4))), { close: true });
 			btn('😱 겁주기', () => c.scare(me().pos, 60), { close: true }); btn('😡 주변 시민이 덤비게', () => near(40).forEach(n => { n.flee = 0; n.hostile = 40; }), { close: true }); btn('🕊 싸움 전부 멈추기', () => { for (const n of people()) n.hostile = 0; toast('모두 진정했어요'); });
 			btn('💚 쓰러진 시민 살리기', () => { for (const n of c.npcs) if (n.dead && !n.mob && !n.cop) c.placeNPC(n, me().pos); toast('시민이 다시 돌아다녀요'); });
+			sec('119 출동', '사고가 나면 구급차, 소방차, 경찰이 와요.');
+			select('사고가 나는 횟수', Object.keys(HOW_OFTEN).map(k => [k, HOW_OFTEN[k][0]]), () => S.accidents || 'normal', v => { S.accidents = v; });
+			const near119 = f => () => { if (!f()) toast('여기서는 안 돼요 · 큰길 근처에서 다시 눌러 주세요'); };
+			btn('🚗 근처에 교통사고', near119(() => c.rescue().accident('crash', [25, 110])), { close: true }); btn('🔥 근처에 차 화재', near119(() => c.rescue().accident('fire', [25, 110])), { close: true });
+			btn('🩹 앞에 다친 사람', () => c.rescue().hurtHere(), { close: true }); btn('↩ 119 모두 철수', () => { c.rescue().reset(); toast('모두 돌아갔어요'); });
 			sec('킥라니·자라니', '운전 중에 누르면 저 앞에서 튀어나와요.');
 			select('나오는 횟수', Object.keys(AMOUNT).map(k => [k, AMOUNT[k][0]]), () => S.riders || 'normal', v => { S.riders = v; });
 			for (const [k, t] of [['kick', '🛴 킥라니 소환'], ['bicycle', '🚲 자라니 소환']]) btn(t, () => { if (!c.riders().summon(k)) toast('지금은 탈 사람이 없어요. 잠시 뒤에 다시 눌러 주세요'); }, { close: true });
