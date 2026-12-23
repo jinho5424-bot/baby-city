@@ -850,14 +850,15 @@ export function buildWorld(scene, env) {
 	keys.forEach((key, n) => {
 		const p = pages[(n / PER) | 0] ||= { c: Object.assign(document.createElement('canvas'), { width: 2080, height: 2048 }), chunks: {} }, i = n % PER, px = (i % 4) * 520 + 4, py = ((i / 4) | 0) * 136 + 4;
 		const { s, geos } = faceGroups[key], nh = nameHash(s.text), one = s.shop ? T.shopSign(s.text, shopSub(s.text, nh >>> 9), s.bg, s.fg, nh) : T.signTexture(s.text, s.bg, s.fg).image, g = p.c.getContext('2d');
-		g.drawImage(one, 0, 0, 512, 128, px - 4, py - 4, 520, 136); g.drawImage(one, px, py); // a rim of its own colour, so mipmaps never mix neighbours
+		g.drawImage(one, 0, 0, 512, 128, px - 4, py - 4, 520, 136); g.drawImage(one, px, py); one.width = one.height = 0; // a rim of its own colour, so mipmaps never mix neighbours
 		for (const f of geos) {
 			const uv = f.attributes.uv; for (let q = 0; q < uv.count; q++) uv.setXY(q, (px + uv.getX(q) * 512) / 2080, 1 - (py + (1 - uv.getY(q)) * 128) / 2048);
 			f.computeBoundingBox(); const m = f.boundingBox.getCenter(new THREE.Vector3()); (p.chunks[Math.floor(m.x / 120) + ',' + Math.floor(m.z / 120)] ||= []).push(f);
 		}
 	});
 	for (const k in pages) {
-		const tex = T.canvasTexture(pages[k].c), mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: .25, roughness: .5 });
+		const tex = T.canvasTexture(pages[k].c); (world.bigPictures ??= []).push(tex);
+		const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: .25, roughness: .5 });
 		mat.userData.sign = true; (world.signMats ??= []).push(mat);
 		for (const ck in pages[k].chunks) {
 			const mesh = new THREE.Mesh(mergeGeometries(pages[k].chunks[ck], false), mat), [ix, iz] = ck.split(',').map(Number);

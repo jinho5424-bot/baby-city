@@ -68,6 +68,7 @@ import { createWeather, WX } from './weather.js';
 import { createDisasters } from './disasters.js';
 import { createExplosives } from './explosives.js';
 import { createDevItems } from './devitems.js';
+import { createBlackbox, letGo } from './blackbox.js';
 import { createDevCar } from './devcar.js';
 import { whichCode, DEV_ID, SUPER_ID } from './codes.js';
 import * as DV from './drive.js';
@@ -105,7 +106,7 @@ function stripDev() { MD.WEAPONS.forEach((w, i) => { if (w.dev && !superDev()) S
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.18.1 「진짜 내 팔」';
+const GAME_VERSION = 'v2.18.2 「가벼운 주머니」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -4440,6 +4441,7 @@ function startGame() {
 	setTimeout(async () => {
 		await LOD.ready;
 		buildEverything();
+		if (isMobile) for (const m of world.bigPictures) letGo([m]); // sign pages, 16 MB each
 		setupPost();
 		makePlayer(); refreshAtts();
 		// tutorial drive target on the road in front of the range
@@ -4460,7 +4462,7 @@ function startGame() {
 		await Promise.race([warmShaders(), new Promise(r => setTimeout(r, 6000))]).catch(e => console.warn('shader warm-up', e));
 		setTimeout(warmShaders, 20000); // again once the downloaded models are in
 		$('intro').hidden = true; $('hud').hidden = false;
-		game.started = true;
+		game.started = true; blackbox?.start();
 		canvas.focus();
 		lockPointer();
 		if (isTouch) setupTouch();
@@ -4474,6 +4476,11 @@ $('orientIntro').value = S.orient || 'landscape';
 $('orientIntro').onchange = e => { S.orient = e.target.value; $('orientSel').value = S.orient; applyOrient(); save(); };
 function lockOrient() { if (S.orient && S.orient !== 'auto') screen.orientation?.lock?.(S.orient).catch(() => { }); else screen.orientation?.unlock?.(); }
 $('start').onclick = startGame;
+const blackbox = isMobile ? createBlackbox({
+	version: GAME_VERSION.split(' ')[0], renderer, canvas, box: $('crashNote'), save, quality: () => S.quality + (DR.scale < 1 ? ' ' + DR.scale.toFixed(2) : ''),
+	state: () => [uiOpen || (player.car ? player.car.V.name : player.dead ? '쓰러짐' : '걷는 중'), Math.round(player.pos.x) + ',' + Math.round(player.pos.z), S.weather || 'clear', game.inside ? '실내' : '', online.on ? '온라인' : '오프라인'].filter(Boolean).join(' · '),
+	lighter() { S.quality = $('qIntro').value = 'low'; save(); },
+}) : null; // see blackbox.js
 if (isTouch) document.body.classList.add('touch');
 if (isMobile && !localStorage.getItem(SAVE_KEY)) S.quality = 'low';
 // Retina Macs render a lot of pixels; start them one step lower (still changeable on the start screen / menu)
