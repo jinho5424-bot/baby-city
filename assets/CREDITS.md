@@ -77,6 +77,10 @@ Everything was trimmed, levelled and converted to MP3; some effects are layered 
 | moto.mp3 — motorcycle | Ducati Panigale V4.wav, rsn267 | CC0 | https://freesound.org/people/rsn267/sounds/584115/ |
 | truck.mp3 — truck and van engine | Bus Motor/Engine Sound Loop, qubodup | CC0 | https://freesound.org/people/qubodup/sounds/54909/ |
 | sport.mp3 — sports car engine | S63 AMG V8 Engine Revs, marcelweiss | CC0 | https://freesound.org/people/marcelweiss/sounds/505321/ |
+| storm.mp3 — strong wind | Strong wind, lextrack | CC0 | https://freesound.org/s/344887/ |
+| storm.mp3 — howling wind | Wind Howling and whistling and banging louder.wav, markdmurray | CC0 | https://freesound.org/s/468209/ |
+| storm.mp3 — earthquake | Earthquake - COMP, JohannWard | CC0 | https://freesound.org/s/883348/ |
+| storm.mp3 — sirens | Tornado Warning Siren, Qvantor | CC0 | https://freesound.org/s/882920/ |
 | foley.mp3 — swings | Whoosh, qubodup | CC0 | https://freesound.org/people/qubodup/sounds/60013/ |
 | foley.mp3 — swings | Swing Woosh, Jofae | CC0 | https://freesound.org/people/Jofae/sounds/389590/ |
 | foley.mp3 — till | Cash Register Purchase, Zott820 | CC0 | https://freesound.org/people/Zott820/sounds/209578/ |

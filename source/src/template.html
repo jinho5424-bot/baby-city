@@ -51,6 +51,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 .prompt kbd,kbd{font:700 12px system-ui;background:#2b3d35;border:1px solid #b8c4ae60;border-bottom-width:2px;border-radius:4px;padding:2px 7px;color:#f7eed2;margin:0 2px}
 .toast{position:absolute;left:50%;top:16%;transform:translateX(-50%);padding:12px 22px;font-weight:700;font-size:15px;color:#f0d896;opacity:0;transition:opacity .2s;text-align:center;max-width:80%}
 .toast.show{opacity:1}
+#sos{position:absolute;left:50%;top:calc(12px + var(--sat));transform:translate(-50%,-140%);width:min(420px,72%);padding:10px 16px;border-radius:14px;background:#fff5f2f2;color:#2a1512;box-shadow:0 8px 30px #000a;border-left:6px solid #e0341f;transition:transform .35s;z-index:30}
+#sos.show{transform:translate(-50%,0)}body.touch #sos{top:calc(64px + var(--sat));transform:translate(-50%,-200%)}body.touch #sos.show{transform:translate(-50%,0)}#sos b{color:#c4250f;font-size:14px}#sos p{margin:4px 0 0;font-size:14px;font-weight:600;line-height:1.4}
 .speedo{position:absolute;right:26px;bottom:26px;padding:12px 20px;text-align:right}
 .speedo strong{font-size:44px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
 .speedo span{font-size:12px;letter-spacing:2px;margin-left:4px;color:#c7cdbd}
@@ -284,6 +286,7 @@ body.touch #shop:has(.fit) .panel{padding:14px 18px}body.touch #shop:has(.fit) #
 	<div id="scopeOv" hidden><i></i></div>
 	<div class="prompt glass" id="prompt" hidden></div>
 	<div class="toast glass" id="toast"></div>
+	<div id="sos" role="alert"><b>🚨 재난문자 · <span id="sosTitle"></span></b><p id="sosText"></p></div>
 	<div class="glass" id="lockHint" hidden>🖱️ 화면을 클릭하면 마우스가 게임에 고정돼요 · 풀 때는 ESC</div>
 	<div class="speedo glass" id="speedo" hidden><b id="gearHud" class="gearHud">P</b><strong id="kmh">0</strong><span>KM/H</span><div class="small" id="carname"></div></div>
 	<div class="controls glass" id="controls">
@@ -371,6 +374,7 @@ body.touch #shop:has(.fit) .panel{padding:14px 18px}body.touch #shop:has(.fit) #
 		<div class="row"><span>시간</span><input type="range" id="tod" min="0" max="1439" step="1"></div>
 		<div class="row"><span>화면 방향 (모바일)</span><select id="orientSel"><option value="landscape">가로</option><option value="portrait">세로</option><option value="auto">자동 (폰 방향 따라)</option></select></div>
 		<div class="row touchOnly"><span>🎮 버튼 위치·크기 (모바일)</span><button class="btn ghost" id="padEditBtn" style="width:auto;margin:0;padding:8px 14px">바꾸기</button></div>
+		<div class="row"><span>재난 (태풍·홍수·지진…)</span><select id="disSel"><option value="on">켜기</option><option value="off">끄기</option></select></div>
 		<div class="row"><span>킥라니·자라니</span><select id="ridersSel"><option value="off">없음</option><option value="few">가끔</option><option value="normal">보통</option><option value="many">바글바글</option></select></div>
 		<div class="row ultraRow" id="uRTRow"><span>실시간 레이트레이싱 (울트라)</span><select id="uRTSel"><option value="on">켜기</option><option value="off">끄기</option></select></div>
 		<div class="row ultraRow"><span>빛줄기 (울트라)</span><select id="uShaftSel"><option value="on">켜기</option><option value="off">끄기</option></select></div>
