@@ -115,7 +115,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.32.2 「연달아 호출」';
+const GAME_VERSION = 'v2.33.0 「사람 디테일」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -1072,7 +1072,10 @@ const EMS_LOOK = {
 };
 // NPC pool walking the sidewalk lattice
 // what a street really wears: mostly black, white, grey, navy and beige, with a strong colour now and then
-const WEAR = ['#1b1c20', '#e9e7e1', '#26282d', '#dcd8ce', '#7c7e82', '#a9abad', '#1f2a44', '#2f4260', '#c7b595', '#8a7a62', '#5c6650', '#f2f1ee', '#3d4046', '#8fa6bf', '#6b2a2e', '#d8c3b8', '#b9c7b4', ...MD.SHIRTS], LEGS = ['#17181b', '#1e2126', '#26324a', '#33435c', '#4c617e', '#7488a0', '#b7a78a', '#8d7f69', '#55585c', '#e2ded4', ...MD.PANTS];
+// what people wear on an American city street: black, white and heather grey tees and hoodies, navy, olive, khaki and camel,
+// denim from washed-out light to raw indigo, athleisure in muted colours, office shirts in white and pale blue, a few bright ones
+const WEAR = ['#16171a', '#1d1e22', '#f1f0ec', '#e7e5df', '#8e9093', '#a7a8aa', '#5f6164', '#1f2a44', '#24324f', '#3e4f3a', '#5b6347', '#c4b090', '#a8875c', '#7a5b3c', '#dfe6ee', '#b9cbe0', '#7d97b8', '#6b2a2e', '#8f3b2f', '#c9a227', '#2f6f6a', '#d9c6b4', '#b5b8a1', '#43484f', '#5c3d52', ...MD.SHIRTS],
+	LEGS = ['#3b5675', '#4f6c8f', '#6f8daf', '#233249', '#1a2433', '#16171a', '#26282c', '#3a3c40', '#7c7f84', '#c2ae8c', '#a6936f', '#4c5240', '#5d4a3a', '#e6e2d8', ...MD.PANTS];
 const NPC_LOOKS = () => ({ skin: MD.SKINS[(rand() * 5) | 0], hair: MD.HAIRS[(rand() * rand() * 5) | 0], shirt: WEAR[(rand() * WEAR.length) | 0], pants: LEGS[(rand() * LEGS.length) | 0], longHair: rand() > .6, hat: rand() > .8 ? 'cap' : null, hatColor: ['#b03030', '#2a4a8a', '#e0c050'][(rand() * 3) | 0], short: rand() > .5 });
 const LINES_X = RX.flatMap(x => [x - ROAD - 1.6, x + ROAD + 1.6]), LINES_Z = RZ.flatMap(z => [z - ROAD - 1.6, z + ROAD + 1.6]);
 const CIV_AMMO = 3;
@@ -1175,7 +1178,7 @@ const camFwd = new V3();
 const avDist = () => isMobile ? 24 : 45; // realistic avatars within this range, low-poly stand-ins beyond
 function humanLod(m, d) {
 	const u = m.userData, near = isMobile || isLow() ? 9 : 15, wd = d < near * .7 ? 1 : 0, ws = d < (isMobile ? 18 : 30) ? 1 : 0;
-	if (u.avOn) { u.lodD = wd; AS.avatarShadow(m, !!ws); return; }
+	if (u.avOn) { u.lodD = wd; AS.avatarShadow(m, !!ws); if (m !== player?.model) { const f = (isMobile || isLow() ? 6 : S.quality === 'ultra' ? 16 : 12) * (u.fine ? 1.2 : 1); u.fine = d < f; AS.detail(m, u.fine); } return; }
 	if (u.lodD !== wd) { u.lodD = wd; if (u.show !== 'far') for (const o of u.det) o.visible = !!wd; }
 	LOD.showHuman(m, d < (u.show === 'far' ? near : near * 1.15) ? 'near' : 'far');
 	if (u.farMesh) u.farMesh.castShadow = !!ws;

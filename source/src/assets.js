@@ -10,6 +10,7 @@ import { showHuman, slim } from './perf.js';
 import * as MO from './motion.js';
 import * as RC from './realcars.js';
 import * as LK from './looks.js';
+import * as FB from './finebody.js';
 import { makeFace, face } from './face.js';
 
 export const BASE = 'assets/';
@@ -300,7 +301,7 @@ export function wantAvatar(h, on, seed = 0, bodies = null) {
 		setProcVisible(h, false);
 		syncAvatar(h);
 	} else if (!on && u.rig) {
-		tintRig(h, null); const rig = u.rig; h.remove(rig.av); handRestore(h, rig); u.rig = null; u.avOn = false;
+		detail(h, false); tintRig(h, null); const rig = u.rig; h.remove(rig.av); handRestore(h, rig); u.rig = null; u.avOn = false;
 		if (!pool.has(rig.idx)) pool.set(rig.idx, []);
 		pool.get(rig.idx).push(rig);
 		setProcVisible(h, true);
@@ -339,6 +340,13 @@ export function releaseAvatar(h) {
 // loads one body on demand (clothing shop); false when it could not be fetched
 export async function ensureBody(i) { await person?.(i); return !!tpl[i]; }
 export const PEOPLE_LABELS = PEOPLE.map((_, i) => { const w = isWoman(i); return (w ? '여자 ' : '남자 ') + PEOPLE.slice(0, i + 1).filter((_, k) => isWoman(k) === w).length; });
+// close to the camera: the finer body and head (finebody.js); never on the player's own body, nor on a suit that trims it
+export function detail(h, on) {
+	const u = h.userData, r = u.rig; if (!r || r.fine === on || (on && u.suit)) return;
+	let all = true;
+	r.av.traverse(o => { if (!FB.wants(o) && !o.userData.lo) return; o.userData.lo ||= o.geometry; const g = on ? FB.fineOf(o.userData.lo) : o.userData.lo; if (g) o.geometry = g; else all = false; });
+	if (all || !on) r.fine = on;
+}
 export function avatarShadow(h, on) { const r = h.userData.rig; if (r && r.sh !== on) { r.sh = on; r.av.traverse(o => { if (o.isMesh && !o.userData.soft) o.castShadow = on; }); } }
 // colours of one person's clothes, shoes, hair and skin (see looks.js); call again when the body changes
 export function wear(h, w) { const r = h.userData.rig; if (r) { if (w.hair) LK.scalp(r.info, r.av); LK.paint(r.wear, r.info, { ...w, scalp: true }); } return !!r; }

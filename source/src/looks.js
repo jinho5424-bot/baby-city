@@ -18,9 +18,9 @@ const rnd = (s, k) => { const x = Math.sin((s + 1) * 12.9898 + k * 78.233) * 437
 const pick = (a, r) => a[Math.floor(r * a.length) % a.length];
 
 const HEAD = /* glsl */`
-uniform vec4 uTop, uBot, uShoe, uHairC, uHairF; uniform vec3 uSkinB, uSkinF, uGlowT, uGlowB, uGlowS, uGlowH; uniform float uGlow, uSuit, uSuitT; uniform vec3 uSuitA, uSuitG; float pLine = 0.; vec4 pMap; float pNear, pShoe;
+uniform vec4 uTop, uBot, uShoe, uHairC, uHairF; uniform vec3 uSkinB, uSkinF, uGlowT, uGlowB, uGlowS, uGlowH; uniform float uGlow, uSuit, uSuitT; uniform vec3 uSuitA, uSuitG; float pLine = 0.; vec4 pMap; float pNear, pShoe, pFoldH = 0., pSeam = 0.;
 #ifdef PERSON_BODY
-varying vec3 vSuit;
+varying vec3 vSuit, vBodyQ;
 float pStripe(float d, float w) { float e = fwidth(d) + 1e-5; return 1. - smoothstep(w, w + e * 1.5, abs(d)); }
 // lines of light on the armoured suit; q = where this spot is on the body standing at rest: x from the middle, y in eye heights, z from the head
 float pLines(vec3 q) {
@@ -37,11 +37,25 @@ float pLines(vec3 q) {
 float pHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float pNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(pHash(i), pHash(i + vec2(1., 0.)), f.x), mix(pHash(i + vec2(0., 1.)), pHash(i + 1.), f.x), f.y); }
 // repaints cloth: the folds and seams of the photo stay, the dye changes. a = 1 / the photo's mean brightness, 0 = leave it
+#ifdef PERSON_BODY
+// how cloth creases on a body standing at rest (q: x across, y up from the soles, z front-back, 1 = the top of the head; arms out sideways):
+// bunching at knees, ankles and elbows, long drape down trouser legs and sleeves, pull folds from the armpits and the crotch. s = seams
+float pFold(vec3 q, float shirt, float pants, out float s) {
+	float x = abs(q.x), y = q.y, h = 0., arm = smoothstep(.112, .135, x) * step(.68, y), leg = step(y, .475) * (1. - arm), body = (1. - arm) * step(.45, y);
+	float n = pNoise(vec2(q.x * 31. + q.z * 17., y * 9.)), g = pNoise(vec2((q.x * 1.7 + q.z) * 46., y * 3.4)) - .5;
+	h += pants * leg * (exp(-pow((y - .285) / .035, 2.)) * sin(y * 310. + n * 5.) * .6 + smoothstep(.14, .05, y) * sin(y * 250. + n * 4.) * .7 + g * .9);
+	h += pants * exp(-pow((y - .462) / .028, 2.)) * step(x, .12) * sin((y * 1.3 - x) * 260. + n * 2.) * .4;
+	h += shirt * body * (exp(-pow((y - .745) / .05, 2.)) * smoothstep(.035, .1, x) * sin((y + x * .9) * 215. + n * 3.) * .45 + smoothstep(.63, .585, y) * sin(y * 235. + n * 6.) * .3);
+	h += shirt * arm * (exp(-pow((x - .215) / .03, 2.)) * sin(x * 330. + n * 4.) * .65 + (pNoise(vec2(x * 18., (q.z * 2.5 + y) * 58.)) - .5) * .45 + smoothstep(.27, .3, x) * sin(x * 280. + n * 3.) * .4);
+	s = (pStripe(y - .585, .0032) * (1. - arm) + pStripe(x - .123, .0028) * step(.7, y) + leg * pStripe(q.z, .0024) * step(.05, x)) * (shirt + pants);
+	return h - s * .8;
+}
+#endif
 vec3 dye(vec3 c, vec4 d, float k) { if (d.a <= 0.) return c; float l = dot(c, vec3(.2126, .7152, .0722)) * d.a; return mix(c, d.rgb * min(pow(l, .85), 2.6), k); }
 `;
 const patch = U => s => {
 	Object.assign(s.uniforms, U);
-	s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n#ifdef PERSON_BODY\nuniform mat4 uSuitM; varying vec3 vSuit;\n#endif').replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef PERSON_BODY\nvSuit = (uSuitM * vec4(position, 1.)).xyz;\n#endif');
+	s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n#ifdef PERSON_BODY\nuniform mat4 uSuitM; varying vec3 vSuit, vBodyQ;\n#endif').replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef PERSON_BODY\nvSuit = (uSuitM * vec4(position, 1.)).xyz; vBodyQ = vec3(position.x * .5, position.z * .5 + .5, position.y * .5);\n#endif');
 	s.fragmentShader = s.fragmentShader
 		.replace('#include <common>', '#include <common>\n' + HEAD)
 		.replace('#include <map_fragment>', /* glsl */`#include <map_fragment>
@@ -54,6 +68,7 @@ const patch = U => s => {
 					float ink = dot(diffuseColor.rgb, vec3(.33)); pLine = pLines(vSuit) * (.75 + .25 * sin(uSuitT * 2.2 + vSuit.y * 9.));
 					diffuseColor.rgb = uSuitA * (.8 + .5 * smoothstep(0., .4, ink)) * (1. - .55 * seam) * (1. - pLine);
 				} else diffuseColor.rgb = dye(dye(dye(diffuseColor.rgb, uTop, pMap.r), uBot, pMap.b), uShoe, pShoe) * mix(vec3(1.), uSkinB, clamp(2. - 2. * pMap.a, 0., 1.));
+				pFoldH = pFold(vBodyQ, pMap.r, pMap.b, pSeam) * pNear * (1. - uSuit); diffuseColor.rgb *= 1. - .3 * pSeam * pNear * (1. - uSuit) + .06 * clamp(pFoldH, -1., 1.); // seams sit in shadow, fold tops catch a little more
 			#endif
 			#ifdef PERSON_HEAD
 				pMap = texture2D(roughnessMap, vRoughnessMapUv); diffuseColor.rgb *= mix(vec3(1.), uSkinF, pMap.b);
@@ -81,6 +96,13 @@ const patch = U => s => {
 				#endif
 				totalEmissiveRadiance += gl * uGlow * fold; diffuseColor.rgb *= 1. - .85 * clamp(max(gl.r, max(gl.g, gl.b)), 0., 1.); // the light's own colour, not washed out by the cloth
 			}`)
+		.replace('#include <roughnessmap_fragment>', /* glsl */`#include <roughnessmap_fragment>
+			#ifdef PERSON_HEAD
+				roughnessFactor = mix(roughnessFactor, .06, smoothstep(.3, .7, pMap.r)); // wet eyes
+			#endif
+			#ifdef PERSON_BODY
+				roughnessFactor = mix(roughnessFactor, .36, smoothstep(.3, .7, pShoe)); // leather shoes keep a dull shine
+			#endif`)
 		.replace('#include <metalnessmap_fragment>', /* glsl */`#include <metalnessmap_fragment>
 			#ifdef PERSON_BODY
 			if (uSuit > 0.) { metalnessFactor = .75; roughnessFactor = .34; }
@@ -97,10 +119,21 @@ const patch = U => s => {
 					normal = normalize(normal + tbn * vec3(pNoise(q + vec2(.4, 0.)) - n0, pNoise(q + vec2(0., .4)) - n0, 0.) * .3 * fw);
 				#endif
 			}
+			#endif
+			#ifdef PERSON_BODY
+			{ // the folds as relief: the surface tilts along the slope of pFold on screen
+				float fh = pFoldH * .006, aa = 1. - smoothstep(.002, .012, length(vec2(dFdx(fh), dFdy(fh))));
+				vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1) * faceDirection;
+				vec3 gr = sign(det) * (dFdx(fh) * aa * r1 + dFdy(fh) * aa * r2); if (abs(det) > 1e-12) normal = normalize(abs(det) * normal - gr);
+			}
 			#endif`)
 		.replace('#include <lights_fragment_end>', /* glsl */`#include <lights_fragment_end>
 			{
 				vec3 lit = reflectedLight.directDiffuse / max(diffuseColor.rgb, vec3(.02)); float nv = saturate(dot(normal, normalize(vViewPosition)));
+				#if defined( PERSON_HEAD ) && NUM_DIR_LIGHTS > 0
+					{ float e = smoothstep(.3, .7, pMap.r); vec3 rv = reflect(-normalize(vViewPosition), normal); // a sharp catchlight in the wet eye
+						reflectedLight.directSpecular += lit * pow(saturate(dot(rv, directionalLights[0].direction)), 600.) * 3. * e; reflectedLight.indirectSpecular *= 1. + 1.5 * e; }
+				#endif
 				#ifdef PERSON_HEAD
 					reflectedLight.indirectDiffuse += lit * diffuseColor.rgb * vec3(.10, .025, .01) * pMap.b + reflectedLight.indirectDiffuse * vec3(.10, .02, 0.) * pMap.b * (1. - nv); // light that went in and came out red
 				#endif
