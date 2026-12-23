@@ -160,14 +160,14 @@ export function createAdmin(c) {
 			sec('차 부르기'); if (!V[pick.spawn]) pick.spawn = Object.keys(V)[0];
 			select('차 종류', Object.keys(V).filter(t => !V[t].dev).map(t => [t, V[t].name]), () => pick.spawn, v => { pick.spawn = v; });
 			select('색', [['', '기본 색'], ...c.PAINTS], () => pick.color, v => { pick.color = v; });
-			const make = () => { const a = me().camYaw, p = me().pos, q = new c.Car(pick.spawn, pick.color || V[pick.spawn].color, p.x + Math.sin(a) * 6, p.z + Math.cos(a) * 6, a, { owned: true }); q.hand = true; return q; };
+			const make = () => { const a = me().camYaw, p = me().pos, q = new c.Car(pick.spawn, pick.color || V[pick.spawn].color, p.x + Math.sin(a) * 6, p.z + Math.cos(a) * 6, a, { owned: true }); q.hand = true; c.bringCar(q); return q; }; // parked beside the others, never on top
 			const outside = () => { if (me().dead) return toast('부활한 뒤에 하세요'), false; onFoot(); return true; };
-			btn('🚗 앞에 소환', () => { if (outside()) make(); }, { close: true }); btn('🏎 소환해서 바로 타기', () => { if (outside()) c.enterCar(make()); }, { close: true });
+			btn('🚗 앞에 소환', () => { if (outside()) make(); }); btn('🏎 소환해서 바로 타기', () => { if (outside()) c.enterCar(make()); }, { close: true });
 			btn('📋 내 차로 받기', () => { const q = giveCar(pick.spawn); if (pick.color) { (S.carMods ||= {})[q.ownIdx] = { color: pick.color }; c.applyTune(q); } toast(`${q.V.name}을(를) 받았습니다`); }, { off: !forSale(pick.spawn) });
 			btn('🚘 모든 차 받기', () => { for (const t in V) if (forSale(t) && !S.cars.includes(t)) giveCar(t); toast('모든 차를 받았습니다'); });
 			const own = c.ownedCars().sort((a, b) => a.ownIdx - b.ownIdx);
 			sec('내 차', own.length ? '누르면 내 옆으로 와요. 지우기는 휴대폰의 내 차 관리에 있어요.' : '아직 내 차가 없어요.');
-			for (const q of own) btn(q.V.name, () => { if (outside()) { c.bringCar(q); toast(`${q.V.name} 도착`); } }, { close: true, sub: q.wrecked ? '부서짐 · 고쳐서 가져와요' : '불러오기' });
+			for (const q of own) btn(q.V.name, () => { if (outside()) { c.bringCar(q); toast(`${q.V.name} 도착`); } }, { sub: q.wrecked ? '부서짐 · 고쳐서 가져와요' : '불러오기' });
 			if (own.length) btn('🗑 내 차 관리', () => c.phone('mycar'), { close: true });
 			sec('지금 타고 있는 차', car ? car.V.name : '차에 타면 여기서 고치고 튜닝할 수 있어요.'); if (!car) return;
 			btn('🔧 고치기', () => { c.fixCar(car); toast('수리 완료'); }); btn('⛽ 가득 주유', () => { car.fuel = c.tankSize(car); car.dryWarn = car.lowWarn = false; car.nos = 1; if (car.ownIdx != null) (S.carFuel ||= {})[car.ownIdx] = car.fuel; toast('연료·니트로 가득'); });

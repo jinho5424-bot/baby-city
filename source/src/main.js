@@ -115,7 +115,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.32.1 「반짝이는 금속과 건물」';
+const GAME_VERSION = 'v2.32.2 「연달아 호출」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -1579,14 +1579,14 @@ function phoneApp(id) {
 		const sc = phonePage('응애 손해보험', '어디서든 출동합니다. 정비소까지 갈 필요 없어요.');
 		const c = lastCar();
 		phoneBtn(sc, '긴급 출동 수리', c ? `${c.V.name} · 차체 ${Math.round(c.health)}%` : '타고 있거나 최근 탄 차가 없습니다', 500, c && (c.health < 100 || fxi.isWorn(c)) && !c.wrecked, () => { c.health = 100; c.damage = 0; fxi.fix(c); toast('보험 출동 · 수리 완료'); phoneApp('ins'); });
-		phoneBtn(sc, '폐차 복구 + 배달', '부서지거나 불탄 내 차를 새것처럼 고쳐서 내 옆으로', 3000, ownedCars().some(c => c.wrecked) && !player.car, () => { const w = ownedCars().find(c => c.wrecked); bringCar(w); toast(`${w.V.name} 복구해서 가져왔습니다`); closePhone(); });
+		phoneBtn(sc, '폐차 복구 + 배달', '부서지거나 불탄 내 차를 새것처럼 고쳐서 내 옆으로', 3000, ownedCars().some(c => c.wrecked) && !player.car, () => { const w = ownedCars().find(c => c.wrecked); bringCar(w); toast(`${w.V.name} 복구해서 가져왔습니다`); phoneApp('ins'); }); // the phone stays open to call more
 		phoneBtn(sc, '주유 배달 트럭 부르기', c ? (game.fuelRun ? '트럭이 오고 있어요' : `${c.V.name} · 연료 ${Math.round(carFuel(c))}L · 트럭이 와서 가득 채워요 · 도착 시 ${fmt(deliveryPrice(c))}`) : '타고 있거나 최근 탄 차가 없습니다', null, !!c && !game.fuelRun && S.cash >= deliveryPrice(c), () => { if (callFuelDelivery(c)) phoneApp('ins'); });
 		phoneBtn(sc, '견인 (막힌 차 빼기)', '타고 있는 차를 근처 도로 위로 옮깁니다', 200, !!player.car, () => { const c = player.car, [i, j] = nearestNode(c.pos.x, c.pos.z), N = nodeXZ(i, j); c.pos.set(N.x + 8, 0, N.y + 2.5); c.a = Math.PI / 2; c.vel.set(0, 0); c.sync(); toast('견인 완료'); closePhone(); });
 	} else if (id === 'valet') {
 		const sc = phonePage('차 호출', player.car ? '차에서 내린 뒤 호출하세요.' : '내 차를 지금 있는 곳으로 가져다 드립니다.');
 		const own = ownedCars();
 		if (!own.length) { const p = document.createElement('p'); p.textContent = '보유한 차가 없습니다. 자동차 매장에서 사 보세요.'; sc.append(p); }
-		for (const c of own) phoneBtn(sc, c.V.name, c.wrecked ? '파손됨 (보험 앱에서 복구)' : `${Math.round(c.pos.distanceTo(player.pos))}m 떨어져 있음`, 300, !player.car && !c.wrecked, () => { bringCar(c); toast(`${c.V.name} 도착!`); closePhone(); });
+		for (const c of own) phoneBtn(sc, c.V.name, c.wrecked ? '파손됨 (보험 앱에서 복구)' : `${Math.round(c.pos.distanceTo(player.pos))}m 떨어져 있음`, 300, !player.car && !c.wrecked, () => { bringCar(c); toast(`${c.V.name} 도착!`); phoneApp('valet'); }); // the phone stays open to call the next one
 	} else if (id === 'mycar') {
 		const own = ownedCars().sort((a, b) => a.ownIdx - b.ownIdx);
 		const sc = phonePage('내 차 관리', own.length ? '두 번 누르면 등록이 해제됩니다. 차와 튜닝이 사라지고 환불은 없어요.' : '등록된 차가 없습니다.');
