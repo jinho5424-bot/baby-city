@@ -30,7 +30,7 @@ export function createUltra(ctx) {
 	const { renderer, scene, camera, sun, hemi, sky, sky2, stars, lampLights, headL, headT, fxLight, isMobile } = ctx;
 	const supported = !!renderer.getContext().getExtension('EXT_color_buffer_float');
 	const rays = !isMobile, TRACE_GLSL = traceGLSL(rays); // ray tracing of any kind is for computers only, see bvh.js
-	const MOVERS_GLSL = moversGLSL(rays), SHADED = rays ? { SHADED: NLAMP, RAYS: 1 } : { SHADED: NLAMP };
+	const MOVERS_GLSL = moversGLSL(rays), SHADED = rays ? { SHADED: NLAMP, RAYS: 1 } : { SHADED: NLAMP, MOBILE: 1 }; // MOBILE: fewer, longer steps where phones pay most (v2.29.0)
 	let on = false, S3 = null, rain3 = null, sea = null, fire = null, lens = null, nature = null, movs = null, gi = null, giOn = false, moving = false, lensOn = false, bvh = null, built = false, sized = [0, 0], saved = null, wet = 0, envWait = 0, lastEnv = '';
 	const world = () => ctx.world;
 	const one = new THREE.DataTexture(new Float32Array(4), 1, 1, THREE.RGBAFormat, THREE.FloatType); one.needsUpdate = true;
@@ -52,6 +52,17 @@ export function createUltra(ctx) {
 	};
 	const pick = s => Object.fromEntries(s.split(' ').map(k => [k, U[k] || S3.U[k]]));
 	const COMMON = /* glsl */`
+		#ifdef MOBILE
+			#define RSTEPS 26
+			#define RGROW 1.235
+			#define SHAFT_N 16
+			#define SMEAR 7
+		#else
+			#define RSTEPS 40
+			#define RGROW 1.13
+			#define SHAFT_N 28
+			#define SMEAR 12
+		#endif
 		uniform sampler2D tColor, tGrab; uniform mat4 uCamW, uProj, uView; uniform vec3 uCamP; uniform vec2 uTan, uRes; uniform float uFar, uOut; varying vec2 vUv;
 		vec3 ray(vec2 uv) { return vec3((uv * 2. - 1.) * uTan, -1.); }
 		float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
@@ -104,7 +115,7 @@ export function createUltra(ctx) {
 					vec3 vr = mat3(uView) * R; vec3 col = vec3(0.); float got = 0.;
 					// through the picture
 					float jit = ign(gl_FragCoord.xy), st = .12 + z * .012, t = st * jit + .03; vec3 vp = P + mat3(uView) * N * eps; float pt = 0.;
-					if (vr.z < .35) for (int i = 0; i < 40; i++) { // rays that come back towards the camera find nothing in the picture
+					if (vr.z < .35) for (int i = 0; i < RSTEPS; i++) { // rays that come back towards the camera find nothing in the picture
 						vec3 q = vp + vr * t; if (q.z > -.1) break;
 						vec4 c = uProj * vec4(q, 1.); vec2 uv = c.xy / c.w * .5 + .5; if (any(lessThan(uv, vec2(0.))) || any(greaterThan(uv, vec2(1.)))) break;
 						float sz = zAt(uv), df = -q.z - sz;
@@ -114,7 +125,7 @@ export function createUltra(ctx) {
 							if (sz < uFar * .9) { got = e.x * e.y * smoothstep(.0, .12, -vr.z + .35); col = min(texture2D(tColor, uv).rgb, vec3(5.)); if (uFire > .5) { vec4 f = texture2D(tFire, uv); col = col * (1. - f.a) + min(f.rgb, vec3(5.)); } }
 							break;
 						}
-						pt = t; t += st; st *= 1.13;
+						pt = t; t += st; st *= RGROW;
 					}
 					if (got < .99) {
 						vec3 far3 = skyLut(vec3(R.x, max(R.y, .004), R.z)); vec4 k = cloudAt(R); far3 = far3 * k.a + k.rgb;
@@ -139,7 +150,7 @@ export function createUltra(ctx) {
 					float j = ign(gl_FragCoord.xy);
 					if (uShadowOn > .5 && uShaft > 0.) {
 						float M = min(L, 95.), mu = dot(d, uKeyDir), g = .62, ph = .0795775 * (1. - g * g) / pow(1. + g * g - 2. * g * mu, 1.5) + .02, a = 0.;
-						const int N = 28;
+						const int N = SHAFT_N;
 						vec3 c0 = (uShadowM * vec4(uCamP, 1.)).xyz, c1 = mat3(uShadowM) * d;
 						for (int i = 0; i < N; i++) {
 							float t = M * (float(i) + j) / float(N); vec3 c = c0 + c1 * t; float lit = 1.;
@@ -164,7 +175,7 @@ export function createUltra(ctx) {
 					}
 				}
 				gl_FragColor = vec4(sum, min(z, 6e4));
-			}`);
+			}`, isMobile ? { MOBILE: 1 } : {});
 		const combine = mk(POST + 'tFire uFire uRT uShadowM uShadowOn tTrace tShaft uFog uKeyDir uKeyCol uSkyLut uNight uWet uShadowMap uLampP uLampL uNodes uTris uAmbUp uAmbLow uRtNight tGI tGeo uGI', '#include <packing>\n' + COMMON + LUT_ONLY + LIGHT_GLSL + giApply(rays) + /* glsl */`
 			uniform sampler2D tTrace, tShaft, tFire; uniform float uFire, uFog, uNight, uWet, uRT;
 			void main() {
@@ -180,8 +191,8 @@ export function createUltra(ctx) {
 							vec2 px = 1. / uRes; float w = 1.; float lit = t.a; rf = t.rgb;
 							// a thin film on rough ground smears what it mirrors, mostly up and down; standing water does not
 							float blur = s > .012 ? mix(5., .6, smoothstep(.05, .30, s)) / (1. + z * .04) : 1.;
-							for (int i = 0; i < 12; i++) {
-								float a = float(i) * 2.39996 + ign(gl_FragCoord.xy) * 6.283, r = sqrt((float(i) + .5) / 12.); vec2 o = vec2(cos(a), sin(a) * 2.) * r * blur * px * uRes.y / 700.;
+							for (int i = 0; i < SMEAR; i++) {
+								float a = float(i) * 2.39996 + ign(gl_FragCoord.xy) * 6.283, r = sqrt((float(i) + .5) / float(SMEAR)); vec2 o = vec2(cos(a), sin(a) * 2.) * r * blur * px * uRes.y / 700.;
 								vec2 gg = texture2D(tGrab, vUv + o).rg; float k = step(abs(gg.x - z), .04 * z + .05) * (s > .012 ? step(.012, gg.y) : 1.);
 								vec4 q = texture2D(tTrace, vUv + o); rf += q.rgb * k; lit += q.a * k; w += k;
 							}
@@ -215,7 +226,7 @@ export function createUltra(ctx) {
 
 	class GrabPass extends Pass {
 		constructor() { super(); this.needsSwap = false; }
-		setSize(w, h) { if (sized[0] === w && sized[1] === h) return; sized = [w, h]; rt.grab.setSize(w, h); rt.trace.setSize(w, h); rt.fire.setSize(w, h); rt.sharp.setSize(w, h); gi?.setSize(w, h); rt.shaft.setSize(Math.ceil(w / 2), Math.ceil(h / 2)); U.uRes.value.set(w, h); }
+		setSize(w, h) { if (sized[0] === w && sized[1] === h) return; sized = [w, h]; rt.grab.setSize(w, h); rt.trace.setSize(isMobile ? Math.ceil(w / 2) : w, isMobile ? Math.ceil(h / 2) : h); /* phones: reflections at half size, smoothed back up in combine */ rt.fire.setSize(w, h); rt.sharp.setSize(w, h); gi?.setSize(w, h); rt.shaft.setSize(Math.ceil(w / 2), Math.ceil(h / 2)); U.uRes.value.set(w, h); }
 		render(r, write, read) { const ac = r.autoClear; r.autoClear = false; U.tDepth.value = read.depthTexture; U.tColor.value = read.texture; run(mats.grab, rt.grab); r.autoClear = ac; }
 	}
 	class LightPass extends Pass {
@@ -349,7 +360,7 @@ export function createUltra(ctx) {
 				ctx.renewEnv(); return;
 			}
 			S3 = createUltraSky(renderer, { cloudSize: isMobile ? 1024 : 1536 }); if (rays) { movs = createMovers(); gi = createGI(U, S3.U, NLAMP); }
-			makeMats(); rain3 = createRain(U, isMobile ? 5000 : 16000); scene.add(rain3.mesh); sea = createSea(U, S3.U, ctx.waterNormals, isMobile); fire = createFire(U, S3.U, isMobile); scene.add(sea.mesh); fireScene.add(fire.mesh); lens = createLens(U, S3.U); nature = createNature(U, isMobile); scene.add(...nature.meshes);
+			makeMats(); rain3 = createRain(U, isMobile ? 5000 : 16000); scene.add(rain3.mesh); sea = createSea(U, S3.U, ctx.waterNormals, isMobile); fire = createFire(U, S3.U, isMobile); scene.add(sea.mesh); fireScene.add(fire.mesh); lens = createLens(U, S3.U, isMobile); nature = createNature(U, isMobile); scene.add(...nature.meshes);
 			sky.visible = false; stars.visible = false; sky2.visible = false; S3.mesh.userData.ultraSky = true; scene.add(S3.mesh); S3.envMesh.scale.setScalar(500); ctx.skyScene.add(S3.envMesh);
 			const M = world().materials;
 			if (M) { patch(M.road, 'road', street(1)); patch(M.mark, 'mark', street(1)); patch(M.walk, 'walk', street(.8)); patch(M.lot, 'lot', street(.9)); patch(world().glassMat, 'pane', pane);

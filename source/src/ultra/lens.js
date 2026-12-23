@@ -5,7 +5,7 @@ import { SKY_LOOKUP } from './sky.js';
 
 const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 export const MOVERS = 6;
-export function createLens(U, SU) {
+export function createLens(U, SU, mobile = false) {
 	// distance in focus (as 1 / metres), followed smoothly like an eye does: two one-pixel pictures taking turns
 	const tiny = () => new THREE.WebGLRenderTarget(1, 1, { type: THREE.FloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
 	const eye = [tiny(), tiny()]; let flip = 0;
@@ -44,7 +44,7 @@ export function createLens(U, SU) {
 				float coc = uAperture * max(0., texture2D(tEye, vec2(.5)).r - 1. / z) * uRes.y / 1080.; coc = min(coc, uRes.y * .008);
 				float len = length(v * uRes);
 				if (coc > .6 || len > 1.) {
-					vec3 s = c; float w = 1., j = ign(gl_FragCoord.xy), n = coc > .6 || len > 14. ? 20. : 10.;
+					vec3 s = c; float w = 1., j = ign(gl_FragCoord.xy), n = coc > .6 || len > 14. ? ${mobile ? '12. : 6.' : '20. : 10.'};
 					for (float i = 0.; i < n; i++) {
 						float a = (i + j) * 2.39996; vec2 uv = vUv + v * ((i + j) / n - .5) + vec2(cos(a), sin(a)) * sqrt((i + .5) / n) * coc / uRes;
 						if (texture2D(tGrab, uv).r < z * .9 - .1) continue; // what stands in front stays out of the blur behind it
