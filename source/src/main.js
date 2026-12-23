@@ -3134,7 +3134,7 @@ function updateLampLights() {
 }
 
 // ================================================================ minimap
-const maps = createMaps(); // maps.js
+const maps = createMaps(() => isMobile); // maps.js
 const drawStaticMap = () => maps.build();
 // every place worth finding, with map colour and label
 function mapPlaces() {
@@ -4042,7 +4042,7 @@ function warmShaders() {
 	const vis = [...lampLights, headL].map(l => [l, l.visible]), rt = renderer.getRenderTarget();
 	const cap = Math.min(QUALITY[S.quality].lamps, isMobile ? 3 : 99);
 	renderer.setRenderTarget(composer.renderTarget1);
-	for (const on of [night.value > .08, night.value <= .08]) {
+	for (const on of isMobile ? [night.value > .08] : [night.value > .08, night.value <= .08]) { // phones: the other half of the day is built when it comes, all at once takes too much memory
 		lampLights.forEach((l, i) => l.visible = on && i < cap); headL.visible = on;
 		renderer.compile(proxy, camera, scene); // the driver compiles in the background
 	}
@@ -4211,7 +4211,10 @@ function cullChunks() {
 	// from the air the whole town has to be there, with the same detail up close as from the street
 	const high = (!!game.ride || !!game.seat?.on || !!craft?.eject.on) && camera.position.y > 22, R = Math.max((VIEW_DIST[S.quality] || 400) * DETAIL[DR.level], high ? (isLow() ? 520 : 640) : 0) + 85, far = isMobile || isLow() ? 1 : 2, cx = camera.position.x, cz = camera.position.z;
 	cullChunks.reach = R - 40; // the list is a few frames old when moving fast
-	for (const o of chunkObjs) { const c = o.userData.chunk; const d = Math.hypot(c.x - cx, c.z - cz), L = o.userData.lod; if (o.userData.proxy) { o.visible = !photo.active && d >= R && !SP.inSpace(cx); continue; } o.visible = photo.active || d < R; if (L) { const e = d - 85; if (L.hide && e > L.hide * far * .5) o.visible = false; const g = (L.y0 == null ? e : Math.max(e, L.y0 - camera.position.y, camera.position.y - L.y1)) > L.at * far ? L.far : L.near; if (o.geometry !== g) o.geometry = g; } }
+	for (const o of chunkObjs) { const c = o.userData.chunk; const d = Math.hypot(c.x - cx, c.z - cz), L = o.userData.lod; if (o.userData.proxy) { o.visible = !photo.active && d >= R && !SP.inSpace(cx); continue; } o.visible = photo.active || d < R;
+		// phones: a block left far behind gives its graphics memory back (it is sent again when it comes into view)
+		if (isMobile && !L && !o.isInstancedMesh) { if (o.visible) o.userData.sent = true; else if (o.userData.sent && d > R + 120) { o.userData.sent = false; o.geometry.dispose(); } }
+		if (L) { const e = d - 85; if (L.hide && e > L.hide * far * .5) o.visible = false; const g = (L.y0 == null ? e : Math.max(e, L.y0 - camera.position.y, camera.position.y - L.y1)) > L.at * far ? L.far : L.near; if (o.geometry !== g) o.geometry = g; } }
 }
 // people and cars behind buildings; the boxes are generous so that raised arms, guns and open doors stay inside
 function movingThings(test) {

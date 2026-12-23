@@ -7,9 +7,9 @@ const TINT = { palace: '#b8a878', hanok: '#a89c80', campus: '#7a9a62', lakepark:
 const LOT = { park: '#5d8a4a', woods: '#3e6e3e', homes: '#7a9a62', home: '#7a9a62', beach: '#e2cf9a', farm: '#a8a85a', pitch: '#4f8c5a' };
 const PX = 3, TILE = 420; // metres on a side
 
-export function createMaps() {
+export function createMaps(small = () => false) { // small: a phone, where the overview is kept at half the size (26 MB -> 7)
 	const W = MAP.x1 - MAP.x0, H = MAP.z1 - MAP.z0, over = document.createElement('canvas'), tile = document.createElement('canvas');
-	let built = false, tx = NaN, tz = NaN;
+	let built = false, F = 1, tx = NaN, tz = NaN;
 	function details(g) { // expects metres
 		for (const [k, , x0, z0, x1, z1] of DISTRICTS) { const c = TINT[k] || (k === 'island' ? null : '#a39d92'); if (c) { g.fillStyle = c; g.fillRect(x0, z0, x1 - x0, z1 - z0); } }
 		for (const L of world.lots) { g.fillStyle = LOT[L.special] || '#a39d92'; g.fillRect(L.x0, L.z0, L.x1 - L.x0, L.z1 - L.z0); }
@@ -24,15 +24,15 @@ export function createMaps() {
 	}
 	const solids = (g, x0, z0, x1, z1) => { g.fillStyle = '#5e5a55'; for (const s of world.solids) if ((s.kind === 'building' || s.kind === 'ship' || s.kind === 'plane') && s.x1 > x0 && s.x0 < x1 && s.z1 > z0 && s.z0 < z1) g.fillRect(s.x0, s.z0, s.x1 - s.x0, s.z1 - s.z0); };
 	function build() {
-		if (built) return; built = true; over.width = W; over.height = H; const g = over.getContext('2d'), im = g.createImageData(W, H), d = new Uint32Array(im.data.buffer), pal = []; for (const k in COL) { const c = COL[k]; pal[k] = 0xff000000 | (c & 255) << 16 | (c & 0xff00) | c >> 16; }
-		for (let z = 0, i = 0; z < H; z++) for (let x = 0; x < W; x++) d[i++] = pal[surf(x + MAP.x0, z + MAP.z0)]; g.putImageData(im, 0, 0);
-		g.translate(-MAP.x0, -MAP.z0); details(g); streets(g, -1e4, -1e4, 1e4, 1e4); solids(g, -1e4, -1e4, 1e4, 1e4);
+		if (built) return; built = true; F = small() ? 2 : 1; const w = over.width = Math.ceil(W / F), h = over.height = Math.ceil(H / F), g = over.getContext('2d'), im = g.createImageData(w, h), d = new Uint32Array(im.data.buffer), pal = []; for (const k in COL) { const c = COL[k]; pal[k] = 0xff000000 | (c & 255) << 16 | (c & 0xff00) | c >> 16; }
+		for (let z = 0, i = 0; z < h; z++) for (let x = 0; x < w; x++) d[i++] = pal[surf(x * F + MAP.x0, z * F + MAP.z0)]; g.putImageData(im, 0, 0);
+		g.scale(1 / F, 1 / F); g.translate(-MAP.x0, -MAP.z0); details(g); streets(g, -1e4, -1e4, 1e4, 1e4); solids(g, -1e4, -1e4, 1e4, 1e4);
 		{ const { x, z } = world.isle; g.fillStyle = COL_(SURF.WATER); g.fillRect(x - 66, z - 66, 132, 132); g.fillStyle = '#d9c597'; g.beginPath(); g.arc(x, z, 42, 0, 7); g.fill(); g.fillStyle = '#4a6b3e'; g.beginPath(); g.arc(x, z, 33, 0, 7); g.fill(); }
 	}
 	const COL_ = k => '#' + COL[k].toString(16).padStart(6, '0');
 	// paints the piece of map x0..x1, z0..z1 (metres) with the overview underneath and sharp streets and houses on top
 	function sharp(g, x0, z0, x1, z1) {
-		build(); 		g.imageSmoothingEnabled = true; g.drawImage(over, x0 - MAP.x0, z0 - MAP.z0, x1 - x0, z1 - z0, x0, z0, x1 - x0, z1 - z0); streets(g, x0, z0, x1, z1); solids(g, x0, z0, x1, z1);
+		build(); 		g.imageSmoothingEnabled = true; g.drawImage(over, (x0 - MAP.x0) / F, (z0 - MAP.z0) / F, (x1 - x0) / F, (z1 - z0) / F, x0, z0, x1 - x0, z1 - z0); streets(g, x0, z0, x1, z1); solids(g, x0, z0, x1, z1);
 	}
 	// g is already turned and moved so that (0, 0) is the player and one unit is one metre
 	function mini(g, px, pz) {
@@ -50,7 +50,7 @@ export function createMaps() {
 	function focus(x, z, k) { v.k = Math.max(v.min, k); v.x = x; v.z = z; hold(); }
 	function big(g) {
 		build(); g.save(); g.fillStyle = COL_(SURF.WATER); g.fillRect(0, 0, v.w, v.h); g.beginPath(); g.rect(0, 0, v.w, v.h); g.clip(); g.translate(v.w / 2 - v.x * v.k, v.h / 2 - v.z * v.k); g.scale(v.k, v.k); g.imageSmoothingQuality = 'high';
-		const [x0, z0] = from(0, 0), [x1, z1] = from(v.w, v.h); if (v.k > .8) sharp(g, x0, z0, x1, z1); else g.drawImage(over, MAP.x0, MAP.z0);
+		const [x0, z0] = from(0, 0), [x1, z1] = from(v.w, v.h); if (v.k > .8 / F) sharp(g, x0, z0, x1, z1); else g.drawImage(over, MAP.x0, MAP.z0, over.width * F, over.height * F);
 		// subway line
 		g.lineWidth = Math.max(3.5, 2.6 / v.k); g.strokeStyle = '#ffffffb0'; g.lineJoin = 'round'; for (const c of ['#ffffff90', '#2f8f4e']) { g.strokeStyle = c; g.lineWidth = (c === '#2f8f4e' ? 2.4 : 4.4) / v.k; g.beginPath(); STATIONS.forEach((s, i) => (i ? g.lineTo(s.x, s.z) : g.moveTo(s.x, s.z))); g.stroke(); }
 		g.restore();
