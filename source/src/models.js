@@ -1,4 +1,5 @@
 // Procedural detailed models: cars, motorbike, humans, guns, street props, trees
+import { devPaint, dress, DEV_KIT } from './devcar.js';
 import { BOOM_MODELS } from './boommodels.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -123,6 +124,8 @@ export const VEHICLES = {
 	hyper: { name: '하이퍼카 X1', price: 1200000, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 95, acc: 24, grip: 10, color: '#ff6a00' },
 	hyperEV: { model: 'hyper', name: '전기 하이퍼카 볼트', price: 2000000, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 100, acc: 32, grip: 10.5, color: '#d8dde4' },
 	hyperTrack: { model: 'hyper', name: '센추리온 트랙 에디션', price: 3500000, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 112, acc: 29, grip: 12, color: '#101114' },
+	// developer only (devcar.js): never for sale, gone without the developer code
+	devcar: { model: 'hyper', name: '응애카 제로', price: 0, noSale: true, dev: true, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 150, acc: 55, brake: 60, grip: 14, nitro: 5, armorK: 0, color: '#1a0f3a' },
 	luxury: { model: 'sedan', name: '최고급 리무진 세단', price: 180000, real: 'luxury', wing: 'trunk', L: 4.69, W: 1.89, H: 1.43, wb: 2.95, wr: 0.37, speed: 62, acc: 12.5, grip: 7.5, color: '#0e0f12' },
 };
 
@@ -435,7 +438,7 @@ export function makeVehicle(type, color, opts = {}) {
 	const P = carParts(type);
 	const g = new THREE.Group();
 	const body = new THREE.Group(); g.add(body);
-	const bodyMat = paint(color);
+	const bodyMat = V.dev ? devPaint() : paint(color);
 	const pick = k => k === 'body' ? bodyMat : m[k];
 	// lights get per-car materials so brake/headlights can change independently
 	const head = m.headGlass.clone(), tail = m.tail.clone();
@@ -481,6 +484,7 @@ export function makeVehicle(type, color, opts = {}) {
 		wheels.push({ pivot, spin, front: !!front || P.bike && z > 0 });
 	}
 	g.userData = { ...g.userData, type, V, wheels, body, head, tail, seat: P.seat, eye: P.eye, lights: P.lights, bodyMat };
+	if (V.dev) dress(g, buildKit(type, DEV_KIT, bodyMat));
 	return g;
 }
 
