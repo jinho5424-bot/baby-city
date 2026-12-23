@@ -182,7 +182,7 @@ export function createAdmin(c) {
 		air() {
 			sec('켜고 끄기'); tog('infCraft', '비행기 전부 무한', '미사일·폭탄·플레어·부스트·내구도');
 			btn('🎁 모두 받기 + 풀업', () => { c.craft.giveAll(); for (const t in MILITARY) maxAir(t); toast('비행기와 배를 전부 받았습니다'); });
-			if (sup()) { sec('🛠 개발자 전용 전투기'); btn('🛸 응애 제로 전투기 타기', () => { if (me().dead) return toast('부활한 뒤에 탈 수 있어요'); onFoot(); c.craft.launch('devjet'); }, { close: true, sub: '시속 2,300km · 안 부서져요 · 유도 미사일 8발씩 · 핵폭탄' }); }
+			if (sup()) { sec('🛠 개발자 전용 전투기'); btn('🛸 응애 제로 전투기 타기', () => { if (me().dead) return toast('부활한 뒤에 탈 수 있어요'); onFoot(); c.craft.launch('devjet'); }, { close: true, sub: '시속 4,600km · 안 부서져요 · 유도 미사일 12발씩 무제한 · 핵폭탄' }); }
 			sec('바로 타기', '비행기와 헬기는 하늘에서, 배는 바다에서 시작해요.');
 			for (const t in CRAFT) btn(CRAFT[t].name, () => { if (me().dead) return toast('부활한 뒤에 탈 수 있어요'); onFoot(); (S.crafts ||= {})[t] = 1; c.craft.launch(t); }, { close: true, sub: CRAFT[t].role || { boat: '배', heli: '헬기', plane: '비행기' }[CRAFT[t].kind] });
 			sec('갖고 있는 것', '누르면 받고, 다시 누르면 없어져요.');
