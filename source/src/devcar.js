@@ -47,18 +47,37 @@ export function createDevCar(c) {
 		fold(q, q.pos.y > floor + .7 ? 1 : 0, dt);
 		return q.air;
 	}
+	function edge(q) { // the rooms and the open space lie further out
+		if (q.pos.x > 11000) return false; const x = clamp(q.pos.x, -EDGE, EDGE), z = clamp(q.pos.z, -EDGE, EDGE); if (x === q.pos.x && z === q.pos.z) return false;
+		q.pos.x = x; q.pos.z = z; q.vel.set(0, 0); if (!(q.edgeT > performance.now())) { q.edgeT = performance.now() + 5000; c.toast('여기부터는 바다뿐이에요 · 차를 돌리세요'); } return true;
+	}
+	// the handbrake: straight on it only brakes; with the wheel turned the tail comes round while the car keeps going where it went.
+	// Let go and the tyres pull it back in line. True while it slides
+	function slideOn(q, dt) {
+		const pull = q.hand && q.gear !== 'P', s = q.vel.length(); if (q.air || s < 4 || !pull && !q.drift) { q.drift = 0; return false; }
+		if (!q.drift) { if (Math.abs(q.steer) < .15) return false; q.drift = 1; }
+		const f = q.fwd, dir = Math.atan2(q.vel.x, q.vel.y), off = Math.atan2(Math.sin(q.a - dir), Math.cos(q.a - dir)), gas = q.gear === 'D' ? q.throttle : 0; // off: how far the nose points away from the way it goes
+		q.steerA += (q.steer * .5 - q.steerA) * (1 - Math.exp(-14 * dt));
+		q.turn = (q.turn || 0) + (q.steer * (pull ? 3.2 : 2) * (q.steer * off < 0 ? Math.max(0, 1 - (off / 1.3) ** 4) : 1) - (q.turn || 0)) * (1 - Math.exp(-9 * dt)); q.a -= q.turn * dt;
+		const bite = pull ? .9 : 3.5, d2 = dir + off * (1 - Math.exp(-bite * dt)), lose = (q.brakeIn ? STOP * .5 : pull ? 14 : 5) + s * (pull ? .22 : .08) * (1 - gas * .6), s2 = Math.max(0, s - lose * dt);
+		q.vel.set(Math.sin(d2) * s2, Math.cos(d2) * s2); q.pos.x += q.vel.x * dt; q.pos.z += q.vel.y * dt; edge(q);
+		const n = q.fwd; q.vf = q.vel.dot(n); q.slip = Math.atan2(-q.vel.x * n.y + q.vel.y * n.x, Math.max(Math.abs(q.vf), .1)); q.yawV = 0; q.skid = q.gearN = q.rough = undefined; q.lastVf = q.vf; q.axS = -2; q.latA = clamp(q.turn * 3, -6, 6);
+		if (!pull && Math.abs(off) < .07) q.drift = 0; else c.mark(q);
+		return true;
+	}
 	// the player's hands on the wheel, instead of the ordinary car physics: it goes exactly where the nose points, wet or dry
 	function drive(q, dt) {
 		const f = q.fwd, side = Math.abs(q.vel.x * -f.y + q.vel.y * f.x), top = q.V.speed * (q.nosOn ? NOS : 1), gas = q.gear === 'D' || q.gear === 'R' ? q.throttle : 0, br = q.brakeIn || 0;
+		if (slideOn(q, dt)) return;
 		let v = q.vel.dot(f); const v0 = v, to = (goal, k) => { v += clamp(goal - v, -k * dt, k * dt); };
-		if (br > 0) to(0, STOP * br); else if (gas > 0) to(q.gear === 'R' ? -BACK : top, v > top ? 160 : (q.nosOn ? NOS_PULL : PULL) * gas); else to(0, q.gear === 'P' || q.hand ? STOP : 9);
+		if (br > 0) to(0, STOP * br); else if (q.hand && q.gear !== 'P') to(0, 170); else if (gas > 0) to(q.gear === 'R' ? -BACK : top, v > top ? 160 : (q.nosOn ? NOS_PULL : PULL) * gas); else to(0, q.gear === 'P' ? STOP : 9);
 		const s = Math.abs(v), rate = Math.min(TURN, s / 4.5, SIDE / Math.max(s, 1)); // turning circle of 4.5 m when slow, 60 g when fast
 		q.steerA += (q.steer * .55 / (1 + s * .02) - q.steerA) * (1 - Math.exp(-18 * dt));
 		q.turn = (q.turn || 0) + (q.steer * rate * Math.sign(v) - (q.turn || 0)) * (1 - Math.exp(-16 * dt)); if (s < .3) q.turn = 0;
 		q.a -= q.turn * dt;
 		const n = q.fwd, slide = side > .05 ? (q.vel.x * -f.y + q.vel.y * f.x) * Math.exp(-40 * dt) : 0; // a knock from the side is gone at once
 		q.vel.set(n.x * v - n.y * slide, n.y * v + n.x * slide); q.pos.x += q.vel.x * dt; q.pos.z += q.vel.y * dt;
-		if (q.pos.x < 11000) { const x = clamp(q.pos.x, -EDGE, EDGE), z = clamp(q.pos.z, -EDGE, EDGE); if (x !== q.pos.x || z !== q.pos.z) { q.pos.x = x; q.pos.z = z; q.vel.set(0, 0); v = 0; if (!(q.edgeT > performance.now())) { q.edgeT = performance.now() + 5000; c.toast('여기부터는 바다뿐이에요 · 차를 돌리세요'); } } } // the rooms and the open space lie further out
+		if (edge(q)) v = 0;
 		q.vf = v; q.slip = 0; q.drift = 0; q.yawV = 0; q.skid = q.gearN = q.rough = undefined; q.lastVf = v;
 		q.axS = clamp((v - v0) / Math.max(dt, 1e-3) * .05, -6, 8); q.latA = clamp(q.turn * v * .03, -5, 5); // the body stays flat
 	}
