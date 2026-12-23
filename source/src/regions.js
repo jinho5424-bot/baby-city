@@ -19,7 +19,7 @@ function facade(night, draw, o) {
 	const deep = canvas(512, 512, (g, w) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, w); g.filter = 'blur(1.2px) invert(1)'; g.drawImage(mask.image, 0, 0, w, w); }), { lit = .4, cool = '.3', ...look } = o; // the glass lies deeper than what holds it
 	const m = new THREE.MeshStandardMaterial({ map, normalMap: T.normalFrom(deep, 2.2), emissiveMap: mask, emissive: 0xffffff, vertexColors: true, metalnessMap: mask, roughnessMap: null, ...look });
 	m.onBeforeCompile = s => {
-		s.uniforms.uNight = night;
+		s.uniforms.uNight = night.glow;
 		s.fragmentShader = 'uniform float uNight; float fGlass = 0.; vec2 fTilt = vec2(0.);\n' + s.fragmentShader
 			.replace('#include <color_fragment>', `#include <color_fragment>
 				{ vec2 u = vMapUv * 4., c = floor(u), f = fract(u); float far = 1. - smoothstep(.12, .4, max(fwidth(u.x), fwidth(u.y))), a = fract(sin(dot(c, vec2(41.3, 289.1))) * 9187.3), b = fract(a * 57.3);

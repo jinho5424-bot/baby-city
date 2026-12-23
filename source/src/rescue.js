@@ -456,9 +456,11 @@ export function createRescue(c) {
 	function* strayed(n) { const a = rand() * 6.28; yield* walk(n, [n.pos.x + Math.sin(a) * 60, n.pos.z + Math.cos(a) * 60], 1.4, 2, null, 40); }
 
 	// ================================================================ accidents that simply happen
+	let stormy = null; // a disaster soon brings an accident with it
 	function ambient(dt) {
+		const ev = c.disaster?.() || null; if (ev !== stormy) { stormy = ev; if (['quake', 'tornado', 'typhoon', 'blizzard'].includes(ev)) nextT = Math.min(nextT, 40); }
 		if (!want() || scenes.length || game.inside || game.ride || game.wanted || c.busy() || c.inSpace(P().pos.x)) return;
-		if ((nextT -= dt / HOW_OFTEN[S.accidents || 'normal'][1]) > 0) return; nextT = accident() ? 230 + rand() * 170 : 15;
+		if ((nextT -= dt / HOW_OFTEN[S.accidents || 'normal'][1]) > 0) return; nextT = accident(stormy === 'quake' ? 'fire' : undefined) ? 230 + rand() * 170 : 15;
 	}
 	// kind: 'crash' | 'fire' | undefined (either); near: metres from the player
 	function accident(kind, near = [50, 125]) {
