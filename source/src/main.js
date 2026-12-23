@@ -115,7 +115,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.29.0 「부드러운 울트라」';
+const GAME_VERSION = 'v2.29.1 「나란히 주차」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -1517,9 +1517,29 @@ function unregisterCar(c) {
 	c.remove(); save();
 }
 function lastCar() { return player.car || ownedCars().find(c => c === game.lastCar) || null; }
+// called cars park side by side in front of you, taking turns left, middle, right; a spot another car already
+// stands on is skipped, and if all three are taken the next row out is used, so two cars never land on one spot
+function valetSpot(c) {
+	const p = player.pos, a = player.camYaw, f = new V3(Math.sin(a), 0, Math.cos(a)), r = new V3(-Math.cos(a), 0, Math.sin(a));
+	const W = c.V.W || 2, L = c.V.L || 4, gap = Math.max(3.4, W + 1.3);
+	const v = game.valet; if (!v || Math.hypot(p.x - v.x, p.z - v.z) > 15) game.valet = { x: p.x, z: p.z, next: 0 };
+	const free = (x, z) => !cars.some(o => {
+		if (o === c || !o.pos || Math.abs(o.pos.y - p.y) > 4) return false;
+		const dx = o.pos.x - x, dz = o.pos.z - z, d = o.a - a, cs = Math.abs(Math.cos(d)), sn = Math.abs(Math.sin(d)), oW = o.V?.W || 2, oL = o.V?.L || 4;
+		return Math.abs(dx * r.x + dz * r.z) < W / 2 + (cs * oW + sn * oL) / 2 + .3 && Math.abs(dx * f.x + dz * f.z) < L / 2 + (cs * oL + sn * oW) / 2 + .3;
+	});
+	for (let row = 0; row < 4; row++) {
+		const ahead = 2.5 + L / 2 + row * (L + 1.5);
+		for (let t = 0; t < 3; t++) {
+			const k = (game.valet.next + t) % 3, side = (k - 1) * gap, x = p.x + f.x * ahead + r.x * side, z = p.z + f.z * ahead + r.z * side;
+			if (free(x, z)) { game.valet.next = (k + 1) % 3; return [x, z]; }
+		}
+	}
+	return [p.x + r.x * 4 + f.x * 3, p.z + r.z * 4 + f.z * 3];
+}
 function bringCar(c) {
-	const p = player.pos, a = player.camYaw, r = new V3(-Math.cos(a), 0, Math.sin(a));
-	c.pos.set(p.x + r.x * 4 + Math.sin(a) * 3, 0, p.z + r.z * 4 + Math.cos(a) * 3); c.a = a; c.vel.set(0, 0); c.vf = 0;
+	const a = player.camYaw, [x, z] = valetSpot(c);
+	c.pos.set(x, 0, z); c.a = a; c.vel.set(0, 0); c.vf = 0;
 	c.wrecked = false; c.health = 100; c.damage = 0; c.burn = 0; c.obj.traverse(o => { if (o.userData.origMat) { o.material = o.userData.origMat; delete o.userData.origMat; } }); fxi.fix(c);
 	c.sync();
 }
