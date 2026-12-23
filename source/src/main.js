@@ -104,7 +104,7 @@ function stripDev() { MD.WEAPONS.forEach((w, i) => { if (w.dev && !superDev()) S
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
 load();
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.17.0 「방 안까지 진짜」';
+const GAME_VERSION = 'v2.18.0 「방 안까지 진짜」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
