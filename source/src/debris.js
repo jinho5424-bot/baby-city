@@ -5,20 +5,20 @@ import * as THREE from 'three';
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
 const UP = new THREE.Vector3(0, 1, 0), rand = Math.random;
 
-class Bits { // live items sit in 0..n-1; full = the oldest slot is reused
-	constructor(scene, geo, mat, cap, { streak = 0, bounce = .3 } = {}) {
+export class Bits { // live items sit in 0..n-1; full = the oldest slot is reused
+	constructor(scene, geo, mat, cap, { streak = 0, bounce = .3, tap = null } = {}) {
 		this.im = new THREE.InstancedMesh(geo, mat, cap);
 		this.im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 		this.im.setColorAt(0, _c.set(0xffffff)); // makes the colour buffer, so the shader is right from the start
 		Object.assign(this.im, { count: 0, visible: false, frustumCulled: false, castShadow: false, receiveShadow: false });
 		this.im.userData.skip = true; scene.add(this.im);
-		this.cap = cap; this.n = 0; this.next = 0; this.streak = streak; this.bounce = bounce;
+		this.cap = cap; this.n = 0; this.next = 0; this.streak = streak; this.bounce = bounce; this.tap = tap; // tap(item): it touched the ground
 		this.items = Array.from({ length: cap }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, wx: 0, wy: 0, wz: 0, sx: 1, sy: 1, sz: 1, life: 0, rest: false, g: 9.8, c: 0xffffff }));
 	}
-	add(x, y, z, vx, vy, vz, sx, sy, sz, life, color, g = 9.8) {
+	add(x, y, z, vx, vy, vz, sx, sy, sz, life, color, g = 9.8, floor = undefined) { // floor: height of what lies below when that is not the street
 		let i; if (this.n < this.cap) i = this.n++; else i = this.next = (this.next + 1) % this.cap;
 		const t = this.items[i];
-		t.x = x; t.y = y; t.z = z; t.vx = vx; t.vy = vy; t.vz = vz; t.sx = sx; t.sy = sy; t.sz = sz; t.life = life; t.rest = false; t.g = g; t.c = color;
+		t.x = x; t.y = y; t.z = z; t.vx = vx; t.vy = vy; t.vz = vz; t.sx = sx; t.sy = sy; t.sz = sz; t.life = life; t.rest = false; t.g = g; t.c = color; t.fl = floor; t.taps = 0;
 		t.rx = rand() * 6; t.ry = rand() * 6; t.rz = rand() * 6; const w = this.streak ? 0 : 14; t.wx = (rand() - .5) * w; t.wy = (rand() - .5) * w; t.wz = (rand() - .5) * w;
 		this.paint(i);
 	}
@@ -44,9 +44,10 @@ class Bits { // live items sit in 0..n-1; full = the oldest slot is reused
 			if (t.rest) { if (t.life < .4) { this.write(i, t); dirty = true; } continue; }
 			t.vy -= t.g * dt; t.x += t.vx * dt; t.y += t.vy * dt; t.z += t.vz * dt;
 			t.rx += t.wx * dt; t.ry += t.wy * dt; t.rz += t.wz * dt;
-			if (t.vy < 0 && t.y < .4) {
-				const g = groundY(t.x, t.z) + Math.min(t.sx, t.sy, t.sz) * .5 + .004;
+			if (t.vy < 0 && (t.fl === undefined ? t.y < .4 : t.y < t.fl + .1)) {
+				const g = (t.fl ?? groundY(t.x, t.z)) + Math.min(t.sx, t.sy, t.sz) * .5 + .004;
 				if (t.y < g) {
+					if (this.tap) this.tap(t); t.taps++;
 					t.y = g; t.vy *= -this.bounce; t.vx *= .55; t.vz *= .55; t.wx *= .5; t.wy *= .5; t.wz *= .5;
 					if (this.streak) t.life = Math.min(t.life, .12);
 					else if (Math.abs(t.vy) < .5) { // lies flat on its thinnest side

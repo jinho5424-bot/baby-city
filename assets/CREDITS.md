@@ -91,5 +91,18 @@ Everything was trimmed, levelled and converted to MP3; some effects are layered 
 | nature.mp3 — crickets | crickets, FreethinkerAnon | CC0 | https://freesound.org/people/FreethinkerAnon/sounds/129678/ |
 | air.mp3 — propeller layer | Propeller Plane, clif_creates | CC0 | https://freesound.org/people/clif_creates/sounds/251971/ |
 | sport.mp3 — electric motor | Some sounds, Ziph | CC0 | https://opengameart.org/content/some-sounds-0 |
+| reload.mp3 — reload sounds | sound 171208, brianhanson2nd | CC0 | https://freesound.org/s/171208/ |
+| reload.mp3 — reload sounds | sound 738334, SuHomunRiko | CC0 | https://freesound.org/s/738334/ |
+| reload.mp3 — reload sounds | sound 263513, wadaltmon | CC0 | https://freesound.org/s/263513/ |
+| reload.mp3 — reload sounds | sound 660975, mchrpt | CC0 | https://freesound.org/s/660975/ |
+| reload.mp3 — reload sounds | sound 854486, serøutōnin--deprivəd | CC0 | https://freesound.org/s/854486/ |
+| reload.mp3 — reload sounds | sound 882671, serøutōnin--deprivəd | CC0 | https://freesound.org/s/882671/ |
+| reload.mp3 — reload sounds | sound 693125, serøutōnin--deprivəd | CC0 | https://freesound.org/s/693125/ |
+| reload.mp3 — reload sounds | sound 881371, serøutōnin--deprivəd | CC0 | https://freesound.org/s/881371/ |
+| reload.mp3 — reload sounds | sound 370345, Zott820 | CC0 | https://freesound.org/s/370345/ |
+| reload.mp3 — reload sounds | sound 108793, CeebFrack | CC0 | https://freesound.org/s/108793/ |
+| reload.mp3 — reload sounds | sound 52202, sentryx86 | CC0 | https://freesound.org/s/52202/ |
+| reload.mp3 — reload sounds | sound 210102, GrayJoy | CC0 | https://freesound.org/s/210102/ |
+| reload.mp3 — reload sounds | sound 773860, MrGungus | CC0 | https://freesound.org/s/773860/ |
 
 **Other spoken English lines** (`v-*.mp3`) are synthetic speech, not recordings of people: generated with Kokoro-82M (hexgrad, Apache License 2.0) through kokoro-onnx (MIT), then processed.
