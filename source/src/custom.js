@@ -3,6 +3,7 @@
 // and it costs nothing per frame.
 import * as THREE from 'three';
 import { wearOnBack } from './armor.js';
+import { fluffy } from './xmaskit.js';
 
 // each slider runs from -1 to 1, 0 = as the body was made
 export const SHAPES = [
@@ -182,7 +183,8 @@ function fit(h) {
 
 // ---------------------------------------------------------------- the armoured suit: the body's own surface turned into armour (looks.js), a closed helmet, shoulder plates and a cape.
 // Fits every body, whatever it wears underneath, and costs no extra triangles for the body itself
-export const SUITS = [['zero', '제로 블랙', '#0b0a12', '#8a4dff'], ['gold', '골드 킹', '#c28a22', '#ffe9a0'], ['ice', '아이스 화이트', '#dfe6ee', '#22c8ff'], ['blood', '블러드 레드', '#5a070b', '#ff3b20']];
+export const SUITS = [['zero', '제로 블랙', '#0b0a12', '#8a4dff'], ['gold', '골드 킹', '#c28a22', '#ffe9a0'], ['ice', '아이스 화이트', '#dfe6ee', '#22c8ff'], ['blood', '블러드 레드', '#5a070b', '#ff3b20'], ['santa', '산타 레이서', '#9c0c14', '#ffd98a', true]]; // the last field: a limited edition, won in an event (xmas.js) and worn without the developer code
+const LIMITED = new Set(SUITS.filter(q => q[4]).map(q => q[0]));
 const bones = R => { if (!R.byName) { R.byName = {}; R.av.traverse(o => { if (/^Bip01/.test(o.name)) R.byName[o.name.replace(/^Bip01[ _]?/, '').replace(/_/g, ' ')] = o; }); } return R.byName; };
 function helmet(D, plate, light, dark) {
 	const g = new THREE.Group(), low = -.135, add = (geo, m) => { const k = new THREE.Mesh(geo, m); k.castShadow = true; g.add(k); return k; };
@@ -200,6 +202,18 @@ function helmet(D, plate, light, dark) {
 	return g;
 }
 const CW = 8, CH = 10, CAPE = 1.02; // cape: columns, rows, length in metres
+// what turns the racing suit into Santa's: a cap with a fur band on the helmet, fur at the neck, the wrists and the boots
+function santaCap(D, red, fur) {
+	const g = new THREE.Group(), rx = D.rx + .034, rz = D.rz + .038, y0 = .062, add = (geo, m) => { const o = new THREE.Mesh(geo, m); o.castShadow = true; g.add(o); return o; };
+	add(fluffy(new THREE.TorusGeometry(1, .17, 14, 72).scale(rx, rz, .15).rotateX(Math.PI / 2), .006).translate(0, y0, D.cz), fur);
+	const pos = [], idx = [], n = 28, m = 18, top = D.top - D.eyeY + .03, tip = [.13, top + .015, D.cz - rz - .075]; // from the band up over the crown, then the point falls back and to the side
+	for (let j = 0; j <= m; j++) { const t = j / m, q = t < .4 ? 0 : (t - .4) / .6, up = y0 + (top + .055 - y0) * Math.sin(Math.min(1, t / .55) * Math.PI / 2), cy = up + (tip[1] - .05 - up) * q * q, cx = tip[0] * q * q, cz = D.cz + (tip[2] - D.cz) * q, k = Math.pow(1 - t, .62) * (1 + .05 * Math.sin(t * 24)) + .06 * t; for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2; pos.push(cx + Math.sin(a) * rx * k, cy + Math.cos(a) * rz * k * q * .6, cz + Math.cos(a) * rz * k * (1 - q * .5)); } }
+	for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + n + 1; idx.push(a, a + 1, b, a + 1, b + 1, b); }
+	const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); q.setIndex(idx); q.computeVertexNormals(); add(q, red); add(fluffy(new THREE.SphereGeometry(.036, 22, 16), .006), fur).position.set(tip[0], tip[1] - .055, tip[2] - .01); return g;
+}
+function furRing(a, b, at, R, r, fur) { // round a limb that runs from a to b, `at` metres along it
+	const dir = b.clone().sub(a).normalize(), o = new THREE.Mesh(fluffy(new THREE.TorusGeometry(R, r, 12, 40), .005), fur); o.castShadow = true; o.position.copy(a).addScaledVector(dir, at); o.quaternion.setFromUnitVectors(new V3(0, 0, 1), dir); return o;
+}
 function capeMesh(col, glow) {
 	const pos = new Float32Array((CW + 1) * (CH + 1) * 3), c = new Float32Array(pos.length), idx = [], a = new THREE.Color(col), b = new THREE.Color(glow).multiplyScalar(1.4);
 	for (let j = 0; j <= CH; j++) for (let i = 0; i <= CW; i++) { const k = j * (CW + 1) + i, q = i === 0 || i === CW || j === CH ? b : a; c.set([q.r, q.g, q.b], k * 3); if (i < CW && j < CH) idx.push(k, k + 1, k + CW + 1, k + 1, k + CW + 2, k + CW + 1); }
@@ -234,7 +248,12 @@ export function suit(h, id, time, AS) {
 			const a = r.at(S + ' UpperArm'), b = r.at(S + ' Forearm'), dir = b.clone().sub(a).normalize(), g = new THREE.Group(); const cup = new THREE.Mesh(new THREE.SphereGeometry(.092, 28, 12, 0, Math.PI * 2, 0, 1.45), plate), rim = new THREE.Mesh(new THREE.TorusGeometry(.0915, .0035, 8, 40).rotateX(Math.PI / 2).translate(0, .011, 0), light);
 			for (const m of [cup, rim]) { m.castShadow = m === cup; g.add(m); } g.scale.set(.95, 1.05, .95); g.position.copy(a).addScaledVector(dir, .03); g.position.y += .004; g.quaternion.setFromUnitVectors(new V3(0, 1, 0), dir.clone().multiplyScalar(.55).add(new V3(Math.sign(a.x - r.head.x) * .5, .55, 0)).normalize()); on(S + ' UpperArm', g);
 		}
-		W.cape = capeMesh(d[0] === 'ice' ? '#1c2a3c' : d[0] === 'gold' ? '#3a0d10' : '#120f1c', glow); W.mats.push(W.cape.material); W.parts.push(W.cape);
+		if (d[0] === 'santa') {
+			const fur = new THREE.MeshStandardMaterial({ color: 0xf6f3ee, roughness: 1 }), red = new THREE.MeshStandardMaterial({ color: 0xa80f18, roughness: .85, side: THREE.DoubleSide }), len = (a, b) => r.at(a).distanceTo(r.at(b)); W.mats.push(fur, red); hm.add(santaCap(D, red, fur));
+			for (const S of ['L', 'R']) { if (B[S + ' Hand']) { const n = S + ' Forearm', m = S + ' Hand'; on(n, furRing(r.at(n), r.at(m), len(n, m) - .035, .042, .019, fur)); } if (B[S + ' Foot']) { const n = S + ' Calf', m = S + ' Foot'; on(n, furRing(r.at(n), r.at(m), len(n, m) * .42, .067, .024, fur)); } }
+			const neck = r.at('Neck'), ring = new THREE.Mesh(fluffy(new THREE.TorusGeometry(.098, .034, 14, 48).scale(1.12, 1, 1).rotateX(Math.PI / 2 - .22 * r.fwd), .008), fur); ring.castShadow = true; ring.position.set(neck.x, neck.y + .008, neck.z + .012 * r.fwd); on('Spine2', ring);
+		}
+		W.cape = capeMesh(d[0] === 'santa' ? '#8c0d14' : d[0] === 'ice' ? '#1c2a3c' : d[0] === 'gold' ? '#3a0d10' : '#120f1c', d[0] === 'santa' ? '#c9c5bd' : glow); W.mats.push(W.cape.material); W.parts.push(W.cape);
 		// where a point of the surface lies on the resting body: the same for every bone, so one matrix will do
 		R.av.traverse(o => { if (!o.isSkinnedMesh || o.material.name !== 'body') return; const S = o.skeleton, i = S.bones.findIndex(b => /Spine1$/.test(b.name)), n = 'Spine1', M = r.W[n].clone().multiply((S.plainInverses || S.boneInverses)[i]).multiply(o.bindMatrix); U.uSuitM.value.makeScale(1, 1 / r.eyeY, r.fwd).multiply(new M4().makeTranslation(-r.head.x, 0, -r.head.z)).multiply(M); });
 		const col = new THREE.Color(base); U.uSuitA.value.set(col.r, col.g, col.b); col.set(glow); U.uSuitG.value.set(col.r, col.g, col.b); U.uSuit.value = 1; AS.hideHair(h, true);
@@ -268,7 +287,7 @@ const col = new THREE.Color(), looks = new Map();
 export function put(h, text, admin, time, AS) {
 	const R = h.userData.rig; if (!R) return; text ||= '';
 	let L = looks.get(text); if (!L) { if (looks.size > 60) looks.clear(); looks.set(text, L = decode(text)); }
-	if (h.userData.suit || admin && L.suit) suit(h, admin ? L.suit : null, time, AS); if (R.worn && !h.userData.suit) R.worn.visible = true;
+	const id = admin || LIMITED.has(L.suit) ? L.suit : null; if (h.userData.suit || id) suit(h, id, time, AS); if (R.worn && !h.userData.suit) R.worn.visible = true;
 	const G = admin ? L.glow : null;
 	if (R.dyed === undefined) R.dyed = !!AS.canDye(h)?.hair; // some heads have hair the dye would only half cover
 	const C = R.dyed || !L.c.hair ? L.c : { ...L.c, hair: null };

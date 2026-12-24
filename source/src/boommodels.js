@@ -84,6 +84,17 @@ export const BOOM_MODELS = {
 		p.add('gunBlack', h.rbox(.045, .1, .2, .014), [0, .05, -.28]); h.pistolGrip(p, 'polymer', .0, -.02); h.pistolGrip(p, 'polymer', .16, -.02);
 		return [0, .08, .5];
 	},
+	// the present cannon of the Christmas race: a candy-striped barrel with fur at the mouth and the next present on top
+	gift(p, h) {
+		h.bar(p, 'xmasRed', .066, .56, .06, .08, 0, 44); for (let i = 0; i < 6; i++) p.add('white', h.cyl(.0695, .0695, .034, 44), [0, .08, -.17 + i * .085], [HALF + .42, 0, 0], [1, 1, 1.05]);
+		p.add('brass', h.ring(.07, .008), [0, .08, -.215]); p.add('brass', h.ring(.07, .008), [0, .08, .3]); p.add('fur', h.ring(.07, .024), [0, .08, .35], [0, 0, 0], [1, 1, 1.2]); p.add('gunBlack', h.cyl(.052, .052, .004, 24), [0, .08, .346], [HALF, 0, 0]);
+		p.add('xmasGreen', h.rbox(.13, .11, .13, .008), [0, .205, -.03]); p.add('brass', h.box(.024, .113, .133), [0, .205, -.03]); p.add('brass', h.box(.133, .113, .024), [0, .205, -.03]);
+		for (const s of [-1, 1]) p.add('brass', h.ring(.024, .007), [s * .026, .275, -.03], [0, .3 * s, s * .7], [1.3, .8, 1.6]); p.add('brass', h.sph(.011, 12, 10), [0, .272, -.03]);
+		p.add('xmasGreen', h.rbox(.05, .1, .2, .014), [0, .05, -.3]); p.add('fur', h.rbox(.056, .115, .03, .012), [0, .045, -.405]); h.pistolGrip(p, 'xmasGreen', .0, -.02); h.pistolGrip(p, 'xmasGreen', .16, -.02);
+		for (const s of [-1, 1]) for (let i = 0; i < 4; i++) p.add(i % 2 ? 'ember' : 'brass', h.sph(.011, 10, 8), [s * .066, .105, -.12 + i * .11]);
+		return [0, .08, .4];
+	},
+	p_gift(p, h) { p.add('xmasRed', h.rbox(.2, .18, .2, .012), [0, 0, 0]); p.add('white', h.box(.036, .186, .206), [0, 0, 0]); p.add('white', h.box(.206, .186, .036), [0, 0, 0]); for (const s of [-1, 1]) p.add('white', h.ring(.036, .011), [s * .04, .11, 0], [0, .3 * s, s * .7], [1.3, .8, 1.6]); return [0, 0, .1]; },
 	p_hole(p, h) { p.add('gunBlack', h.sph(.09, 20, 14), [0, 0, 0]); p.add('neon', h.ring(.12, .012), [0, 0, 0]); return [0, 0, .1]; },
 	zap(p, h) {
 		p.add('white', h.rbox(.05, .08, .3, .016), [0, .04, .02]); h.bar(p, 'gunBlack', .012, .34, .32, .05);

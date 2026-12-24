@@ -82,6 +82,8 @@ export function mats() {
 	M.policeLightB = new THREE.MeshStandardMaterial({ color: 0x000040, emissive: 0x1a40ff, emissiveIntensity: 0 });
 	M.white = new THREE.MeshPhysicalMaterial({ color: 0xf2f2f0, roughness: .3, metalness: .2, clearcoat: 1, clearcoatRoughness: .05 });
 	M.bottle = new THREE.MeshPhysicalMaterial({ color: 0x3f6b2c, roughness: .08, transparent: true, opacity: .8, clearcoat: 1 });
+	M.xmasGreen = new THREE.MeshPhysicalMaterial({ color: 0x0c5a2a, roughness: .3, clearcoat: .8 }); M.xmasRed = new THREE.MeshPhysicalMaterial({ color: 0xb3101a, roughness: .28, clearcoat: 1 });
+	M.fur = new THREE.MeshStandardMaterial({ color: 0xf4f1ec, roughness: 1 });
 	M.toyYellow = new THREE.MeshPhysicalMaterial({ color: 0xf2b90f, roughness: .3, clearcoat: .8 });
 	M.neon = new THREE.MeshStandardMaterial({ color: 0x0a2a3a, emissive: 0x35c8ff, emissiveIntensity: 2.4 });
 	M.ember = new THREE.MeshStandardMaterial({ color: 0x3a0f05, emissive: 0xff6a1e, emissiveIntensity: 3 });
@@ -688,6 +690,8 @@ export const WEAPONS = [
 	{ name: '왕뿅망치', type: 'toyhammer', base: 'melee', cap: 0, reserve: 0, rate: .55, dmg: 400, range: 3.4, price: 0, dev: true, smash: true, desc: '맞으면 하늘로 날아가요' },
 	{ name: '위성 레이저', type: 'orbital', base: 'beam', beam: 'orbital', cap: 0, reserve: 0, rate: .08, auto: true, dmg: 900, range: 1200, price: 0, dev: true, desc: '누르고 있으면 조준한 곳에 하늘에서 광선이 내려와요' },
 	{ name: '블랙홀 발사기', type: 'blackhole', base: 'launcher', proj: 'hole', cap: 3, reserve: 60, rate: .8, reloadT: 2, dmg: 4000, blast: 55, range: 400, price: 0, recoil: .25, dev: true, desc: '주변을 전부 빨아들인 뒤 터져요' },
+	// limited editions: won in an event (xmas.js), never sold or handed out by a code; they stay in the save. New weapons go below: saves go by the place in this list
+	{ name: '선물 대포', type: 'gift', base: 'launcher', proj: 'gift', cap: 12, reserve: 60, rate: .32, auto: true, reloadT: 1.7, dmg: 190, blast: 8, range: 220, price: 0, recoil: .1, limited: true, desc: '한정판 · 선물 상자가 날아가 폭죽과 함께 터져요' },
 ];
 // one hand holds it: no left hand on the barrel
 export const oneHanded = base => base === 'pistol' || base === 'melee' || base === 'throw';

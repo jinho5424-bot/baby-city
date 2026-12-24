@@ -14,6 +14,7 @@ const PROJ = {
 	c4: { v: 9, up: 1.6, r: .05, fuse: 20, stick: true },
 	shell40: { v: 46, up: 1.5, r: .04, fuse: 6, touch: true, model: 'p_shell40' },
 	rocket: { v: 58, up: 0, r: .06, fuse: 6, touch: true, fly: true, smoke: true, model: 'p_rocket' },
+	gift: { v: 44, up: 2.2, r: .09, fuse: 5, touch: true, model: 'p_gift', paper: true },
 	hole: { v: 75, up: 1, r: .1, fuse: 4, touch: true, model: 'p_hole' },
 	nuke: { v: 420, up: 1, r: .16, fuse: 5, touch: true, smoke: true, model: 'p_nuke' },
 };
@@ -106,6 +107,7 @@ export function createExplosives(c) {
 	function end(s) {
 		c.scene.remove(s.m);
 		if (s.kind === 'molotov') { burn(s.p.clone(), !s.ghost, s.from); return; }
+		if (s.P.paper) { c.paper(s.p, 90, 10, 5); c.paper(s.p, 50, 14, 2, 1, 0xffd23a); }
 		if (s.ghost) return; // the owner's blast arrives as its own message
 		c.attack();
 		if (s.kind === 'nuke') c.nuke(s.p.clone(), s.w); else if (s.kind === 'hole') c.hole(s.p.clone(), s.w); else c.blast(s.p.clone(), s.w.blast, s.w.dmg, true);
@@ -140,6 +142,7 @@ export function createExplosives(c) {
 		if (P.smoke || s.kind === 'shell40') s.m.lookAt(s.p.clone().add(s.v)); else { s.m.rotation.x += s.spin.x * dt; s.m.rotation.y += s.spin.y * dt; s.m.rotation.z += s.spin.z * dt; }
 		if ((s.puffT -= dt) <= 0 && s.p.distanceTo(c.camera.position) < 200) {
 			if (P.smoke) { s.puffT = .03; const q = s.p.clone().addScaledVector(dir, -.5); c.smoke(q, 0xb8b4ae, .9, 1.4); c.flame(q, .5, .12, new V3(), 0xffb060); }
+			else if (P.paper) { s.puffT = .05; c.paper(s.p, 2, .6, 0); }
 			else if (s.kind === 'molotov') { s.puffT = .04; c.flame(s.p.clone(), .35, .25, new V3(0, .8, 0)); }
 		}
 		return false;

@@ -90,7 +90,7 @@ export function createAdmin(c) {
 	const people = () => c.npcs.filter(n => !n.dead && !n.mob && !n.cop);
 	const near = r => people().filter(n => n.pos.distanceTo(me().pos) < r);
 	function giveAll() {
-		S.weapons = S.weapons.map((_, i) => !c.WEAPONS[i].dev || sup()); S.att = {}; c.WEAPONS.forEach((w, i) => { if (w.cap) S.att[i] = partsFor(w); gunFull(i); }); c.refreshAtts();
+		S.weapons = S.weapons.map((v, i) => c.WEAPONS[i].limited ? v : !c.WEAPONS[i].dev || sup()); S.att = {}; c.WEAPONS.forEach((w, i) => { if (w.cap) S.att[i] = partsFor(w); gunFull(i); }); c.refreshAtts();
 		wearFull(VESTS.length - 1);
 		S.houses = c.HOUSES.map(h => h.id); S.garages = c.GARAGES.map(g => g.id); showMarks();
 		for (const t in c.VEHICLES) if (forSale(t) && !S.cars.includes(t)) giveCar(t);
@@ -132,7 +132,7 @@ export function createAdmin(c) {
 		},
 		gun() {
 			sec('자주 쓰는 것');
-			btn('🔫 모든 무기·탄약', () => { S.weapons = S.weapons.map((_, i) => !c.WEAPONS[i].dev || sup()); c.WEAPONS.forEach((_, i) => gunFull(i)); toast('모든 무기 지급'); });
+			btn('🔫 모든 무기·탄약', () => { S.weapons = S.weapons.map((v, i) => c.WEAPONS[i].limited ? v : !c.WEAPONS[i].dev || sup()); c.WEAPONS.forEach((_, i) => gunFull(i)); toast('모든 무기 지급'); });
 			btn('📦 탄약 가득', () => { c.WEAPONS.forEach((_, i) => gunFull(i)); toast('탄약 가득'); });
 			btn('🧩 모든 총 파츠', () => { S.att = {}; c.WEAPONS.forEach((w, i) => { if (w.cap) S.att[i] = partsFor(w); }); c.refreshAtts(); toast('모든 총에 파츠 장착'); });
 			btn('파츠 전부 떼기', () => { S.att = {}; c.WEAPONS.forEach((w, i) => { if (S.ammo[i]) S.ammo[i].mag = Math.min(S.ammo[i].mag, w.cap); }); c.refreshAtts(); });
@@ -140,12 +140,12 @@ export function createAdmin(c) {
 			if (sup()) sec('🛠 개발자 전용 아이템', '관리자 모드를 끄면 사라져요.');
 			if (sup()) c.WEAPONS.forEach((w, i) => { if (w.dev) btn(w.name, () => { S.weapons[i] = true; gunFull(i); c.selectWeapon(i); toast(`${w.name} 장착`); }, { close: true, on: me().weapon === i, sub: w.desc }); });
 			if (sup()) tog('devJet', '제트팩', '점프 키를 누르고 있으면 날아요');
-			if (sup()) { sec('🦸 코스튬', '어떤 캐릭터에도 입을 수 있어요. 옷가게에서도 갈아입을 수 있어요.'); for (const [k, n] of SUITS) btn(n, () => { S.devSuit = S.devSuit === k ? null : k; save(); }, { on: S.devSuit === k }); }
+			if (sup()) { sec('🦸 코스튬', '어떤 캐릭터에도 입을 수 있어요. 옷가게에서도 갈아입을 수 있어요.'); for (const [k, n, , , ev] of SUITS) if (!ev) btn(n, () => { S.devSuit = S.devSuit === k ? null : k; save(); }, { on: S.devSuit === k }); }
 			sec('방탄복');
 			VESTS.forEach((v, lv) => { if (v) btn(v.name, () => wearFull(lv), { on: S.vest === lv, sub: `내구도 ${v.max}` }); });
 			btn('방탄복 벗기', () => c.AR.wear(S, 0), { off: !S.vest });
 			sec('무기 하나씩', '누르면 받고, 다시 누르면 없어져요.');
-			c.WEAPONS.forEach((w, i) => { if (i && !w.dev) btn(w.name, () => { S.weapons[i] = !S.weapons[i]; if (S.weapons[i]) gunFull(i); else if (me().weapon === i) c.selectWeapon(0); }, { on: !!S.weapons[i] }); });
+			c.WEAPONS.forEach((w, i) => { if (i && !w.dev && !w.limited) btn(w.name, () => { S.weapons[i] = !S.weapons[i]; if (S.weapons[i]) gunFull(i); else if (me().weapon === i) c.selectWeapon(0); }, { on: !!S.weapons[i] }); });
 			sec('총 파츠 하나씩');
 			select('총', c.WEAPONS.map((w, i) => [i, w.name]).filter(([i]) => c.WEAPONS[i].cap && !c.WEAPONS[i].dev), () => pick.gun, v => { pick.gun = +v; });
 			const w = c.WEAPONS[pick.gun], a = (S.att ||= {})[pick.gun] || [];
