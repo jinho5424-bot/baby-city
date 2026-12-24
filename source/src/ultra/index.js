@@ -390,10 +390,10 @@ export function createUltra(ctx) {
 			const { cover, dark } = wx;
 			if (lastSun.distanceToSquared(sunDir) > .01) S3.jump(); // the clock was moved: new clouds at once
 			lastSun.copy(sunDir);
-			const all = S3.update(dt, { sun: sunDir, moon: st.moonDir, night, grey: wx.grey * .9, haze, cover, dark, flash: st.flash });
+			const all = S3.update(dt, { sun: sunDir, moon: st.moonDir, phase: st.moon, night, grey: wx.grey * .9, haze, cover, dark, flash: st.flash });
 			// sunlight as the air lets it through: white at noon, gold, then red
 			if (el > -.02) { const T = sunTransmittance(Math.max(el, .004), haze), m = Math.max(...T); sun.color.setRGB(T[0] / m, T[1] / m, T[2] / m); sun.intensity = 4.6 * Math.pow(m, .7) * clamp(el * 14, 0, 1) * wx.sun; }
-			else { sun.color.setRGB(.55, .68, 1); sun.intensity = .55 * (.35 + .65 * wx.sun); }
+			else { sun.color.setRGB(.55, .68, 1); sun.intensity = .55 * (.35 + .65 * wx.sun) * (.5 + .5 * (st.moon?.k ?? 1)); } // a new moon gives half the light of a full one
 			hemi.intensity = .05 + night * .55 + st.flash * 5; scene.environmentIntensity = lerp(1.15, 1.1, night);
 			renderer.toneMappingExposure = lerp(lerp(1.35, 1.05, sstep(el, .02, .35)), 1.55, night) * (1 + wx.grey * .25);
 			scene.fog.density = 0; // the haze is added per pixel afterwards, in the colour of the sky behind it

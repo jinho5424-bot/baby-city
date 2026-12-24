@@ -106,7 +106,7 @@ export function createUltraSky(renderer, { cloudSize = 1536, tiles = 8 } = {}) {
 	const U = {
 		uHaze: { value: 1 }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uMoon: { value: new THREE.Vector3(0, 1, 0) }, uGrey: { value: 0 }, uNight: { value: 0 },
 		uSkyLut: { value: lut.texture }, uCloudA: { value: clouds[0].texture }, uCloudB: { value: clouds[1].texture }, uCloudMix: { value: 0 },
-		uNoise: { value: noise }, uCover: { value: .4 }, uCloudT: { value: 0 }, uCloudSun: { value: new THREE.Vector3(0, 1, 0) }, uCloudCol: { value: new THREE.Color() }, uFlash: { value: 0 }, uTime: { value: 0 }, uDark: { value: 0 },
+		uNoise: { value: noise }, uMoonL: { value: new THREE.Vector3(0, 0, 1) }, uMoonK: { value: 1 }, uHigh: { value: .35 }, uHighCol: { value: new THREE.Color() }, uCover: { value: .4 }, uCloudT: { value: 0 }, uCloudSun: { value: new THREE.Vector3(0, 1, 0) }, uCloudCol: { value: new THREE.Color() }, uFlash: { value: 0 }, uTime: { value: 0 }, uDark: { value: 0 },
 	};
 	const pick = (...k) => Object.fromEntries(k.map(n => [n, U[n]]));
 	// a dome picture is painted over many frames: weather, light and time stand still while it is, or its tiles would not fit together
@@ -209,7 +209,16 @@ export function createUltraSky(renderer, { cloudSize = 1536, tiles = 8 } = {}) {
 	const skyFrag = env => /* glsl */`
 		${SKY_LOOKUP}
 		precision highp sampler3D;
-		uniform sampler3D uNoise; uniform vec3 uSun, uMoon; uniform float uHaze, uNight, uTime, uGrey, uFlash; uniform vec3 uSunDisk; varying vec3 vD;
+		uniform sampler3D uNoise; uniform vec3 uSun, uMoon, uMoonL, uHighCol; uniform float uHaze, uNight, uTime, uGrey, uFlash, uMoonK, uHigh; uniform vec3 uSunDisk; varying vec3 vD;
+		// cirrus: thin streaks about 9 km up, above the cumulus, that keep the colours of the sunset after the sun has gone down here (v2.37)
+		vec4 cirrus(vec3 d) {
+			if (d.y <= .005 || uHigh <= 0.) return vec4(0.);
+			vec2 p = d.xz / (d.y + .03) * .3 + vec2(uTime * .0016, uTime * .0006);
+			float n = texture(uNoise, vec3(p * vec2(.55, 2.2), .13)).a * .62 + texture(uNoise, vec3(p * vec2(1.3, 5.2), .61)).g * .38;
+			float a = smoothstep(1. - uHigh, 1.18 - uHigh, n) * smoothstep(.005, .14, d.y) * .65;
+			float mu = dot(d, uSun);
+			return vec4(uHighCol * (.55 + 1.1 * pow(max(mu, 0.), 6.)) + skyLut(vec3(0., 1., 0.)) * .45, a);
+		}
 		float h13(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 		vec3 starField(vec3 d, float px) {
 			vec3 sum = vec3(0.);
@@ -238,12 +247,13 @@ export function createUltraSky(renderer, { cloudSize = 1536, tiles = 8 } = {}) {
 				vec3 mx = normalize(cross(vec3(0., 1., 0.), uMoon)), my = cross(uMoon, mx); vec2 m = vec2(dot(d, mx), dot(d, my)) / mr; float r2 = dot(m, m);
 				float edge = 1. - smoothstep(1. - 2. * px / mr, 1., sqrt(r2));
 				if (r2 < 1.) {
-					vec3 n = vec3(m, sqrt(1. - r2)); vec3 ml = normalize(vec3(-.55, .25, .8));
+					vec3 n = vec3(m, sqrt(1. - r2)); vec3 ml = uMoonL; // the sun's side: tonight's real phase
 					float sea = texture(uNoise, n * .33 + .2).a, cr = texture(uNoise, n * 1.4).b, fi = texture(uNoise, n * 3.1).g;
 					float alb = mix(.42, 1., smoothstep(.38, .62, sea)) * (.78 + .3 * cr) * (.9 + .2 * fi);
-					c = mix(c, vec3(.72, .69, .63) * alb * pow(max(0., dot(n, ml)), .6) + c * .3, edge * uNight);
+					float lit = smoothstep(-.03, .08, dot(n, ml)) * pow(max(0., dot(n, ml)), .6);
+					c += (vec3(.72, .69, .63) * alb * lit + vec3(.02, .024, .03) * alb * (1. - lit) * (1. - uMoonK)) * edge * uNight; // the dark part lets the sky show; earthshine on it
 				}
-				c += vec3(.25, .28, .36) * uNight * (.16 * exp(-max(0., sqrt(r2) - 1.) * 1.6) + .03 * exp(-sqrt(r2) * .25) * smoothstep(.99, .996, mc));
+				c += vec3(.25, .28, .36) * uNight * (.3 + .7 * uMoonK) * (.16 * exp(-max(0., sqrt(r2) - 1.) * 1.6) + .03 * exp(-sqrt(r2) * .25) * smoothstep(.99, .996, mc));
 			}
 			// sun: darker towards its rim, like the real disc
 			float a = acos(clamp(dot(d, uSun), -1., 1.)), sr = .0085;
@@ -252,6 +262,7 @@ export function createUltraSky(renderer, { cloudSize = 1536, tiles = 8 } = {}) {
 				float horizon = smoothstep(-.004, .002, d.y);
 				c += uSunDisk * horizon * (limb * (1. - smoothstep(1. - 1.5 * px / sr, 1., a / sr)) * 70. + .8 * exp(-a * 60.) + .08 * exp(-a * 14.)) * (1. - uGrey * .97);
 			}`}
+			vec4 ci = cirrus(d); c = mix(c, ci.rgb, ci.a);
 			vec4 k = cloudAt(d);
 			c = c * k.a + k.rgb + vec3(.6, .7, 1.) * uFlash * .5 * (1. - k.a); // lightning lights up the clouds at once
 			gl_FragColor = vec4(min(c, vec3(80.)), 1.);
@@ -279,7 +290,10 @@ export function createUltraSky(renderer, { cloudSize = 1536, tiles = 8 } = {}) {
 			const jump = tile < 0, k = jump ? 1 : 1 - Math.exp(-dt * .25);
 			cur.cover += (st.cover - cur.cover) * k; cur.dark += (st.dark - cur.dark) * k;
 			U.uCover.value = cur.cover; U.uDark.value = cur.dark;
-			U.uSun.value.copy(st.sun); U.uMoon.value.copy(st.moon); U.uNight.value = st.night; U.uGrey.value = st.grey; U.uHaze.value = st.haze; U.uFlash.value = st.flash;
+			U.uSun.value.copy(st.sun); U.uMoon.value.copy(st.moon);
+			if (st.phase) { U.uMoonK.value = st.phase.k; U.uMoonL.value.set(-Math.sin(st.phase.phi), .12, -Math.cos(st.phase.phi)).normalize(); }
+			U.uHigh.value = Math.max(0, .4 - st.grey * .45);
+			{ const el = st.sun.y, f = THREE.MathUtils.smoothstep(el, -.075, -.01), Th = sunTransmittance(Math.max(el + .055, .002), st.haze * .5), mo = .03 * (U.uMoonK.value) * st.night; U.uHighCol.value.setRGB(Th[0] * 3.2 * f + mo * .7, Th[1] * 3.2 * f + mo * .8, Th[2] * 3.2 * f + mo); } U.uNight.value = st.night; U.uGrey.value = st.grey; U.uHaze.value = st.haze; U.uFlash.value = st.flash;
 			const T = sunTransmittance(st.sun.y, st.haze); sunDisk.value.setRGB(...T);
 			const day = st.sun.y > -.06;
 			U.uCloudSun.value.copy(day ? st.sun : st.moon); if (day) { U.uCloudSun.value.y = Math.max(.02, U.uCloudSun.value.y); U.uCloudSun.value.normalize(); }

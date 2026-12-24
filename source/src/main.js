@@ -59,6 +59,7 @@ import { initNotes } from './notes.js';
 import { createOcclusion } from './occlude.js';
 import { createUltra } from './ultra/index.js';
 import { createCabin } from './cabin.js';
+import { patchSky, updateSky as updateSkyFx, moonPhase } from './skyfx.js';
 import { initOffline } from './offline.js';
 import { fastAO, finalGrade, createFpsMeter } from './post.js';
 import { createImpact } from './impact.js';
@@ -116,7 +117,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.36.0 「빗속의 운전석」';
+const GAME_VERSION = 'v2.37.0 「오늘 밤 하늘」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -180,6 +181,8 @@ sky.material.fragmentShader = `uniform float uDark, uMove;
 	}
 	gl_FragColor = vec4( retColor, 1.0 );`);
 skyU.turbidity.value = 5; skyU.rayleigh.value = 1.4; skyU.mieCoefficient.value = .004; skyU.mieDirectionalG.value = .82;
+const skyFx = patchSky(sky.material, 4); // clouds, tonight's moon and twinkling stars below ultra (skyfx.js, v2.37)
+let moonNow = moonPhase(), moonT = 0;
 const skyScene = new THREE.Scene(); const sky2 = new Sky(); sky2.material = sky.material; sky2.scale.setScalar(1000); skyScene.add(sky2);
 const pmrem = new THREE.PMREMGenerator(renderer);
 // reflections: real photographed city (CC0 HDRI) below the horizon, live procedural sky above
@@ -213,6 +216,7 @@ const night = { value: 0, glow: { value: 0 } }; // glow: how bright the windows 
 	for (let i = 0; i < N; i++) { const v = new V3().randomDirection(); v.y = Math.abs(v.y) + .05; v.normalize().multiplyScalar(3000); p.set([v.x, v.y, v.z], i * 3); }
 	g.setAttribute('position', new THREE.BufferAttribute(p, 3));
 	var stars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false }));
+	if (skyFx) stars.material.visible = false; // the sky shader draws them now, behind its clouds
 	stars.userData.skip = true; scene.add(stars);
 }
 
@@ -3226,7 +3230,8 @@ function updateSky(dt) {
 	sun.color.setRGB(1, lerp(.62, .96, warm), lerp(.38, .9, warm));
 	const wx = weather.update(dt);
 	if (player) disasters.update(dt);
-	sun.intensity = (el > -.02 ? 3.6 * clamp(el * 6, 0, 1) : .35) * wx.sun ;
+	if ((moonT -= dt) < 0) { moonT = 60; moonNow = moonPhase(); } // the real moon of today: brighter nights at full moon
+	sun.intensity = (el > -.02 ? 3.6 * clamp(el * 6, 0, 1) : .35 * (.5 + .5 * moonNow.k)) * wx.sun ;
 	if (el <= -.02) sun.color.setRGB(.55, .65, 1);
 	// shadow frustum follows the camera target, snapped to texels to avoid shimmering
 	const focus = player ? (player.car ? player.car.pos : player.pos) : new V3();
@@ -3249,6 +3254,7 @@ function updateSky(dt) {
 	hemi.intensity += weather.st.flash * 6;
 	stars.material.opacity = clamp(night.value * 1.2 - .2, 0, 1);
 	stars.position.copy(camera.position);
+	if (skyFx) updateSkyFx(skyFx, { sun: sunDir, moon: moonDir, night: night.value, cover: wx.cover ?? .3, grey: wx.grey, wind: wx.wind || 0, dt, fog: scene.fog.color, quality: isLow() ? 3 : S.quality === 'medium' ? 4 : 5, phase: moonNow });
 	sky.position.copy(camera.position);
 	if (water) {
 		water.material.uniforms.sunDirection.value.copy(ld);
@@ -3256,7 +3262,7 @@ function updateSky(dt) {
 		water.material.uniforms.time.value += dt * .5;
 		water.material.uniforms.waterColor.value.setRGB(lerp(.04, .01, night.value), lerp(.2, .04, night.value), lerp(.26, .07, night.value));
 	}
-	ultra?.update(dt, { S, sunDir, moonDir, ld, night: night.value, wx, flash: weather.st.flash, bolt: weather.st.bolt || 0, drops: weather.st.drops, wind: weather.st.wind, snow: weather.st.snow, power: disasters.power, inside: !!game.inside, aim: mouse.right && !player?.car && !uiOpen, space: SP.inSpace(camera.position.x) });
+	ultra?.update(dt, { S, sunDir, moonDir, moon: moonNow, ld, night: night.value, wx, flash: weather.st.flash, bolt: weather.st.bolt || 0, drops: weather.st.drops, wind: weather.st.wind, snow: weather.st.snow, power: disasters.power, inside: !!game.inside, aim: mouse.right && !player?.car && !uiOpen, space: SP.inSpace(camera.position.x) });
 	guarded('cabin', () => cabin.update(dt, { cars, player, camera, rain: game.inside ? 0 : weather.kind.rain || 0, night: night.value, fog: scene.fog.color, time: game.time, rpm: snd.rpm(), gear: snd.gear(), station: snd.station(), clock: phoneClock(), fuel: player?.car && !player.car.V.light ? carFuel(player.car) / tankSize(player.car) : 1 }));
 	if (gtao && ultra?.on) gtao.blendIntensity = ultra.bounce ? .55 : .9;
 	// environment map regeneration when the sun moved noticeably
