@@ -32,7 +32,7 @@ export function createEject(ctx) {
 	}
 	function end() { if (J?.chute) ctx.scene.remove(J.chute); J = null; }
 	function step(dt) {
-		const p = ctx.player(), K = ctx.keys, ts = ctx.touchState, stick = ctx.isTouch && ts.stickId != null; J.t += dt;
+		const p = ctx.player(), K = ctx.keys, ts = ctx.touchState, stick = (ctx.isTouch || ts.stickId === 'pad') && ts.stickId != null; J.t += dt;
 		const fw = stick ? -ts.my : (K.has('w') ? 1 : 0) - (K.has('s') ? 1 : 0), st = stick ? ts.mx : (K.has('d') ? 1 : 0) - (K.has('a') ? 1 : 0), a = p.camYaw;
 		const floor = ctx.floorY(p.pos.x, p.pos.z, p.pos.y), alt = p.pos.y - floor;
 		if (J.t < .5) ctx.fire(p.pos.clone().add(new V3(0, -.6, 0))); // rocket seat

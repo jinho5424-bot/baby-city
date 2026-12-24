@@ -126,7 +126,7 @@ export function createFishing(ctx) {
 			hud = document.createElement('div'); hud.id = 'fishHud'; hud.className = 'glass';
 			hud.innerHTML = '<b id="fishMsg"></b><div class="fBar" id="fishT"><i></i><u></u></div><div class="fBar g" id="fishP"><i></i></div><small id="fishSub"></small>'; document.body.append(hud);
 		}
-		hud.hidden = false; const q = i => hud.querySelector(i), act = ctx.isTouch ? '감기 버튼' : 'F 또는 클릭';
+		hud.hidden = false; const q = i => hud.querySelector(i), act = mouse.pad ? '오른쪽 트리거' : ctx.isTouch ? '감기 버튼' : 'F 또는 클릭';
 		const T = { cast: ['던지는 중…', ''], wait: ['입질을 기다리는 중…', ctx.isTouch ? '스틱을 움직이면 그만해요' : '움직이면 그만해요'], bite: ['❗ 물었다! 지금!', act], reel: [st.tens > .8 ? '⚠️ 줄이 끊어지려 해요! 손을 떼세요' : '당기세요!', `${act}을 누르면 감기 · 떼면 줄이 느슨해져요`], show: [st.msg, `${act} 다시 던지기 · 아이스박스 ${S.fishBag.length}/${BAG_MAX}`], lost: [st.msg, `${act} 다시 던지기`] }[st.s];
 		q('#fishMsg').textContent = T[0]; q('#fishSub').textContent = T[1];
 		const r = st.s === 'reel'; q('#fishT').hidden = q('#fishP').hidden = !r;

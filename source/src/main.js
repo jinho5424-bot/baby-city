@@ -40,6 +40,7 @@ import { createFun } from './fun.js';
 import { createTrips } from './trips.js';
 import { createStory } from './story.js';
 import { createTrophies } from './trophies.js';
+import { createGamepad } from './gamepad.js';
 import { createAdmin } from './admin.js';
 import { LAMPS, createHeadlights } from './headlights.js';
 import { createOnline, BROKERS } from './online.js';
@@ -119,7 +120,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.41.0 「크리스마스 도시」';
+const GAME_VERSION = 'v2.42.0 「패드를 잡아라」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -540,7 +541,7 @@ function keyOf(e) {
 // for the next click or movement key (#lockHint says so). Only a browser that refuses clicks too, and never locked once,
 // gets the "hold a mouse button and drag to look" fallback, and every click there tries the lock again.
 const plock = { ever: false, tries: 0, badClicks: 0, timer: 0, lostT: -1e9, escT: -1e9, prev: 0, prevT: 0, frameMs: 16 };
-const wantsLock = () => !isTouch && game.started && !uiOpen && !photo.active && !blockedNow;
+const wantsLock = () => !isTouch && game.started && !uiOpen && !photo.active && !blockedNow && !mouse.pad;
 function lockPointer() {
 	plock.tries = 0;
 	requestLock();
@@ -718,7 +719,7 @@ async function buildEverything() {
 		renderer, sun, hemi, scene, camera, S, $, game, npcs, keys, pressed, mouse, touchState, toast, fmt, save, Human, phonePage, phoneBtn, setWaypoint, sleep, openShop, closeShop, closePhone, skill, skillUp, buffM, selectWeapon,
 		get isTouch() { return isTouch; }, get biz() { return biz; }, isMobile, player: () => player, night: () => night.value, real: useRealModels, tone: sfxTone, thud: sfxThud, swing: snd.swing, blood: bloodPuff,
 		reopen: k => { const st = $('shopList').scrollTop; openShop(k); $('shopList').scrollTop = st; },
-		openApp: id => { openPhone(); phoneApp(id); }, openMini: k => fun.openMini(k), snap: () => { camState.snap = true; },
+		label: h => gamepad.label(h), openApp: id => { openPhone(); phoneApp(id); }, openMini: k => fun.openMini(k), snap: () => { camState.snap = true; },
 		showAvatar: () => { AS.wantAvatarIdx(player.model, S.avatar ?? 0); player.model.visible = true; },
 		houses: () => HOUSES.filter(h => S.houses?.includes(h.id)),
 		addMarker: (pos, col, k) => markers.push(makeMarker(pos, col, k)),
@@ -1494,9 +1495,9 @@ const APPS = [
 	['jobs', '💼', '일자리'], ['taxi', '🚕', '택시'], ['msg', '✉️', '메시지'],
 	['todo', '🎡', '할 거리'], ['xmas', '🎄', '크리스마스'],
 	['biz', '🏢', '사업'], ['stock', '📈', '주식'], ['race', '🏁', '레이스'], ['bank', '🏦', '은행'], ['lawyer', '⚖️', '변호사'], ['ammo', '📦', '탄약 배달'], ['cam', '📷', '카메라'],
-	['slow', '🐢', '슬로우'], ['skills', '💪', '능력치'], ['set', '⚙️', '설정'], ['full', '⛶', '전체 화면'],
+	['slow', '🐢', '슬로우'], ['skills', '💪', '능력치'], ['set', '⚙️', '설정'], ['pad', '🎮', '게임패드'], ['full', '⛶', '전체 화면'],
 ];
-const HANDS_BUSY = ['chat', 'net', 'msg', 'rank', 'cam', 'slow', 'set', 'full']; // what works while flying or fishing
+const HANDS_BUSY = ['chat', 'net', 'msg', 'rank', 'cam', 'slow', 'set', 'full', 'pad']; // what works while flying or fishing
 const canFull = () => isTouch && !document.fullscreenElement && !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen); // never on iPhones
 const unAim = () => { for (const id of ['aimBtn', 'flySight']) $(id)?.classList.remove('lit'); };
 function openPhone() { keys.clear(); mouse.left = mouse.right = false; unAim(); uiOpen = 'phone'; document.exitPointerLock?.(); $('phone').hidden = false; phoneHome(); }
@@ -1607,6 +1608,7 @@ function phoneApp(id) {
 	if (id === 'biz') { biz?.app(); return; }
 	if (id === 'story') { story?.app(); return; }
 	if (id === 'trophy') { trophies?.app(); return; }
+	if (id === 'pad') { gamepad.app(); return; }
 	if (life?.app(id) || trips?.app(id)) return;
 	if (game.inside && ['ins', 'valet', 'auto', 'drone', 'taxi', 'race', 'jobs', 'cam'].includes(id)) { toast('밖에 나가서 쓸 수 있어요'); return; }
 	if (id === 'race') { closePhone(); fun.startRace(); return; }
@@ -1772,10 +1774,10 @@ function updatePlayerFoot(dt) {
 	const p = player;
 	if (pool.check()) { updateWeapon(dt, false, true); return; } // a passenger can shoot out of the window, like the driver
 	if (outings.update(dt) || trips?.hold(dt) || boarding.update(dt)) return;
-	const stickOn = isTouch && touchState.stickId !== null;
+	const stickOn = (isTouch || touchState.stickId === 'pad') && touchState.stickId !== null;
 	const fwdIn = stickOn ? -touchState.my : (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0), strafe = stickOn ? touchState.mx : (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
 	const stickMag = stickOn ? Math.min(1, Math.hypot(touchState.mx, touchState.my)) : 1;
-	const running = stickOn ? (S.runMode === 'auto' ? stickMag > .92 : keys.has('shift')) : keys.has('shift') && fwdIn >= 0;
+	const running = stickOn ? (S.runMode === 'auto' && touchState.stickId !== 'pad' ? stickMag > .92 : keys.has('shift')) : keys.has('shift') && fwdIn >= 0;
 	const fy = p.camYaw;
 	const f = new V3(Math.sin(fy), 0, Math.cos(fy)), r = new V3(-Math.cos(fy), 0, Math.sin(fy));
 	const wish = f.multiplyScalar(fwdIn).add(r.multiplyScalar(strafe));
@@ -2002,13 +2004,13 @@ function wheelieDone({ hit, m, t }) {
 	toast(`윌리 ${Math.round(m)}m · ${t.toFixed(1)}초${best ? ' · 🏆 신기록' : ''} · 보너스 ${fmt(bonus)}`);
 }
 function updatePlayerCar(dt) {
-	const c = player.car; c.pull = false;
+	const c = player.car, pd = gamepad.drive; c.pull = false; // pd: the analogue stick and triggers of a gamepad
 	if (taxiRide(dt)) return;
 	if (pressed.has('y') || pressed.has('radio')) radioNext();
 	if (pressed.has('b')) { toast(LAMPS[headlights.next(c)].name); sfxTone(c.lamp ? 1500 : 1100, .03, 'square', .05); }
 	if (pressed.has('h')) { if (c.V.dev) devCar.wave(c); else if (c.V.light) ringBell(); else if (!snd.horn()) { sfxTone(330, .35, 'square', .12); sfxTone(415, .35, 'square', .1); } scare(c.pos, 15, 'horn'); }
 	if (c.ap) {
-		const manual = ['w', 's', 'a', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].some(k => keys.has(k)) || (isTouch && wheel.id !== null && Math.abs(wheelSteer()) > .12);
+		const manual = ['w', 's', 'a', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].some(k => keys.has(k)) || (isTouch && wheel.id !== null && Math.abs(wheelSteer()) > .12) || pd && (Math.abs(pd.st) > .2 || pd.gas > .1 || pd.brk > .1);
 		if (manual) { c.ap = null; c.nosOn = false; toast('자율주행 해제'); }
 		else if (c.ap.mode === 'wild') {
 			c.wet = wetGrip(); c.hand = false; c.brakeIn = 0;
@@ -2029,8 +2031,16 @@ function updatePlayerCar(dt) {
 			return;
 		}
 	}
-	const gas = keys.has('w') || keys.has('arrowup') ? 1 : 0, brk = keys.has('s') || keys.has('arrowdown') ? 1 : 0;
+	let gas = keys.has('w') || keys.has('arrowup') ? 1 : 0, brk = keys.has('s') || keys.has('arrowdown') ? 1 : 0;
 	c.gear ||= 'D';
+	if (pd) { // with a gamepad the gears change by themselves: the brake held at a standstill backs up, the accelerator goes forward again
+		const g = pd.gas, b = pd.brk, slow = Math.abs(c.vf) < 1;
+		if (!c.V.light) {
+			if (c.gear !== 'D' && g > .1 && (slow || c.gear !== 'R')) c.gear = 'D';
+			c.padBack = c.gear === 'D' && b > .1 && g < .1 && slow ? (c.padBack || 0) + dt : 0; if (c.padBack > .22) { c.gear = 'R'; c.padBack = 0; }
+		}
+		if (c.gear === 'R' && !c.V.light) { gas = Math.max(gas, b); brk = Math.max(brk, g); } else { gas = Math.max(gas, g); brk = Math.max(brk, b); }
+	}
 	// gear change only with the brake held and (almost) stopped, like a real automatic
 	const want = pressed.has('g_p') ? 'P' : pressed.has('g_r') ? 'R' : pressed.has('g_n') ? 'N' : pressed.has('g_d') ? 'D' : null;
 	const order = ['P', 'R', 'N', 'D'], gi = order.indexOf(c.gear);
@@ -2062,13 +2072,13 @@ function updatePlayerCar(dt) {
 		game.driftPts = 0;
 	}
 	if (isTouch) wheelUpdate(dt);
-	const st = clamp((keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0) + (isTouch ? wheelSteer() : 0), -1, 1) * WH.steering(c);
+	const st = clamp((keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0) + (isTouch ? wheelSteer() : 0) + (pd ? pd.st : 0), -1, 1) * WH.steering(c);
 	c.steer = lerp(c.steer, st, 1 - Math.exp(-(isTouch && S.steerMode !== 'arrows' ? 14 : 8) * dt));
 	c.hand = keys.has(c.V.dev ? 'x' : ' ') || c.gear === 'P'; // the developer car flies with the space bar
 	if (c.V.bike) {
 		// on a phone both thumbs are busy, so there the button switches it on and off; the brake ends it too
-		if (!isTouch || brk || c.vf < 1 && !gas) c.wheelieOn = false; else if (pressed.has('c')) c.wheelieOn = !c.wheelieOn;
-		c.pull = isTouch ? c.wheelieOn : keys.has('c');
+		if (!isTouch || pd || brk || c.vf < 1 && !gas) c.wheelieOn = false; else if (pressed.has('c')) c.wheelieOn = !c.wheelieOn;
+		c.pull = isTouch && !pd ? c.wheelieOn : keys.has('c');
 		if (!S.wheelieHint && c.vf > 4) { S.wheelieHint = 1; toast(isTouch ? '윌리 버튼을 누르면 앞바퀴를 들어요 (다시 누르면 내려요)' : 'C 키를 꾹 누르면 앞바퀴를 들어요 (윌리)'); }
 	}
 	c.wet = c.V.studs ? 1 - (1 - wetGrip()) * .2 : wetGrip();
@@ -2147,13 +2157,13 @@ function updateWeapon(dt, aiming, inCar = false) {
 	const trigger = w.auto ? mouse.left : mouse.clicked;
 	if (trigger && p.reload > 0 && am.mag > 0 && p.hands.R) { GP.hurry(p.hands.R); if (p.hands.R.cut) p.hands.then = true; } // loading shell by shell: stop there and shoot
 	const late = p.hands.then && !(p.reload > 0); if (late) p.hands.then = false;
-	if (!(trigger || late) || p.fireT > 0 || p.reload > 0 || !(mouse.locked || mouse.noLock)) return;
+	if (!(trigger || late) || p.fireT > 0 || p.reload > 0 || !(mouse.locked || mouse.noLock || mouse.pad)) return;
 	if (isMelee(w)) { p.fireT = w.rate; p.punch = 1; guard.drop(); melee(w); return; }
 	if (w.beam) { p.fireT = w.rate; dev.use(w); return; }
 	if (game.armHurtT > 0) { p.fireT = .3; return; }
 	if (am.mag <= 0) { if (am.res > 0) startReload(w, am); else { toast(w.base === 'throw' ? `${w.name}을(를) 다 썼습니다 · 총포사에서 구매` : '탄약이 없습니다 · 사격장에서 구매'); if (!snd.dry()) sfxTone(120, .05, 'square', .05); } p.fireT = .3; return; }
 	if (!(S.admin && S.infAmmo)) am.mag--; p.fireT = w.rate; guard.drop();
-	fire(w, aiming);
+	fire(w, aiming); if (gamepad.on) gamepad.rumble(Math.min(.9, .12 + (w.recoil || .03) * 5), .35, w.auto ? 50 : 90);
 	if (w.proj && am.mag <= 0 && am.res > 0) { if (w.base === 'throw') p.reload = w.reloadT; else p.hands.auto = .45; } // the next one comes to hand by itself
 }
 // ---- reloading and working the action (timelines in gunplay.js)
@@ -2697,7 +2707,7 @@ function startDrone() {
 function endDrone() { if (!game.drone) return; game.drone = null; camState.snap = true; toast('드론 복귀'); }
 function updateDrone(dt) {
 	const d = game.drone, sens = .0022 * S.sens;
-	if (mouse.locked || mouse.noLock) { d.yaw -= mouse.dx * sens; d.pitch = clamp(d.pitch - mouse.dy * sens, -1.4, .6); }
+	if (mouse.locked || mouse.noLock || mouse.pad) { d.yaw -= mouse.dx * sens; d.pitch = clamp(d.pitch - mouse.dy * sens, -1.4, .6); }
 	mouse.dx = mouse.dy = 0;
 	let mx = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0), mz = (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0);
 	if (touchState.stickId != null) { mx = touchState.mx; mz = -touchState.my; }
@@ -2722,13 +2732,13 @@ function updateCamera(dt) {
 	const p = player;
 	if (game.drone) return;
 	if (game.ride) {
-		if ((mouse.locked || mouse.noLock) && !photo.active) camState.carYawOff -= mouse.dx * .0022 * S.sens;
+		if ((mouse.locked || mouse.noLock || mouse.pad) && !photo.active) camState.carYawOff -= mouse.dx * .0022 * S.sens;
 		mouse.dx = mouse.dy = 0;
 		if (performance.now() - mouse.lastMove > 1500) camState.carYawOff *= Math.exp(-2 * dt);
 		craft.camera(dt, camState.carYawOff, camState.snap); camState.snap = false; return;
 	}
 	const sens = .0022 * S.sens * (p.aim > .5 ? (mouse.right && weapon().zoom ? weapon().zoom * .8 : .6) : 1);
-	if ((mouse.locked || mouse.noLock) && !photo.active) {
+	if ((mouse.locked || mouse.noLock || mouse.pad) && !photo.active) {
 		if (veh() && S.view === 'third') camState.carYawOff -= mouse.dx * sens;
 		else if (veh()) { const m = p.car ? 1.9 : 2.8; camState.carYawOff = clamp(camState.carYawOff - mouse.dx * sens, -m, m); } // a passenger can turn right round
 		else p.camYaw -= mouse.dx * sens;
@@ -2915,7 +2925,7 @@ function interactions(dt) {
 }
 function showPrompt(prompt) {
 	const el = $('prompt');
-	if (prompt) { el.innerHTML = prompt; el.hidden = isTouch && !!game.fair; } else el.hidden = true; // at the fair the button alone says it, the middle of a phone's screen is for aiming
+	if (prompt) { el.innerHTML = gamepad.label(prompt); el.hidden = isTouch && !mouse.pad && !!game.fair; } else el.hidden = true; // at the fair the button alone says it, the middle of a phone's screen is for aiming
 	// phones: an R-action in the prompt (정비소, 수리 ...) gets its own big on-screen button, also while driving
 	const fb = showPrompt.f ||= document.querySelector('#pad [data-key="f"]'), fl = /<kbd>F<\/kbd>[^·]*(들어가기|나가기|올라가기|내려가기|체포|일으키기|내리기|그만하기|그만두기|스카이다이빙|범퍼카|사격장|농구|망치|잠입)/.exec(prompt || '');
 	const ft = !fl ? '탑승' : { 들어가기: '입장', 나가기: '나가기', 올라가기: '올라가기', 내려가기: '내려가기', 체포: '체포', 일으키기: '일으키기', 내리기: '내리기', 그만하기: '그만', 그만두기: '그만', 스카이다이빙: '뛰어내리기' }[fl[1]] || '시작'; if (fb && fb.textContent !== ft) fb.textContent = ft;
@@ -3464,6 +3474,10 @@ function drawBigMap() {
 	}
 	// legend
 	const leg = [['#ffd23a', '자동차 매장·내 차고'], ['#e7ca79', '정비소 (차 타고 가기)'], ['#ff7a3a', '총포사'], ['#9fd7ff', '부동산·내 집'], ['#d23cff', '뒷골목 브로커'], ['#3ad07a', '편의점 응애24'], ['#7fe0a0', '배달 일'], ['#ff8a8a', '병원'], ['#ff5a5a', '주유소'], ['#8a8a8a', '차고 (매물)'], ['#c9a0ff', '사업체 (매물)'], ['#ff5a5a', '격투장'], ['#5ad0ff', '낚시점·마리나'], ['#4ac07a', '지하철역'], ['#ffe08a', '명소'], ['#ff4fd8', '목적지']];
+	if (mouse.pad) { // a gamepad marks the middle of the map
+		g.strokeStyle = '#000'; g.lineWidth = 5; for (let i = 0; i < 2; i++) { g.beginPath(); for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { g.moveTo(cw / 2 + x * 6, chh / 2 + y * 6); g.lineTo(cw / 2 + x * 18, chh / 2 + y * 18); } g.stroke(); g.strokeStyle = '#ff4fd8'; g.lineWidth = 2.5; }
+		txt(`${gamepad.name('A')} 목적지 · ${gamepad.name('R2')}/${gamepad.name('L2')} 확대·축소 · ${gamepad.name('B')} 닫기`, 16, chh - 14, '#fff', 12, 800);
+	}
 	if (cw < 700) return; // no room on a phone
 	const lw = 150, lh = 16 * leg.length + 30;
 	g.fillStyle = 'rgba(10,18,17,.82)'; g.beginPath(); g.roundRect?.(8, 8, lw, lh, 8); g.fill();
@@ -3521,7 +3535,7 @@ function updateHUD(dt) {
 	if (game.story) obj = `<b>📖 ${story.title}</b>${story.line()}`;
 	if (game.drone || game.ride) obj = game.objOverride || obj;
 	const bt = buffText(); if (bt) obj += `<br><small style="color:#9fe0b0">${bt}</small>`;
-	$('objective').innerHTML = obj; document.body.classList.toggle('trip', !!trips?.busy || !!game.story);
+	$('objective').innerHTML = gamepad.label(obj); document.body.classList.toggle('trip', !!trips?.busy || !!game.story);
 }
 
 // ================================================================ pause menu & settings
@@ -4046,6 +4060,7 @@ function showStep() {
 }
 function stepText() {
 	const s = steps[tut.i]; if (!s) return;
+	if (mouse.pad) { const [d, ...k] = PAD_TEXT[s.id] || [s.d]; $('tutTitle').textContent = s.t; $('tutText').textContent = d; $('tutKeys').innerHTML = k.map(q => `<kbd>${gamepad.name(q)}</kbd>`).join(' '); return; }
 	$('tutTitle').textContent = s.t; $('tutText').textContent = isTouch ? TOUCH_TEXT[s.id] || s.d : s.d;
 	$('tutKeys').innerHTML = isTouch ? '' : s.k.map(k => `<kbd>${k}</kbd>`).join(' ');
 }
@@ -4290,7 +4305,7 @@ function flyPhoto(dt) {
 	}
 	let mx = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
 	let mz = (keys.has('w') || keys.has('arrowup') ? 1 : 0) - (keys.has('s') || keys.has('arrowdown') ? 1 : 0);
-	if (ptouch.id !== null) { mx = ptouch.x; mz = -ptouch.y; }
+	if (ptouch.id !== null) { mx = ptouch.x; mz = -ptouch.y; } else if (touchState.stickId === 'pad') { mx = touchState.mx; mz = -touchState.my; }
 	const my = (keys.has('e') || keys.has(' ') || ptouch.up ? 1 : 0) - (keys.has('q') || keys.has('c') || ptouch.dn ? 1 : 0);
 	const sp = PFLY.speeds[f.speed] * photoBoost();
 	// forward and sideways stay level like a real drone; up and down are separate
@@ -4328,7 +4343,7 @@ function flyPhoto(dt) {
 function renderPhoto(dt = 1 / 60) {
 	if (photo.fly) { flyPhoto(dt); if (photo.fly.rebuild) return; }
 	const pt = photo.tracer, f = photo.fly, alt = f ? Math.round(camera.position.y - Math.max(0, groundY(camera.position.x, camera.position.z))) : 0;
-	const how = isTouch ? '조이스틱 이동 · 화면 드래그 시점' : 'WASD 이동 · E/Q 상승·하강 · Shift 빠르게 · 휠 속도 · 드래그 시점';
+	const how = mouse.pad ? `${gamepad.name('LS')} 이동 · ${gamepad.name('R2')}/${gamepad.name('L2')} 상승·하강 · ${gamepad.name('A')} 사진 · ${gamepad.name('X')} 녹화 · ${gamepad.name('B')} 종료` : isTouch ? '조이스틱 이동 · 화면 드래그 시점' : 'WASD 이동 · E/Q 상승·하강 · Shift 빠르게 · 휠 속도 · 드래그 시점';
 	let info;
 	if (photo.trace && pt && photo.ptScene) {
 		photoSamples(dt);
@@ -4442,7 +4457,7 @@ function photoSpeed(dir) {
 }
 // on-screen drone controls for phones: stick to fly, buttons to rise and sink, a toggle for speed
 function showPhotoPad() {
-	const on = photo.active && isTouch;
+	const on = photo.active && isTouch && !mouse.pad;
 	$('photoPad').hidden = !on;
 	if (!on) { ptouch.id = null; ptouch.x = ptouch.y = 0; ptouch.up = ptouch.dn = false; $('pNub').style.transform = ''; $('pUp').classList.remove('on'); $('pDn').classList.remove('on'); return; }
 	if (ptouch.ready) return;
@@ -4519,7 +4534,7 @@ function frame(now) {
 function drawFrame(now, raw) {
 	const dt = clamp(raw / 1000, 0, .05); last = now;
 	plock.frameMs = raw;
-	syncViewport(); applyOrient();
+	syncViewport(); applyOrient(); guarded('gamepad', () => gamepad.poll(dt));
 	if (!game.started || online.blocked) return;
 	online.update(dt); updateGuard();
 	if (!uiOpen && !player.dead) netplay.update(dt);
@@ -4782,6 +4797,17 @@ const TOUCH_TEXT = {
 	photo: '폰을 열고 카메라를 누르면 게임이 멈추고 버튼이 모두 사라집니다. 화면을 한 번 탭하면 버튼이 나와요. 조이스틱과 상승·하강 버튼으로 드론처럼 날고, 화면을 끌어 구도를 잡은 뒤 사진이나 녹화를 누르세요. 다 보면 종료를 누르세요.',
 	end: '왼쪽 위 지도를 누르면 큰 지도가 열리고, 메뉴 버튼은 그래픽 설정입니다. 시장의 초록 표시에서 배달 일을 받아 돈을 벌어 보세요.',
 };
+const PAD_TEXT = { // the lessons for a gamepad: text, then the buttons (gamepad.js)
+	look: ['오른쪽 스틱을 움직여 주변을 둘러보세요.', 'RS'], walk: ['왼쪽 스틱으로 걸어 보세요.', 'LS'], run: ['걸으면서 왼쪽 스틱을 꾹 누르면 달려요. 멈추면 저절로 꺼져요.', 'L3'], jump: ['점프해 보세요. 낮은 상자나 벤치 위로 올라갈 수도 있어요.', 'A'],
+	view: ['오른쪽 스틱을 두 번 눌러 1인칭과 3인칭을 바꿔 보세요.', 'R3'], car: ['파란 표시가 있는 연습용 해치백까지 걸어가 타세요.', 'Y'], drive: ['왼쪽 스틱으로 방향을 바꾸고, 오른쪽 트리거로 가속, 왼쪽 트리거로 멈춰요. 멈춘 채로 왼쪽 트리거를 계속 누르면 후진해요. 파란 표시가 있는 사격장 앞까지 운전하세요.', 'LS', 'R2', 'L2'],
+	exit: ['멈춘 뒤 내리세요.', 'Y'], buy: ['HARBOR RANGE 입구(파란 표시)에서 버튼을 누르고 피스톨을 받으세요. 튜토리얼 중엔 무료예요.', 'Y'], shoot: ['사격선(파란 표시)으로 가서 피스톨을 꺼내고, 왼쪽 트리거로 조준해 오른쪽 트리거로 표적을 3번 맞히세요.', 'R1', 'L2', 'R2', 'X'],
+	photo: ['휴대폰을 열고 카메라를 고르세요. 왼쪽 스틱으로 날고 오른쪽 스틱으로 구도를 잡아 사진을 찍고, 종료 버튼으로 나오세요.', 'UP', 'A', 'B'], end: ['지도와 메뉴도 패드로 열 수 있어요. 버튼은 폰의 🎮 게임패드에서 언제든 볼 수 있어요.', 'RIGHT', 'MENU'],
+};
+const gamepad = createGamepad({
+	S, $, game, toast, save, keys, pressed, mouse, touchState, player: () => player, ui: () => uiOpen, rot: () => touchRot, audio: audioInit, escape: onEscape, photo: () => photo.active, photoSpeed, phonePage, phoneBtn, tick: () => sfxTone(620, .025, 'square', .025),
+	map: { pan: (x, y) => maps.pan(x, y), zoom: f => maps.zoom(f), draw: () => drawBigMap(), mark: () => { const { x, z } = maps.view; if (S.admin && S.devTp) { devTeleport(x, z); closeBigMap(); return; } setWaypoint(x, z); toast(S.waypoint ? '목적지를 찍었습니다 · 미니맵 분홍 점' : '목적지를 지웠습니다'); drawBigMap(); } },
+	changed: pad => { if (pad && isTouch) { wheel.ang = 0; mouse.right = false; unAim(); } if (!game.started) return; if (tut.on) stepText(); if (photo.active) showPhotoPad(); updateTouchUI(); if (uiOpen === 'map') drawBigMap(); },
+});
 function setTouchMode(on) {
 	if (forcedInput || on === isTouch || uiOpen === 'padedit') return;
 	isTouch = on;
@@ -4941,7 +4967,7 @@ function updateTouchUI() {
 	if (rk && isTouch) wheelUpdate(1 / 60);
 	$('detBtn').hidden = !bombs.armed; $('jetBtn').textContent = S.admin && S.devJet ? '점프·비행' : '점프';
 	{ const d = !!player?.car?.V.dev; if ($('hornBtn').dataset.dev !== String(d)) { $('hornBtn').dataset.dev = d; $('hornBtn').textContent = d ? '충격파' : '경적'; $('handBtn').innerHTML = d ? '비행' : '핸드<br>브레이크'; $('sideBtn').hidden = !d; } }
-	pad.hidden = !!uiOpen || photo.active || !game.started;
+	pad.hidden = !!uiOpen || photo.active || !game.started || !!mouse.pad;
 	padEditor.update();
 	if (player && !game.fight && isMelee(weapon()) && mouse.right && !game.ride) { mouse.right = false; unAim(); }
 }

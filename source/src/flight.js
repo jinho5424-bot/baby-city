@@ -26,12 +26,12 @@ export function createFlight(ctx) {
 
 	function readInput(u, dt) {
 		const K = ctx.keys, ts = ctx.touchState, inv = ctx.S.flyInvert ? -1 : 1, on = (...k) => k.some(x => K.has(x)) ? 1 : 0;
-		const stick = ctx.isTouch && ts.stickId != null, sx = stick ? ts.mx : 0, sy = stick ? -ts.my : 0, curve = v => v * (.45 + .55 * Math.abs(v)); // fine control near the centre
+		const stick = (ctx.isTouch || ts.stickId === 'pad') && ts.stickId != null, sx = stick ? ts.mx : 0, sy = stick ? -ts.my : 0, curve = v => v * (.45 + .55 * Math.abs(v)); // fine control near the centre
 		const inp = { turn: clamp(on('d', 'arrowright') - on('a', 'arrowleft') + curve(sx), -1, 1), gas: on('w') - on('s'), up: on(' ') - on('c'), sy, mouse: false };
 		inp.pitch = clamp(on(' ') - on('c') + (on('arrowup') - on('arrowdown') + curve(sy)) * inv, -1, 1);
 		inp.fwd = clamp(inp.gas + on('arrowup') - on('arrowdown') + sy, -1, 1);
 		const m = ctx.mouse;
-		if ((m.locked || m.noLock) && (m.dx || m.dy)) {
+		if ((m.locked || m.noLock || m.pad) && (m.dx || m.dy)) {
 			const k = .0021 * ctx.S.sens; u.aimA -= m.dx * k; u.aimP = clamp(u.aimP - m.dy * k * inv, -1.35, 1.35);
 			inp.mouse = true; u.mouseT = .6;
 		}

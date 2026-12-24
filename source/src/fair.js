@@ -44,7 +44,7 @@ const clock = () => performance.timeOrigin / 1000 % 86400 + performance.now() / 
 export function createFair(c) {
 	const { S, game, pressed, mouse, keys } = c, F = c.world.fair; let G = null, hammer = null;
 	const GAMES = { bump: ['범퍼카', 10, 60], range: ['사격장', 10, 30], hoop: ['농구 던지기', 10, 45], tower: ['망치 힘자랑', 5, 0] };
-	const ax = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0), stick = () => c.isTouch() && c.touchState.stickId != null;
+	const ax = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0), stick = () => (c.isTouch() || c.touchState.stickId === 'pad') && c.touchState.stickId != null;
 	function begin(id) {
 		const [name, price, secs] = GAMES[id], why = c.blocked(); if (why) { c.toast(why); return; } if (S.cash < price) { c.toast(`한 판에 ${c.fmt(price)}예요`); return; } S.cash -= price; const p = c.player();
 		G = game.fair = { id, name, t: secs, n: 0, cam: id === 'bump' ? 6.5 : id === 'tower' ? 5.5 : 2.4, cross: id === 'range' || id === 'hoop', shot: 0, wait: .4 }; pressed.delete('f'); mouse.clicked = false; c.tone(660, .12, 'sine', .08); c.snap();

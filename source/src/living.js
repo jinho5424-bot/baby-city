@@ -99,7 +99,7 @@ export function createLiving(base) {
 	function bar(list) {
 		if (!barEl) { barEl = document.createElement('div'); barEl.id = 'livBar'; barEl.className = 'glass'; document.body.append(barEl); }
 		barEl.hidden = !list; barEl.replaceChildren(); if (!list) return;
-		for (const [k, t] of list) { const b = document.createElement('button'); b.innerHTML = `${t} <kbd>${k.toUpperCase()}</kbd>`; b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); pressed.add(k); }); barEl.append(b); }
+		for (const [k, t] of list) { const b = document.createElement('button'); b.innerHTML = base.label(`${t} <kbd>${k.toUpperCase()}</kbd>`); b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); pressed.add(k); }); barEl.append(b); }
 	}
 
 	// ------------------------------------------------ prompts

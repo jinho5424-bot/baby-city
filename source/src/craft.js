@@ -251,7 +251,7 @@ export function createCraft(ctx) {
 	const input = () => {
 		const K = ctx.keys;
 		return {
-			steer: clamp((K.has('d') || K.has('arrowright') ? 1 : 0) - (K.has('a') || K.has('arrowleft') ? 1 : 0) + (ctx.isTouch ? ctx.wheelSteer() : 0), -1, 1),
+			steer: clamp((K.has('d') || K.has('arrowright') ? 1 : 0) - (K.has('a') || K.has('arrowleft') ? 1 : 0) + (ctx.isTouch ? ctx.wheelSteer() : 0) + (ctx.touchState.stickId === 'pad' ? ctx.touchState.mx : 0), -1, 1),
 			fwd: (K.has('w') || K.has('arrowup') ? 1 : 0) - (K.has('s') || K.has('arrowdown') ? 1 : 0),
 		};
 	};
