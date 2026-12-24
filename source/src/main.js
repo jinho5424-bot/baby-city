@@ -50,6 +50,8 @@ import { createModes } from './modes.js';
 import { createSpawnGuard } from './spawnguard.js';
 import { createAI } from './ai.js';
 import { createRiders } from './riders.js';
+import { createCrowd } from './crowd.js';
+import { createFlow } from './flow.js';
 import { createRescue } from './rescue.js';
 import { createWild } from './wild.js';
 import { createNames } from './names.js';
@@ -121,7 +123,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.42.0 「패드를 잡아라」';
+const GAME_VERSION = 'v2.43.0 「붐비는 도시」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -642,6 +644,8 @@ function onEscape() {
 // ================================================================ game state
 const game = { started: false, time: 0, paused: false, fading: false, wanted: 0, heat: 0, lastSeen: 0, escape: 0, crimeFlash: 0, job: null, dead: false, hurt: 0, msgT: 0, hitMark: 0 };
 const cars = [], npcs = [], effects = [], decals = []; let marks = null; // tyre marks
+let flow = null, crowd = null; const crowdList = []; // the traffic and the walking crowd further off (flow.js, crowd.js)
+const DENSITY = () => ({ min: .5, low: .65, medium: .8, high: 1, ultra: 1.15 })[S.quality] || 1; // how full the streets are, by graphics setting
 const AIVOICE = { fn: (n, kind) => snd.voice(n, kind) }; // (person, kind) => plays a spoken line
 let player, tutCar = null;
 const tut = { on: false, i: 0, look: 0, walk: 0, run: 0, jumps: 0, views: 0, hits: 0, photo: false, t: 0 };
@@ -4665,13 +4669,20 @@ function step(dt) {
 	guarded('fxi', () => fxi.update(dt));
 	// only the closest pedestrians are drawn (the rest keep walking unseen) so a 10x crowd stays smooth
 	if ((game.npcTick = (game.npcTick || 0) + 1) % 12 === 1) {
-		const cp = camera.position, cap = (isMobile || isLow() ? 22 : 48) * DETAIL[DR.level] * (S.quality === 'min' ? .6 : 1), avCap = (isMobile ? 8 : S.quality === 'medium' ? 14 : 24) * DETAIL[DR.level];
+		const cp = camera.position, cap = (isMobile || isLow() ? 28 : 64) * DETAIL[DR.level] * (S.quality === 'min' ? .6 : 1), avCap = (isMobile ? 8 : S.quality === 'medium' ? 14 : 24) * DETAIL[DR.level];
 		const order = npcs.map(n => [n, (n.pos.x - cp.x) ** 2 + (n.pos.z - cp.z) ** 2]).sort((a, b) => a[1] - b[1]);
 		order.forEach(([n], i) => { n.near = i < cap; n.avOk = i < avCap; });
 	}
 	camera.getWorldDirection(camFwd);
 	ai.frame(dt);
 	for (const n of [...npcs]) guarded('npc', () => updateNPC(n, dt));
+	guarded('flow', () => flow?.update(dt, night.value, !!game.inside || SP.inSpace(player.pos.x)));
+	guarded('crowd', () => { // everybody walking about who is not drawn one by one: the simple figures of crowd.js
+		if (!crowd) return; crowdList.length = 0; const cp = camera.position, far = (isMobile ? 200 : 300) ** 2, off = !!game.inside || SP.inSpace(player.pos.x);
+		crowd.mesh.visible = !off; if (off) return;
+		for (const n of npcs) if (!n.model.visible && !n.dead && !n.down && !n.fly && !n.bike && !n.held && !n.bed && n.model.parent === scene && (n.pos.x - cp.x) ** 2 + (n.pos.z - cp.z) ** 2 < far) crowdList.push(n);
+		crowd.update(crowdList, game.time);
+	});
 	living.update(dt); world.regions.update(performance.timeOrigin / 1000 % 86400 + performance.now() / 1000, dt, camera.position);
 	updatePolice(dt); guarded('rescue', () => { rescue.update(dt); for (const n of npcs) if (n.bed) rescue.onBed(n); });
 	for (const tg of world.targets) if (tg.reset > 0) { tg.reset -= dt; if (tg.reset <= 0) { tg.hp = 3; setTarget(tg, true); } }
@@ -4996,8 +5007,15 @@ function startGame() {
 		world.pois.tutDrive = new V3(world.pois.gunshop.x, 0, RZ[2] + 2.5);
 		// traffic + parked cars at the dealer
 		const palette = ['#ae4f43', '#496f8c', '#d3b46c', '#dad3bd', '#516956', '#6e576e', '#363e42', '#1d1f22', '#f2f2f0', '#8a1c1c'];
-		const nTraffic = isMobile ? 14 : 26, nPeople = isMobile ? 120 : 260;
+		const nTraffic = isMobile ? 14 : 26, nPeople = Math.round((isMobile ? 300 : 640) * DENSITY());
 		for (let i = 0; i < nTraffic; i++) { const types = ['hatch', 'sedan', 'suv', 'taxi', 'pickup', ['bike', 'scooter', 'cruiser'][(i / 10) | 0], 'sedan', 'van', 'hatch', 'taxi']; const c = new Car(types[i % types.length], types[i % types.length] === 'taxi' ? MD.VEHICLES.taxi.color : palette[(rand() * palette.length) | 0], 0, 0, 0, { ai: { mode: 'traffic' } }); spawnTraffic(c, true); }
+		// ten times the traffic: the rest drive as a flow further off and swap with real cars near the player (flow.js)
+		try {
+			const ftypes = ['hatch', 'sedan', 'suv', 'taxi', 'pickup', 'sedan', 'van', 'hatch', 'suv', 'sedan'].filter(t => MD.VEHICLES[t]);
+			flow = createFlow({ scene, cars, Car, player: () => player, camera, signalGreen, rand, types: ftypes, palette, vehicles: MD.VEHICLES, total: Math.round((isMobile ? 140 : 260) * DENSITY()) - nTraffic,
+				realCap: Math.round((isMobile ? 24 : 44) * Math.min(1, DENSITY())), rIn: isMobile ? 85 : 115, rFar: isMobile ? 240 : 340, onReal: c => fxi?.fix(c) });
+		} catch (e) { console.error('flow', e); flow = null; }
+		try { crowd = createCrowd(scene, nPeople); } catch (e) { console.error('crowd', e); crowd = null; }
 		const L = world.pois.dealerLot;
 		['sedan', 'pickup', 'hatch'].forEach((t, i) => { const c = new Car(t, MD.VEHICLES[t].color, L.x + 22 + i * 2.8 + 1.4, L.z, Math.PI, {}); c.hand = true; c.forSale = true; });
 		S.cars.forEach((t, i) => MD.VEHICLES[t] && spawnOwned(t, i)); // a car type from another version must not stop the game from starting
@@ -5014,7 +5032,7 @@ function startGame() {
 		game.started = true; blackbox?.start();
 		if (isMobile) { // the rest of the people and the downloaded models follow once the first pictures are drawn
 			setTimeout(onScreen, 1500);
-			const more = setInterval(() => { if (have >= nPeople) clearInterval(more); else addPerson(have++); }, 120);
+			const more = setInterval(() => { if (have >= nPeople) clearInterval(more); else addPerson(have++); }, 60);
 		}
 		canvas.focus();
 		lockPointer();
@@ -5159,7 +5177,7 @@ const disasters = createDisasters({
 });
 const ai = createAI({
 	game, npcs, cars, camera, scene, S, MD, isMobile, player: () => player, gunOut: () => !['fist', 'melee'].includes(weapon().base) && !weapon().season, firstPerson: () => S.view === 'first',
-	get rescue() { return rescue; }, nearestNode, neighbors, nodeXZ, signalGreen, spawnTraffic, placeNPC, civFight, addWanted, npcGun, tracer, muzzleFlash, sfxShot, hurtPlayer, groundY, voice: AIVOICE,
+	get rescue() { return rescue; }, ghosts: () => flow?.ghosts() || [], nearestNode, neighbors, nodeXZ, signalGreen, spawnTraffic, placeNPC, civFight, addWanted, npcGun, tracer, muzzleFlash, sfxShot, hurtPlayer, groundY, voice: AIVOICE,
 	horn: v => { if (snd.horn(v)) return; sfxTone(330, .3, 'square', .05 * v); sfxTone(415, .3, 'square', .045 * v); },
 	newHuman: look => { const n = new Human(look, 0, 0); LOD.lazyModel(n.model); return n; },
 });

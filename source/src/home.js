@@ -7,6 +7,7 @@ import { fishMesh } from './fishing.js';
 import { mat, kit, box, slab, cyl, boxUV, need, have, tidy, curtain, openSurfaces } from './roomkit.js';
 import { PIECES, piece, pieceKit, ready, modelsOf } from './pieces.js';
 import { shell, trim, lampsOf, fittings, fixtures, dressWindow, styleModels } from './interior.js';
+const _std = {}, std = (k, o) => _std[k] ||= Object.assign(new THREE.MeshStandardMaterial(o()), { name: 'kit:' + k }); // one shared material per kind, as in roomkit.js (the picture frame used it without having it)
 export { mat, kit, box, cyl, tileTex } from './roomkit.js';
 
 const V3 = THREE.Vector3;
