@@ -141,7 +141,11 @@ export function createAdmin(c) {
 			if (sup()) c.WEAPONS.forEach((w, i) => { if (w.dev) btn(w.name, () => { S.weapons[i] = true; gunFull(i); c.selectWeapon(i); toast(`${w.name} 장착`); }, { close: true, on: me().weapon === i, sub: w.desc }); });
 			if (sup()) tog('devJet', '제트팩', '점프 키를 누르고 있으면 날아요');
 			if (sup()) { sec('🦸 코스튬', '어떤 캐릭터에도 입을 수 있어요. 옷가게에서도 갈아입을 수 있어요.'); for (const [k, n, , , ev] of SUITS) if (!ev) btn(n, () => { S.devSuit = S.devSuit === k ? null : k; save(); }, { on: S.devSuit === k }); }
-			sec('방탄복');
+			if (sup()) { sec('🦸 아이언맨 치트', '슈트를 입은 상태에서만 적용돼요.');
+	tog('infIronEnergy', '무한 나노 에너지', '아이언맨 에너지가 안 닳음');
+	tog('infNano', '무한 나노입자', '드론 소환/수리 제한 없음');
+}
+sec('방탄복');
 			VESTS.forEach((v, lv) => { if (v) btn(v.name, () => wearFull(lv), { on: S.vest === lv, sub: `내구도 ${v.max}` }); });
 			btn('방탄복 벗기', () => c.AR.wear(S, 0), { off: !S.vest });
 			sec('무기 하나씩', '누르면 받고, 다시 누르면 없어져요.');
