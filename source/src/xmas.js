@@ -2,7 +2,8 @@
 // town and over two bridges. Whoever makes it keeps the limited costume (custom.js: SUITS 'santa') and the present cannon
 // (models.js: WEAPONS 'gift') for good; both stay in the save after the season is over. trips.js holds it, S.xmas is its place in the save.
 import * as THREE from 'three';
-import { VEHICLES } from './models.js';
+import { VEHICLES, WEAPONS } from './models.js';
+import { createXmasCity } from './xmascity.js';
 import { season, mats, cane, gift, join, tint, at, curve, hang, bulb, fluffy, createConfetti } from './xmaskit.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrapA = a => Math.atan2(Math.sin(a), Math.cos(a)), STEP = 3, HALF = 5;
@@ -42,6 +43,9 @@ export function createXmas(c) {
 	const g = i => P[clamp(i, 0, N - 1)], dir = i => { const a = g(Math.min(i, N - 2)), b = g(Math.min(i, N - 2) + 1); return Math.atan2(b[0] - a[0], b[1] - a[1]); };
 	const paper = createConfetti(c.scene, c.camera), v3 = new THREE.Vector3(), q4 = new THREE.Quaternion(), m4 = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
 
+	let city = null; if (on) try { city = createXmasCity(c, paper); } catch (e) { console.error('xmas city:', e); } // without it the race still runs
+	else { const i = WEAPONS.findIndex(w => w.type === 'snowball'); S.weapons[i] = false; } // snow melts
+
 	// ---------------------------------------------------------------- along the way: arches of candy canes and presents that fill the nitro
 	const straight = i => Math.abs(wrapA(dir(i + 4) - dir(i - 4))) < .02;
 	function build() {
@@ -74,7 +78,7 @@ export function createXmas(c) {
 		if (!scene) build(); scene.visible = true; for (const b of scene.gifts) b.got = false;
 		car.ap = null; car.gear = 'D'; car.health = 100; car.damage = 0; car.nos = 1; car.fuel = undefined; car.wrecked = false; car.racing = true; R = { car, t: -3.6, i: 1, off: 0, beep: 4, tick: 0 }; put(car, 1); sweep(true); c.snap(); c.toast(`🎄 산타의 선물 레이스 · ${MIN} 안에 트리로 돌아오세요`);
 	}
-	function stop(msg) { const r = R; R = null; if (scene) scene.visible = false; if (r) r.car.racing = false; if (msg) c.toast(msg); }
+	function stop(msg) { city?.stop(); const r = R; R = null; if (scene) scene.visible = false; if (r) r.car.racing = false; if (msg) c.toast(msg); }
 	function finish() {
 		const X = save(), t = Math.round(R.t * 100) / 100, won = t <= LIMIT, first = won && !X.won, rec = X.best == null || t < X.best, pay = (won ? PRIZE : LATE) + (rec && X.best != null ? RECORD : 0), p = R.car.pos.clone(); if (rec) X.best = t; S.cash += pay; stop();
 		for (let k = 0; k < (won ? 6 : 1); k++) paper.burst(p.clone().add(new THREE.Vector3(Math.random() * 12 - 6, 3 + k * 1.6, Math.random() * 12 - 6)), 90, 9, 5); if (won) show = 5;
@@ -84,10 +88,11 @@ export function createXmas(c) {
 	}
 	function card(a, b, d) { const e = document.createElement('div'); e.className = 'toast glass show'; e.style.cssText = 'top:30%;z-index:30;padding:18px 26px;pointer-events:none'; for (const [t, s] of [[a, 24], [b, 19], [d, 13]]) { const q = document.createElement('div'); q.textContent = t; q.style.cssText = `font-size:${s}px;margin:3px 0`; e.append(q); } document.getElementById('toast').parentElement.append(e); setTimeout(() => e.remove(), 7000); }
 
-	let show = 0, showT = 0, time = 0; const _f = new THREE.Vector3();
+	let show = 0, showT = 0, time = 0, bad = 0; const _f = new THREE.Vector3();
 	function update(dt) {
 		time += dt; paper.update(dt); if (show > 0 && (showT -= dt) <= 0) { show--; showT = .55; _f.set(START.x + Math.random() * 24 - 12, 24 + Math.random() * 12, 96 + Math.random() * 20 - 10); paper.burst(_f, 110, 13, 0, 1, [0xff4a3a, 0x4aff7a, 0xffd23a, 0x6ab8ff][show % 4]); c.thud(.35); }
-		if (!R) return ''; const p = c.player(), car = R.car, k0 = R.t; if (p.dead) { stop('레이스 실패'); return ''; } if (p.car !== car) { stop('차에서 내려서 레이스가 끝났어요'); return ''; } if (car.ap) { car.ap = null; c.toast('레이스는 직접 운전해야 해요'); }
+		let txt = ''; if (city) try { txt = city.update(dt); } catch (e) { console.error('xmas city:', e); city.stop(); if (++bad > 20) city = null; }
+		if (!R) return txt; const p = c.player(), car = R.car, k0 = R.t; if (p.dead) { stop('레이스 실패'); return ''; } if (p.car !== car) { stop('차에서 내려서 레이스가 끝났어요'); return ''; } if (car.ap) { car.ap = null; c.toast('레이스는 직접 운전해야 해요'); }
 		R.t += dt; car.health = 100; car.nose.emissiveIntensity = 2.6 + Math.sin(time * 6); presents(time); mark();
 		if (R.t < 0) { car.vel.set(0, 0); car.vf = 0; const n = Math.ceil(-R.t); if (n < R.beep && n <= 3) { R.beep = n; c.tone(520, .16, 'sine', .1); } return `🎄 ${n > 3 ? '준비' : n}`; }
 		if (k0 < 0) { c.tone(1040, .4, 'sine', .12); c.toast('출발! 🎁 금색 선물을 먹으면 부스터가 꽉 차요'); }
@@ -100,16 +105,16 @@ export function createXmas(c) {
 	}
 	const state = () => { const X = S.xmas || {}; return `${X.won ? '한정판 획득 완료' : `${MIN} 안에 완주하면 한정판 슈트와 무기`}${X.best == null ? '' : ` · 최고 ${clock(X.best)}`}`; };
 	return {
-		on, update, begin, stop, closed, state, paper, get racing() { return !!R; }, get won() { return !!S.xmas?.won; },
-		icons: () => R ? [{ ...R.gate, col: '#4aff8a', label: '다음 지점', r: 7 }] : [],
+		on, update, begin, stop, closed, state, paper, get racing() { return !!R; }, get fighting() { return !!city?.fighting; }, npc: (n, dt) => !!city && city.npc(n, dt), snow: (p, ghost) => city?.hit(p, ghost), get won() { return !!S.xmas?.won; },
+		icons: () => R ? [{ ...R.gate, col: '#4aff8a', label: '다음 지점', r: 7 }] : city ? city.icons() : [],
 		prompt() {
 			if (R) return R.t > 2 && (R.off > HALF || Math.abs(R.car.vf) < 3) ? '<kbd>R</kbd> 길로 돌아가기' : ''; if (!on) return ''; const p = c.player(), q = p.car ? p.car.pos : p.pos; if (Math.hypot(START.x - q.x, START.z - q.z) > (p.car ? 9 : 4) || p.car && Math.abs(p.car.vf) > 9) return '';
 			if (c.pressed.has('r')) { begin(); return ''; } return `<kbd>R</kbd> 🎄 산타의 선물 레이스 · ${state()}`;
 		},
 		app() {
-			const sc = c.phonePage('크리스마스 특별 퀘스트', `루돌프 GT를 타고 시내와 다리 두 개를 돌아 ${MIN} 안에 트리로 돌아오면 한정판 슈트와 무기를 받아요. 차는 빌려줘요.`);
+			const sc = c.phonePage('크리스마스', `루돌프 GT를 타고 시내와 다리 두 개를 돌아 ${MIN} 안에 트리로 돌아오면 한정판 슈트와 무기를 받아요. 차는 빌려줘요.`);
 			if (on) c.phoneBtn(sc, '🏁 산타의 선물 레이스 시작', state(), null, true, () => { c.closePhone(); begin(); });
-			const w = !!S.xmas?.won; c.phoneBtn(sc, '🎅 산타 레이서 슈트', w ? S.eventSuit === 'santa' ? '입고 있어요 · 눌러서 벗기' : '눌러서 입기' : '🔒 레이스 보상', null, w, () => { c.wear(S.eventSuit !== 'santa'); sc.isConnected && this.app(); }); c.phoneBtn(sc, '🎁 선물 대포', w ? '눌러서 손에 들기 · 탄약은 총포사에서 무료' : '🔒 레이스 보상', null, w, () => { c.hold('gift'); c.closePhone(); });
+			if (city) city.app(sc); const w = !!S.xmas?.won; c.phoneBtn(sc, '🎅 산타 레이서 슈트', w ? S.eventSuit === 'santa' ? '입고 있어요 · 눌러서 벗기' : '눌러서 입기' : '🔒 레이스 보상', null, w, () => { c.wear(S.eventSuit !== 'santa'); sc.isConnected && this.app(); }); c.phoneBtn(sc, '🎁 선물 대포', w ? '눌러서 손에 들기 · 탄약은 총포사에서 무료' : '🔒 레이스 보상', null, w, () => { c.hold('gift'); c.closePhone(); });
 		},
 	};
 }

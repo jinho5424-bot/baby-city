@@ -136,10 +136,25 @@ export const HATS = [
 	['horns', '꼬마 악마 뿔', (D, c) => { const m = std({ color: c, roughness: .28 }), g = new THREE.Group(), H = D.top - D.eyeY; for (const s of [-1, 1]) { const q = new THREE.ConeGeometry(.019, .1, 18, 12).translate(0, .05, 0), P = q.attributes.position; for (let i = 0; i < P.count; i++) { const t = P.getY(i) / .1; P.setX(i, P.getX(i) - s * .03 * t * t); } q.computeVertexNormals(); const o = new THREE.Mesh(q, m); o.position.set(s * D.rx * .56, H * .8, D.cz + D.rz * .3); o.rotation.z = -s * .42; g.add(o); } return g; }],
 	['halo', '천사 고리', (D, c) => { const m = new THREE.MeshBasicMaterial({ color: c, toneMapped: false }), g = new THREE.Group(); m.userData.dye = true; const o = new THREE.Mesh(new THREE.TorusGeometry(.082, .0075, 12, 56).rotateX(Math.PI / 2 - .12), m); o.position.set(0, D.top - D.eyeY + .085, D.cz); g.add(o); return g; }],
 	['bottle', '황금 젖병 모자', (D, c) => { const m = std({ color: c, metalness: .9, roughness: .24 }), milk = std({ color: 0xfff6e4, roughness: .5 }), g = new THREE.Group(), y = D.top - D.eyeY - .012, L = (rows, q) => { const o = new THREE.Mesh(new THREE.LatheGeometry(rows.map(([x, h]) => new THREE.Vector2(x, h)), 30), q); o.position.set(0, y, D.cz); g.add(o); }; L([[.075, 0], [.08, .006], [.06, .014], [.055, .02], [.055, .115], [.044, .132]], m); L([[.046, .13], [.05, .134], [.05, .152], [.045, .156]], milk); L([[.045, .155], [.034, .166], [.018, .176], [.014, .194], [.01, .203], [0, .206]], std({ color: 0xf0b088, roughness: .55 })); return g; }],
+	['santa', '산타 모자', (D, c) => santaCap(D, std({ color: c, roughness: .95 }), std({ color: 0xf6f3ee, roughness: 1 }), .013, .05)],
+	['antler', '사슴 뿔', (D, c) => { const g = new THREE.Group(), m = std({ color: c, roughness: .6 }), band = std({ color: 0xa81018, roughness: .6 }), T = D.top - D.eyeY + .004, P = []; for (let i = 0; i <= 12; i++) { const a = Math.PI * i / 12; P.push([-Math.cos(a) * (D.ear + .006), -.004 + Math.sin(a) ** .8 * T, D.cz + .012]); } g.add(new THREE.Mesh(tube(P, .0055, 48), band)); for (const s of [-1, 1]) for (const [q, r] of [[[[.045, .0, 0], [.075, .06, .0], [.105, .125, -.015], [.098, .19, -.01]], .0085], [[[.075, .06, 0], [.12, .085, .018], [.138, .12, .022]], .0065], [[[.1, .118, -.012], [.142, .15, -.02], [.15, .185, -.015]], .006]]) g.add(new THREE.Mesh(tube(q.map(([x, y, z]) => [s * x, T - .012 + y, D.cz + .012 + z]), r, 16), m)); return g; }],
+	['tree', '트리 모자', (D, c) => { const g = new THREE.Group(), green = std({ color: 0x14602e, roughness: 1 }), ball = std({ color: c, metalness: .6, roughness: .25 }), y0 = .045, H = D.top - D.eyeY + .2 - y0; for (let j = 0; j < 4; j++) { const k = 1 - j * .22, o = new THREE.Mesh(fluffy(new THREE.ConeGeometry(1, H * .46, 40, 4, true), .02), green); o.scale.set((D.rx + .05) * k, 1, (D.rz + .055) * k); o.position.set(0, y0 + H * (.2 + j * .22), D.cz); g.add(o); for (let i = 0; i < 7 - j; i++) { const a = i / (7 - j) * 6.283 + j, b = new THREE.Mesh(new THREE.SphereGeometry(.0125, 10, 8), ball); b.position.set(Math.sin(a) * (D.rx + .045) * k * .93, y0 + H * (.2 + j * .22) - H * .19, D.cz + Math.cos(a) * (D.rz + .05) * k * .93); g.add(b); } } const s = new THREE.Mesh(new THREE.OctahedronGeometry(.032, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffc84a).multiplyScalar(1.8), toneMapped: false })); s.scale.set(1, 1.3, .6); s.position.set(0, y0 + H * 1.12, D.cz); g.add(s); return g; }, 'all'], // the last field: locked until S.xmas has it
 ];
-const OVER_HAIR = new Set(['crown', 'horns', 'halo', 'bottle']); // these sit on the hair, so none of it is cut away
+const OVER_HAIR = new Set(['crown', 'horns', 'halo', 'bottle', 'antler']); // these sit on the hair, so none of it is cut away
 const STAR = (a, w) => { const R = w * 1.12, r = R * .5, d = Math.abs(((a - Math.PI / 2) / (Math.PI * .4) % 1 + 1.5) % 1 - .5) * Math.PI * .4, k = R * r * Math.sin(Math.PI / 5) / (R * Math.sin(d) + r * Math.sin(Math.PI / 5 - d)); return [Math.cos(a) * k, Math.sin(a) * k]; };
 const HEART = (a, w) => [w * Math.sin(a) ** 3, w / 16 * (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a) + 2)];
+// a full white beard with a moustache; hangs from ear to ear
+function beard(D, c) {
+	const g = new THREE.Group(), m = std({ color: c, roughness: 1 }), n = 40, rows = 12, pos = [], idx = [], A = 1.42;
+	for (let j = 0; j <= rows; j++) for (let i = 0; i <= n; i++) {
+		const u = i / n * 2 - 1, a = u * A, t = j / rows, f = Math.cos(u * Math.PI / 2), hi = -.088 + .078 * Math.pow(Math.abs(u), 1.5), lo = -.055 - .165 * Math.pow(f, .75), y = hi + (lo - hi) * t, tuck = t > .5 ? 1 - .34 * (t - .5) * 2 * (1 - .35 * f) : 1, puff = .016 * Math.sin(Math.min(1, t * 1.25) * Math.PI) * (.4 + f), curl = Math.sin(u * 34 + t * 9) * .0035 * t;
+		pos.push(Math.sin(a) * (D.rx + .006 + puff + curl) * (.93 + .07 * (1 - t)) * tuck, y, D.cz + Math.cos(a) * (D.rz * .97 + .008 + puff + curl) * tuck + (j === rows ? -.004 : 0));
+	}
+	for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + n + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+	const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); q.setIndex(idx); q.computeVertexNormals(); g.add(new THREE.Mesh(q, m));
+	for (const s of [-1, 1]) { const o = new THREE.Mesh(fluffy(new THREE.SphereGeometry(1, 18, 12), .08), m); o.scale.set(.034, .0125, .013); o.position.set(s * .026, -.064, D.front + .004 - .004); o.rotation.set(0, s * .42, -s * .28); g.add(o); } return g;
+}
+const CHIN = [['beard', '산타 수염', beard]]; // no two things worn may share an id: item() keeps the shapes by it
 function cuff(D, y, high, grow, spikes) {
 	const n = 80, pos = [], idx = []; for (let q = 0; q < 4; q++) for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2, up = q === 1 || q === 2, out = q < 2 ? 0 : .003, t = spikes ? Math.abs(((i / n * 8) % 1) - .5) * 2 : 1, k = grow + out; pos.push(Math.sin(a) * (D.rx + k), y(a) + (up ? high * (spikes ? .45 + .55 * t : 1) : 0), D.cz + Math.cos(a) * (D.rz + k)); }
 	for (let q = 0; q < 3; q++) for (let i = 0; i < n; i++) { const a = q * (n + 1) + i, b = a + n + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
@@ -157,7 +172,7 @@ export const EARS = [
 	['phones', '헤드폰', (D, c) => { const g = new THREE.Group(), m = std({ color: c, roughness: .4 }), k = std({ color: 0x17181a, roughness: .9 }), x = D.ear + .012, T = D.top - D.eyeY + .016, P = []; for (let i = 0; i <= 12; i++) { const a = Math.PI * i / 12; P.push([-Math.cos(a) * x * (1 + .06 * Math.sin(a)), -.008 + Math.sin(a) ** .8 * T, D.cz + .004]); } g.add(new THREE.Mesh(tube(P, .0055, 48), m)); for (const s of [-1, 1]) for (const [r, d, o, q] of [[.031, .014, .006, k], [.028, .012, .017, m]]) { const e = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d, 28), q); e.rotation.z = Math.PI / 2; e.scale.z = .85; e.position.set(s * (D.ear + o - .002), -.014, D.cz + .004); g.add(e); } return g; }],
 	['studs', '귀걸이', (D, c) => { const g = new THREE.Group(), m = std({ color: c, metalness: 1, roughness: .15 }); for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.TorusGeometry(.007, .0011, 8, 22), m); e.position.set(s * (D.ear - .004), -.046, D.cz + .016); e.rotation.y = Math.PI / 2; g.add(e); } return g; }],
 ];
-export const WORN = [['hat', '모자', HATS, '#24324a'], ['glasses', '안경', GLASSES, '#16171a'], ['ears', '귀', EARS, '#d8d8dc']];
+export const WORN = [['hat', '모자', HATS, '#24324a'], ['glasses', '안경', GLASSES, '#16171a'], ['ears', '귀', EARS, '#d8d8dc'], ['chin', '수염', CHIN, '#f4f1ec']];
 
 // put on what is listed, e.g. { hat: ['cap', '#b03030'] }; rebuilds only what changed
 export function dress(h, w = {}) {
@@ -213,8 +228,8 @@ function helmet(D, plate, light, dark) {
 }
 const CW = 8, CH = 10, CAPE = 1.02; // cape: columns, rows, length in metres
 // what turns the racing suit into Santa's: a cap with a fur band on the helmet, fur at the neck, the wrists and the boots
-function santaCap(D, red, fur) {
-	const g = new THREE.Group(), rx = D.rx + .034, rz = D.rz + .038, y0 = .062, add = (geo, m) => { const o = new THREE.Mesh(geo, m); o.castShadow = true; g.add(o); return o; };
+function santaCap(D, red, fur, grow = .034, y0 = .062) {
+	const g = new THREE.Group(), rx = D.rx + grow, rz = D.rz + grow + .004, add = (geo, m) => { const o = new THREE.Mesh(geo, m); o.castShadow = true; g.add(o); return o; };
 	add(fluffy(new THREE.TorusGeometry(1, .17, 14, 72).scale(rx, rz, .15).rotateX(Math.PI / 2), .006).translate(0, y0, D.cz), fur);
 	const pos = [], idx = [], n = 28, m = 18, top = D.top - D.eyeY + .03, tip = [.13, top + .015, D.cz - rz - .075]; // from the band up over the crown, then the point falls back and to the side
 	for (let j = 0; j <= m; j++) { const t = j / m, q = t < .4 ? 0 : (t - .4) / .6, up = y0 + (top + .055 - y0) * Math.sin(Math.min(1, t / .55) * Math.PI / 2), cy = up + (tip[1] - .05 - up) * q * q, cx = tip[0] * q * q, cz = D.cz + (tip[2] - D.cz) * q, k = Math.pow(1 - t, .62) * (1 + .05 * Math.sin(t * 24)) + .06 * t; for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2; pos.push(cx + Math.sin(a) * rx * k, cy + Math.cos(a) * rz * k * q * .6, cz + Math.cos(a) * rz * k * (1 - q * .5)); } }

@@ -34,7 +34,7 @@ export function createTrips(c) {
 		prompt: () => fair.prompt() || xmas.prompt() || rally.prompt() || raid.prompt(),
 		icons: () => [...xmas.icons(), ...rally.icons(), ...raid.icons(), ...jump.icons()],
 		app(id) { if (id === 'xmas') { xmas.app(); return true; } if (id !== 'todo') return false; const sc = c.phonePage('할 거리', '누르면 가는 길을 지도에 표시해요.'); for (const [t, d, q] of LIST()) c.phoneBtn(sc, t, d, null, true, () => { c.setWaypoint(null); c.setWaypoint(q.x, q.z); c.closePhone(); c.toast(`🧭 ${t} 길을 표시했어요`); }); return true; },
-		get busy() { return xmas.racing || raid.on || rally.on || fair.on || jump.on; },
+		get busy() { return xmas.racing || xmas.fighting || raid.on || rally.on || fair.on || jump.on; },
 		stop() { xmas.stop(); raid.stop(); rally.stop(); fair.stop(); jump.stop(); },
 	};
 }

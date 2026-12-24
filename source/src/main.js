@@ -119,7 +119,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.40.0 「황금 젖병을 찾아라」';
+const GAME_VERSION = 'v2.41.0 「크리스마스 도시」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -741,7 +741,7 @@ async function buildEverything() {
 		cars, Car, board: c => boardCar(c), spawnTraffic, online, army: () => modes.locals.army, alarm: g => modes.locals.alarm(g), eject: () => craft.eject, raySolids, aimRay, tracer, night: () => night.value,
 		tone: sfxTone, thud: sfxThud, sfx: f => sfxTone(f, .16, 'sine', .1), shotSound: at => sfxShot('pistol', .35, 'pistol', true, at), snap: () => { camState.snap = true; }, shake: v => { game.shake = Math.max(game.shake || 0, v); },
 		marker: (x, y, z, col) => markers.push(makeMarker(new V3(x, y, z), col, 'trip')),
-		leave: () => exitCar(true), wear: on => { S.eventSuit = on ? 'santa' : null; fitting?.refresh(); save(); toast(on ? '🎅 산타 레이서 슈트를 입었어요' : '슈트를 벗었어요'); }, hold: type => selectWeapon(MD.WEAPONS.findIndex(w => w.type === type)),
+		npcs, ai: () => ai, light: isMobile || isLow(), leave: () => exitCar(true), wear: on => { S.eventSuit = on ? 'santa' : null; fitting?.refresh(); save(); toast(on ? '🎅 산타 레이서 슈트를 입었어요' : '슈트를 벗었어요'); }, hold: type => selectWeapon(MD.WEAPONS.findIndex(w => w.type === type)),
 		reward: () => { const i = MD.WEAPONS.findIndex(w => w.type === 'gift'), w = MD.WEAPONS[i]; S.weapons[i] = true; S.ammo[i] = { mag: w.cap, res: w.reserve }; S.eventSuit = 'santa'; fitting?.refresh(); },
 	});
 	setupGangs();
@@ -1189,7 +1189,7 @@ function updateNPC(n, dt) {
 	n.lag = (n.lag || 0) + dt; n.tick = (n.tick ?? (rand() * 8) | 0) + 1;
 	if (n.tick % skip) return;
 	const lag = Math.min(n.lag, .25); n.lag = 0;
-	ai.live(n, lag);
+	if (!n.snow || !trips?.xmas.npc(n, lag)) ai.live(n, lag); // snowball fights: xmascity.js
 	if (!n.cop && !SP.inSpace(player.pos.x) && n.pos.distanceTo(player.pos) > 180) placeNPC(n, player.pos);
 	const busy = n.cop || n.hostile > 0, vis = dc < (busy ? 90 : isMobile ? 45 : 75) && (n.near || busy);
 	n.model.visible = vis;
@@ -1661,7 +1661,7 @@ function phoneApp(id) {
 		phoneBtn(sc, '수배 해제', '경찰이 추격을 멈추고 돌아갑니다', fee || null, !!game.wanted && !game.heist, () => { game.wanted = 0; game.heat = 0; for (const c of [...cars]) if (c.police && c !== player.car) { c.ai && (c.ai.mode = 'idle'); c.siren = false; } toast('수배 해제 · 변호사 처리 완료'); phoneApp('lawyer'); });
 	} else if (id === 'ammo') {
 		const sc = phonePage('탄약 배달', '가진 총 탄약을 가득 채워 드립니다 (배달비 포함 2배 가격).');
-		MD.WEAPONS.forEach((w, i) => { if (!S.weapons[i] || !w.cap || w.dev) return; const pr = Math.round(w.price * .3); phoneBtn(sc, w.name, `${S.ammo[i].mag} / ${S.ammo[i].res}`, pr, true, () => { S.ammo[i] = { mag: weaponCap(i), res: w.reserve }; toast(`${w.name} 탄약 배달 완료`); phoneApp('ammo'); }); });
+		MD.WEAPONS.forEach((w, i) => { if (!S.weapons[i] || !w.cap || w.dev || w.season) return; const pr = Math.round(w.price * .3); phoneBtn(sc, w.name, `${S.ammo[i].mag} / ${S.ammo[i].res}`, pr, true, () => { S.ammo[i] = { mag: weaponCap(i), res: w.reserve }; toast(`${w.name} 탄약 배달 완료`); phoneApp('ammo'); }); });
 	} else if (id === 'jobs') {
 		const sc = phonePage('일자리', `한 번 근무에 보통 $12,000~25,000. 시급은 게임 1시간(실제 1분)마다, 최대 6시간치까지. 누적 근로소득 ${fmt(S.jobEarned || 0)}`);
 		if (game.gig) phoneBtn(sc, `근무 중: ${game.gig.T.title}`, `${game.gig.i + 1}/${game.gig.stops.length} 단계 · 근무 취소하려면 누르세요`, 0, true, () => { endGig(false); phoneApp('jobs'); });
@@ -2358,7 +2358,7 @@ const bombSfx = { gift: () => { sfxThud(.7); sfxTone(1318, .16, 'sine', .09); sf
 const boomCtx = {
 	S, scene, camera, cars, npcs, game, keys, mouse, player: () => player, weapon: () => weapon(), get online() { return online; }, shootRay, normalAt: estimateNormal, groundY, floorY, blast, blastFx, hurtPlayer, killNPC, crime, aimRay, muzzle: muzzleWorld, toast, spark,
 	wall: (o, d, max) => raySolids(o, d, max), friendly: r => friendly(r), attack: () => guard.drop(), touch: () => isTouch, blood: bloodPuff,
-	flame: fireBlob, smoke, tone: sfxTone, thud: sfxThud, boom: sfxBoom, glass: p => sfxGlass(clamp(1 - p.distanceTo(camera.position) / 60, 0, .8)), shot: k => bombSfx[k]?.(), nuke: (p, w) => dev.nuke(p, w), hole: (p, w) => dev.hole(p, w), paper: (...a) => trips?.xmas.paper.burst(...a), wreck: (o, quiet) => { if (o.wrecked) return; guarded('explodeCar', () => explodeCar(o, quiet)); o.wrecked = true; }, breakAt: (p, r) => fxi.blast(p, r),
+	flame: fireBlob, smoke, tone: sfxTone, thud: sfxThud, boom: sfxBoom, glass: p => sfxGlass(clamp(1 - p.distanceTo(camera.position) / 60, 0, .8)), shot: k => bombSfx[k]?.(), nuke: (p, w) => dev.nuke(p, w), hole: (p, w) => dev.hole(p, w), paper: (...a) => trips?.xmas.paper.burst(...a), snow: (p, ghost) => trips?.xmas.snow(p, ghost), wreck: (o, quiet) => { if (o.wrecked) return; guarded('explodeCar', () => explodeCar(o, quiet)); o.wrecked = true; }, breakAt: (p, r) => fxi.blast(p, r),
 	shake: v => { game.shake = Math.max(game.shake || 0, v); },
 	get puffTex() { return smokeTex; },
 	knock: (n, dir, power, t = 2.6) => { MO.bodyHit(n, null, dir, power); if (n.hp > 0) n.fall = Math.max(n.fall, t); }, knockMe: (dir, power) => { MO.bodyHit(player, null, dir, power); knockPlayer(2.6); },
@@ -3142,7 +3142,7 @@ function openShop(kind) {
 	} else {
 		$('shopTitle').textContent = '총포사 · 사격장'; $('shopSub').textContent = '무기를 사면 번호 키(가진 순서), Q/E, TAB 또는 휠로 바꿀 수 있습니다. 사격장 안에서 쏘는 건 범죄가 아닙니다.';
 		MD.WEAPONS.forEach((w, i) => {
-			if (!i || w.dev || w.limited && !S.weapons[i]) return;
+			if (!i || w.dev || w.limited && !S.weapons[i] || w.season) return;
 			if (w.proj && !w.limited && !MD.WEAPONS[i - 1].proj) { const h = document.createElement('div'); h.className = 'shopHead'; h.textContent = '💣 폭발물'; list.append(h); }
 			const owned = S.weapons[i], mel = w.base === 'melee';
 			if (owned && mel) return; // nothing to refill
@@ -5130,7 +5130,7 @@ const disasters = createDisasters({
 	waterFx, splash: sfxSplash, toast, inside: () => !!game.inside, away: () => SP.inSpace(camera.position.x), isMobile, night: () => night.value,
 });
 const ai = createAI({
-	game, npcs, cars, camera, scene, S, MD, isMobile, player: () => player, gunOut: () => !['fist', 'melee'].includes(weapon().base), firstPerson: () => S.view === 'first',
+	game, npcs, cars, camera, scene, S, MD, isMobile, player: () => player, gunOut: () => !['fist', 'melee'].includes(weapon().base) && !weapon().season, firstPerson: () => S.view === 'first',
 	get rescue() { return rescue; }, nearestNode, neighbors, nodeXZ, signalGreen, spawnTraffic, placeNPC, civFight, addWanted, npcGun, tracer, muzzleFlash, sfxShot, hurtPlayer, groundY, voice: AIVOICE,
 	horn: v => { if (snd.horn(v)) return; sfxTone(330, .3, 'square', .05 * v); sfxTone(415, .3, 'square', .045 * v); },
 	newHuman: look => { const n = new Human(look, 0, 0); LOD.lazyModel(n.model); return n; },

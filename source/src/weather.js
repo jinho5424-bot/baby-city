@@ -4,6 +4,7 @@
 // weather an admin sets by hand reaches everybody and wins until it is over (shared.js).
 import * as THREE from 'three';
 import { setSnow } from './snowcover.js';
+import { season } from './xmaskit.js';
 
 const rand = Math.random, clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 // sun, fog, grey: light and haze. cover, dark: clouds on ultra. rain: 0 none, 1, 2 pouring. snow: 0..1. wind: 1 = 30 m/s.
@@ -23,6 +24,7 @@ export const WX = {
 };
 const ODDS = [['clear', 34], ['cloudy', 14], ['rain', 11], ['fog', 5], ['storm', 5], ['snow', 6], ['blizzard', 5], ['typhoon', 6], ['flood', 5], ['tornado', 5], ['quake', 4]];
 const TAME = { blizzard: 'snow', typhoon: 'storm', flood: 'rain', tornado: 'cloudy', quake: 'cloudy' }; // with disasters switched off
+const xmas = season(); for (const o of ODDS) if (xmas && o[0] === 'snow') o[1] = 34; // more snow at Christmas
 const draw = r => { r *= ODDS.reduce((a, o) => a + o[1], 0); for (const [k, w] of ODDS) if ((r -= w) < 0) return k; return 'clear'; };
 const turn = a => Math.atan2(Math.sin(a), Math.cos(a)); // the short way round
 const SLOT = 600; // online the weather changes every ten minutes

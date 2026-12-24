@@ -15,6 +15,7 @@ const PROJ = {
 	shell40: { v: 46, up: 1.5, r: .04, fuse: 6, touch: true, model: 'p_shell40' },
 	rocket: { v: 58, up: 0, r: .06, fuse: 6, touch: true, fly: true, smoke: true, model: 'p_rocket' },
 	gift: { v: 44, up: 2.2, r: .09, fuse: 5, touch: true, model: 'p_gift', paper: true },
+	snow: { v: 25, up: 2.6, r: .05, fuse: 5, touch: true, model: 'snowball', soft: true },
 	hole: { v: 75, up: 1, r: .1, fuse: 4, touch: true, model: 'p_hole' },
 	nuke: { v: 420, up: 1, r: .16, fuse: 5, touch: true, smoke: true, model: 'p_nuke' },
 };
@@ -106,6 +107,7 @@ export function createExplosives(c) {
 	const dir = new V3();
 	function end(s) {
 		c.scene.remove(s.m);
+		if (s.P.soft) { c.snow(s.p, s.ghost); return; } // hurts nobody (xmascity.js)
 		if (s.kind === 'molotov') { burn(s.p.clone(), !s.ghost, s.from); return; }
 		if (s.P.paper) { c.paper(s.p, 90, 10, 5); c.paper(s.p, 50, 14, 2, 1, 0xffd23a); }
 		if (s.ghost) return; // the owner's blast arrives as its own message

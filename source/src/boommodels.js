@@ -95,6 +95,7 @@ export const BOOM_MODELS = {
 		return [0, .08, .4];
 	},
 	p_gift(p, h) { p.add('xmasRed', h.rbox(.2, .18, .2, .012), [0, 0, 0]); p.add('white', h.box(.036, .186, .206), [0, 0, 0]); p.add('white', h.box(.206, .186, .036), [0, 0, 0]); for (const s of [-1, 1]) p.add('white', h.ring(.036, .011), [s * .04, .11, 0], [0, .3 * s, s * .7], [1.3, .8, 1.6]); return [0, 0, .1]; },
+	snowball(p, h) { p.add('fur', h.sph(.05, 14, 10), [0, 0, 0]); p.add('fur', h.sph(.03, 10, 8), [.022, .02, .018]); p.add('fur', h.sph(.028, 10, 8), [-.024, -.012, .02]); return [0, 0, .06]; },
 	p_hole(p, h) { p.add('gunBlack', h.sph(.09, 20, 14), [0, 0, 0]); p.add('neon', h.ring(.12, .012), [0, 0, 0]); return [0, 0, .1]; },
 	zap(p, h) {
 		p.add('white', h.rbox(.05, .08, .3, .016), [0, .04, .02]); h.bar(p, 'gunBlack', .012, .34, .32, .05);

@@ -13,12 +13,12 @@ const SW = {
 };
 const TABS = [['who', '캐릭터'], ['color', '색'], ['body', '체형'], ['face', '얼굴'], ['worn', '액세서리'], ['glow', '✨ 관리자']];
 
-const OWN_COL = { crown: '#e8c050', aviator: '#e8c050', studs: '#e8c050', bonnet: '#f2b9cf', horns: '#b3121a', halo: '#ffe08a', bottle: '#e8b22a', heart: '#d83a60', star: '#e8b22a' }; // what a thing looks best in at first
+const OWN_COL = { crown: '#e8c050', aviator: '#e8c050', studs: '#e8c050', bonnet: '#f2b9cf', horns: '#b3121a', halo: '#ffe08a', bottle: '#e8b22a', heart: '#d83a60', star: '#e8b22a', santa: '#b3121a', antler: '#7a4e2c', tree: '#e8c050' }; // what a thing looks best in at first
 export function createFitting(c) { // c: { S, $, save, toast, renderer, scene, player(), isOpen(), has(key), how(key) }: has / how: is a reward won, and how to win it
 	const { S } = c;
 	let tab = 'who', view = null, box = null, wanted = -1, turn = .3, close = false, stopSave = 0;
 	const body = () => S.avatar ?? 0, look = () => { const L = (S.looks ||= {})[body()] ||= {}; L.c ||= {}; L.s ||= {}; L.w ||= {}; return L; };
-	const sup = () => !!(S.admin && S.superDev), own_ = k => k === 'santa' ? !!S.xmas?.won : c.has(k), worn1 = () => sup() && S.devSuit || S.eventSuit && own_(S.eventSuit) && S.eventSuit || null, code = () => CU.encode(S.looks?.[body()], sup() ? S.glow : null, worn1());
+	const sup = () => !!(S.admin && S.superDev), own_ = k => k === 'santa' ? !!S.xmas?.won : c.has(k), free = k => k === 'tree' ? !!S.xmas?.all : c.has(k), worn1 = () => sup() && S.devSuit || S.eventSuit && own_(S.eventSuit) && S.eventSuit || null, code = () => CU.encode(S.looks?.[body()], sup() ? S.glow : null, worn1());
 	let sent = '', dirty = true, worn_ = null; const text = () => { if (dirty || worn_ !== worn1()) { sent = code(); dirty = false; worn_ = worn1(); } return sent; };
 	const changed = () => { dirty = true; clearTimeout(stopSave); stopSave = setTimeout(c.save, 300); };
 	const el = (t, cls, html, up) => { const e = document.createElement(t); if (cls) e.className = cls; if (html != null) e.innerHTML = html; up?.append(e); return e; };
@@ -81,10 +81,11 @@ export function createFitting(c) { // c: { S, $, save, toast, renderer, scene, p
 		el('div', 'shopHead', '한정판 코스튬', box);
 		if (won.length) { const q = el('div', 'fitP', null, box), on = won.some(([k]) => k === S.eventSuit); el('button', on ? '' : 'on', '벗기', q).onclick = () => { S.eventSuit = null; changed(); draw_(); }; for (const [k, n] of won) el('button', S.eventSuit === k ? 'on' : '', n, q).onclick = () => { S.eventSuit = k; changed(); draw_(); }; }
 		for (const [k, n] of EV) if (!own_(k)) el('p', 'fitN', `🔒 ${n} · ${k === 'santa' ? '크리스마스 레이스를 제한 시간 안에 완주하면' : c.how(k)} 받아요.`, box);
+		if (season()) { const q = el('div', 'fitP', null, box); el('button', '', '🎅 산타 옷 한 벌 입기', q).onclick = () => { const L = look(); L.c.top = L.c.bottom = '#a80f18'; L.c.shoes = '#1b1715'; L.w.hat = ['santa', '#b3121a']; L.w.chin = ['beard', '#f4f1ec']; changed(); draw_(); }; }
 		for (const [k, n, T, d] of CU.WORN) {
 			const now = look().w[k]; el('div', 'shopHead', n, box); const r = el('div', 'fitP', null, box);
 			el('button', now ? '' : 'on', '없음', r).onclick = () => { delete look().w[k]; changed(); draw_(); };
-			for (const [id, name] of T) { const got = c.has(id); el('button', now?.[0] === id ? 'on' : '', got ? name : `🔒 ${name}`, r).onclick = () => { if (!got) { c.toast(`🔒 ${name} · ${c.how(id)} 받아요`); return; } look().w[k] = [id, OWN_COL[id] || (OWN_COL[now?.[0]] ? d : now?.[1] || d)]; changed(); draw_(); }; }
+			for (const [id, name] of T) { const got = free(id); el('button', now?.[0] === id ? 'on' : '', got ? name : `🔒 ${name}`, r).onclick = () => { if (!got) { c.toast(`🔒 ${name} · ${id === 'tree' ? '크리스마스 선물 상자 30개를 모두 찾으면' : c.how(id)} 받아요`); return; } look().w[k] = [id, OWN_COL[id] || (OWN_COL[now?.[0]] ? d : now?.[1] || d)]; changed(); draw_(); }; }
 			if (now) colours('', now[1], ['#16171a', '#e9e6df', '#b03030', '#24324a', '#3f8a5a', '#e8c050', '#e07aa8'], v => { look().w[k] = [now[0], v]; }, false);
 		}
 	}
@@ -104,7 +105,7 @@ export function createFitting(c) { // c: { S, $, save, toast, renderer, scene, p
 		const L = look(), pick = a => a[Math.random() * a.length | 0], maybe = q => Math.random() < q; L.c = {}; L.s = {}; L.w = {};
 		for (const k of ['top', 'bottom', 'shoes', 'hair']) if (maybe(.75)) L.c[k] = pick(SW[k]);
 		for (const [k] of CU.SHAPES) { const v = Math.round((Math.random() + Math.random() - 1) * 8) / 10; if (v) L.s[k] = v; }
-		for (const [k, , T, d] of CU.WORN) if (maybe(.4)) { const id = pick(T.filter(q => c.has(q[0])))[0]; L.w[k] = [id, maybe(.5) ? OWN_COL[id] || d : pick(SW.top)]; }
+		for (const [k, , T, d] of CU.WORN) if (k !== 'chin' && maybe(.4)) { const id = pick(T.filter(q => free(q[0])))[0]; L.w[k] = [id, maybe(.5) ? OWN_COL[id] || d : pick(SW.top)]; }
 	}
 
 	// ---------------------------------------------------------------- preview: drawn by the game's own renderer just before the game picture, then copied

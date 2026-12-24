@@ -696,6 +696,7 @@ export const WEAPONS = [
 	{ name: '블랙홀 발사기', type: 'blackhole', base: 'launcher', proj: 'hole', cap: 3, reserve: 60, rate: .8, reloadT: 2, dmg: 4000, blast: 55, range: 400, price: 0, recoil: .25, dev: true, desc: '주변을 전부 빨아들인 뒤 터져요' },
 	// limited editions: won in an event (xmas.js), never sold or handed out by a code; they stay in the save. New weapons go below: saves go by the place in this list
 	{ name: '선물 대포', type: 'gift', base: 'launcher', proj: 'gift', cap: 12, reserve: 60, rate: .32, auto: true, reloadT: 1.7, dmg: 190, blast: 8, range: 220, price: 0, recoil: .1, limited: true, desc: '한정판 · 선물 상자가 날아가 폭죽과 함께 터져요' },
+	{ name: '눈덩이', type: 'snowball', base: 'throw', proj: 'snow', cap: 1, reserve: 99, rate: .3, auto: true, reloadT: .3, dmg: 0, blast: 0, range: 45, price: 0, limited: true, season: true, desc: '맞으면 시민들이 눈싸움을 받아 줘요' },
 ];
 // one hand holds it: no left hand on the barrel
 export const oneHanded = base => base === 'pistol' || base === 'melee' || base === 'throw';
