@@ -171,7 +171,7 @@ export function createBusiness(c) {
 
 	// ------------------------------------------------ things that happen
 	let next = 240, rob = null;
-	const calm = () => !c.quiet() && !game.heist && !game.gig && !game.job && !game.wanted && !game.inside && !game.ride && !game.race && !game.fishing && !c.player().dead && S.tutorialDone;
+	const calm = () => !c.quiet() && !game.heist && !game.story && !game.gig && !game.job && !game.wanted && !game.inside && !game.ride && !game.race && !game.fishing && !c.player().dead && S.tutorialDone;
 	function event(kind) {
 		const m = mine(); if (!m.length) return false; const pick = l => l[(Math.random() * l.length) | 0];
 		kind ||= pick(['rush', 'rush', 'broke', 'rob']);

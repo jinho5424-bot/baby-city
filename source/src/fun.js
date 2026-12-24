@@ -14,6 +14,7 @@ export function createFun(ctx) {
 		const p = ctx.player(), c = p.car;
 		if (!c) { toast('차에 탄 상태에서 시작하세요'); return; }
 		if (G().race) { toast('이미 레이스 중이에요'); return; }
+		if (G().story) { toast('스토리 미션을 먼저 끝내세요'); return; }
 		let [i, j] = ctx.nearestNode(c.pos.x, c.pos.z), prev = null;
 		const cps = [];
 		for (let k = 0; cps.length < 7 && k < 200; k++) {
@@ -206,7 +207,7 @@ export function createFun(ctx) {
 		row(gearOk(), '2. 장비', '총 4종 이상 + 방탄복(편의점)을 갖추세요.');
 		row(!!P.scout, '3. 정찰', `폰 드론을 날려 ${P.place} 은행 50m 안까지 접근하세요.`, () => { ctx.setWaypoint(null); ctx.setWaypoint(P.tx, P.tz); toast('정찰 목표를 지도에 표시했어요'); });
 		const ready = P.car && gearOk() && P.scout;
-		const go = document.createElement('button'); go.className = 'btn'; go.textContent = ready ? '🚨 작전 개시' : '준비가 끝나면 작전을 시작할 수 있어요'; go.disabled = !ready || !!G().heist;
+		const go = document.createElement('button'); go.className = 'btn'; go.textContent = ready ? '🚨 작전 개시' : '준비가 끝나면 작전을 시작할 수 있어요'; go.disabled = !ready || !!G().heist || !!G().story;
 		go.onclick = () => {
 			ctx.closeShop();
 			ctx.startHeist({ id: 'bank', title: '응애 중앙은행 대작전', pay: BIG_PAY, stars: 5, desc: '' });
