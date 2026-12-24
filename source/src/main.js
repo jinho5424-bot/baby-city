@@ -50,6 +50,8 @@ import { createModes } from './modes.js';
 import { createSpawnGuard } from './spawnguard.js';
 import { createAI } from './ai.js';
 import { createRiders } from './riders.js';
+import { createCrowd } from './crowd.js';
+import { createFlow } from './flow.js';
 import { createRescue } from './rescue.js';
 import { createWild } from './wild.js';
 import { createNames } from './names.js';
@@ -121,7 +123,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.42.0 「패드를 잡아라」';
+const GAME_VERSION = 'v2.44.0 「비 오는 거리의 사람들」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -642,6 +644,8 @@ function onEscape() {
 // ================================================================ game state
 const game = { started: false, time: 0, paused: false, fading: false, wanted: 0, heat: 0, lastSeen: 0, escape: 0, crimeFlash: 0, job: null, dead: false, hurt: 0, msgT: 0, hitMark: 0 };
 const cars = [], npcs = [], effects = [], decals = []; let marks = null; // tyre marks
+let flow = null, crowd = null; const crowdList = []; // the traffic and the walking crowd further off (flow.js, crowd.js)
+const DENSITY = () => ({ min: .5, low: .65, medium: .8, high: 1, ultra: 1.15 })[S.quality] || 1; // how full the streets are, by graphics setting
 const AIVOICE = { fn: (n, kind) => snd.voice(n, kind) }; // (person, kind) => plays a spoken line
 let player, tutCar = null;
 const tut = { on: false, i: 0, look: 0, walk: 0, run: 0, jumps: 0, views: 0, hits: 0, photo: false, t: 0 };
@@ -1084,13 +1088,13 @@ class Human {
 		if (this.shot) { this.shot = false; MO.shot(this); }
 		if (this.gun?.visible) { extra.gun = 'pistol'; }
 		const near = this === player || this.model.userData.avOn || this.pos.distanceToSquared(camera.position) < 900;
-		if (near && AS.motion(this.model, { k: this.k, run: this.run, aim: this.aim, punch: this.punch, punchL: this.punchL, guard: this.guard, lean: this.lean, air: !this.onGround, dead: this.dead, fall: this.fall, fallDir: this.fallDir, down: this.down, limp: this.legHits > 0, crouch: this.crouch, handsUp: this.handsUp, cower: this.cower, phone: this.phone, hands: Array.isArray(this.hands) ? this.hands : undefined /* the player's .hands is the gun timeline (gunplay.js), not a place to hold on to */, swim: this.swim, near: this === player || this.pos.distanceToSquared(camera.position) < 100, ...extra }, this)) return;
+		if (near && AS.motion(this.model, { k: this.k, run: this.run, aim: this.aim, punch: this.punch, punchL: this.punchL, guard: this.guard, lean: this.lean, air: !this.onGround, dead: this.dead, fall: this.fall, fallDir: this.fallDir, down: this.down, limp: this.legHits > 0, crouch: this.crouch, handsUp: this.handsUp, cower: this.cower, phone: this.phone, brolly: this.brolly, talk: this.talk, hands: Array.isArray(this.hands) ? this.hands : undefined /* the player's .hands is the gun timeline (gunplay.js), not a place to hold on to */, swim: this.swim, near: this === player || this.pos.distanceToSquared(camera.position) < 100, ...extra }, this)) return;
 		if (this.dead || this.fall > 0) {
 			const f = this.dead ? Math.min(1, this.deadT * 2.5) : Math.sin(Math.min(1, this.fall) * Math.PI);
 			this.model.rotation.x = -f * Math.PI / 2 * (this.fallDir || 1);
 			this.model.position.y += f * .15;
 		}
-		MD.poseHuman(this.model, { t: this.walkT, k: this.k, run: this.run, aim: this.aim, pitch: extra.pitch, twoHand: extra.twoHand, yield: extra.yield, punch: this.punch, punchL: this.punchL, guard: this.guard, lean: this.lean, air: !this.onGround, sit: extra.sit, crouch: this.crouch, handsUp: this.handsUp, cower: this.cower, phone: this.phone });
+		MD.poseHuman(this.model, { t: this.walkT, k: this.k, run: this.run, aim: this.aim, pitch: extra.pitch, twoHand: extra.twoHand, yield: extra.yield, punch: this.punch, punchL: this.punchL, guard: this.guard, lean: this.lean, air: !this.onGround, sit: extra.sit, crouch: this.crouch, handsUp: this.handsUp, cower: this.cower, phone: this.phone, brolly: this.brolly });
 		if (this.model.userData.rig) AS.syncAvatar(this.model);
 	}
 }
@@ -1196,16 +1200,35 @@ function updateNPC(n, dt) {
 	const busy = n.cop || n.hostile > 0, vis = dc < (busy ? 90 : isMobile ? 45 : 75) && (n.near || busy);
 	n.model.visible = vis;
 	AS.wantAvatar(n.model, vis && dc < avDist() && (n.avOk || n.cop), n.avSeed, n.cop ? n.cop.team || AS.POLICE : null);
+	if (!vis && n.umbrella) n.umbrella.visible = false;
 	if (!vis) return;
 	humanLod(n.model, dc);
 	// far ones animate at half / third rate; people behind the camera only slide along
 	const every = busy || dc < 14 ? 1 : camFwd.x * (n.pos.x - camera.position.x) + camFwd.z * (n.pos.z - camera.position.z) < -4 ? 0 : dc < 28 ? 2 : 3;
 	n.lod = (n.lod || 0) + 1;
 	if (every && n.lod % every === 0) n.pose(); else n.model.position.copy(n.pos);
+	if (n.brolly || n.umbrella?.visible) brolly(n, n.brolly && dc < (isMobile ? 40 : 70));
 }
 // human LOD: tiny face/detail parts only up close, shadows only within mid range
 const camFwd = new V3();
 const avDist = () => isMobile ? 24 : 45; // realistic avatars within this range, low-poly stand-ins beyond
+// an open umbrella in the hand that holds things: kept upright whatever the hand does, the canopy over the head
+let BROLLY = null; const _bq = new THREE.Quaternion(), _bq2 = new THREE.Quaternion(), _bup = new THREE.Euler();
+function brolly(n, on) {
+	let u = n.umbrella;
+	if (!on) { if (u) u.visible = false; return; }
+	if (!u) {
+		BROLLY ||= { cap: new THREE.ConeGeometry(.56, .24, 16, 1, true), rib: new THREE.CylinderGeometry(.006, .006, .9, 5), hook: new THREE.TorusGeometry(.035, .007, 5, 10, Math.PI), metal: new THREE.MeshStandardMaterial({ color: 0x2a2a2a, metalness: .6, roughness: .35 }),
+			cloth: ['#111317', '#1c2638', '#3a1d22', '#22302a', '#5a5f66', '#1b1b1b', '#6b1f2a'].map(c => Object.assign(new THREE.MeshStandardMaterial({ color: c, roughness: .55, side: THREE.DoubleSide }), { name: 'kit:cloth' })) };
+		const B = BROLLY; u = n.umbrella = new THREE.Group(); u.name = 'umbrella';
+		const cap = new THREE.Mesh(B.cap, B.cloth[(n.avSeed || 0) % B.cloth.length]); cap.position.y = .96; cap.castShadow = true;
+		const pole = new THREE.Mesh(B.rib, B.metal); pole.position.y = .48; const hook = new THREE.Mesh(B.hook, B.metal); hook.position.set(.035, -.01, 0); hook.rotation.z = Math.PI;
+		u.add(cap, pole, hook); n.model.userData.handR.add(u); u.position.set(0, -.04, .02);
+	}
+	u.visible = true;
+	// upright in the world, turned with the body: undo the hand's own turn
+	u.parent.updateWorldMatrix(true, false); u.parent.getWorldQuaternion(_bq).invert(); _bq2.setFromEuler(_bup.set(0, n.yaw, 0)); u.quaternion.copy(_bq).multiply(_bq2);
+}
 function humanLod(m, d) {
 	const u = m.userData, near = isMobile || isLow() ? 9 : 15, wd = d < near * .7 ? 1 : 0, ws = d < (isMobile ? 18 : 30) ? 1 : 0;
 	if (u.avOn) { u.lodD = wd; AS.avatarShadow(m, !!ws); if (m !== player?.model) { const f = (isMobile || isLow() ? 6 : S.quality === 'ultra' ? 16 : 12) * (u.fine ? 1.2 : 1); u.fine = d < f; AS.detail(m, u.fine); } return; }
@@ -2842,7 +2865,7 @@ function updateViewModel(dt) {
 	if (o.right > 0 && G?.bolt) { const bz = G.bolt[2] - o.slide * G.stroke, up = o.boltUp; gr.lerp(_e3.set(G.bolt[0] - .005, G.bolt[1] + up * .045, bz), o.right); }
 	if (o.right > 0 && g.userData.knob) { gr.copy(_hr2.set(0, -.045, -.05)).lerp(_e3.copy(g.userData.knob).add(_e4.set(-.004, o.boltUp * .04, -o.slide * G.stroke)), o.right); }
 	// the arms of the player's own body when it is loaded (same sleeves and skin as in third person), else the drawn ones
-	let A = null; if (!vm.armsErr) try { A = FA.armsFor(player.model.userData.rig); if (A) FA.place(A.r, [gr.x, gr.y, gr.z], w.base === 'melee' ? _qm : GRIP.right, _e5.set(.19, -.25, .12).applyMatrix4(inv), eR, 1); } catch (e) { A = null; vm.armsErr = true; console.error('fp arms', e); } // a broken body falls back to the drawn arms for good
+	let A = null; if (!vm.armsErr) try { A = FA.armsFor(player.model.userData.rig); if (A) FA.place(A.r, [gr.x, gr.y, gr.z], w.base === 'melee' ? _qm : GRIP.right, _e5.set(.19, -.25, .12).applyMatrix4(inv), eR, 1, FP_ALIGN); } catch (e) { A = null; vm.armsErr = true; console.error('fp arms', e); } // a broken body falls back to the drawn arms for good
 	if (vm.fpA !== A) { vm.fpA?.group.removeFromParent(); vm.fpA = A; if (A) vm.group.add(A.group); }
 	const qR = w.base === 'melee' ? _qm : GRIP.right, sL = _e6.set(-.19, -.25, .12).applyMatrix4(inv);
 	vm.armR.visible = !A; if (!A) placeArm(vm.armR, [gr.x, gr.y, gr.z], qR, eR);
@@ -2854,6 +2877,7 @@ function updateViewModel(dt) {
 		GP.move(g, w.type, o, { kick: H.kick, spin: H.spin, empty: S.ammo[player.weapon].mag <= 0 });
 	}
 }
+const FP_ALIGN = { align: .26 }; // the gun hand's forearm runs in line with the hand, 15° below it, instead of bending the wrist up to 50-80° (fparms.js)
 const _vi = new THREE.Matrix4(), _e1 = new V3(), _e2 = new V3(), _e5 = new V3(), _e6 = new V3(), _e3 = new V3(), _e4 = new V3(), _hr2 = new V3(), _hr = new V3(), _qh = new THREE.Quaternion(), _qm = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -.5));
 
 // ================================================================ interactions, jobs, shops
@@ -4665,13 +4689,20 @@ function step(dt) {
 	guarded('fxi', () => fxi.update(dt));
 	// only the closest pedestrians are drawn (the rest keep walking unseen) so a 10x crowd stays smooth
 	if ((game.npcTick = (game.npcTick || 0) + 1) % 12 === 1) {
-		const cp = camera.position, cap = (isMobile || isLow() ? 22 : 48) * DETAIL[DR.level] * (S.quality === 'min' ? .6 : 1), avCap = (isMobile ? 8 : S.quality === 'medium' ? 14 : 24) * DETAIL[DR.level];
+		const cp = camera.position, cap = (isMobile || isLow() ? 28 : 64) * DETAIL[DR.level] * (S.quality === 'min' ? .6 : 1), avCap = (isMobile ? 8 : S.quality === 'medium' ? 14 : 24) * DETAIL[DR.level];
 		const order = npcs.map(n => [n, (n.pos.x - cp.x) ** 2 + (n.pos.z - cp.z) ** 2]).sort((a, b) => a[1] - b[1]);
 		order.forEach(([n], i) => { n.near = i < cap; n.avOk = i < avCap; });
 	}
 	camera.getWorldDirection(camFwd);
 	ai.frame(dt);
 	for (const n of [...npcs]) guarded('npc', () => updateNPC(n, dt));
+	guarded('flow', () => flow?.update(dt, night.value, !!game.inside || SP.inSpace(player.pos.x)));
+	guarded('crowd', () => { // everybody walking about who is not drawn one by one: the simple figures of crowd.js
+		if (!crowd) return; crowdList.length = 0; const cp = camera.position, far = (isMobile ? 200 : 300) ** 2, off = !!game.inside || SP.inSpace(player.pos.x);
+		crowd.mesh.visible = !off; if (off) return;
+		for (const n of npcs) if (!n.model.visible && !n.dead && !n.down && !n.fly && !n.bike && !n.held && !n.bed && n.model.parent === scene && (n.pos.x - cp.x) ** 2 + (n.pos.z - cp.z) ** 2 < far) crowdList.push(n);
+		crowd.update(crowdList, game.time);
+	});
 	living.update(dt); world.regions.update(performance.timeOrigin / 1000 % 86400 + performance.now() / 1000, dt, camera.position);
 	updatePolice(dt); guarded('rescue', () => { rescue.update(dt); for (const n of npcs) if (n.bed) rescue.onBed(n); });
 	for (const tg of world.targets) if (tg.reset > 0) { tg.reset -= dt; if (tg.reset <= 0) { tg.hp = 3; setTarget(tg, true); } }
@@ -4996,8 +5027,15 @@ function startGame() {
 		world.pois.tutDrive = new V3(world.pois.gunshop.x, 0, RZ[2] + 2.5);
 		// traffic + parked cars at the dealer
 		const palette = ['#ae4f43', '#496f8c', '#d3b46c', '#dad3bd', '#516956', '#6e576e', '#363e42', '#1d1f22', '#f2f2f0', '#8a1c1c'];
-		const nTraffic = isMobile ? 14 : 26, nPeople = isMobile ? 120 : 260;
+		const nTraffic = isMobile ? 14 : 26, nPeople = Math.round((isMobile ? 300 : 640) * DENSITY());
 		for (let i = 0; i < nTraffic; i++) { const types = ['hatch', 'sedan', 'suv', 'taxi', 'pickup', ['bike', 'scooter', 'cruiser'][(i / 10) | 0], 'sedan', 'van', 'hatch', 'taxi']; const c = new Car(types[i % types.length], types[i % types.length] === 'taxi' ? MD.VEHICLES.taxi.color : palette[(rand() * palette.length) | 0], 0, 0, 0, { ai: { mode: 'traffic' } }); spawnTraffic(c, true); }
+		// ten times the traffic: the rest drive as a flow further off and swap with real cars near the player (flow.js)
+		try {
+			const ftypes = ['hatch', 'sedan', 'suv', 'taxi', 'pickup', 'sedan', 'van', 'hatch', 'suv', 'sedan'].filter(t => MD.VEHICLES[t]);
+			flow = createFlow({ scene, cars, Car, player: () => player, camera, signalGreen, rand, types: ftypes, palette, vehicles: MD.VEHICLES, total: Math.round((isMobile ? 140 : 260) * DENSITY()) - nTraffic,
+				realCap: Math.round((isMobile ? 24 : 44) * Math.min(1, DENSITY())), rIn: isMobile ? 85 : 115, rFar: isMobile ? 240 : 340, onReal: c => fxi?.fix(c) });
+		} catch (e) { console.error('flow', e); flow = null; }
+		try { crowd = createCrowd(scene, nPeople); } catch (e) { console.error('crowd', e); crowd = null; }
 		const L = world.pois.dealerLot;
 		['sedan', 'pickup', 'hatch'].forEach((t, i) => { const c = new Car(t, MD.VEHICLES[t].color, L.x + 22 + i * 2.8 + 1.4, L.z, Math.PI, {}); c.hand = true; c.forSale = true; });
 		S.cars.forEach((t, i) => MD.VEHICLES[t] && spawnOwned(t, i)); // a car type from another version must not stop the game from starting
@@ -5014,7 +5052,7 @@ function startGame() {
 		game.started = true; blackbox?.start();
 		if (isMobile) { // the rest of the people and the downloaded models follow once the first pictures are drawn
 			setTimeout(onScreen, 1500);
-			const more = setInterval(() => { if (have >= nPeople) clearInterval(more); else addPerson(have++); }, 120);
+			const more = setInterval(() => { if (have >= nPeople) clearInterval(more); else addPerson(have++); }, 60);
 		}
 		canvas.focus();
 		lockPointer();
@@ -5158,8 +5196,9 @@ const disasters = createDisasters({
 	waterFx, splash: sfxSplash, toast, inside: () => !!game.inside, away: () => SP.inSpace(camera.position.x), isMobile, night: () => night.value,
 });
 const ai = createAI({
+	rain: () => weather.kind.rain || 0,
 	game, npcs, cars, camera, scene, S, MD, isMobile, player: () => player, gunOut: () => !['fist', 'melee'].includes(weapon().base) && !weapon().season, firstPerson: () => S.view === 'first',
-	get rescue() { return rescue; }, nearestNode, neighbors, nodeXZ, signalGreen, spawnTraffic, placeNPC, civFight, addWanted, npcGun, tracer, muzzleFlash, sfxShot, hurtPlayer, groundY, voice: AIVOICE,
+	get rescue() { return rescue; }, ghosts: () => flow?.ghosts() || [], nearestNode, neighbors, nodeXZ, signalGreen, spawnTraffic, placeNPC, civFight, addWanted, npcGun, tracer, muzzleFlash, sfxShot, hurtPlayer, groundY, voice: AIVOICE,
 	horn: v => { if (snd.horn(v)) return; sfxTone(330, .3, 'square', .05 * v); sfxTone(415, .3, 'square', .045 * v); },
 	newHuman: look => { const n = new Human(look, 0, 0); LOD.lazyModel(n.model); return n; },
 });

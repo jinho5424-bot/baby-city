@@ -113,6 +113,12 @@ export function place(a, p, q, sh, e, curl = 1, T = {}) {
 	_e.subVectors(e, _s); _e.addScaledVector(_d, -_e.dot(_d)); if (_e.lengthSq() < 1e-8) _e.set(0, -1, 0).addScaledVector(_d, -_d.y); _e.normalize();
 	const ca = Math.min(1, Math.max(-1, (L1 * L1 + d * d - L2 * L2) / (2 * L1 * d))), sa = Math.sqrt(1 - ca * ca);
 	_el.copy(_s).addScaledVector(_d, ca * L1).addScaledVector(_e, sa * L1);
+	if (T.align != null) { // the forearm in line with the hand, a little below it (as a wrist holds a grip), and the shoulder follows: it is out of sight
+		const t = T.align; _c.crossVectors(_a, _b).multiplyScalar(a.right ? 1 : -1); // towards the back of the hand: the elbow sits below the grip
+		_d.copy(_a).multiplyScalar(Math.cos(t)).addScaledVector(_c, Math.sin(t)).normalize(); // elbow -> wrist
+		_el.copy(_w).addScaledVector(_d, -L2);
+		_d.subVectors(sh, _el); if (_d.lengthSq() < 1e-6) _d.set(0, -1, 1); _d.normalize(); _s.copy(_el).addScaledVector(_d, L1);
+	}
 	// upper arm: rest bone direction onto shoulder->elbow, bent in the plane of the arm
 	const uD = _b.subVectors(_el, _s).normalize().clone(), bend = new V3().subVectors(_w, _el); bend.addScaledVector(uD, -bend.dot(uD));
 	if (bend.lengthSq() < 1e-6) bend.copy(_e).negate(); bend.normalize();

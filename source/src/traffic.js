@@ -1,7 +1,7 @@
 // Drivers. They keep their distance, stop for people, drive round whatever blocks the lane, make room for sirens,
 // flee from gunfire and get out of a car that is about to burn. Police drivers split up: some follow, some cut you off.
 import { RX, RZ, WALK, nextHop } from './world.js';
-const LANE = 2.5;
+const LANE = 2.5, NONE = [];
 
 export function createTraffic(A) {
 	const { c, rand, clamp, wrapA } = A, { game, cars, S } = c;
@@ -113,7 +113,7 @@ export function createTraffic(A) {
 				}
 				// whatever is in front
 				let lead = null, gap = 1e9;
-				for (const o of cars) {
+				for (const list of [cars, c.ghosts?.() || NONE]) for (const o of list) { // real cars, and the flow of cars further off (flow.js)
 					if (o === k) continue;
 					const ox = o.pos.x - px, oz = o.pos.z - pz; if (ox > 26 || ox < -26 || oz > 26 || oz < -26) continue;
 					const a = ox * sin + oz * cos; if (a < .5) continue;

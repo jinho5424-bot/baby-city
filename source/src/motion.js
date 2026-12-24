@@ -310,6 +310,7 @@ export function pose(h, s, K, owner) {
 	if (s.handsUp || m.hu > .01) { m.hu = lerp(m.hu || 0, s.handsUp ? 1 : 0, e(7)); const w = m.hu, sh = P[B.armL * 3 + 1], n = Math.sin(clock * 5 + m.r * 9) * .012; reach(B.armL, B.foreL, B.handL, .36, sh + .3 + n, .1, 1, -.4, -.1, w); reach(B.armR, B.foreR, B.handR, -.36, sh + .3 - n, .1, -1, -.4, -.1, w); }
 	if (s.cower || m.co > .01) { m.co = lerp(m.co || 0, s.cower ? 1 : 0, e(6)); const w = m.co, H = B.head * 3; turnBy(B.spine1, 1, 0, 0, .5 * w); turnBy(B.neck, 1, 0, 0, .5 * w); reach(B.armL, B.foreL, B.handL, P[H] + .07, P[H + 1] + .13, P[H + 2] - .02, 1, -.3, .5, w); reach(B.armR, B.foreR, B.handR, P[H] - .07, P[H + 1] + .13, P[H + 2] - .02, -1, -.3, .5, w); }
 	if (s.phone || m.ph1 > .01) { m.ph1 = lerp(m.ph1 || 0, s.phone ? 1 : 0, e(5)); if (s.phone) m.film = lerp(m.film || 0, s.phone < .8 ? 1 : 0, e(6)); const H = B.head * 3, f = m.film; /* at the ear, or held up in front to film */ turnBy(B.head, 0, 0, 1, .12 * m.ph1 * (1 - f)); reach(B.armR, B.foreR, B.handR, P[H] - lerp(.115, .1, f), P[H + 1] - lerp(.01, .07, f), P[H + 2] + lerp(.035, .42, f), -.6, -1, .15, m.ph1); }
+	if (s.brolly || m.br > .01) { m.br = lerp(m.br || 0, s.brolly ? 1 : 0, e(5)); const sh = P[B.armR * 3 + 1]; reach(B.armR, B.foreR, B.handR, -.16, sh - .27, .26, -1, -1, -.3, m.br); } // an umbrella held up in front of the chest
 	if (s.hands || m.hw > .01) { // both hands on something in front: a stretcher, a hose, a chest that needs pumping. [half width, height, forward]
 		m.hw = lerp(m.hw || 0, s.hands ? 1 : 0, e(8)); const H = m.hands = s.hands || m.hands; reach(B.armL, B.foreL, B.handL, H[0], H[1], H[2], 1, -1, -.3, m.hw); reach(B.armR, B.foreR, B.handR, -(H[3] ?? H[0]), H[4] ?? H[1], H[5] ?? H[2], -1, -1, -.3, m.hw);
 	}
@@ -495,7 +496,7 @@ function atEase(m, s, K, dt, e, off) {
 		const fx = R.foot[i][0], fz = R.foot[i][1]; reach(a, a + 1, a + 2, fl[o] + (fx * Math.cos(lg) + fz * Math.sin(lg)) * w, fl[o + 1] + l * w, fl[o + 2] + (fz * Math.cos(lg) - fx * Math.sin(lg)) * w, Math.sin(lg + y), 0, Math.cos(lg + y)); setRot(a + 2, i ? qr : ql); turnBy(a + 2, 0, 1, 0, y);
 	}
 	// ---- the hands
-	const free = idle && !s.gun && !s.phone && !s.handsUp && !s.hands && !s.grab && !m.act && !(s.talk > 0) && !(m.gw > 0) && !s.melee && !s.busy;
+	const free = idle && !s.gun && !s.phone && !s.brolly && !s.handsUp && !s.hands && !s.grab && !m.act && !(s.talk > 0) && !(m.gw > 0) && !s.melee && !s.busy;
 	if (clock > R.armNext) { const L = HANDS[K.sex] || HANDS.m; R.armNext = clock + 11 + Math.random() * 22; R.want = L[(R.n * 5 + Math.floor(m.r * 40)) % L.length]; }
 	const show = free && R.arm === R.want && R.on > (s.look === undefined ? .8 : 2.5); R.a += ((show ? 1 : 0) - R.a) * e(show ? 3 : free ? 4 : 11); if (R.a < .03 && R.arm !== R.want) R.arm = R.want;
 	const v = smooth(0, 1, R.a) * w; if (v > .01) hands(m, R.arm, v, side);
