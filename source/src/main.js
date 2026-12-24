@@ -123,7 +123,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.43.0 「붐비는 도시」';
+const GAME_VERSION = 'v2.43.1 「곧은 손목」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -2846,7 +2846,7 @@ function updateViewModel(dt) {
 	if (o.right > 0 && G?.bolt) { const bz = G.bolt[2] - o.slide * G.stroke, up = o.boltUp; gr.lerp(_e3.set(G.bolt[0] - .005, G.bolt[1] + up * .045, bz), o.right); }
 	if (o.right > 0 && g.userData.knob) { gr.copy(_hr2.set(0, -.045, -.05)).lerp(_e3.copy(g.userData.knob).add(_e4.set(-.004, o.boltUp * .04, -o.slide * G.stroke)), o.right); }
 	// the arms of the player's own body when it is loaded (same sleeves and skin as in third person), else the drawn ones
-	let A = null; if (!vm.armsErr) try { A = FA.armsFor(player.model.userData.rig); if (A) FA.place(A.r, [gr.x, gr.y, gr.z], w.base === 'melee' ? _qm : GRIP.right, _e5.set(.19, -.25, .12).applyMatrix4(inv), eR, 1); } catch (e) { A = null; vm.armsErr = true; console.error('fp arms', e); } // a broken body falls back to the drawn arms for good
+	let A = null; if (!vm.armsErr) try { A = FA.armsFor(player.model.userData.rig); if (A) FA.place(A.r, [gr.x, gr.y, gr.z], w.base === 'melee' ? _qm : GRIP.right, _e5.set(.19, -.25, .12).applyMatrix4(inv), eR, 1, FP_ALIGN); } catch (e) { A = null; vm.armsErr = true; console.error('fp arms', e); } // a broken body falls back to the drawn arms for good
 	if (vm.fpA !== A) { vm.fpA?.group.removeFromParent(); vm.fpA = A; if (A) vm.group.add(A.group); }
 	const qR = w.base === 'melee' ? _qm : GRIP.right, sL = _e6.set(-.19, -.25, .12).applyMatrix4(inv);
 	vm.armR.visible = !A; if (!A) placeArm(vm.armR, [gr.x, gr.y, gr.z], qR, eR);
@@ -2858,6 +2858,7 @@ function updateViewModel(dt) {
 		GP.move(g, w.type, o, { kick: H.kick, spin: H.spin, empty: S.ammo[player.weapon].mag <= 0 });
 	}
 }
+const FP_ALIGN = { align: .26 }; // the gun hand's forearm runs in line with the hand, 15° below it, instead of bending the wrist up to 50-80° (fparms.js)
 const _vi = new THREE.Matrix4(), _e1 = new V3(), _e2 = new V3(), _e5 = new V3(), _e6 = new V3(), _e3 = new V3(), _e4 = new V3(), _hr2 = new V3(), _hr = new V3(), _qh = new THREE.Quaternion(), _qm = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -.5));
 
 // ================================================================ interactions, jobs, shops
