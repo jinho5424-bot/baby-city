@@ -2376,6 +2376,7 @@ const boomCtx = {
 	glow: (p, col = 0xff8a3a, k = 120) => { if (game.boomT > .1) return; boomLight.color.set(col); boomLight.position.set(p.x, p.y + 1.2, p.z); boomLight.intensity = k * (.8 + rand() * .4); game.glowT = .08; },
 };
 const bombs = createExplosives(boomCtx), dev = createDevItems(boomCtx);
+const iron = createIronMan(boomCtx);
 const devCar = createDevCar(Object.create(boomCtx, Object.getOwnPropertyDescriptors({
 	floorAt: (x, z, y) => SW.offshore(x, z, y) >= -6 ? Math.max(SW.footY(x, z, y + .3), SW.WATER_Y) : floorY(x, z, y + .3),
 	toss: (o, car, v) => dev.toss(o, car, v), drop: () => guard.drop(), fix: c => { if (fxi?.isWorn(c)) fxi.fix(c); },
