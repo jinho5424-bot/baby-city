@@ -39,6 +39,7 @@ import { createOutings } from './outings.js';
 import { createFun } from './fun.js';
 import { createTrips } from './trips.js';
 import { createStory } from './story.js';
+import { createTrophies } from './trophies.js';
 import { createAdmin } from './admin.js';
 import { LAMPS, createHeadlights } from './headlights.js';
 import { createOnline, BROKERS } from './online.js';
@@ -118,7 +119,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.39.0 「산타의 선물 레이스」';
+const GAME_VERSION = 'v2.40.0 「황금 젖병을 찾아라」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -648,6 +649,7 @@ const tut = { on: false, i: 0, look: 0, walk: 0, run: 0, jumps: 0, views: 0, hit
 const useRealModels = () => (S.real || 'auto') === 'on' || ((S.real || 'auto') === 'auto' && !isLow());
 let fun = null; // minigames + big heist (fun.js)
 let story = null; // story missions (story.js)
+let trophies = null; // achievements and golden bottles (trophies.js)
 let trips = null; // things to do in the new districts (trips.js)
 let living = null; // home interiors, fight club, fishing (living.js)
 let fitting = null; // the clothing shop's preview and character looks (fitting.js)
@@ -706,7 +708,7 @@ async function buildEverything() {
 		beep: f => sfxTone(f, .12, 'sine', .08), hits: () => tut.hits, rot: () => touchRot, crimePoi: () => world.pois.crime,
 		setUi: v => { uiOpen = v; if (v) document.exitPointerLock?.(); else lockPointer(); },
 	});
-	fitting = createFitting({ S, $, save, toast, renderer, scene, player: () => player, isOpen: () => uiOpen === 'shop' });
+	fitting = createFitting({ S, $, save, toast, renderer, scene, player: () => player, isOpen: () => uiOpen === 'shop', has: k => !trophies || trophies.has(k), how: k => trophies.how(k) });
 	life = createLife({ S, $, fmt, toast, save, applyLook, fitting: () => useRealModels() ? fitting : null, phonePage, phoneBtn, reopen: k => { const st = $('shopList').scrollTop; openShop(k); $('shopList').scrollTop = st; } });
 	drawStaticMap();
 	// markers
@@ -743,12 +745,14 @@ async function buildEverything() {
 		reward: () => { const i = MD.WEAPONS.findIndex(w => w.type === 'gift'), w = MD.WEAPONS[i]; S.weapons[i] = true; S.ammo[i] = { mag: w.cap, res: w.reserve }; S.eventSuit = 'santa'; fitting?.refresh(); },
 	});
 	setupGangs();
+	const giveCar = t => { S.cars.push(t); spawnOwned(t, S.cars.length - 1, true); setTimeout(() => toast(`🚗 ${MD.VEHICLES[t].name} 도착 · 폰의 차 호출로 부르세요`), 5200); return MD.VEHICLES[t].name; };
+	trophies = createTrophies({ S, $, game, fmt, toast, save, scene, player: () => player, groundY, tone: sfxTone, setWaypoint, closePhone, phonePage, phoneBtn, giveCar, worth: worthNow, unlocked: () => fitting?.refresh(), sparkle: p => { for (let i = 0; i < 26; i++) { const a = Math.random() * 6.283, v = 1 + Math.random() * 3; spark(p.clone(), new V3(Math.cos(a) * v, 2 + Math.random() * 3.5, Math.sin(a) * v), 0xffc83a); } } });
 	story = createStory({
 		S, $, game, fmt, toast, save, V3, player: () => player, npcs, cars, Car, npcGun, reset: n => ai.reset(n), groundY, walkable, solidsNear, ROAD, setWaypoint, addWanted, nearestNode, neighbors, nodeXZ, blast,
 		addMarker: col => { const m = makeMarker(new V3(), col, 'story'); m.group.visible = false; markers.push(m); return m; }, tag: (k, q) => names.show(k, q),
 		blocked: blockedWhy, touch: () => isTouch, ask: askBar, tone: sfxTone, phonePage, phoneBtn, closePhone, exitCar: () => exitCar(true),
 		carName: t => MD.VEHICLES[t].name, gunName: t => MD.WEAPONS.find(w => w.type === t).name,
-		giveCar: t => { S.cars.push(t); spawnOwned(t, S.cars.length - 1, true); setTimeout(() => toast(`🚗 ${MD.VEHICLES[t].name} 도착 · 폰의 차 호출로 부르세요`), 5200); return MD.VEHICLES[t].name; },
+		giveCar,
 		giveGun: t => { const i = MD.WEAPONS.findIndex(w => w.type === t), w = MD.WEAPONS[i]; S.weapons[i] = true; S.ammo[i] = { mag: weaponCap(i), res: w.reserve }; return w.name; },
 		armUp: () => { // a mission with a fight starts with a gun in hand and full magazines
 			const gun = i => S.weapons[i] && MD.WEAPONS[i].cap && !MD.WEAPONS[i].proj && !MD.WEAPONS[i].dev, fresh = !MD.WEAPONS.some((w, i) => gun(i)); if (fresh) S.weapons[1] = true;
@@ -1484,7 +1488,7 @@ function quickChat() { openPhone(); phoneChat('room'); chatQuick = true; }
 
 // ---------------------------------------------------------------- smartphone (T / 폰 button)
 const APPS = [
-	['story', '📖', '스토리'], ['chat', '💬', '채팅'], ['net', '🌐', '온라인'],
+	['story', '📖', '스토리'], ['trophy', '🏅', '업적'], ['chat', '💬', '채팅'], ['net', '🌐', '온라인'],
 	['rank', '🏆', '순위'], ['bounty', '🎯', '현상금'],
 	['ins', '🛡️', '보험'], ['valet', '🚗', '차 호출'], ['mycar', '🔑', '내 차 관리'], ['auto', '🧭', '자율주행'], ['drone', '🛸', '드론'],
 	['jobs', '💼', '일자리'], ['taxi', '🚕', '택시'], ['msg', '✉️', '메시지'],
@@ -1528,6 +1532,7 @@ const assets = () => ({
 	homeVal: HOUSES.filter(h => S.houses?.includes(h.id)).reduce((a, h) => a + h.price, 0) + GARAGES.filter(g => S.garages?.includes(g.id)).reduce((a, g) => a + g.price, 0),
 	airVal: Object.keys(S.crafts || {}).reduce((a, t) => a + (S.crafts[t] && CRAFT[t]?.price || 0), 0),
 });
+const worthNow = () => { const a = assets(); return S.cash + (S.savings || 0) + a.carVal + a.homeVal + a.airVal + (life?.worth() || 0) + (biz?.worth() || 0); };
 const ownedCars = () => cars.filter(c => c.ownIdx != null && !c.forSale);
 // Take a car off the owned list. carMods and carFuel are keyed by the index in S.cars, so every later car's entries move down with it.
 function unregisterCar(c) {
@@ -1601,6 +1606,7 @@ function phoneApp(id) {
 	if (id === 'full') { closePhone(); goFullscreen(); return; }
 	if (id === 'biz') { biz?.app(); return; }
 	if (id === 'story') { story?.app(); return; }
+	if (id === 'trophy') { trophies?.app(); return; }
 	if (life?.app(id) || trips?.app(id)) return;
 	if (game.inside && ['ins', 'valet', 'auto', 'drone', 'taxi', 'race', 'jobs', 'cam'].includes(id)) { toast('밖에 나가서 쓸 수 있어요'); return; }
 	if (id === 'race') { closePhone(); fun.startRace(); return; }
@@ -3393,7 +3399,7 @@ function drawMinimap() {
 	if (game.job) icon(game.job.target.x, game.job.target.z, '#ff9a3a', 9);
 	if (game.heist) icon(game.heist.target.x, game.heist.target.z, '#d23cff', 9);
 	if (tutMarker?.group.visible) icon(tutMarker.pos.x, tutMarker.pos.z, '#4ad0ff', 9);
-	for (const q of [...modes.icons(), ...trips.icons(), ...story.icons(), ...disasters.icons()]) { if (q.area) { const [ax, ay] = toMap(q.x, q.z); mg.fillStyle = q.col + '40'; mg.strokeStyle = q.col; mg.lineWidth = 3; mg.beginPath(); mg.arc(ax, ay, q.area * s, 0, 7); mg.fill(); mg.stroke(); } icon(q.x, q.z, q.col, q.r, !q.near); }
+	for (const q of [...modes.icons(), ...trips.icons(), ...story.icons(), ...trophies.icons(), ...disasters.icons()]) { if (q.area) { const [ax, ay] = toMap(q.x, q.z); mg.fillStyle = q.col + '40'; mg.strokeStyle = q.col; mg.lineWidth = 3; mg.beginPath(); mg.arc(ax, ay, q.area * s, 0, 7); mg.fill(); mg.stroke(); } icon(q.x, q.z, q.col, q.r, !q.near); }
 	if (online.on) for (const r of online.remotes()) icon(r.pos.x, r.pos.z, netplay.sameCrew(r) ? '#5dff9a' : '#38e8ff', 6);
 	// player arrow
 	mg.save(); mg.translate(W / 2, Hh / 2);
@@ -3447,7 +3453,7 @@ function drawBigMap() {
 	if (game.job) icon(game.job.target.x, game.job.target.z, '#ff9a3a', '배달지', 7);
 	{ const q = biz.alarm(); if (q) icon(q.x, q.z, q.col, '🚨 강도', 8); }
 	if (game.heist) icon(game.heist.target.x, game.heist.target.z, '#d23cff', '의뢰 목표', 7);
-	for (const q of [...modes.icons(), ...trips.icons(), ...story.icons(), ...disasters.icons()]) { if (q.area) { const [ax, ay] = toM(q.x, q.z); g.fillStyle = q.col + '40'; g.beginPath(); g.arc(ax, ay, q.area * k, 0, 7); g.fill(); } icon(q.x, q.z, q.col, q.label, q.r); }
+	for (const q of [...modes.icons(), ...trips.icons(), ...story.icons(), ...trophies.icons(), ...disasters.icons()]) { if (q.area) { const [ax, ay] = toM(q.x, q.z); g.fillStyle = q.col + '40'; g.beginPath(); g.arc(ax, ay, q.area * k, 0, 7); g.fill(); } icon(q.x, q.z, q.col, q.label, q.r); }
 	if (S.waypoint) icon(S.waypoint.x, S.waypoint.z, '#ff4fd8', '목적지', 8);
 	if (game.gig) { const st = game.gig.stops[game.gig.i]; icon(st.x, st.z, '#4adfff', game.gig.T.title, 8); }
 	{ // player arrow, north-up
@@ -3580,7 +3586,7 @@ function setWeather(k) { weather.set(k); } // weather and disasters are made fur
 const wetGrip = () => weather.grip(); // how well tyres hold on the road right now
 
 // ================================================================ fuel & gas stations
-const TANK_BASE = { bike: 15, superbike: 18, scooter: 7, cruiser: 19, hyper: 80, hyperEV: 90, hyperTrack: 75, devcar: 80, pickup: 90, offroad: 110, police: 70 };
+const TANK_BASE = { bike: 15, superbike: 18, goldBike: 18, mintHyper: 80, scooter: 7, cruiser: 19, hyper: 80, hyperEV: 90, hyperTrack: 75, devcar: 80, pickup: 90, offroad: 110, police: 70 };
 function tankSize(c) { if (c.V.light) return 1; const lv = S.carMods?.[c.ownIdx]?.tank || 0; return (TANK_BASE[c.type] || 55) * (1 + lv); }
 function carFuel(c) { if (c.V.light) return c.fuel = 1; if (c.fuel == null) c.fuel = c.ownIdx != null && S.carFuel?.[c.ownIdx] != null ? S.carFuel[c.ownIdx] : tankSize(c) * (.5 + rand() * .5); return c.fuel; }
 function burnFuel(c, dt) {
@@ -4605,7 +4611,7 @@ function step(dt) {
 	updateNeeds(dt);
 	updateFuelRun(dt);
 	game.funTxt = fun?.update(dt) || trips?.update(dt) || '';
-	life?.update(dt * gameSpeed()); biz?.update(dt, dt * gameSpeed()); game.storyTxt = ''; guarded('story', () => { game.storyTxt = story?.update(dt, dt * gameSpeed()) || ''; });
+	life?.update(dt * gameSpeed()); biz?.update(dt, dt * gameSpeed()); game.storyTxt = ''; guarded('story', () => { game.storyTxt = story?.update(dt, dt * gameSpeed()) || ''; }); guarded('trophies', () => trophies?.update(dt, game.time));
 	if (game.ride && player.dead) craft.leave(true);
 	if (player.dead && craft?.eject.on) craft.eject.end();
 	if (craft && !game.ride) craft.update(dt);
@@ -5072,7 +5078,7 @@ function airEvent(m) {
 }
 const airState = () => { const u = game.ride; return u && u.D.kind !== 'boat' ? [u.type, +u.pitch.toFixed(2), +u.roll.toFixed(2), S.craftMods?.[u.type]?.color || '', +(u.thr || 0).toFixed(1), ...craft.state] : undefined; };
 const rank = createRank({
-	online, S, fmt, worth: () => { const a = assets(); return S.cash + (S.savings || 0) + a.carVal + a.homeVal + a.airVal + (life?.worth() || 0) + (biz?.worth() || 0); },
+	online, S, fmt, worth: worthNow,
 	open: () => { uiOpen = 'rank'; document.exitPointerLock?.(); keys.clear(); mouse.left = mouse.right = false; unAim(); }, close: () => { if (uiOpen === 'rank') uiOpen = null; lockPointer(); },
 });
 $('rkX').onclick = () => rank.close();

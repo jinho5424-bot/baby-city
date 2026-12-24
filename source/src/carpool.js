@@ -8,7 +8,7 @@ import * as MD from './models.js';
 // seats per vehicle, the driver's included. rows: how far each row of seats is behind the driver, how many fit and how much lower they sit; bed: people in the back of a truck
 const ROWS = {
 	bicycle: { pillion: 1 }, kick: { pillion: 1 }, bike: { pillion: 1 }, scooter: { pillion: 1 }, cruiser: { pillion: 1 }, superbike: { pillion: 1 },
-	sport: { rows: [] }, hyper: { rows: [] }, hyperEV: { rows: [] }, hyperTrack: { rows: [] },
+	sport: { rows: [] }, goldGT: { rows: [] }, hyper: { rows: [] }, hyperEV: { rows: [] }, hyperTrack: { rows: [] },
 	hatch: { rows: [[.82, 2]] }, rally: { rows: [[.82, 2]] }, police: { rows: [[.88, 2]] }, patrol: { rows: [[.88, 2]] },
 	sedan: { rows: [[.78, 3, .14]] }, taxi: { rows: [[.78, 3, .14]] }, luxury: { rows: [[.9, 3]] }, suv: { rows: [[.88, 3]] },
 	van: { rows: [[1, 3], [1.9, 3]] }, pickup: { rows: [], bed: 4 }, offroad: { rows: [[.95, 2]], bed: 2 },

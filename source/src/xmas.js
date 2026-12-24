@@ -109,7 +109,7 @@ export function createXmas(c) {
 		app() {
 			const sc = c.phonePage('크리스마스 특별 퀘스트', `루돌프 GT를 타고 시내와 다리 두 개를 돌아 ${MIN} 안에 트리로 돌아오면 한정판 슈트와 무기를 받아요. 차는 빌려줘요.`);
 			if (on) c.phoneBtn(sc, '🏁 산타의 선물 레이스 시작', state(), null, true, () => { c.closePhone(); begin(); });
-			const w = !!S.xmas?.won; c.phoneBtn(sc, '🎅 산타 레이서 슈트', w ? S.eventSuit ? '입고 있어요 · 눌러서 벗기' : '눌러서 입기' : '🔒 레이스 보상', null, w, () => { c.wear(!S.eventSuit); sc.isConnected && this.app(); }); c.phoneBtn(sc, '🎁 선물 대포', w ? '눌러서 손에 들기 · 탄약은 총포사에서 무료' : '🔒 레이스 보상', null, w, () => { c.hold('gift'); c.closePhone(); });
+			const w = !!S.xmas?.won; c.phoneBtn(sc, '🎅 산타 레이서 슈트', w ? S.eventSuit === 'santa' ? '입고 있어요 · 눌러서 벗기' : '눌러서 입기' : '🔒 레이스 보상', null, w, () => { c.wear(S.eventSuit !== 'santa'); sc.isConnected && this.app(); }); c.phoneBtn(sc, '🎁 선물 대포', w ? '눌러서 손에 들기 · 탄약은 총포사에서 무료' : '🔒 레이스 보상', null, w, () => { c.hold('gift'); c.closePhone(); });
 		},
 	};
 }

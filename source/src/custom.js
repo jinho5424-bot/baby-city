@@ -114,11 +114,11 @@ function brim(D, y, f, drop, grow = .008, n = 48) {
 }
 const tube = (pts, r, n = 40) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new V3(...p))), n, r, 8);
 const front = a => Math.max(0, Math.cos(a)); // 1 at the forehead, 0 from the ears back
-function specs(D, col, lens, square) {
+function specs(D, col, lens, square, out) { // out: the outline of a lens, angle to [x, y], for shapes that are not round or square
 	const g = new THREE.Group(), fm = std({ color: col, roughness: .3, metalness: square ? 0 : .8 }), lm = new THREE.MeshPhysicalMaterial({ color: lens.c, roughness: .04, transparent: true, opacity: lens.o, metalness: .1, side: THREE.DoubleSide }), z = D.front + .006, w = square ? .029 : .024, hh = square ? .021 : .023, rim = square ? .0022 : .0012;
 	for (const s of [-1, 1]) {
-		const P = [], sh = new THREE.Shape(); for (let i = 0; i <= 28; i++) { const a = i / 28 * Math.PI * 2, e = square ? .55 : 1, c = Math.cos(a), q = Math.sin(a), x = Math.sign(c) * Math.abs(c) ** e * w, y = Math.sign(q) * Math.abs(q) ** e * hh; if (i < 28) P.push(new V3(x, y, 0)); i ? sh.lineTo(x, y) : sh.moveTo(x, y); }
-		const o = new THREE.Group(); o.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P, true), 56, rim, 6, true), fm), new THREE.Mesh(new THREE.ShapeGeometry(sh), lm));
+		const P = [], sh = new THREE.Shape(); for (let i = 0, n = out ? 40 : 28; i <= n; i++) { const a = i / n * Math.PI * 2, e = square ? .55 : 1, c = Math.cos(a), q = Math.sin(a), [x, y] = out ? out(a, w) : [Math.sign(c) * Math.abs(c) ** e * w, Math.sign(q) * Math.abs(q) ** e * hh]; if (i < n) P.push(new V3(x, y, 0)); i ? sh.lineTo(x, y) : sh.moveTo(x, y); }
+		const o = new THREE.Group(); o.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P, true, 'catmullrom', out ? .05 : .5), out ? 80 : 56, rim, 6, true), fm), new THREE.Mesh(new THREE.ShapeGeometry(sh), lm));
 		o.position.set(s * Math.max(D.eyeX, w + .006), -.003, z); o.rotation.y = s * .12; g.add(o);
 		const x1 = s * (Math.max(D.eyeX, w + .006) + w), x2 = s * (D.ear + .002); g.add(new THREE.Mesh(tube([[x1, .004, z - .003], [x1 + (x2 - x1) * .3, .004, z - (z - D.cz) * .3], [x1 + (x2 - x1) * .72, .003, z - (z - D.cz) * .7], [x2, .001, D.cz + .012], [x2 * .98, -.022, D.cz - .012]], square ? .0024 : .0014), fm));
 	}
@@ -131,7 +131,15 @@ export const HATS = [
 	['bucket', '벙거지', (D, c) => { const m = std({ color: c, bumpMap: weaveTex(), bumpScale: .5 }), y = () => .045, g = new THREE.Group(); g.add(new THREE.Mesh(dome(D, y, { grow: .014, flat: .35 }), m), new THREE.Mesh(brim(D, y, () => .042, () => .03, .014), m)); return g; }],
 	['fedora', '중산모', (D, c) => { const m = std({ color: c, roughness: .95 }), y = () => .05, g = new THREE.Group(); g.add(new THREE.Mesh(dome(D, y, { grow: .012, flat: .7, tall: .03 }), m), new THREE.Mesh(brim(D, y, () => .055, a => .008 - .014 * Math.abs(Math.sin(a)), .012), m), new THREE.Mesh(cuff(D, y, .022, .0145), std({ color: 0x15130f, roughness: .5 }))); return g; }],
 	['crown', '왕관', (D, c) => { const m = std({ color: c, metalness: 1, roughness: .22 }), g = new THREE.Group(), w = cuff(D, () => .055, .05, .014, true); g.add(new THREE.Mesh(w, m)); return g; }],
+	// won with golden bottles and achievements (trophies.js). New ones go at the end: a look is sent and saved by the place in this list
+	['bonnet', '아기 보닛', (D, c) => { const m = std({ color: c, roughness: .95 }), lace = std({ color: 0xfffaf2, roughness: 1 }), y = a => .052 - .115 * (1 - front(a)), g = new THREE.Group(); g.add(new THREE.Mesh(dome(D, y, { grow: .013 }), m), new THREE.Mesh(brim(D, y, a => .02 + .014 * front(a), a => .004 + .006 * Math.sin(a * 22), .011, 132), lace)); for (const s of [-1, 1]) { const b = new THREE.Mesh(new THREE.SphereGeometry(.019, 14, 10).scale(1, .62, .42), lace); b.position.set(D.rx + .02, .03 + s * .015, D.cz + .03); b.rotation.set(0, Math.PI / 2, 0); b.rotateZ(s * .9); g.add(b); } return g; }],
+	['horns', '꼬마 악마 뿔', (D, c) => { const m = std({ color: c, roughness: .28 }), g = new THREE.Group(), H = D.top - D.eyeY; for (const s of [-1, 1]) { const q = new THREE.ConeGeometry(.019, .1, 18, 12).translate(0, .05, 0), P = q.attributes.position; for (let i = 0; i < P.count; i++) { const t = P.getY(i) / .1; P.setX(i, P.getX(i) - s * .03 * t * t); } q.computeVertexNormals(); const o = new THREE.Mesh(q, m); o.position.set(s * D.rx * .56, H * .8, D.cz + D.rz * .3); o.rotation.z = -s * .42; g.add(o); } return g; }],
+	['halo', '천사 고리', (D, c) => { const m = new THREE.MeshBasicMaterial({ color: c, toneMapped: false }), g = new THREE.Group(); m.userData.dye = true; const o = new THREE.Mesh(new THREE.TorusGeometry(.082, .0075, 12, 56).rotateX(Math.PI / 2 - .12), m); o.position.set(0, D.top - D.eyeY + .085, D.cz); g.add(o); return g; }],
+	['bottle', '황금 젖병 모자', (D, c) => { const m = std({ color: c, metalness: .9, roughness: .24 }), milk = std({ color: 0xfff6e4, roughness: .5 }), g = new THREE.Group(), y = D.top - D.eyeY - .012, L = (rows, q) => { const o = new THREE.Mesh(new THREE.LatheGeometry(rows.map(([x, h]) => new THREE.Vector2(x, h)), 30), q); o.position.set(0, y, D.cz); g.add(o); }; L([[.075, 0], [.08, .006], [.06, .014], [.055, .02], [.055, .115], [.044, .132]], m); L([[.046, .13], [.05, .134], [.05, .152], [.045, .156]], milk); L([[.045, .155], [.034, .166], [.018, .176], [.014, .194], [.01, .203], [0, .206]], std({ color: 0xf0b088, roughness: .55 })); return g; }],
 ];
+const OVER_HAIR = new Set(['crown', 'horns', 'halo', 'bottle']); // these sit on the hair, so none of it is cut away
+const STAR = (a, w) => { const R = w * 1.12, r = R * .5, d = Math.abs(((a - Math.PI / 2) / (Math.PI * .4) % 1 + 1.5) % 1 - .5) * Math.PI * .4, k = R * r * Math.sin(Math.PI / 5) / (R * Math.sin(d) + r * Math.sin(Math.PI / 5 - d)); return [Math.cos(a) * k, Math.sin(a) * k]; };
+const HEART = (a, w) => [w * Math.sin(a) ** 3, w / 16 * (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a) + 2)];
 function cuff(D, y, high, grow, spikes) {
 	const n = 80, pos = [], idx = []; for (let q = 0; q < 4; q++) for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2, up = q === 1 || q === 2, out = q < 2 ? 0 : .003, t = spikes ? Math.abs(((i / n * 8) % 1) - .5) * 2 : 1, k = grow + out; pos.push(Math.sin(a) * (D.rx + k), y(a) + (up ? high * (spikes ? .45 + .55 * t : 1) : 0), D.cz + Math.cos(a) * (D.rz + k)); }
 	for (let q = 0; q < 3; q++) for (let i = 0; i < n; i++) { const a = q * (n + 1) + i, b = a + n + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
@@ -142,6 +150,8 @@ export const GLASSES = [
 	['square', '뿔테 안경', (D, c) => specs(D, c, { c: 0xffffff, o: .12 }, true)],
 	['sun', '선글라스', (D, c) => specs(D, c, { c: 0x0a0c10, o: .93 }, true)],
 	['aviator', '금테 선글라스', (D, c) => specs(D, c, { c: 0x2a2016, o: .8 }, false)],
+	['heart', '하트 안경', (D, c) => specs(D, c, { c: 0xff5a86, o: .72 }, true, HEART)],
+	['star', '별 안경', (D, c) => specs(D, c, { c: 0x2a2440, o: .85 }, true, STAR)],
 ];
 export const EARS = [
 	['phones', '헤드폰', (D, c) => { const g = new THREE.Group(), m = std({ color: c, roughness: .4 }), k = std({ color: 0x17181a, roughness: .9 }), x = D.ear + .012, T = D.top - D.eyeY + .016, P = []; for (let i = 0; i <= 12; i++) { const a = Math.PI * i / 12; P.push([-Math.cos(a) * x * (1 + .06 * Math.sin(a)), -.008 + Math.sin(a) ** .8 * T, D.cz + .004]); } g.add(new THREE.Mesh(tube(P, .0055, 48), m)); for (const s of [-1, 1]) for (const [r, d, o, q] of [[.031, .014, .006, k], [.028, .012, .017, m]]) { const e = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d, 28), q); e.rotation.z = Math.PI / 2; e.scale.z = .85; e.position.set(s * (D.ear + o - .002), -.014, D.cz + .004); g.add(e); } return g; }],
@@ -154,7 +164,7 @@ export function dress(h, w = {}) {
 	const R = h.userData.rig; if (!R) return;
 	const key = WORN.map(([k]) => (w[k] || []).join()).join('|'); if (R.wornKey === key) return; R.wornKey = key;
 	R.worn?.traverse(o => { if (o.material?.from) o.material.dispose(); }); R.worn?.parent?.remove(R.worn); R.worn = null;
-	const list = WORN.flatMap(([k, , L]) => { const d = L.find(q => q[0] === w[k]?.[0]); return d ? [[d, w[k][1], k]] : []; }); const hat = list.find(q => q[2] === 'hat')?.[0][0]; trim(R, hat && hat !== 'crown'); if (!list.length) return;
+	const list = WORN.flatMap(([k, , L]) => { const d = L.find(q => q[0] === w[k]?.[0]); return d ? [[d, w[k][1], k]] : []; }); const hat = list.find(q => q[2] === 'hat')?.[0][0]; trim(R, hat && !OVER_HAIR.has(hat)); if (!list.length) return;
 	const r = restOf(R.src), D = headSize(r), g = new THREE.Group(), box = new THREE.Group(); for (const [d, c] of list) g.add(item(R.src, D, d, c || '#222222'));
 	g.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
 	g.position.set(r.head.x, r.eyeY, r.head.z); if (r.fwd < 0) g.rotation.y = Math.PI;
@@ -183,7 +193,7 @@ function fit(h) {
 
 // ---------------------------------------------------------------- the armoured suit: the body's own surface turned into armour (looks.js), a closed helmet, shoulder plates and a cape.
 // Fits every body, whatever it wears underneath, and costs no extra triangles for the body itself
-export const SUITS = [['zero', '제로 블랙', '#0b0a12', '#8a4dff'], ['gold', '골드 킹', '#c28a22', '#ffe9a0'], ['ice', '아이스 화이트', '#dfe6ee', '#22c8ff'], ['blood', '블러드 레드', '#5a070b', '#ff3b20'], ['santa', '산타 레이서', '#9c0c14', '#ffd98a', true]]; // the last field: a limited edition, won in an event (xmas.js) and worn without the developer code
+export const SUITS = [['zero', '제로 블랙', '#0b0a12', '#8a4dff'], ['gold', '골드 킹', '#c28a22', '#ffe9a0'], ['ice', '아이스 화이트', '#dfe6ee', '#22c8ff'], ['blood', '블러드 레드', '#5a070b', '#ff3b20'], ['santa', '산타 레이서', '#9c0c14', '#ffd98a', true], ['trophy', '트로피 슈트', '#0c5b49', '#ffd04a', true]]; // the last field: a limited edition, won in an event (xmas.js) or with every achievement (trophies.js), and worn without the developer code
 const LIMITED = new Set(SUITS.filter(q => q[4]).map(q => q[0]));
 const bones = R => { if (!R.byName) { R.byName = {}; R.av.traverse(o => { if (/^Bip01/.test(o.name)) R.byName[o.name.replace(/^Bip01[ _]?/, '').replace(/_/g, ' ')] = o; }); } return R.byName; };
 function helmet(D, plate, light, dark) {
@@ -253,7 +263,7 @@ export function suit(h, id, time, AS) {
 			for (const S of ['L', 'R']) { if (B[S + ' Hand']) { const n = S + ' Forearm', m = S + ' Hand'; on(n, furRing(r.at(n), r.at(m), len(n, m) - .035, .042, .019, fur)); } if (B[S + ' Foot']) { const n = S + ' Calf', m = S + ' Foot'; on(n, furRing(r.at(n), r.at(m), len(n, m) * .42, .067, .024, fur)); } }
 			const neck = r.at('Neck'), ring = new THREE.Mesh(fluffy(new THREE.TorusGeometry(.098, .034, 14, 48).scale(1.12, 1, 1).rotateX(Math.PI / 2 - .22 * r.fwd), .008), fur); ring.castShadow = true; ring.position.set(neck.x, neck.y + .008, neck.z + .012 * r.fwd); on('Spine2', ring);
 		}
-		W.cape = capeMesh(d[0] === 'santa' ? '#8c0d14' : d[0] === 'ice' ? '#1c2a3c' : d[0] === 'gold' ? '#3a0d10' : '#120f1c', d[0] === 'santa' ? '#c9c5bd' : glow); W.mats.push(W.cape.material); W.parts.push(W.cape);
+		W.cape = capeMesh(d[0] === 'santa' ? '#8c0d14' : d[0] === 'ice' ? '#1c2a3c' : d[0] === 'gold' ? '#3a0d10' : d[0] === 'trophy' ? '#0a2e27' : '#120f1c', d[0] === 'santa' ? '#c9c5bd' : glow); W.mats.push(W.cape.material); W.parts.push(W.cape);
 		// where a point of the surface lies on the resting body: the same for every bone, so one matrix will do
 		R.av.traverse(o => { if (!o.isSkinnedMesh || o.material.name !== 'body') return; const S = o.skeleton, i = S.bones.findIndex(b => /Spine1$/.test(b.name)), n = 'Spine1', M = r.W[n].clone().multiply((S.plainInverses || S.boneInverses)[i]).multiply(o.bindMatrix); U.uSuitM.value.makeScale(1, 1 / r.eyeY, r.fwd).multiply(new M4().makeTranslation(-r.head.x, 0, -r.head.z)).multiply(M); });
 		const col = new THREE.Color(base); U.uSuitA.value.set(col.r, col.g, col.b); col.set(glow); U.uSuitG.value.set(col.r, col.g, col.b); U.uSuit.value = 1; AS.hideHair(h, true);
