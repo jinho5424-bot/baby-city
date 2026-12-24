@@ -115,7 +115,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.35.0 「찰칵 드론」';
+const GAME_VERSION = 'v2.35.1 「나는 빠질게」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -4049,13 +4049,12 @@ async function enterPhoto() {
 	document.exitPointerLock?.();
 	const e = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
 	photo.fly = { yaw: e.y, pitch: e.x, turned: false, vel: new V3(), idle: 0, base: camera.quaternion.clone(), pos: camera.position.clone(), start: camera.position.clone(), center: camera.position.clone(), rebuild: 0, speed: photo.fly?.speed ?? 2 };
-	// what the game draws only for playing: the gun held in first person, markers, hidden head and arms
-	const u = player?.model?.userData;
+	// the player steps out of the picture (with what they hold, their shadow and reflections), and so does what the
+	// game draws only for playing: the gun held in first person and the markers
 	photo.hid = [];
 	const hide = o => { if (o?.visible) { o.visible = false; photo.hid.push(o); } };
-	hide(player?.vm?.group); for (const m of markers) hide(m.group);
-	if (u?.head) u.head.visible = true;
-	if (u?.armsHid) { [u.shL.visible, u.shR.visible] = u.armsHid; u.armsHid = null; u.armsOff = false; }
+	hide(player?.model); hide(player?.vm?.group); for (const m of markers) hide(m.group);
+	renderer.shadowMap.needsUpdate = true;
 	$('photoTrace').classList.remove('lit'); $('photoProg').hidden = $('photoQ').hidden = true;
 	showPhotoPad(); photoUI(true, 3.5);
 	photoSay(isTouch ? '화면을 한 번 탭하면 버튼이 나오고, 가만히 두면 사라져요' : 'H 버튼 숨기기 · F 사진 · R 녹화 · T 패스 트레이싱 · 화면을 클릭하면 버튼이 다시 나와요', 4);
