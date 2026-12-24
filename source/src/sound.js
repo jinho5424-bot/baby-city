@@ -475,5 +475,5 @@ export function createSound(c) {
 	const station = () => tune.st < 0 ? '' : STATIONS[tune.st].name;
 	const info = () => ({ state: ctx?.state, packs: [...packs].map(([n, p]) => n + (p.buf ? '' : '…')), loops: Object.keys(loops), live: live.size, radio: tune.st < 0 ? null : musicEl?.src.split('/').pop(), radioTime: musicEl?.currentTime, gear, rpm });
 
-	return { init, update, volume, shot, reload, gun, dry, thud, crash, boom, thunder, alarm, at, horn, bell, door, swing, foley, voice, radioNext, station, flying, info, need, has: n => !!packs.get(n)?.buf };
+	return { rpm: () => rpm, gear: () => gear, init, update, volume, shot, reload, gun, dry, thud, crash, boom, thunder, alarm, at, horn, bell, door, swing, foley, voice, radioNext, station, flying, info, need, has: n => !!packs.get(n)?.buf };
 }

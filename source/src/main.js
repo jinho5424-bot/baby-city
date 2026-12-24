@@ -58,6 +58,7 @@ import { createMaps } from './maps.js';
 import { initNotes } from './notes.js';
 import { createOcclusion } from './occlude.js';
 import { createUltra } from './ultra/index.js';
+import { createCabin } from './cabin.js';
 import { initOffline } from './offline.js';
 import { fastAO, finalGrade, createFpsMeter } from './post.js';
 import { createImpact } from './impact.js';
@@ -115,7 +116,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.35.1 「나는 빠질게」';
+const GAME_VERSION = 'v2.36.0 「빗속의 운전석」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -408,6 +409,7 @@ function audioInit() {
 }
 let sirenCar = null; // the closest police car with its siren on
 const sexes = new WeakMap(); // a person's voice matches the body they first showed
+const cabin = createCabin({ get isMobile() { return isMobile; } }); // wipers, raindrops on the windscreen, the lit dashboard and stitched seats (v2.36)
 const snd = createSound({
 	audio, S, camera, get cars() { return cars; }, get npcs() { return npcs; }, get game() { return game; }, get isMobile() { return isMobile; }, player: () => player, night: () => night.value, rain: () => weather.kind.rain, storm: () => disasters.sound(),
 	blocked: () => blockedNow,
@@ -3255,6 +3257,7 @@ function updateSky(dt) {
 		water.material.uniforms.waterColor.value.setRGB(lerp(.04, .01, night.value), lerp(.2, .04, night.value), lerp(.26, .07, night.value));
 	}
 	ultra?.update(dt, { S, sunDir, moonDir, ld, night: night.value, wx, flash: weather.st.flash, bolt: weather.st.bolt || 0, drops: weather.st.drops, wind: weather.st.wind, snow: weather.st.snow, power: disasters.power, inside: !!game.inside, aim: mouse.right && !player?.car && !uiOpen, space: SP.inSpace(camera.position.x) });
+	guarded('cabin', () => cabin.update(dt, { cars, player, camera, rain: game.inside ? 0 : weather.kind.rain || 0, night: night.value, fog: scene.fog.color, time: game.time, rpm: snd.rpm(), gear: snd.gear(), station: snd.station(), clock: phoneClock(), fuel: player?.car && !player.car.V.light ? carFuel(player.car) / tankSize(player.car) : 1 }));
 	if (gtao && ultra?.on) gtao.blendIntensity = ultra.bounce ? .55 : .9;
 	// environment map regeneration when the sun moved noticeably
 	envTimer -= dt;

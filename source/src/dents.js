@@ -8,7 +8,7 @@ export const isGlass = m => !Array.isArray(m) && m.name !== 'car lens' && (m.tra
 // every drawn body mesh except the people inside
 function bodyMeshes(car) {
 	const out = [], u = car.obj.userData;
-	const walk = o => { if (!o.visible || o.userData.occ) return; if (o.isMesh && !o.isSkinnedMesh && !o.isInstancedMesh) out.push(o); for (const c of o.children) walk(c); };
+	const walk = o => { if (!o.visible || o.userData.occ || o.userData.noDent) return; /* noDent: cabin.js parts that follow the glass themselves */ if (o.isMesh && !o.isSkinnedMesh && !o.isInstancedMesh) out.push(o); for (const c of o.children) walk(c); };
 	const was = u.body.visible; u.body.visible = true; walk(u.body); u.body.visible = was;
 	return out;
 }

@@ -152,6 +152,7 @@ function swap(g, G) {
 	if (u.far) g.remove(u.far);
 	g.add(far); u.far = far; u.isFar = false; u.body.visible = true; for (const w of u.wheels) w.pivot.visible = true;
 	u.real = real; u.parts = parts; u.near = near; u.level = 'mid'; u.paintRef = parts.paint; u.lod = lod;
+	u.cabG = G; u.cabI = I; // cabin.js measures the windscreen and dashboard from these
 	u.onReal?.();
 	if (u.show) lod(g, false); // showroom cars are always seen from close by
 }
