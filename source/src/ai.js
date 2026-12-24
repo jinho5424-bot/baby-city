@@ -41,7 +41,7 @@ export function createAI(c) {
 	const mind = n => n.mind ||= { t: rand() * .5, act: 'walk', actT: 0, off: (rand() - .5) * .5, brave: rand(), tx: 0, tz: 0 };
 	const setAct = (n, act, sec) => { const m = mind(n); m.act = act; m.actT = sec; };
 	const isGang = n => !!(n.gang || n.coopGang || n.robber);
-	function relax(n) { n.crouch = 0; n.handsUp = 0; n.cower = 0; n.phone = 0; n.aim = 0; }
+	function relax(n) { n.crouch = 0; n.handsUp = 0; n.cower = 0; n.phone = 0; n.aim = 0; n.talk = 0; }
 	function reset(n) { relax(n); n.mind = null; n.squad = null; n.hpSeen = undefined; }
 
 	// ---------------------------------------------------------------- voices (sound.js plays them): never a choir
@@ -151,7 +151,7 @@ export function createAI(c) {
 		return best;
 	}
 	// may a pedestrian step onto this road now? cars on an x-road travel along z and the other way round
-	const mayCross = n => c.signalGreen(n.horiz ? 'z' : 'x') === 'r';
+	const mayCross = n => c.signalGreen(n.horiz ? 'z' : 'x') === 'r' && c.signalGreen(n.horiz ? 'z' : 'x', 5) === 'r'; // and still will be in the time it takes to get across
 
 	function walk(n, m, dt) {
 		const fleeing = n.flee > 0, side = n.horiz ? n.pos.z : n.pos.x;
@@ -244,6 +244,35 @@ export function createAI(c) {
 			if (Math.hypot(w.pos.x - n.pos.x, w.pos.z - n.pos.z) < 13) { w.aid = (w.aid || 0) + 1; m.help = w; setAct(n, 'aid', 16); return; }
 		}
 	}
+	// ---------------------------------------------------------------- weather and company
+	const rainNow = () => game.inside ? 0 : c.rain?.() || 0;
+	const hasBrolly = n => ((n.avSeed ?? n.id ?? 7) * 7919 % 100) < 58; // more than half the town carries an umbrella
+	// rain: the umbrellas go up; without one, some hurry and some wait under the eaves on the building side of the pavement
+	function weather(n, m) {
+		const r = rainNow(), calm = m.act === 'walk' || m.act === 'chat' || m.act === 'shelter';
+		n.brolly = r > .12 && hasBrolly(n) && calm && !n.flee && !n.cop && !n.armed ? 1 : 0;
+		if (r <= .12 || n.brolly || !calm || n.flee > 0) return;
+		if (m.act === 'walk' && !(m.dry > game.time)) {
+			m.dry = game.time + 20 + rand() * 25;
+			if (rand() < .4) { const roads = n.horiz ? RZ : RX, R = roads[nearestLine(roads, n.line)], s = Math.sign(n.line - R) || 1, tx = n.horiz ? n.pos.x : n.line + s * 1.9, tz = n.horiz ? n.line + s * 1.9 : n.pos.z;
+				if (walkable(tx, tz)) { m.sx = tx; m.sz = tz; m.fx = n.horiz ? n.pos.x : R; m.fz = n.horiz ? R : n.pos.z; setAct(n, 'shelter', 40 + rand() * 50); return; } }
+			m.hurry = game.time + 18; // no umbrella: walk fast
+		}
+	}
+	// two or three people who stop to talk: the one who saw the other stays, the other comes over
+	function chat(n, m) {
+		if (rainNow() > .12 || m.act !== 'walk' || n.flee > 0 || n.cop || n.armed || isGang(n) || n.bike || n.held || n.bed || n.waitHelp || n.thief || game.time < (m.chatT || 0)) return;
+		const cp = camera.position; if ((n.pos.x - cp.x) ** 2 + (n.pos.z - cp.z) ** 2 > 3600 || rand() > .03) return;
+		m.chatT = game.time + 40 + rand() * 60;
+		const mates = [];
+		for (const o of c.npcs) { if (o === n || o.dead || o.down || o.cop || o.armed || o.flee > 0 || isGang(o) || o.bike || o.mob || o.held || o.bed || o.waitHelp || o.thief || o.fly || o.model.parent !== n.model.parent) continue; const q = o.mind; if (q && q.act !== 'walk') continue;
+			if (Math.hypot(o.pos.x - n.pos.x, o.pos.z - n.pos.z) < 12) { mates.push(o); if (mates.length >= (rand() < .4 ? 2 : 1)) break; } }
+		if (!mates.length) return;
+		const T = 14 + rand() * 18, ring = mates.length + 1;
+		setAct(n, 'chat', T); m.with = mates; m.host = n; m.seat = 0;
+		mates.forEach((o, i) => { const q = mind(o); setAct(o, 'chat', T + 1); q.host = n; q.with = [n, ...mates.filter(x => x !== o)]; q.seat = i + 1; q.ring = ring; q.chatT = game.time + 60; });
+		m.ring = ring; n.horizChat = n.yaw;
+	}
 	function act(n, m, dt) {
 		m.actT -= dt;
 		const done = m.actT <= 0;
@@ -261,6 +290,23 @@ export function createAI(c) {
 			return;
 		}
 		if (m.act === 'call') { n.phone = 1; if (done) { relax(n); m.act = 'walk'; } return; }
+		if (m.act === 'shelter') { // under the eaves, looking out at the rain
+			if (Math.hypot(m.sx - n.pos.x, m.sz - n.pos.z) > .35) { go(n, m.sx, m.sz, 1.5, dt); n.run = 0; } else face(n, m.fx, m.fz, dt);
+			if (rainNow() < .08 && m.actT > 4) m.actT = 2 + rand() * 4; // it stopped: off again soon
+			n.phone = m.actT % 30 < 6 ? .9 : 0; if (done) { relax(n); m.act = 'walk'; } return;
+		}
+		if (m.act === 'chat') { // standing round in a small circle, taking turns to talk
+			const h = m.host, gone = !h || h.dead || h.down || h.flee > 0 || mind(h).act !== 'chat' || rainNow() > .12;
+			if (gone || done) { relax(n); m.act = 'walk'; m.with = null; m.host = null; return; }
+			if (h !== n) { // walk over and take a place round the one who stopped
+				const a = (h.horizChat ?? h.yaw) + (m.seat / m.ring) * Math.PI * 2, r = m.ring > 2 ? .85 : .95, tx = h.pos.x + Math.sin(a) * r, tz = h.pos.z + Math.cos(a) * r;
+				if (Math.hypot(tx - n.pos.x, tz - n.pos.z) > .25) { step(n, tx, tz, 1.3, dt); n.talk = 0; return; }
+			}
+			const others = (m.with || []).filter(o => o && !o.dead); let cx = 0, cz = 0; for (const o of others) { cx += o.pos.x; cz += o.pos.z; }
+			if (others.length) face(n, cx / others.length, cz / others.length, dt);
+			const turn = Math.floor((game.time + (h.avSeed || 0) * .37) / 3.5) % (m.ring || 2); n.talk = turn === (m.seat || 0) ? 1 : 0; n.phone = 0;
+			return;
+		}
 		if (m.act === 'aid') {
 			const w = m.help, gone = !w || !(w.down || w.dead) || done;
 			if (gone || game.time - lastNoise.t < 1) { if (w) w.aid = Math.max(0, (w.aid || 1) - 1); m.help = null; relax(n); m.act = 'walk'; return; }
@@ -293,6 +339,7 @@ export function createAI(c) {
 		if ((m.t -= dt) <= 0) { const far = (n.pos.x - camera.position.x) ** 2 + (n.pos.z - camera.position.z) ** 2 > 1600; m.t = far ? 1.2 : .22 + rand() * .1; if (!isGang(n)) think(n, m); }
 		if (n.flee > 0 && m.act !== 'walk' && m.act !== 'cower') { relax(n); m.act = 'walk'; }
 		if (n.waitHelp) { n.k = 0; n.run = 0; const t = target(); if (Math.hypot(t.x - n.pos.x, t.z - n.pos.z) < 14) face(n, t.x, t.z, dt); return; }
+		if (!isGang(n)) { weather(n, m); if (m.t > .2) chat(n, m); }
 		if (m.act !== 'walk') act(n, m, dt); else walk(n, m, dt);
 	}
 	// how many frames this person may skip: everything within sight runs every frame, the unseen crowd in turns

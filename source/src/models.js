@@ -1227,6 +1227,7 @@ export function poseHuman(h, s) {
 	}
 	if (s.phone > .7) { u.shR.rotation.set(-.75, 0, -.3); u.elR.rotation.set(-2.25, 0, 0); } // at the ear
 	else if (s.phone > 0) { u.shR.rotation.set(-1.15, 0, .15); u.elR.rotation.set(-.75, 0, 0); } // held up to film
+	else if (s.brolly) { u.shR.rotation.set(-.55, 0, -.2); u.elR.rotation.set(-1.35, 0, 0); } // an umbrella held up in front
 	if (s.guard > 0) { // fists up in front of the face
 		const g = s.guard, L = THREE.MathUtils.lerp;
 		for (const [S, m] of [['L', 1], ['R', -1]]) { const a = u['sh' + S].rotation, e = u['el' + S].rotation; a.x = L(a.x, -.95 - g * .25, Math.min(1, g * 2)); a.z = L(a.z, m * -.22, Math.min(1, g * 2)); e.x = L(e.x, -1.75 - g * .35, Math.min(1, g * 2)); }

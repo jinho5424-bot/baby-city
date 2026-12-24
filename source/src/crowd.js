@@ -31,6 +31,7 @@ function figure() {
 	add(new THREE.SphereGeometry(.105, 10, 8), M(0, 1.7, .01, .88, 1.1, 1), 0, 0); // head
 	add(new THREE.SphereGeometry(.113, 10, 6, 0, Math.PI * 2, 0, Math.PI * .55), M(0, 1.715, -.012, .9, 1.08, 1.02), 3, 0); // hair on top
 	add(new THREE.BoxGeometry(.2, .32, .07), M(0, 1.56, -.085), 6, 0); // long hair down the back
+	add(new THREE.ConeGeometry(.56, .24, 12, 1, true), M(.12, 2.1, .12), 7, 0); add(new THREE.CylinderGeometry(.008, .008, .95, 4), M(.12, 1.6, .12), 7, 0); // an umbrella, folded away when dry
 	const g = new THREE.BufferGeometry();
 	g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
 	g.setAttribute('aPart', new THREE.Float32BufferAttribute(A, 2)); g.setIndex(idx);
@@ -57,8 +58,8 @@ export function createCrowd(scene, max) {
 			.replace('#include <begin_vertex>', `#include <begin_vertex>
 				float cPiv = aPart.y > 2.5 ? 1.45 : .9; transformed.y -= cPiv; transformed = cTurn(transformed, cA); transformed.y += cPiv;
 				transformed *= aWalk.z; transformed.y += abs(cos(uTime * 7.2 * aWalk.w + aWalk.x)) * .035 * aWalk.y;
-				if (aPart.x == 6. && aHair.w < .5) transformed = vec3(0., 1.7 * aWalk.z, 0.); // short hair: the long part folds away
-				vCrowd = aPart.x == 0. ? aSkin.rgb : aPart.x == 1. ? aTop.rgb : aPart.x == 2. ? aBot.rgb : aPart.x == 3. || aPart.x == 6. ? aHair.rgb : aPart.x == 4. ? vec3(aBot.w, aBot.w * .9, aBot.w * .85) : mix(aSkin.rgb, aTop.rgb, aTop.w);`);
+				if (aPart.x == 6. && aHair.w < .5 || aPart.x == 7. && aSkin.w < .5) transformed = vec3(0., 1.7 * aWalk.z, 0.); // short hair, or no umbrella: the part folds away
+				vCrowd = aPart.x == 0. ? aSkin.rgb : aPart.x == 1. ? aTop.rgb : aPart.x == 2. ? aBot.rgb : aPart.x == 3. || aPart.x == 6. ? aHair.rgb : aPart.x == 4. ? vec3(aBot.w, aBot.w * .9, aBot.w * .85) : aPart.x == 7. ? vec3(.025, .03, .04) : mix(aSkin.rgb, aTop.rgb, aTop.w);`);
 		s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCrowd;')
 			.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = vCrowd;');
 	};
@@ -76,7 +77,7 @@ export function createCrowd(scene, max) {
 				const p = list[j], L = p.model.userData.look || {}, s = p.avSeed ?? j, i = j * 4;
 				m4.compose(v.set(p.pos.x, p.pos.y, p.pos.z), q.setFromAxisAngle(up, p.yaw || 0), one); im.setMatrixAt(j, m4);
 				const W = att.aWalk.array; W[i] = (s * 1.618) % 6.283; W[i + 1] = Math.min(1, (p.k ?? 1) * 1.5); W[i + 2] = .93 + (s * .37 % 1) * .13 * (L.short ? .6 : 1); W[i + 3] = .85 + (s * .71 % 1) * .3;
-				lin(L.skin, att.aSkin, i); lin(L.shirt, att.aTop, i); lin(L.pants, att.aBot, i); lin(L.hair, att.aHair, i);
+				lin(L.skin, att.aSkin, i); att.aSkin.array[i + 3] = p.brolly ? 1 : 0; lin(L.shirt, att.aTop, i); lin(L.pants, att.aBot, i); lin(L.hair, att.aHair, i);
 				att.aTop.array[i + 3] = (s * .53 % 1) < .55 ? 0 : 1; att.aBot.array[i + 3] = (s * .29 % 1) < .5 ? .07 : .85; att.aHair.array[i + 3] = L.longHair ? 1 : 0; // sleeves, dark or white trainers, long hair
 			}
 			im.instanceMatrix.needsUpdate = true; for (const k in att) att[k].needsUpdate = true;
