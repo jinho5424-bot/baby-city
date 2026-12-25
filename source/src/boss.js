@@ -11,6 +11,7 @@ import { solidsNear, groundY, raySolids } from './world.js';
 import { NODES, RX, RZ, neighbors } from './land.js';
 import { FORT, makeGuardKit, createRaidFx } from './bosskit.js';
 import { RAY } from './boss2.js';
+import { WYRM } from './boss3.js';
 import { SUITS } from './custom.js';
 
 const V3 = THREE.Vector3, R0 = Math.random, clamp = (v, a, b) => v < a ? a : v > b ? b : v, smooth = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); }, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), r1 = v => Math.round(v * 10) / 10, r3 = v => Math.round(v * 1000) / 1000;
@@ -29,7 +30,7 @@ const SHUT = .04, HULL = .35;        // what hits on the hull count, gate shut a
 export const STAGES = [
 	{ kind: FORT, name: '맨몸 작전', sub: '슈트 없이도 할 수 있어요', cap: 260, long: 48, hit: .5, suit: 2.2, help: 1, gap: 2.9, guards: [1, 2], guard: 420, doom: false, pay: 100000, open: 18 },
 	{ kind: RAY, name: '하늘의 그림자', sub: '아스트라페로 맞서는 첫 단계', cap: 1100, long: 56, hit: 1.1, suit: 7, help: 3, gap: 2, guards: [2, 3], guard: 2200, doom: true, pay: 250000, open: 17 },
-	{ kind: FORT, name: '무너지는 하늘', sub: '방패와 드론이 필요해요', cap: 2300, long: 70, hit: 1.5, suit: 14, help: 6, gap: 1.7, guards: [3, 4], guard: 5200, doom: true, pay: 450000, open: 16 },
+	{ kind: WYRM, name: '발밑의 천둥', sub: '방패와 드론이 필요해요', cap: 2300, long: 70, hit: 1.5, suit: 14, help: 6, gap: 1.7, guards: [3, 4], guard: 5200, doom: true, pay: 450000, open: 16 },
 	{ kind: FORT, name: '철옹의 진노', sub: '킬링 모드로 겨우 버티는 단계', cap: 4600, long: 90, hit: 2, suit: 28, help: 12, gap: 1.15, guards: [4, 5], guard: 11000, doom: true, pay: 700000, open: 15 },
 ];
 const LAST = STAGES.length - 1;
@@ -192,7 +193,13 @@ export function createBoss(c) {
 	const R3 = () => K().pos(R, new V3());
 	function boomGround(p, r) { const q = p.clone().setY(p.y + .3); for (let i = 0; i < few(12); i++) { const a = i / few(12) * 6.283; B.smoke(new V3(p.x + Math.sin(a) * r * .8, p.y + .4, p.z + Math.cos(a) * r * .8), 0x8b857c, 1.6, 1.8); } c.thud(loud(q, 260)); B.boom(loud(q, 300) * .8, q); c.shake(.55 * loud(q, 170)); }
 
+	// something heavy comes down at p after T seconds: hurts whoever is within r, then a wave runs over the ground, to be jumped over
+	function quake(p, T, r) {
+		fx?.warn(p, r, T); if (near() && flat(at(), p) < 60) c.tell('raidst', ['내리쳐요. 뛰어요!', '충격파가 와요. 위로!']); let down = false, hit = false;
+		act({ tick() { if (this.t < T) return false; if (!down) { down = true; fx?.wave(p, 44, 1.35); boomGround(p, r); if (flat(at(), p) < r + .5 && at().y < p.y + 6) { hit = true; sting(DMG.stomp * 1.6, null, 2); } } const w = 44 * (this.t - T) / 1.35, q = at(), l = flat(q, p); if (!hit && l < w && l > w - 9 && q.y - groundY(q.x, q.z) < .45) { hit = true; sting(DMG.stomp * (1 - .5 * l / 44), null, 1.8); } return this.t > T + 1.35; } });
+	}
 	const A = { // what a boss of its own file works with
+		quake,
 		get R() { return R; }, get M() { return M; }, get fx() { return fx; }, get time() { return time; }, get stage() { return R.stage; }, get gap() { return D().gap; }, get mine() { return mine(); }, c, B, mob, few, DMG, groundY, raySolids, act: a => act(a), later: (t, f) => later(t, f), sting: (...a) => sting(...a), bang: (...a) => bang(...a), boomGround: (p, r) => boomGround(p, r), chest: () => chest(), at, posOf, velOf: id => velOf(id), near, flat, loud, dist, target: () => target(), cast: o => cast(o), about, closest,
 	};
 	// ---------------------------------------------------------------- the prize
@@ -207,7 +214,7 @@ export function createBoss(c) {
 	// ---------------------------------------------------------------- once a step
 	function update(dt) {
 		time += dt; schedule(dt); if (won && (won.t -= dt) <= 0) prize(); if (!R) return; const d0 = flat(at(), R); R.age += R.st === 'fight' || R.st === 'leap' ? dt : 0;
-		if (d0 < MODEL && !game.inside) { if (!fx) fx = createRaidFx(c.scene, groundY, few); if (!M && R.st !== 'warn') { M = K().make(); kit ||= makeGuardKit(); c.scene.add(M.g); M.shown = R.nodes.map(v => v > 0 && !(R.open > 0)); M.shown.forEach((v, i) => M.setNode(i, v)); M.wasOpen = R.open > 0; M.gate = 0; } } else if (d0 > MODEL + 150 && M) { M.free(); M = null; for (const g of guards.values()) { g.o?.removeFromParent(); g.o = null; } kit?.free(); kit = null; }
+		if (d0 < MODEL && !game.inside) { if (!fx) fx = createRaidFx(c.scene, groundY, few); if (!M && R.st !== 'warn') { M = K().make(mob); kit ||= makeGuardKit(); c.scene.add(M.g); M.shown = R.nodes.map(v => v > 0 && !(R.open > 0)); M.shown.forEach((v, i) => M.setNode(i, v)); M.wasOpen = R.open > 0; M.gate = 0; } } else if (d0 > MODEL + 150 && M) { M.free(); M = null; for (const g of guards.values()) { g.o?.removeFromParent(); g.o = null; } kit?.free(); kit = null; }
 		const gy = groundY(R.x, R.z); R.px = R.x; R.pz = R.z; if (R.st === 'fight' || R.st === 'dying') K().move?.(A, dt);
 		if (R.st === 'warn') { const was = R.t; R.t -= dt; if (fx && was > 3 && R.t <= 3) fx.warn(new V3(R.x, gy, R.z), 17, 5.2); if (Math.ceil(R.t) !== Math.ceil(was) && R.t > 0 && R.t < 5 && d0 < 500) c.tone(440, .12, 'square', .04); if (R.t <= 0) { if (mine()) { R.st = 'drop'; R.t = 0; R.sendNow = true; } else R.t = 0; } }
 		else if (R.st === 'drop') { R.t += dt; const k = clamp(R.t / 2.2, 0, 1); R.y = (K().rises ? -30 : 340) * (1 - k) ** 1.6; if (M && K().lands && R0() < dt * 40) for (let i = 0; i < 4; i++) B.flame(new V3(R.x + Math.sin(i * 1.57) * 5, gy + R.y + 10, R.z + Math.cos(i * 1.57) * 5), 3.5, .5, new V3(0, -12, 0)); if (k >= 1) { R.y = 0; if (K().lands) landed(); else { const p = K().pos(R, new V3()); boomGround(new V3(R.x, gy, R.z), 10); fx?.wave(p, 70, 1.5, 6); } R.st = 'fight'; R.cd = 3; if (near()) { c.toast(`👹 ${nm()} · ${R.stage + 1}단계 「${D().name}」 · ${K().hint}`); c.tell('raidin', [`${K().hint}. 다 부수면 심장이 열려요.`]); } } }

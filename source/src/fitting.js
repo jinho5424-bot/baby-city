@@ -14,7 +14,7 @@ const SW = {
 };
 const TABS = [['who', '캐릭터'], ['color', '색'], ['body', '체형'], ['face', '얼굴'], ['worn', '액세서리'], ['glow', '✨ 관리자']];
 
-const RAID = { fort: '철옹을', tide: '너울을' }; // the costumes of the raid bosses (boss.js)
+const RAID = { fort: '철옹을', tide: '너울을', wyrm: '이무쇠를' }; // the costumes of the raid bosses (boss.js)
 const OWN_COL = { crown: '#e8c050', aviator: '#e8c050', studs: '#e8c050', bonnet: '#f2b9cf', horns: '#b3121a', halo: '#ffe08a', bottle: '#e8b22a', heart: '#d83a60', star: '#e8b22a', santa: '#b3121a', antler: '#7a4e2c', tree: '#e8c050' }; // what a thing looks best in at first
 export function createFitting(c) { // c: { S, $, save, toast, renderer, scene, player(), isOpen(), has(key), how(key) }: has / how: is a reward won, and how to win it
 	const { S } = c;
