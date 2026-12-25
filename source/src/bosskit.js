@@ -131,3 +131,6 @@ export function createRaidFx(scene, groundY, few) {
 		free() { for (const m of [...all]) off(m); for (const q of waves) q.m.material.dispose(); rings.length = waves.length = 0; for (const k in G) G[k].dispose(); for (const k in Ms) Ms[k].dispose(); },
 	};
 }
+
+// the games that do not run the boss let its body follow what the owner sent
+export function follow(b, dt) { const q = b.net, t = Math.min(.5, (performance.now() - q.t) / 1000), e = 1 - Math.exp(-7 * dt); b.x += q.vx * dt; b.y += q.vy * dt; b.z += q.vz * dt; b.x += (q.x + q.vx * t - b.x) * e; b.y += (q.y + q.vy * t - b.y) * e; b.z += (q.z + q.vz * t - b.z) * e; b.yaw += wrap(q.yaw - b.yaw) * e; b.pitch += ((q.pitch || 0) - b.pitch) * e; }
