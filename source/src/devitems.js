@@ -37,7 +37,7 @@ export function createDevItems(c) {
 	}
 	function zap(w) {
 		const { o, d } = c.aimRay(), a = c.muzzle(), h = c.shootRay(o, d, w.range), at = o.clone().addScaledVector(d, Math.min(h.t, w.range)), path = [a, at];
-		let from = at, people = 0; const done = new Set(), hurt = n => { done.add(n); n.hp -= w.dmg; c.spark(n.pos.clone().setY(n.pos.y + 1.2), new V3(0, 3, 0), 0x9fe0ff); c.knock(n, c.aimRay().d, 4); if (n.hp <= 0) { n.fallDir = 1; c.killNPC(n); } people++; };
+		let from = at, people = 0; const done = new Set(), hurt = n => { done.add(n); if (n.foe) { c.hitFoe(n, w.dmg); return; } n.hp -= w.dmg; c.spark(n.pos.clone().setY(n.pos.y + 1.2), new V3(0, 3, 0), 0x9fe0ff); c.knock(n, c.aimRay().d, 4); if (n.hp <= 0) { n.fallDir = 1; c.killNPC(n); } people++; };
 		const chest = n => n.pos.clone().setY(n.pos.y + 1.1);
 		if (h.kind === 'npc') hurt(h.npc);
 		if (h.kind === 'car' && h.car) shock(h.car, w.dmg * .6);
@@ -187,6 +187,7 @@ export function createDevItems(c) {
 			// one car a frame, and only every eighth with the full fireball: hundreds of them would stop the picture. Your own cars are left alone
 			for (const o of c.cars) if (cars < 1 && !o.wrecked && !o.owned && !o.V.dev && !o.V.light && o !== c.player().car && new_(o, o.pos)) { cars++; o.shotByPlayer = true; c.wreck(o, W.n++ % 8 > 0 || o.pos.distanceTo(c.camera.position) > 200); }
 			// whoever fired it stands in its shelter: at this size there would be no getting away from it
+			for (const f of c.foes()) if (new_(f, f.pos)) c.hitFoe(f, W.w.dmg);
 			if (c.game.heli && !W.heli && c.game.heli.pos.distanceTo(W.p) < W.r) { W.heli = true; c.game.heli.hp -= W.w.dmg; }
 			if (c.online.on) for (const r of c.online.remotes()) if (!r.s?.d && !c.friendly(r) && new_(r.id, r.pos)) c.online.hit(r, power(r.pos.distanceTo(W.p)) * .5, !!r.car);
 		}
@@ -218,6 +219,7 @@ export function createDevItems(c) {
 			if ((b.burnT -= dt) > 0) continue; b.burnT = .15; const near = o => Math.hypot(o.x - b.p.x, o.z - b.p.z) < LASER_R && o.y - b.p.y < SKY && o.y - b.p.y > -6; let hit = false; c.attack();
 			for (const n of c.npcs) if (!n.dead && near(n.pos)) { n.hp -= b.w.dmg; hit = true; if (n.hp <= 0) { n.fallDir = 1; c.knock(n, n.pos.clone().sub(b.p), 9); c.killNPC(n); } }
 			for (const o of c.cars) if (!o.wrecked && o !== c.player().car && near(o.pos)) { o.health = Math.max(0, o.health - b.w.dmg); o.shotByPlayer = true; hit = true; }
+			for (const f of c.foes()) if (near(f.pos) || Math.hypot(f.pos.x - b.p.x, f.pos.z - b.p.z) < f.r) { c.hitFoe(f, b.w.dmg); hit = true; }
 			if (c.game.heli && near(c.game.heli.pos)) { c.game.heli.hp -= b.w.dmg; hit = true; }
 			if (c.online.on) for (const r of c.online.remotes()) if (!r.s?.d && !c.friendly(r) && near(r.pos)) { c.online.hit(r, b.w.dmg * .2, !!r.car); hit = true; }
 			c.breakAt(b.p, LASER_R); if (hit) c.game.hitMark = .15;

@@ -126,7 +126,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.47.1 「하늘도 안전하지 않아」';
+const GAME_VERSION = 'v2.48.0 「걸어 다니는 요새」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -751,7 +751,8 @@ async function buildEverything() {
 		cars, Car, board: c => boardCar(c), spawnTraffic, online, army: () => modes.locals.army, alarm: g => modes.locals.alarm(g), eject: () => craft.eject, raySolids, aimRay, tracer, night: () => night.value,
 		tone: sfxTone, thud: sfxThud, sfx: f => sfxTone(f, .16, 'sine', .1), shotSound: at => sfxShot('pistol', .35, 'pistol', true, at), snap: () => { camState.snap = true; }, shake: v => { game.shake = Math.max(game.shake || 0, v); },
 		marker: (x, y, z, col) => markers.push(makeMarker(new V3(x, y, z), col, 'trip')),
-		npcs, ai: () => ai, light: isMobile || isLow(), leave: () => exitCar(true), wear: on => { S.eventSuit = on ? 'santa' : null; fitting?.refresh(); save(); toast(on ? '🎅 산타 레이서 슈트를 입었어요' : '슈트를 벗었어요'); }, hold: type => selectWeapon(MD.WEAPONS.findIndex(w => w.type === type)),
+		npcs, ai: () => ai, light: isMobile || isLow(), leave: () => exitCar(true), wear: (on, id = 'santa') => { S.eventSuit = on ? id : null; fitting?.refresh(); save(); toast(on ? id === 'fort' ? '🛡 철옹 갑주를 입었어요' : '🎅 산타 레이서 슈트를 입었어요' : '슈트를 벗었어요'); }, hold: type => selectWeapon(MD.WEAPONS.findIndex(w => w.type === type)),
+		boom: boomCtx, hurt: hurtPlayer, knock: t => knockPlayer(t), suit: () => ({ on: !!astra?.active(), kill: !!astra?.killing }), tell: (k, l) => { if (superDev()) astra?.aide.say(k, l, { p: 3, gap: 9 }); }, noise: (v, type, f, dur, q) => audio.ctx && sfxNoise(v, type, f, q, dur), fxBoom: (p, r) => guarded('blastFx', () => blastFx(p, r)), paper: { burst: (...a) => trips?.xmas.paper.burst(...a) }, scare: (p, r) => scare(p, r, 'blast'),
 		reward: () => { const i = MD.WEAPONS.findIndex(w => w.type === 'gift'), w = MD.WEAPONS[i]; S.weapons[i] = true; S.ammo[i] = { mag: w.cap, res: w.reserve }; S.eventSuit = 'santa'; fitting?.refresh(); },
 	});
 	setupGangs();
@@ -1002,7 +1003,7 @@ function spawnTraffic(car, far = true) {
 		const t = 14 + rand() * (A.distanceTo(Bn) - 28);
 		const p = A.clone().addScaledVector(d, t).addScaledVector(r, 2.5);
 		const away = P ? Math.hypot(p.x - P.x, p.y - P.z) : 200; if (away > RING + 60 && tries < 55 || far && away < 70) continue;
-		if (cars.some(c => c !== car && Math.hypot(c.pos.x - p.x, c.pos.z - p.y) < 10) || trips?.xmas.closed(p.x, p.y)) continue;
+		if (cars.some(c => c !== car && Math.hypot(c.pos.x - p.x, c.pos.z - p.y) < 10) || trips?.xmas.closed(p.x, p.y) || trips?.boss.closed(p.x, p.y)) continue;
 		car.pos.set(p.x, groundY(p.x, p.y), p.y); car.a = Math.atan2(d.x, d.y); car.vel.set(d.x * 8, d.y * 8);
 		car.ai = { from: [i, j], to: [ni, nj], mode: 'traffic' }; car.health = 100; car.stuck = 0; fxi?.fix(car);
 		return true;
@@ -1521,7 +1522,7 @@ const APPS = [
 	['rank', '🏆', '순위'], ['bounty', '🎯', '현상금'],
 	['ins', '🛡️', '보험'], ['valet', '🚗', '차 호출'], ['mycar', '🔑', '내 차 관리'], ['auto', '🧭', '자율주행'], ['drone', '🛸', '드론'],
 	['jobs', '💼', '일자리'], ['taxi', '🚕', '택시'], ['msg', '✉️', '메시지'],
-	['todo', '🎡', '할 거리'], ['xmas', '🎄', '크리스마스'],
+	['todo', '🎡', '할 거리'], ['boss', '👹', '레이드'], ['xmas', '🎄', '크리스마스'],
 	['biz', '🏢', '사업'], ['stock', '📈', '주식'], ['race', '🏁', '레이스'], ['bank', '🏦', '은행'], ['lawyer', '⚖️', '변호사'], ['ammo', '📦', '탄약 배달'], ['cam', '📷', '카메라'],
 	['suit', '⚡', SUIT], ['slow', '🐢', '슬로우'], ['skills', '💪', '능력치'], ['set', '⚙️', '설정'], ['pad', '🎮', '게임패드'], ['full', '⛶', '전체 화면'],
 ];
@@ -2299,6 +2300,7 @@ function shootRay(o, d, maxD) {
 		if (t < best.t) best = { t, kind: 'target', target: tg };
 	}
 	if (game.heli) { const h = HS.rayObject(game.heli.m, o, d, best.t); if (h) best = { t: h.t, kind: 'heli' }; }
+	{ const h = trips?.boss.ray(o, d, best.t); if (h) best = { t: h.t, kind: 'npc', npc: h.foe }; } // the raid boss and its guards (boss.js)
 	best.point = o.clone().addScaledVector(d, best.t); best.from = o;
 	return best;
 }
@@ -2308,6 +2310,7 @@ function impact(h, dir, dmg, byPlayer = false) {
 	if (h.kind === 'world' && h.point && waterShot(h.point, dir)) return; // the water stops it
 	if (h.kind === 'heli') { if (game.heli) { game.heli.hp -= dmg; spark(h.point, dir.clone().multiplyScalar(-3), 0xffd080); sfxThud?.(.3); } return; }
 	if (h.kind === 'npc' && h.npc) skillUp('shooting', .15);
+	if (h.npc?.foe) { trips.boss.hurt(h.npc, dmg); spark(h.point, dir.clone().multiplyScalar(-4), 0xffd080); return; }
 	if (h.kind === 'prop') { fxi.br.shot(h.prop, h.point, dir, dmg); return; }
 	if (h.kind === 'npc') {
 		const n = h.npc;
@@ -2410,6 +2413,7 @@ function killNPC(n, mine = true) { // mine: the player did it
 const bombSfx = { gift: () => { sfxThud(.7); sfxTone(1318, .16, 'sine', .09); sfxTone(1760, .24, 'sine', .07); }, shell40: () => { sfxThud(.9); sfxTone(150, .14, 'triangle', .12); }, rocket: () => { sfxShot('shotgun', .8, 'dbshotgun'); sfxTone(90, .5, 'sawtooth', .06); }, nuke: () => { sfxShot('shotgun', .9, 'dbshotgun'); sfxTone(60, .9, 'sawtooth', .09); }, hole: () => { sfxTone(420, .5, 'sine', .1); sfxTone(55, .8, 'sawtooth', .09); } };
 const boomCtx = {
 	S, scene, camera, cars, npcs, game, keys, mouse, player: () => player, weapon: () => weapon(), get online() { return online; }, shootRay, normalAt: estimateNormal, groundY, floorY, blast, blastFx, hurtPlayer, killNPC, crime, aimRay, muzzle: muzzleWorld, toast, spark,
+	foes: () => trips?.boss.foes || [], hitFoe: (f, d) => trips.boss.hurt(f, d), // the raid boss, its weak points and guards
 	wall: (o, d, max) => raySolids(o, d, max), friendly: r => friendly(r), attack: () => guard.drop(), touch: () => isTouch, blood: bloodPuff,
 	flame: fireBlob, smoke, tone: sfxTone, thud: sfxThud, boom: sfxBoom, glass: p => sfxGlass(clamp(1 - p.distanceTo(camera.position) / 60, 0, .8)), shot: k => bombSfx[k]?.(), nuke: (p, w) => dev.nuke(p, w), hole: (p, w) => dev.hole(p, w), paper: (...a) => trips?.xmas.paper.burst(...a), snow: (p, ghost) => trips?.xmas.snow(p, ghost), wreck: (o, quiet) => { if (o.wrecked) return; guarded('explodeCar', () => explodeCar(o, quiet)); o.wrecked = true; }, breakAt: (p, r) => fxi.blast(p, r),
 	shake: v => { game.shake = Math.max(game.shake || 0, v); },
@@ -2427,7 +2431,7 @@ const devCar = createDevCar(Object.create(boomCtx, Object.getOwnPropertyDescript
 
 // ---------------------------------------------------------------- wanted system
 function crime(amount) {
-	if (modes.noCrime() || story?.quiet() || trips?.xmas.racing) return; // the road is closed for the Christmas race
+	if (modes.noCrime() || story?.quiet() || trips?.xmas.racing || trips?.boss.on) return; // the road is closed for the Christmas race; nobody calls the police on somebody who fights the boss
 	ai.near(player.pos.x, player.pos.z, 14, n => { if (n.armed && !n.armHurt && !n.down && !n.cop && !n.mob && n.hp >= 60) n.hostile = Math.max(n.hostile || 0, 14); });
 	game.heat += amount;
 	game.crimeFlash = 1;
@@ -2436,7 +2440,7 @@ function crime(amount) {
 	else if (game.heat >= 3 + game.wanted * 3 && game.wanted < 5) addWanted(1);
 }
 function addWanted(n, why) {
-	if (S.admin && S.noWanted || modes.noCrime() || trips?.xmas.racing) return;
+	if (S.admin && S.noWanted || modes.noCrime() || trips?.xmas.racing || trips?.boss.on) return;
 	if (why === 'ram' || why === 'shoot-police') { game.heat += .7; n = game.heat > 3 + game.wanted * 3 ? 1 : 0; if (game.wanted === 0) n = 1; }
 	const before = game.wanted;
 	game.wanted = clamp(game.wanted + n, 0, 5);
@@ -2663,6 +2667,7 @@ function blast(p, r = 10, power = 150, mine = false) {
 		const d = o.pos.distanceTo(p);
 		if (d < r) { o.health = Math.max(0, o.health - power * (1 - d / r)); o.shotByPlayer = true; hit = true; const k = (r - d) * 1.2 / Math.max(d, .5); o.vel.x += (o.pos.x - p.x) * k; o.vel.y += (o.pos.z - p.z) * k; }
 	}
+	for (const f of trips?.boss.foes || []) { const d = Math.max(0, f.pos.distanceTo(p) - f.r); if (d < r) trips.boss.hurt(f, power * (1 - d / r)); }
 	const dP = player.pos.distanceTo(p);
 	if (!game.ride && !player.car && dP < r * .7) { MO.bodyHit(player, null, player.pos.clone().sub(p), 12 * (1 - dP / r)); knockPlayer(2.6); }
 	if (!game.ride && dP < r * .8) hurtPlayer(power * .6 * (1 - dP / (r * .8)));
@@ -3981,7 +3986,7 @@ function devOverlay() {
 	}
 }
 const admin = createAdmin({
-	riders: () => riders, devCar, rescue: () => rescue,
+	riders: () => riders, devCar, rescue: () => rescue, boss: () => trips?.boss,
 	get shared() { return shared; }, setClock, holdWeather,
 	S, $, game, toast, save, fmt, AR, cars, npcs, CURB, WX, HOUSES, GARAGES, CRIMES, GIG_TYPES, TUNE, PAINTS, ATTS, SKILLS, WEAPONS: MD.WEAPONS, VEHICLES: MD.VEHICLES, KIT: MD.KIT, Car,
 	get craft() { return craft; }, get living() { return living; }, get life() { return life; }, get biz() { return biz; }, get modes() { return modes; }, get online() { return online; },
@@ -4709,7 +4714,7 @@ function step(dt) {
 	if ((game.tidyT = (game.tidyT || 0) + 1) % 90 === 0) tidyCars();
 	if (player.car && !game.ride) boarding.drive(player.car, S.view !== 'first' && !player.car.wrecked && !player.car.taxi);
 	if (player.car) pool.seatMine(); // after the car has moved
-	guarded('bombs', () => bombs.update(dt)); guarded('dev', () => dev.update(dt)); guarded('devCar', () => devCar.update(dt)); guarded('astrape', () => astra.tick(dt));
+	guarded('bombs', () => bombs.update(dt)); guarded('dev', () => dev.update(dt)); guarded('devCar', () => devCar.update(dt)); guarded('boss', () => trips?.boss.update(dt)); guarded('astrape', () => astra.tick(dt));
 	guarded('fxi', () => fxi.update(dt));
 	// only the closest pedestrians are drawn (the rest keep walking unseen) so a 10x crowd stays smooth
 	if ((game.npcTick = (game.npcTick || 0) + 1) % 12 === 1) {
@@ -4771,7 +4776,7 @@ function stepInside(dt) {
 	showPrompt(living.interact(dt));
 	if (!game.inside) return; // left through the door
 	if (pressed.has('t') && !game.fight) openPhone();
-	living.update(dt); guarded('astrape', () => astra.tick(dt));
+	living.update(dt); guarded('boss', () => trips?.boss.update(dt)); guarded('astrape', () => astra.tick(dt));
 	updateEffects(dt);
 	weather.hideAir();
 	living.light({ sun, hemi, scene, renderer, lamps: lampLights, fx: fxLight });
@@ -5182,7 +5187,7 @@ const online = createOnline({
 	onBlocked: () => drawBlocked(),
 	onNetError: text => { chatLine('🌐 네트워크 오류 · ' + text); toast('⚠️ 네트워크 오류'); },
 	showName: r => { const s = modes.tag(r) || netplay.tagStyle(r); names.show(r.id, { text: s.text, color: s.color, x: r.pos.x, y: r.pos.y + r.tagY, z: r.pos.z, range: r.air ? 600 : 260 }); },
-	onEvent: m => airEvent(m) || pool.onEvent(m) || bombs.onEvent(m) || dev.onEvent(m) || devCar.onEvent(m) || astra.onEvent(m) || netplay.onEvent(m) || modes.onEvent(m), onGame: (g, m) => modes.onGame(g, m),
+	onEvent: m => airEvent(m) || pool.onEvent(m) || bombs.onEvent(m) || dev.onEvent(m) || devCar.onEvent(m) || astra.onEvent(m) || netplay.onEvent(m) || modes.onEvent(m), onGame: (g, m) => g === 'boss' ? trips?.boss.onNet(m) : modes.onGame(g, m),
 	shotFx: (a, b, base, d) => { if (d > 220) return; tracer(a, b); muzzleFlash(a, b.clone().sub(a).normalize()); sfxShot(base === 'fist' || base === 'melee' ? 'pistol' : base, clamp(1 - d / 150, .08, .8), base === 'fist' || base === 'melee' ? 'pistol' : base, false, a); },
 });
 function airEvent(m) {

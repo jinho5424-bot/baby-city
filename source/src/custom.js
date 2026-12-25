@@ -208,7 +208,7 @@ function fit(h) {
 
 // ---------------------------------------------------------------- the armoured suit: the body's own surface turned into armour (looks.js), a closed helmet, shoulder plates and a cape.
 // Fits every body, whatever it wears underneath, and costs no extra triangles for the body itself
-export const SUITS = [['zero', '제로 블랙', '#0b0a12', '#8a4dff'], ['gold', '골드 킹', '#c28a22', '#ffe9a0'], ['ice', '아이스 화이트', '#dfe6ee', '#22c8ff'], ['blood', '블러드 레드', '#5a070b', '#ff3b20'], ['santa', '산타 레이서', '#9c0c14', '#ffd98a', true], ['trophy', '트로피 슈트', '#0c5b49', '#ffd04a', true]]; // the last field: a limited edition, won in an event (xmas.js) or with every achievement (trophies.js), and worn without the developer code
+export const SUITS = [['zero', '제로 블랙', '#0b0a12', '#8a4dff'], ['gold', '골드 킹', '#c28a22', '#ffe9a0'], ['ice', '아이스 화이트', '#dfe6ee', '#22c8ff'], ['blood', '블러드 레드', '#5a070b', '#ff3b20'], ['santa', '산타 레이서', '#9c0c14', '#ffd98a', true], ['trophy', '트로피 슈트', '#0c5b49', '#ffd04a', true], ['fort', '철옹 갑주', '#2b2f36', '#ff7a1e', true]]; // the last field: a limited edition, won in an event (xmas.js) or with every achievement (trophies.js), and worn without the developer code
 const LIMITED = new Set(SUITS.filter(q => q[4]).map(q => q[0]));
 export const bones = R => { if (!R.byName) { R.byName = {}; R.av.traverse(o => { if (/^Bip01/.test(o.name)) R.byName[o.name.replace(/^Bip01[ _]?/, '').replace(/_/g, ' ')] = o; }); } return R.byName; };
 function helmet(D, plate, light, dark) {
@@ -278,7 +278,7 @@ export function suit(h, id, time, AS) {
 			for (const S of ['L', 'R']) { if (B[S + ' Hand']) { const n = S + ' Forearm', m = S + ' Hand'; on(n, furRing(r.at(n), r.at(m), len(n, m) - .035, .042, .019, fur)); } if (B[S + ' Foot']) { const n = S + ' Calf', m = S + ' Foot'; on(n, furRing(r.at(n), r.at(m), len(n, m) * .42, .067, .024, fur)); } }
 			const neck = r.at('Neck'), ring = new THREE.Mesh(fluffy(new THREE.TorusGeometry(.098, .034, 14, 48).scale(1.12, 1, 1).rotateX(Math.PI / 2 - .22 * r.fwd), .008), fur); ring.castShadow = true; ring.position.set(neck.x, neck.y + .008, neck.z + .012 * r.fwd); on('Spine2', ring);
 		}
-		W.cape = capeMesh(d[0] === 'santa' ? '#8c0d14' : d[0] === 'ice' ? '#1c2a3c' : d[0] === 'gold' ? '#3a0d10' : d[0] === 'trophy' ? '#0a2e27' : '#120f1c', d[0] === 'santa' ? '#c9c5bd' : glow); W.mats.push(W.cape.material); W.parts.push(W.cape);
+		W.cape = capeMesh(d[0] === 'santa' ? '#8c0d14' : d[0] === 'ice' ? '#1c2a3c' : d[0] === 'gold' ? '#3a0d10' : d[0] === 'trophy' ? '#0a2e27' : d[0] === 'fort' ? '#3a1610' : '#120f1c', d[0] === 'santa' ? '#c9c5bd' : glow); W.mats.push(W.cape.material); W.parts.push(W.cape);
 		// where a point of the surface lies on the resting body: the same for every bone, so one matrix will do
 		R.av.traverse(o => { if (!o.isSkinnedMesh || o.material.name !== 'body') return; const S = o.skeleton, i = S.bones.findIndex(b => /Spine1$/.test(b.name)), n = 'Spine1', M = r.W[n].clone().multiply((S.plainInverses || S.boneInverses)[i]).multiply(o.bindMatrix); U.uSuitM.value.makeScale(1, 1 / r.eyeY, r.fwd).multiply(new M4().makeTranslation(-r.head.x, 0, -r.head.z)).multiply(M); });
 		const col = new THREE.Color(base); U.uSuitA.value.set(col.r, col.g, col.b); col.set(glow); U.uSuitG.value.set(col.r, col.g, col.b); U.uSuit.value = 1; AS.hideHair(h, true);

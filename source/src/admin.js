@@ -13,6 +13,7 @@ import { BUSINESSES } from './business.js';
 import { VESTS } from './armor.js';
 import { AMOUNT } from './riders.js';
 import { HOW_OFTEN } from './rescue.js';
+import { STAGES as BOSS } from './boss.js';
 
 const CASH_MAX = 999999999;
 const TABS = [['me', '👤 플레이어'], ['gun', '🔫 무기'], ['car', '🚗 자동차'], ['air', '✈️ 비행기·배'], ['own', '🏠 재산'], ['world', '🌍 세계'], ['go', '📍 이동'], ['job', '🎮 모드·일'], ['net', '🌐 접속자'], ['sys', '⚙️ 시스템']];
@@ -21,7 +22,7 @@ export function createAdmin(c) {
 	const { S, $, game, save, fmt } = c;
 	const sup = () => !!(S.admin && S.superDev); // everything behind it is left out of the screen without a word
 	const root = $('admin'), body = $('admBody'), tabs = $('admTabs'), find = $('admFind');
-	const pick = { gun: 1, spawn: 'sedan', color: '', air: 'jet' };
+	const pick = { gun: 1, spawn: 'sedan', color: '', air: 'jet', place: 'near', stage: '0' };
 	let armed = null, isOpen = false, said = '', saidT = 0; // armed = the button waiting for its second press
 	const toast = m => { c.toast(m); said = m; clearTimeout(saidT); saidT = setTimeout(() => { said = ''; if (isOpen) stat(); }, 2500); if (isOpen) stat(); }; // the panel can cover the game's own message, so it repeats it
 
@@ -266,6 +267,7 @@ export function createAdmin(c) {
 			sec('게임 모드', '휴대폰 앱이 열려요. 친구가 접속해 있으면 같이 할 수 있어요.');
 			btn('🎯 현상금 사냥', () => c.phone('bounty'), { close: true });
 			btn('🏁 레이스', () => { if (!busy()) { onFoot(); c.phone('race'); } }, { close: true, sub: '차가 있어야 해요' });
+			{ const b = c.boss?.(); if (b) { sec('👹 보스 레이드', c.online.on ? '접속한 사람 모두에게 보여요. 한 번에 하나만 나와요.' : '한 번에 하나만 나와요.'); select('어디에', b.PLACES(), () => pick.place, v => { pick.place = v; }); select('단계', BOSS.map((d, i) => [String(i), `${i + 1}단계 ${d.name}`]), () => pick.stage, v => { pick.stage = v; }); btn(`👹 ${b.NAME} 소환`, () => b.summon(+pick.stage, pick.place), { close: true, off: !!b.state, sub: b.state ? '이미 나와 있어요' : '6초 뒤에 내려와요' }); btn('🚀 보스 돌려보내기', () => b.dismiss(), { off: !b.state }); } }
 			sec('불법 의뢰'); for (const q of c.CRIMES) btn(q.title, () => { if (!busy()) c.startHeist(q); }, { close: true, sub: fmt(q.pay) }); btn('💼 대형 강도 계획', () => c.openShop('plan'), { close: true });
 			sec('일자리'); for (const g of c.GIG_TYPES) btn(g.title, () => { if (!busy()) c.startGig(g.id); }, { close: true, sub: g.car ? '차에 타고 시작' : '' }); btn('배달', () => { if (!busy()) c.startJob(); }, { close: true });
 			btn('🛑 하던 일 전부 취소', c.cancelJobs);

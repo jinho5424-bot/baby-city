@@ -6,17 +6,20 @@ import { createRaid } from './raid.js';
 import { createRally } from './rally.js';
 import { createFair } from './fair.js';
 import { createXmas, START as XMAS } from './xmas.js';
+import { createBoss } from './boss.js';
 
 export function createTrips(c) {
 	const { S, game } = c; c.world = world; c.groundY = groundY;
-	const jump = createJump(c), raid = createRaid(c), rally = createRally(c), fair = createFair(c), xmas = createXmas(c), T = world.airTour;
+	const jump = createJump(c), raid = createRaid(c), rally = createRally(c), fair = createFair(c), xmas = createXmas(c), boss = createBoss(c), T = world.airTour;
 	T.exit = s => { if (!s.on) return false; if (jump.high(s)) { jump.leave(s); return true; } if (s.st.P.now.fly < 0) return false; c.toast('지금은 내릴 수 없어요'); return true; };
 	T.hint = s => s.st.P.now.fly < 0 ? `${T.name} · ${Math.ceil(-s.st.P.now.fly)}초 뒤 출발 · <kbd>F</kbd> 내리기` : jump.high(s) ? '<kbd>F</kbd> 스카이다이빙 · <kbd>V</kbd> 창가 자리 / 밖에서 보기' : `${T.name} · <kbd>V</kbd> 창가 자리 / 밖에서 보기`;
 	const starts = rally.starts(), G = raid.start();
 	for (const s of starts) world.landmarks.push({ name: s.name, x: s.x, z: s.z }); world.landmarks.push({ name: '군부대 잠입', x: G.x, z: G.z });
 	for (const s of [...starts, { ...G, red: true }, ...['bump', 'range', 'hoop', 'tower'].map(k => world.fair[k]), T]) c.marker(s.x, groundY(s.x, s.z), s.z, s.red ? 0xff4a3a : 0x4adfff);
 	if (xmas.on) { const [x, z] = [XMAS.x, XMAS.z]; world.landmarks.push({ name: '🎄 크리스마스 레이스', x, z }); c.marker(x, groundY(x, z), z, 0xff3a3a); }
+	world.landmarks.push({ name: '👹 보스 레이드', x: boss.BEACON.x, z: boss.BEACON.z }); c.marker(boss.BEACON.x, groundY(boss.BEACON.x, boss.BEACON.z), boss.BEACON.z, 0xff5a1a);
 	const LIST = () => [
+		['👹 보스 레이드', `걸어 다니는 요새 ${boss.NAME} · 상금과 한정판 슈트`, boss.BEACON],
 		...(xmas.on ? [['🎄 산타의 선물 레이스', xmas.state(), XMAS]] : []),
 		['✈️ 여객기 시내 관광', `표 ${c.fmt(500)} · 하늘에서 뛰어내려 표적에 내리면 최대 ${c.fmt(30000)}${S.dropBest == null ? '' : ` · 최고 ${S.dropBest}m`}`, T],
 		['🪖 군부대 잠입', `기밀 서류 3개 · 안 들키면 ${c.fmt(350000)}${S.raids ? ` · 성공 ${S.raids}번` : ''}`, G],
@@ -25,16 +28,16 @@ export function createTrips(c) {
 		...world.rides.filter(r => r !== T).map(r => ['🎢 ' + r.name, `표 ${c.fmt(r.price)}`, r]),
 	];
 	return {
-		jump, raid, rally, fair, xmas,
+		jump, raid, rally, fair, xmas, boss,
 		update(dt) {
 			const s = game.seat, up = s?.on && s.r === T; jump.aboard(!!up); T.cabin(up ? s.st : null, !!up && S.view === 'first'); if (up && S.view === 'first' && T.saw !== 'first') { const p = c.player(); p.camYaw = p.yaw + 1.02; p.camPitch = -.12; } T.saw = up ? S.view : ''; if (up) c.player().model.visible = S.view !== 'first'; else if (T.was) c.player().model.visible = true; T.was = up;
-			let x = ''; try { x = xmas.update(dt); } catch (e) { console.error('xmas:', e); xmas.stop(); } return x || rally.update(dt) || raid.update(dt) || jump.update(dt) || fair.update();
+			let x = ''; try { x = xmas.update(dt); } catch (e) { console.error('xmas:', e); xmas.stop(); } return x || rally.update(dt) || raid.update(dt) || jump.update(dt) || fair.update() || boss.text();
 		},
 		hold: dt => fair.hold(dt),
-		prompt: () => fair.prompt() || xmas.prompt() || rally.prompt() || raid.prompt(),
-		icons: () => [...xmas.icons(), ...rally.icons(), ...raid.icons(), ...jump.icons()],
-		app(id) { if (id === 'xmas') { xmas.app(); return true; } if (id !== 'todo') return false; const sc = c.phonePage('할 거리', '누르면 가는 길을 지도에 표시해요.'); for (const [t, d, q] of LIST()) c.phoneBtn(sc, t, d, null, true, () => { c.setWaypoint(null); c.setWaypoint(q.x, q.z); c.closePhone(); c.toast(`🧭 ${t} 길을 표시했어요`); }); return true; },
-		get busy() { return xmas.racing || xmas.fighting || raid.on || rally.on || fair.on || jump.on; },
+		prompt: () => fair.prompt() || boss.prompt() || xmas.prompt() || rally.prompt() || raid.prompt(),
+		icons: () => [...boss.icons(), ...xmas.icons(), ...rally.icons(), ...raid.icons(), ...jump.icons()],
+		app(id) { if (id === 'xmas') { xmas.app(); return true; } if (id === 'boss') { boss.app(); return true; } if (id !== 'todo') return false; const sc = c.phonePage('할 거리', '누르면 가는 길을 지도에 표시해요.'); for (const [t, d, q] of LIST()) c.phoneBtn(sc, t, d, null, true, () => { c.setWaypoint(null); c.setWaypoint(q.x, q.z); c.closePhone(); c.toast(`🧭 ${t} 길을 표시했어요`); }); return true; },
+		get busy() { return xmas.racing || xmas.fighting || raid.on || rally.on || fair.on || jump.on || boss.on; },
 		stop() { xmas.stop(); raid.stop(); rally.stop(); fair.stop(); jump.stop(); },
 	};
 }
