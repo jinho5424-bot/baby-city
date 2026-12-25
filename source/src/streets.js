@@ -164,7 +164,7 @@ export function dressCity({ B, boxAt, addInst, solid, rnd, RX, RZ, ROAD, CURB },
 				for (let x = L.x0 + 4; x < L.x1 - 2; x += 3.4) if (rnd() < .85) { const z = (rnd() < .5 ? a1 - 2.4 : a0 + 3.4) + range(-.4, .4), c = pick([0xc8302a, 0x2a62b0, 0xe8e4da]); if (put('ptable', x, z, 0, 1, c, 1)) { if (rnd() < .45) clutter.add('parasol', x, CURB, z, rnd(), 1, c); for (let i = 0; i < 4; i++) clutter.add('stool', x + Math.cos(i * 1.57 + .6) * .8, CURB, z + Math.sin(i * 1.57 + .6) * .8, 0, 1, c); } }
 				for (const [z, n] of [[a0 + .7, 9], [L.z1 - 2.2, 6]]) for (let i = 0; i < n; i++) { const x = range(L.x0 + 1, L.x1 - 1), q = rnd(); if (q < .3) put('bags', x, z, rnd() * 6, 1, pick([0x23262a, 0xe8e6de, 0x23262a]), .6); else if (q < .55) put('cartons', x, z, rnd() * .6, 1, 0xc49a66, .6); else if (q < .8) put('pcrate', x, z, rnd() * .4, 1, pick([0xc8302a, 0x2a62b0, 0x2f8a4a, 0xe0a92a]), .4); else aboard(x, z, range(-.4, .4)); }
 				for (const z of [L.z1 + .7, L.z0 - .7]) for (let i = 0; i < 2; i++) aboard(range(L.x0 + 2, L.x1 - 2), z, range(-.3, .3) + (z < L.z0 ? Math.PI : 0));
-				put('vending', L.x0 - .1, L.z0 + 18, -Math.PI / 2, 1, pick([0xc8302a, 0x2a62b0])); for (let i = 0; i < 3; i++) put('scooter', L.x1 + .2, a0 + 1.5 + i * 1.6, range(-.2, .2), 1, pick([0xe8e4da, 0x2a62b0, 0x20242a]), .6);
+				put('vending', L.x0 - .1, L.z0 + 18, -Math.PI / 2, 1, pick([0xc8302a, 0x2a62b0])); for (let i = 0; i < 3; i++) put('bike', L.x1 + .2, a0 + 1.5 + i * 1.6, range(-.2, .2), 1, pick([0xe8e4da, 0x2a62b0, 0x20242a]), .6);
 				banner(L.x0 + 9, L.z1 + .4); banner(L.x1 - 9, L.z0 - .4); poleRow(L, L.z1 + .35); for (let i = 0; i < 6; i++) floor(pick(['oil', 'damp']), range(L.x0 + 2, L.x1 - 2), range(a0 + 1, a1 - 1), 2.4, 2.4, rnd() * 6);
 				break;
 			}
@@ -184,14 +184,14 @@ export function dressCity({ B, boxAt, addInst, solid, rnd, RX, RZ, ROAD, CURB },
 			}
 			case 'apartments': {
 				put('slide', L.x0 + 7, L.z1 - 4.4); put('swing', L.x0 + 13, L.z1 - 4.4, 0, 1, 0x3a7ac0, 1.2); put('picnic', L.x0 + 18.5, L.z1 - 4.4); put('recycle', L.x1 - 4, L.z1 - 3.4); put('recycle', L.x1 - 7.3, L.z1 - 3.4);
-				for (let i = 0; i < 7; i++) put('bike', L.x1 - 10.5 - i * .62, L.z1 - 3.4, Math.PI / 2 + .06, 1, pick([0xc8302a, 0x2a62b0, 0x2f8a4a, 0xe8e4da, 0x20242a]), .12); for (let x = L.x0 + 1.4; x < L.x1 - 1; x += 2.05) { if (Math.abs(x - cx) > 3.4) hedge(x, L.z1 - .5); } for (let i = 0; i < 5; i++) put('scooter', L.x0 + 4 + i * 1.1, L.z0 + 16.6, Math.PI / 2, 1, pick([0xe8e4da, 0x20242a, 0xc8302a]), .25); put('mailbox', L.x1 - 1.4, L.z1 + .6);
+				for (let i = 0; i < 7; i++) put('bike', L.x1 - 10.5 - i * .62, L.z1 - 3.4, Math.PI / 2 + .06, 1, pick([0xc8302a, 0x2a62b0, 0x2f8a4a, 0xe8e4da, 0x20242a]), .12); for (let x = L.x0 + 1.4; x < L.x1 - 1; x += 2.05) { if (Math.abs(x - cx) > 3.4) hedge(x, L.z1 - .5); } for (let i = 0; i < 5; i++) put('bike', L.x0 + 4 + i * 1.1, L.z0 + 16.6, Math.PI / 2, 1, pick([0xe8e4da, 0x20242a, 0xc8302a]), .25); put('mailbox', L.x1 - 1.4, L.z1 + .6);
 				break;
 			}
 			case 'downtown': {
 				for (let x = L.x0 + 2; x < L.x1; x += 2.6) if (Math.abs(x - cx) > 2.6) put('bollard', x, L.z1 + .5, 0, 1, 0x70767a, .15);
 				for (let i = 0; i < 6; i++) put('planter', L.x0 + 3 + i * 7, L.z1 - 4.4, 0, 1, undefined, .7); put('vending', L.x1 + .1, L.z0 + 10, Math.PI / 2, 1, 0x2a62b0); put('mailbox', L.x0 + 5, L.z0 - .6, Math.PI);
 				if (put('shelter', cx + 8, L.z1 + .75, 0, 1, undefined, .4)) { sign('stop', cx + 9.25, CURB + 1.25, L.z1 + .52, .82, 1.6, 0); floor('bus', cx + 8, L.z1 + 5.6, 2.4, 3.2, 0, true); }
-				for (let i = 0; i < 3; i++) put('scooter', L.x0 - .2, L.z0 + 6 + i * 1.2, .1, 1, 0x3ac08a, .3);
+				for (let i = 0; i < 3; i++) put('bike', L.x0 - .2, L.z0 + 6 + i * 1.2, .1, 1, 0x3ac08a, .3);
 				break;
 			}
 			case 'hotel': for (let i = 0; i < 4; i++) clutter.add('flag', L.x0 + 6 + i * 4, CURB, L.z1 - 1.4, .2, 1, [0xc8302a, 0xf2f0ea, 0x2a62b0, 0x2f8a4a][i]); for (let i = 0; i < 8; i++) put('planter', L.x0 + 3 + i * 5, L.z0 + 20.4, 0, 1, undefined, .7); for (let i = 0; i < 4; i++) put('parasol', L.x0 + 9 + i * 4, L.z0 + 31, 0, 1, [0xf2f0ea, 0x2a8ac0][i % 2], .4); break;

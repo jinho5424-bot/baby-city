@@ -21,7 +21,7 @@ export const usable = V => state.on && (!!INDEX[V.real] || BIKES.usable(V) || TR
 let trimMat, lensMat, glassMat;
 function materials() {
 	if (trimMat) return;
-	const n = 128, col = new Uint8Array(n * 4), mr = new Uint8Array(n * 4), c = new THREE.Color();
+	const n = 256, col = new Uint8Array(n * 4), mr = new Uint8Array(n * 4), c = new THREE.Color();
 	PALETTE.forEach(([r, g, b, m, ro], i) => {
 		c.setRGB(r, g, b).convertLinearToSRGB();
 		col.set([c.r * 255, c.g * 255, c.b * 255, 255], i * 4); mr.set([0, ro * 255, m * 255, 255], i * 4);
@@ -89,7 +89,7 @@ function eyeOf(I) {
 	return [I.steer[0], I.steer[1] + .3, I.steer[2] - .52];
 }
 const LEAN = { suv: .2, rally: .16, sport: .1, sedan: .06 }; // metres forward, off the headrest
-function seatOf(I, name) { const [x, y, z] = eyeOf(I); return [x, y - .8, z - .14 + (LEAN[name] || 0)]; }
+function seatOf(I, name) { if (I.sit) return I.sit; const [x, y, z] = eyeOf(I); return [x, y - .8, z - .14 + (LEAN[name] || 0)]; }
 
 function steerTilt(geo) { // angle of the steering column, from the flattest direction of the wheel
 	if (geo.userData.tilt != null) return geo.userData.tilt;
@@ -115,7 +115,7 @@ function swap(g, G) {
 	if (I.door) {
 		const door = new THREE.Group(); door.position.set(...I.door); door.name = 'door';
 		for (const k in mat) mesh('door.' + k, door);
-		real.add(door); parts.door = door;
+		real.add(door); parts.door = door; door.userData.swing = I.swing;
 	}
 	// the stand-in goes away for good; riders, light bar and body kit stay
 	for (const o of [...u.body.children]) if (o.isMesh) o.removeFromParent();
@@ -130,6 +130,7 @@ function swap(g, G) {
 		w.pivot.position.set(left ? at[0] : -at[0], at[1], at[2]); w.x0 = w.pivot.position.x; w.sus = 0;
 		for (const o of [...w.spin.children, ...w.pivot.children]) if (o.isMesh || o !== w.spin) o.removeFromParent();
 		const o = mesh(front ? 'wheelF.trim' : 'wheelR.trim', w.spin); if (!left) o.rotation.y = Math.PI;
+		const hub = mesh(front ? 'hubF.trim' : 'hubR.trim', w.pivot); if (hub && !left) hub.scale.set(-1, 1, 1); // the brake calliper steers with the wheel but does not turn
 	}
 	// number plates
 	const pm = MD.mats().plate.clone(); pm.map = T.plateTexture(MD.nextPlate()); pm.polygonOffset = true; pm.polygonOffsetFactor = -2;

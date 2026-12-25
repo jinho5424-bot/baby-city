@@ -83,7 +83,7 @@ export function createAdmin(c) {
 	const gunFull = i => { const w = c.WEAPONS[i]; S.ammo[i] = { mag: c.weaponCap(i), res: w.reserve }; };
 	const partsFor = w => c.ATTS.filter(A => w.cap && A.ok(w) && !(A.id === 'red' && c.ATTS.find(q => q.id === 'scope').ok(w))).map(A => A.id); // a scope and a dot sight share one mount
 	const wearFull = lv => { S.vests[lv] = VESTS[lv].max; if (S.vest !== lv) c.AR.wear(S, lv); S.armor = VESTS[lv].max; };
-	const forSale = t => t !== 'police' && !c.VEHICLES[t].noSale;
+	const forSale = t => t !== 'police' && !c.VEHICLES[t].noSale && !c.VEHICLES[t].retired;
 	const giveCar = t => { S.cars.push(t); return c.spawnOwned(t, S.cars.length - 1); };
 	const maxAir = t => { const m = (S.craftMods ||= {})[t] ||= {}; for (const U of upgradesFor(t)) m[U.id] = U.n; c.craft.retune(t); };
 	const showMarks = () => { for (const h of c.HOUSES) h.marker.group.visible = S.houses.includes(h.id); for (const g of c.GARAGES) g.marker.group.visible = S.garages.includes(g.id); };
@@ -162,7 +162,7 @@ sec('방탄복');
 			if (sup()) btn('🛸 응애카 제로 타기', () => { if (outside()) { c.enterCar(c.devCar.summon(), true); toast(document.body.classList.contains('touch') ? '응애카 제로 · 비행 버튼으로 날고, 충격파 버튼으로 날리고, 사이드브레이크 버튼으로 미끄러져요' : '응애카 제로 · SPACE 비행 · X 사이드브레이크 · H 충격파 · SHIFT 니트로'); } }, { close: true, sub: '날아요 · 안 부서져요 · 물 위도 달려요 · 연료 무한' });
 			if (sup()) btn('앞에 세워 두기', () => { if (outside()) c.devCar.summon(); }, { close: true });
 			sec('차 부르기'); if (!V[pick.spawn]) pick.spawn = Object.keys(V)[0];
-			select('차 종류', Object.keys(V).filter(t => !V[t].dev).map(t => [t, V[t].name]), () => pick.spawn, v => { pick.spawn = v; });
+			select('차 종류', Object.keys(V).filter(t => !V[t].dev && !V[t].retired).map(t => [t, V[t].name]), () => pick.spawn, v => { pick.spawn = v; });
 			select('색', [['', '기본 색'], ...c.PAINTS], () => pick.color, v => { pick.color = v; });
 			const make = () => { const a = me().camYaw, p = me().pos, q = new c.Car(pick.spawn, pick.color || V[pick.spawn].color, p.x + Math.sin(a) * 6, p.z + Math.cos(a) * 6, a, { owned: true }); q.hand = true; c.bringCar(q); return q; }; // parked beside the others, never on top
 			const outside = () => { if (me().dead) return toast('부활한 뒤에 하세요'), false; onFoot(); return true; };
@@ -177,7 +177,7 @@ sec('방탄복');
 			btn('🔧 고치기', () => { c.fixCar(car); toast('수리 완료'); }); btn('⛽ 가득 주유', () => { car.fuel = c.tankSize(car); car.dryWarn = car.lowWarn = false; car.nos = 1; if (car.ownIdx != null) (S.carFuel ||= {})[car.ownIdx] = car.fuel; toast('연료·니트로 가득'); });
 			if (car.ownIdx == null) { btn('📋 이 차를 내 차로', () => { S.cars.push(car.type); car.ownIdx = S.cars.length - 1; car.owned = true; if (/^#/.test(car.color)) (S.carMods ||= {})[car.ownIdx] = { color: car.color }; c.applyTune(car); toast(`${car.V.name}은(는) 이제 내 차예요`); }, { off: !forSale(car.type), sub: '그러면 튜닝도 돼요' }); return; }
 			if (car.V.light) return;
-			const m = (S.carMods ||= {})[car.ownIdx] ||= {}, kit = m.kit ||= {}, hyper = (V[car.type].model || car.type) === 'hyper', kits = Object.keys(c.KIT).filter(id => !(c.KIT[id].noHyper && hyper));
+			const m = (S.carMods ||= {})[car.ownIdx] ||= {}, kit = m.kit ||= {}, hyper = V[car.type].low || (V[car.type].model || car.type) === 'hyper', kits = Object.keys(c.KIT).filter(id => !(c.KIT[id].noHyper && hyper));
 			btn('🏁 풀튠', () => { for (const q of c.TUNE) m[q.id] = q.lv.length - 1; c.applyTune(car); toast('풀튠 완료'); }); btn('순정으로', () => { for (const q of c.TUNE) delete m[q.id]; m.kit = {}; c.applyTune(car); toast('순정으로 되돌렸습니다'); }, { sure: true });
 			sec('튜닝 단계'); for (const q of c.TUNE) slider(q.name, () => m[q.id] || 0, v => { m[q.id] = v; c.applyTune(car); }, 0, q.lv.length - 1, 1, v => `${v}/${q.lv.length - 1}`);
 			sec('바디킷·도색'); for (const id of kits) select(c.KIT[id].name, c.KIT[id].opts.map((o, i) => [i, o[0]]), () => kit[id] | 0, v => { if (+v) kit[id] = +v; else delete kit[id]; c.applyTune(car); });

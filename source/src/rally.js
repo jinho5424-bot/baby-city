@@ -3,10 +3,12 @@
 // about as hard as the player's rental car does on its tyres (drive.js).
 import * as THREE from 'three';
 import { world } from './world.js';
+import { VEHICLES } from './models.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrapA = a => Math.atan2(Math.sin(a), Math.cos(a)), STEP = 3;
 const PRIZE = [40000, 20000, 10000, 4000], RECORD = 15000;
-const RIVALS = [['rally', '#d8301e', '번개'], ['sport', '#2f6ad8', '치타'], ['rally', '#e8b82a', '불곰']];
+const RIVALS = [['hatch', '#d8301e', '번개'], ['sport', '#2f6ad8', '치타'], ['hatch', '#e8b82a', '불곰']];
+const RENTAL = { ...VEHICLES.hatch, name: '레이스 해치백', speed: 58, acc: 14, grip: 8, drive: 'A', off: .2, noSale: true, price: 0 }; // the town's hatchback with a race engine and four driven wheels
 
 export function createRally(c) {
 	const { S, game, cars } = c; let R = null, gate = null; const list = {};
@@ -44,7 +46,7 @@ export function createRally(c) {
 	function begin(id) {
 		const why = c.blocked(); if (why) { c.toast(why); return; } const p = c.player(), C = course(id); let car = p.car;
 		if (car && (car.V.light || car.police || car.taxi)) { c.toast('이 차로는 레이스에 나갈 수 없어요'); return; }
-		if (!car) { car = new c.Car('rally', '#f2f2f0', p.pos.x, p.pos.z, 0, {}); car.oneOff = true; c.board(car); c.toast('경주차를 빌려드려요!'); }
+		if (!car) { car = new c.Car('hatch', '#f2f2f0', p.pos.x, p.pos.z, 0, {}); car.V = { ...RENTAL }; car.oneOff = true; c.board(car); c.toast('경주차를 빌려드려요!'); }
 		car.ap = null; car.gear = 'D'; car.health = Math.max(car.health, 100); car.wrecked = false; car.racing = true; const base = C.loop ? 0 : 12, w = C.half * .45;
 		R = { C, car, h0: car.health, t: -3.6, me: { i: base }, foes: [], done: 0, beep: 4 }; put(car, C, base, -w);
 		for (const o of cars.slice()) if (o !== car && !o.owned && !o.modeCar && Math.hypot(o.pos.x - car.pos.x, o.pos.z - car.pos.z) < 45) { if (o.ai?.mode === 'traffic') c.spawnTraffic(o, true); else if (o.oneOff) o.remove(); }

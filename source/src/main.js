@@ -810,7 +810,7 @@ class Car {
 		const u = this.obj.userData, base = this.V.model || this.type, bike = this.V.bike;
 		const r = rand(), n = this.police || this.V.ems ? 2 : bike ? (r < .85 ? 1 : 2) : base === 'pickup' ? (r < .6 ? 1 : r < .9 ? 2 : 3) : r < .5 ? 1 : r < .78 ? 2 : r < .9 ? 3 : 4;
 		const [sx, sy, sz] = u.seat;
-		const seats = bike ? [[0, sy - .38, sz + .05], [0, sy - .3, sz - .42]] : base === 'pickup' ? [[sx, sy - .05, sz], [-sx, sy - .05, sz], [0, sy - .05, sz]] : [[sx, sy - .05, sz], [-sx, sy - .05, sz], [sx, sy, sz - .95], [-sx, sy, sz - .95]];
+		const seats = bike ? [[0, sy - .38, sz + .05], [0, sy - .3, sz - .42]] : base === 'pickup' ? [[sx, sy - .05, sz], [-sx, sy - .05, sz], [0, sy - .05, sz]] : [[sx, sy - .05, sz], [-sx, sy - .05, sz], ...(this.V.low ? [] : [[sx, sy, sz - .95], [-sx, sy, sz - .95]])];
 		for (let i = 0; i < n && i < seats.length; i++) {
 			const look = this.V.ems ? EMS_LOOK[this.V.ems]() : this.police ? { skin: MD.SKINS[(rand() * 5) | 0], hair: MD.HAIRS[0], shirt: '#1c2a44', pants: '#1a1d24' } : NPC_LOOKS();
 			const o = MD.makeOccupant(look); o.position.set(...seats[i]);
@@ -1323,7 +1323,7 @@ function tuneShop(list) {
 	// body kit: one row per part type, buy any option (순정 = take it off for free)
 	const kh = document.createElement('div'); kh.className = 'shopHead'; kh.textContent = '바디킷 · 외관 파츠'; list.append(kh);
 	m.kit ||= {};
-	const hyperBody = (MD.VEHICLES[c.type].model || c.type) === 'hyper';
+	const hyperBody = MD.VEHICLES[c.type].low || (MD.VEHICLES[c.type].model || c.type) === 'hyper';
 	for (const id in MD.KIT) {
 		const K = MD.KIT[id]; if (K.noHyper && (hyperBody || c.V.real === 'pickup')) continue;
 		const cur = m.kit[id] | 0;
@@ -1398,7 +1398,7 @@ function gigPassenger(on) {
 	if (!on) for (const k of cars) if (k.gigPax) { k.gigPax.parent?.remove(k.gigPax); k.gigPax = null; }
 }
 function gigBreakdown(st) {
-	const types = ['hatch', 'sedan', 'pickup'], t = types[(rand() * 3) | 0];
+	const types = ['hatch', 'sedan', 'suv'], t = types[(rand() * 3) | 0];
 	const c = new Car(t, MD.SHIRTS[(rand() * 7) | 0], st.x + 3, st.z, Math.PI / 2, {}); c.health = 30; c.hand = true; game.gig.wreck = c;
 }
 function updateGig(dt) {
@@ -3167,7 +3167,7 @@ function openShop(kind) {
 	if (kind === 'tune') { tuneShop(list); return; }
 	if (kind === 'cars') {
 		$('shopTitle').textContent = '응애 모터스 · 자동차 매장'; $('shopSub').textContent = '구매한 차량은 매장 주차장에 출고되고, 다음 접속 때도 그 자리에 있습니다.';
-		for (const type of Object.keys(MD.VEHICLES).filter(t => t !== 'police' && !MD.VEHICLES[t].noSale).sort((a, b) => MD.VEHICLES[a].price - MD.VEHICLES[b].price)) {
+		for (const type of Object.keys(MD.VEHICLES).filter(t => t !== 'police' && !MD.VEHICLES[t].noSale && !MD.VEHICLES[t].retired).sort((a, b) => MD.VEHICLES[a].price - MD.VEHICLES[b].price)) {
 			const V = MD.VEHICLES[type];
 			const b = document.createElement('button'); b.className = 'item';
 			b.innerHTML = `<span class="sw" style="background:${V.color}"></span><span class="d"><strong>${V.name}</strong><small>최고 ${Math.round(V.speed * 3.6)} km/h · 가속 ${V.acc}</small></span><em>${fmt(V.price)}</em>`;
@@ -3626,7 +3626,7 @@ function setWeather(k) { weather.set(k); } // weather and disasters are made fur
 const wetGrip = () => weather.grip(); // how well tyres hold on the road right now
 
 // ================================================================ fuel & gas stations
-const TANK_BASE = { bike: 15, superbike: 18, goldBike: 18, mintHyper: 80, scooter: 7, cruiser: 19, hyper: 80, hyperEV: 90, hyperTrack: 75, devcar: 80, pickup: 90, offroad: 110, police: 70 };
+const TANK_BASE = { bike: 15, superbike: 18, goldBike: 18, mintHyper: 80, scooter: 7, cruiser: 19, hyper: 80, hyperEV: 90, hyperTrack: 75, haetae: 90, yunseul: 70, kalsae: 85, solgae: 75, devcar: 80, pickup: 90, offroad: 110, police: 70 };
 function tankSize(c) { if (c.V.light) return 1; const lv = S.carMods?.[c.ownIdx]?.tank || 0; return (TANK_BASE[c.type] || 55) * (1 + lv); }
 function carFuel(c) { if (c.V.light) return c.fuel = 1; if (c.fuel == null) c.fuel = c.ownIdx != null && S.carFuel?.[c.ownIdx] != null ? S.carFuel[c.ownIdx] : tankSize(c) * (.5 + rand() * .5); return c.fuel; }
 function burnFuel(c, dt) {
@@ -3666,7 +3666,7 @@ function callFuelDelivery(c) {
 	}
 	if (!best) { const [i, j] = nearestNode(c.pos.x + 120, c.pos.z); best = [i, j, nodeXZ(i, j)]; }
 	const [i, j, N] = best;
-	const truck = new Car('pickup', '#e0761e', N.x, N.y, Math.atan2(c.pos.x - N.x, c.pos.z - N.y), { ai: { mode: 'deliver', dest: c, node: [i, j] } });
+	const truck = new Car('van', '#e0761e', N.x, N.y, Math.atan2(c.pos.x - N.x, c.pos.z - N.y), { ai: { mode: 'deliver', dest: c, node: [i, j] } });
 	truck.fuelTruck = truck.oneOff = true; truck.driver = 'npc';
 	game.fuelRun = { truck, car: c, t: 0, fillT: 0, price };
 	toast(`⛽ 주유 배달 트럭 출발 · 약 ${Math.round(Math.hypot(N.x - c.pos.x, N.y - c.pos.z))}m · 도착하면 ${fmt(price)}`);

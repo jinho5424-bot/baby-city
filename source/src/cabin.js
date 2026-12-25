@@ -90,7 +90,7 @@ function measure(name, G, I) {
 	try {
 		const ws = windscreen(G['body.glass'], I), trim = G['body.trim'];
 		const cl = I.steer ? dashSpot(trim, I, { x: I.steer[0], y: I.steer[1], z: I.steer[2], dys: [.12, .09, .15, .06] }, -.01) : null;
-		const sc = I.steer ? dashSpot(trim, I, { x: I.steer[0] * .02, y: I.steer[1] - .02, z: I.steer[2] + .05, dys: [0, .05, -.05, .1] }, .05) : null;
+		const sc = I.screen ? { p: new THREE.Vector3(...I.screen), eye: new THREE.Vector3(I.screen[0] * .4 + I.eye[0] * .15, I.screen[1] + .04, I.screen[2] - 1) } : I.steer ? dashSpot(trim, I, { x: I.steer[0] * .02, y: I.steer[1] - .02, z: I.steer[2] + .05, dys: [0, .05, -.05, .1] }, .05) : null;
 		const eye = eyeOf(I), F = I.fit;
 		const cab = eye && F ? { b0: new V3(-(F.side || .8) + .06, (F.sill || .25) + .08, eye.z - 1.45), b1: new V3((F.side || .8) - .06, (F.roof || 1.5) - .03, (I.steer?.[2] ?? eye.z + .6) + .5), seat: new V3(Math.abs(eye.x), eye.y - .78, eye.z - .2) } : null;
 		m = ws || cl || cab ? { ws, cl, sc, cab } : null;

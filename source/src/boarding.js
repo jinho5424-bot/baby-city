@@ -19,7 +19,7 @@ export function createBoarding(ctx) {
 	const seatOf = c => { const u = c.obj.userData, s = u.seat || [.35, .6, 0]; return s; };
 	// places in the car's own space
 	const world = (c, x, y, z, out) => { const n = Math.sin(c.a), k = Math.cos(c.a); return out.set(c.pos.x + x * k + z * n, c.pos.y + y, c.pos.z - x * n + z * k); };
-	const door = (c, open) => { const u = c.obj.userData, d = u.parts?.door; if (d) d.rotation.y = (u.doorSide || Math.sign(seatOf(c)[0]) || 1) * open * 1.1; };
+	const door = (c, open) => { const u = c.obj.userData, d = u.parts?.door; if (!d) return; const W = d.userData.swing; if (W) { d.rotation.order = 'ZYX'; for (const [k, a] of W) d.rotation[k] = a * open; } /* doors that go up */ else d.rotation.y = -(u.doorSide || Math.sign(seatOf(c)[0]) || 1) * open * 1.1; };
 	const spot = (c, side, out) => { world(c, side * (c.V.W / 2 + .42), 0, seatOf(c)[2] + .12, out); out.y = ctx.groundY(out.x, out.z); return out; };
 	const stop = () => { if (run) door(run.c, 0); run = null; };
 	return {

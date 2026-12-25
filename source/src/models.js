@@ -103,14 +103,15 @@ export function paint(hex) {
 }
 
 // ---------------------------------------------------------------- vehicles
+// retired: no longer sold, driven by anybody or parked anywhere; one that a player already owns stays in the garage and drives as before
 // mass in kg; drive: driven wheels (F, R, A = all); off: how much better than others on grass and gravel (drive.js)
 export const VEHICLES = {
 	// light: two small wheels without an engine or a number plate (light.js, riders.js)
 	bicycle: { name: '자전거', price: 200, light: 'bicycle', L: 1.75, W: .6, H: 1.1, wb: 1.06, wr: .34, speed: 8.6, acc: 4.2, brake: 9, grip: 9, color: '#1f9d55', bike: true, mass: 90 },
 	kick: { name: '전동킥보드', price: 600, light: 'kick', L: 1.2, W: .52, H: 1.2, wb: .91, wr: .125, speed: 12.5, acc: 5.5, brake: 10, grip: 9, color: '#1b1d22', bike: true, mass: 95 },
 	hatch: { name: '도심형 해치백', price: 1400, real: 'hatch', wing: 'roof', L: 4.31, W: 1.79, H: 1.58, wb: 2.67, wr: 0.34, speed: 42, acc: 9.5, grip: 6, color: '#538b90', mass: 1250, drive: 'F' },
-	pickup: { name: '빈티지 픽업', price: 2400, real: 'pickup', wing: 'bed', L: 4.98, W: 1.71, H: 2.01, wb: 2.60, wr: 0.35, speed: 36, acc: 7.5, grip: 5, color: '#c28d4d', mass: 1850, drive: 'R', off: 0.12 },
-	bike: { name: '스트리트 바이크', price: 850, real: 'street', L: 2.04, W: .8, H: 1.15, wb: 1.39, wr: .306, speed: 52, acc: 12, grip: 7, color: '#b86254', bike: true, mass: 270 },
+	pickup: { name: '빈티지 픽업', price: 2400, retired: true, real: 'pickup', wing: 'bed', L: 4.98, W: 1.71, H: 2.01, wb: 2.60, wr: 0.35, speed: 36, acc: 7.5, grip: 5, color: '#c28d4d', mass: 1850, drive: 'R', off: 0.12 },
+	bike: { name: '스트리트 바이크', price: 850, retired: true, real: 'street', L: 2.04, W: .8, H: 1.15, wb: 1.39, wr: .306, speed: 52, acc: 12, grip: 7, color: '#b86254', bike: true, mass: 270 },
 	sedan: { name: '투어링 세단', price: 3200, real: 'sedan', wing: 'trunk', L: 4.60, W: 1.84, H: 1.46, wb: 2.70, wr: 0.33, speed: 48, acc: 10.5, grip: 6.5, color: '#d3d0bd', mass: 1480, drive: 'F' },
 	police: { name: '경찰 순찰차', price: 0, real: 'patrol', wing: 'roof', L: 4.67, W: 1.90, H: 1.46, wb: 2.79, wr: 0.32, speed: 36, acc: 8.5, grip: 6, color: '#f1f2f0', police: true, livery: { z: [-1.95, 1.75], y: [.4, 1.02] }, mass: 1780, drive: 'R' },
 	suv: { model: 'hatch', name: '패밀리 SUV', price: 4800, real: 'suv', wing: 'roof', L: 4.53, W: 1.84, H: 1.63, wb: 2.67, wr: 0.36, speed: 45, acc: 9.5, grip: 6, color: '#5d6a73', mass: 1650, drive: 'A', off: 0.1 },
@@ -120,16 +121,21 @@ export const VEHICLES = {
 	ambulance: { model: 'hatch', name: '119 구급차', price: 0, noSale: true, ems: 'medic', real: 'ambulance', L: 6.35, W: 2.1, H: 2.43, wb: 3.77, wr: .355, speed: 40, acc: 8, grip: 6, color: '#f4f4f2', mass: 4600, drive: 'R' },
 	firetruck: { model: 'hatch', name: '119 소방차', price: 0, noSale: true, ems: 'fire', real: 'firetruck', L: 7.86, W: 2.66, H: 3.56, wb: 4.65, wr: .531, speed: 32, acc: 6.5, grip: 5.5, color: '#b3161a', mass: 13500, drive: 'R' },
 	// higher-end versions for sale (same bodies, tuned engines)
-	rally: { model: 'hatch', name: '랠리 해치백', price: 30000, real: 'rally', wing: 'roof', L: 4.66, W: 1.91, H: 1.57, wb: 3.02, wr: 0.38, speed: 58, acc: 14, grip: 8, color: '#1f4fa8', mass: 1300, drive: 'A', off: 0.2 },
-	patrol: { model: 'police', name: '퇴역 순찰차 (불하)', price: 25000, real: 'patrol', wing: 'roof', L: 4.67, W: 1.90, H: 1.46, wb: 2.79, wr: 0.32, speed: 50, acc: 11.5, grip: 7, color: '#141518', mass: 1780, drive: 'R' },
+	rally: { model: 'hatch', name: '랠리 해치백', price: 30000, retired: true, real: 'rally', wing: 'roof', L: 4.66, W: 1.91, H: 1.57, wb: 3.02, wr: 0.38, speed: 58, acc: 14, grip: 8, color: '#1f4fa8', mass: 1300, drive: 'A', off: 0.2 },
+	patrol: { model: 'police', name: '퇴역 순찰차 (불하)', price: 25000, retired: true, real: 'patrol', wing: 'roof', L: 4.67, W: 1.90, H: 1.46, wb: 2.79, wr: 0.32, speed: 50, acc: 11.5, grip: 7, color: '#141518', mass: 1780, drive: 'R' },
 	sport: { model: 'sedan', name: '스포츠 세단 GT', price: 45000, real: 'sport', wing: 'trunk', L: 4.64, W: 2.04, H: 1.29, wb: 2.56, wr: 0.34, speed: 66, acc: 15, grip: 8, color: '#b3121a', mass: 1560, drive: 'R' },
-	offroad: { model: 'pickup', name: '오프로드 트럭', price: 60000, real: 'offroad', wing: 'bed', L: 5.52, W: 2.12, H: 1.92, wb: 3.45, wr: 0.44, speed: 50, acc: 11, grip: 7, color: '#2f3a2c', mass: 2400, drive: 'A', off: 0.22 },
-	scooter: { model: 'bike', name: '스쿠터', price: 450, real: 'scooter', L: 1.8, W: .86, H: 1.24, wb: 1.31, wr: .215, speed: 28, acc: 8, grip: 7, color: '#7fb8a8', bike: true, mass: 190 },
-	cruiser: { model: 'bike', name: '클래식 크루저', price: 2600, real: 'cruiser', L: 2.36, W: .78, H: 1.28, wb: 1.62, wr: .36, speed: 48, acc: 11, grip: 6.6, color: '#7a1420', bike: true, mass: 380 },
+	offroad: { model: 'pickup', name: '오프로드 트럭', price: 60000, retired: true, real: 'offroad', wing: 'bed', L: 5.52, W: 2.12, H: 1.92, wb: 3.45, wr: 0.44, speed: 50, acc: 11, grip: 7, color: '#2f3a2c', mass: 2400, drive: 'A', off: 0.22 },
+	scooter: { model: 'bike', name: '스쿠터', price: 450, retired: true, real: 'scooter', L: 1.8, W: .86, H: 1.24, wb: 1.31, wr: .215, speed: 28, acc: 8, grip: 7, color: '#7fb8a8', bike: true, mass: 190 },
+	cruiser: { model: 'bike', name: '클래식 크루저', price: 2600, retired: true, real: 'cruiser', L: 2.36, W: .78, H: 1.28, wb: 1.62, wr: .36, speed: 48, acc: 11, grip: 6.6, color: '#7a1420', bike: true, mass: 380 },
 	superbike: { model: 'bike', name: '슈퍼바이크', price: 90000, real: 'superbike', L: 2.2, W: .86, H: 1.25, wb: 1.55, wr: .33, speed: 80, acc: 18, grip: 8.5, color: '#e8e8e8', bike: true, mass: 270 },
 	hyper: { name: '하이퍼카 X1', price: 1200000, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 95, acc: 24, grip: 10, color: '#ff6a00', mass: 1420, drive: 'R' },
 	hyperEV: { model: 'hyper', name: '전기 하이퍼카 볼트', price: 2000000, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 100, acc: 32, grip: 10.5, color: '#d8dde4', mass: 1950, drive: 'A' },
 	hyperTrack: { model: 'hyper', name: '센추리온 트랙 에디션', price: 3500000, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 112, acc: 29, grip: 12, color: '#101114', mass: 1250, drive: 'R' },
+	// our own supercars (tools/cars/super). low: sits as low as the hypercars; front: share of the weight on the front axle; down: downforce; snd: engine recording; pops: flames when the gas closes
+	haetae: { name: '해태', price: 1250000, real: 'haetae', low: true, wing: 'trunk', L: 4.72, W: 1.96, H: 1.27, wb: 2.84, wr: .36, speed: 91, acc: 21, grip: 9.2, color: '#73a295', mass: 1690, drive: 'R', front: .52, down: 4e-5, snd: 'v8' },
+	yunseul: { name: '윤슬', price: 1700000, real: 'yunseul', low: true, wing: 'trunk', L: 4.45, W: 1.96, H: 1.17, wb: 2.62, wr: .35, speed: 97, acc: 25, grip: 10.8, color: '#1d6786', mass: 1290, drive: 'R', front: .43, down: 6e-5, snd: 'v8r' },
+	kalsae: { name: '칼새', price: 2800000, real: 'kalsae', low: true, wing: 'trunk', L: 4.50, W: 2.00, H: 1.14, wb: 2.72, wr: .345, speed: 107, acc: 29, grip: 10.6, color: '#ad6535', mass: 1580, drive: 'A', front: .43, down: 8e-5, snd: 'v12', pops: 1 },
+	solgae: { name: '솔개', price: 3400000, real: 'solgae', low: true, wing: 'trunk', L: 4.94, W: 1.98, H: 1.11, wb: 2.90, wr: .35, speed: 103, acc: 28, grip: 13, color: '#dddedf', mass: 1080, drive: 'R', front: .45, down: 1.5e-4, brake: 27, snd: 'v6t', pops: 1 },
 	// won, never sold: the rewards of the golden bottles and the achievements (trophies.js)
 	goldGT: { model: 'sedan', name: '황금 GT', price: 0, noSale: true, real: 'sport', wing: 'trunk', L: 4.64, W: 2.04, H: 1.29, wb: 2.56, wr: 0.34, speed: 76, acc: 18, grip: 9, nitro: 2, color: '#d9a520', mass: 1540, drive: 'A' },
 	goldBike: { model: 'bike', name: '황금 슈퍼바이크', price: 0, noSale: true, real: 'superbike', L: 2.2, W: .86, H: 1.25, wb: 1.55, wr: .33, speed: 88, acc: 20, grip: 9, color: '#d9a520', bike: true, mass: 270 },
@@ -271,7 +277,7 @@ function carParts(type) {
 		return carCache[type] = { parts, wheel: wheelGeo(wr, .12), brake: brakeGeo(wr), wheels: [[0, wr, zf, 0], [0, wr, zr, 0]], lights, seat, eye, bike: true };
 	}
 
-	const pickup = type === 'pickup', hyper = type === 'hyper';
+	const pickup = type === 'pickup', hyper = type === 'hyper' || !!VEHICLES[type]?.low;
 	const sill = hyper ? .2 : .26, belt = pickup ? 1.12 : hyper ? .76 : .92, hood = hyper ? .56 : belt - .07;
 	const arches = [[zr, ar, sill], [zf, ar, sill]];
 	// lower body (side profile)
@@ -571,7 +577,7 @@ export function buildKit(type, kit, bodyMat) {
 function kitParts(type, kit) {
 	const V = VEHICLES[type], p = new Parts();
 	const { L, W, H, wb, wr } = V, hl = L / 2, zf = wb / 2, zr = -wb / 2, ar = wr + .07;
-	const hyper = type === 'hyper', pickup = type === 'pickup', hatch = type === 'hatch';
+	const hyper = type === 'hyper' || !!V.low, pickup = type === 'pickup', hatch = type === 'hatch';
 	const sill = hyper ? .2 : .26, belt = pickup ? 1.12 : hyper ? .76 : .92, hood = belt - .07;
 	const sideX = W / 2 * .965;
 	const he = hyper ? hl - .28 : hl; // the real hypercar body is shorter than its stand-in

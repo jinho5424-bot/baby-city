@@ -13,13 +13,13 @@ const specs = new WeakMap();
 export const massOf = V => V.mass || (V.light ? 95 : V.bike ? 280 : Math.min(9000, 300 + V.L * V.W * V.H * 85));
 export function specOf(V) {
 	let s = specs.get(V); if (s) return s;
-	const drive = V.bike ? 'R' : V.drive || 'F', front = drive === 'F' ? .6 : V.model === 'hyper' || V.speed > 90 ? .44 : .52, tall = V.H / V.W;
+	const drive = V.bike ? 'R' : V.drive || 'F', front = V.front || (drive === 'F' ? .6 : V.model === 'hyper' || V.speed > 90 ? .44 : .52), tall = V.H / V.W;
 	const soft = Math.pow(clamp(tall / .8, .65, 1.6), 1.5) / (1 + (V.susp || 0) * .07), brake = V.brake || 20;
 	s = {
 		drive, a: V.wb * (1 - front), b: V.wb * front, L: V.wb, h: V.H * .36,
 		mu: 1 + .52 * Math.log(Math.max(V.grip, 3.5) / 5),                 // how much the tyres hold: 1.1 for a hatchback, 2.2 with everything fitted
 		muB: 1 + .38 * Math.max(0, Math.log2(brake / 20)), brake: brake * .62, // stronger brakes also heat the tyres into holding better
-		abs: V.abs || 0, down: (V.model === 'hyper' ? 7e-5 : 1.5e-5) + (V.aero || 0) * 3e-5,
+		abs: V.abs || 0, down: (V.down || (V.model === 'hyper' ? 7e-5 : 1.5e-5)) + (V.aero || 0) * 3e-5,
 		turnIn: clamp(8.5 - massOf(V) / 700, 4, 7.5), inertia: V.wb * V.wb * .25 * 1.15,
 		electric: /전기/.test(V.name || ''), quick: V.acc > 18, loose: V.off || 0,
 		soft, spring: 10 / Math.sqrt(soft), damp: clamp(.34 / Math.sqrt(soft) + (V.susp || 0) * .03, .24, .75),
