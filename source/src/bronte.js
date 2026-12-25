@@ -7,7 +7,7 @@ const pick = (L, was) => { if (!Array.isArray(L)) return L; if (L.length < 2) re
 
 export function createAide(c) { // c: { S, right(): may it be here at all, touch(), tone, el: where the subtitle hangs }
 	const { S } = c, syn = typeof window !== 'undefined' && window.speechSynthesis && typeof window.SpeechSynthesisUtterance === 'function' ? window.speechSynthesis : null;
-	for (const k of ['aide', 'aideVoice', 'aideAim', 'aideDodge']) if (S[k] === undefined) S[k] = true;
+	for (const k of ['aide', 'aideVoice', 'aideAim', 'aideDodge', 'aideSlow']) if (S[k] === undefined) S[k] = true;
 	const on = () => c.right() && S.aide !== false; let voice = null, open = false, time = 0, until = 0, quiet = 0, pri = 0; const last = {}, was = {};
 	const find = () => { if (!syn) return; const L = syn.getVoices().filter(v => /^ko/i.test(v.lang)); voice = L.find(v => v.localService && !/compact/i.test(v.voiceURI)) || L[0] || null; };
 	if (syn) { find(); syn.addEventListener?.('voiceschanged', find); }

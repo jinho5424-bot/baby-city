@@ -126,7 +126,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.48.0 「걸어 다니는 요새」';
+const GAME_VERSION = 'v2.49.0 「번개는 옮겨 붙는다」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -1630,7 +1630,7 @@ function bringCar(c) {
 function suitApp() {
 	if (!superDev()) return; const on = S.devSuit === SUIT_ID, sc = phonePage(`⚡ ${SUIT} (베타)`, `에너지는 비행과 번개에, ${GRAIN}는 방패·드론·칼날·수리에 써요. 둘 다 저절로 차요.`);
 	phoneBtn(sc, on ? '벗기' : '입기', isTouch ? '차에서 내려 밖에 있을 때 날 수 있어요' : 'U 키로도 입고 벗어요', null, true, () => { astra.toggle(); closePhone(); });
-	const sw = (k, t, n, f) => phoneBtn(sc, `${t}: ${S[k] !== false ? '켜짐' : '꺼짐'}`, n, null, true, () => { S[k] = S[k] === false; f?.(); suitApp(); }); sw('aide', astra.aide.name, '슈트를 벗어도 옆에서 알려 주는 인공지능 비서예요', () => astra.aide.hush()); if (S.aide !== false) { sw('aideVoice', '음성', astra.aide.speaks ? '끄면 자막만 나와요' : '이 기기에는 한국어 음성이 없어 자막만 나와요', () => astra.aide.hush()); sw('aideAim', '자동 조준', '위험한 적을 스스로 골라 겨눠요'); sw('aideDodge', '자동 회피', '총알과 달려드는 차를 대신 피해요'); }
+	const sw = (k, t, n, f) => phoneBtn(sc, `${t}: ${S[k] !== false ? '켜짐' : '꺼짐'}`, n, null, true, () => { S[k] = S[k] === false; f?.(); suitApp(); }); sw('aide', astra.aide.name, '슈트를 벗어도 옆에서 알려 주는 인공지능 비서예요', () => astra.aide.hush()); if (S.aide !== false) { sw('aideVoice', '음성', astra.aide.speaks ? '끄면 자막만 나와요' : '이 기기에는 한국어 음성이 없어 자막만 나와요', () => astra.aide.hush()); sw('aideAim', '자동 조준', '위험한 적을 스스로 골라 겨눠요'); sw('aideSlow', '자동 시간 감속', '위험한 순간에 시간을 늦춰요'); sw('aideDodge', '자동 회피', '총알과 달려드는 차를 대신 피해요'); }
 	const row = (k, t, n) => { const b = phoneBtn(sc, t, n, null, true, () => { }); b.querySelector('em').textContent = k; b.style.pointerEvents = 'none'; }; if (!isTouch) { row('SPACE', '날기 · 상승', '땅에서 누르면 떠올라요'); row('C', '하강 · 착륙', ''); row('SHIFT', '가속', '누르고 있으면 계속 빨라져요'); row('S', '급정지', ''); }
 	for (const id in astra.SKILLS) { const [, k, t, m, e, g, cd] = astra.SKILLS[id]; row(isTouch ? m : k, t, [e && `에너지 ${e}`, g && `입자 ${g}`, cd >= 1 && `${cd}초마다`].filter(Boolean).join(' · ')); }
 }
@@ -2849,7 +2849,7 @@ function updateCamera(dt) {
 		const pivS = piv.clone().addScaledVector(right, shoulder);
 		const back = look.clone().negate();
 		const reach = dist + camState.far, d = game.seat?.on || ghost() ? reach + .25 : raySolids(pivS, back, reach);
-		const want = pivS.clone().addScaledVector(back, Math.max(.4, Math.min(reach, d - .25))); if (fast > 15) camState.pos.addScaledVector(p.vel, dt * (fast > 90 ? 1 - .15 * 90 / fast : .85)); // else it would trail behind
+		const want = pivS.clone().addScaledVector(back, Math.max(.4, Math.min(reach, d - .25))); if (fast > 15) camState.pos.addScaledVector(p.vel, dt * (astra?.pace() || 1) * (fast > 90 ? 1 - .15 * 90 / fast : .85)); // else it would trail behind
 		camState.pos.lerp(want, 1 - Math.exp(-(camState.snap ? 100 : 25) * dt)); camState.snap = false;
 		camera.position.copy(camState.pos).add(sh);
 		camera.lookAt(camState.pos.clone().add(look));
@@ -4646,6 +4646,7 @@ function warmShaders() {
 // slow motion (Z / 슬로우 in the phone): world runs at 30% for up to 8 s, gauge refills; offline only
 const slow = { on: false, gauge: 8 };
 function slowMo(dt) {
+	if (astra?.active()) { slow.on = false; return dt * astra.slowTo() * (S.admin ? (S.devSpeed || 1) : 1); } // the suit has its own
 	if (pressed.has('z')) {
 		if (window.eungaeOnline?.on) toast('슬로우는 오프라인에서만 쓸 수 있어요');
 		else if (!slow.on && slow.gauge < 1) toast('슬로우 게이지 충전 중');
@@ -4692,7 +4693,7 @@ function step(dt) {
 		else if (game.ride) { const fp = game.fishing ? '' : living.fishing.prompt(); if (game.fishing) living.fishing.update(dt); craft.update(dt); showPrompt(game.ride && !game.fishing ? fp : ''); }
 		else if (craft?.eject.on) { craft.eject.step(dt); showPrompt(craft.eject.open ? '낙하산 · 이동 키로 내릴 곳을 고르세요' : '<kbd>SPACE</kbd> 낙하산 펴기'); }
 		else {
-			if (player.car) updatePlayerCar(dt); else updatePlayerFoot(dt);
+			if (player.car) updatePlayerCar(dt); else updatePlayerFoot(dt * astra.pace());
 			if (game.fishing) { living.fishing.update(dt); showPrompt(''); } else interactions(dt);
 			if (game.inside) { updateCamera(dt); updateHUD(dt); return; } // walked through a door this frame
 		}
@@ -4772,7 +4773,7 @@ function step(dt) {
 }
 // inside a home or the fight club: the city stands still and is not drawn
 function stepInside(dt) {
-	if (!player.dead) updatePlayerFoot(dt);
+	if (!player.dead) updatePlayerFoot(dt * astra.pace());
 	showPrompt(living.interact(dt));
 	if (!game.inside) return; // left through the door
 	if (pressed.has('t') && !game.fight) openPhone();
@@ -5146,7 +5147,7 @@ function handleRemote(r, gun, type, reloading, dt) {
 astra = createAstrape(Object.create(boomCtx, Object.getOwnPropertyDescriptors({
 	AS, pressed, mobile: isMobile, el: $('hud'), save, body: p => { AS.wantAvatarIdx(p.model, S.avatar ?? 0); AR.showVest(p.model, 0); }, bounds: { x0: MAP.x0 - 3200, x1: MAP.x1 + 3200, z0: MAP.z0 - 3200, z1: MAP.z1 + 3200 },
 	carry: (o, car, at) => dev.carry(o, car, at), free_: (o, v) => dev.free(o, v),
-	airs: () => { const L = craft ? craft.standing() : []; if (game.heli) L.push(game.heli); return L; }, airWreck: u => craft.wreck(u), airDown: u => craft.setDown(u),
+	airs: () => { const L = craft ? craft.standing() : []; if (game.heli) L.push(game.heli); return L; }, airWreck: u => craft.wreck(u), snap: () => { camState.snap = true; }, wet: (x, z) => rainNow() || [[0, 0], [14, 0], [-14, 0], [0, 14], [0, -14]].some(q => SW.offshore(x + q[0], z + q[1], 0) > 0), airDown: u => craft.setDown(u),
 	info: r => { // what another player's game says about him; older versions send no money
 		const m = r.s || {}, v = Array.isArray(m.iv) ? m.iv.map(Number) : null, ok = (i, hi) => v && Number.isFinite(v[i]) ? clamp(v[i], 0, hi) : null, w = MD.WEAPONS.find(q => q.type === m.w), T = r.car ? r.car.V?.name : r.air ? '항공기' : null;
 		return { money: ok(0, 1e13), armor: ok(1, 9999) ?? (m.av ? `Lv.${m.av | 0}` : 0), armorMax: ok(2, 9999), wanted: ok(3, 5), weapon: w?.name || '맨손', car: T, speed: r.vel.length(), state: m.sp ? '지금은 무적' : m.sw ? '수영 중' : m.ad ? '관리자' : '' };
