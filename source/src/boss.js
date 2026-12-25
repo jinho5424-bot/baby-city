@@ -13,6 +13,7 @@ import { FORT, makeGuardKit, createRaidFx } from './bosskit.js';
 import { RAY } from './boss2.js';
 import { WYRM } from './boss3.js';
 import { BELL } from './boss4.js';
+import { NIGHT } from './boss5.js';
 import { SUITS } from './custom.js';
 
 const V3 = THREE.Vector3, R0 = Math.random, clamp = (v, a, b) => v < a ? a : v > b ? b : v, smooth = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); }, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), r1 = v => Math.round(v * 10) / 10, r3 = v => Math.round(v * 1000) / 1000;
@@ -33,6 +34,7 @@ export const STAGES = [
 	{ kind: RAY, name: '하늘의 그림자', sub: '아스트라페로 맞서는 첫 단계', cap: 1100, long: 56, hit: 1.1, suit: 7, help: 3, gap: 2, guards: [2, 3], guard: 2200, doom: true, pay: 250000, open: 17 },
 	{ kind: WYRM, name: '발밑의 천둥', sub: '방패와 드론이 필요해요', cap: 2300, long: 70, hit: 1.5, suit: 14, help: 6, gap: 1.7, guards: [3, 4], guard: 5200, doom: true, pay: 450000, open: 16 },
 	{ kind: BELL, name: '밤을 여는 종', sub: '소리를 보고 피하는 단계', cap: 4600, long: 90, hit: 1.8, suit: 28, help: 12, gap: 1.35, guards: [4, 5], guard: 11000, doom: true, pay: 700000, open: 15 },
+	{ kind: NIGHT, name: '마지막 자정', sub: '킬링 모드로 겨우 버티는 단계', cap: 6400, long: 90, hit: 1.9, suit: 21, help: 16, gap: 1.4, guards: [3, 5], guard: 13000, doom: true, pay: 1000000, open: 14 }
 ];
 const LAST = STAGES.length - 1;
 const KILLING = 1.8;                 // and in the killing mode, which halves everything again
