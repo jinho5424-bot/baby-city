@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import * as AS from './assets.js';
 import * as MD from './models.js';
 import * as CU from './custom.js';
+import { ID as NANO, NAME as NANO_NAME } from './nanosuit.js';
 import { assetUrl } from './offline.js';
 import { season } from './xmaskit.js';
 
@@ -18,7 +19,7 @@ export function createFitting(c) { // c: { S, $, save, toast, renderer, scene, p
 	const { S } = c;
 	let tab = 'who', view = null, box = null, wanted = -1, turn = .3, close = false, stopSave = 0;
 	const body = () => S.avatar ?? 0, look = () => { const L = (S.looks ||= {})[body()] ||= {}; L.c ||= {}; L.s ||= {}; L.w ||= {}; return L; };
-	const sup = () => !!(S.admin && S.superDev), own_ = k => k === 'santa' ? !!S.xmas?.won : c.has(k), free = k => k === 'tree' ? !!S.xmas?.all : c.has(k), worn1 = () => sup() && S.devSuit || S.eventSuit && own_(S.eventSuit) && S.eventSuit || null, code = () => CU.encode(S.looks?.[body()], sup() ? S.glow : null, worn1());
+	const sup = () => !!(S.admin && S.superDev), own_ = k => k === 'santa' ? !!S.xmas?.won : c.has(k), free = k => k === 'tree' ? !!S.xmas?.all : c.has(k), worn1 = () => sup() && S.devSuit === NANO ? null /* metal of its own, not a costume */ : sup() && S.devSuit || S.eventSuit && own_(S.eventSuit) && S.eventSuit || null, code = () => CU.encode(S.looks?.[body()], sup() ? S.glow : null, worn1());
 	let sent = '', dirty = true, worn_ = null; const text = () => { if (dirty || worn_ !== worn1()) { sent = code(); dirty = false; worn_ = worn1(); } return sent; };
 	const changed = () => { dirty = true; clearTimeout(stopSave); stopSave = setTimeout(c.save, 300); };
 	const el = (t, cls, html, up) => { const e = document.createElement(t); if (cls) e.className = cls; if (html != null) e.innerHTML = html; up?.append(e); return e; };
@@ -96,6 +97,7 @@ export function createFitting(c) { // c: { S, $, save, toast, renderer, scene, p
 		for (const [k, n] of CU.GLOWS) el('button', G.on && G.mode === k ? 'on' : '', n, r).onclick = () => { G.on = true; G.mode = k; changed(); draw_(); };
 		el('div', 'shopHead', '코스튬', box); const q = el('div', 'fitP', null, box); el('button', S.devSuit ? '' : 'on', '벗기', q).onclick = () => { S.devSuit = null; changed(); draw_(); };
 		for (const [k, n, , , ev] of CU.SUITS) if (!ev) el('button', S.devSuit === k ? 'on' : '', n, q).onclick = () => { S.devSuit = k; changed(); draw_(); };
+		el('button', S.devSuit === NANO ? 'on' : '', `⚡ ${NANO_NAME} (베타)`, q).onclick = () => { S.devSuit = NANO; changed(); draw_(); };
 		if (!G.on) return;
 		if (G.mode !== 'rainbow') colours('빛 색', G.color, SW.glow, v => { G.color = v; }, false);
 		el('div', 'shopHead', '빛나는 곳', box); const p = el('div', 'fitP', null, box);

@@ -281,7 +281,7 @@ export function pose(h, s, K, owner) {
 	// ---- in the air
 	if (s.air) { m.airT += dt; } else { if (m.airT > .28) { m.land = 1; m.landK = clamp(m.airT * 1.1, .35, 1); } m.airT = 0; }
 	m.air += ((s.air && m.airT > .02 ? 1 : 0) - m.air) * e(s.air ? 13 : 16);
-	if (m.air > .01) { sample('jumpUp', .55 + Math.min(m.airT, .5) * 1.1, tmp); if (m.airT > .5) mix(tmp, sample('jumpAir', clock * 1.2 + m.r, tmp2), smooth(.5, .9, m.airT)); mix(base, tmp, m.air); }
+	if (m.air * (1 - (m.fl || 0)) > .01) { sample('jumpUp', .55 + Math.min(m.airT, .5) * 1.1, tmp); if (m.airT > .5) mix(tmp, sample('jumpAir', clock * 1.2 + m.r, tmp2), smooth(.5, .9, m.airT)); mix(base, tmp, m.air * (1 - (m.fl || 0))); }
 	if (m.land > 0) { m.land -= dt / .5; const k = Math.max(0, m.land); sample('land', (1 - k) * .55, tmp); mix(base, tmp, smooth(0, .5, k) * m.landK * (1 - m.mv * .55)); }
 	// ---- one-off movements: punches, swings, reloading, getting into a car ...
 	if (s.punch > m.lastPunch + .3 || s.punchL > m.lastPunchL + .3) strike(m, s);
@@ -314,6 +314,7 @@ export function pose(h, s, K, owner) {
 	if (s.hands || m.hw > .01) { // both hands on something in front: a stretcher, a hose, a chest that needs pumping. [half width, height, forward]
 		m.hw = lerp(m.hw || 0, s.hands ? 1 : 0, e(8)); const H = m.hands = s.hands || m.hands; reach(B.armL, B.foreL, B.handL, H[0], H[1], H[2], 1, -1, -.3, m.hw); reach(B.armR, B.foreR, B.handR, -(H[3] ?? H[0]), H[4] ?? H[1], H[5] ?? H[2], -1, -1, -.3, m.hw);
 	}
+	if (s.fly || m.fl > .01) flying(m, s.fly, e); if (s.cast || s.ward || m.wd > .01) casting(m, s, e);
 	// ---- weapon
 	if (s.grab && K.off) { // a hand on the door
 		const dx = s.grab.x - px, dy = s.grab.y - py, dz = s.grab.z - pz, x = dx * cy - dz * sy, z = dx * sy + dz * cy; m.gw = lerp(m.gw || 0, 1, e(14)); if (x > 0) reach(B.armL, B.foreL, B.handL, x, dy, z, 1, -1, 0, m.gw); else reach(B.armR, B.foreR, B.handR, x, dy, z, -1, -1, 0, m.gw); } else m.gw = 0;
@@ -331,13 +332,26 @@ export function pose(h, s, K, owner) {
 	// ---- knees give way a little when hit in the legs or landing
 	if (dying) wound(m, dying, K); else if (m.wo && !m.wo.fatal && m.wo.zone === 'arm' && clock - m.wt < 9 && !m.act) holdArm(m, smooth(0, .4, clock - m.wt) * (1 - smooth(7.5, 9, clock - m.wt)));
 	if (m.bump) leanIn(m, m.bump);
-	const drop = clamp(m.buckle.x + (dying && !dying.clip ? dying.sag : 0), 0, .42); if (!s.swim && !s.haul) plant(h, m, s, K, drop, yaw, e);
+	const drop = clamp(m.buckle.x + (dying && !dying.clip ? dying.sag : 0), 0, .42); if (!s.swim && !s.haul && !(m.fl > .3)) plant(h, m, s, K, drop, yaw, e);
 	if (s.yield || m.kn > .01) kneel(m, s, K, e);
 	if (dying?.knees) toKnees(m, dying, K);
 	if (m.up > 0) { const lo = Math.min(P[1] - .1, P[28] - .03, P[40] - .03, P[46] - .06, P[58] - .06, P[52] - .02, P[64] - .02); for (let i = 1; i < NB * 3; i += 3) P[i] -= lo; } // something always touches the ground while getting up
 	m.fist = m.act && /jab|cross|hook/.test(m.act.clip) || s.guard > .2 ? .95 : speed > 3.5 ? .55 : m.die && m.die !== 'done' ? .6 : 0;
 	finish(h, m, K, dt);
 	return true;
+}
+// flying suit (astrape.js). f: { pitch: 0 upright .. 1.5 flat out, head first, roll, fast 0-1 }
+function flying(m, f, e) {
+	m.fl = lerp(m.fl || 0, f ? 1 : 0, e(7)); if (f) { m.fp = lerp(m.fp || 0, f.pitch, e(6)); m.fr = lerp(m.fr || 0, f.roll, e(6)); m.fc = lerp(m.fc || 0, f.fast, e(5)); } const w = m.fl, c = m.fc || 0, sway = Math.sin(clock * 1.9) * (1 - c);
+	for (const [t, k, i, x, bend] of [[B.thighL, B.calfL, B.footL, 1, .10], [B.thighR, B.calfR, B.footR, -1, .02]]) { const h = t * 3; reach(t, k, i, P[h] + x * lerp(.03, -.045, c), P[h + 1] - lerp(.78 - bend * 1.2, .868, c), P[h + 2] - lerp(.10 + bend + sway * .02, .03, c), x * .1, 0, 1, w); turnBy(i, 1, 0, 0, lerp(.5, .95, c) * w); }
+	const sh = P[B.armL * 3 + 1], z = P[B.armL * 3 + 2]; for (const [a, b, h, x] of [[B.armL, B.foreL, B.handL, 1], [B.armR, B.foreR, B.handR, -1]]) reach(a, b, h, x * lerp(.40, .245, c), sh - lerp(.39 + sway * .02 * x, .53, c), z + lerp(.08, -.28, c), x, -.1, -.7, w);
+	turnBy(B.spine1, 1, 0, 0, -.10 * c * w); turnBy(B.neck, 1, 0, 0, -(m.fp || 0) * .5 * w); turnBy(B.head, 1, 0, 0, -(m.fp || 0) * .28 * w); turnBy(0, 1, 0, 0, (m.fp || 0) * w); turnBy(0, 0, 0, 1, (m.fr || 0) * w);
+}
+// the right arm hurls something, s.cast 0-1; the left arm holds a shield up, s.ward. Both towards s.pitch, however the body lies
+function casting(m, s, e) {
+	const up = clamp(s.pitch || 0, -1.2, 1.2), C = Math.cos(up), S = Math.sin(up);
+	if (s.cast > 0) { const t = s.cast, back = smooth(0, .38, t) * (1 - smooth(.42, .58, t)), out = smooth(.42, .58, t), w = smooth(0, .16, t) * (1 - smooth(.76, 1, t)), y = B.armR * 3, f = lerp(-.24, .54, out), u = lerp(.24, .04, out); turnBy(B.spine2, 0, 1, 0, (-.5 * back + .45 * out) * w); reach(B.armR, B.foreR, B.handR, P[y] - lerp(.20, -.06, out) * w, P[y + 1] + u * C + f * S, P[y + 2] + f * C - u * S, -1, .1, -.5, w); }
+	m.wd = lerp(m.wd || 0, s.ward ? 1 : 0, e(12)); if (m.wd > .01) { const y = B.armL * 3; reach(B.armL, B.foreL, B.handL, P[y] - .10, P[y + 1] - .02 + .40 * S, P[y + 2] + .40 * C, 1, -.8, -.1, m.wd); }
 }
 // giving up: down on both knees, hands behind the head
 function kneel(m, s, K, e) {

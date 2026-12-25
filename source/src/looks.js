@@ -3,6 +3,7 @@
 // weave in the cloth, pores and light under the skin, wet eyes, and the shine that runs across strands of hair.
 // The maps come from source/tools/people (roughnessMap: G roughness; body R upper / B lower clothes, both = shoes, alpha = skin; head R eyes / B skin).
 import * as THREE from 'three';
+import { NANO_GLSL, NANO_D } from './nanoglsl.js';
 
 // how the clothes of a body may change. suit = jacket and trousers match, keep = never (uniforms), top / bottom = only that half
 const KIND = {
@@ -18,9 +19,14 @@ const rnd = (s, k) => { const x = Math.sin((s + 1) * 12.9898 + k * 78.233) * 437
 const pick = (a, r) => a[Math.floor(r * a.length) % a.length];
 
 const HEAD = /* glsl */`
-uniform vec4 uTop, uBot, uShoe, uHairC, uHairF; uniform vec3 uSkinB, uSkinF, uGlowT, uGlowB, uGlowS, uGlowH; uniform float uGlow, uSuit, uSuitT; uniform vec3 uSuitA, uSuitG; float pLine = 0.; vec4 pMap; float pNear, pShoe, pFoldH = 0., pSeam = 0.;
+uniform vec4 uTop, uBot, uShoe, uHairC, uHairF; uniform vec3 uSkinB, uSkinF, uGlowT, uGlowB, uGlowS, uGlowH; uniform float uGlow, uSuit, uSuitT; uniform vec3 uSuitA, uSuitG; float pLine = 0.; float pNano = 0., pHot = 0.; vec3 pNanoE = vec3(0.);
+#ifndef PERSON_BODY
+uniform vec4 uNano;
+#endif
+ vec4 pMap; float pNear, pShoe, pFoldH = 0., pSeam = 0.;
 #ifdef PERSON_BODY
-varying vec3 vSuit, vBodyQ;
+varying vec3 vSuit, vBodyQ, vNano; uniform vec2 uNanoB;
+${NANO_GLSL}${NANO_D}
 float pStripe(float d, float w) { float e = fwidth(d) + 1e-5; return 1. - smoothstep(w, w + e * 1.5, abs(d)); }
 // lines of light on the armoured suit; q = where this spot is on the body standing at rest: x from the middle, y in eye heights, z from the head
 float pLines(vec3 q) {
@@ -55,7 +61,7 @@ vec3 dye(vec3 c, vec4 d, float k) { if (d.a <= 0.) return c; float l = dot(c, ve
 `;
 const patch = U => s => {
 	Object.assign(s.uniforms, U);
-	s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n#ifdef PERSON_BODY\nuniform mat4 uSuitM; varying vec3 vSuit, vBodyQ;\n#endif').replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef PERSON_BODY\nvSuit = (uSuitM * vec4(position, 1.)).xyz; vBodyQ = vec3(position.x * .5, position.z * .5 + .5, position.y * .5);\n#endif');
+	s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n#ifdef PERSON_BODY\nuniform mat4 uSuitM, uNanoM; varying vec3 vSuit, vBodyQ, vNano;\n#endif').replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef PERSON_BODY\nvSuit = (uSuitM * vec4(position, 1.)).xyz; vNano = (uNanoM * vec4(position, 1.)).xyz; vBodyQ = vec3(position.x * .5, position.z * .5 + .5, position.y * .5);\n#endif');
 	s.fragmentShader = s.fragmentShader
 		.replace('#include <common>', '#include <common>\n' + HEAD)
 		.replace('#include <map_fragment>', /* glsl */`#include <map_fragment>
@@ -68,19 +74,26 @@ const patch = U => s => {
 					float ink = dot(diffuseColor.rgb, vec3(.33)); pLine = pLines(vSuit) * (.75 + .25 * sin(uSuitT * 2.2 + vSuit.y * 9.));
 					diffuseColor.rgb = uSuitA * (.8 + .5 * smoothstep(0., .4, ink)) * (1. - .55 * seam) * (1. - pLine);
 				} else diffuseColor.rgb = dye(dye(dye(diffuseColor.rgb, uTop, pMap.r), uBot, pMap.b), uShoe, pShoe) * mix(vec3(1.), uSkinB, clamp(2. - 2. * pMap.a, 0., 1.));
-				pFoldH = pFold(vBodyQ, pMap.r, pMap.b, pSeam) * pNear * (1. - uSuit); diffuseColor.rgb *= 1. - .3 * pSeam * pNear * (1. - uSuit) + .06 * clamp(pFoldH, -1., 1.); // seams sit in shadow, fold tops catch a little more
+				if (uNano.x > 0.) { // the undersuit of 아스트라페 (nanosuit.js): dark woven metal with lightning in it, closing grain by grain
+					float d = nDist(vNano, uNanoB), k = nCover(vNano, d, uNano.x);
+					if (k > -.02) pHot = (1. - smoothstep(0., .05, abs(k))) * (.25 + 3. * step(.78, nH(floor(vNano * 330.) + floor(uNano.z * 18.))));
+					if (k > 0.) { pNano = 1.;
+						vec3 g = vNano * 520.; float weave = .6 + .4 * sin(g.x + g.y) * sin(g.y - g.x + g.z), v = max(0., nVein(vNano + .7)), run = pow(.5 + .5 * sin(d * 15. - uNano.z * (3. + 6. * uNano.y) + nN(vNano * 6.) * 4.), 3.);
+						diffuseColor.rgb = vec3(.022, .021, .027) * mix(1., weave, pNear); pNanoE = vec3(1.35, .42, 3.2) * v * (.05 + run * (.2 + 1.4 * uNano.y)) + vec3(1., .85, 1.) * pow(v, 6.) * run * uNano.y; }
+				}
+				pFoldH = pFold(vBodyQ, pMap.r, pMap.b, pSeam) * pNear * (1. - uSuit) * (1. - pNano); diffuseColor.rgb *= 1. - .3 * pSeam * pNear * (1. - uSuit) * (1. - pNano) + .06 * clamp(pFoldH, -1., 1.); // seams sit in shadow, fold tops catch a little more
 			#endif
 			#ifdef PERSON_HEAD
 				pMap = texture2D(roughnessMap, vRoughnessMapUv); diffuseColor.rgb *= mix(vec3(1.), uSkinF, pMap.b);
 				float pScalp = (1. - pMap.b) * (1. - pMap.r) * (1. - step(.57, vMapUv.y) * step(vMapUv.x, .37)) * (1. - smoothstep(.28, .31, vMapUv.y) * (1. - smoothstep(.17, .2, abs(vMapUv.x - .5)))); // hair and brows painted on the head; not the eyeballs and the mouth (lower left corner), nor the middle of the face, where beards keep their own colour
-				diffuseColor.rgb = dye(diffuseColor.rgb, uHairF, pScalp);
+				diffuseColor.rgb = dye(diffuseColor.rgb, uHairF, pScalp); if (uNano.x > .3) diffuseColor.rgb *= mix(1., .035, smoothstep(.3, .5, uNano.x)); // under the helmet and the collar
 			#endif
 			#ifdef PERSON_HAIR
 				diffuseColor.rgb = dye(diffuseColor.rgb, uHairC, 1.);
 			#endif`)
 		.replace('#include <emissivemap_fragment>', /* glsl */`#include <emissivemap_fragment>
 			#ifdef PERSON_BODY
-				totalEmissiveRadiance += uSuitG * pLine * 2.4;
+				totalEmissiveRadiance += uSuitG * pLine * 2.4 + pNanoE + vec3(1.35, .42, 3.2) * pHot;
 			#endif
 			if (uGlow > 0.) { // glowing clothes: the folds still show in the light they give
 				float fold = .55 + .45 * smoothstep(0., .5, dot(diffuseColor.rgb, vec3(.33)));
@@ -106,6 +119,7 @@ const patch = U => s => {
 		.replace('#include <metalnessmap_fragment>', /* glsl */`#include <metalnessmap_fragment>
 			#ifdef PERSON_BODY
 			if (uSuit > 0.) { metalnessFactor = .75; roughnessFactor = .34; }
+			if (pNano > 0.) { metalnessFactor = .85; roughnessFactor = .46; }
 			#endif`)
 		.replace('#include <normal_fragment_maps>', /* glsl */`#include <normal_fragment_maps>
 			#ifdef USE_NORMALMAP_TANGENTSPACE
@@ -166,7 +180,7 @@ const softHair = (o, U) => {
 	const s = new THREE.SkinnedMesh(o.geometry, m); s.bind(o.skeleton, o.bindMatrix); s.position.copy(o.position); s.quaternion.copy(o.quaternion); s.scale.copy(o.scale); s.name = 'softHair'; s.userData.soft = true; s.receiveShadow = true; s.renderOrder = 1; o.parent.add(s); return s;
 };
 export function own(av) {
-	const v3 = () => ({ value: new THREE.Vector3() }), U = { uGlowT: v3(), uGlowB: v3(), uGlowS: v3(), uGlowH: v3(), uGlow: { value: 0 }, uSuit: { value: 0 }, uSuitT: { value: 0 }, uSuitA: v3(), uSuitG: v3(), uSuitM: { value: new THREE.Matrix4() }, uTop: { value: new THREE.Vector4() }, uBot: { value: new THREE.Vector4() }, uShoe: { value: new THREE.Vector4() }, uSkinB: { value: new THREE.Vector3(1, 1, 1) }, uSkinF: { value: new THREE.Vector3(1, 1, 1) }, uHairC: { value: new THREE.Vector4() }, uHairF: { value: new THREE.Vector4() } }, done = new Map();
+	const v3 = () => ({ value: new THREE.Vector3() }), U = { uGlowT: v3(), uGlowB: v3(), uGlowS: v3(), uGlowH: v3(), uGlow: { value: 0 }, uSuit: { value: 0 }, uSuitT: { value: 0 }, uSuitA: v3(), uSuitG: v3(), uSuitM: { value: new THREE.Matrix4() }, uNano: { value: new THREE.Vector4() }, uNanoH: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uNanoM: { value: new THREE.Matrix4() }, uNanoB: { value: new THREE.Vector2() }, uTop: { value: new THREE.Vector4() }, uBot: { value: new THREE.Vector4() }, uShoe: { value: new THREE.Vector4() }, uSkinB: { value: new THREE.Vector3(1, 1, 1) }, uSkinF: { value: new THREE.Vector3(1, 1, 1) }, uHairC: { value: new THREE.Vector4() }, uHairF: { value: new THREE.Vector4() } }, done = new Map();
 	av.traverse(o => { if (!o.isMesh) return; if (!done.has(o.material)) done.set(o.material, fit(o.material.clone(), U)); o.material = done.get(o.material); });
 	let hair = null; av.traverse(o => { if (o.isSkinnedMesh && o.material.name === 'hair') hair = o; });
 	return { U, hair, soft: hair && softHair(hair, U) };

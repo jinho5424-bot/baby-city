@@ -2,17 +2,17 @@
 // Saved per screen shape (landscape / portrait) and per mode (on foot / driving / flying).
 // A position is kept as [ax, dx, ay, dy, scale]: the centre as a pixel offset from the nearest edge or the middle
 // (ax, ay = 0, .5 or 1), so the layout survives a change of window size.
-const MODES = [['foot', '걷기'], ['drive', '운전'], ['fly', '비행']];
+const MODES = [['foot', '걷기'], ['drive', '운전'], ['fly', '비행'], ['suit', '슈트'], ['more', '슈트 스킬']]; // the last two only for whoever has the suit
 const MIN = .6, MAX = 1.8;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-export function createPadEditor({ $, getLayout, setLayout, rot, onClose }) {
+export function createPadEditor({ $, getLayout, setLayout, rot, suit, onClose }) {
 	const pad = $('pad'), ed = $('padEd'), bar = $('padBar');
 	const items = [...pad.querySelectorAll('#stick,#steer,#gears,button')].filter(el => el.id === 'gears' || !el.closest('#gears'))
 		.map(el => ({ el, id: el.id || (el.dataset.key === ' ' ? 'space' : el.dataset.key) }));
 	let draft = null, editMode = 'foot', sel = null, drag = null, sig = '';
 
-	const mode = () => draft ? editMode : pad.classList.contains('flying') ? 'fly' : pad.classList.contains('driving') ? 'drive' : 'foot';
+	const mode = () => draft ? editMode === 'more' ? 'suit' : editMode : pad.classList.contains('flying') ? 'fly' : pad.classList.contains('driving') ? 'drive' : pad.classList.contains('suited') ? 'suit' : 'foot';
 	const slot = () => (pad.clientHeight > pad.clientWidth ? 'p' : 'l') + '_' + mode();
 	const layout = () => (draft || getLayout() || {})[slot()];
 	// where the stylesheet puts a control (offsets ignore transforms, also the 90° page rotation)
@@ -58,7 +58,7 @@ export function createPadEditor({ $, getLayout, setLayout, rot, onClose }) {
 	}
 	function setMode(m) {
 		editMode = m; select(null);
-		pad.classList.toggle('driving', m !== 'foot'); pad.classList.toggle('flying', m === 'fly'); pad.classList.toggle('riding', m === 'fly');
+		pad.classList.toggle('driving', m === 'drive' || m === 'fly'); pad.classList.toggle('suited', m === 'suit' || m === 'more'); pad.classList.toggle('more', m === 'more'); pad.classList.toggle('flying', m === 'fly'); pad.classList.toggle('riding', m === 'fly');
 		for (const b of $('padTabs').children) b.classList.toggle('on', b.dataset.m === m);
 		sig = ''; update();
 	}
@@ -111,9 +111,10 @@ export function createPadEditor({ $, getLayout, setLayout, rot, onClose }) {
 		draft = structuredClone(getLayout() || {});
 		pad.dataset.was = pad.className; pad.classList.add('editing'); pad.hidden = false;
 		ed.hidden = false; bar.style.translate = '';
+		for (const b of $('padTabs').children) b.hidden = (b.dataset.m === 'suit' || b.dataset.m === 'more') && !suit?.();
 		setMode(mode0());
 	}
-	const mode0 = () => /flying/.test(pad.dataset.was) ? 'fly' : /driving/.test(pad.dataset.was) ? 'drive' : 'foot';
+	const mode0 = () => /flying/.test(pad.dataset.was) ? 'fly' : /driving/.test(pad.dataset.was) ? 'drive' : /suited/.test(pad.dataset.was) ? 'suit' : 'foot';
 	function close(keep) {
 		if (!draft) return;
 		if (keep) setLayout(draft);

@@ -213,6 +213,20 @@ canvas#game{touch-action:none}
 #pad.driving .foot{display:none}
 #pad:not(.driving) .drive{display:none}
 body.touch .controls,body.touch .objective{display:none!important}
+/* the flying suit (astrape.js): its skills round the attack button, the rest behind 스킬. Row and column are given, so nothing can slide under anything */
+#pad .sk{display:none;position:relative;width:50px;height:50px;font:700 11px/1.15 system-ui;border-color:#b79cff80;background:rgba(22,14,40,.62);color:#efe9ff;overflow:hidden;isolation:isolate}
+#pad.suited:not(.driving) .sk{display:block}#pad.suited:not(.driving) .right{display:grid;grid-template-columns:repeat(3,50px) 56px 76px;gap:8px;align-items:center}
+#pad .sk[data-sk]::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:50%;background:conic-gradient(rgba(154,92,255,.62) var(--cd,0%),transparent 0)}
+#pad .sk[data-left]:not([data-left=""])::after{content:attr(data-left);position:absolute;inset:0;display:grid;place-items:center;border-radius:50%;font:800 19px system-ui;color:#fff;background:rgba(10,5,24,.55)}
+#pad .sk.poor{color:#efe9ff70;border-color:#b79cff30}#pad .sk.on,#pad .sk.lit,#pad.suited #aimBtn.lit{background:rgba(154,92,255,.62)}#pad.suited :is(#fireBtn,#aimBtn){border-color:#c9b4ff;background:rgba(98,46,190,.66)}#pad.suited #fireBtn.on{background:rgba(154,92,255,.8)}
+#pad.suited:not(.driving) .right>:is([data-key=tab],[data-key=r],#detBtn){display:none}
+#skSpear{grid-area:1/1}#skRocket{grid-area:1/2}#skSwarm{grid-area:1/3}#skShield{grid-area:1/4}#pad.suited #aimBtn{grid-area:1/5;width:56px}#skMore{grid-area:2/1}#pad.suited .right>[data-key=f]{grid-area:2/2;width:50px;height:50px}#skDown{grid-area:2/3}#pad.suited .right>[data-key=" "]{grid-area:2/4}#pad.suited #fireBtn{grid-area:2/5}
+#skPanel{display:none;position:absolute;right:0;bottom:calc(100% + 8px);grid-template-columns:repeat(6,50px);gap:6px 7px}#pad.suited.more:not(.driving) #skPanel{display:grid}#pad.suited.more .right>:is(#skSpear,#skRocket,#skSwarm,#skShield,#aimBtn){display:none}#pad.suited.more #skMore{background:rgba(154,92,255,.62)}
+/* upright: five columns, the lower rows only as wide as the stick leaves room for */
+body.pui #pad.suited:not(.driving) .right>[data-key=f]{grid-area:1/1}body.pui #skSpear{grid-area:1/2}body.pui #skRocket{grid-area:1/3}body.pui #skSwarm{grid-area:1/4}body.pui #skShield{grid-area:1/5}body.pui #skMore{grid-area:2/3}body.pui #skDown{grid-area:2/4}body.pui #pad.suited #aimBtn{grid-area:2/5}body.pui #pad.suited .right>[data-key=" "]{grid-area:3/4}body.pui #pad.suited #fireBtn{grid-area:3/5}body.pui #pad.suited.more:not(.driving) .right>#aimBtn{display:block}body.pui #pad.suited.more .right>[data-key=f]{display:none}
+body.pui #pad #runBtn{left:calc(66px + var(--sal));bottom:calc(172px + var(--sab))}body.pui #pad.suited:not(.driving) #runBtn{left:calc(172px + var(--sal));bottom:calc(24px + var(--sab));width:50px;height:50px}
+body.pui #pad.suited:not(.driving) .right{gap:6px}@media (max-width:389px){body.pui #stick{width:124px;height:124px}body.pui #pad .right{gap:6px}body.pui #pad.suited:not(.driving) #runBtn{left:calc(154px + var(--sal))}}
+#suitKeys{border-left:2px solid #9a5cff;gap:4px;width:172px}#suitKeys>b{color:#d9c8ff;letter-spacing:1px;margin-bottom:2px}#suitKeys div{justify-content:flex-start;gap:8px;align-items:center;background:linear-gradient(90deg,rgba(154,92,255,.30) var(--p,100%),transparent 0) 0 100%/100% 2px no-repeat}#suitKeys div.on span{color:#a9e4ff}#suitKeys kbd{min-width:18px;text-align:center;background:#1d1433;border-color:#b79cff60}body.suitkeys #controls{display:none!important}body.suitkeys .objective{bottom:20px;left:240px}
 body.touch.trip .objective{display:block!important;left:50%;bottom:calc(8px + var(--sab));max-width:none;transform:translateX(-50%);padding:6px 12px;border:0;font-size:12px;white-space:nowrap;z-index:5}body.touch.trip .objective b{display:none}
 body.touch .mapwrap{left:calc(8px + var(--sal));top:calc(8px + var(--sat));bottom:auto}
 body.touch #minimap{width:110px;height:110px}
@@ -275,7 +289,7 @@ body.touch #shop:has(.fit) .panel{padding:14px 18px}body.touch #shop:has(.fit) #
 .fitS{display:grid;grid-template-columns:86px 1fr;align-items:center;gap:10px;min-height:42px;font-size:13px}.fitS input{width:100%;height:28px;accent-color:#ecd79b}
 .btyCard{display:flex;gap:12px;align-items:center;margin:4px 0 10px}.btyCard img{width:96px;height:118px;object-fit:cover;border-radius:10px;background:#0006;border:2px solid #e7ca79}.btyCard b{display:block;font-size:24px;color:#ecd79b}.btyCard small{display:block;font-size:12px;line-height:1.55;color:#d5dccd}
 .btyMap{width:100%;border-radius:12px;display:block;margin-bottom:8px}
-#pad.editing button[hidden]:not(#admBtn){display:block!important}
+#pad.editing button[hidden]:not(#admBtn):not(.sk){display:block!important}
 #pad.editing:not(.driving) .drive,#pad.editing.driving .foot:not(#stick),#pad.editing.driving:not(.flying) #stick{display:none!important}
 #pad.editing #stick,#pad.editing #steer,#pad.editing #gears,#pad.editing button{outline:2px dashed #ffffff80;outline-offset:2px}
 #pad.editing #gears button{outline:0}
@@ -364,6 +378,8 @@ body.touch #shop:has(.fit) .panel{padding:14px 18px}body.touch #shop:has(.fit) #
 		<button data-key="tab">무기</button><button data-key="r" class="foot">장전</button><button data-key="aim" id="aimBtn" class="foot">조준</button>
 		<button data-key="h" id="hornBtn" class="drive">경적</button><button data-key="y" class="drive">라디오</button><button data-key="x" id="sideBtn" class="drive" hidden>사이드<br>브레이크</button>
 		<button data-key="g" id="detBtn" hidden>💥 기폭</button><button data-key="f">탑승</button><button data-key=" "><span class="foot" id="jetBtn">점프</span><span class="drive" id="handBtn">핸드<br>브레이크</span></button><button data-key="fire" id="fireBtn">사격</button>
+		<button data-key="e" data-sk="spear" id="skSpear" class="sk foot">번개<br>창</button><button data-key="1" data-sk="rocket" id="skRocket" class="sk foot">로켓</button><button data-key="2" data-sk="swarm" id="skSwarm" class="sk foot">유도탄</button><button data-key="b" data-sk="bubble" id="skShield" class="sk foot">방패</button><button data-key="sk_more" id="skMore" class="sk foot">스킬</button><button data-key="c" id="skDown" class="sk foot">하강</button>
+		<div id="skPanel"><button data-key="q" data-sk="blade" id="skBlade" class="sk foot">칼날</button><button data-key="x" data-sk="dash" id="skDash" class="sk foot">대시</button><button data-key="4" data-sk="chain" id="skChain" class="sk foot">사슬</button><button data-key="3" data-sk="emp" id="skEmp" class="sk foot">전자기<br>파동</button><button data-key="5" data-sk="sky" id="skSky" class="sk foot">낙뢰</button><button data-key="6" data-sk="burst" id="skBurst" class="sk foot">폭발</button><button data-key="n" data-sk="nano" id="skNano" class="sk foot">입자<br>방패</button><button data-key="h" data-sk="front" id="skFront" class="sk foot">전방<br>방패</button><button data-key="7" data-sk="drone" id="skDrone" class="sk foot">드론<br>추가</button><button data-key="8" data-sk="mode" id="skMode" class="sk foot">자동<br>원격</button><button data-key="9" data-sk="repair" id="skRepair" class="sk foot">수리</button><button data-key="u" id="skOff" class="sk foot">벗기</button></div>
 	</div>
 </div>
 <div id="padEd" hidden><div id="padBar">

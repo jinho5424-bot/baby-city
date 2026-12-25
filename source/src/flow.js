@@ -22,7 +22,7 @@ export function createFlow(o) {
 		const u = src.obj.userData, parts = [];
 		u.far.updateMatrix(); u.far.traverse(m => { if (!m.isMesh || !m.geometry) return; m.updateMatrix();
 			const local = new THREE.Matrix4(); for (let q = m; q && q !== src.obj; q = q.parent) local.premultiply(q.matrix);
-			const paint = m === u.farPaint || m.material === u.bodyMat, lamp = m.material === u.head || m.material === u.tail, mat = m.material.clone(); if (paint) mat.color.set(0xffffff);
+			const paint = m === u.farPaint || m.material === u.bodyMat, lamp = m.material === u.head || m.material === u.tail, mat = Array.isArray(m.material) ? m.material.map(q => q.clone()) : m.material.clone(); if (paint) for (const q of [].concat(mat)) q.color?.set(0xffffff);
 			const im = new THREE.InstancedMesh(m.geometry, mat, N); im.count = 0; im.frustumCulled = false; im.castShadow = false; im.receiveShadow = true; im.name = 'flow-' + type;
 			im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); if (paint) im.setColorAt(0, new THREE.Color());
 			scene.add(im); parts.push({ im, local, paint, lamp });
