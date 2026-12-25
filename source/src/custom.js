@@ -15,7 +15,7 @@ const V3 = THREE.Vector3, M4 = THREE.Matrix4, clamp1 = v => Math.max(-1, Math.mi
 
 // what is measured once per body model, in its own rest pose (metres, Y up)
 const rest = new WeakMap();
-function restOf(src) {
+export function restOf(src) {
 	let r = rest.get(src); if (r) return r;
 	const keep = src.parent; src.parent = null; src.updateMatrixWorld(true);
 	const W = {}, inv = {}; let meshes = [];
@@ -196,7 +196,7 @@ function under(R, o, G) {
 	if (idx.length === X.count) g = G; else { g = new THREE.BufferGeometry(); for (const k in G.attributes) g.setAttribute(k, G.attributes[k]); g.setIndex(idx); }
 	cut.set(G, g); return g;
 }
-function headSize(r) {
+export function headSize(r) {
 	const S = r.slices.filter((s, i) => i >= 6 && s.x); const rx = Math.max(.07, ...S.map(s => s.x)), z0 = Math.min(...S.map(s => s.z0)), z1 = Math.max(...S.map(s => s.z1));
 	return { eyeY: r.eyeY, top: r.top, eyeX: r.eyeX, ear: r.ear, front: r.front, rx, rz: (z1 - z0) / 2, cz: (z0 + z1) / 2 };
 }
@@ -208,9 +208,9 @@ function fit(h) {
 
 // ---------------------------------------------------------------- the armoured suit: the body's own surface turned into armour (looks.js), a closed helmet, shoulder plates and a cape.
 // Fits every body, whatever it wears underneath, and costs no extra triangles for the body itself
-export const SUITS = [['zero', '제로 블랙', '#0b0a12', '#8a4dff'], ['gold', '골드 킹', '#c28a22', '#ffe9a0'], ['ice', '아이스 화이트', '#dfe6ee', '#22c8ff'], ['blood', '블러드 레드', '#5a070b', '#ff3b20'], ['santa', '산타 레이서', '#9c0c14', '#ffd98a', true], ['trophy', '트로피 슈트', '#0c5b49', '#ffd04a', true], ['iron', '아이언맨', '#a3180f', '#ffd700']]; // the last field: a limited edition, won in an event (xmas.js) or with every achievement (trophies.js), and worn without the developer code
+export const SUITS = [['zero', '제로 블랙', '#0b0a12', '#8a4dff'], ['gold', '골드 킹', '#c28a22', '#ffe9a0'], ['ice', '아이스 화이트', '#dfe6ee', '#22c8ff'], ['blood', '블러드 레드', '#5a070b', '#ff3b20'], ['santa', '산타 레이서', '#9c0c14', '#ffd98a', true], ['trophy', '트로피 슈트', '#0c5b49', '#ffd04a', true]]; // the last field: a limited edition, won in an event (xmas.js) or with every achievement (trophies.js), and worn without the developer code
 const LIMITED = new Set(SUITS.filter(q => q[4]).map(q => q[0]));
-const bones = R => { if (!R.byName) { R.byName = {}; R.av.traverse(o => { if (/^Bip01/.test(o.name)) R.byName[o.name.replace(/^Bip01[ _]?/, '').replace(/_/g, ' ')] = o; }); } return R.byName; };
+export const bones = R => { if (!R.byName) { R.byName = {}; R.av.traverse(o => { if (/^Bip01/.test(o.name)) R.byName[o.name.replace(/^Bip01[ _]?/, '').replace(/_/g, ' ')] = o; }); } return R.byName; };
 function helmet(D, plate, light, dark) {
 	const g = new THREE.Group(), low = -.135, add = (geo, m) => { const k = new THREE.Mesh(geo, m); k.castShadow = true; g.add(k); return k; };
 	// one closed shell from under the chin over the crown, pushed out at the jaw

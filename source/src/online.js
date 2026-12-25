@@ -63,7 +63,7 @@ export function createOnline(ctx) {
 		return r;
 	}
 	function dropRemote(r) {
-		if (r.chute) ctx.scene.remove(r.chute);
+		if (r.chute) ctx.scene.remove(r.chute); ctx.suitGone?.(r);
 		MO.reset(r); AS.releaseAvatar(r.model); ctx.scene.remove(r.model);
 		if (r.car) ctx.scene.remove(r.car.obj);
 		setCraft(r, null);
@@ -98,9 +98,9 @@ export function createOnline(ctx) {
 		let r = remotes.get(m.i);
 		if (!r) { if (remotes.size >= MAX_REMOTE) return; r = makeRemote(m); if (performance.now() - onSince > 6000) ctx.onChat?.(`🌐 ${r.name}님이 들어왔습니다`); /* whoever was here before us did not just come in */ ctx.onStatus?.(); }
 		const now = performance.now(), sent = m.tm - r.s?.tm, dts = sent > .02 && sent < 1 ? sent : Math.max(.05, (now - r.last) / 1000); // tm: the sender's own clock, so uneven delivery does not look like uneven speed
-		const np = new V3(...m.p), fast = !!MD.VEHICLES[m.c?.t]?.dev;
-		r.vel.copy(np).sub(r.tgt).divideScalar(dts); if (r.vel.length() > (m.cr ? 700 : fast ? 1100 : 120)) r.vel.set(0, 0, 0);
-		if (np.distanceTo(r.pos) > (m.cr ? 250 : fast ? 500 : 40)) r.pos.copy(np);
+		const np = new V3(...m.p), fast = !!MD.VEHICLES[m.c?.t]?.dev, flies = Array.isArray(m.as) && m.as[4] & 1;
+		r.vel.copy(np).sub(r.tgt).divideScalar(dts); if (r.vel.length() > (m.cr ? 700 : fast ? 1100 : flies ? 220 : 120)) r.vel.set(0, 0, 0);
+		if (np.distanceTo(r.pos) > (m.cr ? 250 : fast ? 500 : flies ? 90 : 40)) r.pos.copy(np);
 		{ const a0 = r.s?.c?.a, a1 = m.c?.a; r.turn = a0 === undefined || a1 === undefined ? 0 : Math.max(-3, Math.min(3, Math.atan2(Math.sin(a1 - a0), Math.cos(a1 - a0)) / dts)); }
 		r.tgt.copy(np); r.last = now;
 		r.s = m; if (typeof m.lk === 'string') r.lk = m.lk; r.hp = m.h ?? 100;
@@ -275,7 +275,7 @@ export function createOnline(ctx) {
 				r.yaw = lerpA(r.yaw, m.y ?? r.yaw, 1 - Math.exp(-14 * dt));
 				r.walkT += dt * Math.min(moved, 9) * 2.9;
 				r.k += ((m.k ?? 0) - r.k) * Math.min(1, dt * 10); r.run += ((m.r ?? 0) - r.run) * Math.min(1, dt * 6); r.aim += ((m.a ?? 0) - r.aim) * Math.min(1, dt * 14);
-				const h = r.model; h.visible = cam.distanceTo(r.pos) < 260; if (!h.userData.rig) showHuman(h, cam.distanceTo(r.pos) < 25 ? 'near' : 'far');
+				const h = r.model, sp = ctx.suitPose?.(r, m); h.visible = cam.distanceTo(r.pos) < 260; if (!h.userData.rig) showHuman(h, cam.distanceTo(r.pos) < 25 ? 'near' : 'far');
 				const near = h.visible && cam.distanceTo(r.pos) < (ctx.avDist?.() || 0); if (near) { AS.wantAvatarIdx(h, m.bd ?? hash(m.n || '') % AS.CITIZENS.length, true); if (h.userData.rig) CU.put(h, r.lk, m.ad, now / 1000, AS); if (h.userData.rig) AS.avatarShadow(h, cam.distanceTo(r.pos) < 30); } else if (h.userData.rig) AS.releaseAvatar(h);
 				h.position.copy(r.pos); h.rotation.set(0, r.yaw, 0);
 				const wt = m.w && m.w !== 'fist' && !m.sw ? m.w : null;
@@ -284,12 +284,12 @@ export function createOnline(ctx) {
 				const rl = wt && cam.distanceTo(r.pos) < 60 ? ctx.handle?.(r, r.guns[wt], wt, !!m.rl, dt) : null; if (r.flash) { r.flash = false; MO.shot(r); }
 				const melee = m.wb === 'melee'; if ((m.pn || 0) > (r.pn || 0) + .3) r.punch = 1; r.pn = m.pn || 0; r.punch = Math.max(0, (r.punch || 0) - dt * 2.5);
 				r.fall = m.fl ? Math.max(.01, r.fall > 0 ? r.fall - dt : m.fl) : 0; const lying = m.d || m.fl;
-				if (!(cam.distanceTo(r.pos) < 60 && AS.motion(h, { k: r.k, run: r.run, aim: r.aim, pitch: m.pc, punch: r.punch, melee, blade: melee && m.w !== 'bat' && m.w !== 'pipe', gun: wt && !melee && m.wb !== 'throw' ? m.wb : null, reload: m.rl, rl, air: !m.g, dead: !!m.d, fall: r.fall, swim: m.sw, near: cam.distanceTo(r.pos) < 10 }))) MD.poseHuman(h, { t: r.walkT, k: r.k, run: r.run, aim: r.aim, pitch: m.pc, twoHand: !!wt && !MD.oneHanded(m.wb), air: !m.g }), lying && (h.rotation.x = -Math.PI / 2, h.position.y += .15);
+				if (!(cam.distanceTo(r.pos) < 60 && AS.motion(h, { k: r.k, run: r.run, aim: r.aim, pitch: m.pc, punch: r.punch, melee, blade: melee && m.w !== 'bat' && m.w !== 'pipe', gun: wt && !melee && m.wb !== 'throw' ? m.wb : null, reload: m.rl, rl, air: !m.g, dead: !!m.d, fall: r.fall, swim: m.sw, near: cam.distanceTo(r.pos) < 10, ...sp }))) MD.poseHuman(h, { t: r.walkT, k: r.k, run: r.run, aim: r.aim, pitch: m.pc, twoHand: !!wt && !MD.oneHanded(m.wb), air: !m.g }), lying && (h.rotation.x = -Math.PI / 2, h.position.y += .15);
 				if (!!m.ch !== !!r.chute) { if (m.ch) ctx.scene.add(r.chute = ctx.makeChute()); else { ctx.scene.remove(r.chute); r.chute = null; } } if (r.chute) { r.chute.position.copy(r.pos); r.chute.rotation.y = r.yaw; h.visible = cam.distanceTo(r.pos) < 600; }
-				showVest(h, cam.distanceTo(r.pos) < 60 ? m.av : 0);
+				showVest(h, cam.distanceTo(r.pos) < 60 && !sp ? m.av : 0);
 				r.tagY = m.d ? .8 : 2;
 			}
-			ctx.showName?.(r);
+			ctx.suit?.(r, dt, cam.distanceTo(r.pos)); ctx.showName?.(r);
 		}
 		for (const [r, cab] of riding) { // passengers, once every vehicle is in its place
 			const h = r.model, d = cam.distanceTo(cab.pos); r.pos.copy(cab.pos); h.visible = d < 90; r.tagY = (cab.V.H || 1.5) + .5 + r.s.rd[1] * .32;
