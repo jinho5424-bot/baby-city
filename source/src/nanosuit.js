@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { restOf, headSize, bones } from './custom.js';
 import { wearOnBack } from './armor.js';
-import { NANO_GLSL, nanoD } from './nanoglsl.js';
+import { YEL_GLSL, NANO_GLSL, nanoD } from './nanoglsl.js';
 
 export const NAME = '아스트라페', CORE = '볼트 코어', GRAIN = '뇌전 입자', ID = 'astrape'; // every text of the game takes the names from here
 export const FULL = 1.62; // the front has passed the last fingertip and toe
@@ -24,11 +24,12 @@ const METAL = (U, solid) => s => {
 		.replace('#include <begin_vertex>', `#include <begin_vertex>
 		vS = aS; vP = position; ${solid ? '' : 'float up_ = smoothstep(.02, .2, uNano.x - aS.x); transformed -= objectNormal * .02 * (1. - up_);'}`);
 	s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-		varying vec4 vS; varying vec3 vP; uniform vec2 uSlit[6], uVis[6]; uniform vec3 uHeadC, uVio; uniform float uThr;
+		varying vec4 vS; varying vec3 vP; uniform vec2 uSlit[6], uVis[6]; uniform vec3 uHeadC, uVio; uniform float uThr, uKil;
+		${YEL_GLSL}
 		${NANO_GLSL}
 		float segD(vec2 p, vec2 a, vec2 b) { vec2 q = p - a, e = b - a; return length(q - e * clamp(dot(q, e) / dot(e, e), 0., 1.)); }
 		float polyD(vec2 p, vec2 v[6]) { float d = dot(p - v[0], p - v[0]), s = 1.; for (int i = 0, j = 5; i < 6; j = i, i++) { vec2 e = v[j] - v[i], w = p - v[i], b = w - e * clamp(dot(w, e) / dot(e, e), 0., 1.); d = min(d, dot(b, b)); bvec3 c = bvec3(p.y >= v[i].y, p.y < v[j].y, e.x * w.y > e.y * w.x); if (all(c) || all(not(c))) s = -s; } return s * sqrt(d); } // < 0 inside
-		float nS, nEdge, nLight = 0., nDark = 0.; vec3 nEm = vec3(0.);`)
+		float nS, nEdge, nLight = 0., nDark = 0., nYel = 0.; vec3 nEm = vec3(0.);`)
 		.replace('#include <color_fragment>', `#include <color_fragment>
 		nS = nCover(vP, vS.x, uNano.x); if (nS < 0.) discard;
 		float near_ = 1. - smoothstep(3., 9., vViewPosition.z), pid = vS.z, kind = vS.w;
@@ -39,6 +40,10 @@ const METAL = (U, solid) => s => {
 		float bev = smoothstep(.02, .3, vS.y) * (1. - smoothstep(1., 1.12, vS.y)), wear = bev * (.35 + .65 * smoothstep(.35, .7, nN(vP * 60.)));
 		vec3 base = mix(vec3(.042, .041, .050), vec3(.17, .168, .19), step(.6, fract(pid * 7.31))) * (.8 + .4 * cl) * (.88 + .24 * br);
 		base = mix(base, vec3(.42, .42, .47), clamp(wear * .75 + sc * .5, 0., 1.));
+		if (uKil > 0.) { // the killing mode: yellow runs over the plates from the spine; the undersuit, the gaps and every fifth plate stay black
+			nYel = smoothstep(0., .05, uKil - vS.x + .04 * nN(vP * 40.)); float pl = step(.2, fract(pid * 5.17)), crackle = smoothstep(.55, .9, nVein(vP * .55 + pid));
+			vec3 ye = mix(vec3(.80, .53, .012), vec3(.98, .72, .035), .35 * br + .65 * cl); ye = mix(ye, vec3(1., .88, .45), wear * .6); ye = mix(ye, vec3(.03, .026, .01), crackle * .85 + sc * .25);
+			base = mix(base, ye, nYel * pl); nLight += crackle * nYel * .5 * (.6 + .4 * sin(uNano.z * 6. - vS.x * 9.)); nLight += (1. - smoothstep(0., .07, abs(uKil - vS.x))) * 2.4; }
 		nDark = 1. - smoothstep(-.6, .05, vS.y); base *= 1. - .85 * nDark;
 		float rough = mix(.36, .24, wear) + (br - .5) * .16 + (cl - .5) * .12 - sc * .08;
 		// ---- light out of the gaps under a plate, running outwards from the spine
@@ -70,12 +75,12 @@ const METAL = (U, solid) => s => {
 		{ // rain: beads that stand on the metal and some that run
 		float dr_ = uNano.w > .01 ? smoothstep(.60, .72, nN(vP * vec3(150., 95., 150.) + vec3(0., uNano.z * 1.6 * step(.55, cl), 0.))) * uNano.w : 0.; if (dr_ > 0.) normal = normalize(normal + (vec3(nN(vP * 210.), nN(vP * 210. + 5.1), nN(vP * 210. + 9.7)) - .5) * .7 * dr_); }
 		if (near_ > 0.) normal = normalize(normal + (vec3(nN(vP * 55. + pid), nN(vP * 55. + 7.3), nN(vP * 55. + 13.1)) - .5) * .035 * near_);`)
-		.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uVio * (nLight + pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 3.) * (.030 + .055 * uNano.y) * (1. - nDark)) + nEm; // the seams light the edges of their neighbours');
+		.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += yel(uVio * (nLight + pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 3.) * (.030 + .055 * uNano.y) * (1. - nDark)) + nEm, nYel); // the seams light the edges of their neighbours');
 };
 const metal = (U, solid) => { const m = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: .35, envMapIntensity: 1.25, side: THREE.DoubleSide }); m.name = 'nano'; m.userData.noMatFx = true; m.onBeforeCompile = METAL(U, solid); m.customProgramCacheKey = () => 'nano' + (solid ? 1 : 0); return m; };
 
 // the same metal for things that are not worn: the spear, the darts, the shield (nanofx.js). Always closed, its light always on
-export const gear = () => metal({ uNano: { value: new THREE.Vector4(9, .5, 0, 0) }, uNanoH: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uSlit: { value: VISOR }, uVis: { value: VISOR }, uHeadC: { value: new V3() }, uVio: { value: VIOLET.clone().multiplyScalar(3.2) }, uThr: { value: .8 } }, true);
+export const gear = (kill = false) => metal({ uNano: { value: new THREE.Vector4(9, .5, 0, 0) }, uNanoH: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uSlit: { value: VISOR }, uVis: { value: VISOR }, uHeadC: { value: new V3() }, uVio: { value: VIOLET.clone().multiplyScalar(3.2) }, uThr: { value: .8 }, uKil: { value: kill ? 9 : 0 } }, true);
 
 // ================================================================ measuring a body
 const LIMBS = { UpperArm: 'Forearm', Forearm: 'Hand', Thigh: 'Calf', Calf: 'Foot' };
@@ -231,11 +236,11 @@ function finGeo(len, low) {
 function flameGeo(len) { // a sheet behind the slot; x = away from the edge
 	const g = new THREE.PlaneGeometry(1, 1, 6, 8), P = g.attributes.position, U = g.attributes.uv; for (let i = 0; i < P.count; i++) { const u = U.getX(i), v = U.getY(i), y = lerp(.33, .95, v) * len; P.setXYZ(i, -.048 + smooth(.72, 1, v) * .036 - u * (.62 - .3 * v), y - u * .10, 0); } return g;
 }
-let flameM = null; const flameMat = () => flameM ||= new THREE.ShaderMaterial({
-	uniforms: { uT: { value: 0 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+const flameMs = []; const flameMat = (k = 0) => flameMs[k] ||= new THREE.ShaderMaterial({
+	uniforms: { uT: { value: 0 }, uYel: { value: k } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
 	vertexShader: 'varying vec2 vU; varying float vK; void main() { vU = uv; vK = length(modelMatrix[2].xyz); vec3 p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.); }',
-	fragmentShader: `uniform float uT; varying vec2 vU; varying float vK; float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); } float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1., 0.)), f.x), mix(h(i + vec2(0., 1.)), h(i + 1.), f.x), f.y); }
-		void main() { float s = n(vec2(vU.y * 34., vU.x * 3. - uT * 9.)) * .6 + n(vec2(vU.y * 90., vU.x * 5. - uT * 16.)) * .4, a = pow(1. - vU.x, 2.2) * smoothstep(0., .1, vU.y) * smoothstep(1., .85, vU.y) * smoothstep(vU.x * .8, 1., s + .35) * vK; gl_FragColor = vec4((vec3(.34, .08, 1.) * 1.5 + vec3(1., .75, 1.) * 3.2 * pow(1. - vU.x, 16.)) * a, 0.); }`,
+	fragmentShader: `uniform float uT, uYel; varying vec2 vU; varying float vK; ${YEL_GLSL} float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); } float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1., 0.)), f.x), mix(h(i + vec2(0., 1.)), h(i + 1.), f.x), f.y); }
+		void main() { float s = n(vec2(vU.y * 34., vU.x * 3. - uT * 9.)) * .6 + n(vec2(vU.y * 90., vU.x * 5. - uT * 16.)) * .4, a = pow(1. - vU.x, 2.2) * smoothstep(0., .1, vU.y) * smoothstep(1., .85, vU.y) * smoothstep(vU.x * .8, 1., s + .35) * vK; gl_FragColor = vec4((vec3(.34, .08, 1.) * 1.5 + vec3(1., .75, 1.) * 3.2 * pow(1. - vU.x, 16.)) * a, 0.); gl_FragColor.rgb = yel(gl_FragColor.rgb, uYel); }`,
 });
 function makeFins(U) {
 	const root = new THREE.Group(), list = [], mat = metal(U, true); root.name = 'nanofins';
@@ -266,7 +271,7 @@ function simple(h) {
 			hip: slabs([[box4(.12, .16, -.36, -.06, .03), .098, .045, .42], [box4(.12, .16, -.36, -.06, .03), -.100, -.045, .44]]), knee: slabs([[box4(.10, .11, -.06, .06), .096, .05, .72], [box4(.085, .12, -.38, -.08, .025), .080, .04, .86], [box4(.085, .12, -.36, -.04, .025), -.088, -.04, .86]]), foot: slabs([[box4(.085, .095, -.055, .02), .175, .10, 1.05]]),
 		} };
 	}
-	const U = { uNano: { value: new THREE.Vector4() }, uNanoH: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uSlit: { value: SIMPLE.slit }, uVis: { value: VISOR }, uHeadC: { value: SIMPLE.C }, uVio: { value: VIOLET.clone().multiplyScalar(3.2) }, uThr: { value: .8 } }, mat = metal(U, true), list = [];
+	const U = { uNano: { value: new THREE.Vector4() }, uNanoH: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uSlit: { value: SIMPLE.slit }, uVis: { value: VISOR }, uHeadC: { value: SIMPLE.C }, uVio: { value: VIOLET.clone().multiplyScalar(3.2) }, uThr: { value: .8 }, uKil: { value: 0 } }, mat = metal(U, true), list = [];
 	for (const [k, j] of [['head', 'head'], ['spine', 'spine'], ['hips', 'hips'], ['sh', 'shL'], ['sh', 'shR'], ['el', 'elL'], ['el', 'elR'], ['hip', 'hipL'], ['hip', 'hipR'], ['knee', 'kneeL'], ['knee', 'kneeR'], ['foot', 'footL'], ['foot', 'footR']]) { const m = new THREE.Mesh(SIMPLE.parts[k], mat); m.castShadow = k === 'spine' || k === 'head'; m.userData.skip = true; m.frustumCulled = false; if (k === 'sh') m.rotation.y = (j === 'shL' ? 1 : -1) * -.9; u[j].add(m); list.push(m); }
 	const skull = u.head.children.filter(m => m.isMesh && !list.includes(m)); // ears and hair would show through the helmet
 	return { U, shut(on) { for (const m of skull) m.layers.mask = on ? 0 : 1; }, free() { this.shut(false); for (const m of list) m.removeFromParent(); mat.dispose(); } };
@@ -274,7 +279,7 @@ function simple(h) {
 
 // ================================================================ putting it together on a body (player or somebody online)
 export function createSuit(h, AS) {
-	const U = { uNano: { value: new THREE.Vector4(0, 0, 0, 0) }, uNanoH: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uSlit: { value: Array.from({ length: 6 }, () => new THREE.Vector2()) }, uVis: { value: VISOR }, uHeadC: { value: new V3() }, uVio: { value: VIOLET.clone().multiplyScalar(3.2) }, uThr: { value: 0 } };
+	const U = { uNano: { value: new THREE.Vector4(0, 0, 0, 0) }, uNanoH: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uSlit: { value: Array.from({ length: 6 }, () => new THREE.Vector2()) }, uVis: { value: VISOR }, uHeadC: { value: new V3() }, uVio: { value: VIOLET.clone().multiplyScalar(3.2) }, uThr: { value: 0 }, uKil: { value: 0 } };
 	const mat = metal(U, false), fins = makeFins(U); let R = null, A = null, mesh = null, plain = null, low = null, gone = false, thr = 0, wet = 0; const holes = U.uNanoH.value;
 	function off() {
 		if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.skeleton.dispose(); mesh = null; }
@@ -295,15 +300,15 @@ export function createSuit(h, AS) {
 		// call after the body has been posed. s: { R front 0..FULL, charge 0-1, thrust 0-1, open 0-1 blades spread, sweep 0-1 folded back for speed, time, dt, bank }
 		update(s) {
 			if (gone) return; if ((h.userData.rig || null) !== R || !A && !plain) on();
-			U.uNano.value.set(s.R, s.charge, s.time, wet += ((s.wet || 0) - wet) * Math.min(1, s.dt * .4)); thr += ((s.thrust || 0) - thr) * (1 - Math.exp(-9 * s.dt)); U.uThr.value = thr; suit.thrust = thr; flameMat().uniforms.uT.value = s.time;
+			U.uNano.value.set(s.R, s.charge, s.time, wet += ((s.wet || 0) - wet) * Math.min(1, s.dt * .4)); thr += ((s.thrust || 0) - thr) * (1 - Math.exp(-9 * s.dt)); U.uThr.value = thr; suit.thrust = thr; const kl = s.kill || 0, yl = kl > .6 ? 1 : 0; U.uKil.value = kl; flameMat(yl).uniforms.uT.value = s.time;
 			for (const q of holes) if (q.w > 0) q.w = Math.max(0, q.w - s.dt * .055);
-			if (R) { R.wear.uNano.value.copy(U.uNano.value); const dark = s.R > .55; AS.hideHair(h, dark); if (R.worn) R.worn.visible = !dark; mesh.visible = s.R > .1; }
-			else { low.U.uNano.value.copy(U.uNano.value); low.shut(s.R > .75); for (const [o, m] of plain) { const k = nanoD(o.position.x, .9, .1, [0, 2]) + (o.id % 7) * .12; const on_ = s.R > .3 + k, mine = o.material === plainM; if (on_ && !mine) { if (o.material !== m) for (const q of plain) if (q[0] === o) q[1] = o.material; o.material = plainMat(); } else if (!on_ && mine) o.material = m; } }
+			if (R) { R.wear.uNano.value.copy(U.uNano.value).w = kl; const dark = s.R > .55; AS.hideHair(h, dark); if (R.worn) R.worn.visible = !dark; mesh.visible = s.R > .1; }
+			else { low.U.uNano.value.copy(U.uNano.value); low.U.uKil.value = kl; low.shut(s.R > .75); for (const [o, m] of plain) { const k = nanoD(o.position.x, .9, .1, [0, 2]) + (o.id % 7) * .12; const on_ = s.R > .3 + k, mine = o.material === plainM; if (on_ && !mine) { if (o.material !== m) for (const q of plain) if (q[0] === o) q[1] = o.material; o.material = plainMat(); } else if (!on_ && mine) o.material = m; } }
 			wearOnBack(h, fins.root); const grow = smooth(.12, .95, s.R), op = s.open * grow;
 			for (const f of fins.list) { // folded they lie along the back; spread they stand out like four knives; at speed they sweep down behind
 				const up = f.k === 0, fold = up ? 2.72 : 2.95, open = lerp(f.a, up ? 1.75 : 2.45, s.sweep), a = lerp(fold, open, op) + Math.sin(s.time * 2.1 + f.k * 2 + f.s) * .018 * op + (s.bank || 0) * f.s * .22 * op, tw = lerp(.0, up ? .42 : .30, op) + s.sweep * .5 * op;
 				f.arm.rotation.set(0, -f.s * tw, 0); f.turn.rotation.set(lerp(.04, up ? -.10 : .14, op), 0, -a); f.turn.scale.set(1, lerp(.42, 1, op) * Math.max(.01, grow), 1); f.m.visible = grow > .01;
-				f.fl.visible = thr > .02 && op > .2; f.fl.scale.set(-(.25 + thr * 1.1), 1, Math.max(.01, thr * op));
+				f.fl.visible = thr > .02 && op > .2; f.fl.material = flameMat(yl); f.fl.scale.set(-(.25 + thr * 1.1), 1, Math.max(.01, thr * op));
 			}
 		},
 		// a hole where it was hit: p in the world, or nothing for a random place on the front

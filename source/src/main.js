@@ -126,7 +126,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.46.0 「응애표 슈퍼카」';
+const GAME_VERSION = 'v2.47.0 「천둥이 오기 전에」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -1629,7 +1629,8 @@ function bringCar(c) {
 function suitApp() {
 	if (!superDev()) return; const on = S.devSuit === SUIT_ID, sc = phonePage(`⚡ ${SUIT} (베타)`, `에너지는 비행과 번개에, ${GRAIN}는 방패·드론·칼날·수리에 써요. 둘 다 저절로 차요.`);
 	phoneBtn(sc, on ? '벗기' : '입기', isTouch ? '차에서 내려 밖에 있을 때 날 수 있어요' : 'U 키로도 입고 벗어요', null, true, () => { astra.toggle(); closePhone(); });
-	const row = (k, t, n) => { const b = phoneBtn(sc, t, n, null, true, () => { }); b.querySelector('em').textContent = k; b.style.pointerEvents = 'none'; }; if (!isTouch) { row('SPACE', '날기 · 상승', '땅에서 누르면 떠올라요'); row('C', '하강 · 착륙', ''); row('SHIFT', '가속', '보는 쪽으로 빠르게 날아요'); }
+	const sw = (k, t, n, f) => phoneBtn(sc, `${t}: ${S[k] !== false ? '켜짐' : '꺼짐'}`, n, null, true, () => { S[k] = S[k] === false; f?.(); suitApp(); }); sw('aide', astra.aide.name, '슈트를 벗어도 옆에서 알려 주는 인공지능 비서예요', () => astra.aide.hush()); if (S.aide !== false) { sw('aideVoice', '음성', astra.aide.speaks ? '끄면 자막만 나와요' : '이 기기에는 한국어 음성이 없어 자막만 나와요', () => astra.aide.hush()); sw('aideAim', '자동 조준', '위험한 적을 스스로 골라 겨눠요'); sw('aideDodge', '자동 회피', '총알과 달려드는 차를 대신 피해요'); }
+	const row = (k, t, n) => { const b = phoneBtn(sc, t, n, null, true, () => { }); b.querySelector('em').textContent = k; b.style.pointerEvents = 'none'; }; if (!isTouch) { row('SPACE', '날기 · 상승', '땅에서 누르면 떠올라요'); row('C', '하강 · 착륙', ''); row('SHIFT', '가속', '누르고 있으면 계속 빨라져요'); row('S', '급정지', ''); }
 	for (const id in astra.SKILLS) { const [, k, t, m, e, g, cd] = astra.SKILLS[id]; row(isTouch ? m : k, t, [e && `에너지 ${e}`, g && `입자 ${g}`, cd >= 1 && `${cd}초마다`].filter(Boolean).join(' · ')); }
 }
 function phoneApp(id) {
@@ -2791,7 +2792,7 @@ function updateCamera(dt) {
 	const shake = (game.shake || 0);
 	game.shake = Math.max(0, shake - dt * 2);
 	const sh = new V3((rand() - .5), (rand() - .5), (rand() - .5)).multiplyScalar(shake * .15);
-	const targetFov = S.fov * (p.aim > .5 && !p.car ? (mouse.right && weapon().zoom && !p.hands?.R ? weapon().zoom * (S.view === 'first' ? 1 : 1.6) : .78) : 1) * (veh() ? 1 + Math.min(veh().V.dev ? .4 : .12, Math.abs(veh().vf) / (veh().V.dev ? 600 : 300)) : astra.flying ? 1 + Math.min(.2, astra.speed / 430) : 1);
+	const targetFov = S.fov * (p.aim > .5 && !p.car ? (mouse.right && weapon().zoom && !p.hands?.R ? weapon().zoom * (S.view === 'first' ? 1 : 1.6) : .78) : 1) * (veh() ? 1 + Math.min(veh().V.dev ? .4 : .12, Math.abs(veh().vf) / (veh().V.dev ? 600 : 300)) : astra.flying ? 1 + Math.min(.2, astra.speed / 430) + Math.min(.16, astra.speed / 9000) : 1);
 	camera.fov = lerp(camera.fov, targetFov, 1 - Math.exp(-10 * dt)); camera.updateProjectionMatrix();
 
 	if (veh()) {
@@ -2839,11 +2840,11 @@ function updateCamera(dt) {
 		const piv = p.pos.clone().add(new V3(0, 1.55 + (p.onGround ? 0 : 0), 0));
 		const right = new V3(-Math.cos(yaw), 0, Math.sin(yaw));
 		const chute = craft?.eject.open, shoulder = game.fight ? 1 : chute ? 0 : lerp(.45, .7, aim), dist = game.fight ? 3 : chute ? 12 : game.seat?.on ? game.seat.r.cam || 5 : game.fair ? game.fair.cam : lerp(3.4, 2.1, aim); // far enough back to see the parachute
-		if (chute) piv.y += 2.4; const fast = astra.flying ? astra.speed : 0, far = astra.flying ? 1.2 + Math.min(1.8, fast * .022) : 0; camState.far = lerp(camState.far || 0, far, 1 - Math.exp(-3 * dt));
+		if (chute) piv.y += 2.4; const fast = astra.flying ? astra.speed : 0, far = astra.flying ? 1.2 + Math.min(1.8, fast * .022) + Math.min(2.4, fast * .002) : 0; camState.far = lerp(camState.far || 0, far, 1 - Math.exp(-3 * dt));
 		const pivS = piv.clone().addScaledVector(right, shoulder);
 		const back = look.clone().negate();
 		const reach = dist + camState.far, d = game.seat?.on || ghost() ? reach + .25 : raySolids(pivS, back, reach);
-		const want = pivS.clone().addScaledVector(back, Math.max(.4, Math.min(reach, d - .25))); if (fast > 15) camState.pos.addScaledVector(p.vel, dt * .85); // else it would trail behind
+		const want = pivS.clone().addScaledVector(back, Math.max(.4, Math.min(reach, d - .25))); if (fast > 15) camState.pos.addScaledVector(p.vel, dt * (fast > 90 ? 1 - .15 * 90 / fast : .85)); // else it would trail behind
 		camState.pos.lerp(want, 1 - Math.exp(-(camState.snap ? 100 : 25) * dt)); camState.snap = false;
 		camera.position.copy(camState.pos).add(sh);
 		camera.lookAt(camState.pos.clone().add(look));
@@ -4664,7 +4665,7 @@ function step(dt) {
 	if (S.admin) { if (isGod()) { S.health = 100; if (player?.car) { player.car.health = 100; player.car.damage = 0; } } if (S.noWanted) { game.wanted = 0; game.heat = 0; } }
 	if (pressed.has('v')) { S.view = S.view === 'first' ? 'third' : 'first'; tut.views++; camState.snap = true; toast(S.view === 'first' ? '1인칭 시점' : '3인칭 시점'); }
 	if (pressed.has('p')) { enterPhoto(); return; }
-	if (pressed.has('k')) { openNet(); return; }
+	if (pressed.has('k') && !astra?.active()) { openNet(); return; } // K is the killing mode of the suit
 	if (pressed.has('l')) { rank.open(); return; }
 	if (pressed.has('j') && !game.fight && !player.dead && !game.ride && !game.drone) { openPhone(); phoneApp('story'); return; }
 	if (pressed.has('m')) { uiOpen = 'map'; $('bigmap').hidden = false; drawBigMap(); document.exitPointerLock?.(); return; }
@@ -4791,7 +4792,7 @@ function setNear() {
 }
 function cullChunks() {
 	if (!chunkObjs) { chunkObjs = []; scene.traverse(o => { if (o.userData.chunk) chunkObjs.push(o); }); for (const o of chunkObjs) LOD.freeze(o); }
-	else if ((cullChunks.n = (cullChunks.n || 0) + 1) % 6 && !photo.active) return;
+	else if ((cullChunks.n = (cullChunks.n || 0) + 1) % (astra?.flying && astra.speed > 200 ? 2 : 6) && !photo.active) return;
 	// from the air the whole town has to be there, with the same detail up close as from the street
 	const high = (!!game.ride || astra.flying || !!game.seat?.on || !!craft?.eject.on) && camera.position.y > 22, R = Math.max((VIEW_DIST[S.quality] || 400) * DETAIL[DR.level], high ? (isLow() ? 520 : 640) : 0) + 85, far = isMobile || isLow() ? 1 : 2, cx = camera.position.x, cz = camera.position.z;
 	cullChunks.reach = R - 40; // the list is a few frames old when moving fast
@@ -5004,9 +5005,10 @@ $('padEditBtn').onclick = () => { closePause(); keys.clear(); uiOpen = 'padedit'
 let skBtns = null, suitMore = false;
 function suitPad(pad) {
 	const on = astra.active(); if (pad.classList.contains('suited') !== on) { pad.classList.toggle('suited', on); $('aimBtn').textContent = on ? astra.SKILLS.ray[3] : '조준'; $('runBtn').textContent = on ? '가속' : '달리기'; if (!on) { suitMore = false; pad.classList.remove('more'); if (mouse.right) { mouse.right = false; unAim(); } } }
-	if (!on) return; if (pressed.has('sk_more')) { suitMore = !suitMore; pad.classList.toggle('more', suitMore); $('skMore').textContent = suitMore ? '닫기' : '스킬'; }
+	if (!on) return; if (pressed.has('sk_more')) { suitMore = !suitMore; pad.classList.toggle('more', suitMore); $('skMore').textContent = suitMore ? '닫기' : '스킬'; } if (pressed.has('sk_voice')) { S.aideVoice = S.aideVoice === false; if (!S.aideVoice) astra.aide.hush(); toast(`${astra.aide.name} 음성 ${S.aideVoice ? '켜짐' : '꺼짐 · 자막만 나와요'}`); save(); }
+	{ const h = astra.holding, k = astra.killing; if (suitPad.h !== h) { suitPad.h = h; $('skChain').textContent = h ? '던지기' : '사슬'; } if (suitPad.k !== k) { suitPad.k = k; pad.classList.toggle('killing', k); } const m = ['호위', '원격', '호위'][astra.mode]; if (suitPad.m !== m) { suitPad.m = m; $('skMode').innerHTML = `드론<br>${m}`; } $('skVoice').classList.toggle('lit', S.aideVoice !== false); }
 	for (const [b, id] of skBtns ||= [...pad.querySelectorAll('[data-sk]')].map(b => [b, b.dataset.sk])) {
-		const p = Math.round(astra.cd(id) * 50) * 2, t = p && astra.left(id) > .95 ? String(Math.ceil(astra.left(id))) : ''; if (b.cdP !== p) { b.cdP = p; b.style.setProperty('--cd', p + '%'); } if (b.cdT !== t) { b.cdT = t; b.dataset.left = t; } b.classList.toggle('poor', !astra.can(id)); b.classList.toggle('lit', astra.shield === id);
+		const p = Math.round(astra.cd(id) * 50) * 2, t = p ? astra.badge(id) : ''; if (b.cdP !== p) { b.cdP = p; b.style.setProperty('--cd', p + '%'); } if (b.cdT !== t) { b.cdT = t; b.dataset.left = t; } b.classList.toggle('poor', !astra.can(id)); b.classList.toggle('lit', astra.lit(id));
 	}
 }
 function updateTouchUI() {
@@ -5136,7 +5138,12 @@ function handleRemote(r, gun, type, reloading, dt) {
 	GP.move(gun, type, h.o, { kick: h.kick, spin: h.spin, plain: !r.model.userData.rig }); return h.o;
 }
 astra = createAstrape(Object.create(boomCtx, Object.getOwnPropertyDescriptors({
-	AS, pressed, mobile: isMobile, el: $('hud'), save, body: p => { AS.wantAvatarIdx(p.model, S.avatar ?? 0); AR.showVest(p.model, 0); }, bounds: { x0: MAP.x0 - 900, x1: MAP.x1 + 900, z0: MAP.z0 - 900, z1: MAP.z1 + 900 },
+	AS, pressed, mobile: isMobile, el: $('hud'), save, body: p => { AS.wantAvatarIdx(p.model, S.avatar ?? 0); AR.showVest(p.model, 0); }, bounds: { x0: MAP.x0 - 3200, x1: MAP.x1 + 3200, z0: MAP.z0 - 3200, z1: MAP.z1 + 3200 },
+	carry: (o, car, at) => dev.carry(o, car, at), free_: (o, v) => dev.free(o, v),
+	info: r => { // what another player's game says about him; older versions send no money
+		const m = r.s || {}, v = Array.isArray(m.iv) ? m.iv.map(Number) : null, ok = (i, hi) => v && Number.isFinite(v[i]) ? clamp(v[i], 0, hi) : null, w = MD.WEAPONS.find(q => q.type === m.w), T = r.car ? r.car.V?.name : r.air ? '항공기' : null;
+		return { money: ok(0, 1e13), armor: ok(1, 9999) ?? (m.av ? `Lv.${m.av | 0}` : 0), armorMax: ok(2, 9999), wanted: ok(3, 5), weapon: w?.name || '맨손', car: T, speed: r.vel.length(), state: m.sp ? '지금은 무적' : m.sw ? '수영 중' : m.ad ? '관리자' : '' };
+	},
 	free: () => !veh() && !game.ride && !game.inside && !game.fight && !game.seat && !game.fair && !game.hiding && !game.fishing && !game.drone && !craft?.eject.on && !boarding.busy && !modes.live && !SP.inSpace(player.pos.x) && !(player.fall > 0),
 	move: () => { const st = (isTouch || touchState.stickId === 'pad') && touchState.stickId !== null; return { f: st ? -touchState.my : (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0), s: st ? touchState.mx : (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0), run: keys.has('shift') || st && S.runMode === 'auto' && touchState.stickId !== 'pad' && Math.hypot(touchState.mx, touchState.my) > .92 }; },
 	floorAt: (x, z, y) => Math.max(SW.offshore(x, z, y) >= -6 ? Math.max(seaFloor(x, z, y), SW.WATER_Y) : seaFloor(x, z, y), carFloor(x, z, y)), roof: collideRoof, prepare: p => HS.prepare(p.pos.x, p.pos.z, 130),
@@ -5149,7 +5156,7 @@ const online = createOnline({
 	cabOf: id => pool.cabOf(id), sit: (r, cab) => cab !== player.car && pool.sit(r.model, cab, pool.typeOf(r.s.rd[0], cab), r.s.rd[1]), aboard: r => !!pool.cab && pool.host === r, mate: r => pool.mate(r), carrying: () => pool.carrying(), exposed: r => pool.exposed(r),
 	moved: dt => { if (pool.cab && pool.follow()) { updateCamera(dt); disasters.camera(); } },
 	scene, camera, makeCraft, ride: (k, h) => boarding.ride(k, h), avDist: () => useRealModels() ? avDist() : 0, makeChute, airTick: (r, dt) => craft?.remote(r, dt), airGone: o => craft?.dropFx(o),
-	getLocal: () => { const p = player, c = p?.car; const q = c ? c.pos : game.inside ? game.inside.back : game.seat?.on && game.seat.r.air ? new V3(game.seat.r.x, CURB, game.seat.r.z) : p?.pos; return p ? { p: [q.x, q.y, q.z], yaw: p.yaw, k: p.k, run: p.run, aim: Math.max(p.aim, p.raise || 0), ground: p.onGround && !p.climb, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, x: { av: S.armor > 0 ? S.vest : 0, bd: S.avatar ?? 0, lk: fitting?.net(), as: astra?.net(), pn: p.punch > .05 ? r1(p.punch) : undefined, rl: p.reload > 0 ? 1 : undefined, fl: p.fall > 0 ? r1(p.fall) : undefined, ...netplay.stateExtra(), ...modes.stateExtra(), rd: pool.state(), sp: guard.on && !p.dead ? 1 : undefined, sw: p.swim && !p.dead ? 1 : undefined, cr: airState(), ch: craft?.eject.open ? 1 : undefined }, car: c ? { lamp: c.lightsOut ? 0 : c.lamp, pedal: c.V.light && c.throttle > 0, type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, a: c.a, vf: c.vf, steer: c.steerA, siren: c.siren, wh: c.wh } : null } : { p: [0, 0, 0] }; },
+	getLocal: () => { const p = player, c = p?.car; const q = c ? c.pos : game.inside ? game.inside.back : game.seat?.on && game.seat.r.air ? new V3(game.seat.r.x, CURB, game.seat.r.z) : p?.pos; return p ? { p: [q.x, q.y, q.z], yaw: p.yaw, k: p.k, run: p.run, aim: Math.max(p.aim, p.raise || 0), ground: p.onGround && !p.climb, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, x: { av: S.armor > 0 ? S.vest : 0, bd: S.avatar ?? 0, lk: fitting?.net(), as: astra?.net(), iv: [Math.round(S.cash), Math.round(S.vest ? S.armor : 0), S.vest ? AR.VESTS[S.vest].max : 0, game.wanted | 0], pn: p.punch > .05 ? r1(p.punch) : undefined, rl: p.reload > 0 ? 1 : undefined, fl: p.fall > 0 ? r1(p.fall) : undefined, ...netplay.stateExtra(), ...modes.stateExtra(), rd: pool.state(), sp: guard.on && !p.dead ? 1 : undefined, sw: p.swim && !p.dead ? 1 : undefined, cr: airState(), ch: craft?.eject.open ? 1 : undefined }, car: c ? { lamp: c.lightsOut ? 0 : c.lamp, pedal: c.V.light && c.throttle > 0, type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, a: c.a, vf: c.vf, steer: c.steerA, siren: c.siren, wh: c.wh } : null } : { p: [0, 0, 0] }; },
 	onHit: (dmg, from, inCar, fromId, push) => {
 		if (player.dead || game.inside || guard.on) return;
 		if (push) { // run over by another player's car; the driver may not have seen us get into a car or hide yet

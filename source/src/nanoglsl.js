@@ -23,3 +23,6 @@ float nCover(vec3 p, float d, float R) {
 export const nanoD = (x, y, z, B) => Math.abs(x) * .92 + clamp(z + .1, 0, .3) * 1.15 + (y > B[1] ? y - B[1] : y < B[0] ? B[0] - y : 0) * .85;
 export const NANO_D = /* glsl */`float nDist(vec3 p, vec2 B) { return abs(p.x) * .92 + clamp(p.z + .1, 0., .3) * 1.15 + max(0., max(p.y - B.y, B.x - p.y)) * .85; }`;
 
+
+// the killing mode: everything that was violet turns to yellow lightning. White stays nearly white
+export const YEL_GLSL = /* glsl */`vec3 yel(vec3 c, float k) { float w = min(c.r, min(c.g, c.b)); vec3 d = c - w; return mix(c, w * vec3(1., .95, .70) + d.b * vec3(1., .66, .05) + d.r * vec3(.30, .20, 0.), k); }`;

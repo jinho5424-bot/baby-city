@@ -3,7 +3,7 @@
 // weave in the cloth, pores and light under the skin, wet eyes, and the shine that runs across strands of hair.
 // The maps come from source/tools/people (roughnessMap: G roughness; body R upper / B lower clothes, both = shoes, alpha = skin; head R eyes / B skin).
 import * as THREE from 'three';
-import { NANO_GLSL, NANO_D } from './nanoglsl.js';
+import { NANO_GLSL, NANO_D, YEL_GLSL } from './nanoglsl.js';
 
 // how the clothes of a body may change. suit = jacket and trousers match, keep = never (uniforms), top / bottom = only that half
 const KIND = {
@@ -26,7 +26,7 @@ uniform vec4 uNano;
  vec4 pMap; float pNear, pShoe, pFoldH = 0., pSeam = 0.;
 #ifdef PERSON_BODY
 varying vec3 vSuit, vBodyQ, vNano; uniform vec2 uNanoB;
-${NANO_GLSL}${NANO_D}
+${NANO_GLSL}${YEL_GLSL}${NANO_D}
 float pStripe(float d, float w) { float e = fwidth(d) + 1e-5; return 1. - smoothstep(w, w + e * 1.5, abs(d)); }
 // lines of light on the armoured suit; q = where this spot is on the body standing at rest: x from the middle, y in eye heights, z from the head
 float pLines(vec3 q) {
@@ -79,7 +79,7 @@ const patch = U => s => {
 					if (k > -.02) pHot = (1. - smoothstep(0., .05, abs(k))) * (.25 + 3. * step(.78, nH(floor(vNano * 330.) + floor(uNano.z * 18.))));
 					if (k > 0.) { pNano = 1.;
 						vec3 g = vNano * 520.; float weave = .6 + .4 * sin(g.x + g.y) * sin(g.y - g.x + g.z), v = max(0., nVein(vNano + .7)), run = pow(.5 + .5 * sin(d * 15. - uNano.z * (3. + 6. * uNano.y) + nN(vNano * 6.) * 4.), 3.);
-						diffuseColor.rgb = vec3(.022, .021, .027) * mix(1., weave, pNear); pNanoE = vec3(1.35, .42, 3.2) * v * (.05 + run * (.2 + 1.4 * uNano.y)) + vec3(1., .85, 1.) * pow(v, 6.) * run * uNano.y; }
+						diffuseColor.rgb = vec3(.022, .021, .027) * mix(1., weave, pNear); pNanoE = vec3(1.35, .42, 3.2) * v * (.05 + run * (.2 + 1.4 * uNano.y)) + vec3(1., .85, 1.) * pow(v, 6.) * run * uNano.y; if (uNano.w > 0.) { float y_ = smoothstep(0., .08, uNano.w - d); pNanoE = yel(pNanoE, y_) * (1. + .5 * y_); } }
 				}
 				pFoldH = pFold(vBodyQ, pMap.r, pMap.b, pSeam) * pNear * (1. - uSuit) * (1. - pNano); diffuseColor.rgb *= 1. - .3 * pSeam * pNear * (1. - uSuit) * (1. - pNano) + .06 * clamp(pFoldH, -1., 1.); // seams sit in shadow, fold tops catch a little more
 			#endif

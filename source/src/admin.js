@@ -3,6 +3,7 @@
 // main.js passes in what the controls act on through c; things that are built late (craft, life, living) are getters there.
 import { CRAFT } from './craft.js';
 import { SUITS } from './custom.js';
+import { AIDE } from './bronte.js';
 import { NAME as NANO_NAME, ID as NANO, GRAIN } from './nanosuit.js';
 import { MILITARY, PAINTS as AIR_PAINTS, upgradesFor } from './military.js';
 import { FISH, RODS } from './fishing.js';
@@ -146,6 +147,7 @@ export function createAdmin(c) {
 				sec(`⚡ ${NANO_NAME} (베타)`, '날아다니는 슈트예요. 차에서 내려 밖에 있을 때 쓸 수 있어요. 조작은 폰의 ⚡ 앱에 있어요.');
 				btn(S.devSuit === NANO ? '벗기' : '입기', () => { S.devSuit = S.devSuit === NANO ? null : NANO; save(); }, { on: S.devSuit === NANO });
 				tog('infSuitEnergy', '무한 에너지', '비행과 번개를 마음껏 써요'); tog('infNano', `무한 ${GRAIN}`, '방패·드론·칼날·수리를 마음껏 써요');
+				for (const [k, t, n] of [['aide', AIDE, '슈트를 벗어도 말해 주는 비서'], ['aideVoice', `${AIDE} 음성`, '끄면 자막만 나와요'], ['aideAim', '자동 조준'], ['aideDodge', '자동 회피']]) tog(k, t, n);
 			}
 			sec('방탄복');
 			VESTS.forEach((v, lv) => { if (v) btn(v.name, () => wearFull(lv), { on: S.vest === lv, sub: `내구도 ${v.max}` }); });

@@ -5,26 +5,30 @@
 import { SUITS } from './custom.js';
 import * as THREE from 'three';
 import { createSuit, NAME, CORE, GRAIN, ID, FULL } from './nanosuit.js';
-import { createArcs, createGrains, createFlow, createKit, createTrails } from './nanofx.js';
+import { createArcs, createGrains, createFlow, createKit, createTrails, paint, grainHue } from './nanofx.js';
 import { createHelmet } from './astrahud.js';
+import { createAide, AIDE } from './bronte.js';
 
 const V3 = THREE.Vector3, UP = new V3(0, 1, 0), R = Math.random;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, smooth = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); }, wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100, arr = p => [r1(p.x), r1(p.y), r1(p.z)];
 const vec = a => { const q = Array.isArray(a) && a.length === 3 ? a.map(Number) : []; return q.length === 3 && q.every(Number.isFinite) ? new V3(...q) : null; };
-const VIOLET = 0x9a5cff;
+let yl = 0; const tint = v => { yl = v ? 1 : 0; paint(yl); }, HUE = () => yl ? 0xffc81e : 0x9a5cff; // whose lightning is being made just now: violet, or yellow in the killing mode
 
 // every skill: key (as in the game's key set, '' for a mouse button), what the key is called, name, short name for a round button, energy, grains, seconds until it is ready again
 export const SKILLS = {
-	shot: ['', '좌클릭', '번개탄', '번개탄', 1.8, 0, .16], ray: ['', '우클릭', '합류 광선', '광선', 1.2, 0, .09], spear: ['e', 'E', '번개 창', '번개 창', 12, 6, 1.1], blade: ['q', 'Q', '입자 칼날', '칼날', 2, 2, .32],
-	dash: ['x', 'X', '번개 대시', '대시', 9, 0, 1.8], rocket: ['1', '1', '플라즈마 로켓', '로켓', 8, 3, 1], swarm: ['2', '2', '유도탄 떼', '유도탄', 6, 9, 2.8], emp: ['3', '3', '전자기 파동', '전자기파', 14, 0, 3.5],
-	chain: ['4', '4', '입자 사슬', '사슬', 3, 5, 1.6], sky: ['5', '5', '낙뢰', '낙뢰', 22, 0, 5], burst: ['6', '6', '충격 폭발', '폭발', 20, 0, 4.2],
-	bubble: ['b', 'B', '전방위 방패', '전방위', 4, 16, 1], nano: ['n', 'N', '입자 방패', '입자 방패', 2, 20, 1], front: ['h', 'H', '전방 방패', '전방', 4, 18, 1],
-	drone: ['7', '7', '드론 만들기', '드론+', 0, 22, .8], mode: ['8', '8', '드론 자동·원격', 'AI·원격', 0, 0, .4], repair: ['9', '9', '수리 (꾹)', '수리', 0, 5, .28],
+	shot: ['', '좌클릭', '번개탄', '번개탄', 1, 0, .14], ray: ['', '우클릭', '합류 광선', '광선', .8, 0, .09], spear: ['e', 'E', '번개 창', '번개 창', 8, 4, .9], blade: ['q', 'Q', '입자 칼날', '칼날', 1, 1, .28],
+	dash: ['x', 'X', '번개 대시', '대시', 6, 0, 1.3], rocket: ['1', '1', '플라즈마 로켓', '로켓', 6, 2, .8], swarm: ['2', '2', '유도탄 떼', '유도탄', 5, 6, 2.2], emp: ['3', '3', '전자기 파동', '전자기파', 10, 0, 3],
+	chain: ['4', '4', '입자 사슬', '사슬', 3, 4, .5], sky: ['5', '5', '낙뢰', '낙뢰', 16, 0, 4], burst: ['6', '6', '충격 폭발', '폭발', 14, 0, 3.4], ult: ['r', 'R', '궁극기 · 뇌전 붕괴', '궁극기', 0, 0, 0],
+	bubble: ['b', 'B', '전방위 방패', '전방위', 3, 12, 1], nano: ['n', 'N', '입자 방패', '입자 방패', 2, 14, 1], front: ['h', 'H', '전방 방패', '전방', 3, 13, 1],
+	drone: ['7', '7', '드론 만들기 (5대까지)', '드론+', 0, 10, .5], mode: ['8', '8', '드론 호위·원격', '호위·원격', 0, 0, .4], hunt: ['g', 'G', '드론 자유 사냥 켜기·끄기', '사냥', 0, 0, .4], auto: ['0', '0', '자동 모드 켜기·끄기', '자동', 0, 0, .4], kill: ['k', 'K', '킬링 모드 켜기·끄기', '킬링', 0, 0, 1.2], repair: ['9', '9', '수리 (꾹)', '수리', 0, 4, .24],
 };
-const SHIELD = { bubble: 220, nano: 160, front: 280 };
-// damage to other players: about what the town's guns do, so nobody is gone in one go
-const PVP = { shot: 9, ray: 5, spear: 55, rocket: 42, swarm: 11, emp: 10, chain: 18, sky: 95, burst: 45, blade: 38, dash: 26, drone: 7, land: 15 };
+const SHIELD = { bubble: 600, nano: 420, front: 800 };
+const DRONES = 5, HUNT_ALL_PLAYERS = false; // free hunt: other players only once they have attacked the owner; true would take everybody (not friends)
+const OVER = 3, ULT = ['뇌전 붕괴', '황뢰 종말']; // the killing mode: how far past the limit everything goes; what the two ultimates are called
+const TOP = 1400, CRUISE = 48, MACH = 340; // metres a second: faster than anything else in the game
+// damage to other players: strong, but only the ultimate ends it in one go
+const PVP = { shot: 14, ray: 8, spear: 80, rocket: 65, swarm: 17, emp: 20, chain: 45, sky: 130, burst: 80, blade: 60, dash: 42, drone: 10, land: 30, ult: 400 };
 
 export function createAstrape(c) {
 	// c: boomCtx plus { mobile, free(): on foot and outdoors, move(): { f, s, run }, floorAt(x, z, y), roof(p, r), prepare(p), bounds: { x0, x1, z0, z1 }, impact(h, d, dmg), hitFx(kind), scare(p, r), noise(...), thunder(), body(p): avatar and vest, el: the layer the helmet draws on, thunder(), save() }
@@ -47,11 +51,12 @@ export function createAstrape(c) {
 			if (!h.userData.rig && (v.fly || w.tilted)) { // the simple body has no clips: it is laid into the air stream here, about its hips
 				const u = h.userData, k = v.sweep || 0, a = v.fly ? v.lie || 0 : 0; w.tilted = v.fly; h.rotation.set(a, v.face, v.fly ? v.roll || 0 : 0, 'YXZ'); h.position.copy(v.pos); if (v.fly) { h.position.y += .98; h.position.sub(new V3(0, .98, 0).applyQuaternion(h.quaternion)); u.hips.rotation.set(0, 0, 0); u.spine.rotation.set(-.12 * k, 0, 0); u.head.rotation.set(-a * .6, 0, 0); for (const [x, S_] of [[1, 'L'], [-1, 'R']]) { u['hip' + S_].rotation.set(x > 0 ? -.35 * (1 - k) : .12, 0, 0); u['knee' + S_].rotation.set((x > 0 ? .6 : .2) * (1 - k) + .06, 0, 0); u['foot' + S_].rotation.set(.5, 0, 0); u['sh' + S_].rotation.set(lerp(.25, .5, k), 0, -x * lerp(.55, .22, k)); u['el' + S_].rotation.set(lerp(-.4, -.1, k), 0, 0); } h.updateMatrixWorld(true); }
 			}
-			if (v.seen) w.suit.update({ R: f, charge: v.charge, thrust: v.fly ? v.thrust : 0, open: v.fly ? 1 : v.ready || 0, sweep: v.sweep || 0, time, dt, bank: v.bank || 0, wet: c.rain() });
+			w.kl = v.kill ? Math.min(FULL + .3, (w.kl || 0) + dt * 2.6) : Math.max(0, (w.kl || 0) - dt * 3.2); const wy = w.kl > .9 ? 1 : 0; w.light.hue(wy); w.trail?.hue(wy);
+			if (v.seen) w.suit.update({ kill: w.kl, R: f, charge: v.charge, thrust: v.fly ? v.thrust : 0, open: v.fly ? 1 : v.ready || 0, sweep: v.sweep || 0, time, dt, bank: v.bank || 0, wet: c.rain() });
 			const moving = f > 0 && (f !== f0) && v.seen && !v.fp; if (moving) (w.grains ||= createGrains(scene, mob ? 260 : 900)).show(w.suit, f, v.on, time); else w.grains?.hide();
 			{ const g = c.floorAt(v.pos.x, v.pos.z, v.pos.y + .3), up = Math.max(0, v.pos.y - g), k = f / FULL * (.08 + .13 * v.charge + (v.fly ? .55 * v.thrust * Math.exp(-up * .35) : 0)) * (.45 + .35 * c.night()) * Math.exp(-up * .12); w.light.set(v.pos, g, v.seen || v.fp ? k : 0, 1.9 + (v.fly ? 1.2 + up * .25 : 0)); } // light on the ground
-			if (v.fly && v.seen && v.thrust > .3) { w.trail ||= createTrails(scene, 4, mob ? 16 : 28); const q = new V3(); for (let i = 0; i < 4; i++) w.trail.add(i, w.suit.finTip(i, .98, q), clamp((v.thrust - .3) * 1.1, 0, 1)); } w.trail?.tick(dt, mob ? 3.4 : 2.5);
-			if (v.seen && !v.fp && f > 1) { const rate = (v.shield === 'nano' ? 26 : 0) + (v.ready ? 5 : 0) + (v.fly ? 4 : .8); if (R() < dt * rate * (mob ? .5 : 1)) { const a = w.spot(); let b = w.spot(); for (let i = 0; i < 5 && b.distanceTo(a) > .42; i++) b = w.spot(); if (b.distanceTo(a) < .5) arcs.bolt(a, b, { w: .0032, life: .14 + R() * .1, jag: .28, k: .9, forks: R() < .3 ? 1 : 0 }); } } // sparks that creep over the plates
+			if (v.fly && v.seen && v.thrust > .3) { w.trail ||= createTrails(scene, 4, mob ? 16 : 28); const q = new V3(); for (let i = 0; i < 4; i++) w.trail.add(i, w.suit.finTip(i, .98, q), clamp((v.thrust - .3) * 1.1, 0, 1)); w.trail.hue(wy); } w.trail?.tick(dt, mob ? 3.4 : 2.5);
+			if (v.seen && !v.fp && f > 1) { const rate = (v.shield === 'nano' ? 26 : 0) + (v.ready ? 5 : 0) + (v.fly ? 4 : .8) + (v.kill ? 16 : 0); if (R() < dt * rate * (mob ? .5 : 1)) { const a = w.spot(); let b = w.spot(); for (let i = 0; i < 5 && b.distanceTo(a) > .42; i++) b = w.spot(); if (b.distanceTo(a) < .5) arcs.bolt(a, b, { w: .0032, life: .14 + R() * .1, jag: .28, k: .9, forks: R() < .3 ? 1 : 0 }); } } // sparks that creep over the plates
 			w.kd = clamp(w.kd + (v.shield === 'front' ? 3.2 : -4.5) * dt, 0, 1); w.kb = clamp(w.kb + (v.shield === 'bubble' ? 2.2 : -4) * dt, 0, 1);
 			if (w.kd > 0 || w.disc) { const D = w.disc ||= kit.shield(), y = v.yaw, p = v.pitch || 0, d = new V3(Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)); if (v.fp) D.g.position.copy(camera.position).addScaledVector(d, .92).addScaledVector(rightOf(d), -.44).add(new V3(0, -.42, 0)); else D.g.position.copy(v.pos).add(new V3(0, 1.25, 0)).addScaledVector(d, .78); D.g.rotation.set(-p, y, 0, 'YXZ'); D.g.scale.setScalar(v.fp ? .52 : 1.25); D.set(w.kd, time); }
 			if (w.kb > 0 || w.dome) { const D = w.dome ||= kit.dome(); D.o.position.copy(v.pos).y += 1; D.o.scale.set(1.5, 1.55, 1.5); D.set(w.kb, time, dt); if (v.fp) D.o.material.uniforms.uK.value *= .999; }
@@ -62,39 +67,52 @@ export function createAstrape(c) {
 
 	// ---------------------------------------------------------------- the player's own suit
 	let W = null, energy = 100, grain = 100, grainT = 0, tired = false, time = 0, castT = 9, bladeT = 9, faceT = 0, side = 0, rayT = 0, zapT = 0, beamNet = 0, warnT = 0, told = false;
-	const cool = {}, later = [], shots = [], pulls = [], drones = [], alerts = [], strikes = []; let droneAI = true, focus = null, scanT = 0, marks = [], count = { people: 0, cars: 0, police: 0, threat: 0 };
-	const sh = { type: null, hp: 0, max: 1 }, fly = { on: false, thrust: 0, sweep: 0, bank: 0, pitch: 0, roll: 0, boom: 0, speed: 0 }, dashS = { t: 0, d: new V3(), hit: new Set() };
+	const cool = {}, later = [], shots = [], pulls = [], drones = [], alerts = [], strikes = []; let droneMode = 0 /* 0 stays close, 1 shoots where the owner aims, 2 hunts by itself */, focus = null, scanT = 0, marks = [], count = { people: 0, cars: 0, police: 0, threat: 0 };
+	const sh = { type: null, hp: 0, max: 1 }, fly = { on: false, thrust: 0, sweep: 0, bank: 0, pitch: 0, roll: 0, boom: 0, speed: 0, gas: 0, hold: 0, mach: 0, brake: 0, ram: 0 }, dashS = { t: 0, d: new V3(), hit: new Set() }, ev = { t: 0, d: new V3(), cool: 0 }, ramHit = new Set();
+	let ult = 0, ultS = null, grab = null, thrown = [], tgt = null; const wounds = new Map(); // ult: 0..100 charged; grab: what the chain holds; thrown: what it threw; tgt: who the assistant goes for
+	const kill = { on: false, k: 0 }, auto = { on: false, m: { f: 0, s: 0, run: false }, up: false, down: false, yaw: null, pitch: 0, home: null, t: 0, side: 1, cd: 0 }, ults = [], top = () => kill.on ? TOP * 1.5 : TOP;
+	const pw = () => (1 + .2 * drones.length) * (kill.on ? OVER : 1), gain = v => { if (!ultS) ult = Math.min(100, ult + v); }; // each drone adds a fifth to everything
+	const aide = createAide({ S, right, touch: c.touch, tone: c.tone, el: c.el });
 	const active = () => !!W && want() && W.front > FULL * .8 && !me().dead && c.free();
 	const say = t => { if (time - warnT > 1.6 || !t.startsWith('!')) { warnT = time; c.toast(t.replace(/^!/, '')); } };
 	const at = (t, f) => later.push({ t, f });
-	const cost = id => [S.infSuitEnergy ? 0 : SKILLS[id][4], S.infNano ? 0 : SKILLS[id][5]];
+	const cost = id => [S.infSuitEnergy ? 0 : SKILLS[id][4] * (kill.on ? .4 : 1), S.infNano ? 0 : SKILLS[id][5] * (kill.on ? .5 : 1)];
 	function use(id, quiet) { // ready and paid for?
 		if (cool[id] > 0) return false; const [e, g] = cost(id); if (tired && e > 0 && energy < e + 4) { if (!quiet) say('!에너지가 부족해요'); return false; }
 		if (energy < e) { if (!quiet) say('!에너지가 부족해요'); return false; } if (grain < g) { if (!quiet) say(`!${GRAIN}가 부족해요`); return false; }
-		energy -= e; grain -= g; if (g) grainT = 1.1; cool[id] = SKILLS[id][6]; return true;
+		energy -= e; grain -= g; if (g) grainT = 1.1; cool[id] = SKILLS[id][6] * (kill.on ? .35 : 1); return true;
 	}
-	const emit = o => { if (c.online?.on) c.online.emit({ t: 'av', ...o }); };
+	const emit = o => { if (c.online?.on) c.online.emit(kill.on ? { t: 'av', y: 1, ...o } : { t: 'av', ...o }); };
 	const near = p => p.distanceTo(camera.position), vol = (p, far = 180) => clamp(1 - near(p) / far, 0, 1);
 	function crack(v, low = 1) { if (v < .02) return; c.noise(v * .16, 'highpass', 2600 * low, .09, .7); c.tone((150 + R() * 70) * low, .09, 'sawtooth', v * .045); c.tone((1900 + R() * 1200) * low, .04, 'square', v * .012); }
 	function hum(v, f0) { c.tone(f0, .28, 'triangle', v * .08); c.tone(f0 * 1.5, .22, 'sine', v * .06); }
 
 	// ---------------------------------------------------------------- aiming and hurting
 	const look = () => camera.getWorldDirection(new V3()), rightOf = d => new V3(-d.z, 0, d.x).normalize();
-	function aim(max) { // from the camera, but nothing between it and the player counts
+	// from the camera, but nothing between it and the player counts. When nobody is hit, the assistant takes whoever is meant
+	function aim(max, snap = true) {
 		const p = me(), { o, d } = c.aimRay(), dir = d.clone(), skip = S.view === 'first' ? .3 : Math.max(0, p.pos.clone().setY(p.pos.y + 1.4).sub(o).dot(dir) - .1), from = o.clone().addScaledVector(dir, skip), h = c.shootRay(from, dir, max), t = Math.min(h.t, max);
-		return { from, dir, h, hit: h.t < max, at: from.clone().addScaledVector(dir, t) };
+		const a = { from, dir, h, hit: h.t < max, at: from.clone().addScaledVector(dir, t) }; if (!snap || !aide.on() || S.aideAim === false || a.hit && (h.kind === 'npc' || h.kind === 'car' && h.car !== grab?.o || h.kind === 'heli' || h.kind === 'target' || h.kind === 'remote' && !guarded(h.remote))) return a;
+		const q = meant(from, dir, max); return q ? toward(from, q, max) : a;
+	}
+	const kindOf = m => m.kind === 'player' ? { kind: 'remote', remote: m.o } : m.kind === 'car' ? { kind: 'car', car: m.o } : { kind: 'npc', npc: m.o };
+	function toward(from, m) { const at = chest(m.o), dir = at.clone().sub(from), l = dir.length() || 1; dir.divideScalar(l); return { from, dir, h: { ...kindOf(m), t: l }, hit: true, at, auto: true }; }
+	// the enemy the assistant goes for if he is in the picture, else whoever stands close to the middle of it (wide: how generous)
+	function meant(from, dir, max, wide = 1, not = null) {
+		const L = []; for (const m of marks) { if (gone_(m.o) || m.o === not || m.o.fly || m.kind === 'player' && guarded(m.o)) continue; const v = chest(m.o).sub(from), l = v.length(); if (l > max || l < .5) continue; const cos = v.dot(dir) / l, foe = m.threat >= 2, off = Math.acos(clamp(cos, -1, 1)); if (foe && cos > .5) L.push([m, off * .5 - (m.o === tgt ? 9 : 2), v, l]); else if (off < (.085 + Math.atan(1.3 / l)) * wide) L.push([m, off, v, l]); }
+		L.sort((a, b) => a[1] - b[1]); for (const [m, , v, l] of L.slice(0, 4)) if (c.wall(from, v.divideScalar(l), l) > l - 1.2) return m; return null;
 	}
 	// where shots leave: the tips of the two upper blades, over the shoulders. In first person beside the view
 	function tip(i) { if (S.view === 'first') { const d = look(); return camera.position.clone().addScaledVector(d, .9).addScaledVector(rightOf(d), i % 2 ? -.62 : .62).add(new V3(0, .42, 0)); } return W.suit.finTip(i % 2, .96, new V3()); }
 	const hand = () => { if (S.view === 'first') { const d = look(); return camera.position.clone().addScaledVector(d, .7).addScaledVector(rightOf(d), .32).add(new V3(0, -.22, 0)); } return W.bone('R Hand'); };
-	const guarded = r => r.s?.sp === 1 || c.friendly(r);
+	const guarded = r => r.s?.sp === 1 || c.friendly(r), gone_ = o => o.dead || o.wrecked || o.s?.d;
 	const chest = o => o.car || o.air ? o.pos.clone().setY(o.pos.y + .8) : o.pos.clone().setY(o.pos.y + 1.15);
 	function hurtMan(n, dmg, dir, power = 5) {
-		if (n.dead) return; n.hp -= dmg; c.knock(n, dir, power); c.spark(chest(n), new V3((R() - .5) * 3, 3, (R() - .5) * 3), VIOLET); game.hitMark = .15; focus = n;
+		if (n.dead) return; dmg *= pw(); gain(Math.min(dmg, 120) * .035); wounds.set(n, time); n.hp -= dmg; c.knock(n, dir, power); c.spark(chest(n), new V3((R() - .5) * 3, 3, (R() - .5) * 3), HUE()); game.hitMark = .15; focus = n;
 		if (n.hp <= 0) { n.fallDir = 1; c.killNPC(n); c.hitFx('kill'); } else { if (n.armed && !n.armHurt || n.cop || n.boss) n.hostile = Math.max(n.hostile || 0, 20); else n.flee = 8; c.crime(.5); c.hitFx('body'); }
 	}
-	function hurtCar(o, dmg) { if (o.wrecked || o === me().car) return; o.health = Math.max(0, o.health - dmg * (o.V?.armorK || 1)); o.shotByPlayer = true; game.hitMark = .15; for (let i = 0; i < 4; i++) c.spark(o.pos.clone().add(new V3((R() - .5) * 2, 1, (R() - .5) * 2)), new V3(R() - .5, R(), R() - .5).multiplyScalar(6), VIOLET); c.crime(o.police ? 1 : .3); }
-	function hurtMate(r, dmg) { if (r.s?.d || guarded(r)) return; c.online.hit(r, dmg, !!r.car); game.hitMark = .15; focus = r; c.hitFx(r.car ? 'car' : 'body'); }
+	function hurtCar(o, dmg) { if (o.wrecked || o === me().car || o === grab?.o) return; dmg *= pw(); gain(Math.min(dmg, 100) * .02); wounds.set(o, time); o.health = Math.max(0, o.health - dmg * (o.V?.armorK || 1)); o.shotByPlayer = true; game.hitMark = .15; for (let i = 0; i < 4; i++) c.spark(o.pos.clone().add(new V3((R() - .5) * 2, 1, (R() - .5) * 2)), new V3(R() - .5, R(), R() - .5).multiplyScalar(6), HUE()); c.crime(o.police ? 1 : .3); }
+	function hurtMate(r, dmg) { if (r.s?.d || guarded(r)) return; dmg *= (1 + .1 * drones.length) * (kill.on ? 1.6 : 1); gain(dmg * .12); wounds.set(r, time); c.online.hit(r, dmg, !!r.car); game.hitMark = .15; focus = r; c.hitFx(r.car ? 'car' : 'body'); }
 	function strike(a, id, dmg, power) { // whatever the aim met
 		const h = a.h; if (!a.hit) return; if (h.kind === 'npc') hurtMan(h.npc, dmg, a.dir, power); else if (h.kind === 'car') hurtCar(h.car, dmg); else if (h.kind === 'remote') hurtMate(h.remote, PVP[id]); else if (h.kind === 'heli' || h.kind === 'target' || h.kind === 'prop' || id === 'shot') c.impact(h, a.dir, dmg);
 	}
@@ -106,201 +124,384 @@ export function createAstrape(c) {
 		if (c.online?.on) for (const o of c.online.remotes()) { const d = o.pos.distanceTo(p) - (o.air ? 3 : 0); if (d < r && !spare?.has(o)) { spare?.add(o); hurtMate(o, PVP[id] * k(Math.max(0, d))); } }
 		c.breakAt(p, r * .6); c.scare(p, r * 4); if (any) c.crime(1);
 	}
-	function boomAt(p, r, big = 1) { gfx(); const g0 = c.groundY(p.x, p.z), low = p.y - g0 < 2.6; kit.flash(p, r * .62, .16 + r * .012); if (low) { kit.crack(new V3(p.x, g0 + .03, p.z), r * .62); for (let i = 0, n = mob ? 4 : 9; i < n; i++) { const a = i / n * 6.28 + R(); c.smoke(new V3(p.x + Math.sin(a) * r * .28, g0 + .25, p.z + Math.cos(a) * r * .28), 0x8d8996, .7 + r * .09, 1.1 + R() * .8); } } else c.smoke(p, 0x6f6a7c, r * .16, 1.2); kit.burst(p, r * .75, c.groundY, big); kit.ring(p.clone().setY(Math.max(p.y, c.groundY(p.x, p.z) + .15)), r, { life: .45 + r * .012, b: 1.1 }); c.glow(p, VIOLET, 160 * big); const v = vol(p, 260); if (v > .03) { crack(v, .6); c.boom(v * .55 * Math.min(1.4, big), p); } c.shake(clamp(big * .34 * (1 - near(p) / 60), 0, .5)); for (let i = 0; i < (mob ? 6 : 16); i++) c.spark(p, new V3(R() - .5, .3 + R(), R() - .5).multiplyScalar(6 + R() * 9 * big), i % 2 ? VIOLET : 0xe8d8ff); }
+	function boomAt(p, r, big = 1) { gfx(); const g0 = c.groundY(p.x, p.z), low = p.y - g0 < 2.6; kit.flash(p, r * .62, .16 + r * .012); if (low) { kit.crack(new V3(p.x, g0 + .03, p.z), r * .62); for (let i = 0, n = mob ? 4 : 9; i < n; i++) { const a = i / n * 6.28 + R(); c.smoke(new V3(p.x + Math.sin(a) * r * .28, g0 + .25, p.z + Math.cos(a) * r * .28), 0x8d8996, .7 + r * .09, 1.1 + R() * .8); } } else c.smoke(p, 0x6f6a7c, r * .16, 1.2); kit.burst(p, r * .75, c.groundY, big); kit.ring(p.clone().setY(Math.max(p.y, c.groundY(p.x, p.z) + .15)), r, { life: .45 + r * .012, b: 1.1 }); c.glow(p, HUE(), 160 * big); const v = vol(p, 260); if (v > .03) { crack(v, .6); c.boom(v * .55 * Math.min(1.4, big), p); } c.shake(clamp(big * .34 * (1 - near(p) / 60), 0, .5)); for (let i = 0; i < (mob ? 6 : 16); i++) c.spark(p, new V3(R() - .5, .3 + R(), R() - .5).multiplyScalar(6 + R() * 9 * big), i % 2 ? HUE() : 0xe8d8ff); }
 
 	// ---------------------------------------------------------------- attacks
 	const A = {
-		shot() { const a = aim(110), m = tip(side ^= 1); arcs.bolt(m, a.at, { w: .021, life: .15, jag: .09, forks: 2 }); if (a.hit) kit.flash(a.at, .55, .12); if (near(a.at) > 1.5) for (let i = 0; i < 3; i++) c.spark(a.at, a.dir.clone().multiplyScalar(-3).add(new V3(R() - .5, R(), R() - .5).multiplyScalar(5)), VIOLET); c.glow(a.at, VIOLET, 40); strike(a, 'shot', 85, 4); crack(.8); faceT = .5; netShot('z', m, a.at); },
-		ray() { const a = aim(120), w = .016; if (a.hit) kit.flash(a.at, .5 + R() * .25, .1); for (const i of [0, 1]) arcs.bolt(tip(i), a.at, { w, life: .11, jag: .012, k: 1.15, n: 4 }); if (R() < .5) arcs.bolt(a.at, a.at.clone().add(new V3(R() - .5, R(), R() - .5).multiplyScalar(1.6)), { w: .008, life: .16 }); c.glow(a.at, VIOLET, 60); strike(a, 'ray', 42, 1.5); if ((rayT += .09) > .18) { rayT = 0; c.tone(420 + R() * 30, .2, 'sawtooth', .018); c.tone(847, .2, 'sine', .02); } faceT = .4; netShot('l', tip(0), a.at); },
-		spear() { castT = 0; faceT = .8; flow.to(() => W.spot(), o => o.copy(hand()), few(70), { life: .2, area: .1, delay: .08 }); hum(.8, 190); at(.23, () => { const a = aim(180), p = hand(); kit.flash(p, .7, .14); c.shake(.12); throwIt('spear', p, a.at.clone().sub(p).normalize(), a.at); netShot('sp', p, a.at, true); }); },
-		rocket() { faceT = .6; const a = aim(240), p = tip(side ^= 1); flow.to(() => W.spot(), o => o.copy(p), few(30), { life: .16, delay: .05 }); throwIt('rocket', p, a.at.clone().sub(p).normalize(), a.at); c.noise(.22, 'bandpass', 700, .5, .6); c.tone(90, .35, 'sawtooth', .05); netShot('rk', p, a.at, true); },
+		shot() { const a = aim(110), m = tip(side ^= 1); arcs.bolt(m, a.at, { w: .021, life: .15, jag: .09, forks: 2 }); if (a.hit) kit.flash(a.at, .55, .12); if (near(a.at) > 1.5) for (let i = 0; i < 3; i++) c.spark(a.at, a.dir.clone().multiplyScalar(-3).add(new V3(R() - .5, R(), R() - .5).multiplyScalar(5)), HUE()); c.glow(a.at, HUE(), 40); strike(a, 'shot', 150, 5); crack(.8); faceT = .5; netShot('z', m, a.at); assist('shot', a); },
+		ray() { const a = aim(120), w = .016; if (a.hit) kit.flash(a.at, .5 + R() * .25, .1); for (const i of [0, 1]) arcs.bolt(tip(i), a.at, { w, life: .11, jag: .012, k: 1.15, n: 4 }); if (R() < .5) arcs.bolt(a.at, a.at.clone().add(new V3(R() - .5, R(), R() - .5).multiplyScalar(1.6)), { w: .008, life: .16 }); c.glow(a.at, HUE(), 60); strike(a, 'ray', 80, 2); if ((rayT += .09) > .18) { rayT = 0; c.tone(420 + R() * 30, .2, 'sawtooth', .018); c.tone(847, .2, 'sine', .02); } faceT = .4; netShot('l', tip(0), a.at); if (R() < .4) assist('shot', a); },
+		spear() { castT = 0; faceT = .8; flow.to(() => W.spot(), o => o.copy(hand()), few(70), { life: .2, area: .1, delay: .08 }); hum(.8, 190); at(.23, () => { const a = aim(180), p = hand(); kit.flash(p, .7, .14); c.shake(.12); throwIt('spear', p, a.at.clone().sub(p).normalize(), a.at); netShot('sp', p, a.at, true); assist('dart', a); }); },
+		rocket() { faceT = .6; const a = aim(240), p = tip(side ^= 1); flow.to(() => W.spot(), o => o.copy(p), few(30), { life: .16, delay: .05 }); throwIt('rocket', p, a.at.clone().sub(p).normalize(), a.at); c.noise(.22, 'bandpass', 700, .5, .6); c.tone(90, .35, 'sawtooth', .05); netShot('rk', p, a.at, true); assist('dart', a); },
 		swarm() {
-			faceT = .9; const a = aim(60), d = a.dir, list = marks.filter(m => m.o.pos.distanceTo(me().pos) < 60 && chest(m.o).sub(a.from).normalize().dot(d) > .78 && !(m.kind === 'player' && guarded(m.o)) && !(m.kind === 'npc' && m.threat < 1 && marks.some(q => q.threat >= 2))).slice(0, 6), ends = [];
-			for (let i = 0; i < 8; i++) { const T = list.length ? list[i % list.length].o : null, e = T ? chest(T) : a.at.clone().add(new V3(R() - .5, 0, R() - .5).multiplyScalar(6)); ends.push(e); at(i * .06, () => { const s = i % 2 ? 1 : -1, p = tip(i); throwIt('dart', p, look().multiplyScalar(.6).addScaledVector(rightOf(d), s * (.3 + R() * .35)).add(new V3(0, .42 + R() * .25, 0)).normalize(), e, T); c.noise(.08, 'bandpass', 1500 + R() * 600, .16, .5); }); }
+			faceT = .9; const a = aim(110), d = a.dir, list = marks.filter(m => !gone_(m.o) && m.o.pos.distanceTo(me().pos) < 110 && chest(m.o).sub(a.from).normalize().dot(d) > .78 && !(m.kind === 'player' && guarded(m.o)) && !(m.kind === 'npc' && m.threat < 1 && marks.some(q => q.threat >= 2))).slice(0, 6), ends = [];
+			for (let i = 0; i < 10; i++) { const T = list.length ? list[i % list.length].o : null, e = T ? chest(T) : a.at.clone().add(new V3(R() - .5, 0, R() - .5).multiplyScalar(6)); ends.push(e); at(i * .06, () => { const s = i % 2 ? 1 : -1, p = tip(i); throwIt('dart', p, look().multiplyScalar(.6).addScaledVector(rightOf(d), s * (.3 + R() * .35)).add(new V3(0, .42 + R() * .25, 0)).normalize(), e, T); c.noise(.08, 'bandpass', 1500 + R() * 600, .16, .5); }); } assist('dart', a, list);
 			flow.to(() => W.spot(), o => o.copy(tip(0)), few(60), { life: .3 }); emit({ k: 'sw', a: arr(tip(0)), b: ends.map(arr) });
 		},
-		emp() { const p = me().pos.clone().add(new V3(0, 1, 0)); pulse(p); hum(1, 70); c.shake(.35); emit({ k: 'em', a: arr(p) }); for (const o of cars) if (o.pos.distanceTo(p) < 22) { hurtCar(o, 80); o.vel?.multiplyScalar(.1); } for (const n of npcs) if (!n.dead && n.pos.distanceTo(p) < 18) hurtMan(n, 60, n.pos.clone().sub(p), 3); if (c.online?.on) for (const o of c.online.remotes()) if (o.pos.distanceTo(p) < 18) hurtMate(o, PVP.emp); c.scare(p, 50); },
+		emp() { const p = me().pos.clone().add(new V3(0, 1, 0)); pulse(p); hum(1, 70); c.shake(.35); emit({ k: 'em', a: arr(p) }); for (const o of cars) if (o.pos.distanceTo(p) < 28) { hurtCar(o, 120); o.vel?.multiplyScalar(.1); } for (const n of npcs) if (!n.dead && n.pos.distanceTo(p) < 26) hurtMan(n, 160, n.pos.clone().sub(p), 4); if (c.online?.on) for (const o of c.online.remotes()) if (o.pos.distanceTo(p) < 24) hurtMate(o, PVP.emp); if (game.heli && game.heli.pos.distanceTo(p) < 60) game.heli.hp -= 200; c.scare(p, 50); assist('wave'); },
+		// once: grabs a car or somebody and holds on; again: throws it at whoever the assistant picks. With nothing about, a lump of the road
 		chain() {
-			faceT = .6; const a = aim(27), p = S.view === 'first' ? hand() : W.bone('L Hand'), T = a.h.kind === 'npc' && a.hit ? a.h.npc : a.h.kind === 'car' && a.hit ? a.h.car : a.h.kind === 'remote' && a.hit ? a.h.remote : null;
-			for (let i = 0; i < 5; i++) flow.to(p, o => o.copy(p).lerp(a.at, (i + 1) / 5), few(22), { life: .16 + i * .05, area: .05, delay: .03 }); arcs.bolt(p, a.at, { w: .016, life: .3, jag: .16 }); c.noise(.12, 'bandpass', 900, .25, .5); crack(.6, .7); netShot('z', p, a.at, true);
-			if (!T) return; if (a.h.kind === 'npc') { pulls.push({ n: T, t: 0, from: T.pos.clone() }); say(`${SKILLS.chain[2]}로 끌어왔어요`); } else if (a.h.kind === 'car') { const v = me().pos.clone().sub(T.pos); v.y = 0; v.normalize().multiplyScalar(9); T.vel.x += v.x; T.vel.y += v.z; hurtCar(T, 15); } else hurtMate(T, PVP.chain);
+			if (grab) { hurl(); return; } faceT = .8; const { o: eye, d } = c.aimRay(), p = S.view === 'first' ? hand() : W.bone('L Hand'), a = aim(45, false), ok = m => m.kind === 'car' ? !m.o.modeCar && !m.o.wrecked && !m.o.V.dev : m.kind === 'npc' && !m.o.mob;
+			let T = a.hit && a.h.kind === 'car' ? { kind: 'car', o: a.h.car } : a.hit && a.h.kind === 'npc' ? { kind: 'npc', o: a.h.npc } : a.hit && a.h.kind === 'remote' ? { kind: 'player', o: a.h.remote } : null;
+			if (!T || T.kind !== 'player' && !ok(T)) { let best = null, bs = 1e9; for (const m of near_(48)) { if (!ok(m)) continue; const v = chest(m.o).sub(eye), l = v.length(), off = Math.acos(clamp(v.dot(d) / l, -1, 1)), sc = off * 40 + m.d * .6 - (m.kind === 'car' ? 6 : 0); if (off < .75 && sc < bs && c.wall(eye, v.divideScalar(l), l) > l - 1.5) { bs = sc; best = m; } } T = best || (T && !ok(T) ? null : T); }
+			const e = T ? chest(T.o) : new V3(); if (!T) { const f = new V3(d.x, 0, d.z).normalize(); e.copy(me().pos).addScaledVector(f, 5); e.y = c.groundY(e.x, e.z) + .2; }
+			for (let i = 0; i < 5; i++) flow.to(p, o => o.copy(p).lerp(e, (i + 1) / 5), few(22), { life: .16 + i * .05, area: .05, delay: .03 }); arcs.bolt(p, e, { w: .016, life: .3, jag: .16 }); c.noise(.12, 'bandpass', 900, .25, .5); crack(.6, .7); netShot('z', p, e, true);
+			if (T?.kind === 'player') { hurtMate(T.o, PVP.chain); assist('shot', aim(45)); return; } // nobody can hold another player: a jolt instead
+			grab = T ? { car: T.kind === 'car', o: T.o, at: T.o.pos.clone(), t: 0 } : { rock: kit.rock(), car: false, o: null, at: e.clone(), t: 0 }; if (!T) { kit.crack(e.clone().setY(e.y - .15), 2.4); c.thud(.8); for (let i = 0; i < 4; i++) c.smoke(e, 0x8d8996, .8, .9); }
+			aide.say('grab', ['잡았어요. 다시 누르면 던져요.', '묶었어요. 던질 때 말해 주세요.', '들었어요. 표적은 제가 볼게요.'], { gap: 14 });
 		},
-		sky() { const a = aim(200), p = a.at.clone(); if (!a.hit) p.copy(me().pos).addScaledVector(new V3(a.dir.x, 0, a.dir.z).normalize(), 60); p.y = Math.max(a.hit ? p.y : -9, c.groundY(p.x, p.z)); drop(p, true); emit({ k: 'sk', a: arr(p) }); hum(.8, 95); faceT = .6; },
-		burst() { const p = me().pos.clone().add(new V3(0, .9, 0)); charge(p); emit({ k: 'bu', a: arr(p) }); at(.22, () => { const q = me().pos.clone().add(new V3(0, .9, 0)); boomAt(q, 14, 1.7); area(q, 14, 'burst', 380, 300); }); },
+		sky() { const a = aim(200), p = a.at.clone(); if (!a.hit) p.copy(me().pos).addScaledVector(new V3(a.dir.x, 0, a.dir.z).normalize(), 60); p.y = Math.max(a.hit ? p.y : -9, c.groundY(p.x, p.z)); drop(p, true); emit({ k: 'sk', a: arr(p) }); hum(.8, 95); faceT = .6; drones.forEach((q, i) => at(.25 + i * .12, () => { const b = p.clone().add(new V3((R() - .5) * 22, 0, (R() - .5) * 22)); b.y = c.groundY(b.x, b.z); arcs.bolt(q.p, b, { w: .03, life: .3, forks: 2 }); boomAt(b, 7, 1); area(b, 7, 'sky', 260, 200); })); },
+		burst() { const p = me().pos.clone().add(new V3(0, .9, 0)); charge(p); emit({ k: 'bu', a: arr(p) }); at(.22, () => { const q = me().pos.clone().add(new V3(0, .9, 0)); boomAt(q, 20, 1.9); area(q, 20, 'burst', 900, 600); }); at(.5, () => assist('wave')); },
+		ult() { unleash(); },
 		blade() {
 			faceT = .5; castT = .3; bladeT = bladeT > 1.3 ? 0 : .02; const p = me(), f = S.view === 'first' || fly.on ? look() : new V3(Math.sin(p.camYaw), 0, Math.cos(p.camYaw)), r = rightOf(f), o = p.pos.clone().add(new V3(0, 1.25, 0)); if (bladeT === 0) flow.to(() => W.spot(), q => q.copy(hand()), few(60), { life: .22, area: .3 });
 			kit.slash(o, f, side ? 1 : -1, side ? .62 : -.55, 2.7); const e0 = o.clone().addScaledVector(f, 2.2); arcs.bolt(e0.clone().addScaledVector(r, side ? 1.4 : -1.4), e0.clone().addScaledVector(r, side ? -1.2 : 1.2).add(new V3(0, .3, 0)), { w: .012, life: .2, jag: .2, forks: 2, delay: .05 }); side ^= 1; c.noise(.2, 'bandpass', 2400, .14, .5); crack(.6, 1.3); emit({ k: 'bl', a: arr(o), b: arr(o.clone().addScaledVector(f, 2.3)) });
 			const inCone = (q, reach) => { const d = q.clone().sub(p.pos), l = d.length(); return l < reach && (l < 1 || d.divideScalar(l).dot(f) > .3); };
-			for (const n of npcs) if (!n.dead && inCone(n.pos, 3.8)) hurtMan(n, 160, f, 9); for (const k of cars) if (inCone(k.pos, 4.6)) hurtCar(k, 40); if (c.online?.on) for (const q of c.online.remotes()) if (inCone(q.pos, q.car ? 4.6 : 3.8)) hurtMate(q, PVP.blade); c.breakAt(o.clone().addScaledVector(f, 1.6), 1.4);
+			for (const n of npcs) if (!n.dead && inCone(n.pos, 5)) hurtMan(n, 320, f, 10); for (const k of cars) if (inCone(k.pos, 5.8)) hurtCar(k, 70); if (c.online?.on) for (const q of c.online.remotes()) if (inCone(q.pos, q.car ? 5.8 : 5)) hurtMate(q, PVP.blade); c.breakAt(o.clone().addScaledVector(f, 1.6), 1.6); assist('shot', aim(9));
 		},
-		dash() { const p = me(), L = look(), m = c.move(); let d = fly.on ? L : new V3(Math.sin(p.camYaw), 0, Math.cos(p.camYaw)); if (Math.abs(m.s) > .5 && Math.abs(m.f) < .4) d = rightOf(d).multiplyScalar(Math.sign(m.s)); Object.assign(dashS, { t: .26, d: d.clone() }); dashS.hit = new Set(); const o = p.pos.clone().add(new V3(0, 1, 0)); kit.ring(o, 3.2, { life: .35, n: d }); arcs.bolt(o, o.clone().addScaledVector(d, 11), { w: .03, life: .3, forks: 3 }); c.noise(.25, 'lowpass', 900, .3, .5); crack(.9, .6); c.shake(.25); emit({ k: 'da', a: arr(o), b: arr(o.clone().addScaledVector(d, 11)) }); },
+		dash() { const p = me(), L = look(), m = c.move(); let d = fly.on ? L : new V3(Math.sin(p.camYaw), 0, Math.cos(p.camYaw)); if (Math.abs(m.s) > .5 && Math.abs(m.f) < .4) d = rightOf(d).multiplyScalar(Math.sign(m.s)); Object.assign(dashS, { t: .26, d: d.clone() }); dashS.hit = new Set(); if (fly.on) fly.gas = Math.min(TOP, Math.max(fly.gas, fly.speed) + 160); for (const q of drones) arcs.bolt(q.p, p.pos.clone().add(new V3(0, 1, 0)), { w: .012, life: .25 }); const o = p.pos.clone().add(new V3(0, 1, 0)); kit.ring(o, 3.2, { life: .35, n: d }); arcs.bolt(o, o.clone().addScaledVector(d, 11), { w: .03, life: .3, forks: 3 }); c.noise(.25, 'lowpass', 900, .3, .5); crack(.9, .6); c.shake(.25); emit({ k: 'da', a: arr(o), b: arr(o.clone().addScaledVector(d, 11)) }); },
 		bubble() { raise('bubble'); }, nano() { raise('nano'); }, front() { raise('front'); },
-		drone() { const p = me(), d = { p: p.pos.clone().add(new V3((R() - .5) * 2, 2.1, (R() - .5) * 2)), v: new V3(), hp: 180, cool: .6, born: 0, o: kit.drone(), i: drones.length, f: new V3(0, 0, 1) }; drones.push(d); flow.to(() => W.spot(), o => o.copy(d.p), few(110), { life: .6, area: .2, bend: .6 }); hum(.7, 330); say(`드론을 만들었어요 (${drones.length}/3)`); },
-		mode() { droneAI = !droneAI; say(droneAI ? '드론 자동: 위협을 스스로 막아요' : '드론 원격: 내가 겨누는 곳을 같이 쏴요'); hum(.5, droneAI ? 440 : 330); },
-		repair() { if (S.health >= 100 && !W.suit.torn && (S.energy ?? 100) >= 99) { grain = Math.min(100, grain + cost('repair')[1]); cool.repair = .6; return; } S.health = Math.min(100, S.health + 8); S.energy = Math.min(100, (S.energy ?? 100) + 7); W.suit.mend(.55); const s = W.bone('Spine2'); for (let i = 0; i < few(26); i++) { const q = W.spot(), off = q.clone().sub(me().pos); flow.to(s, o => o.copy(me().pos).add(off), 1, { life: .4, area: .02, bend: .3, delay: .1 }); } c.tone(560 + R() * 60, .1, 'sine', .035); },
+		drone() { // as many at once as the grains allow
+			const g = cost('drone')[1]; let n = 0; do { const p = me(), d = { p: p.pos.clone().add(new V3((R() - .5) * 2, 2.1, (R() - .5) * 2)), v: new V3(), hp: 420, cool: .6 + R() * .3, born: -n * .14, o: kit.drone(), i: drones.length, f: new V3(0, 0, 1), T: null, seekT: 0 }; drones.push(d); flow.to(() => W.spot(), o => o.copy(d.p), few(80), { life: .6, area: .2, bend: .6, delay: .3 + n * .14 }); if (++n && drones.length < DRONES && grain >= g + 6) grain -= g; else break; } while (drones.length < DRONES);
+			hum(.7, 330); say(`드론 ${drones.length}대 · 출력 +${drones.length * 20}%`); aide.say('drones', [`드론 ${drones.length}대, 대열에 붙였어요.`, `드론 ${drones.length}대가 모든 기술을 도와요.`], { gap: 10 });
+		},
+		mode() { droneMode = droneMode === 0 ? 1 : 0; say(droneMode ? '드론 원격 · 내가 겨누는 곳을 같이 쏴요' : '드론 호위 · 곁에서 위협을 막아요'); hum(.5, droneMode ? 330 : 440); },
+		hunt() { droneMode = droneMode === 2 ? 0 : 2; for (const d of drones) d.T = null; hum(.6, droneMode === 2 ? 220 : 440); if (droneMode === 2 && !drones.length && grain >= cost('drone')[1]) { grain -= cost('drone')[1]; A.drone(); } say(droneMode === 2 ? '드론 자유 사냥 켜짐 · 주변을 모두 공격해요' : '드론 자유 사냥 꺼짐 · 돌아와요'); aide.say('hunt', droneMode === 2 ? ['드론을 풀었어요. 자유 사냥이에요.', '사냥 시작. 드론이 흩어져요.'] : ['드론을 불러들여요.', '사냥 끝. 드론 복귀.'], { gap: 2, p: 2 }); },
+		auto() { autoSet(!auto.on); },
+		repair() { if (S.health >= 100 && !W.suit.torn && (S.energy ?? 100) >= 99) { grain = Math.min(100, grain + cost('repair')[1]); cool.repair = .6; return; } S.health = Math.min(100, S.health + 8 + drones.length * 2); for (const q of drones) if (R() < .5) arcs.bolt(q.p, me().pos.clone().add(new V3(0, 1, 0)), { w: .006, life: .16 }); S.energy = Math.min(100, (S.energy ?? 100) + 7); W.suit.mend(.55); const s = W.bone('Spine2'); for (let i = 0; i < few(26); i++) { const q = W.spot(), off = q.clone().sub(me().pos); flow.to(s, o => o.copy(me().pos).add(off), 1, { life: .4, area: .02, bend: .3, delay: .1 }); } c.tone(560 + R() * 60, .1, 'sine', .035); },
 	};
 	let netT = 0; function netShot(k, a, b, must) { if (!must && netT > 0) return; netT = .16; emit({ k, a: arr(a), b: arr(b) }); }
-	function pulse(p) { gfx(); kit.ring(p, 22, { life: .8, b: 1.5 }); kit.ring(p, 13, { life: .55 }); for (let i = 0; i < (mob ? 5 : 10); i++) { const a = i / 10 * 6.28 * (mob ? 2 : 1), q = new V3(p.x + Math.sin(a) * 14, 0, p.z + Math.cos(a) * 14); q.y = c.groundY(q.x, q.z) + .1; arcs.bolt(p, q, { w: .018, life: .35, jag: .22, forks: 1, delay: R() * .15 }); } c.glow(p, VIOLET, 200); crack(vol(p), .5); }
+	function pulse(p) { gfx(); kit.ring(p, 22, { life: .8, b: 1.5 }); kit.ring(p, 13, { life: .55 }); for (let i = 0; i < (mob ? 5 : 10); i++) { const a = i / 10 * 6.28 * (mob ? 2 : 1), q = new V3(p.x + Math.sin(a) * 14, 0, p.z + Math.cos(a) * 14); q.y = c.groundY(q.x, q.z) + .1; arcs.bolt(p, q, { w: .018, life: .35, jag: .22, forks: 1, delay: R() * .15 }); } c.glow(p, HUE(), 200); crack(vol(p), .5); }
 	function charge(p) { for (let i = 0; i < 8; i++) { const a = i / 8 * 6.28; arcs.bolt(new V3(p.x + Math.sin(a) * 4, p.y + 2.4, p.z + Math.cos(a) * 4), p, { w: .012, life: .2, delay: i * .012 }); } }
-	function drop(p, mine) { gfx(); strikes.push({ p, t: 0, mine }); kit.ring(p.clone().add(new V3(0, .2, 0)), 16, { life: .8, b: .7 }); }
-	function sky(q) { const p = q.p; if (q.soft) { boomAt(p, 14, 1.7); return; } for (let i = 0; i < (mob ? 3 : 6); i++) { const a = new V3(p.x + (R() - .5) * 26, p.y + 110 + R() * 20, p.z + (R() - .5) * 26), b = i ? new V3(p.x + (R() - .5) * 14, p.y, p.z + (R() - .5) * 14) : p; if (i) b.y = c.groundY(b.x, b.z); arcs.bolt(a, b, { w: i ? .07 : .16, life: .32 + R() * .25, k: 1.3, jag: .12, forks: i ? 1 : 4, delay: i * .035 }); } if (near(p) < 400 && !c.thunder()) c.boom(vol(p, 400), p); boomAt(p, 16, 2); if (q.mine) area(p, 16, 'sky', 450, 340); }
+	function drop(p, mine) { gfx(); strikes.push({ y: yl, p, t: 0, mine }); kit.ring(p.clone().add(new V3(0, .2, 0)), 16, { life: .8, b: .7 }); }
+	function sky(q) { const p = q.p; tint(q.y); if (q.soft) { boomAt(p, 14, 1.7); return; } for (let i = 0; i < (mob ? 3 : 6); i++) { const a = new V3(p.x + (R() - .5) * 26, p.y + 110 + R() * 20, p.z + (R() - .5) * 26), b = i ? new V3(p.x + (R() - .5) * 14, p.y, p.z + (R() - .5) * 14) : p; if (i) b.y = c.groundY(b.x, b.z); arcs.bolt(a, b, { w: i ? .07 : .16, life: .32 + R() * .25, k: 1.3, jag: .12, forks: i ? 1 : 4, delay: i * .035 }); } if (near(p) < 400 && !c.thunder()) c.boom(vol(p, 400), p); boomAt(p, 22, 2.2); if (q.mine) area(p, 22, 'sky', 1200, 800); }
 
 	// ---------------------------------------------------------------- things that fly on their own
-	const FLY = { spear: { v: 150, r: 9, dmg: 320, life: 1.6 }, rocket: { v: 85, r: 9, dmg: 250, life: 3.2 }, dart: { v: 30, r: 4.5, dmg: 90, life: 2.6 } };
-	function throwIt(k, p, d, to, T = null, mine = true) { gfx(); const F = FLY[k], q = { k, p: p.clone(), d: d.clone(), to: to.clone(), T, mine, t: 0, F, o: k === 'spear' ? kit.spear() : null, last: p.clone(), left: p.distanceTo(to) + .5 }; if (q.o?.visible) { q.o = q.o.clone(); scene.add(q.o); } if (shots.length > 22) end(shots.shift(), false); shots.push(q); return q; }
-	function end(q, boom = true) { q.o?.removeFromParent(); if (!boom) return; const B = q.k === 'dart' ? [3.2, .5] : [q.F.r, 1.2]; boomAt(q.p, B[0], B[1]); if (q.mine) area(q.p, q.F.r, q.k === 'dart' ? 'swarm' : q.k, q.F.dmg, q.F.dmg * .7); }
+	const FLY = { spear: { v: 260, r: 13, dmg: 750, life: 1.4 }, rocket: { v: 140, r: 14, dmg: 600, life: 2.8 }, dart: { v: 30, r: 6.5, dmg: 220, life: 3 } };
+	function throwIt(k, p, d, to, T = null, mine = true) { gfx(); const F = FLY[k], q = { y: yl, k, p: p.clone(), d: d.clone(), to: to.clone(), T, mine, t: 0, F, o: k === 'spear' ? kit.spear() : null, last: p.clone(), left: p.distanceTo(to) + .5 }; if (q.o?.visible) { q.o = q.o.clone(); scene.add(q.o); } if (shots.length > (mob ? 18 : 26)) end(shots.shift(), false); shots.push(q); return q; }
+	function end(q, boom = true) { q.o?.removeFromParent(); if (!boom) return; const B = q.k === 'dart' ? [4, .55] : [q.F.r, 1.35]; boomAt(q.p, B[0], B[1]); if (q.mine) area(q.p, q.F.r, q.k === 'dart' ? 'swarm' : q.k, q.F.dmg, q.F.dmg * .7); }
 	function shotsTick(dt) {
 		for (let i = shots.length - 1; i >= 0; i--) {
-			const q = shots[i]; q.t += dt; let v = q.F.v; const step0 = q.p.clone();
-			if (q.k === 'dart') { if (q.T) q.to.copy(q.T.dead ? q.to : chest(q.T)); v = Math.min(75, 22 + q.t * 70); const w = q.to.clone().sub(q.p), l = w.length(); q.d.lerp(w.divideScalar(l || 1), 1 - Math.exp(-(q.t < .22 ? .5 : 9 + q.t * 6) * dt)).normalize(); if (l < v * dt + .7) { q.p.copy(q.to); shots.splice(i, 1); end(q); continue; } }
+			const q = shots[i]; tint(q.y); q.t += dt; let v = q.F.v; const step0 = q.p.clone();
+			if (q.k === 'dart') { if (q.T) q.to.copy(gone_(q.T) ? q.to : chest(q.T)); v = Math.min(120, 26 + q.t * 110); const w = q.to.clone().sub(q.p), l = w.length(); q.d.lerp(w.divideScalar(l || 1), 1 - Math.exp(-(q.t < .22 ? .5 : 9 + q.t * 6) * dt)).normalize(); if (l < v * dt + .7) { q.p.copy(q.to); shots.splice(i, 1); end(q); continue; } }
 			const l = v * dt; let t = q.k === 'dart' || !q.mine ? c.wall(q.p, q.d, l) : c.shootRay(q.p, q.d, l + .1).t; if (!q.mine && q.k !== 'dart') { q.left -= l; if (q.left <= 0) t = 0; } q.p.addScaledVector(q.d, Math.min(t, l)); const g = c.groundY(q.p.x, q.p.z);
 			if (q.o) { q.o.visible = true; q.o.position.copy(q.p); q.o.quaternion.setFromUnitVectors(new V3(0, 0, 1), q.d); q.o.scale.setScalar(1.5); arcs.bolt(q.last, q.p, { w: .045, life: .34, jag: .07, n: 3, forks: R() < .5 ? 1 : 0 }); q.last.copy(q.p); if (R() < dt * 50) arcs.bolt(q.p, q.p.clone().add(new V3(R() - .5, R() - .5, R() - .5).multiplyScalar(1.6)), { w: .01, life: .14 }); }
 			else if (R() < dt * (mob ? 20 : 45)) { arcs.bolt(q.last, q.p, { w: q.k === 'rocket' ? .035 : .010, life: q.k === 'rocket' ? .28 : .17, jag: .1, n: 3 }); if (q.k === 'rocket') c.smoke(q.last, 0x77728a, .28, .9); q.last.copy(q.p); }
 			if (t < l || q.p.y <= g + .05 || q.t > q.F.life) { if (q.p.y < g) q.p.y = g + .1; shots.splice(i, 1); end(q, q.t <= q.F.life || q.k !== 'spear'); }
-		}
+		} tint(kill.on);
 		kit?.darts(shots.filter(q => q.k !== 'spear').map(q => ({ p: q.p, d: q.d })));
 	}
 
 	// ---------------------------------------------------------------- shields. Every shield takes what it can and passes the rest on
 	function raise(t) {
 		const word = SKILLS[t][2]; if (sh.type === t) { sh.type = null; hum(.4, 160); say(`${word}를 거뒀어요`); return; }
-		sh.type = t; sh.hp = sh.max = SHIELD[t]; hum(.8, 260); flow.to(() => W.spot(), t === 'nano' ? (o => o.copy(me().pos).add(new V3(0, 1, 0))) : t === 'front' ? (o => { const d = look(); return o.copy(me().pos).add(new V3(0, 1.25, 0)).addScaledVector(d, .8); }) : (o => o.copy(me().pos).add(new V3(0, 1, 0))), few(130), { life: .5, area: t === 'front' ? .45 : t === 'nano' ? .45 : 1.3, bend: .5 }); say(`${word}를 펼쳤어요`);
+		sh.type = t; sh.hp = sh.max = SHIELD[t] * (1 + .15 * drones.length) * (kill.on ? 2.5 : 1); for (const q of drones) arcs.bolt(q.p, me().pos.clone().add(new V3(0, 1, 0)), { w: .012, life: .3 }); hum(.8, 260); flow.to(() => W.spot(), t === 'nano' ? (o => o.copy(me().pos).add(new V3(0, 1, 0))) : t === 'front' ? (o => { const d = look(); return o.copy(me().pos).add(new V3(0, 1.25, 0)).addScaledVector(d, .8); }) : (o => o.copy(me().pos).add(new V3(0, 1, 0))), few(130), { life: .5, area: t === 'front' ? .45 : t === 'nano' ? .45 : 1.3, bend: .5 }); say(`${word}를 펼쳤어요`);
 	}
-	function crackShield() { hum(.7, 110); c.noise(.25, 'highpass', 3000, .3, .5); flow.off(me().pos.clone().add(new V3(0, 1.1, 0)), null, few(90), { speed: 5 }); kit.ring(me().pos.clone().add(new V3(0, 1, 0)), 3, { life: .4 }); sh.type = null; sh.hp = 0; say('방패가 깨졌어요'); }
+	function crackShield() { hum(.7, 110); c.noise(.25, 'highpass', 3000, .3, .5); flow.off(me().pos.clone().add(new V3(0, 1.1, 0)), null, few(90), { speed: 5 }); kit.ring(me().pos.clone().add(new V3(0, 1, 0)), 3, { life: .4 }); sh.type = null; sh.hp = 0; say('방패가 깨졌어요'); aide.say('shieldgone', ['방패가 깨졌어요!', '방패 없음. 다시 펼치세요.'], { p: 3, gap: 6 }); }
 	// d: the damage on its way to the player, from: where it comes from (or null). Returns what is left
 	function absorb(d, from) {
-		const p = me(); alerts.push({ from: from ? from.clone() : null, t: 0 }); if (alerts.length > 6) alerts.shift(); if (!W || !want() || W.front < .8 || !(d > 0)) return d;
+		const p = me(); alerts.push({ from: from ? from.clone() : null, t: 0 }); if (alerts.length > 6) alerts.shift(); if (!W || !want() || W.front < .8 || !(d > 0)) return d; tint(kill.on); if (ults.some(u => u.mine)) return 0; warned(from, d);
+		if (from && dodge(from, d)) return 0;
 		const o = p.pos.clone().add(new V3(0, 1.2, 0)), dir = from ? from.clone().sub(o).normalize() : null, pvp = c.online?.on && game.pvp && game.time - game.pvp.t < .3;
 		if (drones.length && from && R() < .18) { const q = drones[R() * drones.length | 0]; q.hp -= d * 2; arcs.bolt(q.p, o, { w: .01, life: .15 }); return 0; } // one of them throws itself in the way
 		if (sh.type && !(sh.type === 'front' && dir && dir.dot(new V3(Math.sin(p.camYaw), 0, Math.cos(p.camYaw))) < .2)) {
-			const take = Math.min(sh.hp, d); sh.hp -= take; d -= take; const q = dir ? o.clone().addScaledVector(dir, sh.type === 'bubble' ? 1.5 : .7) : o; if (sh.type === 'bubble') W.dome?.hit(q); for (let i = 0; i < 3; i++) c.spark(q, new V3(R() - .5, R(), R() - .5).multiplyScalar(4), VIOLET); c.tone(900 + R() * 300, .07, 'triangle', .04); if (sh.type === 'nano') flow.off(q, dir, few(10), { speed: 2.5, life: .5 });
+			const take = Math.min(sh.hp, d); sh.hp -= take; d -= take; const q = dir ? o.clone().addScaledVector(dir, sh.type === 'bubble' ? 1.5 : .7) : o; if (sh.type === 'bubble') W.dome?.hit(q); for (let i = 0; i < 3; i++) c.spark(q, new V3(R() - .5, R(), R() - .5).multiplyScalar(4), HUE()); c.tone(900 + R() * 300, .07, 'triangle', .04); if (sh.type === 'nano') flow.off(q, dir, few(10), { speed: 2.5, life: .5 });
 			if (sh.hp <= 0) crackShield(); if (d <= .01) return 0;
 		}
-		const left = d * (pvp ? .55 : .25); if (!S.infSuitEnergy) energy = Math.max(0, energy - d * .12);
+		const left = d * (pvp ? .4 : .12) * (kill.on ? .4 : 1); if (!S.infSuitEnergy) energy = Math.max(0, energy - d * .06);
 		const q = dir ? o.clone().addScaledVector(dir, .25) : W.spot(); if (S.view !== 'first') { W.suit.hole(q, clamp(.05 + d * .0016, .06, .16)); flow.off(q, dir, few(8 + Math.min(30, d * .5)), { speed: 3.2 }); } else flow.off(camera.position.clone().addScaledVector(look(), .8), null, few(8), { speed: 1.6, life: .5 });
 		return left;
 	}
 
 	// ---------------------------------------------------------------- drones
+	// what each of them adds when the owner uses a skill (the extra damage itself is in pw())
+	function assist(id, a, list) {
+		drones.forEach((q, i) => { if (q.born < .8 || droneMode === 2 && q.T || id === 'shot' && i !== side % 2 + (time * 7 | 0) % Math.max(1, drones.length - 1)) return; at(.03 + i * .06, () => {
+			if (q.hp <= 0 || !W) return; if (id === 'shot') { if (!a?.hit) return; arcs.bolt(q.p, a.at, { w: .012, life: .13, jag: .1 }); }
+			else if (id === 'dart') { const T = list?.length ? list[(i + 3) % list.length].o : a?.h.npc || a?.h.car || a?.h.remote || null, e = T ? chest(T) : a.at; throwIt('dart', q.p, new V3(R() - .5, .9, R() - .5).normalize(), e, T); }
+			else { kit.ring(q.p, 9, { life: .5 }); const g = c.groundY(q.p.x, q.p.z); arcs.bolt(q.p, new V3(q.p.x, g, q.p.z), { w: .02, life: .25, forks: 2 }); area(new V3(q.p.x, g + .5, q.p.z), 9, 'drone', 160, 120); }
+		}); });
+	}
+	const foePlayer = r => !guarded(r) && (HUNT_ALL_PLAYERS || !!(game.pvp?.id === r.id && game.time - game.pvp.t < 90)); // the one rule for everything that attacks by itself
+	function prey(d) { // free hunt: the nearest one nobody else is after
+		const p = me(), taken = new Set(drones.map(q => q.T).filter(Boolean)); let best = null, bs = 95;
+		const go = (o, k) => { if (taken.has(o)) return; const l = o.pos.distanceTo(p.pos); if (l > 95) return; const v = o.pos.distanceTo(d.p) * .7 + k; if (v < bs) { bs = v; best = o; } };
+		for (const n of npcs) if (!n.dead && !n.held && !n.fly) go(n, n.hostile > 0 || n.cop || n.boss ? -40 : 6); for (const o of cars) if (!o.wrecked && o !== p.car && !o.owned && !o.fly) go(o, o.police ? -25 : 12); if (c.online?.on) for (const r of c.online.remotes()) if (!gone_(r) && foePlayer(r)) go(r, -50); return best;
+	}
+	const isCar = o => cars.includes(o), isMate = o => !!o.s && !!o.id && !isCar(o);
+	function zap(d, o, at_) { d.cool = (kill.on ? .14 : .3) + R() * .06; arcs.bolt(d.p, at_, { w: .015, life: .14, jag: .1, forks: 1 }); kit.flash(at_, .4, .1); crack(vol(d.p, 120) * .22, 1.5); if (isMate(o)) hurtMate(o, PVP.drone); else if (isCar(o)) hurtCar(o, 26); else hurtMan(o, 70, d.f, 2.5); netShot('z', d.p, at_); }
 	function dronesTick(dt) {
-		const p = me(), on = active(), threats = droneAI ? marks.filter(m => m.threat >= 2 || m.o === focus && !m.o.dead && m.kind !== 'car') : [], a = !droneAI && on ? aim(90) : null, orb = S.view === 'first' ? 4.4 : 2.4;
-		for (let i = drones.length - 1; i >= 0; i--) {
-			const d = drones[i]; if (d.hp <= 0 || !want()) { flow.off(d.p, null, few(50), { speed: 4 }); if (d.hp <= 0) { kit.burst(d.p, 2, c.groundY, .5); crack(.6); say('드론이 부서졌어요'); } d.o.removeFromParent(); drones.splice(i, 1); continue; }
-			d.born += dt; d.cool -= dt; const w = time * .9 + i * 2.1, L = look(), back = Math.max(0, -(Math.sin(w) * L.x + Math.cos(w) * L.z)), base = droneAI ? p.pos.clone().add(new V3(Math.sin(w) * orb, orb - .3 + back * 1.1 + Math.sin(time * 2 + i) * .25, Math.cos(w) * orb)) : p.pos.clone().add(new V3(0, 2.0, 0)).addScaledVector(L, 3).addScaledVector(rightOf(L), (i - 1) * 2.3 || .4);
-			let T = null; if (droneAI && on) { let bd = 40; for (const m of threats) { const q = m.o.pos.distanceTo(p.pos) - m.threat * 6; if (q < bd && !(m.kind === 'player' && guarded(m.o))) { bd = q; T = m; } } if (T) base.lerp(chest(T.o).add(new V3(Math.sin(w) * 5, 3, Math.cos(w) * 5)), .55); }
-			const to = base.sub(d.p), l = to.length(); if (l > 60) { d.p.copy(p.pos).y += 3; d.v.set(0, 0, 0); } else { d.v.lerp(to.multiplyScalar(3.2).addScaledVector(p.vel, fly.on ? .9 : .3), 1 - Math.exp(-5 * dt)); d.p.addScaledVector(d.v, dt); } d.p.y = Math.max(d.p.y, c.groundY(d.p.x, d.p.z) + .8);
-			const e = T ? chest(T.o) : a ? a.at : null; d.f.lerp(e ? e.clone().sub(d.p).normalize() : L, 1 - Math.exp(-9 * dt)).normalize(); d.o.visible = true; d.o.position.copy(d.p); d.o.quaternion.setFromUnitVectors(new V3(0, 0, 1), d.f); d.o.scale.setScalar(2 * smooth(.25, .8, d.born) * smooth(1.3, 2.6, d.p.distanceTo(camera.position))); // folds up small rather than fill the picture
-			if (d.cool > 0 || d.born < .8 || !on) continue;
-			if (T && d.p.distanceTo(e) < 26 && c.wall(d.p, d.f, 26) > d.p.distanceTo(e) - .5) { d.cool = .45; arcs.bolt(d.p, e, { w: .014, life: .14, jag: .1 }); kit.flash(e, .35, .1); crack(.25, 1.5); if (T.kind === 'npc') hurtMan(T.o, 28, d.f, 2); else if (T.kind === 'car') hurtCar(T.o, 12); else hurtMate(T.o, PVP.drone); netShot('z', d.p, e); }
-			else if (a && mouse.left && a.hit) { d.cool = .45; arcs.bolt(d.p, a.at, { w: .014, life: .14, jag: .1 }); crack(.25, 1.5); if (a.h.kind === 'npc') hurtMan(a.h.npc, 28, d.f, 2); else if (a.h.kind === 'car') hurtCar(a.h.car, 18); else if (a.h.kind === 'remote') hurtMate(a.h.remote, PVP.drone); }
+		const p = me(), on = active(), worn = want(), L = look(), rt = rightOf(L), threats = droneMode === 0 ? marks.filter(m => m.threat >= 2 && !gone_(m.o) || m.o === focus && !gone_(m.o) && m.kind !== 'car') : [], a = droneMode === 1 && on ? aim(110) : null, orb = S.view === 'first' ? 4.4 : 2.6, n = drones.length, fast = fly.on && fly.speed > 45;
+		for (let i = n - 1; i >= 0; i--) {
+			const d = drones[i]; d.born += dt; d.cool -= dt;
+			if (!worn) { d.back = (d.back || 0) + dt; const e = p.pos.clone().add(new V3(0, 1.2, 0)); d.p.lerp(e, 1 - Math.exp(-(4 + d.back * 9) * dt)); if (d.p.distanceTo(e) < 1.1 || d.back > 1.3 || W.front <= .05) { flow.to(d.p, o => o.copy(e), few(40), { life: .3, area: .2 }); d.o.removeFromParent(); drones.splice(i, 1); continue; } }
+			else if (d.hp <= 0) { flow.off(d.p, null, few(50), { speed: 4 }); kit.burst(d.p, 2, c.groundY, .5); crack(.6); say('드론이 부서졌어요'); aide.say('dronelost', ['드론 한 대를 잃었어요.', '드론이 부서졌어요.'], { p: 2, gap: 8 }); d.o.removeFromParent(); drones.splice(i, 1); continue; }
+			else {
+				d.hp = Math.min(420, d.hp + 6 * dt); const w = time * .9 + i * 6.283 / Math.max(3, n), back = Math.max(0, -(Math.sin(w) * L.x + Math.cos(w) * L.z)); let T = null, base;
+				if (droneMode === 2 && on) { if ((d.seekT -= dt) <= 0 || d.T && gone_(d.T)) { d.seekT = .35 + R() * .2; if (!d.T || gone_(d.T) || d.T.pos.distanceTo(p.pos) > 110) d.T = prey(d); } T = d.T; } else d.T = null;
+				if (droneMode === 0 && on) { let bd = 60; for (const m of threats) { const q = m.o.pos.distanceTo(p.pos) - m.threat * 6 - (m.o === tgt ? 25 : 0); if (q < bd && !(m.kind === 'player' && guarded(m.o))) { bd = q; T = m.o; } } }
+				if (T && droneMode === 2) { const e = chest(T), z = time * 2.1 + i * 2; base = e.add(new V3(Math.sin(z) * 6, 3.5 + Math.sin(z * 1.7) * 1.5, Math.cos(z) * 6)); }
+				else if (fast) { const row = Math.floor(i / 2) + 1, s = i % 2 ? -1 : 1; base = p.pos.clone().add(new V3(0, 1.5 + (i === 4 ? 1.4 : 0), 0)).addScaledVector(L, i === 4 ? -1.5 : -1.6 * row).addScaledVector(rt, i === 4 ? 0 : s * 2 * row); }
+				else if (droneMode === 1) base = p.pos.clone().add(new V3(0, 2.0 + (i % 2) * .7, 0)).addScaledVector(L, 3).addScaledVector(rt, (i - (n - 1) / 2) * 1.9 || .4);
+				else { base = p.pos.clone().add(new V3(Math.sin(w) * orb, orb - .4 + back * 1.1 + Math.sin(time * 2 + i) * .25, Math.cos(w) * orb)); if (T) base.lerp(chest(T).add(new V3(Math.sin(w) * 5, 3, Math.cos(w) * 5)), .55); }
+				if (fast && !(droneMode === 2 && T)) { (d.rel ||= d.p.clone().sub(p.pos)).lerp(base.sub(p.pos), 1 - Math.exp(-7 * dt)); if (d.rel.length() > 14) d.rel.setLength(14); d.p.copy(p.pos).add(d.rel); d.v.copy(p.vel); } // in formation behind the blades, at any speed
+				else { d.rel = null; const to = base.sub(d.p), l = to.length(); if (l > 160) { d.p.copy(p.pos).y += 3; d.v.set(0, 0, 0); } else { to.multiplyScalar(3.2); if (to.length() > 60) to.setLength(60); d.v.lerp(to.addScaledVector(p.vel, droneMode === 2 && T ? 0 : fly.on ? .9 : .3), 1 - Math.exp(-6 * dt)); d.p.addScaledVector(d.v, dt); } d.p.y = Math.max(d.p.y, c.groundY(d.p.x, d.p.z) + .8); }
+				const e = T ? chest(T) : a ? a.at : null; d.f.lerp(e ? e.clone().sub(d.p).normalize() : L, 1 - Math.exp(-9 * dt)).normalize();
+				if (d.cool <= 0 && d.born > .8 && on) { const l = T ? d.p.distanceTo(e) : 0; if (T && l < 34) { if (c.wall(d.p, e.clone().sub(d.p).normalize(), l) > l - 1.2) zap(d, T, e); else d.cool = .2; } else if (a && mouse.left && a.hit) { d.cool = kill.on ? .15 : .32; const o = a.h.npc || a.h.car || a.h.remote; if (o) zap(d, o, a.at); else arcs.bolt(d.p, a.at, { w: .014, life: .14, jag: .1 }); } }
+			}
+			d.o.visible = d.born > 0; d.o.material = kit.mats(W.kl > .9); d.o.position.copy(d.p); d.o.quaternion.setFromUnitVectors(new V3(0, 0, 1), d.f); d.o.scale.setScalar(Math.max(.01, 2 * smooth(.25, .8, d.born) * smooth(1.3, 2.6, d.p.distanceTo(camera.position)))); // folds up small rather than fill the picture
+			if (kill.on && R() < dt * 5) arcs.bolt(d.p, d.p.clone().add(new V3(R() - .5, R() - .5, R() - .5)), { w: .005, life: .12 });
 		}
 	}
 
-	// ---------------------------------------------------------------- what is round about, for the helmet, the darts and the drones; four times a second
+	// ---------------------------------------------------------------- what is round about: for the helmet, the assistant, the darts and the drones; four times a second
+	const stateOf = n => n.down ? '쓰러짐' : n.hostile > 0 ? '공격 중' : n.flee > 0 ? '도망 중' : n.phone ? '통화 중' : n.armed && !n.armHurt ? '무기 있음' : '';
+	const near_ = far => { const p = me().pos, L = []; for (const n of npcs) if (!n.dead && !n.fly) { const d = n.pos.distanceTo(p); if (d < far) L.push({ kind: 'npc', o: n, d }); } for (const o of cars) if (!o.wrecked && !o.fly && o !== me().car) { const d = o.pos.distanceTo(p); if (d < far) L.push({ kind: 'car', o, d }); } return L; };
 	function scan() {
-		const p = me(), eye = p.pos.clone().add(new V3(0, 1.5, 0)), L = [], far = 75; count = { people: 0, cars: 0, police: 0, threat: 0 }; const seen = o => { const q = chest(o).sub(eye), l = q.length(); return l < 2 || c.wall(eye, q.divideScalar(l), l) > l - 1; };
-		for (const n of npcs) { if (n.dead || !n.model.visible) continue; const d = n.pos.distanceTo(p.pos); if (d > far) continue; count.people++; const th = n.hostile > 0 || n.boss ? 3 : n.cop ? game.wanted ? 2 : 1 : 0; if (th === 1 || th === 2 || n.cop) count.police++; if (th >= 2) count.threat++; L.push({ kind: 'npc', o: n, d, threat: th, name: n.boss ? '두목' : n.cop ? '경찰' : n.hostile > 0 ? '적' : '사람', hp: clamp(n.hp / (n.maxHp || Math.max(100, n.boss ? 400 : 100)), 0, 1) }); }
-		for (const o of cars) { if (o.wrecked || o === p.car || o.obj.visible === false) continue; const d = o.pos.distanceTo(p.pos); if (d > far + 25) continue; count.cars++; if (o.police) { count.police++; } const th = o.police ? game.wanted ? 2 : 1 : 0; if (th >= 2) count.threat++; L.push({ kind: 'car', o, d, threat: th, name: o.police ? '경찰차' : '차', hp: clamp(o.health / 100, 0, 1) }); }
-		if (c.online?.on) for (const r of c.online.remotes()) { const d = r.pos.distanceTo(p.pos); if (r.s?.d || d > 160) continue; const foe = game.pvp?.id === r.id && game.time - game.pvp.t < 12; if (foe) count.threat++; L.push({ kind: 'player', o: r, d, threat: foe ? 3 : 0, name: r.name, mate: c.friendly(r), hp: clamp((r.hp ?? 100) / 100, 0, 1) }); }
-		L.sort((a, b) => b.threat * 40 - b.d - (a.threat * 40 - a.d)); marks = []; let look_ = 0; for (const m of L) { if (marks.length >= 14) break; if (m.threat < 2 && look_++ > 22) break; m.clear = seen(m.o); if (m.clear || m.threat >= 2) marks.push(m); }
+		const p = me(), eye = p.pos.clone().add(new V3(0, 1.5, 0)), L = [], up = Math.max(0, eye.y - c.groundY(eye.x, eye.z)), far = 80 + Math.min(140, up * 1.4); count = { people: 0, cars: 0, police: 0, threat: 0, players: 0 }; const seen = o => { const q = chest(o).sub(eye), l = q.length(); return l < 2 || c.wall(eye, q.divideScalar(l), l) > l - 1.6; }; // the higher, the further it looks
+		for (const n of npcs) { if (n.dead || n.model.parent !== scene) continue; const d = n.pos.distanceTo(p.pos); if (d > far) continue; count.people++; const th = n.hostile > 0 || n.boss ? 3 : n.cop ? game.wanted ? 2 : 1 : 0; if (n.cop) count.police++; if (th >= 2) count.threat++; const full = n.maxHp || Math.max(100, n.full_ = Math.max(n.full_ || 0, n.hp)); L.push({ kind: 'npc', o: n, d, threat: th, name: n.boss ? '두목' : n.cop ? '경찰' : n.medic ? '구급대원' : n.gang ? '조직원' : n.hostile > 0 ? '적' : '시민', state: stateOf, full }); }
+		for (const o of cars) { if (o.wrecked || o === p.car || o === grab?.o) continue; const d = o.pos.distanceTo(p.pos); if (d > far + 25) continue; count.cars++; if (o.police) count.police++; const th = o.police ? game.wanted ? 2 : 1 : 0; if (th >= 2) count.threat++; L.push({ kind: 'car', o, d, threat: th, name: o.police ? '경찰차' : o.V.name || '차', full: 100, state: q => `${Math.round(Math.hypot(q.vel?.x || 0, q.vel?.y || 0) * 3.6)} km/h · ${q.ownIdx != null ? '내 차' : q.driver ? '운전 중' : '빈 차'}` }); }
+		if (c.online?.on) for (const r of c.online.remotes()) { const d = r.pos.distanceTo(p.pos); if (r.s?.d || d > 260) continue; count.players++; const foe = foePlayer(r) && game.pvp?.id === r.id && game.time - game.pvp.t < 20; if (foe) count.threat++; L.push({ kind: 'player', o: r, d, threat: foe ? 3 : 0, name: r.name, mate: c.friendly(r), full: 100 }); }
+		for (const m of L) m.sc = m.d - m.threat * 40 - (m.kind === 'player' ? 60 : 0) - (time - (wounds.get(m.o) ?? -99) < 6 ? 30 : 0); L.sort((a, b) => a.sc - b.sc); marks = []; let tried = 0; for (const m of L) { if (marks.length >= 26 || tried > (mob ? 30 : 44)) break; if (m.threat < 2 && m.kind !== 'player') tried++; m.clear = seen(m.o); if (m.clear || m.threat >= 2 || m.kind === 'player') marks.push(m); }
+		for (const [o, t] of wounds) if (time - t > 20 || gone_(o)) wounds.delete(o);
+	}
+	const hpOf = m => m.kind === 'car' ? m.o.health : m.kind === 'player' ? m.o.hp ?? 100 : m.o.hp;
+
+	// ---------------------------------------------------------------- the assistant: picks the enemy, dodges, warns. Its voice is in bronte.js
+	const SIDE = ['앞', '오른쪽 앞', '오른쪽', '오른쪽 뒤', '뒤', '왼쪽 뒤', '왼쪽', '왼쪽 앞'];
+	const sideOf = q => { const p = me(), w = p.camYaw - Math.atan2(q.x - p.pos.x, q.z - p.pos.z); return SIDE[Math.round((((w % 6.2832) + 6.2832) % 6.2832) / .7854) % 8]; };
+	let wasT = null, low = 0, aideT = 0, lastHp = 100, lastWanted = 0, met = new Map(), hello = 0, attackT = -99;
+	function assess() { // the most dangerous one; it stays with him until he is down
+		if (!aide.on() || !active()) { tgt = null; return; } const cold = kill.on;
+		if (tgt && gone_(tgt)) { aide.say('down', cold ? ['제거.', '다음.', '하나 지웠어요.'] : ['제압했어요. 다음으로 가요.', '한 명 끝났어요.', '표적 정리됐어요.'], { gap: 5 }); tgt = null; }
+		let best = null, bs = 12; for (const m of marks) { if (gone_(m.o) || m.threat < 2 || m.kind === 'player' && !foePlayer(m.o)) continue; const v = m.threat * 22 - m.d * .45 + (m.o === tgt ? 16 : 0) + (m.o === focus ? 10 : 0) + (m.clear ? 12 : -14) + (m.kind === 'player' ? 14 : 0) + (m.o.boss ? 18 : 0) - (m.kind === 'car' ? 8 : 0); if (v > bs) { bs = v; best = m; } }
+		const o = best?.o || null; if (o !== tgt) { tgt = o; if (o && o !== wasT) { const d = Math.round(best.d / 5) * 5; aide.say('target', cold ? [`표적. ${sideOf(o.pos)}, ${d}미터.`, `${sideOf(o.pos)}. 지웁니다.`] : [`${sideOf(o.pos)}, ${best.name}, ${d}미터.`, `${best.name} 조준했어요. ${sideOf(o.pos)}.`, `다음 표적은 ${sideOf(o.pos)} ${best.name}예요.`], { p: 2, gap: 6 }); wasT = o; } }
+	}
+	function warned(from) { attackT = time; if (!from) return; const s = sideOf(from); if (s.includes('뒤')) aide.say('behind', kill.on ? ['뒤.', '등 뒤에 있어요.'] : ['뒤에서 공격해요!', '등 뒤 조심하세요!', `${s}에서 쏴요!`], { p: 3, gap: 7 }); }
+	// a quick step to the side. Never into a wall or off a roof, and to the side the player is already going
+	function dodge(from) {
+		if (S.aideDodge === false || !aide.on() || ev.cool > 0 || ev.t > 0 || dashS.t > 0 || !active() || !S.infSuitEnergy && energy < 6) return false; const p = me(), m = auto.on ? auto.m : c.move(), v = p.pos.clone().sub(from).setY(0); if (v.length() < .1) v.set(1, 0, 0); v.normalize();
+		const s = new V3(-v.z, 0, v.x), rt = new V3(-Math.cos(p.camYaw), 0, Math.sin(p.camYaw)), f = new V3(Math.sin(p.camYaw), 0, Math.cos(p.camYaw)), way = rt.multiplyScalar(m.s).addScaledVector(f, m.f); let k = way.length() > .25 ? Math.sign(way.dot(s)) || 1 : R() < .5 ? 1 : -1; const LEN = 4.2;
+		const free = d => { for (const h of [.5, 1.4]) if (c.wall(p.pos.clone().add(new V3(0, h, 0)), d, LEN + .8) < LEN + .7) return false; if (fly.on) return true; const e = p.pos.clone().addScaledVector(d, LEN); return Math.abs(c.floorAt(e.x, e.z, p.pos.y + .3) - p.pos.y) < 1; };
+		let d = null; for (const q of [s.clone().multiplyScalar(k), s.clone().multiplyScalar(-k), fly.on ? new V3(0, 1, 0) : null]) if (q && free(q)) { d = q; break; } if (!d) return false; // nowhere to go: the shield and the plates take it
+		ev.t = .16; ev.d = d; ev.cool = kill.on ? .45 : 1.1; if (!S.infSuitEnergy) energy = Math.max(0, energy - 3); tint(kill.on); for (let i = 0; i < 3; i++) { const a = W.spot(); arcs.bolt(a, a.clone().addScaledVector(d, 3 + R()), { w: .014, life: .22, jag: .12 }); } if (S.view !== 'first') flow.off(() => W.spot(), d.clone().negate(), few(24), { speed: 2.4, life: .4 }); c.noise(.16, 'bandpass', 1300, .12, .5);
+		aide.say('dodge', kill.on ? ['느려요.', '빗나갔어요.'] : ['피했어요.', '옆으로 비켰어요.', '스쳐 갔어요.', '제가 피했어요.'], { gap: 9 }); return true;
+	}
+	function foresee() { // cars that rush in, and what other players send this way
+		if (ev.cool > 0 || S.aideDodge === false) return; const p = me(), low_ = p.pos.y - c.groundY(p.pos.x, p.pos.z) < 2.5;
+		if (low_) for (const o of cars) { if (o === grab?.o || o.fly || o.wrecked || !o.vel) continue; const x = p.pos.x - o.pos.x, z = p.pos.z - o.pos.z, d = Math.hypot(x, z); if (d > 26) continue; const vx = o.vel.x - (p.vel.x || 0), vz = o.vel.y - (p.vel.z || 0), v = Math.hypot(vx, vz); if (v < 7) continue; const t = (x * vx + z * vz) / (v * v); if (t < 0 || t > .55) continue; if (Math.hypot(x - vx * t, z - vz * t) < (o.V.W || 2) / 2 + .7 && dodge(o.pos)) return; }
+		for (const q of shots) if (!q.mine) { const v = p.pos.clone().setY(p.pos.y + 1).sub(q.p), d = v.length(); if (d < q.F.v * .28 && v.dot(q.d) / d > .94 && dodge(q.p)) return; }
+	}
+	function talk(dt) { // twice a second, with the suit or without: what is worth a word
+		if ((aideT -= dt) > 0) return; aideT = .5; const p = me(); if (!aide.on() || p.dead || !game.started && game.started !== undefined) return; const on = active(), P = p.car?.pos || p.pos;
+		if (!hello) { hello = 1; if (!want()) aide.say('hello', ['브론테예요. 옆에서 듣고 있을게요.', '브론테 연결됐어요. 오늘도 같이 가요.'], { gap: 1e9 }); }
+		if (game.wanted > lastWanted) aide.say('wanted', game.wanted > 3 ? [`수배 ${game.wanted}단계예요. 크게 몰려와요.`] : [`경찰이 쫓아와요. 수배 ${game.wanted}단계예요.`, `수배 ${game.wanted}단계. 경찰을 조심하세요.`], { p: 2, gap: 14 }); else if (!game.wanted && lastWanted) aide.say('clear', ['수배가 풀렸어요.', '경찰을 따돌렸어요.'], { p: 2, gap: 10 }); lastWanted = game.wanted;
+		if (S.health < 30 && lastHp >= 30) aide.say('hp', on ? ['체력이 위험해요. 9번으로 수리하세요.', '많이 다쳤어요. 수리가 필요해요.'] : ['체력이 얼마 없어요. 치료하세요.', '많이 다쳤어요. 병원에 들르세요.'], { p: 3, gap: 25 }); else if (!on && S.health < lastHp - 12) aide.say('hit', ['공격받고 있어요!', '누가 공격해요. 피하세요!'], { p: 3, gap: 20 }); lastHp = S.health;
+		if (p.car && !p.car.V.dev && p.car.health < 35) aide.say('carhp', ['차가 곧 터져요. 내리세요!', '차가 많이 부서졌어요.'], { p: 3, gap: 30 }); if (p.car && p.car.fuel < 8) aide.say('fuel', ['연료가 얼마 안 남았어요.', '주유소에 들르는 게 좋겠어요.'], { gap: 120 });
+		if (c.online?.on) for (const r of c.online.remotes()) { if (gone_(r)) continue; const d = r.pos.distanceTo(P); if (d < 70 && time - (met.get(r.id) ?? -1e9) > 180 && aide.say('player', [`근처에 ${r.name}님이 있어요. 체력 ${Math.round(r.hp ?? 100)}.`, `${r.name}님이 ${Math.round(d / 5) * 5}미터 앞이에요.`.replace('앞', sideOf(r.pos))], { p: 2, gap: 20 })) { met.set(r.id, time); break; } }
+		if (!on) { let b = null, bd = 40; for (const n of npcs) if (!n.dead && n.hostile > 0 && !n.cop) { const d = n.pos.distanceTo(P); if (d < bd) { bd = d; b = n; } } if (b) aide.say('foe', [`${sideOf(b.pos)}에 무장한 사람이 있어요.`, `조심하세요. ${sideOf(b.pos)}, ${Math.max(5, Math.round(bd / 5) * 5)}미터에 적이에요.`], { p: 2, gap: 30 }); return; }
+		if (energy < 20 && !S.infSuitEnergy) aide.say('energy', ['에너지가 부족해요.', '에너지 20퍼센트 아래예요. 잠깐 쉬어요.'], { p: 2, gap: 22 }); if (sh.type && sh.hp / sh.max < .25) aide.say('shield', ['방패가 곧 깨져요.', '방패가 얼마 못 버텨요.'], { p: 2, gap: 18 });
+		if (ult >= 100 && !low) { low = 1; aide.say('ult', kill.on ? [`${ULT[1]}. 준비됐어요.`] : [`${ULT[0]}, 준비됐어요.`, '궁극기를 쓸 수 있어요.'], { p: 2, gap: 5 }); } else if (ult < 100) low = 0;
+		if (count.threat > 4) aide.say('many', ['적이 많아요. 드론과 유도탄을 쓰세요.', `적이 ${count.threat}명이에요. 넓게 쓸어요.`], { p: 2, gap: 40 }); if (!count.threat && time - attackT > 8 && time - attackT < 9) aide.say('calm', ['주변이 조용해졌어요.', '더는 적이 없어요.'], { gap: 40 });
 	}
 
 	// ---------------------------------------------------------------- flight. Takes over updatePlayerFoot() while in the air or dashing; true when it did
-	const V = new V3();
+	const V = new V3(), D_ = new V3();
+	// far steps at jet speed: a ray looks for the first wall, so that nothing is flown through
+	function sweep(p, v, len) { D_.copy(v).normalize(); const f = c.floorAt(p.pos.x, p.pos.z, p.pos.y + .3), room = p.pos.y - f; if (D_.y < 0 && -D_.y * len > room) { D_.y = -room / len; D_.normalize(); } let t = len; const s = new V3(-D_.z, 0, D_.x).normalize(); for (const [h, k] of mob ? [[1, 0]] : [[.3, 0], [1.6, 0], [1, .4], [1, -.4]]) t = Math.min(t, c.wall(p.pos.clone().addScaledVector(s, k).add(new V3(0, h, 0)), D_, len + 1) - .9); t = clamp(t, 0, len); p.pos.addScaledVector(D_, t); return t; }
 	function foot(dt) {
-		const p = me(); if (!active()) { if (fly.on) { fly.on = false; p.onGround = false; } dashS.t = 0; return false; }
-		const m = c.move(), up = keys.has(' '), down = keys.has('c');
-		if (!fly.on && pressed.has(' ')) { pressed.delete(' '); if (tired) { say('!에너지가 차면 다시 날 수 있어요'); return false; } fly.on = true; p.swim = false; p.vel.y = Math.max(p.vel.y, 7); p.pos.y += .06; kit.ring(p.pos.clone().add(new V3(0, .15, 0)), 3.4, { life: .45, b: .8 }); c.noise(.2, 'lowpass', 500, .5, .5); if (!told) { told = true; c.toast(c.touch() ? '상승·하강으로 높이를 바꾸고, 가속을 켜면 보는 쪽으로 빠르게 날아요' : 'SPACE 상승 · C 하강 · W로 보는 쪽으로 날기 · SHIFT 가속'); } }
-		if (!fly.on && !(dashS.t > 0)) return false;
-		c.prepare(p); const L = new V3(Math.sin(p.camYaw) * Math.cos(p.camPitch), Math.sin(p.camPitch), Math.cos(p.camYaw) * Math.cos(p.camPitch)), r = new V3(-Math.cos(p.camYaw), 0, Math.sin(p.camYaw)), boost = fly.on && m.run && m.f > .2 && !tired, v = p.vel;
-		if (dashS.t > 0) { dashS.t -= dt; v.copy(dashS.d).multiplyScalar(dashS.t > 0 ? 44 : fly.on ? 22 : 7); if (!fly.on) v.y = Math.min(v.y, 0) - 3; area(p.pos.clone().add(new V3(0, 1, 0)), 2.6, 'dash', 140, 70, dashS.hit); }
+		const p = me(); if (!active()) { if (fly.on) { fly.on = false; p.onGround = false; } dashS.t = ev.t = 0; fly.gas = 0; return false; } tint(kill.on);
+		const m = auto.on ? auto.m : c.move(), up = auto.on ? auto.up : keys.has(' '), down = auto.on ? auto.down : keys.has('c');
+		if (!fly.on && (auto.on ? auto.up : pressed.has(' '))) { pressed.delete(' '); if (tired) { say('!에너지가 차면 다시 날 수 있어요'); return false; } fly.on = true; fly.gas = fly.hold = 0; p.swim = false; p.vel.y = Math.max(p.vel.y, 9); p.pos.y += .06; kit.ring(p.pos.clone().add(new V3(0, .15, 0)), 3.4, { life: .45, b: .8 }); c.noise(.2, 'lowpass', 500, .5, .5); if (!told) { told = true; c.toast(c.touch() ? '가속을 켜고 스틱을 밀면 계속 빨라져요 · 당기면 바로 멈춰요' : 'SHIFT를 누르고 있으면 계속 빨라져요 · S 급정지 · SPACE 상승 · C 하강'); } }
+		if (!fly.on && !(dashS.t > 0) && !(ev.t > 0)) return false;
+		c.prepare(p); const L = new V3(Math.sin(p.camYaw) * Math.cos(p.camPitch), Math.sin(p.camPitch), Math.cos(p.camYaw) * Math.cos(p.camPitch)), r = new V3(-Math.cos(p.camYaw), 0, Math.sin(p.camYaw)), boost = fly.on && m.run && m.f > -.2 && !tired, v = p.vel, MAX = top(); let braking = false;
+		if (dashS.t > 0) { dashS.t -= dt; v.copy(dashS.d).multiplyScalar(dashS.t > 0 ? Math.max(fly.on ? 90 : 56, fly.gas) : fly.on ? Math.max(24, fly.gas) : 7); if (!fly.on) v.y = Math.min(v.y, 0) - 3; area(p.pos.clone().add(new V3(0, 1, 0)), 3.2, 'dash', 300, 160, dashS.hit); }
+		else if (!fly.on) v.y = Math.min(v.y, 0) - 8 * dt; // a side step on the ground
 		else {
-			const top = boost ? mob ? 78 : 95 : 30, steep = boost ? 1 : smooth(.15, .45, Math.abs(p.camPitch)); V.set(L.x, L.y * steep, L.z).multiplyScalar(m.f * (m.f < 0 ? top * .6 : top)).addScaledVector(r, m.s * (boost ? 26 : 20)); V.y += (up ? 17 : 0) - (down ? 20 : 0); if (!up && !down && !m.f) V.y += Math.sin(time * 1.7) * .16;
-			const idle = V.lengthSq() < 1; v.lerp(V, 1 - Math.exp(-(boost ? 1.7 : idle ? 2.6 : 3.2) * dt)); if (!S.infSuitEnergy) energy = Math.max(0, energy - (boost ? 13 : up ? 7 : 4) * dt);
+			// the throttle: every moment on it adds more than the last, letting go keeps the speed while flying on, S stops at once
+			const sp = v.length(), far = fly.gas > CRUISE + 12;
+			if (boost) { fly.hold += dt; fly.gas = Math.min(MAX, Math.max(fly.gas, Math.min(sp, MAX), 30) + (100 + 100 * Math.min(4, fly.hold)) * (kill.on ? 2 : 1) * dt); }
+			else { fly.hold = 0; if (m.f < -.2 && (far || sp > 60)) { braking = true; fly.gas *= Math.exp(-9 * dt); if (fly.gas < CRUISE) fly.gas = 0; } else if (!(m.f > .2) && fly.gas > 0) { fly.gas *= Math.exp(-1.5 * dt); if (fly.gas < CRUISE) fly.gas = 0; } }
+			const jet = boost || far, side = Math.max(24, fly.gas * .32), lift = Math.max(20, fly.gas * .3);
+			if (jet && !braking) V.copy(L).multiplyScalar(fly.gas).addScaledVector(r, m.s * side); else { const steep = smooth(.15, .45, Math.abs(p.camPitch)); V.set(L.x, L.y * steep, L.z).multiplyScalar(braking ? fly.gas : m.f * (m.f < 0 ? CRUISE * .6 : CRUISE)).addScaledVector(r, m.s * 26); }
+			V.y += (up ? lift : 0) - (down ? lift * 1.15 : 0); if (!up && !down && !m.f && !jet) V.y += Math.sin(time * 1.7) * .16;
+			v.lerp(V, 1 - Math.exp(-(braking ? 14 : jet ? 10 : V.lengthSq() < 1 ? 5 : 6) * dt)); // it goes where one looks, at once
+			if (!S.infSuitEnergy) energy = Math.max(0, energy - (boost ? 9 : up ? 4 : 2) * (kill.on ? .4 : 1) * dt);
 		}
+		if (braking && fly.brake <= 0 && v.length() > 90) { fly.brake = .8; kit.ring(p.pos.clone().add(new V3(0, 1, 0)).addScaledVector(L, 2), 7, { life: .4, n: L, b: 1.1 }); c.noise(.25, 'bandpass', 420, .35, .6); c.shake(.2); } fly.brake -= dt;
+		const sp0 = v.length(); let left = sp0 * dt; if (left > 4.5) left -= sweep(p, v, left - 1.2);
 		// small steps, so that no wall is passed through
-		const sp0 = v.length(), n = clamp(Math.ceil(sp0 * dt / .3), 1, 18), h = dt / n, was = new V3(), wantP = new V3(); let ground = false, slam = 0;
+		const step = sp0 > .01 ? Math.min(left, 5.4) / sp0 : 0, off = new V3(); if (ev.t > 0) { off.copy(ev.d).multiplyScalar(Math.min(dt, ev.t) / .16 * 4.2); ev.t -= dt; } const n = clamp(Math.ceil((step * sp0 + off.length()) / .3), 1, 20), h = step / n, was = new V3(), wantP = new V3(); off.divideScalar(n); let ground = false, slam = 0;
 		for (let i = 0; i < n; i++) {
-			was.copy(p.pos); p.pos.addScaledVector(v, h); wantP.copy(p.pos); const f = c.floorAt(p.pos.x, p.pos.z, was.y); if (p.pos.y <= f) { slam = Math.max(slam, -v.y); p.pos.y = f; wantP.y = f; if (v.y < 0) v.y = 0; ground = true; }
-			p.collide(.38); c.roof(p.pos, .38); const push = p.pos.clone().sub(wantP), l = push.length(); if (l > .004) { push.divideScalar(l); const into = v.dot(push); if (into < 0) { v.addScaledVector(push, -into * 1.02); if (into < -30) { c.shake(.4); c.thud(.8); for (let k = 0; k < 8; k++) c.spark(p.pos.clone().add(new V3(0, 1.2, 0)), new V3(R() - .5, R(), R() - .5).multiplyScalar(7), VIOLET); } } }
+			was.copy(p.pos); p.pos.addScaledVector(v, h).add(off); wantP.copy(p.pos); const f = c.floorAt(p.pos.x, p.pos.z, was.y); if (p.pos.y <= f) { slam = Math.max(slam, -v.y); p.pos.y = f; wantP.y = f; if (v.y < 0) v.y = 0; ground = true; }
+			p.collide(.38); c.roof(p.pos, .38); const push = p.pos.clone().sub(wantP), l = push.length(); if (l > .004) { push.divideScalar(l); const into = v.dot(push); if (into < 0) { v.addScaledVector(push, -into * 1.02); if (into < -45) { const at_ = p.pos.clone().add(new V3(0, 1.2, 0)); c.thud(.8); if (into < -140) { boomAt(at_, clamp(6 - into / 90, 7, 20), 1.2); area(at_, 8, 'land', 260, 160); } else for (let k = 0; k < 8; k++) c.spark(at_, new V3(R() - .5, R(), R() - .5).multiplyScalar(7), HUE()); c.shake(.35); fly.gas = Math.min(fly.gas, v.length() * .8); fly.hold = 0; } } }
 		}
-		const B = c.bounds; p.pos.x = clamp(p.pos.x, B.x0, B.x1); p.pos.z = clamp(p.pos.z, B.z0, B.z1); if (p.pos.y > 650) { p.pos.y = 650; v.y = Math.min(v.y, 0); }
-		const sp = v.length(), hor = Math.hypot(v.x, v.z); fly.speed = sp; if (sp > 72 && fly.boom <= 0) { fly.boom = 6; kit.ring(p.pos.clone().add(new V3(0, 1, 0)), 9, { life: .5, n: v.clone().normalize(), b: .9 }); c.boom(.35, p.pos); emit({ k: 'so', a: arr(p.pos) }); }
-		if (ground && fly.on && !up) { if (slam > 22) land(slam); if (hor < 10 || down || slam > 22) { fly.on = false; p.onGround = true; v.multiplyScalar(.35); v.y = 0; if (slam <= 22) { c.thud(.35); kit.ring(p.pos.clone().add(new V3(0, .12, 0)), 2.6, { life: .4, b: .6 }); } } else p.pos.y += .04; }
-		if (energy <= 0 && fly.on) { fly.on = false; tired = true; p.onGround = false; say('에너지가 떨어졌어요 · 내려가요'); }
-		if (dashS.t > 0 && !fly.on && ground) p.onGround = true; else if (fly.on) p.onGround = false;
+		const B = c.bounds; if (p.pos.x < B.x0 || p.pos.x > B.x1 || p.pos.z < B.z0 || p.pos.z > B.z1) { p.pos.x = clamp(p.pos.x, B.x0, B.x1); p.pos.z = clamp(p.pos.z, B.z0, B.z1); fly.gas = Math.min(fly.gas, 60); v.multiplyScalar(.2); say('!마을에서 너무 멀어졌어요 · 돌아가요'); } if (p.pos.y > 1500) { p.pos.y = 1500; v.y = Math.min(v.y, 0); }
+		const sp = v.length(), hor = Math.hypot(v.x, v.z), dir_ = v.clone().normalize(), alt_ = p.pos.y - c.groundY(p.pos.x, p.pos.z); fly.speed = sp;
+		{ const k = sp > MACH * .97 ? Math.floor(sp / (MACH * .97)) : sp > 95 ? .5 : 0; if (k > fly.mach && fly.boom <= 0) { fly.boom = .5; kit.ring(p.pos.clone().add(new V3(0, 1, 0)).addScaledVector(dir_, sp * .03), k < 1 ? 7 : 16, { life: .55, n: dir_, b: 1.1 }); c.boom(k < 1 ? .15 : .5, p.pos); if (k >= 1) { c.shake(.4); emit({ k: 'so', a: arr(p.pos) }); aide.say('mach', kill.on ? [`마하 ${k}.`] : k === 1 ? ['음속을 넘었어요.', '음속 돌파!'] : [`마하 ${k}예요.`], { p: 2, gap: 9 }); } } fly.mach = k; } // through the sound barrier, and once more at every further Mach
+		// whoever is in the way of a flying suit of metal; low and faster than sound the shock wave does it
+		if (sp > 40 && !(dashS.t > 0) && (fly.ram -= dt) <= 0) { fly.ram = .06; if (time - (ramHit.t || 0) > 1.2) { ramHit.clear(); ramHit.t = time; } if (alt_ < 5) area(p.pos.clone().add(new V3(0, 1, 0)), sp > MACH ? 8 : 2.6, 'dash', sp > 200 ? 500 : 160, sp > 200 ? 260 : 60, ramHit); }
+		const crash = sp0 > 60 ? Math.max(24, sp0 * .62) : 24; // a flat approach skims over the ground, a steep one is a landing
+		if (ground && fly.on && !up) { if (slam > crash) land(slam); if (hor < 10 && !(m.run && m.f > .2) || down && hor < 60 || slam > crash) { fly.on = false; fly.gas = 0; p.onGround = true; v.multiplyScalar(slam > crash ? .05 : .35); v.y = 0; if (slam <= crash) { c.thud(.35); kit.ring(p.pos.clone().add(new V3(0, .12, 0)), 2.6, { life: .4, b: .6 }); } } else { p.pos.y += .04; if (sp > 40 && R() < .5) for (let k = 0; k < 2; k++) c.spark(p.pos, dir_.clone().multiplyScalar(-6).add(new V3((R() - .5) * 5, 2 + R() * 3, (R() - .5) * 5)), HUE()); } }
+		if (energy <= 0 && fly.on) { fly.on = false; fly.gas = 0; tired = true; p.onGround = false; say('에너지가 떨어졌어요 · 내려가요'); }
+		if (!fly.on && ground) p.onGround = true; else if (fly.on) p.onGround = false;
 		// how the body lies: upright when hovering, head first when fast
-		const fast = smooth(9, 32, sp), f_ = V.set(Math.sin(p.camYaw), 0, Math.cos(p.camYaw)).dot(v), climb = sp > 2 ? Math.asin(clamp(v.y / sp, -1, 1)) : 0, turn = wrap(p.camYaw - p.yaw); p.yaw += turn * Math.min(1, dt * 9); fly.sweep = lerp(fly.sweep, fast, 1 - Math.exp(-5 * dt)); fly.thrust = lerp(fly.thrust, clamp(.35 + sp / 60 + (up ? .3 : 0) + (boost ? .3 : 0), 0, 1.25), 1 - Math.exp(-6 * dt));
+		const fast = smooth(9, 32, sp), f_ = V.set(Math.sin(p.camYaw), 0, Math.cos(p.camYaw)).dot(v), climb = sp > 2 ? Math.asin(clamp(v.y / sp, -1, 1)) : 0, turn = wrap(p.camYaw - p.yaw); p.yaw += turn * Math.min(1, dt * 14); fly.sweep = lerp(fly.sweep, fast, 1 - Math.exp(-5 * dt)); fly.thrust = lerp(fly.thrust, clamp(.35 + sp / 60 + (up ? .3 : 0) + (boost ? .3 : 0) + (kill.on ? .35 : 0), 0, 1.7), 1 - Math.exp(-6 * dt));
 		fly.pitch = f_ > -2 ? clamp((1.38 - climb * .9) * fast + clamp(f_ / 34, 0, .3) * (1 - fast), -.2, 2.4) : -.22; fly.roll = clamp(-turn * 2.2 - m.s * .35 * (1 - fast * .4), -.9, .9); fly.bank = lerp(fly.bank, clamp(turn * 3, -1, 1), 1 - Math.exp(-6 * dt));
 		p.k = p.run = p.aim = 0; p.punch = 0; p.reload = 0; for (const t in p.guns) p.guns[t].visible = false; p.model.userData.head.visible = S.view !== 'first'; p.model.visible = S.view !== 'first'; p.vm.group.visible = false; c.body(p); p.pose({ pitch: p.camPitch, look: S.view === 'first' ? undefined : p.camYaw, fly: { pitch: fly.pitch, roll: fly.roll, fast }, ...pose() });
 		return true;
 	}
-	function land(v) { const p = me().pos.clone(); p.y += .2; c.thud(1); boomAt(p, 7, clamp(v / 32, .8, 1.5)); area(p, 7, 'land', 130, 60); emit({ k: 'ld', a: arr(p) }); }
+	function land(v) { const p = me().pos.clone(), r = clamp(5 + v / 14, 7, 26); p.y += .2; c.thud(1); boomAt(p, r, clamp(v / 32, .8, 2)); area(p, r, 'land', 160 + v * 2, 90 + v); emit({ k: 'ld', a: arr(p), r: Math.round(r) }); }
 	const pose = () => ({ cast: castT < 1 ? castT : 0, ward: sh.type === 'front' });
 
 	// ---------------------------------------------------------------- once a step of the game
-	function press(id) { if (cool[id] > 0) return; if (id === 'drone' && drones.length >= 3) { say('!드론은 세 대까지예요'); return; } if (sh.type === id) { cool[id] = .4; raise(id); return; } if (use(id)) A[id](); }
-	function tick(dt) {
-		time += dt; const p = me(); if (!p) return; if (pressed.has('u') && right() && !p.dead && !p.car && !game.ride && !game.fight) toggle();
-		if (W || want()) gfx(); else return;
-		for (const k in cool) if (cool[k] > 0) cool[k] -= dt; netT -= dt; fly.boom -= dt; faceT -= dt; bladeT += dt; if (castT < 1) castT += dt / .52; for (const a of alerts) a.t += dt; while (alerts[0]?.t > 1.8) alerts.shift();
-		for (let i = later.length - 1; i >= 0; i--) if ((later[i].t -= dt) <= 0) { const f = later.splice(i, 1)[0].f; if (W) f(); }
-		for (let i = strikes.length - 1; i >= 0; i--) { const q = strikes[i]; if ((q.t += dt) > .75) { strikes.splice(i, 1); sky(q); } else if (R() < dt * 14) arcs.bolt(q.p.clone().add(new V3((R() - .5) * 20, 26, (R() - .5) * 20)), q.p.clone().add(new V3((R() - .5) * 14, .1, (R() - .5) * 14)), { w: .012, life: .12, k: .7 }); }
-		const on = active(); if (W && want()) {
-			energy = S.infSuitEnergy ? 100 : Math.min(100, energy + (fly.on ? 3 : 7 + (Math.hypot(p.vel?.x || 0, p.vel?.z || 0) < .6 ? 4 : 0)) * dt); if (energy > 18) tired = false; grainT -= dt; grain = S.infNano ? 100 : grainT > 0 ? grain : Math.min(100, grain + 6 * dt); if (sh.type && !S.infNano) { sh.hp -= dt * 2.5; if (sh.hp <= 0) crackShield(); }
-			if ((scanT -= dt) <= 0) { scanT = .25; if (!game.inside) scan(); else marks = []; }
-			if (on) {
-				for (const id in SKILLS) { const k = SKILLS[id][0]; if (k && (id === 'repair' ? keys.has(k) : pressed.has(k))) press(id); }
-				if (mouse.locked || mouse.noLock || mouse.pad || c.touch()) { if (mouse.left && !(cool.shot > 0) && use('shot')) A.shot(); if (mouse.right && !(cool.ray > 0) && use('ray', true)) A.ray(); }
-				c.attack(mouse.left || mouse.right);
-			} else if (fly.on) fly.on = false;
-			if (R() < dt * (fly.on ? 3 : 1.2) && !mob && S.view !== 'first') { const a = tip(R() * 2 | 0); arcs.bolt(a, a.clone().add(new V3(R() - .5, -R() * .6, R() - .5).multiplyScalar(.7)), { w: .004, life: .12, k: .7 }); } // a little discharge now and then
+	function press(id) {
+		if (cool[id] > 0) return; if (id === 'drone' && drones.length >= DRONES) { say(`!드론은 ${DRONES}대까지예요`); return; } if (sh.type === id) { cool[id] = .4; raise(id); return; }
+		if (id === 'ult' && ult < 100) { say(`!궁극기 충전 ${Math.floor(ult)}% · 적을 공격하면 빨리 차요`); return; } if (id === 'chain' && grab) { cool.chain = .35; hurl(); return; } if (use(id)) A[id]();
+	}
+	function killSet(v) {
+		if (kill.on === v) return; kill.on = v; document.body.classList.toggle('killing', v); tint(v); const o = me().pos.clone().add(new V3(0, 1, 0)); castT = 0; faceT = 1; for (const k in cool) if (v) cool[k] = Math.min(cool[k], .1);
+		for (let i = 0; i < 3; i++) at(i * .16, () => { if (!W) return; const q = me().pos.clone().add(new V3(0, 1, 0)); kit.ring(q, 7 + i * 4, { life: .6, b: 1.4 }); for (let j = 0; j < (mob ? 5 : 10); j++) { const a = R() * 6.28, b = q.clone().add(new V3(Math.sin(a) * (4 + R() * 5), 0, Math.cos(a) * (4 + R() * 5))); b.y = c.groundY(b.x, b.z); arcs.bolt(W.spot(), b, { w: .016, life: .3 + R() * .2, forks: 1 }); } });
+		flow.off(() => W.spot(), new V3(0, .5, 0), few(120), { speed: 4, life: 1 }); kit.crack(new V3(o.x, c.groundY(o.x, o.z) + .03, o.z), v ? 9 : 4); c.glow(o, HUE(), 200); c.shake(v ? .4 : .15); hum(1, v ? 62 : 200); if (v) { c.boom(.6, o); c.tone(48, 1.1, 'sawtooth', .06); at(.3, () => c.tone(96, .7, 'square', .03)); } if (sh.type) { sh.max *= v ? 2.5 : .4; sh.hp *= v ? 2.5 : .4; }
+		say(v ? '킬링 모드 · 모든 출력 한계 초과' : '킬링 모드 해제'); aide.say('kill', v ? ['킬링 모드. 제한을 모두 풉니다.', '출력 한계 해제. 남기지 않습니다.', '킬링 모드. 전부 지웁니다.'] : ['출력을 되돌렸어요. 수고했어요.', '킬링 모드를 껐어요. 이제 진정해요.'], { p: 3, gap: 1 });
+	}
+
+	// ---------------------------------------------------------------- the chain: what it holds hangs in front, then flies at whoever is meant
+	const heldPos = () => { const p = me(), L = look(), o = p.pos.clone().add(new V3(0, 1.5, 0)), d = grab.car ? 7.5 : grab.rock ? 4 : 4.5, w = c.wall(o, L, d + 2); const q = o.addScaledVector(L, Math.max(2.4, Math.min(d, w - (grab.car ? 1.6 : .6)))); q.y = Math.max(q.y + (grab.car ? .2 : -.6), c.groundY(q.x, q.z) + (grab.car ? .5 : .25)); return q; };
+	function chainTick(dt) {
+		if (grab) {
+			const g = grab, o = g.o; g.t += dt; if (o && ((g.car ? !cars.includes(o) || o.wrecked || o === me().car : !npcs.includes(o) || o.dead))) { grab = null; aide.say('lost', ['놓쳤어요.', '사라졌어요. 다시 잡으세요.'], { gap: 4 }); if (o) c.free_(o, new V3()); return; }
+			if (!active()) { let_(); return; } const to = heldPos(), far = fly.on && fly.speed > 25; if (far) (g.rel ||= g.at.clone().sub(me().pos)).lerp(to.sub(me().pos), 1 - Math.exp(-10 * dt)), g.at.copy(me().pos).add(g.rel); else { g.rel = null; g.at.lerp(to, 1 - Math.exp(-(g.t < .4 ? 7 : 12) * dt)); }
+			if (o) { if (!c.carry(o, g.car, g.at)) { grab = null; return; } } else { g.rock.position.copy(g.at); g.rock.rotation.set(time * .7, time * .5, 0); }
+			const s = S.view === 'first' ? hand() : W.bone('L Hand'), e = g.at.clone().setY(g.at.y + (g.car ? .8 : .5)); if ((g.b = (g.b || 0) - dt) <= 0) { g.b = .05; arcs.bolt(s, e, { w: .013, life: .1, jag: .1 }); if (R() < .4) arcs.bolt(e, e.clone().add(new V3(R() - .5, R() - .5, R() - .5).multiplyScalar(g.car ? 4 : 1.6)), { w: .01, life: .14 }); } if (R() < dt * 26) flow.to(s, q => q.copy(e), 1, { life: .25, area: .3, delay: 0 }); faceT = Math.max(faceT, .2);
 		}
+		for (let i = thrown.length - 1; i >= 0; i--) {
+			const q = thrown[i], o = q.o; tint(q.y); q.t += dt; const pos = o ? o.pos : q.rock.position, was = q.was.clone(); let done = false;
+			if (!o) { q.v.y -= 9 * dt; const l = q.v.length() * dt, d = q.v.clone().normalize(), w = c.wall(pos, d, l + .6); pos.addScaledVector(d, Math.min(l, Math.max(0, w - .5))); q.rock.rotation.x += dt * 9; if (w < l + .6 || pos.y <= c.groundY(pos.x, pos.z) + .3) done = true; } else if (!o.fly || q.t > 5) done = true;
+			if (q.T && !gone_(q.T) && q.t < 1.6) { const e = chest(q.T).sub(pos), l = e.length(), v = q.v, s = v.length(); v.lerp(e.divideScalar(l).multiplyScalar(s), 1 - Math.exp(-7 * dt)); if (q.t < 1) v.y += (o ? 15 : 9) * dt; } // it bends after its target
+			const reach = q.car ? 3.6 : 2.3, mid = was.clone().add(pos).multiplyScalar(.5), span = was.distanceTo(pos) / 2 + reach; if (!done && q.t > .04) { for (const k of [...npcs, ...cars, ...(c.online?.on ? c.online.remotes() : [])]) { if (k === o || gone_(k) || k.fly || q.hit.has(k) || k === me().car) continue; if (k.pos.distanceTo(mid) < span + (k.V ? 1.6 : 0)) { q.hit.add(k); done = true; } } }
+			if (R() < dt * 60) arcs.bolt(was, pos, { w: .03, life: .25, n: 3 }); q.was.copy(pos);
+			if (done) { thrown.splice(i, 1); const at_ = pos.clone().setY(pos.y + .6), r = q.car ? 9 : 6.5; boomAt(at_, r, q.car ? 1.6 : 1.1); area(at_, r, 'chain', q.car ? 700 : 420, q.car ? 500 : 260, new Set(o ? [o] : [])); if (q.rock) { q.rock.removeFromParent(); for (let k = 0; k < 6; k++) c.smoke(at_, 0x6f6a70, .8, 1.1); } if (o && !gone_(o)) { if (q.car) hurtCar(o, 400); else hurtMan(o, 260, q.v.clone().normalize(), 9); c.free_(o, q.v.clone().multiplyScalar(.15)); } if (q.hit.size) aide.say('hit!', kill.on ? ['명중.'] : ['정확히 맞았어요.', '명중이에요!', '잘 맞았어요.'], { gap: 8 }); }
+		} tint(kill.on);
+	}
+	function let_() { if (!grab) return; const g = grab; grab = null; if (g.o) c.free_(g.o, new V3()); if (g.rock) g.rock.removeFromParent(); } // put down: the suit came off, or one got into a car
+	function hurl() {
+		const g = grab; if (!g) return; const { o: eye, d } = c.aimRay(), T = S.aideAim !== false && aide.on() ? meant(eye, d, 160, 3.2, g.o) : null, a = aim(160, false), to = T ? chest(T.o) : a.at, v = to.clone().sub(g.at), l = v.length() || 1, sp = 62 * (kill.on ? 1.5 : 1); v.divideScalar(l).multiplyScalar(sp).add(new V3(0, T ? 1 : 2.5, 0)); grab = null; faceT = .6; castT = 0;
+		const q = { y: yl, o: g.o, car: g.car, rock: g.rock || null, T: T?.o || null, t: 0, v, was: g.at.clone(), hit: new Set() }; if (g.o) { const e = c.free_(g.o, v); if (!e) return; q.v = e.v; g.o.shotByPlayer = true; } thrown.push(q); const s = S.view === 'first' ? hand() : W.bone('L Hand'); for (let i = 0; i < 3; i++) arcs.bolt(s, g.at, { w: .024, life: .25 }); kit.ring(g.at, 4, { life: .35, n: v.clone().normalize() }); c.noise(.25, 'lowpass', 800, .3, .5); crack(.8, .6); c.shake(.25); assist('dart', T ? toward(eye, T) : a); netShot('rk', g.at, to, true);
+	}
+
+	// ---------------------------------------------------------------- the two ultimates
+	function unleash() {
+		const a = aim(180), p = me(), y = kill.on, q = y ? p.pos.clone() : a.at.clone(); if (!y && !a.hit) q.copy(p.pos).addScaledVector(new V3(a.dir.x, 0, a.dir.z).normalize(), 45); q.y = c.groundY(q.x, q.z); ult = 0; castT = 0; faceT = 3; c.toast(`⚡ ${ULT[y ? 1 : 0]}`); aide.say('unleash', y ? [`${ULT[1]}. 전부 쓸어버립니다.`, `${ULT[1]}. 하늘을 엽니다.`] : [`${ULT[0]}, 갑니다!`, `${ULT[0]}! 눈 감지 마세요.`], { p: 3, gap: 1 }); ultStart(q, y, true); emit({ k: 'ul', a: arr(q) });
+	}
+	function ultStart(p, y, mine) { gfx(); if (ults.length > 2) ults.shift().end?.(); const v = vol(p, 600), u = { p, y: y ? 1 : 0, mine, t: 0, n: 0, next: .1, w: 0, hit: new Set(), v, R: y ? 230 : 75, pillar: null, storm: null, end() { this.pillar?.free(); this.storm?.free(); } }; ults.push(u); if (mine) ultS = u; tint(y); if (y) u.storm = kit.storm(p.clone().setY(p.y + 175), 430); c.tone(y ? 41 : 55, 1.4, 'sawtooth', .07 * v); c.tone(y ? 62 : 82, 1.2, 'square', .025 * v); if (v > .1 && !c.thunder()) c.boom(v * .5, p); }
+	const bang = (u, o) => { // what the wave or the storm does to one of them; far too many for the usual pictures each
+		if (o.V && cars.includes(o)) { gain(0); o.shotByPlayer = true; if (++u.n > 5) c.wreck(o, true); else hurtCar(o, 5e3); } else if (npcs.includes(o)) { if (o.fly) return; hurtMan(o, 5e3, o.pos.clone().sub(u.p).setY(2), u.n++ < 14 ? 13 : 2); } else hurtMate(o, PVP.ult); };
+	const around = (u, r0, r1) => { const L = [], go = o => { if (u.hit.has(o) || gone_(o) || o.fly || o.owned || o === me().car) return; const d = Math.hypot(o.pos.x - u.p.x, o.pos.z - u.p.z); if (d >= r0 && d < r1 && Math.abs(o.pos.y - u.p.y) < 60) L.push(o); }; npcs.forEach(go); cars.forEach(go); if (c.online?.on) for (const r of c.online.remotes()) if (u.y ? foePlayer(r) : !guarded(r)) go(r); return L; };
+	function ultTick(dt) {
+		for (let i = ults.length - 1; i >= 0; i--) {
+			const u = ults[i], p = u.p, few_ = mob ? .55 : 1; u.t += dt; tint(u.y);
+			if (!u.y) { // 뇌전 붕괴: the ground is pulled together, a column of lightning falls, a wall of it runs outwards, then the sky keeps striking
+				if (u.t < 1.25) { const k = u.t / 1.25; if ((u.next -= dt) <= 0) { u.next = .045 / few_; const a = R() * 6.28, r = 60 * (1 - k * .6), top_ = new V3(p.x, p.y + 60, p.z), b = new V3(p.x + Math.sin(a) * r, p.y + 100 + R() * 40, p.z + Math.cos(a) * r); arcs.bolt(b, top_, { w: .07, life: .22, forks: 1 }); const g = new V3(p.x + Math.cos(a) * r * .7, 0, p.z - Math.sin(a) * r * .7); g.y = c.groundY(g.x, g.z) + .1; arcs.bolt(g, new V3(p.x, p.y + .4, p.z), { w: .03, life: .25, jag: .2 }); kit.flash(top_, 5 + k * 10, .12); } if ((u.w -= dt) <= 0) { u.w = .3; kit.ring(new V3(p.x, p.y + .4, p.z), 55 * (1 - k * .5), { life: .5, b: .8 }); if (u.mine) for (const o of around(u, 4, 60)) { const d = p.clone().sub(o.pos).setY(0), l = d.length(); if (o.V && cars.includes(o)) { o.vel.x += d.x / l * 5; o.vel.y += d.z / l * 5; } else if (npcs.includes(o) && !mob) c.knock(o, d, 5); } } if (near(p) < 200) c.shake(.12 + k * .2); }
+				else if (!u.pillar) { u.w = 0; u.pillar = kit.pillar(p, 7); boomAt(p.clone().setY(p.y + .5), 30, 2.6); for (let j = 0; j < (mob ? 5 : 10); j++) arcs.bolt(new V3(p.x + (R() - .5) * 40, p.y + 150, p.z + (R() - .5) * 40), new V3(p.x + (R() - .5) * 8, p.y, p.z + (R() - .5) * 8), { w: .2, life: .4 + R() * .3, k: 1.3, forks: 2 }); for (const h of [.5, 9, 22]) kit.ring(new V3(p.x, p.y + h, p.z), u.R * (1 - h / 60), { life: 1.1, b: 2 }); c.boom(1.2 * u.v, p); c.noise(.5 * u.v, 'lowpass', 300, 1.6, .5); c.shake(.9 * clamp(1.4 - near(p) / 160, 0, 1)); if (u.mine) { c.breakAt(p, 40); c.scare(p, 260); c.crime(3); if (game.heli && game.heli.pos.distanceTo(p) < 170) game.heli.hp = 0; } }
+				if (u.pillar) { const q = u.t - 1.25; u.pillar.set(q < .1 ? q * 10 : Math.exp(-(q - .1) * 2.1), u.t, 1 + q * .5); if (u.w < u.R) { const r0 = u.w; u.w = Math.min(u.R, r0 + dt * 95); if (u.mine) for (const o of around(u, Math.max(0, r0 - 4), u.w)) { u.hit.add(o); if (u.hit.size < 26) arcs.bolt(new V3(p.x, p.y + 6, p.z), chest(o), { w: .03, life: .25, forks: 1 }); bang(u, o); } }
+					if (q > .35 && q < 2.4 && (u.next -= dt) <= 0) { u.next = .13 / few_; const T = u.mine ? around(u, 0, 120)[0] : null, a = R() * 6.28, r = 12 + R() * 80, b = T ? T.pos.clone() : new V3(p.x + Math.sin(a) * r, 0, p.z + Math.cos(a) * r); b.y = c.groundY(b.x, b.z); fall(b, 7, u.mine ? 1100 : 0, 'sky'); if (T) u.hit.add(T); } }
+				if (u.t > 4.4) { u.end(); ults.splice(i, 1); if (ultS === u) ultS = null; }
+			} else { // 황뢰 종말: the sky closes, yellow lightning falls on everyone in turn, then one wave clears what is left
+				if (u.mine) { const q = me().pos; if (u.t < 5) p.set(q.x, c.groundY(q.x, q.z), q.z); u.storm.o.position.set(p.x, p.y + 175, p.z); } u.storm.set(smooth(0, .7, u.t) * (1 - smooth(6, 7.2, u.t)) * .95, u.t);
+				if (u.t > .7 && u.t < 5.2 && (u.next -= dt) <= 0) { u.next = (mob ? .12 : .075); let T = null; if (u.mine) { const L = around(u, 0, u.R); if (L.length) { L.sort((a, b) => a.pos.distanceTo(p) - b.pos.distanceTo(p)); T = L[R() * Math.min(5, L.length) | 0]; u.hit.add(T); } } const a = R() * 6.28, r = 14 + R() * (T ? 0 : 120), b = T ? T.pos.clone() : new V3(p.x + Math.sin(a) * r, 0, p.z + Math.cos(a) * r); if (!T) b.y = c.groundY(b.x, b.z); fall(b, T ? 9 : 6, 0, 'sky', T ? .16 : .09); if (T) { bang(u, T); if (u.n < 40) for (const o of around(u, 0, u.R)) if (o.pos.distanceTo(b) < 9) { u.hit.add(o); bang(u, o); } } }
+				if (u.t > .7 && (u.b_ = (u.b_ || 0) - dt) <= 0) { u.b_ = mob ? .3 : .16; const a = R() * 6.28, r = R() * 200, b = a + .4 + R() * .6, h = p.y + 165; arcs.bolt(new V3(p.x + Math.sin(a) * r, h - r * .12, p.z + Math.cos(a) * r), new V3(p.x + Math.sin(b) * (r + 50), h - 12 - r * .15, p.z + Math.cos(b) * (r + 50)), { w: .18, life: .4, forks: 1, k: .8 }); } // the clouds talk to each other
+				if (u.t > 5.2 && !u.pillar) { u.pillar = kit.pillar(p, 10); u.w = 0; boomAt(p.clone().setY(p.y + .5), 34, 3); for (const h of [.5, 12, 30, 55]) kit.ring(new V3(p.x, p.y + h, p.z), u.R * (1 - h / 130), { life: 1.7, b: 2.4 }); c.boom(1.3 * u.v, p); c.noise(.5 * u.v, 'lowpass', 240, 2, .5); c.shake(.9 * clamp(1.5 - near(p) / 220, 0, 1)); if (u.mine) { c.breakAt(p, 60); c.scare(p, 400); c.crime(3); if (game.heli) game.heli.hp = 0; } }
+				if (u.pillar) { const q = u.t - 5.2; u.pillar.set(q < .1 ? q * 10 : Math.exp(-(q - .1) * 1.6), u.t, 1 + q * .8); if (u.w < u.R) { const r0 = u.w; u.w = Math.min(u.R, r0 + dt * 190); if (u.mine) { u.hit.clear(); for (const o of around(u, Math.max(0, r0 - 8), u.w)) { u.hit.add(o); bang(u, o); } } } }
+				if (u.t > 7.4) { u.end(); ults.splice(i, 1); if (ultS === u) { ultS = null; aide.say('swept', ['깨끗해졌습니다.', '남은 게 없습니다.', '정리 끝.'], { p: 2, gap: 5 }); } }
+			}
+		} tint(kill.on);
+	}
+	function fall(b, r, dmg, id, w = .11) { arcs.bolt(new V3(b.x + (R() - .5) * 30, b.y + 150, b.z + (R() - .5) * 30), b, { w, life: .3 + R() * .15, k: 1.2, forks: mob ? 1 : 3 }); if (near(b) < 260) boomAt(b, r, .9); if (dmg) area(b, r, id, dmg, dmg * .7); }
+
+	// ---------------------------------------------------------------- auto mode: the assistant flies and fights. Any touch of the controls takes it back
+	function autoSet(v, why) { if (auto.on === v) return; auto.on = v; Object.assign(auto, { m: { f: 0, s: 0, run: false }, up: false, down: false, yaw: null, home: me().pos.clone(), t: 0, cd: 0 }); say(v ? '자동 모드 켜짐 · 아무 조작이나 하면 돌아와요' : '자동 모드 꺼짐'); aide.say('auto', v ? ['이제 제가 할게요.', '조종을 넘겨받았어요. 지켜보세요.'] : why === 'touch' ? ['조종을 돌려드려요.', '직접 하실 차례예요.'] : ['자동 모드를 껐어요.'], { p: 2, gap: 1 }); hum(.7, v ? 390 : 200); }
+	function autoTick(dt) {
+		const p = me(), m = c.move(); if (auto.yaw === null) { auto.yaw = p.camYaw; auto.pitch = p.camPitch; auto.t = 0; }
+		if (auto.t > .35 && (Math.abs(m.f) + Math.abs(m.s) > .15 || keys.has(' ') || keys.has('c') || mouse.left || mouse.right || Math.abs(wrap(p.camYaw - auto.yaw)) > .02 || Math.abs(p.camPitch - auto.pitch) > .02 || Object.entries(SKILLS).some(([id, k]) => k[0] && id !== 'auto' && id !== 'kill' && pressed.has(k[0])))) { autoSet(false, 'touch'); return; }
+		auto.t += dt; const T = tgt && !gone_(tgt) ? tgt : null, g = c.groundY(p.pos.x, p.pos.z), alt = p.pos.y - g, A_ = auto.m; auto.up = auto.down = false; let to;
+		if (T) { const e = chest(T), d = e.distanceTo(p.pos), v = e.clone().sub(p.pos.clone().add(new V3(0, 1.5, 0))); to = [Math.atan2(v.x, v.z), Math.atan2(v.y, Math.hypot(v.x, v.z))]; if ((auto.cd -= dt) <= 0) { auto.cd = 1.6 + R() * 1.6; auto.side = R() < .5 ? -1 : 1; } A_.f = d > 24 ? 1 : d < 11 ? -.7 : .1; A_.s = auto.side * .8; A_.run = d > 90; const h = p.pos.y - T.pos.y; auto.up = !fly.on || h < 6 || alt < 5; auto.down = !auto.up && h > 14; }
+		else { const q = auto.home, a = time * .16, e = new V3(q.x + Math.sin(a) * 45, q.y, q.z + Math.cos(a) * 45), v = e.sub(p.pos); to = [Math.atan2(v.x, v.z), -.12]; A_.f = .35; A_.s = 0; A_.run = false; auto.up = !fly.on || alt < 16; auto.down = alt > 34; if (auto.t > 6) aide.say('patrol', ['주변에 적이 없어요. 한 바퀴 돌게요.', '조용하네요. 계속 살펴볼게요.'], { gap: 45 }); }
+		const blocked = c.wall(p.pos.clone().add(new V3(0, 1, 0)), new V3(Math.sin(p.camYaw), 0, Math.cos(p.camYaw)), 12) < 11; if (blocked && !T) auto.up = true; if (blocked && T) auto.up = true;
+		p.camYaw = wrap(p.camYaw + clamp(wrap(to[0] - p.camYaw), -1, 1) * (1 - Math.exp(-5 * dt))); p.camPitch = clamp(p.camPitch + (to[1] - p.camPitch) * (1 - Math.exp(-5 * dt)), -1.2, 1.2); auto.yaw = p.camYaw; auto.pitch = p.camPitch;
+		if (!T || auto.t < .8 || !W || W.front < FULL * .9) { if (drones.length < 3 && grain > 60) press('drone'); return; } const d = T.pos.distanceTo(p.pos), many = marks.filter(q => q.threat >= 2 && !gone_(q.o) && q.o.pos.distanceTo(p.pos) < 45).length, faced = Math.abs(wrap(to[0] - p.camYaw)) < .25;
+		if (S.health < 55 && grain > 12) press('repair'); if (!sh.type && many && grain > 35) press('bubble'); if (drones.length < DRONES && grain > 45) press('drone'); if (energy < 22 && !S.infSuitEnergy) return;
+		if (ult >= 100 && (many >= 4 || T.boss)) press('ult'); if (!faced) return; if (!(cool.shot > 0) && use('shot', true)) A.shot(); if (auto.pause > time) return; auto.pause = time + .45;
+		if (many >= 3 && d < 60 && !(cool.swarm > 0) && grain > 25) press('swarm'); else if (many >= 3 && d < 16 && !(cool.burst > 0)) press('burst'); else if (d > 9 && !(cool.spear > 0) && grain > 15) press('spear'); else if (d > 12 && !(cool.rocket > 0) && grain > 15) press('rocket'); else if (many >= 4 && !(cool.sky > 0) && energy > 50) press('sky'); else if (d < 25 && !(cool.emp > 0) && many >= 2 && energy > 50) press('emp');
+	}
+	let assessT = 0;
+	function tick(dt) {
+		time += dt; const p = me(); if (!p) return; if (pressed.has('u') && right() && !p.dead && !p.car && !game.ride && !game.fight) toggle(); aide.tick(dt); if (right()) talk(dt);
+		if (W || want()) gfx(); else return; tint(kill.on); grainHue(kill.on ? 1 : 0);
+		for (const k in cool) if (cool[k] > 0) cool[k] -= dt; netT -= dt; fly.boom -= dt; faceT -= dt; ev.cool -= dt; bladeT += dt; if (castT < 1) castT += dt / .52; for (const a of alerts) a.t += dt; while (alerts[0]?.t > 1.8) alerts.shift();
+		for (let i = later.length - 1; i >= 0; i--) if ((later[i].t -= dt) <= 0) { const f = later.splice(i, 1)[0].f; if (W) f(); }
+		for (let i = strikes.length - 1; i >= 0; i--) { const q = strikes[i]; tint(q.y); if ((q.t += dt) > .75) { strikes.splice(i, 1); sky(q); } else if (R() < dt * 14) arcs.bolt(q.p.clone().add(new V3((R() - .5) * 20, 26, (R() - .5) * 20)), q.p.clone().add(new V3((R() - .5) * 14, .1, (R() - .5) * 14)), { w: .012, life: .12, k: .7 }); } tint(kill.on);
+		const on = active(); if (W && want()) {
+			energy = S.infSuitEnergy ? 100 : Math.min(100, energy + (fly.on ? 5 : 10 + (Math.hypot(p.vel?.x || 0, p.vel?.z || 0) < .6 ? 5 : 0)) * (kill.on ? 3 : 1) * dt); if (energy > 18) tired = false; grainT -= dt; grain = S.infNano ? 100 : grainT > 0 ? grain : Math.min(100, grain + 9 * (kill.on ? 2.5 : 1) * dt); if (sh.type) sh.hp = Math.min(sh.max, sh.hp + (8 + drones.length * 6) * (kill.on ? 4 : 1) * dt); if (kill.on && S.health < 100) S.health = Math.min(100, S.health + 5 * dt);
+			gain((S.infSuitEnergy ? 10 : 1) * (kill.on ? 1.8 : 1) * dt);
+			if ((scanT -= dt) <= 0) { scanT = .25; if (!game.inside) scan(); else marks = []; } if ((assessT -= dt) <= 0) { assessT = .2; assess(); if (on && aide.on()) foresee(); }
+			if (on && auto.on) autoTick(dt);
+			if (on) {
+				for (const id in SKILLS) { const k = SKILLS[id][0]; if (k && (id === 'repair' ? keys.has(k) : pressed.has(k))) { if (id === 'ult') pressed.delete(k); if (id === 'kill') { if (!(cool.kill > 0)) { cool.kill = 1.2; killSet(!kill.on); } } else press(id); } }
+				if (mouse.locked || mouse.noLock || mouse.pad || c.touch()) { if (mouse.left && !(cool.shot > 0) && use('shot')) A.shot(); if (mouse.right && !(cool.ray > 0) && use('ray', true)) A.ray(); }
+				c.attack(mouse.left || mouse.right || auto.on);
+			} else { if (fly.on) fly.on = false; if (auto.on) autoSet(false); }
+			if (R() < dt * (fly.on ? 3 : 1.2) * (kill.on ? 5 : 1) && !mob && S.view !== 'first') { const a = tip(R() * 2 | 0); arcs.bolt(a, a.clone().add(new V3(R() - .5, -R() * .6, R() - .5).multiplyScalar(.7)), { w: .004, life: .12, k: .7 }); } // a little discharge now and then
+		} else { if (grab) let_(); if (auto.on) autoSet(false); if (kill.on) { kill.on = false; tint(0); document.body.classList.toggle('killing', false); } if (droneMode === 2) droneMode = 0; }
 		if (p.dead && !p.onGround && !p.swim) { const f = c.floorAt(p.pos.x, p.pos.z, p.pos.y); p.vel.y = Math.max(-40, (p.vel.y || 0) - 16 * dt); p.pos.y = Math.max(f, p.pos.y + p.vel.y * dt); if (p.pos.y <= f) { p.onGround = true; p.vel.set(0, 0, 0); } }
 		for (let i = pulls.length - 1; i >= 0; i--) { const q = pulls[i], n = q.n; q.t += dt / .38; const d = n.pos.clone().sub(p.pos).setY(0).normalize(), to = p.pos.clone().addScaledVector(d, 2.2); n.pos.lerpVectors(q.from, to, smooth(0, 1, q.t)); n.pos.y = Math.max(c.groundY(n.pos.x, n.pos.z), n.pos.y) + Math.sin(clamp(q.t, 0, 1) * Math.PI) * .6; if (R() < dt * 40) arcs.bolt(W ? W.bone('L Hand') : p.pos, chest(n), { w: .012, life: .1 }); if (q.t >= 1 || n.dead) { n.pos.y = c.groundY(n.pos.x, n.pos.z); pulls.splice(i, 1); if (!n.dead) hurtMan(n, 70, d.negate(), 3); } }
-		shotsTick(dt); if (W) dronesTick(dt); arcs.tick(dt); kit.tick(dt); flow.tick(dt);
+		chainTick(dt); shotsTick(dt); if (W) dronesTick(dt); ultTick(dt); arcs.tick(dt); kit.tick(dt); flow.tick(dt);
 	}
-	function toggle() { if (!right()) return; const on = S.devSuit !== ID; S.devSuit = on ? ID : null; c.toast(on ? `${NAME} 장착 · ${CORE} 가동` : `${NAME} 해제`); c.save(); }
+	function toggle() { if (!right()) return; const on = S.devSuit !== ID; S.devSuit = on ? ID : null; c.toast(on ? `${NAME} 장착 · ${CORE} 가동` : `${NAME} 해제`); aide.say('suit', on ? ['슈트 준비됐어요. 날아 볼까요?', '모든 장치 정상이에요.', '연결됐어요. 표적은 제가 볼게요.'] : ['슈트를 벗었어요. 저는 옆에 있을게요.', '수고했어요. 드론도 돌아왔어요.'], { p: 2, gap: 2 }); c.save(); }
 
 	// ---------------------------------------------------------------- once a picture, after every body has its pose
 	let sword = null, hudT = 0, wornWas = false;
 	function frame(dt, open) {
-		const p = me(), on = want(), fp = S.view === 'first'; if (!p) return;
+		const p = me(), on = want(), fp = S.view === 'first'; if (!p) return; tint(kill.on);
 		if (on && !W) { W = wearer(p.model); energy = 100; grain = 100; } if (on !== wornWas) { wornWas = on; hum(1, on ? 130 : 180); if (on) hum(.8, 260); else { sh.type = null; if (W) flow.off(() => W.spot(), new V3(0, .3, 0), few(160), { speed: 2.2, life: 1.2 }); } }
 		if (W) {
-			const shown = p.model.visible && (!fp || !fly.on); if (shown) p.model.updateMatrixWorld(true); W.show({ on, fly: fly.on, thrust: fly.thrust, sweep: fly.sweep, ready: faceT > 0 ? 1 : 0, charge: clamp(.25 + energy / 200 + (faceT > 0 ? .4 : 0) + (sh.type === 'nano' ? .5 : 0), 0, 1.4), shield: on ? sh.type : null, pos: p.pos, yaw: p.camYaw, pitch: p.camPitch, bank: fly.bank, lie: fly.pitch, roll: fly.roll, face: p.yaw, fp, seen: shown }, time, dt);
+			const shown = p.model.visible && (!fp || !fly.on); if (shown) p.model.updateMatrixWorld(true); W.show({ on, fly: fly.on, thrust: fly.thrust, sweep: fly.sweep, ready: faceT > 0 ? 1 : 0, charge: clamp(.25 + energy / 200 + (faceT > 0 ? .4 : 0) + (sh.type === 'nano' ? .5 : 0), 0, 1.4), shield: on ? sh.type : null, pos: p.pos, yaw: p.camYaw, pitch: p.camPitch, bank: fly.bank, lie: fly.pitch, roll: fly.roll, face: p.yaw, fp, seen: shown, kill: kill.on }, time, dt);
 			if (sh.type === 'nano' && on && !fp) for (let i = 0; i < (mob ? 1 : 2); i++) { const s = W.spot(), o = s.clone().sub(p.pos); flow.to(s, q => q.copy(p.pos).add(o), 1, { life: .7, area: .15, bend: .3, delay: 0 }); }
-			const b = on && bladeT < 1.4 && active(); if (b) { sword ||= kit.spear(); const h = hand(), d = look(), k = smooth(0, .15, bladeT) * (1 - smooth(1.15, 1.4, bladeT)), sw = castT < 1 ? Math.sin(castT * Math.PI) : 0; sword.visible = k > .02; sword.position.copy(h); sword.quaternion.setFromUnitVectors(new V3(0, 0, 1), d.addScaledVector(rightOf(d), .5 - sw).add(new V3(0, .55 - sw * .5, 0)).normalize()); sword.scale.setScalar(Math.max(.01, k)); } else if (sword) sword.visible = false;
-			if (!on && W.front <= 0) { W.free(); W = null; }
+			const b = on && bladeT < 1.4 && active(); if (b) { sword ||= kit.spear(); sword.material = kit.mats(W.kl > .9); const h = hand(), d = look(), k = smooth(0, .15, bladeT) * (1 - smooth(1.15, 1.4, bladeT)), sw = castT < 1 ? Math.sin(castT * Math.PI) : 0; sword.visible = k > .02; sword.position.copy(h); sword.quaternion.setFromUnitVectors(new V3(0, 0, 1), d.addScaledVector(rightOf(d), .5 - sw).add(new V3(0, .55 - sw * .5, 0)).normalize()); sword.scale.setScalar(Math.max(.01, k)); } else if (sword) sword.visible = false;
+			if (!on && W.front <= 0) { for (const d of drones.splice(0)) d.o.removeFromParent(); W.free(); W = null; }
 		}
-		if ((on || helmet) && c.el) { helmet ||= createHelmet({ el: c.el, camera, touch: c.touch, mobile: mob, NAME, CORE, GRAIN, SKILLS }); hudT += dt; if (hudT > (mob ? .033 : 0)) { helmet.draw({ on: on && !open && !p.dead && W?.front > 1, live: active(), fp, energy, grain, sh, health: S.health, alt: Math.max(0, p.pos.y - c.groundY(p.pos.x, p.pos.z)), speed: fly.on ? fly.speed : Math.hypot(p.vel.x, p.vel.z), flying: fly.on, drones, droneAI, cool, marks, count, alerts, pos: p.pos, yaw: p.camYaw, time, tired, wanted: game.wanted, hit: chest }, hudT); hudT = 0; } }
+		if ((on || helmet) && c.el) { helmet ||= createHelmet({ info: c.info, el: c.el, camera, touch: c.touch, mobile: mob, NAME, CORE, GRAIN, SKILLS }); hudT += dt; if (hudT > (mob ? .033 : 0)) { helmet.draw({ on: on && !open && !p.dead && W?.front > 1, live: active(), fp, energy, grain, sh, health: S.health, alt: Math.max(0, p.pos.y - c.groundY(p.pos.x, p.pos.z)), speed: fly.on ? fly.speed : Math.hypot(p.vel.x, p.vel.z), flying: fly.on, drones, droneMode, cool, marks, hpOf, tgt, focus, ult, ultS, ULT, kill: kill.on, auto: auto.on, grab: !!grab, pw: pw(), boost: fly.hold > 0, count, alerts, pos: p.pos, yaw: p.camYaw, time, tired, wanted: game.wanted, now: time, hit: chest }, hudT); hudT = 0; } }
 	}
 
 	// ---------------------------------------------------------------- other players
-	const net = () => W && want() ? [r1(Math.min(1, W.front / FULL)), r2(fly.on ? fly.pitch : 0), r2(fly.on ? fly.roll : 0), r1(fly.on ? fly.thrust : 0), (fly.on ? 1 : 0) | (sh.type === 'bubble' ? 2 : 0) | (sh.type === 'nano' ? 4 : 0) | (sh.type === 'front' ? 8 : 0) | (castT < 1 ? 16 : 0) | (faceT > 0 ? 128 : 0) | drones.length << 5] : undefined;
+	const net = () => W && want() ? [r1(Math.min(1, W.front / FULL)), r2(fly.on ? fly.pitch : 0), r2(fly.on ? fly.roll : 0), r1(fly.on ? fly.thrust : 0), (fly.on ? 1 : 0) | (sh.type === 'bubble' ? 2 : 0) | (sh.type === 'nano' ? 4 : 0) | (sh.type === 'front' ? 8 : 0) | (castT < 1 ? 16 : 0) | (faceT > 0 ? 128 : 0) | Math.min(3, drones.length) << 5, drones.length, kill.on ? 1 : 0] : undefined;
 	const flags = m => Array.isArray(m?.as) ? m.as[4] | 0 : 0, num = (a, i, lo, hi) => clamp(Number(a?.[i]) || 0, lo, hi);
 	const remotePose = (r, m) => { if (!Array.isArray(m.as) || !(m.as[0] > 0)) return null; const f = flags(m); r.avCast = f & 16 ? Math.min(.99, (r.avCast || 0) + .03) : 0; return { fly: f & 1 ? { pitch: num(m.as, 1, -.3, 2.5), roll: num(m.as, 2, -1, 1), fast: smooth(9, 32, r.vel.length()) } : null, cast: r.avCast, ward: !!(f & 8) }; };
 	function remote(r, dt, dist) { // after his pose
+		remote_(r, dt, dist); tint(kill.on);
+	}
+	function remote_(r, dt, dist) {
 		const m = r.s || {}, on = Array.isArray(m.as) && m.as[0] > 0 && !r.car && !r.air && !m.d, f = flags(m); if (!on && !r.ast) return; if (dist > 240 || !r.model.visible) { if (r.ast) { r.ast.free(); r.ast = null; } return; }
-		r.ast ||= wearer(r.model); r.model.updateMatrixWorld(true); const sp = r.vel.length(); r.ast.show({ on, fly: on && !!(f & 1), thrust: num(m.as, 3, 0, 1.3), sweep: smooth(9, 32, sp), ready: f & 128 ? 1 : 0, charge: f & 128 ? 1 : .55, shield: !on ? null : f & 2 ? 'bubble' : f & 8 ? 'front' : f & 4 ? 'nano' : null, pos: r.pos, yaw: r.yaw, pitch: m.pc || 0, lie: num(m.as, 1, -.3, 2.5), roll: num(m.as, 2, -1, 1), face: r.yaw, seen: true }, time || performance.now() / 1000, dt);
-		const n = on ? f >> 5 & 3 : 0, D = r.ast.drones; while (D.length > n) D.pop().o.removeFromParent(); while (D.length < n) D.push({ o: kit.drone(), p: r.pos.clone().add(new V3(0, 2, 0)) }); const t = performance.now() / 1000; D.forEach((d, i) => { const w = t * .9 + i * 2.1; d.p.lerp(new V3(r.pos.x + Math.sin(w) * 2.4, r.pos.y + 2.1, r.pos.z + Math.cos(w) * 2.4), 1 - Math.exp(-6 * dt)); d.o.visible = true; d.o.position.copy(d.p); d.o.scale.setScalar(2); d.o.rotation.y = w + 1.6; });
+		r.ast ||= wearer(r.model); const ky = num(m.as, 6, 0, 1) > .5; tint(ky); r.model.updateMatrixWorld(true); const sp = r.vel.length(); r.ast.show({ on, fly: on && !!(f & 1), thrust: num(m.as, 3, 0, 1.3), sweep: smooth(9, 32, sp), ready: f & 128 ? 1 : 0, charge: f & 128 ? 1 : .55, shield: !on ? null : f & 2 ? 'bubble' : f & 8 ? 'front' : f & 4 ? 'nano' : null, pos: r.pos, yaw: r.yaw, pitch: m.pc || 0, lie: num(m.as, 1, -.3, 2.5), roll: num(m.as, 2, -1, 1), face: r.yaw, seen: true, kill: on && ky }, time || performance.now() / 1000, dt);
+		const n = on ? Math.max(f >> 5 & 3, num(m.as, 5, 0, DRONES) | 0) : 0, D = r.ast.drones; while (D.length > n) D.pop().o.removeFromParent(); while (D.length < n) D.push({ o: kit.drone(), p: r.pos.clone().add(new V3(0, 2, 0)) }); const t = performance.now() / 1000; D.forEach((d, i) => { const w = t * .9 + i * 2.1; d.p.lerp(new V3(r.pos.x + Math.sin(w) * 2.4, r.pos.y + 2.1, r.pos.z + Math.cos(w) * 2.4), 1 - Math.exp(-6 * dt)); d.o.visible = true; d.o.material = kit.mats(ky); d.o.position.copy(d.p); d.o.scale.setScalar(2); d.o.rotation.y = w + 1.6; });
 		if (!on && r.ast.front <= 0) { r.ast.free(); r.ast = null; } if (!W && !want()) idle(dt);
 	}
-	let idleAt = 0; function idle(dt) { const n = performance.now(); if (n - idleAt < 4) return; const k = Math.min(.05, (n - idleAt) / 1000); idleAt = n; time += k; for (let i = strikes.length - 1; i >= 0; i--) if ((strikes[i].t += k) > .75) sky(strikes.splice(i, 1)[0]); shotsTick(k); arcs.tick(k); kit.tick(k); flow.tick(k); } // nobody here wears one, but somebody else does
+	let idleAt = 0; function idle(dt) { const n = performance.now(); if (n - idleAt < 4) return; const k = Math.min(.05, (n - idleAt) / 1000); idleAt = n; time += k; for (let i = strikes.length - 1; i >= 0; i--) if ((strikes[i].t += k) > .75) sky(strikes.splice(i, 1)[0]); shotsTick(k); ultTick(k); arcs.tick(k); kit.tick(k); flow.tick(k); } // nobody here wears one, but somebody else does
 	const gone = r => { if (r.ast) { r.ast.free(); r.ast = null; } };
-	function onEvent(m) {
-		if (m.t !== 'av') return false; const a = vec(m.a), b = vec(m.b); if (!a || a.distanceTo(camera.position) > 420) return true; gfx();
+	function onEvent(m) { if (m.t !== 'av') return false; onEvent_(m); tint(kill.on); return true; }
+	function onEvent_(m) {
+		tint(m.y); const a = vec(m.a), b = vec(m.b); if (!a || a.distanceTo(camera.position) > (m.k === 'ul' ? 900 : 420)) return true; gfx();
 		if (m.k === 'z' && b) { arcs.bolt(a, b, { w: .013, life: .15, forks: 1 }); crack(vol(a, 120) * .7); } else if (m.k === 'l' && b) { arcs.bolt(a, b, { w: .013, life: .2, jag: .012, n: 4 }); c.tone(420, .15, 'sawtooth', .012 * vol(a, 90)); }
 		else if ((m.k === 'sp' || m.k === 'rk') && b) throwIt(m.k === 'sp' ? 'spear' : 'rocket', a, b.clone().sub(a).normalize(), b, null, false); else if (m.k === 'sw' && Array.isArray(m.b)) m.b.slice(0, 8).map(vec).forEach((e, i) => e && throwIt('dart', a, new V3(R() - .5, .8, R() - .5).normalize(), e, null, false));
-		else if (m.k === 'em') pulse(a); else if (m.k === 'sk') drop(a, false); else if (m.k === 'bu') { charge(a); strikes.push({ t: .53, p: a, mine: false, soft: true }); } else if (m.k === 'ld') boomAt(a, 7, 1); else if (m.k === 'so') { kit.ring(a, 9, { life: .5 }); c.boom(.3 * vol(a, 300), a); }
+		else if (m.k === 'em') pulse(a); else if (m.k === 'sk') drop(a, false); else if (m.k === 'bu') { charge(a); strikes.push({ y: yl, t: .53, p: a, mine: false, soft: true }); } else if (m.k === 'ld') boomAt(a, clamp(Number(m.r) || 7, 5, 26), 1); else if (m.k === 'ul') { if (!ults.some(u => !u.mine && u.t < 3)) ultStart(a, m.y, false); } else if (m.k === 'so') { kit.ring(a, 9, { life: .5 }); c.boom(.3 * vol(a, 300), a); }
 		else if ((m.k === 'bl' || m.k === 'da') && b) arcs.bolt(a, b, { w: .03, life: .25, forks: 2 });
 		return true;
 	}
 
 	return {
 		SKILLS, tick, frame, foot, pose, absorb, onEvent, net, remote, remotePose, gone, toggle, press, active, want, right,
-		get flying() { return fly.on && active(); }, get facing() { return faceT > 0 && active(); }, get speed() { return fly.speed; }, get mode() { return droneAI; }, get shield() { return sh.type; }, get state() { return { energy, grain, sh, drones, marks, count, shots, cool, fly, alerts }; },
-		cd: id => { const s = SKILLS[id][6], v = Math.max(0, cool[id] || 0); return s > .5 ? v / s : 0; }, left: id => Math.max(0, cool[id] || 0), can: id => { const [e, g] = cost(id); return energy >= e && grain >= g; },
-		sound: () => fly.on && active() ? { rpm: 62 + fly.speed * .9, cut: 320 + fly.speed * 16, gain: .035 + Math.min(.06, fly.speed * .0008) } : null,
+		get flying() { return fly.on && active(); }, get facing() { return faceT > 0 && active(); }, get speed() { return fly.speed; }, get mode() { return droneMode; }, get killing() { return kill.on; }, get auto() { return auto.on; }, get holding() { return !!grab; }, aide, get shield() { return sh.type; }, get state() { return { energy, grain, sh, drones, marks, count, shots, cool, fly, alerts, ults, thrown, ev, get ult() { return ult; }, set ult(v) { ult = v; }, tgt, grab, auto }; },
+		killSet, autoSet, badge: id => id === 'ult' ? ult >= 100 ? '' : `${Math.floor(ult)}%` : (cool[id] || 0) > .95 ? String(Math.ceil(cool[id])) : '', lit: id => id === 'chain' ? !!grab : id === 'auto' ? auto.on : id === 'hunt' ? droneMode === 2 : id === 'mode' ? droneMode === 1 : id === 'kill' ? kill.on : id === 'ult' ? ult >= 100 : sh.type === id,
+		cd: id => { if (id === 'ult') return 1 - ult / 100; const s = SKILLS[id][6] * (kill.on ? .35 : 1), v = Math.max(0, cool[id] || 0); return s > .5 ? v / s : 0; }, left: id => Math.max(0, cool[id] || 0), can: id => { if (id === 'ult') return ult >= 100; if (id === 'chain' && grab) return true; const [e, g] = cost(id); return energy >= e && grain >= g; },
+		sound: () => fly.on && active() ? { rpm: (62 + Math.min(fly.speed, 90) * .9 + Math.sqrt(Math.max(0, fly.speed - 90)) * 4) * (kill.on ? .8 : 1), cut: 320 + Math.min(fly.speed, 90) * 16 + Math.sqrt(Math.max(0, fly.speed - 90)) * 60, gain: .035 + Math.min(.075, fly.speed * .0008) } : null,
 	};
 }

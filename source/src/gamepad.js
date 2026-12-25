@@ -11,7 +11,7 @@ const NAMES = {
 const COMMON = { MENU: '!menu', UP: 't', RIGHT: 'm', SHARE: 'm', TOUCH: 't', R3: 'v' };
 const MAPS = {
 	foot: { ...COMMON, A: ' ', B: 'x', X: 'r', Y: 'f', L1: 'q', R1: 'e', L2: '!right', R2: '!left', L3: '!run', LEFT: 'z', DOWN: 'g' },
-	suit: { ...COMMON, A: ' ', B: 'c', X: 'x', Y: 'f', L1: 'b', R1: 'e', L2: '!right', R2: '!left', L3: '!run', LEFT: '7', DOWN: '2', RIGHT: '1' },
+	suit: { ...COMMON, A: ' ', B: 'c', X: 'x', Y: 'f', L1: 'b', R1: 'e', L2: '!right', R2: '!left', L3: '!run', LEFT: '7', DOWN: '4', RIGHT: '1', SHARE: 'r' },
 	drone: { ...COMMON, UP: null, TOUCH: null, A: ' ', B: 'c', R2: ' ', L2: 'c', Y: 'f', L3: 'shift' },
 	car: { ...COMMON, A: ' ', B: 'tab', X: 'r', Y: 'f', L1: 'n', R1: '!left', L3: 'h', LEFT: 'b', DOWN: 'y' },
 	bike: { ...COMMON, A: ' ', B: 'c', X: 'r', Y: 'f', L1: 'n', R1: '!left', L3: 'h', LEFT: 'b', DOWN: 'y' },
