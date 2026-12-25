@@ -126,7 +126,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.49.0 「번개는 옮겨 붙는다」';
+const GAME_VERSION = 'v2.50.0 「하늘을 헤엄치는 것」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -751,7 +751,7 @@ async function buildEverything() {
 		cars, Car, board: c => boardCar(c), spawnTraffic, online, army: () => modes.locals.army, alarm: g => modes.locals.alarm(g), eject: () => craft.eject, raySolids, aimRay, tracer, night: () => night.value,
 		tone: sfxTone, thud: sfxThud, sfx: f => sfxTone(f, .16, 'sine', .1), shotSound: at => sfxShot('pistol', .35, 'pistol', true, at), snap: () => { camState.snap = true; }, shake: v => { game.shake = Math.max(game.shake || 0, v); },
 		marker: (x, y, z, col) => markers.push(makeMarker(new V3(x, y, z), col, 'trip')),
-		npcs, ai: () => ai, light: isMobile || isLow(), leave: () => exitCar(true), wear: (on, id = 'santa') => { S.eventSuit = on ? id : null; fitting?.refresh(); save(); toast(on ? id === 'fort' ? '🛡 철옹 갑주를 입었어요' : '🎅 산타 레이서 슈트를 입었어요' : '슈트를 벗었어요'); }, hold: type => selectWeapon(MD.WEAPONS.findIndex(w => w.type === type)),
+		npcs, ai: () => ai, light: isMobile || isLow(), leave: () => exitCar(true), wear: (on, id = 'santa') => { S.eventSuit = on ? id : null; fitting?.refresh(); save(); toast(on ? id !== 'santa' ? `🛡 ${CU.SUITS.find(q => q[0] === id)?.[1]} · 입었어요` : '🎅 산타 레이서 슈트를 입었어요' : '슈트를 벗었어요'); }, hold: type => selectWeapon(MD.WEAPONS.findIndex(w => w.type === type)),
 		boom: boomCtx, hurt: hurtPlayer, knock: t => knockPlayer(t), suit: () => ({ on: !!astra?.active(), kill: !!astra?.killing }), tell: (k, l) => { if (superDev()) astra?.aide.say(k, l, { p: 3, gap: 9 }); }, noise: (v, type, f, dur, q) => audio.ctx && sfxNoise(v, type, f, q, dur), fxBoom: (p, r) => guarded('blastFx', () => blastFx(p, r)), paper: { burst: (...a) => trips?.xmas.paper.burst(...a) }, scare: (p, r) => scare(p, r, 'blast'),
 		reward: () => { const i = MD.WEAPONS.findIndex(w => w.type === 'gift'), w = MD.WEAPONS[i]; S.weapons[i] = true; S.ammo[i] = { mag: w.cap, res: w.reserve }; S.eventSuit = 'santa'; fitting?.refresh(); },
 	});

@@ -1,17 +1,18 @@
-// Shapes and pictures of the raid: 철옹, a walking iron fortress of our own design (battlements, a keep that turns, four legs that
+// Shapes and pictures of the raid: the first boss 철옹, a walking iron fortress of our own design (battlements, a keep that turns, four legs that
 // stand on the four streets of a crossing), its flying guards 서슬, and what their attacks look like. Built when a raid starts, freed after it.
 import * as THREE from 'three';
 import { shapes } from './models.js';
 
-const { Parts, box, cyl } = shapes, rbox = (w, h, d, r) => shapes.rbox(w, h, d, r, 1), V3 = THREE.Vector3, HALF = Math.PI / 2, TAU = Math.PI * 2, R = Math.random;
-const sph = (r, w = 16, h = 10) => new THREE.SphereGeometry(r, w, h), tor = (r, t, a = 6, b = 24) => new THREE.TorusGeometry(r, t, a, b);
-export const KNEE = [10.4, 17.6], FOOT = 11.6, HULL_Y = 16.2, HULL_R = 7.4; // knee: how far out, how high; foot: how far out
+export const { Parts, box, cyl } = shapes, rbox = (w, h, d, r) => shapes.rbox(w, h, d, r, 1); const V3 = THREE.Vector3, HALF = Math.PI / 2, TAU = Math.PI * 2, R = Math.random;
+export const sph = (r, w = 16, h = 10) => new THREE.SphereGeometry(r, w, h);
+export const tor = (r, t, a = 6, b = 24) => new THREE.TorusGeometry(r, t, a, b);
+const KNEE = [10.4, 17.6], FOOT = 11.6, HULL_Y = 16.2; // knee: how far out, how high; foot: how far out
 
-function materials() {
+export function materials(o = {}) { // o: other colours for iron, rust, brass, fire
 	const std = o => new THREE.MeshStandardMaterial(o), glow = (r, g, b) => new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b), toneMapped: false });
-	return { iron: std({ color: 0x3a3e45, metalness: .72, roughness: .5 }), dark: std({ color: 0x17181b, metalness: .5, roughness: .62 }), rust: std({ color: 0x6a3020, metalness: .4, roughness: .66 }), brass: std({ color: 0xa8792c, metalness: .95, roughness: .34 }), fire: glow(3.2, .95, .18), weak: glow(.45, 2.6, 3.2), off: std({ color: 0x0c0d0f, metalness: .3, roughness: .9 }) };
+	return { iron: std({ color: o.iron ?? 0x3a3e45, metalness: .72, roughness: .5 }), dark: std({ color: 0x17181b, metalness: .5, roughness: .62 }), rust: std({ color: o.rust ?? 0x6a3020, metalness: .4, roughness: .66 }), brass: std({ color: o.brass ?? 0xa8792c, metalness: .95, roughness: .34 }), fire: glow(...(o.fire || [3.2, .95, .18])), weak: glow(.45, 2.6, 3.2), off: std({ color: 0x0c0d0f, metalness: .3, roughness: .9 }) };
 }
-function meshes(parts, M, shadow = true) { const g = new THREE.Group(), geo = parts.build(); for (const k in geo) { const m = new THREE.Mesh(geo[k], M[k]); m.castShadow = shadow && k !== 'fire' && k !== 'weak'; m.receiveShadow = m.castShadow; m.userData.k = k; g.add(m); } return g; }
+export function meshes(parts, M, shadow = true) { const g = new THREE.Group(), geo = parts.build(); for (const k in geo) { const m = new THREE.Mesh(geo[k], M[k]); m.castShadow = shadow && k !== 'fire' && k !== 'weak'; m.receiveShadow = m.castShadow; m.userData.k = k; g.add(m); } return g; }
 
 // ---------------------------------------------------------------- 철옹
 function legParts() { // from the hip (0, 0, 0) outwards along +z; the ground lies 14.4 below
@@ -53,7 +54,7 @@ function cannonParts() { // twin barrels along +z, hung at a trunnion
 	for (const s of [-.5, .5]) { p.add('dark', cyl(.36, .42, 5.6, 16), [s, 0, 4.4], [HALF, 0, 0]); for (const z of [2.4, 4, 5.6]) p.add('brass', cyl(.47, .47, .22, 16), [s, 0, z], [HALF, 0, 0]); p.add('iron', cyl(.56, .5, .9, 16), [s, 0, 7], [HALF, 0, 0]); p.add('fire', cyl(.26, .26, .05, 14), [s, 0, 7.46], [HALF, 0, 0]); }
 	return p;
 }
-export function makeBoss() {
+function makeFort() {
 	const M = materials(), g = new THREE.Group(), hull = new THREE.Group(), keep = new THREE.Group(), legs = [], guns = [], nodes = [], lp = legParts().build(); g.userData.skip = true;
 	for (let i = 0; i < 4; i++) { const a = i * HALF, L = new THREE.Group(), hold = new THREE.Group(); hold.rotation.y = a; L.position.set(0, 14.4, 4.6); for (const k in lp) { const m = new THREE.Mesh(lp[k], M[k]); m.castShadow = m.receiveShadow = k !== 'fire'; L.add(m); } hold.add(L); g.add(hold); legs.push(L); }
 	hull.position.y = HULL_Y; hull.add(meshes(hullParts(), M)); keep.position.y = 3.3; keep.add(meshes(keepParts(), M)); hull.add(keep); g.add(hull);
@@ -66,12 +67,33 @@ export function makeBoss() {
 	const dg = new Parts(); { const h = new THREE.CylinderGeometry(2.42, 2.42, .34, 28, 1, false, 0, Math.PI); dg.add('iron', h, [0, 0, 0], [HALF, 0, 0]); for (const y of [-1.3, 0, 1.3]) dg.add('rust', rbox(1.7, .5, .24, .08), [.95, y, .2]); dg.add('dark', box(.16, 4.8, .4), [.05, 0, 0]); }
 	for (const s of [1, -1]) { const d = meshes(dg, M); d.scale.x = s; for (const m of d.children) if (s < 0) { m.material = m.material.clone(); m.material.side = THREE.DoubleSide; } d.position.set(0, .3, 6.75); hull.add(d); doors.push(d); }
 	return {
-		g, hull, keep, legs, guns, nodes, core, doors, eye, M,
+		gate: 0, g, hull, keep, legs, guns, nodes, core, doors, eye, M,
 		coreAt: v => core.getWorldPosition(v), eyeAt: v => eye.getWorldPosition(v), nodeAt: (i, v) => nodes[i].getWorldPosition(v), muzzle: (i, v) => guns[i].localToWorld(v.set(0, 0, 7.6)), rack: v => hull.localToWorld(v.set((R() - .5) * 3.4, 5.2, -3.4)),
 		setNode(i, on) { nodes[i].core.material = on ? M.weak : M.off; nodes[i].core.scale.setScalar(on ? 1 : .82); },
 		free() { g.removeFromParent(); g.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); },
 	};
 }
+
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v, smooth = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); }, wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+export { clamp, smooth, wrap };
+export const turn = (v, to, step) => v + clamp(wrap(to - v), -step, step);
+export const FORT = {
+	id: 'fort', name: '철옹', suit: 'fort', node: '구동핵', hint: '무릎에서 빛나는 구동핵 4개를 부수세요', bodyR: 7.6, nodeR: 1.9, coreR: 2.5, lands: true, leaps: true, make: makeFort,
+	pos: (R, v) => v.set(R.px ?? R.x, HULL_Y + R.y, R.pz ?? R.z),
+	balls(R, M, f) { const x = R.px ?? R.x, z = R.pz ?? R.z; f(x, HULL_Y + R.y, z, 6.8); for (let i = 0; i < 4; i++) for (const y of [2, 5, 8, 11, 14]) f(x + Math.sin(i * HALF) * 11, y + R.y, z + Math.cos(i * HALF) * 11, 1.5); },
+	show(M, R, dt, A) {
+		const gy = A.groundY(R.x, R.z), dead = R.st === 'dying', open = R.open > 0 && R.st === 'fight'; M.g.position.set(R.px, gy + R.y - (dead ? smooth(3.6, 6, R.t) * 22 : 0), R.pz); M.g.rotation.z = dead ? smooth(1, 4.2, R.t) * .16 : 0;
+		M.hull.position.y = HULL_Y - M.sag * 1.7 + Math.sin(A.time * 1.3) * .12; const q = R.to && A.posOf(R.to) || A.at(), a = Math.atan2(q.x - R.px, q.z - R.pz), h = M.hull; if (!dead) { h.rotation.y = turn(h.rotation.y, a, (open ? .25 : .7) * dt); M.keep.rotation.y = turn(M.keep.rotation.y, wrap(a - h.rotation.y), 1.6 * dt); }
+		const el = Math.atan2(q.y + 1 - (HULL_Y + 4.6), Math.max(8, A.flat(q, R))); for (const g of M.guns) { g.rotation.x += (clamp(-el, -1.1, .5) - g.rotation.x) * (1 - Math.exp(-3 * dt)); g.position.z = 1.4 - R.kick; }
+		M.doors.forEach((d, i) => { d.position.x = (i ? -1 : 1) * M.gate * 2.3; d.position.z = 6.75 + M.gate * .1; });
+	},
+	pick(A, { up, far }) { const L = up < 7 ? ['sv', 'sv', 'rk'] : ['rk', 'rk', 'rk']; if (far < 42 && up < 4) L.push('st', 'st'); if (A.R.ph >= 2) L.push('bm', up > 7 ? 'bm' : 'sv'); return L; },
+	cast: (A, k) => k === 'st' ? { k, i: R() * 4 | 0, cd: .6 } : null,
+	run(A, o) { // it stamps: a wave runs over the ground, to be jumped over
+		if (o.k !== 'st') return false; const B = A.R, i = clamp(o.i | 0, 0, 3), a = i * HALF, p = new V3(B.x + Math.sin(a) * FOOT, 0, B.z + Math.cos(a) * FOOT); p.y = A.groundY(p.x, p.z); A.fx?.warn(p, 5, 1.15); if (A.near() && A.flat(A.at(), p) < 60) A.c.tell('raidst', ['발을 들었어요. 뛰어요!', '충격파가 와요. 위로!']); let down = false, hit = false;
+		A.act({ tick() { const L = A.M?.legs?.[i]; if (this.t < 1.15) { if (L) L.rotation.x = -.34 * smooth(0, .8, this.t) * (1 - smooth(1.02, 1.15, this.t)); return false; } if (!down) { down = true; if (L) L.rotation.x = 0; A.fx?.wave(p, 44, 1.35); A.boomGround(p, 5); if (A.flat(A.at(), p) < 5.5 && A.chest().y < p.y + 6) { hit = true; A.sting(A.DMG.stomp * 1.6, null, 2); } } const r = 44 * (this.t - 1.15) / 1.35, q = A.at(), l = A.flat(q, p); if (!hit && l < r && l > r - 9 && q.y - A.groundY(q.x, q.z) < .45) { hit = true; A.sting(A.DMG.stomp * (1 - .5 * l / 44), null, 1.8); } return this.t > 2.5; } }); return true;
+	},
+};
 
 // ---------------------------------------------------------------- 서슬: an armoured lancer that hovers on a ring of fire, two blades for arms
 export function makeGuardKit() {
@@ -88,20 +110,22 @@ export function makeGuardKit() {
 export function createRaidFx(scene, groundY, few) {
 	const add = (r, g, b, o) => new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b), transparent: true, opacity: o, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false, fog: false, forceSinglePass: true });
 	const plain = (hex, o) => new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: o, depthWrite: false, side: THREE.DoubleSide, fog: false });
-	const G = { edge: new THREE.RingGeometry(.93, 1, 48).rotateX(-HALF), fill: new THREE.CircleGeometry(1, 40).rotateX(-HALF), wave: new THREE.CylinderGeometry(1, 1, 1, 56, 1, true).translate(0, .5, 0), beam: new THREE.CylinderGeometry(1, 1, 1, 14, 1, true).rotateX(HALF).translate(0, 0, .5), shell: sph(.55, 12, 9).scale(1, 1, 1.9), bolt: sph(.2, 8, 6).scale(1, 1, 5), rocket: new THREE.ConeGeometry(.3, 1.9, 10).rotateX(HALF) };
+	const G = { edge: new THREE.RingGeometry(.93, 1, 48).rotateX(-HALF), fill: new THREE.CircleGeometry(1, 40).rotateX(-HALF), wave: new THREE.CylinderGeometry(1, 1, 1, 56, 1, true).translate(0, .5, 0), beam: new THREE.CylinderGeometry(1, 1, 1, 14, 1, true).rotateX(HALF).translate(0, 0, .5), shell: sph(.55, 12, 9).scale(1, 1, 1.9), bolt: sph(.2, 8, 6).scale(1, 1, 5), mine: new THREE.IcosahedronGeometry(.75, 0), lane: new THREE.PlaneGeometry(1, 1).rotateX(-HALF).translate(0, 0, .5), rocket: new THREE.ConeGeometry(.3, 1.9, 10).rotateX(HALF) };
 	const Ms = { edge: plain(0xff3a1c, .95), fill: plain(0xff2a10, .3), wave: add(2.4, .8, .2, .5), core: add(4, 2.6, 1.4, .95), glow: add(2.4, .55, .1, .4), aim: add(2.4, .2, .1, .7), shell: new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 1.1, .3), toneMapped: false }) };
 	const all = new Set(), mk = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.userData.skip = true; m.renderOrder = 3; scene.add(m); all.add(m); return m; }, off = m => { m.removeFromParent(); all.delete(m); };
 	const rings = [], waves = [], Q = new THREE.Quaternion(), Z = new V3(0, 0, 1), d_ = new V3();
 	return {
 		// a circle on the ground that fills up: when it is full, it hits
 		warn(p, r, time) { const a = mk(G.edge, Ms.edge), b = mk(G.fill, Ms.fill), y = Math.max(groundY(p.x, p.z), groundY(p.x + r * .7, p.z), groundY(p.x - r * .7, p.z), groundY(p.x, p.z + r * .7), groundY(p.x, p.z - r * .7)) + .1; a.position.set(p.x, y, p.z); b.position.copy(a.position); a.scale.setScalar(r); b.scale.setScalar(.01); rings.push({ a, b, r, t: 0, time }); },
+		// a strip on the ground from a to b that fills up
+		lane(a, b, w, time) { const y = Math.max(groundY(a.x, a.z), groundY(b.x, b.z), groundY((a.x + b.x) / 2, (a.z + b.z) / 2)) + .12, l = Math.hypot(b.x - a.x, b.z - a.z), m = mk(G.lane, Ms.fill), k = mk(G.lane, Ms.fill); for (const q of [m, k]) { q.position.set(a.x, y, a.z); q.rotation.y = Math.atan2(b.x - a.x, b.z - a.z); q.scale.set(w, 1, l); } k.position.y += .02; rings.push({ a: m, b: k, lane: l, w, t: 0, time }); },
 		wave(p, r1, time, h = 1.6) { const m = mk(G.wave, Ms.wave.clone()); m.position.copy(p); waves.push({ m, r1, t: 0, time, h }); },
 		thing(kind) { return mk(G[kind], Ms.shell); }, off,
 		aimLine() { return mk(G.beam, Ms.aim); }, beam() { return [mk(G.beam, Ms.core), mk(G.beam, Ms.glow)]; },
 		lay(m, from, dir, len, w) { m.position.copy(from); m.quaternion.setFromUnitVectors(Z, dir); m.scale.set(w, w, len); },
 		point(m, p, v) { m.position.copy(p); m.quaternion.copy(Q.setFromUnitVectors(Z, d_.copy(v).normalize())); },
 		tick(dt) {
-			for (let i = rings.length - 1; i >= 0; i--) { const q = rings[i]; q.t += dt; const k = Math.min(1, q.t / q.time); q.b.scale.setScalar(Math.max(.01, q.r * k)); if (q.t >= q.time) { off(q.a); off(q.b); rings.splice(i, 1); } }
+			for (let i = rings.length - 1; i >= 0; i--) { const q = rings[i]; q.t += dt; const k = Math.min(1, q.t / q.time); if (q.lane) q.b.scale.set(q.w, 1, Math.max(.01, q.lane * k)); else q.b.scale.setScalar(Math.max(.01, q.r * k)); if (q.t >= q.time) { off(q.a); off(q.b); rings.splice(i, 1); } }
 			for (let i = waves.length - 1; i >= 0; i--) { const q = waves[i]; q.t += dt; const k = q.t / q.time; if (k >= 1) { q.m.material.dispose(); off(q.m); waves.splice(i, 1); continue; } const r = Math.max(.1, q.r1 * k); q.m.scale.set(r, q.h * (1 - k * .5), r); q.m.material.opacity = .55 * (1 - k * k); }
 		},
 		free() { for (const m of [...all]) off(m); for (const q of waves) q.m.material.dispose(); rings.length = waves.length = 0; for (const k in G) G[k].dispose(); for (const k in Ms) Ms[k].dispose(); },

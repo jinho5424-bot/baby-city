@@ -19,7 +19,7 @@ export function createTrips(c) {
 	if (xmas.on) { const [x, z] = [XMAS.x, XMAS.z]; world.landmarks.push({ name: '🎄 크리스마스 레이스', x, z }); c.marker(x, groundY(x, z), z, 0xff3a3a); }
 	world.landmarks.push({ name: '👹 보스 레이드', x: boss.BEACON.x, z: boss.BEACON.z }); c.marker(boss.BEACON.x, groundY(boss.BEACON.x, boss.BEACON.z), boss.BEACON.z, 0xff5a1a);
 	const LIST = () => [
-		['👹 보스 레이드', `걸어 다니는 요새 ${boss.NAME} · 상금과 한정판 슈트`, boss.BEACON],
+		['👹 보스 레이드', '단계마다 다른 보스 · 상금과 한정판 슈트', boss.BEACON],
 		...(xmas.on ? [['🎄 산타의 선물 레이스', xmas.state(), XMAS]] : []),
 		['✈️ 여객기 시내 관광', `표 ${c.fmt(500)} · 하늘에서 뛰어내려 표적에 내리면 최대 ${c.fmt(30000)}${S.dropBest == null ? '' : ` · 최고 ${S.dropBest}m`}`, T],
 		['🪖 군부대 잠입', `기밀 서류 3개 · 안 들키면 ${c.fmt(350000)}${S.raids ? ` · 성공 ${S.raids}번` : ''}`, G],

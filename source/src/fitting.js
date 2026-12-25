@@ -14,12 +14,13 @@ const SW = {
 };
 const TABS = [['who', '캐릭터'], ['color', '색'], ['body', '체형'], ['face', '얼굴'], ['worn', '액세서리'], ['glow', '✨ 관리자']];
 
+const RAID = { fort: '철옹을', tide: '너울을' }; // the costumes of the raid bosses (boss.js)
 const OWN_COL = { crown: '#e8c050', aviator: '#e8c050', studs: '#e8c050', bonnet: '#f2b9cf', horns: '#b3121a', halo: '#ffe08a', bottle: '#e8b22a', heart: '#d83a60', star: '#e8b22a', santa: '#b3121a', antler: '#7a4e2c', tree: '#e8c050' }; // what a thing looks best in at first
 export function createFitting(c) { // c: { S, $, save, toast, renderer, scene, player(), isOpen(), has(key), how(key) }: has / how: is a reward won, and how to win it
 	const { S } = c;
 	let tab = 'who', view = null, box = null, wanted = -1, turn = .3, close = false, stopSave = 0;
 	const body = () => S.avatar ?? 0, look = () => { const L = (S.looks ||= {})[body()] ||= {}; L.c ||= {}; L.s ||= {}; L.w ||= {}; return L; };
-	const sup = () => !!(S.admin && S.superDev), own_ = k => k === 'santa' ? !!S.xmas?.won : k === 'fort' ? !!S.boss?.suit : c.has(k), free = k => k === 'tree' ? !!S.xmas?.all : c.has(k), worn1 = () => sup() && S.devSuit === NANO ? null /* metal of its own, not a costume */ : sup() && S.devSuit || S.eventSuit && own_(S.eventSuit) && S.eventSuit || null, code = () => CU.encode(S.looks?.[body()], sup() ? S.glow : null, worn1());
+	const sup = () => !!(S.admin && S.superDev), own_ = k => k === 'santa' ? !!S.xmas?.won : RAID[k] ? k === 'fort' && !!S.boss?.suit || !!S.boss?.suits?.[k] : c.has(k), free = k => k === 'tree' ? !!S.xmas?.all : c.has(k), worn1 = () => sup() && S.devSuit === NANO ? null /* metal of its own, not a costume */ : sup() && S.devSuit || S.eventSuit && own_(S.eventSuit) && S.eventSuit || null, code = () => CU.encode(S.looks?.[body()], sup() ? S.glow : null, worn1());
 	let sent = '', dirty = true, worn_ = null; const text = () => { if (dirty || worn_ !== worn1()) { sent = code(); dirty = false; worn_ = worn1(); } return sent; };
 	const changed = () => { dirty = true; clearTimeout(stopSave); stopSave = setTimeout(c.save, 300); };
 	const el = (t, cls, html, up) => { const e = document.createElement(t); if (cls) e.className = cls; if (html != null) e.innerHTML = html; up?.append(e); return e; };
@@ -81,7 +82,7 @@ export function createFitting(c) { // c: { S, $, save, toast, renderer, scene, p
 		const EV = CU.SUITS.filter(([k, , , , ev]) => ev && (k !== 'santa' || own_(k) || season())), won = EV.filter(([k]) => own_(k)); // limited costumes: won, not bought
 		el('div', 'shopHead', '한정판 코스튬', box);
 		if (won.length) { const q = el('div', 'fitP', null, box), on = won.some(([k]) => k === S.eventSuit); el('button', on ? '' : 'on', '벗기', q).onclick = () => { S.eventSuit = null; changed(); draw_(); }; for (const [k, n] of won) el('button', S.eventSuit === k ? 'on' : '', n, q).onclick = () => { S.eventSuit = k; changed(); draw_(); }; }
-		for (const [k, n] of EV) if (!own_(k)) el('p', 'fitN', `🔒 ${n} · ${k === 'santa' ? '크리스마스 레이스를 제한 시간 안에 완주하면' : k === 'fort' ? '보스 레이드에서 처음 이기면' : c.how(k)} 받아요.`, box);
+		for (const [k, n] of EV) if (!own_(k)) el('p', 'fitN', `🔒 ${n} · ${k === 'santa' ? '크리스마스 레이스를 제한 시간 안에 완주하면' : RAID[k] ? `보스 레이드에서 ${RAID[k]} 처음 이기면` : c.how(k)} 받아요.`, box);
 		if (season()) { const q = el('div', 'fitP', null, box); el('button', '', '🎅 산타 옷 한 벌 입기', q).onclick = () => { const L = look(); L.c.top = L.c.bottom = '#a80f18'; L.c.shoes = '#1b1715'; L.w.hat = ['santa', '#b3121a']; L.w.chin = ['beard', '#f4f1ec']; changed(); draw_(); }; }
 		for (const [k, n, T, d] of CU.WORN) {
 			const now = look().w[k]; el('div', 'shopHead', n, box); const r = el('div', 'fitP', null, box);

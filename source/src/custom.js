@@ -208,7 +208,7 @@ function fit(h) {
 
 // ---------------------------------------------------------------- the armoured suit: the body's own surface turned into armour (looks.js), a closed helmet, shoulder plates and a cape.
 // Fits every body, whatever it wears underneath, and costs no extra triangles for the body itself
-export const SUITS = [['zero', '제로 블랙', '#0b0a12', '#8a4dff'], ['gold', '골드 킹', '#c28a22', '#ffe9a0'], ['ice', '아이스 화이트', '#dfe6ee', '#22c8ff'], ['blood', '블러드 레드', '#5a070b', '#ff3b20'], ['santa', '산타 레이서', '#9c0c14', '#ffd98a', true], ['trophy', '트로피 슈트', '#0c5b49', '#ffd04a', true], ['fort', '철옹 갑주', '#2b2f36', '#ff7a1e', true]]; // the last field: a limited edition, won in an event (xmas.js) or with every achievement (trophies.js), and worn without the developer code
+export const SUITS = [['zero', '제로 블랙', '#0b0a12', '#8a4dff'], ['gold', '골드 킹', '#c28a22', '#ffe9a0'], ['ice', '아이스 화이트', '#dfe6ee', '#22c8ff'], ['blood', '블러드 레드', '#5a070b', '#ff3b20'], ['santa', '산타 레이서', '#9c0c14', '#ffd98a', true], ['trophy', '트로피 슈트', '#0c5b49', '#ffd04a', true], ['fort', '철옹 갑주', '#2b2f36', '#ff7a1e', true], ['tide', '너울 비늘갑', '#12384a', '#ffd23a', true]]; // the last field: a limited edition, won in an event (xmas.js) or with every achievement (trophies.js), and worn without the developer code
 const LIMITED = new Set(SUITS.filter(q => q[4]).map(q => q[0]));
 export const bones = R => { if (!R.byName) { R.byName = {}; R.av.traverse(o => { if (/^Bip01/.test(o.name)) R.byName[o.name.replace(/^Bip01[ _]?/, '').replace(/_/g, ' ')] = o; }); } return R.byName; };
 function helmet(D, plate, light, dark) {
@@ -300,7 +300,7 @@ export function encode(L = {}, glow = null, suitId = null) {
 	const u = SUITS.findIndex(q => q[0] === suitId), out = [/^,*$/.test(c) ? '' : c, /^a*$/.test(s) ? '' : s, /^,*$/.test(w) ? '' : w, g, ...(u < 0 ? [] : [String(u)])]; return out.join('') ? out.join('.') : '';
 }
 export function decode(t) {
-	const [c = '', s = '', w = '', g = '', u = ''] = String(t || '').slice(0, 120).split('.'), L = { c: {}, s: {}, w: {}, glow: null, suit: SUITS[/^\d$/.test(u) ? +u : -1]?.[0] || null };
+	const [c = '', s = '', w = '', g = '', u = ''] = String(t || '').slice(0, 120).split('.'), L = { c: {}, s: {}, w: {}, glow: null, suit: SUITS[/^\d{1,2}$/.test(u) ? +u : -1]?.[0] || null };
 	c.split(',').forEach((v, i) => { if (PARTS[i] && un(v)) L.c[PARTS[i][0]] = un(v); });
 	if (s.length === SHAPES.length) SHAPES.forEach(([k], i) => { const v = parseInt(s[i], 36); if (v !== 10) L.s[k] = clamp1((v - 10) / 10); });
 	w.split(',').forEach((v, i) => { const T = WORN[i], d = T && v && T[2][parseInt(v[0], 36)]; if (d) L.w[T[0]] = [d[0], un(v.slice(1)) || T[3]]; });
