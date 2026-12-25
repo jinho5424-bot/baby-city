@@ -58,7 +58,7 @@ const TRADES = {
 	medical: S_('tile', '#e8f0f0', ['hospitalbed', 'plant', 'hospitalbed', 'chair'], 'medical'),
 	hotel: S_('tile', '#d9c6a0', ['sofa', 'plant', 'coffee', 'chair'], 'hotel'),
 	guns: S_('wood', '#5b5a54', ['shelf', 'crates', 'goods'], 'guns'),
-	dealer: S_('tile', '#e8e8e6', ['plant', 'sofa'], 'cars', { cars: ['hatch', 'pickup'], h: 4 }),
+	dealer: S_('tile', '#e8e8e6', ['plant', 'sofa'], 'cars', { cars: ['yunseul', 'haetae'], h: 4 }),
 	workshop: S_('concrete', '#9aa0a2', ['workbench', 'crates', 'rackwall', 'workbench'], null, { h: 4.8 }),
 	depot: S_('concrete', '#8f979a', ['rackwall', 'crates', 'rackwall', 'crates'], null, { h: 5.4 }),
 	office: S_('rug', '#dfe2e4', ['desk', 'desk', 'shelf', 'plant']),

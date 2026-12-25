@@ -276,9 +276,16 @@ export function createSound(c) {
 		moto: { p: 'moto', k: 'ride', rpm: 4600, vol: .85, lo: .5, hi: 1.7 },
 		truck: { p: 'truck', k: 'engine', rpm: 1700, vol: 1.1, lo: .6, hi: 1.9 },
 		electric: { p: 'sport', k: 'electric', rpm: 3000, vol: .4, lo: .3, hi: 2.6 },
+		// our own supercars, each with its own engine (tools/sound/engines.py); rev: how high it turns against an ordinary one
+		v8: { p: 'supers', k: 'v8', rpm: 3000, vol: 1.15, lo: .3, hi: 2.3, rev: 1 },
+		v8r: { p: 'supers', k: 'v8r', rpm: 6000, vol: .95, lo: .2, hi: 1.55, rev: 1.35 },
+		v12: { p: 'supers', k: 'v12', rpm: 5600, vol: 1, lo: .2, hi: 1.6, rev: 1.3 },
+		v6t: { p: 'supers', k: 'v6t', rpm: 5400, vol: 1.05, lo: .22, hi: 1.55, rev: 1.2 },
 	};
-	const kindOf = car => { const V = car.V; return V.real === 'scooter' ? 'scooter' : V.bike ? 'moto' : /전기/.test(V.name || '') ? 'electric' : V.model === 'hyper' || V.real === 'sport' ? 'sport' : V.model === 'pickup' || V.real === 'van' || (V.L || 4.5) > 5.4 ? 'truck' : 'car'; };
+	const kindOf = car => { const V = car.V; return V.snd ? V.snd : V.real === 'scooter' ? 'scooter' : V.bike ? 'moto' : /전기/.test(V.name || '') ? 'electric' : V.model === 'hyper' || V.real === 'sport' ? 'sport' : V.model === 'pickup' || V.real === 'van' || (V.L || 4.5) > 5.4 ? 'truck' : 'car'; };
 	const motor = car => { const k = kindOf(car); return k === 'scooter' ? { ...KIND.moto, k: 'idle', rpm: 1500, vol: .8, lo: .8, hi: 2.6 } : KIND[k]; };
+
+	const slow = (m, r, id) => m.p === 'supers' && r < (loops[id]?.key === m.k + 'i' ? 2300 : 1900) ? { ...m, k: m.k + 'i', rpm: 1300, lo: .65, hi: 1.8 } : m; // a supercar's idle is a recording of its own
 
 	// other players' cars, in the same shape as ours
 	const wraps = new WeakMap();
@@ -302,9 +309,10 @@ export function createSound(c) {
 		if (pc?.V.light && !inside) { quiet('eng'); quiet('skid'); small('own', pc, .9, 0, 20000); }
 		else quiet('own');
 		if (pc && !pc.V.light && !inside && !pc.wrecked && !(pc.fuel <= 0)) {
-			const r = engineRpm(pc, dt), th = clamp(Math.abs(pc.throttle || 0), 0, 1), first = S.view === 'first';
+			let m = motor(pc); const r = engineRpm(pc, dt) * (m.rev || 1), th = clamp(Math.abs(pc.throttle || 0), 0, 1), first = S.view === 'first';
 			// a motorcycle idles on its own recording
-			let m = motor(pc); if (m.p === 'moto' && m.k === 'ride' && r < (loops.eng?.key === 'idle' ? 2000 : 1500)) m = { ...m, k: 'idle', rpm: 1100, lo: .8, hi: 1.9, vol: 1 };
+			m = slow(m, r, 'eng');
+			if (m.p === 'moto' && m.k === 'ride' && r < (loops.eng?.key === 'idle' ? 2000 : 1500)) m = { ...m, k: 'idle', rpm: 1100, lo: .8, hi: 1.9, vol: 1 };
 			loop('eng', m.p, m.k, (.34 + th * .34 + r / 6500 * .26) * m.vol * (first ? .8 : 1), clamp(r / m.rpm, m.lo, m.hi), 0, (first && !pc.V.bike ? 700 : 1400) + r * .6 + th * 2800);
 			const sl = Math.abs(pc.slip || 0), v = Math.abs(pc.vf), sk = pc.skid != null ? (v > 1.5 || pc.spinNow ? pc.skid * (c.rain() ? .35 : 1) : 0) : v > 6 ? clamp((pc.drift ? .5 : 0) + (pc.hand ? .45 : 0) + (sl - .14) * 2.5, 0, 1) : 0;
 			loop('skid', 'car', 'skid', sk * .55, .9 + v * .006, 0, 9000);
@@ -326,7 +334,7 @@ export function createSound(c) {
 		}
 		near.forEach((q, i) => {
 			if (!q) return quiet('c' + i);
-			const h = hear(q.pos, 5, 50), v = Math.abs(q.vf), m = motor(q), r = kindOf(q) === 'electric' ? 300 + v * 80 : 1000 + (v % 13) * 130 + v * 45;
+			const h = hear(q.pos, 5, 50), v = Math.abs(q.vf); let m = motor(q); const r = kindOf(q) === 'electric' ? 300 + v * 80 : (1000 + (v % 13) * 130 + v * 45) * (m.rev || 1); m = slow(m, r, 'c' + i);
 			// coming closer sounds higher, driving away lower
 			const e = c.camera.matrixWorld.elements, vx = q.vel?.x || 0, vz = q.vel?.y || 0, near_ = h.d > 1 ? (vx * (e[12] - q.pos.x) + vz * (e[14] - q.pos.z)) / h.d : 0;
 			// behind a building: the sound comes round it, quieter and without its highs
@@ -475,5 +483,5 @@ export function createSound(c) {
 	const station = () => tune.st < 0 ? '' : STATIONS[tune.st].name;
 	const info = () => ({ state: ctx?.state, packs: [...packs].map(([n, p]) => n + (p.buf ? '' : '…')), loops: Object.keys(loops), live: live.size, radio: tune.st < 0 ? null : musicEl?.src.split('/').pop(), radioTime: musicEl?.currentTime, gear, rpm });
 
-	return { rpm: () => rpm, gear: () => gear, init, update, volume, shot, reload, gun, dry, thud, crash, boom, thunder, alarm, at, horn, bell, door, swing, foley, voice, radioNext, station, flying, info, need, has: n => !!packs.get(n)?.buf };
+	return { rpm: () => rpm, gear: () => gear, init, update, volume, pop: (pos, k = 1) => play('supers', 'pop', { vol: .5 * k, pos, ref: 8, max: 120, vary: .12 }), shot, reload, gun, dry, thud, crash, boom, thunder, alarm, at, horn, bell, door, swing, foley, voice, radioNext, station, flying, info, need, has: n => !!packs.get(n)?.buf };
 }

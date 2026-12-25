@@ -51,6 +51,7 @@ import { createSpawnGuard } from './spawnguard.js';
 import { createAI } from './ai.js';
 import { createRiders } from './riders.js';
 import { createCrowd } from './crowd.js';
+import * as MIX from './carmix.js';
 import { createFlow } from './flow.js';
 import { createRescue } from './rescue.js';
 import { createWild } from './wild.js';
@@ -64,6 +65,7 @@ import { initNotes } from './notes.js';
 import { createOcclusion } from './occlude.js';
 import { createUltra } from './ultra/index.js';
 import { createCabin } from './cabin.js';
+import { createPipes } from './pipes.js';
 import { patchSky, updateSky as updateSkyFx, moonPhase } from './skyfx.js';
 import { initOffline } from './offline.js';
 import { fastAO, finalGrade, createFpsMeter } from './post.js';
@@ -420,6 +422,7 @@ function audioInit() {
 let sirenCar = null; // the closest police car with its siren on
 const sexes = new WeakMap(); // a person's voice matches the body they first showed
 const cabin = createCabin({ get isMobile() { return isMobile; } }); // wipers, raindrops on the windscreen, the lit dashboard and stitched seats (v2.36)
+const pipes = createPipes({ scene, get camera() { return camera; }, get tex() { return flashTex; }, get snd() { return snd; }, cars: () => cars, player: () => player }); // flames from the tailpipes of 칼새 and 솔개
 const snd = createSound({
 	audio, S, camera, get cars() { return cars; }, get npcs() { return npcs; }, get game() { return game; }, get isMobile() { return isMobile; }, player: () => player, night: () => night.value, rain: () => weather.kind.rain, storm: () => disasters.sound(),
 	blocked: () => blockedNow,
@@ -1325,7 +1328,7 @@ function tuneShop(list) {
 	m.kit ||= {};
 	const hyperBody = MD.VEHICLES[c.type].low || (MD.VEHICLES[c.type].model || c.type) === 'hyper';
 	for (const id in MD.KIT) {
-		const K = MD.KIT[id]; if (K.noHyper && (hyperBody || c.V.real === 'pickup')) continue;
+		const K = MD.KIT[id]; if (K.noHyper && (hyperBody || c.V.real === 'pickup') || id === 'spoiler' && c.V.ownWing) continue;
 		const cur = m.kit[id] | 0;
 		K.opts.forEach(([nm, price], i) => {
 			if (i === cur) return;
@@ -3328,6 +3331,7 @@ function updateSky(dt) {
 		water.material.uniforms.waterColor.value.setRGB(lerp(.04, .01, night.value), lerp(.2, .04, night.value), lerp(.26, .07, night.value));
 	}
 	ultra?.update(dt, { S, sunDir, moonDir, moon: moonNow, ld, night: night.value, wx, flash: weather.st.flash, bolt: weather.st.bolt || 0, drops: weather.st.drops, wind: weather.st.wind, snow: weather.st.snow, power: disasters.power, inside: !!game.inside, aim: mouse.right && !player?.car && !uiOpen, space: SP.inSpace(camera.position.x) });
+	guarded('pipes', () => pipes.update(dt));
 	guarded('cabin', () => cabin.update(dt, { cars, player, camera, rain: game.inside ? 0 : weather.kind.rain || 0, night: night.value, fog: scene.fog.color, time: game.time, rpm: snd.rpm(), gear: snd.gear(), station: snd.station(), clock: phoneClock(), fuel: player?.car && !player.car.V.light ? carFuel(player.car) / tankSize(player.car) : 1 }));
 	if (gtao && ultra?.on) gtao.blendIntensity = ultra.bounce ? .55 : .9;
 	// environment map regeneration when the sun moved noticeably
@@ -5028,16 +5032,18 @@ function startGame() {
 		// traffic + parked cars at the dealer
 		const palette = ['#ae4f43', '#496f8c', '#d3b46c', '#dad3bd', '#516956', '#6e576e', '#363e42', '#1d1f22', '#f2f2f0', '#8a1c1c'];
 		const nTraffic = isMobile ? 14 : 26, nPeople = Math.round((isMobile ? 300 : 640) * DENSITY());
-		for (let i = 0; i < nTraffic; i++) { const types = ['hatch', 'sedan', 'suv', 'taxi', 'pickup', ['bike', 'scooter', 'cruiser'][(i / 10) | 0], 'sedan', 'van', 'hatch', 'taxi']; const c = new Car(types[i % types.length], types[i % types.length] === 'taxi' ? MD.VEHICLES.taxi.color : palette[(rand() * palette.length) | 0], 0, 0, 0, { ai: { mode: 'traffic' } }); spawnTraffic(c, true); }
+		const nearTypes = MIX.near(nTraffic, t => MD.VEHICLES[t]); // carmix.js: what drives around town
+		for (let i = 0; i < nTraffic; i++) { const t = nearTypes[i % nearTypes.length], c = new Car(t, t === 'taxi' ? MD.VEHICLES.taxi.color : palette[(rand() * palette.length) | 0], 0, 0, 0, { ai: { mode: 'traffic' } }); spawnTraffic(c, true); }
 		// ten times the traffic: the rest drive as a flow further off and swap with real cars near the player (flow.js)
 		try {
-			const ftypes = ['hatch', 'sedan', 'suv', 'taxi', 'pickup', 'sedan', 'van', 'hatch', 'suv', 'sedan'].filter(t => MD.VEHICLES[t]);
-			flow = createFlow({ scene, cars, Car, player: () => player, camera, signalGreen, rand, types: ftypes, palette, vehicles: MD.VEHICLES, total: Math.round((isMobile ? 140 : 260) * DENSITY()) - nTraffic,
+			const flowN = Math.round((isMobile ? 140 : 260) * DENSITY()) - nTraffic;
+			flow = createFlow({ scene, cars, Car, player: () => player, camera, signalGreen, rand, types: MIX.flow(flowN, t => MD.VEHICLES[t]), drawMax: isMobile ? 45 : 160, palette, vehicles: MD.VEHICLES, total: flowN,
+				sample: t => { const o = MD.makeVehicle(t, MD.VEHICLES[t].color); AS.registerCar(o); return o; },
 				realCap: Math.round((isMobile ? 24 : 44) * Math.min(1, DENSITY())), rIn: isMobile ? 85 : 115, rFar: isMobile ? 240 : 340, onReal: c => fxi?.fix(c) });
 		} catch (e) { console.error('flow', e); flow = null; }
 		try { crowd = createCrowd(scene, nPeople); } catch (e) { console.error('crowd', e); crowd = null; }
 		const L = world.pois.dealerLot;
-		['sedan', 'pickup', 'hatch'].forEach((t, i) => { const c = new Car(t, MD.VEHICLES[t].color, L.x + 22 + i * 2.8 + 1.4, L.z, Math.PI, {}); c.hand = true; c.forSale = true; });
+		MIX.LOT.forEach((t, i) => { const c = new Car(t, MD.VEHICLES[t].color, L.x + 22 + i * 2.8 + 1.4, L.z, Math.PI, {}); c.hand = true; c.forSale = true; });
 		S.cars.forEach((t, i) => MD.VEHICLES[t] && spawnOwned(t, i)); // a car type from another version must not stop the game from starting
 		if (S.waypoint) { const { x, z } = S.waypoint; S.waypoint = null; setWaypoint(x, z); }
 		const addPerson = i => { const n = new Human(NPC_LOOKS(), 0, 0); n.avSeed = i * 7 + 3; LOD.lazyModel(n.model); n.model.traverse(o => { if (o.geometry && o.geometry.parameters?.radius < .03) o.visible = false; }); placeNPC(n); npcs.push(n); };

@@ -9,25 +9,31 @@ const LANE = 2.5, J = 9, STOP = 12; // lane offset, where a crossing begins (fro
 const same = (a, b) => a[0] === b[0] && a[1] === b[1];
 const keyOf = (a, b) => ((a[0] * 64 + a[1]) * 4096) + b[0] * 64 + b[1];
 
+const _view = new THREE.Frustum(), _ball = new THREE.Sphere(undefined, 3.2);
 export function createFlow(o) {
-	const { scene, cars, Car, player, camera, signalGreen, rand, types, palette, total, realCap, rIn, rFar, onReal, vehicles } = o;
+	const { scene, cars, Car, player, camera, signalGreen, rand, types, palette, total, realCap, rIn, rFar, onReal, vehicles, sample, drawMax = 160 } = o;
 	const ghosts = [], buckets = new Map(), pool = new Map(), looks = new Map(), N = Math.max(1, total);
-	let realN = 0, tick = 0;
+	let realN = 0, tick = 0, reach = rFar + 60; // reach: how far these cars are drawn; shorter while too many are in the picture at once
 
 	// -------------------------------------------------------------- drawing: one instanced copy of each part of each car type
-	const miss = new Map();
+	const miss = new Map(), samples = new Map(); // samples: a car that is never put on the street, for types nobody nearby drives
 	function look(type) {
 		if (looks.has(type)) return looks.get(type); if (miss.get(type) === tick) return null;
-		const src = cars.find(c => c.type === type && c.obj.userData.far && !c.V.livery) || null; if (!src) { miss.set(type, tick); return null; }
+		const src = cars.find(c => c.type === type && c.obj.userData.far && !c.V.livery) || spare(type); if (!src) { miss.set(type, tick); return null; }
 		const u = src.obj.userData, parts = [];
 		u.far.updateMatrix(); u.far.traverse(m => { if (!m.isMesh || !m.geometry) return; m.updateMatrix();
 			const local = new THREE.Matrix4(); for (let q = m; q && q !== src.obj; q = q.parent) local.premultiply(q.matrix);
-			const paint = m === u.farPaint || m.material === u.bodyMat, lamp = m.material === u.head || m.material === u.tail, mat = m.material.clone(); if (paint) mat.color.set(0xffffff);
+			const paint = m === u.farPaint || m.material === u.bodyMat, lamp = m.material === u.head || m.material === u.tail, mat = Array.isArray(m.material) ? m.material.map(q => q.clone()) : m.material.clone(); /* a taxi's roof sign has a picture on two sides */ if (paint) mat.color.set(0xffffff);
 			const im = new THREE.InstancedMesh(m.geometry, mat, N); im.count = 0; im.frustumCulled = false; im.castShadow = false; im.receiveShadow = true; im.name = 'flow-' + type;
 			im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); if (paint) im.setColorAt(0, new THREE.Color());
 			scene.add(im); parts.push({ im, local, paint, lamp });
 		});
 		const L = { parts, V: src.V }; looks.set(type, L); return L;
+	}
+
+	function spare(type) {
+		if (!sample || cars.some(c => c.type === type)) return null; // the one nearby is still loading
+		if (!samples.has(type)) samples.set(type, sample(type)); const obj = samples.get(type); return obj?.userData.far ? { obj, V: vehicles[type] } : null;
 	}
 
 	// -------------------------------------------------------------- lanes
@@ -155,18 +161,21 @@ export function createFlow(o) {
 			if ((d > rFar + 40 || d < rIn - 30) && (tick + i) % 20 === 0) drop(g, rIn + 30, rFar); // too far, or the hand-over could not happen: somewhere else (a few at a time)
 		}
 		// draw
-		const counts = new Map();
+		const counts = new Map(), _eye = camera.position; let seen = 0; camera.updateMatrixWorld(); _view.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, _n.copy(camera.matrixWorld).invert()));
 		for (const g of ghosts) {
-			const L = look(g.type) || looks.values().next().value; if (!L) continue; const n = counts.get(L) || 0; counts.set(L, n + 1);
+			const L = look(g.type) || looks.values().next().value; if (!L) continue;
 			if (!(tick % 30) || g.y == null) g.y = groundY(g.pos.x, g.pos.z);
+			_ball.center.set(g.pos.x, g.y + .7, g.pos.z); if (!_view.intersectsSphere(_ball) || (g.pos.x - _eye.x) ** 2 + (g.pos.z - _eye.z) ** 2 > reach * reach) continue; seen++; // only the ones in the picture: a phone would not manage all of them
+			const n = counts.get(L) || 0; counts.set(L, n + 1);
 			_m.makeRotationY(g.a).setPosition(g.pos.x, g.y, g.pos.z);
 			for (const p of L.parts) { _n.multiplyMatrices(_m, p.local); p.im.setMatrixAt(n, _n); if (p.paint) p.im.setColorAt(n, g.color); }
 		}
+		reach = seen > drawMax ? Math.max(rIn + 40, reach * .97) : Math.min(rFar + 60, reach + .5);
 		for (const L of looks.values()) { const n = counts.get(L) || 0; for (const p of L.parts) { p.im.count = n; p.im.instanceMatrix.needsUpdate = true; if (p.paint && p.im.instanceColor) p.im.instanceColor.needsUpdate = true; if (p.lamp && p.im.material.emissive) p.im.material.emissiveIntensity = .2 + night * 2.2; } }
 	}
 	const _m = new THREE.Matrix4(), _n = new THREE.Matrix4();
 
 	// the first spread: cars everywhere round the player, out to rFar
-	for (let i = 0; i < total; i++) { const t = types[i % types.length], g = ghost(t, t === 'taxi' ? '#f2c21b' : palette[(rand() * palette.length) | 0]); if (drop(g, rIn + 20, rFar)) ghosts.push(g); }
+	for (let i = 0; i < total; i++) { const t = types[i % types.length], g = ghost(t, t === 'taxi' ? '#f2c21b' : vehicles?.[t]?.low ? vehicles[t].color : palette[(rand() * palette.length) | 0]); if (drop(g, rIn + 20, rFar)) ghosts.push(g); }
 	return { update, ghosts: () => ghosts, get count() { return ghosts.length + realN; } };
 }
