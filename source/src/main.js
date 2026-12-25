@@ -126,7 +126,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.47.0 「천둥이 오기 전에」';
+const GAME_VERSION = 'v2.47.1 「하늘도 안전하지 않아」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -2278,7 +2278,7 @@ function shootRay(o, d, maxD) {
 	if (!room) {
 		const s = HS.rayDrawn(o, d, best.t + .02); if (s && s.t < best.t + .02) { const q = s.key && fxi?.br.at(s.key, s.x, s.z); best = q ? { t: s.t, kind: 'prop', prop: q, normal: s.n } : { t: s.t, kind: 'world', normal: s.n }; }
 		for (const m of world.regions?.movers || []) if (m.obj?.visible && Math.hypot(m.x - o.x, m.z - o.z) < 160) { const h = HS.rayObject(m.obj, o, d, best.t); if (h) best = { t: h.t, kind: 'world', normal: h.n }; } // rides, turbines
-		for (const u of craft?.standing() || []) if (u.pos.distanceToSquared(o) < 4e4) { const h = HS.rayObject(u.obj, o, d, best.t); if (h) best = { t: h.t, kind: 'world', normal: h.n }; }
+		for (const u of craft?.standing() || []) if (u.pos.distanceToSquared(o) < 4e4) { const h = HS.rayObject(u.obj, o, d, best.t); if (h) best = { t: h.t, kind: 'world', normal: h.n, unit: u }; }
 	}
 	const fat = isTouch ? .05 : .012;
 	for (const n of npcs) {
@@ -3820,6 +3820,7 @@ function updateHeli(dt) {
 		return false;
 	}
 	const m = h.m, u = m.userData;
+	if (h.fly && h.hp > 0) { u.rotor.rotation.y += dt * 9; u.beam.visible = false; m.position.copy(h.pos); m.rotation.set(Math.sin(game.time * 3) * .14, m.rotation.y + dt * .6, Math.sin(game.time * 2.3) * .2); return false; } // in the suit's chain, or thrown
 	u.rotor.rotation.y += dt * 40; u.tr.rotation.x += dt * 60;
 	u.beam.visible = night.value > .3;
 	if (!want) h.leave = true;
@@ -3828,7 +3829,7 @@ function updateHeli(dt) {
 	h.pos.addScaledVector(d.normalize(), Math.min(dl, 38 * dt));
 	m.position.copy(h.pos);
 	const look = player.pos.clone().sub(h.pos); m.rotation.set(-.08, Math.atan2(look.x, look.z), Math.sin(game.time) * .05);
-	if (h.leave && h.pos.distanceTo(player.pos) > 300) { scene.remove(m); game.heli = null; return false; }
+	if (h.leave && h.pos.distanceTo(player.pos) > 300) { scene.remove(m); h.dead = true; game.heli = null; return false; }
 	// can it see you? (a roof between you and it hides you)
 	const toP = player.pos.clone().add(new V3(0, 1, 0)).sub(h.pos), dist = toP.length();
 	const seen = !h.leave && dist < 120 && raySolids(h.pos, toP.normalize(), dist) >= dist - 1.5 && !game.hiding;
@@ -3839,7 +3840,7 @@ function updateHeli(dt) {
 	}
 	if (h.hp <= 0) {
 		for (let i = 0; i < 14; i++) fireBlob(h.pos.clone().add(new V3((rand() - .5) * 3, (rand() - .5) * 2, (rand() - .5) * 3)), 3 + rand() * 3, .8, new V3((rand() - .5) * 4, 2, (rand() - .5) * 4), 0xff8a2a);
-		sfxBoom(1); scene.remove(m); game.heli = null; game.heliNext = game.time + 60; addWanted(1, 'heli'); toast('🚁 헬기 격추!'); return false;
+		sfxBoom(1); scene.remove(m); h.dead = true; game.heli = null; game.heliNext = game.time + 60; addWanted(1, 'heli'); toast('🚁 헬기 격추!'); return false;
 	}
 	return seen;
 }
@@ -5140,6 +5141,7 @@ function handleRemote(r, gun, type, reloading, dt) {
 astra = createAstrape(Object.create(boomCtx, Object.getOwnPropertyDescriptors({
 	AS, pressed, mobile: isMobile, el: $('hud'), save, body: p => { AS.wantAvatarIdx(p.model, S.avatar ?? 0); AR.showVest(p.model, 0); }, bounds: { x0: MAP.x0 - 3200, x1: MAP.x1 + 3200, z0: MAP.z0 - 3200, z1: MAP.z1 + 3200 },
 	carry: (o, car, at) => dev.carry(o, car, at), free_: (o, v) => dev.free(o, v),
+	airs: () => { const L = craft ? craft.standing() : []; if (game.heli) L.push(game.heli); return L; }, airWreck: u => craft.wreck(u), airDown: u => craft.setDown(u),
 	info: r => { // what another player's game says about him; older versions send no money
 		const m = r.s || {}, v = Array.isArray(m.iv) ? m.iv.map(Number) : null, ok = (i, hi) => v && Number.isFinite(v[i]) ? clamp(v[i], 0, hi) : null, w = MD.WEAPONS.find(q => q.type === m.w), T = r.car ? r.car.V?.name : r.air ? '항공기' : null;
 		return { money: ok(0, 1e13), armor: ok(1, 9999) ?? (m.av ? `Lv.${m.av | 0}` : 0), armorMax: ok(2, 9999), wanted: ok(3, 5), weapon: w?.name || '맨손', car: T, speed: r.vel.length(), state: m.sp ? '지금은 무적' : m.sw ? '수영 중' : m.ad ? '관리자' : '' };
