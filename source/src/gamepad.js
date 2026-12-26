@@ -43,7 +43,7 @@ export function createGamepad(c) { // c: { S, $, game, toast, save, keys, presse
 	function start(g) { index = g.index; kind = kindOf(g.id || ''); if (on) return; on = mouse.pad = true; doc.body.classList.add('padplay'); help(); c.changed(true); }
 	function stop() { if (!on) return; releaseAll(); on = mouse.pad = false; run = false; unselect(); dot(false); doc.body.classList.remove('padplay'); c.changed(false); }
 	for (const [t, f] of [['keydown', e => e.isTrusted !== false], ['mousedown', e => e.isTrusted !== false], ['touchstart', e => e.isTrusted !== false], ['mousemove', e => mouse.locked && Math.abs(e.movementX) + Math.abs(e.movementY) > 6]]) addEventListener(t, e => { if (on && f(e)) stop(); }, { capture: true, passive: true });
-	addEventListener('gamepadconnected', e => { seen = true; const k = kindOf(e.gamepad?.id || ''); c.toast(`🎮 ${k === 'ps' ? '플레이스테이션' : /xbox|045e|xinput/i.test(e.gamepad?.id || '') ? '엑스박스' : ''} 패드가 연결됐어요 · 버튼은 폰의 🎮 게임패드에서 볼 수 있어요`.replace('  ', ' ')); });
+	addEventListener('gamepadconnected', e => { seen = true; const k = kindOf(e.gamepad?.id || ''); c.toast(`🎮 ${k === 'ps' ? '플레이스테이션' : /xbox|045e|xinput/i.test(e.gamepad?.id || '') ? '엑스박스' : ''} 패드가 연결됐어요 · 버튼은 폰 > 설정 > 게임패드에서 볼 수 있어요`.replace('  ', ' ')); });
 	addEventListener('gamepaddisconnected', e => { if (e.gamepad?.index !== index) return; index = -1; const mine = on; stop(); if (mine && game.started) { c.toast('🎮 패드 연결이 끊겼어요'); if (!c.ui() && !c.photo()) c.escape(); } });
 
 	// ---------------------------------------------------------------- keys on the pad's behalf

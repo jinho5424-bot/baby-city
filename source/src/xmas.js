@@ -82,7 +82,7 @@ export function createXmas(c) {
 	function finish() {
 		const X = save(), t = Math.round(R.t * 100) / 100, won = t <= LIMIT, first = won && !X.won, rec = X.best == null || t < X.best, pay = (won ? PRIZE : LATE) + (rec && X.best != null ? RECORD : 0), p = R.car.pos.clone(); if (rec) X.best = t; S.cash += pay; stop();
 		for (let k = 0; k < (won ? 6 : 1); k++) paper.burst(p.clone().add(new THREE.Vector3(Math.random() * 12 - 6, 3 + k * 1.6, Math.random() * 12 - 6)), 90, 9, 5); if (won) show = 5;
-		if (first) { X.won = true; X.at = Date.now(); c.reward(); card('🎅 한정판 획득!', '산타 레이서 슈트 + 선물 대포', `${clock(t)} 완주 · 상금 ${c.fmt(pay)} · 슈트는 폰 🎄 앱과 옷가게에서 입고 벗어요`); }
+		if (first) { X.won = true; X.at = Date.now(); c.reward(); card('🎅 한정판 획득!', '산타 레이서 슈트 + 선물 대포', `${clock(t)} 완주 · 상금 ${c.fmt(pay)} · 슈트는 폰 > 놀이 > 크리스마스와 옷가게에서 입고 벗어요`); }
 		else c.toast(won ? `🎄 ${clock(t)} 완주 · 상금 ${c.fmt(pay)}${rec ? ' · 최고 기록!' : ''}` : `${clock(t)} 완주 · ${MIN} 안에 들어오면 한정판 슈트와 무기를 받아요 · 참가상 ${c.fmt(pay)}`);
 		[784, 988, 1175, 1568].forEach((f, i) => setTimeout(() => c.tone(f, .35, 'sine', .1), i * 130)); c.save();
 	}

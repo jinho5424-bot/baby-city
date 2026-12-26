@@ -58,7 +58,7 @@ export function createTrophies(c) {
 		for (const a of fresh) { t.a[a.id] = 1; sum += a.pay; if (fresh.length <= 3) tell(a.ic, `업적 달성 · ${a.name}`, `${a.d} · +${fmt(a.pay)}`); }
 		if (fresh.length > 3) tell('🏅', `업적 ${fresh.length}개 달성!`, `지금까지 한 일을 인정받았어요 · +${fmt(sum)}`);
 		S.cash += sum; let given = false;
-		for (const r of REWARDS) if (!t.r[r.id] && count(r) >= r.n) { t.r[r.id] = 1; given = true; S.cash += r.cash; if (r.car) c.giveCar(r.car); tell('🎁', `특별 보상 · ${r.name}`, `${r.car ? '폰의 차 호출로 부르세요' : '옷가게에서 입을 수 있어요'} · +${fmt(r.cash)}`); }
+		for (const r of REWARDS) if (!t.r[r.id] && count(r) >= r.n) { t.r[r.id] = 1; given = true; S.cash += r.cash; if (r.car) c.giveCar(r.car); tell('🎁', `특별 보상 · ${r.name}`, `${r.car ? '폰 > 내 차에서 부르세요' : '옷가게에서 입을 수 있어요'} · +${fmt(r.cash)}`); }
 		if (fresh.length || given) { c.unlocked(); c.save(); }
 	}
 	const prize = key => REWARDS.find(r => r.worn === key || r.suit === key), has = key => { const r = prize(key); return !r || !!T().r[r.id]; }, how = key => { const r = prize(key); return r.k === 'b' ? `황금 젖병 ${r.n}개를 찾으면` : r.id === 'aAll' ? '업적을 모두 달성하면' : `업적 ${r.n}개를 달성하면`; };

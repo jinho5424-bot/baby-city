@@ -210,7 +210,7 @@ export function createBoss(c) {
 	function prize() {
 		const q = won; won = null; if (!q.got) return; const s = save(), d = STAGES[q.stage], got = (s.got ||= {}), key = d.kind.id + (q.stage + 1), first = !got[key] && !(q.stage === 0 && s.clear > 0), n = Math.max(1, Object.keys(q.w).length), part = online.on ? .6 + .4 * Math.min(1, (q.w[myId()] || 0) * n) : 1, pay = Math.round(d.pay * (first ? 1 : AGAIN) * part / 1000) * 1000; S.cash += pay; s.wins++; got[key] = 1; s.clear = Math.max(s.clear, q.stage + 1); if (!online.on && (s.best[q.stage] == null || q.age < s.best[q.stage])) s.best[q.stage] = Math.round(q.age);
 		const sid = d.kind.suit, suit = !owns(sid); if (suit) { (s.suits ||= {})[sid] = 1; c.wear(true, sid); } for (let i = 0; i < 5; i++) c.paper?.burst(at().clone().add(new V3(R0() * 10 - 5, 5 + i, R0() * 10 - 5)), 80, 8, 4);
-		card(`👹 ${d.kind.name} 격파!`, `${q.stage + 1}단계 「${d.name}」 · 상금 ${c.fmt(pay)}`, [suit ? `한정판 「${suitName(sid)}」 슈트 획득 · 옷가게와 폰 👹 앱에서 입고 벗어요` : '', first && q.stage < LAST ? `${q.stage + 2}단계 「${STAGES[q.stage + 1].name}」이 열렸어요` : '', online.on ? `내 기여 ${Math.round((q.w[myId()] || 0) * 100)}%` : ''].filter(Boolean).join(' · ')); [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => c.tone(f, .4, 'sine', .1), i * 140)); c.save();
+		card(`👹 ${d.kind.name} 격파!`, `${q.stage + 1}단계 「${d.name}」 · 상금 ${c.fmt(pay)}`, [suit ? `한정판 「${suitName(sid)}」 슈트 획득 · 옷가게와 폰 > 놀이 > 레이드에서 입고 벗어요` : '', first && q.stage < LAST ? `${q.stage + 2}단계 「${STAGES[q.stage + 1].name}」이 열렸어요` : '', online.on ? `내 기여 ${Math.round((q.w[myId()] || 0) * 100)}%` : ''].filter(Boolean).join(' · ')); [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => c.tone(f, .4, 'sine', .1), i * 140)); c.save();
 	}
 	const suitName = id => SUITS.find(q => q[0] === id)?.[1] || '', owns = id => id === 'fort' && !!S.boss?.suit || !!S.boss?.suits?.[id];
 	function card(a, b, d) { const e = document.createElement('div'); e.className = 'toast glass show'; e.style.cssText = 'top:30%;z-index:30;padding:18px 26px;pointer-events:none'; for (const [t, s] of [[a, 24], [b, 18], [d, 13]]) { const q = document.createElement('div'); q.textContent = t; q.style.cssText = `font-size:${s}px;margin:3px 0`; e.append(q); } document.getElementById('toast').parentElement.append(e); setTimeout(() => e.remove(), 8000); }
@@ -308,7 +308,7 @@ export function createBoss(c) {
 		icons: () => R ? [{ x: R.b && R.st === 'fight' ? R.b.x : R.x, z: R.b && R.st === 'fight' ? R.b.z : R.z, col: '#ff3a1c', label: nm(), r: 10, area: 17 }] : [],
 		prompt() {
 			if (R || game.inside) return ''; const p = P(); if (p.car || Math.hypot(p.pos.x - BEACON.x, p.pos.z - BEACON.z) > 3.6) return ''; if (online.on) return `👹 보스 레이드 · 다음 강림까지 ${mmss(wait())}`; const k = top();
-			if (c.pressed.has('f')) { start(k, closest(BEACON)); return ''; } return `<kbd>F</kbd> 👹 레이드 ${k + 1}단계 ${STAGES[k].kind.name} 「${STAGES[k].name}」 · 다른 단계는 폰 👹 앱`;
+			if (c.pressed.has('f')) { start(k, closest(BEACON)); return ''; } return `<kbd>F</kbd> 👹 레이드 ${k + 1}단계 ${STAGES[k].kind.name} 「${STAGES[k].name}」 · 다른 단계는 폰 > 놀이 > 레이드`;
 		},
 		app() {
 			const s = save(), sc = c.phonePage('보스 레이드', '단계마다 다른 보스가 나와요. 빛나는 약점 4개를 부수면 심장이 열려요. 져도 잃는 건 없어요.');

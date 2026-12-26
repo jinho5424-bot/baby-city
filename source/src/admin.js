@@ -145,7 +145,7 @@ export function createAdmin(c) {
 			if (sup()) tog('devJet', '제트팩', '점프 키를 누르고 있으면 날아요');
 			if (sup()) { sec('🦸 코스튬', '어떤 캐릭터에도 입을 수 있어요. 옷가게에서도 갈아입을 수 있어요.'); for (const [k, n, , , ev] of SUITS) if (!ev) btn(n, () => { S.devSuit = S.devSuit === k ? null : k; save(); }, { on: S.devSuit === k }); }
 			if (sup()) {
-				sec(`⚡ ${NANO_NAME} (베타)`, '날아다니는 슈트예요. 차에서 내려 밖에 있을 때 쓸 수 있어요. 조작은 폰의 ⚡ 앱에 있어요.');
+				sec(`⚡ ${NANO_NAME} (베타)`, '날아다니는 슈트예요. 차에서 내려 밖에 있을 때 쓸 수 있어요. 조작은 폰 > 도구에 있어요.');
 				btn(S.devSuit === NANO ? '벗기' : '입기', () => { S.devSuit = S.devSuit === NANO ? null : NANO; save(); }, { on: S.devSuit === NANO });
 				tog('infSuitEnergy', '무한 에너지', '비행과 번개를 마음껏 써요'); tog('infNano', `무한 ${GRAIN}`, '방패·드론·칼날·수리를 마음껏 써요');
 				for (const [k, t, n] of [['aide', AIDE, '슈트를 벗어도 말해 주는 비서'], ['aideVoice', `${AIDE} 음성`, '끄면 자막만 나와요'], ['aideAim', '자동 조준'], ['aideDodge', '자동 회피'], ['aideSlow', '자동 시간 감속']]) tog(k, t, n);
@@ -175,7 +175,7 @@ export function createAdmin(c) {
 			btn('📋 내 차로 받기', () => { const q = giveCar(pick.spawn); if (pick.color) { (S.carMods ||= {})[q.ownIdx] = { color: pick.color }; c.applyTune(q); } toast(`${q.V.name}을(를) 받았습니다`); }, { off: !forSale(pick.spawn) });
 			btn('🚘 모든 차 받기', () => { for (const t in V) if (forSale(t) && !S.cars.includes(t)) giveCar(t); toast('모든 차를 받았습니다'); });
 			const own = c.ownedCars().sort((a, b) => a.ownIdx - b.ownIdx);
-			sec('내 차', own.length ? '누르면 내 옆으로 와요. 지우기는 휴대폰의 내 차 관리에 있어요.' : '아직 내 차가 없어요.');
+			sec('내 차', own.length ? '누르면 내 옆으로 와요. 지우기는 폰 > 내 차에 있어요.' : '아직 내 차가 없어요.');
 			for (const q of own) btn(q.V.name, () => { if (outside()) { c.bringCar(q); toast(`${q.V.name} 도착`); } }, { sub: q.wrecked ? '부서짐 · 고쳐서 가져와요' : '불러오기' });
 			if (own.length) btn('🗑 내 차 관리', () => c.phone('mycar'), { close: true });
 			sec('지금 타고 있는 차', car ? car.V.name : '차에 타면 여기서 고치고 튜닝할 수 있어요.'); if (!car) return;
@@ -209,7 +209,7 @@ export function createAdmin(c) {
 			sec('차고'); for (const g of c.GARAGES) btn(g.name, () => { flip(S.garages, g.id); showMarks(); }, { on: S.garages.includes(g.id) });
 			sec('사업'); btn('🏢 사업 전부', () => { S.biz = BUSINESSES.map(b => b.id); toast('사업체를 전부 받았습니다'); });
 			for (const b of BUSINESSES) btn(b.name, () => flip(S.biz, b.id), { on: S.biz.includes(b.id), sub: `시간당 ${fmt(b.hr)}` });
-			btn('⬆️ 가진 사업 풀업', () => { for (const id of S.biz) c.biz.max(id); toast('가진 사업체가 모두 최고 단계가 됐어요'); }, { off: !S.biz.length }); btn('💵 수익 48시간치 채우기', () => { c.biz.fill(); toast('휴대폰 사업 앱에서 받으세요'); }, { off: !S.biz.length });
+			btn('⬆️ 가진 사업 풀업', () => { for (const id of S.biz) c.biz.max(id); toast('가진 사업체가 모두 최고 단계가 됐어요'); }, { off: !S.biz.length }); btn('💵 수익 48시간치 채우기', () => { c.biz.fill(); toast('폰 > 돈벌이 > 사업에서 받으세요'); }, { off: !S.biz.length });
 			for (const [k, t] of [['rush', '🔥 손님 폭주'], ['broke', '🔧 고장'], ['rob', '🚨 강도']]) btn(t, () => { c.biz.event(k); }, { off: !S.biz.length, close: k === 'rob' });
 			sec('주식'); const k = c.life.market();
 			btn('📈 전부 2배로', () => { for (const s of STOCKS) k.px[s.id] = Math.min(1e6, Math.round(k.px[s.id] * 200) / 100); toast('모든 주식이 2배가 됐어요'); }); btn('📉 전부 반값', () => { for (const s of STOCKS) k.px[s.id] = Math.max(.5, Math.round(k.px[s.id] * 50) / 100); toast('모든 주식이 반값이 됐어요'); });

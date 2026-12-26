@@ -140,8 +140,16 @@ body.touch #chatLog{left:50%;transform:translateX(-50%);bottom:auto;top:calc(94p
 .phoneBody{width:min(340px,calc(92 * var(--vw)));height:min(640px,calc(90 * var(--vh)));border-radius:34px;background:#0d1413;border:3px solid #2c3533;box-shadow:0 20px 60px #000c,inset 0 0 0 2px #000;padding:14px 14px 18px;display:flex;flex-direction:column;overflow:hidden}
 .phoneTop{display:flex;justify-content:space-between;align-items:center;font:700 13px system-ui;color:#cfd8d4;padding:0 6px 8px}.phoneTop .xclose{position:static;margin:0;width:34px;height:34px;font-size:16px}
 #phScreen{flex:1;overflow:auto;border-radius:22px;background:linear-gradient(160deg,#1b3a3a,#18202b 60%,#2a1f2f);padding:14px}
-.phGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px 8px;align-content:start}
-.phApp{background:none;border:0;color:#fff;display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer;padding:0}.phApp span{width:54px;height:54px;border-radius:15px;background:rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center;font-size:27px;box-shadow:0 3px 10px #0006}.phApp small{font:600 11px system-ui;white-space:nowrap}
+/* phone home (phonehome.js): the clock, six tiles, a dock of four; a low phone (sideways) leaves the clock out and draws everything smaller so nothing scrolls */
+.phoneBody{container-type:size}
+.phHome{display:flex;flex-direction:column;justify-content:space-between;gap:12px;background:radial-gradient(120% 70% at 20% 0,#2f6a72,#0000 70%),radial-gradient(110% 60% at 100% 100%,#6a3f63,#0000 70%),#141d2b!important}
+.phWatch{text-align:center;color:#fff;padding-top:14px}.phWatch b{display:block;font:300 62px/1 system-ui;letter-spacing:-1px;font-variant-numeric:tabular-nums}.phWatch i{display:block;margin-top:8px;font:600 13px system-ui;opacity:.75}
+.phHome>*{flex:none}.phGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:22px 8px}.phDock{grid-template-columns:repeat(4,1fr);gap:4px;margin:0 -4px;padding:12px 4px 9px;border-radius:24px;background:#ffffff1f}
+.phApp{background:none;border:0;color:#fff;display:flex;flex-direction:column;align-items:center;gap:7px;cursor:pointer;padding:0;touch-action:manipulation}.phApp span{width:60px;height:60px;border-radius:17px;background:linear-gradient(160deg,var(--a),var(--b));display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px #0005,inset 0 1px 0 #ffffff40;transition:transform .12s}.phDock span{width:50px;height:50px;border-radius:15px}
+.phApp svg{width:58%;height:58%;fill:none;stroke:#fff;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.phApp small{font:600 12px system-ui;white-space:nowrap;text-shadow:0 1px 3px #0008}.phApp:active:not(.off) span{transform:scale(.92)}.phApp.off,.phRow.off{opacity:.35}
+.phRow{color:#fff;cursor:pointer;border-radius:14px!important;padding:10px 12px!important;gap:12px!important}.phRow .ic{width:38px;height:38px;border-radius:11px;background:#ffffff17;display:flex;align-items:center;justify-content:center;font-size:20px;flex:none}.phRow::after{content:'›';font:600 20px system-ui;opacity:.45}
+@container (min-height:480px){.phoneTop:has(~.phHome) #phTime{visibility:hidden}}
+@container (max-height:479px){.phWatch{display:none}.phHome{gap:6px;padding:9px 14px!important}.phGrid{gap:6px 8px}.phApp{gap:2px}.phApp small{font-size:11px;line-height:13px}.phApp span{width:43px;height:43px;border-radius:13px}.phDock{padding:6px 4px 4px;border-radius:17px}.phDock span{width:38px;height:38px;border-radius:11px}}
 .phPage h3{margin:6px 0 4px;font-size:18px}.phPage p{font-size:12px;opacity:.8;margin:0 0 10px;line-height:1.5}.phPage .item{width:100%;margin-bottom:8px}
 .phBack{background:none;border:0;color:#e7ca79;font:700 14px system-ui;padding:0;cursor:pointer}
 .phBank div{display:flex;justify-content:space-between;padding:10px 4px;border-bottom:1px solid #ffffff1a;font-size:14px}.phBank b{color:#e7ca79}
@@ -208,7 +216,7 @@ canvas#game{touch-action:none}
 #pad #fireBtn{width:76px;height:76px;background:rgba(170,60,50,.7);font-size:14px}
 #pad .top{position:absolute;top:calc(10px + var(--sat));left:0;right:0;justify-content:center;display:flex;gap:8px}
 #pad .top button{border-radius:12px;width:58px;height:38px;position:relative}#pad #admBtn{width:auto;padding:0 12px;color:#ffd75e;border-color:#ffd75e80;white-space:nowrap}
-#phNew{position:absolute;right:-6px;top:-6px;min-width:18px;height:18px;box-sizing:border-box;padding:0 4px;border-radius:9px;background:#e0341f;font:800 11px/18px system-ui;text-align:center}.phApp span{position:relative}.phApp u{position:absolute;right:-5px;top:-5px;min-width:20px;height:20px;box-sizing:border-box;padding:0 5px;border-radius:10px;background:#e0341f;font:800 12px/20px system-ui;text-decoration:none}
+#phNew{position:absolute;right:-6px;top:-6px;min-width:18px;height:18px;box-sizing:border-box;padding:0 4px;border-radius:9px;background:#e0341f;font:800 11px/18px system-ui;text-align:center}.phApp span{position:relative}.phRow u{flex:none}.phApp u{position:absolute;right:-5px;top:-5px}.phApp u,.phRow u{min-width:20px;height:20px;box-sizing:border-box;padding:0 5px;border-radius:10px;background:#e0341f;font:800 12px/20px system-ui;text-decoration:none}
 #arrows{position:absolute;left:calc(18px + var(--sal));bottom:calc(30px + var(--sab));display:flex;gap:12px}#pad #arrows button{width:80px;height:80px;border-radius:18px;font-size:26px}body.arrows #steer,body:not(.arrows) #arrows{display:none!important}
 #pad.driving .foot{display:none}
 #pad:not(.driving) .drive{display:none}
@@ -467,7 +475,7 @@ body.touch #shop:has(.fit) .panel{padding:14px 18px}body.touch #shop:has(.fit) #
 			<span>포토 모드 (패스 트레이싱)</span><span><kbd>P</kbd></span>
 			<span>큰 지도</span><span><kbd>M</kbd></span>
 			<span>리더보드</span><span><kbd>L</kbd></span>
-			<span>🎮 플레이스테이션·엑스박스 패드</span><span>연결하고 아무 버튼이나 누르세요. 버튼은 폰의 게임패드 앱에 있어요</span>
+			<span>🎮 플레이스테이션·엑스박스 패드</span><span>연결하고 아무 버튼이나 누르세요. 버튼은 폰 > 설정 > 게임패드에 있어요</span>
 		</div>
 		<div style="border:1px solid #6cc4ff55;border-radius:10px;padding:8px 12px;margin-bottom:10px;background:#6cc4ff10">
 			<div style="font-weight:800;color:#9fd8ff;margin-bottom:4px">🌐 온라인 / 오프라인</div>

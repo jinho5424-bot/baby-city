@@ -45,6 +45,7 @@ import { createAdmin } from './admin.js';
 import { LAMPS, createHeadlights } from './headlights.js';
 import { createOnline, BROKERS, SERVERS } from './online.js';
 import { createFriends } from './friends.js';
+import { createPhoneHome } from './phonehome.js';
 import { door } from './door.js';
 import { createNetPlay } from './netplay.js';
 import { createModes } from './modes.js';
@@ -127,7 +128,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.57.0 「친구한테 남기는 말」';
+const GAME_VERSION = 'v2.58.0 「깔끔한 폰」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -757,7 +758,7 @@ async function buildEverything() {
 		reward: () => { const i = MD.WEAPONS.findIndex(w => w.type === 'gift'), w = MD.WEAPONS[i]; S.weapons[i] = true; S.ammo[i] = { mag: w.cap, res: w.reserve }; S.eventSuit = 'santa'; fitting?.refresh(); },
 	});
 	setupGangs();
-	const giveCar = t => { S.cars.push(t); spawnOwned(t, S.cars.length - 1, true); setTimeout(() => toast(`🚗 ${MD.VEHICLES[t].name} 도착 · 폰의 차 호출로 부르세요`), 5200); return MD.VEHICLES[t].name; };
+	const giveCar = t => { S.cars.push(t); spawnOwned(t, S.cars.length - 1, true); setTimeout(() => toast(`🚗 ${MD.VEHICLES[t].name} 도착 · 폰 > 내 차에서 부르세요`), 5200); return MD.VEHICLES[t].name; };
 	trophies = createTrophies({ S, $, game, fmt, toast, save, scene, player: () => player, groundY, tone: sfxTone, setWaypoint, closePhone, phonePage, phoneBtn, giveCar, worth: worthNow, unlocked: () => fitting?.refresh(), sparkle: p => { for (let i = 0; i < 26; i++) { const a = Math.random() * 6.283, v = 1 + Math.random() * 3; spark(p.clone(), new V3(Math.cos(a) * v, 2 + Math.random() * 3.5, Math.sin(a) * v), 0xffc83a); } } });
 	story = createStory({
 		S, $, game, fmt, toast, save, V3, player: () => player, npcs, cars, Car, npcGun, reset: n => ai.reset(n), groundY, walkable, solidsNear, ROAD, setWaypoint, addWanted, nearestNode, neighbors, nodeXZ, blast,
@@ -1467,7 +1468,7 @@ const CONTACTS = [
 	{ id: 'mom', name: '엄마', replies: ['밥은 먹고 다니니?', '돈 아껴 써라~', '사고 치지 말고!', '언제 집에 오니?'] },
 	{ id: 'broker', name: '뒷골목 브로커', replies: ['항구로 와. 일거리 있다.', '전화로 그런 얘기 하지 마.', '이번 건은 20만 달러짜리야.'] },
 	{ id: 'mech', name: '정비소 사장', replies: ['차 가져와, 싸게 해줄게.', '니트로 달면 진짜 날아간다.', '방탄은 비싸도 값어치 해.'] },
-	{ id: 'boss', name: '일자리 센터', replies: ['폰 일자리 앱에서 근무 시작하면 돼요.', '구급대원 시급이 제일 좋아요.', '오늘도 수고했어요!'] },
+	{ id: 'boss', name: '일자리 센터', replies: ['폰 돈벌이에 있는 일자리에서 근무를 시작하면 돼요.', '구급대원 시급이 제일 좋아요.', '오늘도 수고했어요!'] },
 ];
 S.chats ||= {};
 function chatPush(id, from, text, mid) { (S.chats[id] ||= []).push([from, text, S.clock, mid]); if (S.chats[id].length > 60) S.chats[id].shift(); }
@@ -1479,7 +1480,7 @@ function chatSend(id, text) {
 	chatPush(id, 'me', text);
 	const N = net();
 	if (id === 'room' || id === 'crew') {
-		sendingChat = true; try { if (!N) chatPush(id, '시스템', '온라인에 접속해야 보낼 수 있어요 (폰 > 설정)'); else if (id === 'crew') netplay.crewChat(text); else N.chat(text); } finally { sendingChat = false; }
+		sendingChat = true; try { if (!N) chatPush(id, '시스템', '온라인에 접속해야 보낼 수 있어요 (폰 > 온라인)'); else if (id === 'crew') netplay.crewChat(text); else N.chat(text); } finally { sendingChat = false; }
 	} else if (id.startsWith('p:')) { if (N) N.dm(id.slice(2), text); else chatPush(id, '시스템', '상대가 접속 중이 아닙니다'); }
 	else { const C = CONTACTS.find(c => c.id === id); if (C) setTimeout(() => { chatPush(id, C.name, C.replies[(rand() * C.replies.length) | 0]); if (!phoneTalk(id)) toast(`💬 ${C.name}: 새 메시지`); }, 900 + rand() * 1500); }
 	phoneTalk(id); save();
@@ -1520,32 +1521,25 @@ function phoneChat(id) {
 function quickChat() { openPhone(); phoneChat('room'); chatQuick = true; }
 
 // ---------------------------------------------------------------- smartphone (T / 폰 button)
-const APPS = [
-	['story', '📖', '스토리'], ['trophy', '🏅', '업적'], ['chat', '💬', '채팅'], ['net', '🌐', '온라인'], ['pal', '🤝', '친구'],
-	['rank', '🏆', '순위'], ['bounty', '🎯', '현상금'],
-	['ins', '🛡️', '보험'], ['valet', '🚗', '차 호출'], ['mycar', '🔑', '내 차 관리'], ['auto', '🧭', '자율주행'], ['drone', '🛸', '드론'],
-	['jobs', '💼', '일자리'], ['taxi', '🚕', '택시'], ['msg', '✉️', '메시지'],
-	['todo', '🎡', '할 거리'], ['boss', '👹', '레이드'], ['xmas', '🎄', '크리스마스'],
-	['biz', '🏢', '사업'], ['stock', '📈', '주식'], ['race', '🏁', '레이스'], ['bank', '🏦', '은행'], ['lawyer', '⚖️', '변호사'], ['ammo', '📦', '탄약 배달'], ['cam', '📷', '카메라'],
-	['suit', '⚡', SUIT], ['slow', '🐢', '슬로우'], ['skills', '💪', '능력치'], ['set', '⚙️', '설정'], ['pad', '🎮', '게임패드'], ['full', '⛶', '전체 화면'],
-];
-const HANDS_BUSY = ['chat', 'net', 'pal', 'msg', 'rank', 'cam', 'slow', 'set', 'full', 'pad']; // what works while flying or fishing
 const canFull = () => isTouch && !document.fullscreenElement && !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen); // never on iPhones
 const unAim = () => { for (const id of ['aimBtn', 'flySight']) $(id)?.classList.remove('lit'); };
 function openPhone() { keys.clear(); mouse.left = mouse.right = false; unAim(); uiOpen = 'phone'; document.exitPointerLock?.(); $('phone').hidden = false; phoneHome(); }
 function closePhone() { phoneChatOpen = null; chatQuick = false; document.activeElement?.blur?.(); $('phone').hidden = true; uiOpen = null; lockPointer(); }
 function phoneClock() { const h = Math.floor(S.clock / 60), m = Math.floor(S.clock % 60); return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`; }
+let phoneFrom = null; // the group the open page belongs to: its way back leads there
+const phoneTiles = createPhoneHome({
+	screen: () => { phoneChatOpen = null; chatQuick = false; const sc = $('phScreen'); sc.replaceChildren(); sc.scrollTop = 0; return sc; }, page: t => { phoneFrom = null; return phonePage(t); }, open: id => phoneApp(id), toast,
+	has: id => id === 'full' ? canFull() : id === 'suit' ? superDev() : id === 'xmas' ? !!(trips?.xmas.on || trips?.xmas.won) : true, name: () => SUIT, busy: () => !!(game.ride || game.fishing),
+	unread: id => id === 'pal' ? unreadSum(['req']) : id === 'msg' ? unreadSum(Object.keys(unread).filter(k => k !== 'req')) : 0, clock: phoneClock, line: () => fmt(S.cash),
+});
 function phoneHome() {
-	phoneChatOpen = null; chatQuick = false;
-	$('phTime').textContent = phoneClock(); $('phNet').textContent = online.on ? `🌐 ${online.server}서버 · ${online.players().length + 1}명` : '응애폰';
-	const sc = $('phScreen'); sc.replaceChildren(); sc.className = 'phGrid';
-	const busy = game.ride || game.fishing;
-	for (const [id, ic, nm] of APPS) { if (busy && !HANDS_BUSY.includes(id) || id === 'full' && !canFull() || id === 'suit' && !superDev() || id === 'xmas' && !trips?.xmas.on && !trips?.xmas.won) continue; const n = id === 'chat' ? unreadSum(['room']) : id === 'pal' ? unreadSum(['req']) : id === 'msg' ? unreadSum(Object.keys(unread).filter(k => k !== 'room' && k !== 'req')) : 0, b = document.createElement('button'); b.className = 'phApp'; b.innerHTML = `<span>${ic}${n ? `<u>${n > 9 ? '9+' : n}</u>` : ''}</span><small>${nm}</small>`; b.onclick = () => phoneApp(id); sc.append(b); }
+	phoneFrom = null; $('phTime').textContent = phoneClock(); $('phNet').textContent = online.on ? `🌐 ${online.server}서버 · ${online.players().length + 1}명` : '응애폰';
+	phoneTiles.home();
 }
 function phonePage(title, sub) {
 	phoneChatOpen = null; chatQuick = false;
 	const sc = $('phScreen'); sc.replaceChildren(); sc.className = 'phPage';
-	const back = document.createElement('button'); back.className = 'phBack'; back.textContent = '‹ 홈'; back.onclick = phoneHome; sc.append(back);
+	const back = document.createElement('button'); back.className = 'phBack'; const from = phoneFrom; back.textContent = `‹ ${from ? from.name : '홈'}`; back.onclick = from ? () => phoneTiles.group(from.id) : phoneHome; sc.append(back);
 	const h = document.createElement('h3'); h.textContent = title; sc.append(h);
 	if (sub) { const p = document.createElement('p'); p.textContent = sub; sc.append(p); }
 	return sc;
@@ -1638,6 +1632,7 @@ function suitApp() {
 	for (const id in astra.SKILLS) { const [, k, t, m, e, g, cd] = astra.SKILLS[id]; row(isTouch ? m : k, t, [e && `에너지 ${e}`, g && `입자 ${g}`, cd >= 1 && `${cd}초마다`].filter(Boolean).join(' · ')); }
 }
 function phoneApp(id) {
+	phoneFrom = phoneTiles.groupOf(id) || null;
 	if (modes.app(id)) return;
 	if (id === 'rank') { $('phone').hidden = true; rank.open(); return; }
 	if (id === 'chat') { if (online.on) phoneChat('room'); else phoneApp('msg'); return; }
@@ -1664,7 +1659,7 @@ function phoneApp(id) {
 		const sc = phonePage('차 호출', player.car ? '차에서 내린 뒤 호출하세요.' : '내 차를 지금 있는 곳으로 가져다 드립니다.');
 		const own = ownedCars();
 		if (!own.length) { const p = document.createElement('p'); p.textContent = '보유한 차가 없습니다. 자동차 매장에서 사 보세요.'; sc.append(p); }
-		for (const c of own) phoneBtn(sc, c.V.name, c.wrecked ? '파손됨 (보험 앱에서 복구)' : `${Math.round(c.pos.distanceTo(player.pos))}m 떨어져 있음`, 300, !player.car && !c.wrecked, () => { bringCar(c); toast(`${c.V.name} 도착!`); phoneApp('valet'); }); // the phone stays open to call the next one
+		for (const c of own) phoneBtn(sc, c.V.name, c.wrecked ? '파손됨 (보험에서 복구)' : `${Math.round(c.pos.distanceTo(player.pos))}m 떨어져 있음`, 300, !player.car && !c.wrecked, () => { bringCar(c); toast(`${c.V.name} 도착!`); phoneApp('valet'); }); // the phone stays open to call the next one
 	} else if (id === 'mycar') {
 		const own = ownedCars().sort((a, b) => a.ownIdx - b.ownIdx);
 		const sc = phonePage('내 차 관리', own.length ? '두 번 누르면 등록이 해제됩니다. 차와 튜닝이 사라지고 환불은 없어요.' : '등록된 차가 없습니다.');
@@ -1697,7 +1692,7 @@ function phoneApp(id) {
 			player.pos.set(N.x + ROAD + 2.2, CURB, N.y + ROAD + 2.2); camState.snap = true; setWaypoint(null); toast('택시로 도착했습니다'); closePhone();
 		});
 		phoneBtn(sc, '지도 열기', '', 0, true, () => { closePhone(); uiOpen = 'map'; $('bigmap').hidden = false; drawBigMap(); });
-		phoneBtn(sc, '택시 기사로 일하기', '일자리 앱', 0, true, () => phoneApp('jobs'));
+		phoneBtn(sc, '택시 기사로 일하기', '폰 > 돈벌이 > 일자리', 0, true, () => phoneApp('jobs'));
 	} else if (id === 'lawyer') {
 		const fee = game.wanted * 5000;
 		const sc = phonePage('김변호사', game.wanted ? `수배 ${'★'.repeat(game.wanted)} · 연줄을 써서 수배를 풀어 드립니다.` : '지금은 수배가 없습니다.');
@@ -1722,7 +1717,7 @@ function phoneApp(id) {
 		phoneBtn(sc, '저축 전액 찾기', '', null, S.savings > 0, () => { S.cash += S.savings; S.savings = 0; phoneApp('bank'); });
 		const h = document.createElement('h3'); h.textContent = '송금'; sc.append(h);
 		const N = net(), players = N?.players() || [];
-		if (!players.length) { const q = document.createElement('p'); q.textContent = N ? '같은 방에 다른 플레이어가 없습니다.' : '설정 > 온라인에서 접속하면 다른 플레이어에게 송금할 수 있어요.'; sc.append(q); }
+		if (!players.length) { const q = document.createElement('p'); q.textContent = N ? '같은 방에 다른 플레이어가 없습니다.' : '폰 > 온라인에서 접속하면 다른 플레이어에게 송금할 수 있어요.'; sc.append(q); }
 		for (const nm of players) for (const amt of [100, 1000, 10000, 100000]) phoneBtn(sc, `${nm}님에게 ${fmt(amt)} 보내기`, '', null, S.cash >= amt, () => { if (N.send(nm, amt, '응애은행 송금')) { chatPush('p:' + nm, 'me', `[송금] ${fmt(amt)}`); toast(`${nm}님에게 ${fmt(amt)} 송금 완료`); } else toast('송금 실패'); phoneApp('bank'); });
 		phoneBtn(sc, '엄마에게 용돈 보내기 $500', '', null, S.cash >= 500, () => { S.cash -= 500; chatPush('mom', 'me', '[송금] $500'); chatPush('mom', '엄마', '고맙다 우리 아들~ 아껴 써!'); toast('엄마에게 $500 송금'); phoneApp('bank'); });
 	} else if (id === 'skills') {
@@ -1733,7 +1728,7 @@ function phoneApp(id) {
 	} else if (id === 'msg') {
 		const sc = phonePage('메시지', '');
 		const N = net(), list = [...pals.friends().map(f => ['f:' + f.u, `🤝 ${f.n}${f.v ? ' 🟢' : ''}`]), ...(N ? [['room', '💬 전체 채팅'], ...(S.crew ? [['crew', `👥 크루 ${S.crew.name}`]] : [])] : []), ...(N?.players() || []).map(n => ['p:' + n, '🌐 ' + n]), ...CONTACTS.map(c => [c.id, c.name])];
-		if (!N) { const q = document.createElement('p'); q.textContent = '설정 > 온라인에서 접속하면 다른 플레이어와 대화할 수 있어요.'; sc.append(q); }
+		if (!N) { const q = document.createElement('p'); q.textContent = '폰 > 온라인에서 접속하면 다른 플레이어와 대화할 수 있어요.'; sc.append(q); }
 		for (const [cid, nm] of list) { const last = (S.chats[cid] || []).slice(-1)[0]; phoneBtn(sc, nm + (unread[cid] ? ` 🔴 ${unread[cid]}` : ''), last ? last[1] : '대화 시작하기', null, true, () => phoneChat(cid)); }
 		const h = document.createElement('h3'); h.textContent = '알림'; sc.append(h);
 		for (const [t, m] of msgLog.slice(0, 15)) { const p = document.createElement('div'); p.className = 'phMsg'; p.innerHTML = `<small>${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}</small> `; p.append(m); sc.append(p); }
@@ -4861,14 +4856,14 @@ const TOUCH_TEXT = {
 	exit: '멈춘 뒤 탑승 버튼으로 내리세요.',
 	buy: 'HARBOR RANGE 입구(파란 표시)에서 탑승 버튼(상호작용)을 눌러 피스톨을 받으세요. 튜토리얼 중엔 무료입니다.',
 	shoot: '사격선(파란 표시)으로 가서 무기 버튼으로 피스톨을 꺼내고, 조준 버튼을 켠 뒤 사격 버튼으로 표적을 3번 맞히세요.',
-	photo: '폰을 열고 카메라를 누르면 게임이 멈추고 버튼이 모두 사라집니다. 화면을 한 번 탭하면 버튼이 나와요. 조이스틱과 상승·하강 버튼으로 드론처럼 날고, 화면을 끌어 구도를 잡은 뒤 사진이나 녹화를 누르세요. 다 보면 종료를 누르세요.',
+	photo: '폰을 열고 도구에서 카메라를 누르면 게임이 멈추고 버튼이 모두 사라집니다. 화면을 한 번 탭하면 버튼이 나와요. 조이스틱과 상승·하강 버튼으로 드론처럼 날고, 화면을 끌어 구도를 잡은 뒤 사진이나 녹화를 누르세요. 다 보면 종료를 누르세요.',
 	end: '왼쪽 위 지도를 누르면 큰 지도가 열리고, 메뉴 버튼은 그래픽 설정입니다. 시장의 초록 표시에서 배달 일을 받아 돈을 벌어 보세요.',
 };
 const PAD_TEXT = { // the lessons for a gamepad: text, then the buttons (gamepad.js)
 	look: ['오른쪽 스틱을 움직여 주변을 둘러보세요.', 'RS'], walk: ['왼쪽 스틱으로 걸어 보세요.', 'LS'], run: ['걸으면서 왼쪽 스틱을 꾹 누르면 달려요. 멈추면 저절로 꺼져요.', 'L3'], jump: ['점프해 보세요. 낮은 상자나 벤치 위로 올라갈 수도 있어요.', 'A'],
 	view: ['오른쪽 스틱을 두 번 눌러 1인칭과 3인칭을 바꿔 보세요.', 'R3'], car: ['파란 표시가 있는 연습용 해치백까지 걸어가 타세요.', 'Y'], drive: ['왼쪽 스틱으로 방향을 바꾸고, 오른쪽 트리거로 가속, 왼쪽 트리거로 멈춰요. 멈춘 채로 왼쪽 트리거를 계속 누르면 후진해요. 파란 표시가 있는 사격장 앞까지 운전하세요.', 'LS', 'R2', 'L2'],
 	exit: ['멈춘 뒤 내리세요.', 'Y'], buy: ['HARBOR RANGE 입구(파란 표시)에서 버튼을 누르고 피스톨을 받으세요. 튜토리얼 중엔 무료예요.', 'Y'], shoot: ['사격선(파란 표시)으로 가서 피스톨을 꺼내고, 왼쪽 트리거로 조준해 오른쪽 트리거로 표적을 3번 맞히세요.', 'R1', 'L2', 'R2', 'X'],
-	photo: ['휴대폰을 열고 카메라를 고르세요. 왼쪽 스틱으로 날고 오른쪽 스틱으로 구도를 잡아 사진을 찍고, 종료 버튼으로 나오세요.', 'UP', 'A', 'B'], end: ['지도와 메뉴도 패드로 열 수 있어요. 버튼은 폰의 🎮 게임패드에서 언제든 볼 수 있어요.', 'RIGHT', 'MENU'],
+	photo: ['휴대폰을 열고 도구에서 카메라를 고르세요. 왼쪽 스틱으로 날고 오른쪽 스틱으로 구도를 잡아 사진을 찍고, 종료 버튼으로 나오세요.', 'UP', 'A', 'B'], end: ['지도와 메뉴도 패드로 열 수 있어요. 버튼은 폰 > 설정 > 게임패드에서 언제든 볼 수 있어요.', 'RIGHT', 'MENU'],
 };
 const gamepad = createGamepad({
 	S, $, game, toast, save, keys, pressed, mouse, touchState, suit: () => astra.active(), player: () => player, ui: () => uiOpen, rot: () => touchRot, audio: audioInit, escape: onEscape, photo: () => photo.active, photoSpeed, phonePage, phoneBtn, tick: () => sfxTone(620, .025, 'square', .025),

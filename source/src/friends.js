@@ -54,7 +54,7 @@ export function createFriends(c) {
 			if (f?.st === 'on') { if (q > f.q && m.k === f.pk) { f.q = q; keep(); send(u); } return; } // he asks again: his list was lost, ours was not
 			if (f?.st === 'out') { f.q = Math.max(f.q, q); f.pk = m.k; became(u, f, m.n); keep(); send(u); changed(); return; } // both asked
 			if (f && f.q >= q || !f && Object.keys(F).length >= MAX) return;
-			F[u] = { n: cut(m.n), q, st: 'in', pk: m.k }; keep(); c.toast(`🤝 ${F[u].n}님이 친구가 되고 싶대요 · 폰 > 친구`); c.sfx(880); changed(); return;
+			F[u] = { n: cut(m.n), q, st: 'in', pk: m.k }; keep(); c.toast(`🤝 ${F[u].n}님이 친구가 되고 싶대요 · 폰 > 온라인 > 친구`); c.sfx(880); changed(); return;
 		}
 		if (m.r === 'no') {
 			if (!f || q < f.q) return;

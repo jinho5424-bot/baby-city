@@ -75,7 +75,7 @@ export function createBusiness(c) {
 			if (had > 0 && !u.stock) toast(`📦 ${nameOf(b.id)} 재고가 떨어졌어요 · 채우면 수익 1.5배`);
 		}
 		const lim = cap(); S.bizPot = Math.max(S.bizPot || 0, Math.min(lim, (S.bizPot || 0) + sum));
-		if (S.bizPot < lim) full = false; else if (!full) { full = true; toast('🏢 금고가 가득 찼어요 · 폰 사업 앱에서 수익을 받으세요'); }
+		if (S.bizPot < lim) full = false; else if (!full) { full = true; toast('🏢 금고가 가득 찼어요 · 폰 > 돈벌이 > 사업에서 수익을 받으세요'); }
 	}
 
 	// ------------------------------------------------ pages, the same on the phone and at the shop itself
