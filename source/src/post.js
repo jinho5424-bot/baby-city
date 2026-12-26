@@ -55,6 +55,18 @@ const swap = (s, from, to, n = 1) => {
 ` + s.slice(at);
 }
 
+// ---------------------------------------------------------------- broken pixels
+// One pixel whose colour is not a number is a dot nobody sees, but the glow blurs it over its whole reach: a black square in
+// the middle of the picture (seen on an iPad, v2.53.0). So no material may write one, and the glow takes none in.
+// Looks at the bits: a graphics chip may assume that isnan() is never true.
+export const SOUND = /* glsl */`vec4 soundPx(vec4 c) { return any(equal(floatBitsToUint(c) & uvec4(0x7f800000u), uvec4(0x7f800000u))) ? vec4(0., 0., 0., 1.) : min(c, vec4(6e4)); }
+`;
+THREE.ShaderChunk.dithering_pars_fragment += '\n' + SOUND;
+THREE.ShaderChunk.dithering_fragment += '\ngl_FragColor = soundPx( gl_FragColor );'; // the last step of every material of three.js
+export function soundBloom(bloom) {
+	const m = bloom.materialHighPassFilter; m.fragmentShader = SOUND + swap(m.fragmentShader, 'vec4 texel = texture2D( tDiffuse, vUv );', 'vec4 texel = soundPx( texture2D( tDiffuse, vUv ) );'); m.needsUpdate = true; return bloom;
+}
+
 // ---------------------------------------------------------------- ambient occlusion
 // The stock pass, reading depth from the finished picture, rebuilds the surface direction from 9 depth reads for the
 // centre and again for each of the 16 blur samples. Here it is worked out once per pixel and handed on with the shade.

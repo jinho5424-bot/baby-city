@@ -37,7 +37,7 @@ const CLOUD_UV = /* glsl */`
 uniform sampler2D uCloudA, uCloudB; uniform float uCloudMix;
 vec4 cloudAt(vec3 d) {
 	if (d.y <= 0.) return vec4(0., 0., 0., 1.);
-	vec2 q = d.xz / max(1e-5, length(d.xz)) * sqrt(1. - d.y);
+	vec2 q = d.xz / max(1e-5, length(d.xz)) * sqrt(max(0., 1. - d.y));
 	vec2 uv = .5 + .5 * q * .985;
 	vec4 c = mix(texture2D(uCloudA, uv), texture2D(uCloudB, uv), uCloudMix);
 	float f = smoothstep(.0, .035, d.y);

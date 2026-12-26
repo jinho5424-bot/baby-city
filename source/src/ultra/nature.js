@@ -20,7 +20,7 @@ export const lawn = (U, uWind) => s => {
 	{
 		float up = step(.6, vWN.y), d = length(vViewPosition), ws = length(uWind.xy); vec2 wd = ws > 1e-3 ? uWind.xy / ws : vec2(1., 0.);
 		float ph = dot(vWP.xz, wd) * .28 - uWTime * (1.2 + uWind.z * 1.4) + texture2D(uNoise, vWP.xz / 40.).r * 6.;
-		float sheen = pow(.5 + .5 * sin(ph), 4.) * (.35 + uWind.z) * up * smoothstep(420., 30., d) * (.6 + .8 * texture2D(uNoise, vWP.xz / 13. + wd * uWTime * .05).g);
+		float sheen = pow(max(0., .5 + .5 * sin(ph)), 4.) * (.35 + uWind.z) * up * smoothstep(420., 30., d) * (.6 + .8 * texture2D(uNoise, vWP.xz / 13. + wd * uWTime * .05).g);
 		diffuseColor.rgb *= 1. + .22 * sheen; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.08, 1.12, .85), .3 * min(sheen, 1.)); roughnessFactor = mix(roughnessFactor, .7, .3 * min(sheen, 1.));
 	}`);
 };

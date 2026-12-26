@@ -55,7 +55,7 @@ export function createLens(U, SU, mobile = false) {
 				if (vSun.z > .001) {
 					vec2 k = vec2(uRes.x / uRes.y, 1.), d = (vUv - vSun.xy) * k, ax = (vec2(.5) - vSun.xy); float r = length(d), an = atan(d.y, d.x); vec3 f = vec3(0.);
 					f += (.5 + .5 * sin(an * 6. + 1.) * sin(an * 14.)) * exp(-r * 11.) * .10; // rays from the blades of the aperture
-					f += vec3(1., .75, .5) * exp(-r * 4.) * .022; f += vec3(1., .45, .2) * exp(-pow((r - .42) * 26., 2.)) * .018; // veil and ring
+					f += vec3(1., .75, .5) * exp(-r * 4.) * .022; f += vec3(1., .45, .2) * exp(-pow(abs(r - .42) * 26., 2.)) * .018; // veil and ring
 					f += vec3(.35, .9, .6) * disc((vUv - vSun.xy - ax * 1.45) * k, .035, .75) * .05;
 					f += vec3(.9, .5, .3) * disc((vUv - vSun.xy - ax * 1.75) * k, .075, .85) * .025;
 					f += vec3(.4, .55, 1.) * disc((vUv - vSun.xy - ax * 2.25) * k, .13, .9) * .02;

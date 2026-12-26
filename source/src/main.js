@@ -68,7 +68,7 @@ import { createCabin } from './cabin.js';
 import { createPipes } from './pipes.js';
 import { patchSky, updateSky as updateSkyFx, moonPhase } from './skyfx.js';
 import { initOffline } from './offline.js';
-import { fastAO, finalGrade, createFpsMeter } from './post.js';
+import { fastAO, finalGrade, createFpsMeter, soundBloom } from './post.js';
 import { createImpact } from './impact.js';
 import * as GP from './gunplay.js';
 import { createGunFx, createBullets } from './gunfx.js';
@@ -126,7 +126,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.54.0 「용의 이름, 미르」';
+const GAME_VERSION = 'v2.53.2 「검은 네모 안녕」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -338,7 +338,7 @@ function setupPost() {
 		composer.addPass(gtao);
 	} else gtao = null;
 	if (uLight) composer.addPass(uLight);
-	if (q.bloom) { bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), ultra.on ? .30 : .22, ultra.on ? .75 : .55, ultra.on ? 1 : .95); composer.addPass(bloom); } else bloom = null;
+	if (q.bloom) { bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), ultra.on ? .30 : .22, ultra.on ? .75 : .55, ultra.on ? 1 : .95); composer.addPass(soundBloom(bloom)); } else bloom = null;
 	grade = new ShaderPass(ultra.on ? ultra.grade() : finalGrade()); composer.addPass(grade); // tone mapping + grade
 	// phones have tiny dense pixels: SMAA buys little there, skip it
 	if (q.smaa && !isMobile) { smaa = new SMAAPass(innerWidth * q.pr, innerHeight * q.pr); composer.addPass(smaa); } else smaa = null;

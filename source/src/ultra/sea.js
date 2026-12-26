@@ -57,7 +57,7 @@ export function createSea(U, SU, normals, light) {
 				float depth = max(0., (sh - 2.6) * .20) + max(0., sh - 14.) * .12;
 				vec3 lit = uKeyCol * max(uKeyDir.y, 0.) * .3183 + uAmbUp;
 				vec3 ab = exp(-depth * vec3(1.1, .34, .27) * (1. + .6 / max(V.y, .25)));
-				float ca = pow(1. - abs(nmap(vW.xz * .11 + t * .02).x + nmap(vW.zx * .13 - t * .018).y) , 6.); // light dancing on the sand
+				float ca = pow(max(0., 1. - abs(nmap(vW.xz * .11 + t * .02).x + nmap(vW.zx * .13 - t * .018).y)), 6.); // light dancing on the sand
 				vec3 body = mix(vec3(.008, .040, .058), vec3(.50, .44, .32) * (.8 + .55 * ca * step(.02, uKeyDir.y)), ab) * lit;
 				body += vec3(.02, .16, .15) * uKeyCol * .10 * smoothstep(.1, .75, vH) * (.35 + pow(max(0., dot(-V, normalize(vec3(uKeyDir.x, .1, uKeyDir.z)))), 3.)); // sun through the crests
 				vec3 R = reflect(-V, N); R.y = abs(R.y) + .01; R = normalize(R);
@@ -68,7 +68,7 @@ export function createSea(U, SU, normals, light) {
 				c += uKeyCol * min(sp * ex * .020, 9.) * (.1 + F);
 				// foam: thin lines running up the beach, lace behind them, white caps in strong wind
 				float n1 = wn(vW.xz * .5 + t * .1), n2 = wn(vW.xz * 2.3 - t * .15), lace = smoothstep(.35, .75, wn(vW.xz * 5. + n1 * 3.) * .6 + n2 * .5);
-				float ph = sh * .55 + t * .55 + n1 * 2.2, run = pow(.5 + .5 * sin(ph), 14.) * (1. - smoothstep(6., 22., sh)) * smoothstep(3., 5., sh);
+				float ph = sh * .55 + t * .55 + n1 * 2.2, run = pow(max(0., .5 + .5 * sin(ph)), 14.) * (1. - smoothstep(6., 22., sh)) * smoothstep(3., 5., sh);
 				float edge = 1. - smoothstep(3.3, 5.2 + 1.3 * sin(t * .55 + n1 * 3.), sh);
 				float cap = smoothstep(.62, .95, vH / max(.2, uSwell) * .95 + dn.x * .25) * smoothstep(.75, 1.5, uSwell) * smoothstep(20., 60., sh);
 				float foam = clamp(edge * (.45 + .55 * lace) + run * (.35 + .65 * lace) + cap * lace * .9, 0., 1.) * (1. - smoothstep(500., 1200., dist));

@@ -49,10 +49,10 @@ float pNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f
 float pFold(vec3 q, float shirt, float pants, out float s) {
 	float x = abs(q.x), y = q.y, h = 0., arm = smoothstep(.112, .135, x) * step(.68, y), leg = step(y, .475) * (1. - arm), body = (1. - arm) * step(.45, y);
 	float n = pNoise(vec2(q.x * 31. + q.z * 17., y * 9.)), g = pNoise(vec2((q.x * 1.7 + q.z) * 46., y * 3.4)) - .5;
-	h += pants * leg * (exp(-pow((y - .285) / .035, 2.)) * sin(y * 310. + n * 5.) * .6 + smoothstep(.14, .05, y) * sin(y * 250. + n * 4.) * .7 + g * .9);
-	h += pants * exp(-pow((y - .462) / .028, 2.)) * step(x, .12) * sin((y * 1.3 - x) * 260. + n * 2.) * .4;
-	h += shirt * body * (exp(-pow((y - .745) / .05, 2.)) * smoothstep(.035, .1, x) * sin((y + x * .9) * 215. + n * 3.) * .45 + smoothstep(.63, .585, y) * sin(y * 235. + n * 6.) * .3);
-	h += shirt * arm * (exp(-pow((x - .215) / .03, 2.)) * sin(x * 330. + n * 4.) * .65 + (pNoise(vec2(x * 18., (q.z * 2.5 + y) * 58.)) - .5) * .45 + smoothstep(.27, .3, x) * sin(x * 280. + n * 3.) * .4);
+	h += pants * leg * (exp(-pow(abs(y - .285) / .035, 2.)) * sin(y * 310. + n * 5.) * .6 + smoothstep(.14, .05, y) * sin(y * 250. + n * 4.) * .7 + g * .9);
+	h += pants * exp(-pow(abs(y - .462) / .028, 2.)) * step(x, .12) * sin((y * 1.3 - x) * 260. + n * 2.) * .4;
+	h += shirt * body * (exp(-pow(abs(y - .745) / .05, 2.)) * smoothstep(.035, .1, x) * sin((y + x * .9) * 215. + n * 3.) * .45 + smoothstep(.63, .585, y) * sin(y * 235. + n * 6.) * .3);
+	h += shirt * arm * (exp(-pow(abs(x - .215) / .03, 2.)) * sin(x * 330. + n * 4.) * .65 + (pNoise(vec2(x * 18., (q.z * 2.5 + y) * 58.)) - .5) * .45 + smoothstep(.27, .3, x) * sin(x * 280. + n * 3.) * .4);
 	s = (pStripe(y - .585, .0032) * (1. - arm) + pStripe(x - .123, .0028) * step(.7, y) + leg * pStripe(q.z, .0024) * step(.05, x)) * (shirt + pants);
 	return h - s * .8;
 }
@@ -78,7 +78,7 @@ const patch = U => s => {
 					float d = nDist(vNano, uNanoB), k = nCover(vNano, d, uNano.x);
 					if (k > -.02) pHot = (1. - smoothstep(0., .05, abs(k))) * (.25 + 3. * step(.78, nH(floor(vNano * 330.) + floor(uNano.z * 18.))));
 					if (k > 0.) { pNano = 1.;
-						vec3 g = vNano * 520.; float weave = .6 + .4 * sin(g.x + g.y) * sin(g.y - g.x + g.z), v = max(0., nVein(vNano + .7)), run = pow(.5 + .5 * sin(d * 15. - uNano.z * (3. + 6. * uNano.y) + nN(vNano * 6.) * 4.), 3.);
+						vec3 g = vNano * 520.; float weave = .6 + .4 * sin(g.x + g.y) * sin(g.y - g.x + g.z), v = max(0., nVein(vNano + .7)), run = pow(max(0., .5 + .5 * sin(d * 15. - uNano.z * (3. + 6. * uNano.y) + nN(vNano * 6.) * 4.)), 3.);
 						diffuseColor.rgb = vec3(.022, .021, .027) * mix(1., weave, pNear); pNanoE = vec3(1.35, .42, 3.2) * v * (.05 + run * (.2 + 1.4 * uNano.y)) + vec3(1., .85, 1.) * pow(v, 6.) * run * uNano.y; if (uNano.w > 0.) { float y_ = smoothstep(0., .08, uNano.w - d); pNanoE = yel(pNanoE, y_) * (1. + .5 * y_); } }
 				}
 				pFoldH = pFold(vBodyQ, pMap.r, pMap.b, pSeam) * pNear * (1. - uSuit) * (1. - pNano); diffuseColor.rgb *= 1. - .3 * pSeam * pNear * (1. - uSuit) * (1. - pNano) + .06 * clamp(pFoldH, -1., 1.); // seams sit in shadow, fold tops catch a little more

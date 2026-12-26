@@ -1,13 +1,14 @@
 // Bounced light. From every second pixel one ray looks around: it brings back the colour of what it hits, or of the sky.
 // The rays of many frames are collected (temporal), then smoothed along surfaces (three steps). The combine pass
 // swaps the even sky light every surface got for this one: alleys get darker, walls glow in the colour of what they face.
+import { SOUND } from '../post.js';
 import * as THREE from 'three';
 import { SKY_LOOKUP } from './sky.js';
 import { traceGLSL } from './bvh.js';
 import { moversGLSL } from './movers.js';
 
 const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
-const HEAD = /* glsl */`
+const HEAD = SOUND + /* glsl */`
 	uniform sampler2D tGrab; uniform mat4 uCamW, uView; uniform vec3 uCamP; uniform vec2 uTan, uRes; uniform float uFar; varying vec2 vUv;
 	vec3 ray(vec2 uv) { return vec3((uv * 2. - 1.) * uTan, -1.); }
 	vec3 worldAt(vec2 uv, float z) { return uCamP + mat3(uCamW) * (ray(uv) * z); }
@@ -48,7 +49,7 @@ export function createGI(U, SU, lamps) {
 	const gather = mk('tGeo tGeoOld tRaw tHist uPrev uPrevP uKeep', HEAD + /* glsl */`
 		uniform sampler2D tGeo, tGeoOld, tRaw, tHist; uniform mat4 uPrev; uniform vec3 uPrevP; uniform vec2 uHalf; uniform float uKeep;
 		void main() {
-			vec4 g = texture2D(tGeo, vUv); vec3 now = texture2D(tRaw, vUv).rgb; if (g.w <= 0.) { gl_FragColor = vec4(0.); return; }
+			vec4 g = texture2D(tGeo, vUv); vec3 now = soundPx(texture2D(tRaw, vUv)).rgb; if (g.w <= 0.) { gl_FragColor = vec4(0.); return; }
 			vec3 P = worldAt((floor(gl_FragCoord.xy) * 2. + .5) / uRes, g.w); vec4 c = uPrev * vec4(P, 1.); vec4 old = vec4(0.); float w = 0.;
 			if (uKeep > .5 && c.w > 0.) {
 				vec2 f = (c.xy / c.w * .5 + .5) * uHalf - .25, i = floor(f); f -= i;
@@ -61,7 +62,7 @@ export function createGI(U, SU, lamps) {
 			if (w > .02) old /= w; else old = vec4(0.);
 			// what the neighbours see now keeps old light from trailing behind things that move
 			if (old.a > .5) { vec3 m = vec3(0.), v = vec3(0.); for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) { vec3 s = texture2D(tRaw, vUv + vec2(x, y) * 1.5 / uHalf).rgb; m += s; v += s * s; } m /= 25.; v = sqrt(max(vec3(0.), v / 25. - m * m)); old.rgb = clamp(old.rgb, m - v * 1.1, m + v * 1.1); }
-			float n = min(old.a + 1., 28.); gl_FragColor = vec4(mix(old.rgb, now, 1. / n), n);
+			float n = min(old.a + 1., 28.); gl_FragColor = soundPx(vec4(mix(old.rgb, now, 1. / n), n));
 		}`);
 	const smooth = mk('tGeo tIn uStep', HEAD + /* glsl */`
 		uniform sampler2D tGeo, tIn; uniform vec2 uHalf; uniform float uStep;

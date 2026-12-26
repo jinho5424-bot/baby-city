@@ -5,6 +5,7 @@
 //  here    wet streets, ray-traced reflections and far shadows, light shafts, haze, final grade
 // Per frame: city -> grab (depth + mirror strength) -> ambient occlusion -> bounced light -> trace -> shafts -> combine -> lens -> bloom -> grade
 import * as THREE from 'three';
+import { SOUND } from '../post.js';
 import { Pass, FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { createUltraSky, sunTransmittance, SKY_LOOKUP } from './sky.js';
 import { WET } from './wet.js';
@@ -54,7 +55,7 @@ export function createUltra(ctx) {
 		uHeadP: { value: new THREE.Vector4() }, uHeadD: { value: new THREE.Vector3(0, 0, 1) },
 	};
 	const pick = s => Object.fromEntries(s.split(' ').map(k => [k, U[k] || S3.U[k]]));
-	const COMMON = /* glsl */`
+	const COMMON = SOUND + /* glsl */`
 		#ifdef MOBILE
 			#define RSTEPS 26
 			#define RGROW 1.235
@@ -125,7 +126,7 @@ export function createUltra(ctx) {
 						if (df > 0. && df < max(st * 2.2, .25 + t * .05)) {
 							float a = pt, b = t; for (int k = 0; k < 6; k++) { float m = (a + b) * .5; vec3 qm = vp + vr * m; vec4 cm = uProj * vec4(qm, 1.); vec2 um = cm.xy / cm.w * .5 + .5; if (-qm.z > zAt(um)) { b = m; uv = um; } else a = m; }
 							vec2 e = smoothstep(vec2(0.), vec2(.08), uv) * smoothstep(vec2(0.), vec2(.08), 1. - uv);
-							if (sz < uFar * .9) { got = e.x * e.y * smoothstep(.0, .12, -vr.z + .35); col = min(texture2D(tColor, uv).rgb, vec3(5.)); if (uFire > .5) { vec4 f = texture2D(tFire, uv); col = col * (1. - f.a) + min(f.rgb, vec3(5.)); } }
+							if (sz < uFar * .9) { got = e.x * e.y * smoothstep(.0, .12, -vr.z + .35); col = min(soundPx(texture2D(tColor, uv)).rgb, vec3(5.)); if (uFire > .5) { vec4 f = texture2D(tFire, uv); col = col * (1. - f.a) + min(f.rgb, vec3(5.)); } }
 							break;
 						}
 						pt = t; t += st; st *= RGROW;
@@ -185,7 +186,7 @@ export function createUltra(ctx) {
 		const combine = mk(POST + 'tFire uFire uRT uShadowM uShadowOn tTrace tShaft uFog uKeyDir uKeyCol uSkyLut uNight uWet uShadowMap uLampP uLampL uNodes uTris uAmbUp uAmbLow uRtNight tGI tGeo uGI', '#include <packing>\n' + COMMON + LUT_ONLY + LIGHT_GLSL + giApply(rays) + /* glsl */`
 			uniform sampler2D tTrace, tShaft, tFire; uniform float uFire, uFog, uNight, uWet, uRT;
 			void main() {
-				vec4 c = texture2D(tColor, vUv); vec2 g = texture2D(tGrab, vUv).rg; float z = g.x, s = g.y;
+				vec4 c = soundPx(texture2D(tColor, vUv)); vec2 g = texture2D(tGrab, vUv).rg; float z = g.x, s = g.y;
 				if (uOut > .5) {
 					vec4 t = texture2D(tTrace, vUv);
 					if (z < uFar * .98) {
@@ -221,7 +222,7 @@ export function createUltra(ctx) {
 					c.rgb += sh / w;
 				}
 				if (uFire > .5) { vec4 f = texture2D(tFire, vUv); c.rgb = c.rgb * (1. - f.a) + f.rgb; }
-				gl_FragColor = vec4(min(max(c.rgb, 0.), vec3(80.)), 1.);
+				gl_FragColor = vec4(min(max(soundPx(c).rgb, 0.), vec3(80.)), 1.);
 			}`, SHADED);
 		mats = { grab, trace, shaft, combine };
 		rt = { grab: target(THREE.FloatType, THREE.RGFormat, THREE.NearestFilter), trace: target(THREE.HalfFloatType, THREE.RGBAFormat, THREE.LinearFilter), shaft: target(THREE.HalfFloatType), fire: target(THREE.HalfFloatType), sharp: target(THREE.HalfFloatType) };
