@@ -133,7 +133,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.66.0 「별 여섯 개, 군대 출동」';
+const GAME_VERSION = 'v2.67.0 「진짜 은행으로」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -722,7 +722,7 @@ async function buildEverything() {
 	});
 	craft.init();
 	fun = createFun({
-		S, $, fmt, toast, save, game, player: () => player, nearestNode, neighbors, nodeXZ, setWaypoint, farSpot, startHeist, closeShop, closePhone,
+		S, $, fmt, toast, save, game, player: () => player, nearestNode, neighbors, nodeXZ, setWaypoint, farSpot, bank: () => banks().find(b => b.title === '응애 중앙은행') || banks()[0], startHeist, closeShop, closePhone,
 		beep: f => sfxTone(f, .12, 'sine', .08), hits: () => tut.hits, rot: () => touchRot, crimePoi: () => world.pois.crime,
 		setUi: v => { uiOpen = v; if (v) document.exitPointerLock?.(); else lockPointer(); },
 	});
@@ -734,7 +734,7 @@ async function buildEverything() {
 	living = createLiving({
 		cityView: createCityView({ scene, renderer, sun, lamps: lampLights, night, cars, light: isMobile || isLow() }),
 		renderer, sun, hemi, scene, camera, S, $, game, npcs, keys, pressed, mouse, touchState, toast, fmt, save, Human, phonePage, phoneBtn, setWaypoint, sleep, openShop, closeShop, closePhone, skill, skillUp, buffM, selectWeapon,
-		boom: boomCtx, addWanted, hideout: () => world.pois.crime, suitOn: () => !!astra?.active(), robWhy: () => game.story ? '스토리 미션을 먼저 끝내세요' : modes.live || modes.noCrime() || trips?.xmas.racing || trips?.boss.on ? '지금은 금고를 털 수 없어요' : '',
+		boom: boomCtx, addWanted, hideout: () => world.pois.crime, opened: b => { if (game.heist?.bank === b) game.heist.cracked = true; }, suitOn: () => !!astra?.active(), robWhy: () => game.story ? '스토리 미션을 먼저 끝내세요' : modes.live || modes.noCrime() || trips?.xmas.racing || trips?.boss.on ? '지금은 금고를 털 수 없어요' : '',
 		get isTouch() { return isTouch; }, get biz() { return biz; }, isMobile, player: () => player, night: () => night.value, real: useRealModels, tone: sfxTone, thud: sfxThud, swing: snd.swing, blood: bloodPuff,
 		reopen: k => { const st = $('shopList').scrollTop; openShop(k); $('shopList').scrollTop = st; },
 		label: h => gamepad.label(h), openApp: id => { openPhone(); phoneApp(id); }, openMini: k => fun.openMini(k), snap: () => { camState.snap = true; },
@@ -3112,7 +3112,7 @@ function homesShop(list) {
 	}
 }
 const CRIMES = [
-	{ id: 'bank', title: '은행 금고 털기', pay: 400000, desc: '은행에 들어가 금고를 15초 동안 털고, 경찰을 따돌려 아지트로 돌아오세요. 수배 4성.', stars: 4 },
+	{ id: 'bank', title: '은행 금고 털기', pay: 400000, desc: '브로커가 고른 은행에 들어가 금고를 뚫고 아지트로 돌아오세요. 금고에서 챙긴 돈과 금괴도 모두 내 것. 수배 4성.', stars: 4 },
 	{ id: 'jewel', title: '보석상 털기', pay: 360000, desc: '보석상에서 10초 동안 진열장을 털고 아지트로 돌아오세요. 수배 3성.', stars: 3 },
 	{ id: 'smuggle', title: '밀수품 운반', pay: 400000, desc: '항구 창고의 밀수품을 차에 싣고 제한 시간 안에 접선 장소로 옮기세요. 도중에 수배 2성.', stars: 2 },
 	{ id: 'carjack', title: '고급차 탈취 납품', pay: 320000, desc: '아무 차나 훔쳐서 부서지지 않게 지정된 창고까지 몰고 가세요. 수배 1성.', stars: 1 },
@@ -3132,10 +3132,14 @@ function farSpot(min = 110) {
 	const opts = world.deliveries.filter(d => Math.hypot(d.x - player.pos.x, d.z - player.pos.z) > min && Math.hypot(d.x - player.pos.x, d.z - player.pos.z) < 1100 && Math.hypot(d.x - world.pois.crime.x, d.z - world.pois.crime.z) > 60);
 	return opts[(rand() * opts.length) | 0] || world.deliveries[0];
 }
+const banks = () => world.buildings.filter(b => b.name === '은행');
 function startHeist(c) {
 	if (game.story) { toast('스토리 미션을 먼저 끝내세요'); return; }
 	const h = game.heist = { ...c, step: 0, t: 0, hold: 0 };
-	if (c.id === 'bank' || c.id === 'jewel') { const s = farSpot(); h.target = new V3(s.x, 0, s.z); h.goal = `${s.name}의 ${c.id === 'bank' ? '은행' : '보석상'}으로 가세요`; h.holdNeed = c.id === 'bank' ? 15 : 10; }
+	if (c.id === 'bank') { // a real bank and its vault (vault.js), not the nearest ones first
+		const far = b => Math.hypot(b.door.x - player.pos.x, b.door.z - player.pos.z), L = banks().filter(b => far(b) > 110); h.bank = c.bank || L[(rand() * L.length) | 0] || banks()[0];
+		living.vault.refill(h.bank); h.target = h.bank.door.clone(); h.goal = `${h.bank.title}에 들어가 금고를 뚫으세요`; setWaypoint(null);
+	} else if (c.id === 'jewel') { const b = world.buildings.find(b => b.name === '보석상'), s = b ? { x: b.door.x, z: b.door.z, name: districtName(b.door.x, b.door.z) } : farSpot(); h.target = new V3(s.x, 0, s.z); h.goal = `${s.name}의 보석상으로 가세요`; h.holdNeed = 10; setWaypoint(null); }
 	else if (c.id === 'smuggle') { const s = world.pois.crime; h.target = new V3(s.x - 12, 0, s.z - 6); h.goal = '항구 창고에서 밀수품을 실으세요 (차를 타고 가세요)'; }
 	else if (c.id === 'carjack') { h.goal = '차를 한 대 훔치세요'; h.target = new V3(world.pois.crime.x, 0, world.pois.crime.z); }
 	else if (c.id === 'armored') {
@@ -3157,7 +3161,8 @@ function updateHeist(dt) {
 	const dist = Math.hypot(h.target.x - p.pos.x, h.target.z - p.pos.z);
 	const goHome = () => { h.step = 9; h.target = new V3(world.pois.crime.x, 0, world.pois.crime.z); h.goal = '아지트(보라색 표시)로 돌아오세요'; };
 	if (h.step === 9) { if (dist < (p.car ? 6 : 3)) endHeist(true); }
-	else if (h.id === 'bank' || h.id === 'jewel') {
+	else if (h.bank) { if (h.cracked) { addWanted(Math.max(0, h.stars - game.wanted)); toast(`${h.bank.title} 금고를 열었습니다 · 도망치세요!`); goHome(); } }
+	else if (h.id === 'jewel') {
 		if (dist < 4 && !p.car) {
 			if (h.hold === 0) { addWanted(Math.max(0, h.stars - game.wanted)); scare(p.pos, 50); toast('경보가 울렸습니다!'); h.goal = '금고를 터는 중… 자리를 지키세요'; }
 			h.hold += dt;

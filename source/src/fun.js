@@ -195,23 +195,22 @@ export function createFun(ctx) {
 	// ================================================================ big heist plan (broker)
 	function plan() {
 		const P = (S.bigHeist ||= {});
-		if (P.tx == null) { const s = ctx.farSpot(); P.tx = s.x; P.tz = s.z; P.place = s.name; }
+		const b = ctx.bank(); P.tx = b.door.x; P.tz = b.door.z; P.place = b.title; // the one bank with that name
 		return P;
 	}
 	const gearOk = () => S.weapons.filter(Boolean).length >= 4 && (S.armor || 0) > 0;
 	function planShop(list) {
 		const P = plan();
-		$('shopTitle').textContent = '💼 대형 강도 계획 · 응애 중앙은행'; $('shopSub').textContent = `목표: ${P.place}의 중앙은행 금고. 준비 3단계를 끝내면 작전을 시작할 수 있어요. 성공 보상 ${fmt(BIG_PAY)}, 수배 5성.`;
+		$('shopTitle').textContent = '💼 대형 강도 계획 · 응애 중앙은행'; $('shopSub').textContent = `목표: 금융 타운에 있는 ${P.place}의 금고. 준비 3단계를 끝내면 작전을 시작할 수 있어요. 성공 보상 ${fmt(BIG_PAY)}, 수배 5성.`;
 		const row = (done, t, d, act) => { const b = document.createElement('button'); b.className = 'item'; b.innerHTML = `<span class="sw" style="background:${done ? '#3ad07a' : '#d23cff'}"></span><span class="d"><strong>${done ? '✅ ' : ''}${t}</strong><small>${d}</small></span><em>${done ? '완료' : ''}</em>`; b.onclick = act || (() => { }); list.append(b); };
 		row(!!P.car, '1. 도주 차량', '아무 차나 훔쳐서(내 차 아님) 아지트까지 몰고 오세요.');
 		row(gearOk(), '2. 장비', '총 4종 이상 + 방탄복(편의점)을 갖추세요.');
-		row(!!P.scout, '3. 정찰', `폰 > 도구에서 드론을 날려 ${P.place} 은행 50m 안까지 접근하세요.`, () => { ctx.setWaypoint(null); ctx.setWaypoint(P.tx, P.tz); toast('정찰 목표를 지도에 표시했어요'); });
+		row(!!P.scout, '3. 정찰', `폰 > 도구에서 드론을 날려 ${P.place} 50m 안까지 접근하세요.`, () => { ctx.setWaypoint(null); ctx.setWaypoint(P.tx, P.tz); toast('정찰 목표를 지도에 표시했어요'); });
 		const ready = P.car && gearOk() && P.scout;
 		const go = document.createElement('button'); go.className = 'btn'; go.textContent = ready ? '🚨 작전 개시' : '준비가 끝나면 작전을 시작할 수 있어요'; go.disabled = !ready || !!G().heist || !!G().story;
 		go.onclick = () => {
 			ctx.closeShop();
-			ctx.startHeist({ id: 'bank', title: '응애 중앙은행 대작전', pay: BIG_PAY, stars: 5, desc: '' });
-			const h = G().heist; h.target.set(P.tx, 0, P.tz); h.goal = `${P.place}의 중앙은행 금고로 가세요`; h.holdNeed = 30; h.big = true;
+			ctx.startHeist({ id: 'bank', title: '응애 중앙은행 대작전', pay: BIG_PAY, stars: 5, desc: '', bank: ctx.bank(), big: true });
 		};
 		list.append(go);
 	}

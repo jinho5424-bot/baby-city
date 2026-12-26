@@ -35,7 +35,7 @@ export function createPlaces(dynamic) { // dynamic(): mapPlaces() of main.js
 		for (const b of world.buildings) {
 			const block = /^\d+동$/.test(b.name), t = T[b.name] || (block || /생활관$/.test(b.name) ? [b.name, '🏢', '#b0a89c', 4, HOME + (block ? ' 아파트' : ' 군대')] : [b.name, b.type === 'shop' ? '🏬' : '🏠', '#b8c4cc', b.type === 'shop' ? 3 : 4, '']);
 			const floors = (b.plan || []).map((f, i) => [f.label, i]).filter(([l]) => l && l !== b.name && !ROOM.test(l));
-			L.push({ x: b.door.x, z: b.door.z, label: t[0], e: t[1], col: t[2], tier: t[3], words: t[4], real: b.name, area: area((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2), floors });
+			L.push({ x: b.door.x, z: b.door.z, label: b.title || t[0], e: t[1], col: t[2], tier: t[3], words: b.title ? t[0] + ' ' + t[4] : t[4], real: b.name, area: area((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2), floors });
 		}
 		for (const q of world.rides) L.push({ x: q.x, z: q.z, label: q.name, e: '🎡', col: '#ffe08a', tier: 2, words: FUN + ' 놀이기구', area: area(q.x, q.z) });
 		for (const b of BRIDGES) L.push({ x: b.x, z: (b.z0 + b.z1) / 2, label: b.name, e: '🌉', col: '#cfd8dc', tier: 2, words: '다리 한강 강 건너기', area: '' });

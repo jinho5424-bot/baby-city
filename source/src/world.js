@@ -384,6 +384,7 @@ export async function buildWorld(scene, env) {
 	function enterable(r) {
 		const cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2, [x, z, nx, nz] = [[cx, r.z1, 0, 1], [cx, r.z0, 0, -1], [r.x1, cz, 1, 0], [r.x0, cz, -1, 0]][r.front];
 		r.door = new THREE.Vector3(x + nx * 1.3, 0, z + nz * 1.3); r.yaw = Math.atan2(nx, nz);
+		if (r.name === '은행') { const at = districtName(cx, cz); r.title = at === '금융 타운' && r.front === 1 ? '응애 중앙은행' : `응애은행 ${at.replace(/ /g, '')}점`; } // no two banks have the same name
 		world.buildings.push(r); if (CLOTHES_SHOPS.includes(r.name)) world.clothesShops.push(r.door); return r;
 	}
 	const signs = [];
@@ -437,7 +438,7 @@ export async function buildWorld(scene, env) {
 					B.add('awning', st.ni(), 0xf2efe6);
 				}
 			}
-			sign(shop, fr[0] + nx * .25, y0 + 4.02, fr[1] + nz * .25, fr[2], Math.min(len - 2, 9), undefined, undefined, true);
+			sign(rec.title || shop, fr[0] + nx * .25, y0 + 4.02, fr[1] + nz * .25, fr[2], Math.min(len - 2, 9), undefined, undefined, true);
 			{ // lamps on bent arms over the sign
 				const w = Math.min(len - 2, 9), n = Math.max(2, Math.round(w / 2.4)), y = y0 + 4.02 + w * .1; for (let k = 0; k < n; k++) { const o = (k + .5) / n * w - w / 2; for (const [ww, hh, d, key, c, up, out] of [[.03, .03, .62, 'metal', 0x2a2c2e, .2, .48], [.24, .05, .09, 'metal', 0x2a2c2e, .185, .78], [.2, .012, .06, 'sign', 0xfff0c8, .155, .78]]) { const g = new THREE.BoxGeometry(ww, hh, d); g.rotateY(fr[2]); g.translate(fr[0] + along[0] * o + nx * out, y + up, fr[1] + along[1] * o + nz * out); B.add(key, g.ni(), c); } }
 			}
