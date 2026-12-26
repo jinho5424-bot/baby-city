@@ -1,6 +1,6 @@
 // Which cars drive around town: mostly the ones everybody has, now and then something expensive, rarely a supercar.
 // Used by the real cars near the player (near) and by the traffic further off (flow.js), which also brings the supercars in and takes them away again.
-export const SUPERS = ['yunseul', 'haetae', 'kalsae', 'solgae'];
+export const SUPERS = ['yunseul', 'haetae', 'kalsae', 'solgae', 'mir'];
 const DAILY = { sedan: 30, suv: 19, taxi: 17, hatch: 14, van: 9, luxury: 7, sport: 4 };
 // n names, spread evenly: at every point the list so far is as close to the shares as it can be
 function spread(n, share = DAILY) {

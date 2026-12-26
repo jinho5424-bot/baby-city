@@ -281,6 +281,7 @@ export function createSound(c) {
 		v8r: { p: 'supers', k: 'v8r', rpm: 6000, vol: .95, lo: .2, hi: 1.55, rev: 1.35 },
 		v12: { p: 'supers', k: 'v12', rpm: 5600, vol: 1, lo: .2, hi: 1.6, rev: 1.3 },
 		v6t: { p: 'supers', k: 'v6t', rpm: 5400, vol: 1.05, lo: .22, hi: 1.55, rev: 1.2 },
+		x16: { p: 'supers', k: 'x16', rpm: 4200, vol: 1.2, lo: .25, hi: 1.7, rev: 1.05 },
 	};
 	const kindOf = car => { const V = car.V; return V.snd ? V.snd : V.real === 'scooter' ? 'scooter' : V.bike ? 'moto' : /전기/.test(V.name || '') ? 'electric' : V.model === 'hyper' || V.real === 'sport' ? 'sport' : V.model === 'pickup' || V.real === 'van' || (V.L || 4.5) > 5.4 ? 'truck' : 'car'; };
 	const motor = car => { const k = kindOf(car); return k === 'scooter' ? { ...KIND.moto, k: 'idle', rpm: 1500, vol: .8, lo: .8, hi: 2.6 } : KIND[k]; };

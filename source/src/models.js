@@ -136,6 +136,7 @@ export const VEHICLES = {
 	yunseul: { name: '윤슬', price: 1700000, real: 'yunseul', low: true, wing: 'trunk', L: 4.45, W: 1.96, H: 1.17, wb: 2.62, wr: .35, speed: 97, acc: 25, grip: 10.8, color: '#1d6786', mass: 1290, drive: 'R', front: .43, down: 6e-5, snd: 'v8r' },
 	kalsae: { name: '칼새', price: 2800000, real: 'kalsae', low: true, wing: 'trunk', L: 4.50, W: 2.00, H: 1.14, wb: 2.72, wr: .345, speed: 107, acc: 29, grip: 10.6, color: '#ad6535', mass: 1580, drive: 'A', front: .43, down: 8e-5, snd: 'v12', pops: 1 },
 	solgae: { name: '솔개', price: 3400000, real: 'solgae', low: true, ownWing: true, wing: 'trunk', L: 4.94, W: 1.98, H: 1.11, wb: 2.90, wr: .35, speed: 103, acc: 28, grip: 13, color: '#dddedf', mass: 1080, drive: 'R', front: .45, down: 1.5e-4, brake: 27, snd: 'v6t', pops: 1 },
+	mir: { name: '미르', price: 5000000, real: 'mir', low: true, wing: 'trunk', L: 4.88, W: 2.07, H: 1.22, wb: 2.82, wr: .365, speed: 121, acc: 27, grip: 10.4, color: '#4d1930', mass: 1990, drive: 'A', front: .46, down: 7e-5, brake: 24, snd: 'x16' },
 	// won, never sold: the rewards of the golden bottles and the achievements (trophies.js)
 	goldGT: { model: 'sedan', name: '황금 GT', price: 0, noSale: true, real: 'sport', wing: 'trunk', L: 4.64, W: 2.04, H: 1.29, wb: 2.56, wr: 0.34, speed: 76, acc: 18, grip: 9, nitro: 2, color: '#d9a520', mass: 1540, drive: 'A' },
 	goldBike: { model: 'bike', name: '황금 슈퍼바이크', price: 0, noSale: true, real: 'superbike', L: 2.2, W: .86, H: 1.25, wb: 1.55, wr: .33, speed: 88, acc: 20, grip: 9, color: '#d9a520', bike: true, mass: 270 },

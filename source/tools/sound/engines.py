@@ -44,6 +44,8 @@ V = {
     'v12': dict(rpm=5600, bands=(-21, -11, -5, -4.5, -8, -14, -26), fire=even(12, (0, 1)), secs=2.6, pipes=[(.78, .58), (.80, .58)], body=[(280, .9, 1.0), (560, 1.2, 1.7), (1120, 1.1, 1.5), (2300, 1.0, .8), (4200, 1.0, .3)], tilt=.26, rough=.045, uneven=.07, noise=.06, width=.34, intake=(.05, 760, 2.0)),
     # hard and hoarse, with the turbo whistling over it
     'v6t': dict(rpm=5400, bands=(-14, -7, -4.5, -7, -10, -15, -25), fire=[(0, 0), (90, 1), (240, 0), (330, 1), (480, 0), (570, 1)], secs=2.6, pipes=[(1.05, .45), (1.05, .45)], body=[(220, .9, 1.5), (520, 1.1, 1.3), (980, 1.0, .9), (2400, .9, .5)], tilt=.12, rough=.08, uneven=.06, noise=.17, width=.36, whine=((27.3, .035, .5), (41.7, .014, .8))),
+    # sixteen cylinders and four turbos: too many pulses to count, a deep wall of sound with a slow beat between the two halves
+    'x16': dict(rpm=4200, bands=(-10, -4.5, -4.5, -7.5, -11, -17, -27), fire=even(16, (0, 1, 1, 0)), secs=2.8, pipes=[(1.35, .52), (1.44, .52)], body=[(130, .9, 1.8), (280, 1.0, 1.5), (560, 1.1, 1.2), (1150, .9, .7), (2600, .9, .3)], tilt=.08, rough=.08, uneven=.10, noise=.13, width=.40, whine=((19.6, .030, .4), (20.1, .020, .7), (33.4, .010, .9))),
 }
 def crackle():                                                                    # unburnt fuel going off in the hot pipe
     n = int(.62 * SR); y = np.zeros(n); t0 = .012; m = rng.integers(3, 6)
@@ -57,7 +59,7 @@ if __name__ == '__main__':
     for name, q in V.items():
         y = engine(**q); L = len(y); lead = int(.25 * SR); z = np.concatenate([y[-lead:], y, y[:lead]]); idx[name] = [[round(at(), 4), round(len(z) / SR, 4), .25, round(L / SR, 5)]]; out += [z, gap]
     for name, q in V.items():                                                     # and the same engines idling: slow, soft and a little uneven
-        q = {**q, 'rpm': 1300, 'secs': 1.85, 'rough': .14, 'uneven': q['uneven'] * 1.6, 'width': .16, 'whine': (), 'bands': (-8, -4, -6, -9, -14, -20, -30) if name in ('v8', 'v6t') else (-13, -6, -5, -7, -11, -17, -27)}
+        q = {**q, 'rpm': 1300, 'secs': 1.85, 'rough': .14, 'uneven': q['uneven'] * 1.6, 'width': .16, 'whine': (), 'bands': (-8, -4, -6, -9, -14, -20, -30) if name in ('v8', 'v6t', 'x16') else (-13, -6, -5, -7, -11, -17, -27)}
         y = engine(**q); L = len(y); lead = int(.25 * SR); z = np.concatenate([y[-lead:], y, y[:lead]]) * .8; idx[name + 'i'] = [[round(at(), 4), round(len(z) / SR, 4), .25, round(L / SR, 5)]]; out += [z, gap]
     idx['pop'] = []
     for _ in range(4): y = crackle(); idx['pop'].append([round(at(), 4), round(len(y) / SR, 4)]); out += [y, gap]
