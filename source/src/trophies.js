@@ -94,7 +94,7 @@ export function createTrophies(c) {
 	function update(dt, time) {
 		showNews(dt); const t = T(), p = at(), pl = P();
 		if (last && !game.inside && !game.ride && !pl.dead) { const d = Math.hypot(p.x - last.x, p.z - last.z); if (d < 12 && !pl.car?.taxi) { if (pl.car) t.drive += d; else if (pl.onGround !== false && d < 1.5) t.foot += d; } } last = { x: p.x, z: p.z };
-		if (game.wanted === 5) top = 5; else if (!game.wanted) { if (top === 5 && !pl.dead && !game.fading && !(S.admin && S.noWanted)) t.esc = (t.esc || 0) + 1; top = 0; }
+		if (game.wanted >= 5) top = 5; else if (!game.wanted) { if (top === 5 && !pl.dead && !game.fading && !(S.admin && S.noWanted)) t.esc = (t.esc || 0) + 1; top = 0; }
 		if (pl.dead) top = 0;
 		bottles(dt, time); if ((checkT -= dt) <= 0) { checkT = 1.5; check(); }
 	}

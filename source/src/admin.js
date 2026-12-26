@@ -222,7 +222,7 @@ export function createAdmin(c) {
 			btn('🥊 격투장 상대 전부 열기', () => { S.fight.best = FIGHTERS.length; toast('모든 상대와 싸울 수 있어요'); });
 		},
 		world() {
-			sec('수배'); slider('수배 단계', () => game.wanted, v => { game.wanted = v; game.heat = v * 3; if (v) { S.noWanted = false; game.lastSeen = game.time; } }, 0, 5);
+			sec('수배'); slider('수배 단계', () => game.wanted, v => { game.wanted = v; game.heat = v * 3; if (v) { S.noWanted = false; game.lastSeen = game.time; game.unseen = 0; } }, 0, 6);
 			btn('🚓 수배·경찰 전부 제거', () => { game.wanted = game.heat = 0; for (const q of [...c.cars]) if (q.police && q !== me().car) q.remove(); toast('경찰 철수'); });
 			sec('날씨', '온라인이면 모두의 날씨가 같이 바뀌어요.'); for (const k in c.WX) if (!c.WX[k].dur) btn(c.WX[k].name, () => { c.setWeather(k); c.redrawSky(); }, { on: (S.weather || 'clear') === k });
 			if (c.shared.on) btn('날씨 고정', () => c.holdWeather(!c.shared.held), { on: c.shared.held, sub: '모두에게 · 최대 1시간' }); else tog('devWx', '날씨 고정', '저절로 안 바뀜');

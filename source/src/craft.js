@@ -359,7 +359,7 @@ export function createCraft(ctx) {
 	let sam = 9;
 	function airDefence(u, dt) {
 		if (!u.D.plate || !u.air || ctx.game.wanted < 3 || u.pos.y - groundY(u.pos.x, u.pos.z) < 25) { sam = Math.max(sam, 5); return; }
-		if ((sam -= dt * (ctx.game.wanted >= 5 ? 1.5 : 1) / (1 + (u.D.stealth || 0) * .4)) > 0) return; sam = 13 + Math.random() * 6;
+		if ((sam -= dt * (ctx.game.wanted >= 6 ? 2.4 : ctx.game.wanted >= 5 ? 1.5 : 1) / (1 + (u.D.stealth || 0) * .4)) > 0) return; sam = 13 + Math.random() * 6;
 		const a = u.a + (Math.random() - .5) * 2.4, d = 450 + Math.random() * 250, p = new V3(clamp(u.pos.x + Math.sin(a) * d, MAP.x0, MAP.x1), 0, clamp(u.pos.z + Math.cos(a) * d, MAP.z0, MAP.z1)); p.y = groundY(p.x, p.z) + 3;
 		if (p.distanceTo(u.pos) > 1100) return;
 		fireShell('missile', p, u.pos.clone().sub(p).normalize().multiplyScalar(235), { sam: true, lock: me(), turn: .52, r: 9, power: 0, last: 9 }); ctx.thud(.5);
