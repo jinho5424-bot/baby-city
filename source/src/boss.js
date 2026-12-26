@@ -21,7 +21,7 @@ const V3 = THREE.Vector3, R0 = Math.random, clamp = (v, a, b) => v < a ? a : v >
 // ---------------------------------------------------------------- everything that sets how hard it is, in one place
 export const GUARD = '서슬';
 const josa = (w, a, b) => w + ((w.charCodeAt(w.length - 1) - 0xAC00) % 28 ? a : b); // 철옹이, 이무쇠가
-const EVERY = 300, NOTICE = 30;      // online: seconds between two raids, and how long before one everybody is told
+const EVERY = 1200, NOTICE = 30, BAN = 3600;     // online: seconds between two raids, how long before one everybody is told, and how long an admin can keep them away
 const LEAVE = 90, LONGEST = 780;     // it goes when nobody was near for so long, or after this long in all
 const OVER = .05, SPILL = .6, HOLD = 3; // the armour lets through cap damage a second (HOLD seconds' worth at once). Of what is beyond that OVER counts, at most SPILL times cap a second. So no single ultimate ends it, however strong the suit gets
 const MORE = { hp: .35, cap: .7 };   // for every further player: more to break, and more damage let through
@@ -257,16 +257,25 @@ export function createBoss(c) {
 
 	// ---------------------------------------------------------------- online
 	const draw = () => { let x = R0() * CHANCE.reduce((a, b) => a + b); for (let i = 0; i < CHANCE.length; i++) if ((x -= CHANCE[i]) < 0) return i; return 0; };
-	let where = 0, ended = 0, next = 0, know = false, sub = false, joined = 0, quiet = 0, helloT = 0, tickT = 0; // next: when the next raid comes (performance.now), know: is that time agreed on
+	// An admin can keep the bosses that come by themselves away from this server. What each game knows of it: { v: which decision (the newer wins), end: until when (Date.now) },
+	// kept with the save, so that it outlasts a lost line. Games tell it along with the time; whoever hears an older decision answers with the newer one.
+	const bans = () => (save().ban ||= {}), ban = () => bans()[online.server] || { v: 0, end: 0 }, banned = () => online.on ? clamp(Math.ceil((ban().end - Date.now()) / 1000), 0, BAN) : 0;
+	const due = () => Math.max(next, banned() ? performance.now() + (banned() + NOTICE) * 1000 : 0); // the next one, at the earliest right after the ban
+	const tellTime = t => online.sendGame('boss', { t, l: Math.round((next - performance.now()) / 1000), s: 0, e: epoch, v: ban().v, b: banned() });
+	function hearBan(m) { const v = fin(m.v, 0, 1e15), o = ban(); if (v < o.v) { if (performance.now() - toldBan > 3000) { toldBan = performance.now(); tellTime('ban'); } return; } if (v === o.v) return; const was = banned(), l = fin(m.b, 0, BAN); bans()[online.server] = { v, end: Date.now() + l * 1000 }; c.save(); if (l && !was) c.toast(`🚫 관리자가 보스를 막았어요 · ${mmss(l)} 동안 저절로 나오지 않아요`); else if (!l && was) c.toast('✅ 보스 금지가 풀렸어요'); }
+	function forbid(on) { // admins only (admin.js)
+		if (!online.on) return false; bans()[online.server] = { v: Math.max(Date.now(), ban().v + 1), end: on ? Date.now() + BAN * 1000 : 0 }; c.save(); if (on && R?.st === 'warn') leave('관리자가 보스를 막았어요'); tellTime('ban'); c.toast(on ? '🚫 1시간 동안 보스가 저절로 나오지 않아요' : '✅ 보스 금지를 풀었어요'); return true;
+	}
+	let toldBan = -1e9, where = 0, ended = 0, next = 0, know = false, sub = false, joined = 0, quiet = 0, helloT = 0, tickT = 0; // next: when the next raid comes (performance.now), know: is that time agreed on
 	const ids = () => [online.id, ...online.remotes().map(r => r.id)].sort(), first = () => ids()[0] === online.id;
 	function schedule(dt) {
-		const now = performance.now(); if (online.on && where !== online.server) { if (where) { if (R) stop(); epoch = ended = 0; sub = know = false; } where = online.server; } // every server has a raid and a count of its own
+		const now = performance.now(); if (online.on && where !== online.server) { if (where) { if (R) stop(); epoch = ended = next = 0; sub = know = false; } where = online.server; } // every server has a raid and a count of its own
 		if (!online.on) { if (sub) { sub = know = false; try { online.unsubGame('boss'); } catch { /* line is down */ } if (R && R.owner !== 'me') { R.owner = 'me'; } } return; }
 		if (!sub) { sub = true; know = false; joined = now; online.subGame('boss'); if (R) { R.owner = online.id; epoch++; } helloT = 0; }
-		if (!know && !R) { if ((helloT -= dt) <= 0) { helloT = 2; online.sendGame('boss', { t: 'hi' }); } if (now - joined > 7000) { know = true; next = now + EVERY * 1000; } return; }
+		if (!know && !R) { if ((helloT -= dt) <= 0) { helloT = 2; online.sendGame('boss', { t: 'hi' }); } if (now - joined > 7000) { know = true; if (!(next > now)) next = now + EVERY * 1000; } return; } // alone, and only the line was lost: the count goes on
 		if (!R) { // whoever is first in the list keeps the time; if that game sleeps, the next one does
-			const L = ids(), rank = L.indexOf(online.id); if ((tickT -= dt) <= 0) { tickT = 5; if (rank === 0) online.sendGame('boss', { t: 'q', l: Math.round((next - now) / 1000), s: 0, e: epoch }); }
-			if (now > next - NOTICE * 1000 + rank * 4000) spawn(draw(), pickSite(), NOTICE); return;
+			const L = ids(), rank = L.indexOf(online.id); if ((tickT -= dt) <= 0) { tickT = 5; if (rank === 0) tellTime('q'); }
+			if (now > due() - NOTICE * 1000 + rank * 4000) spawn(draw(), pickSite(), NOTICE); return;
 		}
 		if (!mine() && now - R.last > 2800 + Math.max(0, ids().filter(id => id !== R.owner).indexOf(online.id)) * 1100) { R.owner = online.id; epoch++; sendT = 0; } // its game went quiet: this one carries on
 	}
@@ -279,8 +288,9 @@ export function createBoss(c) {
 	const fin = (v, a, b) => Number.isFinite(+v) ? clamp(+v, a, b) : a;
 	function onNet(m) {
 		if (!sub || where !== online.server) return; const now = performance.now();
-		if (m.t === 'hi') { if (know && !R) online.sendGame('boss', { t: 'q', l: Math.round((next - now) / 1000), s: 0, e: epoch }); return; }
-		if (m.t === 'q') { epoch = Math.max(epoch, fin(m.e, 0, 1e9)); if (!know || m.i < online.id) { know = true; next = now + fin(m.l, 0, EVERY) * 1000; } return; }
+		if (m.t === 'hi') { if (know && !R) tellTime('q'); else if (know && banned()) tellTime('ban'); return; }
+		if (m.t === 'ban') { hearBan(m); return; }
+		if (m.t === 'q') { hearBan(m); epoch = Math.max(epoch, fin(m.e, 0, 1e9)); if (!know || m.i < online.id) { know = true; next = now + fin(m.l, 0, EVERY) * 1000; } return; }
 		if (m.t === 'h') { if (mine()) for (const h of (Array.isArray(m.h) ? m.h : []).slice(0, 16)) if (Array.isArray(h) && /^(b|c|n[0-3]|g\d{1,4})$/.test(h[0]) && +h[1] > 0) apply(h[0], Math.min(+h[1], 3e5), m.i); return; }
 		if (m.t === 'bye') { if (R && m.e >= epoch) { know = true; epoch = m.e; stop(String(m.x || '').slice(0, 60)); } return; }
 		if (m.t !== 's' && m.t !== 'c' || !(m.e >= 0)) return; if (m.e < epoch || m.e <= ended || m.e === epoch && R && R.owner !== m.i && R.owner < m.i) return; // an older or losing one, or one that is over
@@ -292,27 +302,28 @@ export function createBoss(c) {
 		R.hp = fin(q[5], 0, 1) * hpOf(d); if (Array.isArray(q[6])) R.nodes = [0, 1, 2, 3].map(i => fin(q[6][i], 0, 1) * nodeHp(d)); R.ph = fin(q[7], 1, 3) | 0; R.open = fin(q[8], 0, 30); R.doom = fin(q[9], 0, 12); R.n = fin(q[10], 1, 40); R.age = fin(q[11], 0, 1e4); R.to = m.to;
 		const seen = new Set(); for (const g of (Array.isArray(m.g) ? m.g : []).slice(0, 8)) { const id = g[0] | 0, p = new V3(fin(g[1], -900, 4500), fin(g[2], -5, 2000), fin(g[3], -900, 4500)); seen.add(id); const e = addGuard(id, p); e.hp = fin(g[4], 0, 1) * d.guard; const o = e.net, k = o ? Math.max(.1, (now - o.t) / 1000) : 1; e.net = { p, t: now, v: o ? p.clone().sub(o.p).divideScalar(k) : new V3() }; if (e.net.v.length() > 200) e.net.v.set(0, 0, 0); e.v.copy(e.net.v); } for (const [id, g] of guards) if (!seen.has(id)) { g.o?.removeFromParent(); guards.delete(id); }
 	}
-	const wait = () => Math.max(0, Math.ceil((next - performance.now()) / 1000)), mmss = s => `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`;
+	const wait = () => Math.max(0, Math.ceil((due() - performance.now()) / 1000)), mmss = s => `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`;
 
 	// ---------------------------------------------------------------- how one starts it
 	const top = () => Math.min(LAST, save().clear);
 	function start(stage, site) { // by hand, offline
-		if (R) { c.toast(`${josa(nm(), '이', '가')} 이미 나와 있어요`); return false; } if (online.on) { c.toast(`온라인에서는 ${EVERY / 60}분마다 저절로 나와요 · 다음 ${mmss(wait())}`); return false; } const why = c.blocked(); if (why) { c.toast(why); return false; } return spawn(stage, site || closest(at()), 6);
+		if (R) { c.toast(`${josa(nm(), '이', '가')} 이미 나와 있어요`); return false; } if (banned()) { c.toast(`관리자가 보스를 막았어요 · ${mmss(banned())} 남음`); return false; } if (online.on) { c.toast(`온라인에서는 ${EVERY / 60}분마다 저절로 나와요 · 다음 ${mmss(wait())}`); return false; } const why = c.blocked(); if (why) { c.toast(why); return false; } return spawn(stage, site || closest(at()), 6);
 	}
 	function summon(stage, place) { if (R) { c.toast(`${josa(nm(), '이', '가')} 이미 나와 있어요 · 한 번에 하나만 나와요`); return false; } know = true; return spawn(stage, placeOf(place), 6); } // admins, offline and online
 	function dismiss() { if (!R) { c.toast('나와 있는 보스가 없어요'); return; } if (online.on) { R.owner = online.id; epoch++; } leave(`${josa(nm(), '을', '를')} 돌려보냈어요`); }
 	return {
 		update, onNet, ray, hurt, closed, start, summon, dismiss, PLACES: () => PLACES().map(([k, n]) => [k, n]), BEACON, spots, owns, begin(q) { clear(); begin(q); },
-		get foes() { return foes; }, get on() { return !!R && near() && R.st !== 'warn'; }, get state() { return R; }, get model() { return M; }, get acts() { return acts; }, get guards() { return guards; },
+		get foes() { return foes; }, get on() { return !!R && near() && R.st !== 'warn'; }, get state() { return R; }, forbid, get banned() { return banned(); }, mmss, get model() { return M; }, get acts() { return acts; }, get guards() { return guards; },
 		text() { if (!R) return ''; if (R.st === 'warn') return `👹 ${nm()} 강림까지 ${Math.ceil(R.t)}초 · ${Math.round(flat(at(), R))}m`; return near() ? `👹 ${nm()} · ${R.doom > 0 ? '심장을 집중 공격하거나 건물 뒤로' : R.open > 0 ? '열린 심장을 공격하세요' : K().hint}` : ''; },
 		icons: () => R ? [{ x: R.b && R.st === 'fight' ? R.b.x : R.x, z: R.b && R.st === 'fight' ? R.b.z : R.z, col: '#ff3a1c', label: nm(), r: 10, area: 17 }] : [],
 		prompt() {
-			if (R || game.inside) return ''; const p = P(); if (p.car || Math.hypot(p.pos.x - BEACON.x, p.pos.z - BEACON.z) > 3.6) return ''; if (online.on) return `👹 보스 레이드 · 다음 강림까지 ${mmss(wait())}`; const k = top();
+			if (R || game.inside) return ''; const p = P(); if (p.car || Math.hypot(p.pos.x - BEACON.x, p.pos.z - BEACON.z) > 3.6) return ''; if (online.on) return banned() ? `🚫 관리자가 보스를 막았어요 · ${mmss(banned())} 남음` : `👹 보스 레이드 · 다음 강림까지 ${mmss(wait())}`; const k = top();
 			if (c.pressed.has('f')) { start(k, closest(BEACON)); return ''; } return `<kbd>F</kbd> 👹 레이드 ${k + 1}단계 ${STAGES[k].kind.name} 「${STAGES[k].name}」 · 다른 단계는 폰 > 놀이 > 레이드`;
 		},
 		app() {
 			const s = save(), sc = c.phonePage('보스 레이드', '단계마다 다른 보스가 나와요. 빛나는 약점 4개를 부수면 심장이 열려요. 져도 잃는 건 없어요.');
 			if (R) c.phoneBtn(sc, `📍 ${josa(nm(), '이', '가')} 있는 곳`, `${R.stage + 1}단계 · ${Math.round(flat(at(), R))}m · 길 표시`, null, true, () => { c.setWaypoint(null); c.setWaypoint(R.x, R.z); c.closePhone(); });
+			else if (banned()) c.phoneBtn(sc, `🚫 보스 금지 중 · ${mmss(banned())} 남음`, '관리자가 막았어요 · 끝나면 다시 저절로 나와요', null, false, () => { });
 			else if (online.on) c.phoneBtn(sc, `⏱ 다음 강림까지 ${mmss(wait())}`, `온라인에서는 ${EVERY / 60}분마다 나와요 · ${NOTICE}초 전에 알려 줘요`, null, false, () => { });
 			STAGES.forEach((d, i) => { const ok = i <= s.clear; c.phoneBtn(sc, `${ok ? '👹' : '🔒'} ${i + 1}단계 ${d.kind.name} 「${d.name}」`, ok ? `${d.sub} · 상금 ${c.fmt(Math.round(d.pay * (s.got?.[d.kind.id + (i + 1)] || !i && s.clear ? AGAIN : 1)))}${s.best[i] != null ? ` · 최고 ${mmss(s.best[i])}` : ''}` : `${i}단계를 깨면 열려요`, null, ok && !R && !online.on, () => { c.closePhone(); start(i); }); });
 for (const k of new Set(STAGES.map(d => d.kind))) { const id = k.suit, w = owns(id); c.phoneBtn(sc, `🛡 한정판 「${suitName(id)}」`, w ? S.eventSuit === id ? '입고 있어요 · 눌러서 벗기' : '눌러서 입기' : `🔒 ${josa(k.name, '을', '를')} 처음 이기면 받아요`, null, w, () => { c.wear(S.eventSuit !== id, id); if (sc.isConnected) this.app(); }); }
