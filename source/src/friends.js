@@ -3,22 +3,25 @@
 //   Reading one twice changes nothing, and it is sent again whenever the friend turns up, because public brokers may forget it.
 // - Everybody who plays has the world key (door.js), so a letter between friends has a part `x` only the two can read: each browser makes a
 //   key pair, the request and the answer carry the public halves, and the shared secret (ECDH) locks `x`. It also proves who wrote it.
-// letter: { k: public key, n: name, q: number of this friendship (the newest counts), r: 'req' | 'ok' | 'no', x: locked { q, r } }
-// entry:  { n, q, st: 'out' asked | 'in' was asked | 'on' friends, pk: the friend's public key }
+// - Chat travels in the same letter, so it reaches friends on another server and friends who are away: `o` holds every message the friend has
+//   not confirmed yet, `a` confirms the ones from him. The sender keeps them, too, until then, and sends them again whenever both are there.
+// letter: { k: public key, n: name, q: number of this friendship (the newest counts), r: 'req' | 'ok' | 'no', x: locked { q, r, a, o } }
+// entry:  { n, q, st: 'out' asked | 'in' was asked | 'on' friends, pk: the friend's public key, o: [[id, text]] not confirmed, s: last id sent, g: last id received }
 import { sha } from './doorcrypt.js';
 
-const KEY = 'eungaecity_friends', PID = /^[a-z0-9]{8,32}$/, MAX = 60, CURVE = { name: 'ECDH', namedCurve: 'P-256' };
+const KEY = 'eungaecity_friends', PID = /^[a-z0-9]{8,32}$/, MAX = 60, HOLD = 30, CURVE = { name: 'ECDH', namedCurve: 'P-256' };
 const enc = new TextEncoder(), dec = new TextDecoder();
 const b64 = b => btoa(String.fromCharCode(...b)), un64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const cut = n => String(n || '???').slice(0, 12);
 
-// c: { online, page, btn, toast, sfx, goServer(v), goOnline(), onPage(): is the phone open on this app, onWait(n): requests not answered yet }
+// c: { online, page, btn, toast, sfx, goServer(v), goOnline(), onPage(): is the phone open on this app, onWait(n): requests not answered yet,
+//      chat: { got(u, texts), sent(u) when a message has arrived there, gone(u), open(u), unread(u) } }
 export function createFriends(c) {
 	const { online } = c, me = online.pid;
 	let D = { f: {}, no: {}, bl: {} }, mine = null, view = null, sure = '', drawn = '', since = 0;
 	try { const d = JSON.parse(localStorage.getItem(KEY)); if (d) for (const k of ['f', 'no', 'bl', 'key']) if (d[k] && typeof d[k] === 'object') D[k] = d[k]; } catch { }
 	const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch { } };
-	const F = D.f, here = new Map(), locks = new Map();
+	const F = D.f, here = new Map(), tried = new Map(), locks = new Map();
 	for (const u of Object.keys(F)) if (!PID.test(u) || !F[u]?.st) delete F[u];
 
 	// ---------------------------------------------------------------- keys
@@ -38,10 +41,10 @@ export function createFriends(c) {
 
 	// ---------------------------------------------------------------- letters
 	let line = Promise.resolve(); const queue = f => line = line.then(f).catch(e => console.warn('friends', e)); // one after the other, so that a letter never overtakes an older one
-	const send = u => queue(async () => { const f = F[u]; if (!online.on || !f || f.st === 'in') return; const r = f.st === 'on' ? 'ok' : 'req', m = { k: (await ownKey()).pub, n: online.name, q: f.q, r }; if (f.pk) m.x = await lock(f.pk, u, { q: f.q, r }); online.mail(u, m); });
+	const send = u => queue(async () => { const f = F[u]; if (!online.on || !f || f.st === 'in') return; const r = f.st === 'on' ? 'ok' : 'req', m = { k: (await ownKey()).pub, n: online.name, q: f.q, r }; tried.set(u, performance.now()); if (f.pk) m.x = await lock(f.pk, u, { q: f.q, r, a: f.g || 0, o: f.o || [] }); online.mail(u, m); });
 	const refuse = (u, q, pk) => queue(async () => { if (!online.on) return; const m = { k: (await ownKey()).pub, n: '', q, r: 'no' }; if (pk) m.x = await lock(pk, u, { q, r: 'no' }); online.mail(u, m); });
 	const fresh = u => Math.max(Date.now(), (D.no[u] || 0) + 1, (F[u]?.q || 0) + 1);
-	const end = (u, q) => { delete F[u]; D.no[u] = Math.max(D.no[u] || 0, q); const L = Object.keys(D.no); if (L.length > 300) delete D.no[L[0]]; };
+	const end = (u, q) => { delete F[u]; c.chat.gone(u); D.no[u] = Math.max(D.no[u] || 0, q); const L = Object.keys(D.no); if (L.length > 300) delete D.no[L[0]]; };
 	const became = (u, f, n) => { f.st = 'on'; f.n = cut(n || f.n); c.toast(`🤝 ${f.n}님과 친구가 됐어요`); c.sfx(1180); };
 	const receive = (u, m) => queue(async () => {
 		if (!PID.test(u) || u === me || !m || typeof m.k !== 'string' || m.k.length > 120 || !(m.q > 0) || m.q > Date.now() + 864e5) return;
@@ -63,8 +66,12 @@ export function createFriends(c) {
 		const x = await unlock(f?.pk || m.k, u, m.x); if (x?.r !== 'ok' || F[u] !== f) return;
 		if (!f) { if (q <= (D.no[u] || 0) || D.bl[u]) refuse(u, Math.max(q, D.no[u] || 0), m.k); return; } // he has not heard yet that it is over
 		if (f.st === 'in') return;
-		if (f.st === 'out') { if (x.q < f.q) return; f.pk = m.k; f.q = x.q; became(u, f, m.n); keep(); send(u); changed(); return; }
-		if (x.q < f.q) return; const n = cut(m.n); if (f.n !== n || f.q !== x.q) { f.n = n; f.q = x.q; keep(); changed(); }
+		if (x.q < f.q) return; const n = cut(m.n), first = f.st === 'out', known = f.n === n && f.q === x.q; f.q = x.q;
+		if (first) { f.pk = m.k; became(u, f, n); } else f.n = n;
+		const kept = f.o || [], left = kept.filter(o => !(o[0] <= x.a)), news = (Array.isArray(x.o) ? x.o : []).slice(0, HOLD).filter(o => Array.isArray(o) && o[0] > (f.g || 0) && o[0] < Date.now() + 864e5).sort((a, b) => a[0] - b[0]);
+		f.o = left; if (news.length) { c.chat.got(u, news.map(o => String(o[1]).slice(0, 200))); f.g = news.at(-1)[0]; }
+		if (first || !known || news.length || left.length < kept.length) keep(); if (first || news.length) send(u);
+		if (left.length < kept.length) c.chat.sent(u); if (first || !known || news.length) changed();
 	});
 
 	// ---------------------------------------------------------------- what the player does
@@ -78,24 +85,29 @@ export function createFriends(c) {
 	function accept(u) { const f = F[u]; if (f?.st !== 'in' || !need()) return false; became(u, f); keep(); send(u); changed(); return true; }
 	function drop(u) { const f = F[u]; if (!f || !need()) return false; const q = fresh(u); refuse(u, f.st === 'on' ? q : f.q, f.pk); end(u, f.st === 'on' ? q : f.q); keep(); changed(); return true; }
 	function block(u) { const f = F[u]; if (!f || !drop(u)) return; D.bl[u] = f.n; keep(); changed(); }
+	// a message for a friend, there or not: gives its id, or 0
+	function say(u, text) {
+		const f = F[u]; if (f?.st !== 'on') return 0; f.o ||= []; if (f.o.length >= HOLD) return -1;
+		f.s = Math.max(Date.now(), (f.s || 0) + 1); f.o.push([f.s, String(text).slice(0, 200)]); keep(); send(u); return f.s;
+	}
 	const need = () => { if (!online.on) c.toast('온라인에 접속한 뒤에 할 수 있어요'); return online.on; };
 
 	// ---------------------------------------------------------------- who is there
 	function look() { // a friend who turns up gets our letter again, in case the broker lost it
 		const now = performance.now();
 		for (const u of Object.keys(F)) {
-			const v = online.on ? online.where(u) : 0, was = here.get(u) || 0; if (v === was) continue; v ? here.set(u, v) : here.delete(u);
+			const v = online.on ? online.where(u) : 0, was = here.get(u) || 0; if (v && F[u].o?.length && now - (tried.get(u) || 0) > 8000) send(u); if (v === was) continue; v ? here.set(u, v) : here.delete(u);
 			if (v && !was) { send(u); if (F[u].st === 'on' && now - since > 6000) { c.toast(`🟢 ${F[u].n}님이 ${v}서버에 들어왔어요`); c.sfx(990); } }
 		}
 		draw();
 	}
-	function onStatus(s) { if (s === 'on') { since = performance.now(); here.clear(); for (const u of Object.keys(F)) if (F[u].st === 'out') send(u); } changed(); }
+	function onStatus(s) { if (s === 'on') { since = performance.now(); here.clear(); for (const u of Object.keys(F)) if (F[u].st === 'out' || F[u].o?.length) send(u); } changed(); }
 	const waiting = () => all('in').length;
 	function changed() { c.onWait(waiting()); draw(); }
 	setInterval(look, 2000);
 
 	// ---------------------------------------------------------------- the app on the phone
-	const stamp = () => JSON.stringify([view, sure, online.status, F, D.bl, online.crowd(), view && online.where(view)]);
+	const stamp = () => JSON.stringify([view, sure, online.status, F, D.bl, online.crowd(), view && online.where(view), Object.keys(F).map(c.chat.unread)]);
 	function draw(force) {
 		if (!force && (!c.onPage() || drawn === stamp())) return; const top = c.onPage() ? c.onPage().scrollTop : 0;
 		if (view && F[view]?.st === 'on') one(view, F[view]); else { view = null; list(); }
@@ -108,7 +120,7 @@ export function createFriends(c) {
 		if (!online.on) B(online.status === 'connecting' ? '🌐 접속하는 중…' : '🌐 온라인으로 들어가기', '친구가 어디 있는지 보고 친구를 추가하려면 접속해야 해요', c.goOnline, online.status !== 'connecting');
 		for (const f of all('in')) { B(`✅ ${f.n}님 요청 받기`, '친구가 되면 서로 어느 서버에 있는지 보여요', () => accept(f.u)); B(`✖ ${f.n}님 요청 거절`, '', () => drop(f.u)); }
 		const L = all('on'); if (L.length) head(sc, `내 친구 ${L.length}명`); else { const p = document.createElement('p'); p.textContent = '아직 친구가 없어요. 접속한 사람을 눌러 친구 요청을 보내 보세요.'; sc.append(p); }
-		for (const f of L) B(`${f.v ? '🟢' : '⚪'} ${f.n}`, f.v ? `${f.v}서버에 있어요${f.v === online.server ? ' · 나와 같은 서버' : ''}` : online.on ? '지금은 접속하지 않았어요' : '', () => show(f.u));
+		for (const f of L) B(`${f.v ? '🟢' : '⚪'} ${f.n}${c.chat.unread(f.u) ? ` 🔴 ${c.chat.unread(f.u)}` : ''}`, f.v ? `${f.v}서버에 있어요${f.v === online.server ? ' · 나와 같은 서버' : ''}` : online.on ? '지금은 접속하지 않았어요 · 메시지는 남길 수 있어요' : '', () => show(f.u));
 		for (const f of all('out')) B(`⏳ ${f.n}`, sure === f.u ? '한 번 더 누르면 요청을 취소해요' : '답을 기다리는 중', () => { if (sure === f.u) { sure = ''; drop(f.u); } else { sure = f.u; draw(); } });
 		const near = online.on ? online.crowd().filter(q => !F[q.u] && !D.bl[q.u]).sort((a, b) => a.v - b.v || a.n.localeCompare(b.n)) : [];
 		if (online.on) { head(sc, '접속한 사람'); if (!near.length) { const p = document.createElement('p'); p.textContent = '친구 요청을 보낼 수 있는 사람이 지금은 없어요.'; sc.append(p); } }
@@ -119,10 +131,12 @@ export function createFriends(c) {
 		const v = online.on ? online.where(u) : 0, sc = c.page(f.n, v ? `🟢 ${v}서버에 있어요` : '⚪ 지금은 접속하지 않았어요'), B = (a, b, g, ok = true) => c.btn(sc, a, b, null, ok, g); sc.classList.add('phPal');
 		const back = sc.querySelector('.phBack'); back.textContent = '‹ 친구'; back.onclick = () => show(null);
 		B(v && v === online.server ? '🌐 같은 서버에 있어요' : v ? `🌐 ${v}서버로 따라가기` : '🌐 친구 서버로 따라가기', v ? '' : '친구가 접속하면 누를 수 있어요', () => c.goServer(v), !!v && v !== online.server);
+		B(`💬 채팅${c.chat.unread(u) ? ` 🔴 ${c.chat.unread(u)}` : ''}`, v ? '' : '지금 남기면 친구가 들어올 때 보여요', () => c.chat.open(u));
 		B(sure === 'end' ? '정말 친구를 끊을까요?' : '친구 끊기', sure === 'end' ? '한 번 더 누르면 끊어요' : '', () => { if (sure === 'end') { sure = ''; drop(u); } else { sure = 'end'; draw(); } });
 		B(sure === 'bl' ? '정말 차단할까요?' : '🚫 차단하기', sure === 'bl' ? '한 번 더 누르면 차단해요' : '친구를 끊고, 요청과 채팅이 더는 안 보여요', () => { if (sure === 'bl') { sure = ''; block(u); } else { sure = 'bl'; draw(); } });
 	}
 	return {
+		say, late: (u, id) => !!F[u]?.o?.some(o => o[0] === id), name: u => F[u]?.n || '', friends: () => all('on'),
 		receive, onStatus, look, waiting, ask, accept, drop, block, app: () => show(null),
 		state: u => D.bl[u] ? 'blocked' : F[u]?.st || '', muted: u => !!D.bl[u],
 	};

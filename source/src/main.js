@@ -127,7 +127,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.56.0 「친구 따라가기」';
+const GAME_VERSION = 'v2.57.0 「친구한테 남기는 말」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -1470,10 +1470,12 @@ const CONTACTS = [
 	{ id: 'boss', name: '일자리 센터', replies: ['폰 일자리 앱에서 근무 시작하면 돼요.', '구급대원 시급이 제일 좋아요.', '오늘도 수고했어요!'] },
 ];
 S.chats ||= {};
-function chatPush(id, from, text) { (S.chats[id] ||= []).push([from, text, S.clock]); if (S.chats[id].length > 60) S.chats[id].shift(); }
+function chatPush(id, from, text, mid) { (S.chats[id] ||= []).push([from, text, S.clock, mid]); if (S.chats[id].length > 60) S.chats[id].shift(); }
 let sendingChat = false; // our own line comes back through the same event as everyone else's
 function chatSend(id, text) {
 	text = text.trim().slice(0, 200); if (!text) return;
+	const f = id.startsWith('f:') ? pals.say(id.slice(2), text) : null; // a friend, there or not
+	if (f !== null) { if (f > 0) chatPush(id, 'me', text, f); else chatPush(id, '시스템', f ? '친구가 아직 못 받은 메시지가 많아요. 친구가 들어오면 다시 보내 주세요' : '친구에게만 보낼 수 있어요'); phoneTalk(id); save(); return; }
 	chatPush(id, 'me', text);
 	const N = net();
 	if (id === 'room' || id === 'crew') {
@@ -1489,7 +1491,7 @@ function showUnread() { const n = unreadSum(Object.keys(unread)), b = $('phNew')
 // redraws the messages of the open conversation and leaves the half-typed message alone; false when another one is on screen
 function phoneTalk(id) {
 	const log = uiOpen === 'phone' && phoneChatOpen === id && $('phScreen').querySelector('.phChat'); if (!log) return false;
-	const list = (S.chats[id] || []).map(([from, text]) => { const b = document.createElement('div'); b.className = from === 'me' ? 'me' : 'them'; b.textContent = text; return b; });
+	const list = (S.chats[id] || []).map(([from, text, , mid]) => { const b = document.createElement('div'); b.className = from === 'me' ? 'me' : 'them'; b.textContent = text; if (mid && pals.late(id.slice(2), mid)) b.className += ' late'; return b; });
 	log.replaceChildren(...(isTouch ? list.reverse() : list)); log.scrollTop = isTouch ? 0 : 1e6;
 	return true;
 }
@@ -1500,8 +1502,8 @@ function hookPhoneOnline() {
 	o.subscribe('pay', (amt, from, _id, memo) => { chatPush('p:' + from, from, `[송금] ${fmt(amt)}${memo ? ' · ' + memo : ''}`); save(); });
 }
 function phoneChat(id) {
-	const C = CONTACTS.find(c => c.id === id), name = C ? C.name : id === 'room' ? '💬 전체 채팅' : id === 'crew' ? `👥 크루 ${S.crew?.name || ''}` : id.slice(2);
-	const sc = phonePage(name, ''); sc.classList.add('phTalk');
+	const C = CONTACTS.find(c => c.id === id), name = C ? C.name : id === 'room' ? '💬 전체 채팅' : id === 'crew' ? `👥 크루 ${S.crew?.name || ''}` : id.startsWith('f:') ? `🤝 ${pals.name(id.slice(2))}` : id.slice(2);
+	const sc = phonePage(name, id.startsWith('f:') ? '⏳는 친구가 아직 못 받은 메시지예요. 친구가 게임에 들어오면 전달돼요.' : ''); sc.classList.add('phTalk');
 	phoneChatOpen = id; delete unread[id]; showUnread();
 	sc.querySelector('.phBack').textContent = '‹ 대화 목록'; sc.querySelector('.phBack').onclick = () => phoneApp('msg');
 	const log = document.createElement('div'); log.className = 'phChat'; sc.append(log);
@@ -1730,7 +1732,7 @@ function phoneApp(id) {
 		sc.append(p);
 	} else if (id === 'msg') {
 		const sc = phonePage('메시지', '');
-		const N = net(), list = [...(N ? [['room', '💬 전체 채팅'], ...(S.crew ? [['crew', `👥 크루 ${S.crew.name}`]] : [])] : []), ...(N?.players() || []).map(n => ['p:' + n, '🌐 ' + n]), ...CONTACTS.map(c => [c.id, c.name])];
+		const N = net(), list = [...pals.friends().map(f => ['f:' + f.u, `🤝 ${f.n}${f.v ? ' 🟢' : ''}`]), ...(N ? [['room', '💬 전체 채팅'], ...(S.crew ? [['crew', `👥 크루 ${S.crew.name}`]] : [])] : []), ...(N?.players() || []).map(n => ['p:' + n, '🌐 ' + n]), ...CONTACTS.map(c => [c.id, c.name])];
 		if (!N) { const q = document.createElement('p'); q.textContent = '설정 > 온라인에서 접속하면 다른 플레이어와 대화할 수 있어요.'; sc.append(q); }
 		for (const [cid, nm] of list) { const last = (S.chats[cid] || []).slice(-1)[0]; phoneBtn(sc, nm + (unread[cid] ? ` 🔴 ${unread[cid]}` : ''), last ? last[1] : '대화 시작하기', null, true, () => phoneChat(cid)); }
 		const h = document.createElement('h3'); h.textContent = '알림'; sc.append(h);
@@ -5221,6 +5223,10 @@ onlineBus.status.push(st => { if (st !== 'on') { netplay.onOffline(); pool.drop(
 var pals = createFriends({
 	online, page: phonePage, btn: phoneBtn, toast, sfx: f => sfxTone(f, .12, 'sine', .06), goServer: v => { if (goServer(v)) closePhone(); }, goOnline: () => goServer(myServer()),
 	onPage: () => uiOpen === 'phone' && $('phScreen').classList.contains('phPal') ? $('phScreen') : null, onWait: n => { if (n) unread.req = n; else delete unread.req; showUnread(); },
+	chat: {
+		got: (u, texts) => { const id = 'f:' + u, n = pals.name(u); for (const t of texts) chatPush(id, n, t); save(); if (!phoneTalk(id)) { unread[id] = (unread[id] || 0) + texts.length; showUnread(); } for (const t of texts.slice(-3)) chatLine(`🤝 ${n}: ${t}`); sfxTone(880, .05, 'sine', .04); if (texts.length > 1) toast(`💬 ${n}님이 남긴 메시지 ${texts.length}개`); },
+		sent: u => phoneTalk('f:' + u), gone: u => { delete unread['f:' + u]; showUnread(); }, open: u => phoneChat('f:' + u), unread: u => unread['f:' + u] || 0,
+	},
 });
 onlineBus.status.push(st => pals.onStatus(st));
 let wasOn = false;
