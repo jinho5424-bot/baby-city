@@ -1,6 +1,8 @@
 // Fighters: gang members, robbers and police officers. They look for cover, take turns shooting, go round the side,
 // fall back when hurt, call friends and search the last place they saw you. How hard they hit is unchanged from before.
 import * as THREE from 'three';
+import { cops } from './cops.js';
+import { showVest } from './armor.js';
 const V3 = THREE.Vector3;
 
 export function createSquad(A) {
@@ -9,7 +11,8 @@ export function createSquad(A) {
 	const boards = new Map();
 	const board = id => { let b = boards.get(id); if (!b) boards.set(id, b = { id, x: 0, z: 0, t: -99, shooters: new Set(), n: 0, bear: 0 }); return b; };
 	const groupOf = n => n.cop ? 'cop' : n.coopGang ? 'coop' : n.gang || 'solo';
-	const maxShoot = b => b.id === 'cop' ? clamp(game.wanted, 1, 3) : 3;
+	const F = () => game.force || cops(game.wanted, c.isMobile); // how strong the police are now (cops.js)
+	const maxShoot = b => b.id === 'cop' ? F().guns : 3;
 	let searches = 0;
 
 	// ---------------------------------------------------------------- cover
@@ -76,7 +79,7 @@ export function createSquad(A) {
 		if (hit) { if (p.car) { p.car.health = Math.max(0, p.car.health - 3); } c.hurtPlayer(P.dmg() * (p.car ? .5 : 1), !p.car, n.pos); }
 	}
 	const GANG = { hit: d => d < 12 ? .45 : .25, dmg: () => 6 + rand() * 4, gap: () => 1.1 + rand() * 1.2, range: 45 };
-	const COP = { hit: d => .3, dmg: () => 2 + game.wanted, gap: () => 2 + rand() * 1.8, range: 45 }; // several officers share what one car used to fire
+	const COP = { hit: d => F().hit * (d < 14 ? 1 : d < 28 ? .8 : .6), dmg: () => F().dmg, gap: () => F().wait + rand(), range: 55 };
 
 	function drop(n) { const f = n.squad; if (f) board(f.g).shooters.delete(n); n.squad = null; A.relax(n); n.run = 0; if (n.gun) n.gun.visible = false; }
 
@@ -99,7 +102,7 @@ export function createSquad(A) {
 		if (n.legHits && f.st === 'think') f.slow = .4;
 		const run = 4.3 * (f.slow || 1);
 		// badly hurt: fall back once and shout for help
-		if (n.hp < 40 && !f.fell && f.sees) {
+		if (n.hp < (n.vest ? 60 : 40) && !f.fell && f.sees) {
 			f.fell = true; const k = findCover(n, b.x, b.z, { min: d + 2, max: d + 26, like: d + 12, reach: 22 });
 			if (k) { f.cover = k; f.st = 'move'; f.t = 7; b.shooters.delete(n); }
 			if (n.gang) { let k = 0; A.near(n.pos.x, n.pos.z, 45, o => { if (o.gang === n.gang && !(o.hostile > 0) && k < 3) { o.hostile = 25; k++; } }); }
@@ -173,13 +176,13 @@ export function createSquad(A) {
 
 	// ================================================================ police officers on foot
 	// Two officers sit in every police car. When the player is on foot nearby they get out, work as a group, and drive on when the player does.
-	const spare = [], CAP = c.isMobile ? 4 : 8;
+	const spare = [], CAP = c.isMobile ? 6 : 12;
 	let out = 0;
 	const officer = (car, i) => {
 		const n = spare.pop() || c.newHuman({ skin: c.MD.SKINS[(rand() * 5) | 0], hair: c.MD.HAIRS[0], shirt: '#1c2a44', pants: '#1a1d24', shoes: '#101114', hat: 'cap', hatColor: '#141f38' });
 		const s = i ? -1 : 1, fx = Math.sin(car.a), fz = Math.cos(car.a);
 		Object.assign(n, { dead: false, deadT: 0, fall: 0, fallDir: 1, down: false, legHits: 0, armHurt: false, armed: true, hostile: 0, flee: 0, gang: null, coopGang: null, off: false, k: 0, run: 0, hp: 100, horiz: false, dir: 1, line: 0, speed: 1.1, avSeed: (rand() * 997) | 0, near: true });
-		A.reset(n); n.cop = { car, seat: i, mode: 'on' }; n.yaw = car.a;
+		n.hp = F().health; n.vest = F().vest; A.reset(n); n.cop = { car, seat: i, mode: 'on' }; n.yaw = car.a;
 		n.pos.set(car.pos.x + fz * s * (car.V.W / 2 + .5), 0, car.pos.z - fx * s * (car.V.W / 2 + .5)); n.collide(.34); n.pos.y = c.groundY(n.pos.x, n.pos.z);
 		if (!npcs.includes(n)) { npcs.push(n); c.scene.add(n.model); }
 		n.model.visible = true; n.model.rotation.x = 0; return n;
@@ -188,7 +191,7 @@ export function createSquad(A) {
 		if (n.squad) board(n.squad.g).shooters.delete(n);
 		const i = npcs.indexOf(n); if (i >= 0) npcs.splice(i, 1);
 		n.model.visible = false; c.scene.remove(n.model); if (n.gun) n.gun.visible = false;
-		if (n.cop) { const k = n.cop.car; if (k.crew) k.crew = k.crew.filter(o => o !== n); } n.cop = null; A.reset(n); spare.push(n);
+		if (n.cop) { const k = n.cop.car; if (k.crew) k.crew = k.crew.filter(o => o !== n); } n.cop = null; n.vest = 0; A.reset(n); spare.push(n);
 	}
 	function getOut(car) {
 		if (!car.occ.length || out + 2 > CAP) return false;
@@ -200,6 +203,7 @@ export function createSquad(A) {
 	function cop(n, dt) {
 		const o = n.cop, car = o.car, gone = car.wrecked || !cars.includes(car) || car === c.player().car || !!car.owned;
 		const t = A.target(), dP = Math.hypot(t.x - n.pos.x, t.z - n.pos.z), p = c.player();
+		showVest(n.model, Math.hypot(n.pos.x - c.camera.position.x, n.pos.z - c.camera.position.z) < 45 ? n.vest : 0);
 		const back = !game.wanted || p.dead || game.ride || dP > 62 || p.car && dP > 30 && Math.abs(p.car.vf) > 6;
 		if (!back) {
 			n.hostile = 1;

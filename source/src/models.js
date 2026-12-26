@@ -113,7 +113,7 @@ export const VEHICLES = {
 	pickup: { name: '빈티지 픽업', price: 2400, retired: true, real: 'pickup', wing: 'bed', L: 4.98, W: 1.71, H: 2.01, wb: 2.60, wr: 0.35, speed: 36, acc: 7.5, grip: 5, color: '#c28d4d', mass: 1850, drive: 'R', off: 0.12 },
 	bike: { name: '스트리트 바이크', price: 850, retired: true, real: 'street', L: 2.04, W: .8, H: 1.15, wb: 1.39, wr: .306, speed: 52, acc: 12, grip: 7, color: '#b86254', bike: true, mass: 270 },
 	sedan: { name: '투어링 세단', price: 3200, real: 'sedan', wing: 'trunk', L: 4.60, W: 1.84, H: 1.46, wb: 2.70, wr: 0.33, speed: 48, acc: 10.5, grip: 6.5, color: '#d3d0bd', mass: 1480, drive: 'F' },
-	police: { name: '경찰 순찰차', price: 0, real: 'patrol', wing: 'roof', L: 4.67, W: 1.90, H: 1.46, wb: 2.79, wr: 0.32, speed: 36, acc: 8.5, grip: 6, color: '#f1f2f0', police: true, livery: { z: [-1.95, 1.75], y: [.4, 1.02] }, mass: 1780, drive: 'R' },
+	police: { name: '경찰 순찰차', price: 0, real: 'patrol', wing: 'roof', L: 4.67, W: 1.90, H: 1.46, wb: 2.79, wr: 0.32, speed: 72, acc: 16, grip: 8.5, armorK: .4, color: '#f1f2f0', police: true, livery: { z: [-1.95, 1.75], y: [.4, 1.02] }, mass: 1780, drive: 'R' },
 	suv: { model: 'hatch', name: '패밀리 SUV', price: 4800, real: 'suv', wing: 'roof', L: 4.53, W: 1.84, H: 1.63, wb: 2.67, wr: 0.36, speed: 45, acc: 9.5, grip: 6, color: '#5d6a73', mass: 1650, drive: 'A', off: 0.1 },
 	van: { model: 'hatch', name: '화물 밴', price: 4200, real: 'van', wing: 'roof', L: 6.08, W: 2.02, H: 2.54, wb: 3.67, wr: 0.37, speed: 37, acc: 7.5, grip: 5, color: '#e6e7e4', mass: 2300, drive: 'R' },
 	taxi: { model: 'sedan', name: '택시', price: 0, noSale: true, taxi: true, real: 'sedan', wing: 'trunk', L: 4.60, W: 1.84, H: 1.46, wb: 2.70, wr: 0.33, speed: 46, acc: 10, grip: 6.5, color: '#e0662a', mass: 1540, drive: 'F' },

@@ -405,7 +405,7 @@ export function createRescue(c) {
 		R.work += dt; R.lay?.(dt); if (R.water) R.water.update(dt, R.jet ? grip(R.lead) : null, R.jet, steam);
 		R.empty = nextVictim(s) || R.patient ? 0 : (R.empty || 0) + dt;
 		const up = R.crew.filter(fit);
-		if (R.role === 'police' && !R.recall && game.wanted && game.time > (game.dispatchAt || 0) && cars.filter(o => o.police && o.ai?.mode === 'chase' && !o.wrecked).length < Math.min(game.wanted, 4)) { R.recall = true; for (const n of up) n.cop.job = getIn(n, k); } // needed elsewhere, instead of another car
+		if (R.role === 'police' && !R.recall && game.wanted && game.time > (game.dispatchAt || 0) && cars.filter(o => o.police && o.ai?.mode === 'chase' && !o.wrecked).length < (game.force?.cars || 4)) { R.recall = true; for (const n of up) n.cop.job = getIn(n, k); } // needed elsewhere, instead of another car
 		if (!up.length) { clearKit(R, s); for (const n of R.crew) stray.add(n); R.crew = []; k.crewless = true; k.oneOff = true; k.siren = true; drop(k); k.rescue = null; return; }
 		if (R.role === 'medic' && R.crew.some(n => !fit(n)) && !R.done) { R.done = true; const v = R.patient; if (v) { if (v.bed) gone(v, s); else { v.medic = null; } } clearKit(R, s); for (const n of up) n.cop.job = getIn(n, k); }
 		if (R.role === 'fire' && R.lead && !fit(R.lead) && !R.done) { R.done = true; clearKit(R, s); }

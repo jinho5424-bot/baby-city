@@ -1,4 +1,5 @@
 // 응애마을 REALISTIC — main game
+import { cops } from './cops.js';
 import { createPadEditor } from './padedit.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -129,7 +130,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.60.0 「다 보이는 지도」';
+const GAME_VERSION = 'v2.61.0 「봐주지 않는 경찰」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -2316,7 +2317,7 @@ function impact(h, dir, dmg, byPlayer = false) {
 		const n = h.npc;
 		const zone = h.zone || hitZone(n, h.point);
 		if (n.dead) { bloodPuff(h.point, 5); MO.bodyHit(n, h.point, dir, clamp(dmg / 14, 1.6, 4)); return; } // finishes someone who is still staggering
-		const wanted = n.mob?.T.pad || n.boss, fatal = !wanted && rand() < LETHAL[zone]; // a wanted criminal can be taken alive, so he keeps his health bar
+		const wanted = n.mob?.T.pad || n.boss || n.vest && zone !== 'head', fatal = !wanted && rand() < LETHAL[zone]; // a wanted criminal can be taken alive, so he keeps his health bar
 		if (fatal) n.hp = Math.min(0, n.hp - dmg); else { n.hp -= dmg * ({ head: 3, torso: 1, arm: .6, leg: .7 })[zone]; if (!wanted && !n.mob) n.hp = Math.max(n.hp, zone === 'torso' || zone === 'head' ? 5 : n.hp); }
 		n.wound = { zone, point: h.point.clone(), dir: dir.clone(), dmg, fatal: n.hp <= 0, t: game.time };
 		bloodPuff(h.point, 5); MO.bodyHit(n, h.point, dir, clamp(dmg / 14, 1.6, 4));
@@ -2324,7 +2325,7 @@ function impact(h, dir, dmg, byPlayer = false) {
 		else {
 			if (n.boss) { n.hostile = 30; if (byPlayer) fxi.feedback.hit(zone === 'head' ? 'head' : 'body'); return; } // a gang boss (story.js) stays on his feet to the end
 			if (zone === 'leg') { n.legHits = (n.legHits || 0) + 1; if (n.legHits >= 2 || dmg >= 40 || rand() < .5) { n.down = true; n.fall = 0; } }
-			if ((zone === 'torso' || zone === 'head') && !n.mob) { n.down = true; n.fall = 0; } // the rare survivor can only crawl
+			if ((zone === 'torso' || zone === 'head') && !n.mob && !n.vest) { n.down = true; n.fall = 0; } // the rare survivor can only crawl
 			if (zone === 'arm') { n.armHurt = true; if (n.armed) { n.armed = false; n.hostile = 0; if (n.gun) n.gun.visible = false; } }
 			if (n.armed && !n.armHurt) n.hostile = 25; else n.flee = 8;
 		}
@@ -2445,17 +2446,18 @@ function addWanted(n, why) {
 	const before = game.wanted;
 	game.wanted = clamp(game.wanted + n, 0, 5);
 	// someone has to call it in and a unit has to drive over: no instant police
-	if (!before && game.wanted) game.dispatchAt = game.time + 30 + rand() * 20;
+	if (!before && game.wanted) game.dispatchAt = game.time + (game.heist || game.story ? 30 + rand() * 20 : 12 + rand() * 8);
 	if (game.wanted > before) { game.crimeFlash = 1.5; game.escape = 0; toast('수배 ' + '★'.repeat(game.wanted)); }
 	game.lastSeen = game.time; game.unseen = 0;
 }
 // seconds out of sight until the whole search is called off: every star goes at once. Story missions wait on it, so there it is a quarter.
 const LOSE = 20, loseTime = () => (7 + game.wanted * 3) * LOSE * (game.story ? .25 : 1) * (game.hiding ? .35 : 1) / (1 + (craft?.stealth || 0) * .6);
+const force = () => cops(game.wanted, isMobile, !!game.story);
 function updatePolice(dt) {
-	const want = game.wanted ? Math.min(game.wanted, 4) : 0;
-	for (let i = cars.length - 1; i >= 0; i--) { const c = cars[i]; if (c.crewless && c.ai && c.pos.distanceTo(player.pos) > 60 && c.pos.distanceTo(camera.position) > 60) c.remove(); } // empty police cars left behind
+	const F = game.force = force(), want = game.wanted ? F.cars : 0;
+	for (let i = cars.length - 1; i >= 0; i--) { const c = cars[i]; if (c.crewless && c.ai && c.pos.distanceTo(player.pos) > 60 && c.pos.distanceTo(camera.position) > 60) c.remove(); else if (c.police && game.wanted && (c.block || c.ai?.mode === 'chase') && !c.parked && c !== player.car && c.pos.distanceTo(player.pos) > (c.block ? 220 : 480) && c.pos.distanceTo(camera.position) > 200) c.remove(); } // empty police cars left behind, and those that are out of the hunt
 	const police = cars.filter(c => c.police && c.ai?.mode === 'chase' && !c.wrecked);
-	if (police.length < want && game.time > (game.dispatchAt || 0) && (game.time - (game.lastCop || 0)) > 20 - game.wanted * 2) {
+	if (police.length < want && game.time > (game.dispatchAt || 0) && (game.time - (game.lastCop || 0)) > F.gap && cars.filter(c => c.police).length < want + 8) {
 		game.lastCop = game.time;
 		// units drive in from far away
 		const cand = [];
@@ -2487,15 +2489,15 @@ function updatePolice(dt) {
 		}
 		if (ai.squad.patrol(c, d, c.eye && d < 55)) continue; // the officers are out of the car (squad.js)
 		// officers shoot at a player on foot
-		if (!player.car && !player.dead && game.wanted >= 2 && d < 24 && Math.abs(c.vf) < 3) {
+		if (!player.dead && !game.ride && c.occ.length && (player.car ? game.wanted >= 3 && d < 32 : game.wanted >= 2 && d < 30 && Math.abs(c.vf) < 3)) { // out of the window, too, while the player drives
 			c.shootT = (c.shootT || 1 + rand()) - dt;
 			if (c.shootT <= 0) {
-				c.shootT = 1.4 + rand() * 1.2;
+				c.shootT = F.wait + rand() * 1.2 + (player.car ? .8 : 0);
 				const from = c.pos.clone().add(new V3(0, 1.4, 0));
 				tracer(from, player.pos.clone().add(new V3((rand() - .5) * .8, 1.2 + rand() * .4, (rand() - .5) * .8)));
 				muzzleFlash(from, player.pos.clone().sub(from).normalize());
 				sfxShot('pistol', clamp(1 - d / 60, .2, 1), 'pistol', false, from);
-				if (rand() < .3) hurtPlayer(2 + game.wanted, true, c.pos);
+				if (rand() < F.hit * (d < 14 ? 1 : .7)) { if (player.car) player.car.health = Math.max(0, player.car.health - F.dmg * .28 * (player.car.V.armorK || 1)); hurtPlayer(F.dmg * (player.car ? .35 : 1), !player.car, c.pos); }
 			}
 		}
 	}
@@ -3811,7 +3813,7 @@ function updateHeli(dt) {
 	if (!h) {
 		if (want && game.time > (game.heliNext || 0)) {
 			const a = rand() * 6.28, m = makeHeli();
-			game.heli = { m, pos: new V3(player.pos.x + Math.cos(a) * 260, 60, player.pos.z + Math.sin(a) * 260), hp: 400, ang: a, shootT: 3, leave: false };
+			game.heli = { m, pos: new V3(player.pos.x + Math.cos(a) * 260, 60, player.pos.z + Math.sin(a) * 260), hp: force().heli || 1000, ang: a, shootT: 3, leave: false };
 			toast('🚁 경찰 헬기가 따라붙었습니다 · 지붕 밑으로 숨거나 격추하세요');
 		}
 		return false;
@@ -3830,25 +3832,25 @@ function updateHeli(dt) {
 	// can it see you? (a roof between you and it hides you)
 	const toP = player.pos.clone().add(new V3(0, 1, 0)).sub(h.pos), dist = toP.length();
 	const seen = !h.leave && dist < 120 && raySolids(h.pos, toP.normalize(), dist) >= dist - 1.5 && !game.hiding;
-	if (seen && game.wanted >= 4 && !player.dead && (h.shootT -= dt) <= 0) {
-		h.shootT = 2.2 + rand() * 1.5;
+	if (seen && game.wanted >= 3 && !player.dead && (h.shootT -= dt) <= 0) {
+		h.shot = ((h.shot || 0) + 1) % 4; h.shootT = h.shot ? .22 : 1.6 + rand() * 1.2; const F = force(); // four rounds, then a pause
 		tracer(h.pos.clone().add(new V3(0, -1, 0)), player.pos.clone().add(new V3((rand() - .5) * 1.5, 1, (rand() - .5) * 1.5)));
-		sfxShot('rifle', .5, 'rifle', false, h.pos); if (rand() < .3) hurtPlayer(5, true, h.pos);
+		sfxShot('rifle', .5, 'rifle', false, h.pos); if (rand() < .3) hurtPlayer(F.dmg * .7, true, h.pos);
 	}
 	if (h.hp <= 0) {
 		for (let i = 0; i < 14; i++) fireBlob(h.pos.clone().add(new V3((rand() - .5) * 3, (rand() - .5) * 2, (rand() - .5) * 3)), 3 + rand() * 3, .8, new V3((rand() - .5) * 4, 2, (rand() - .5) * 4), 0xff8a2a);
-		sfxBoom(1); scene.remove(m); h.dead = true; game.heli = null; game.heliNext = game.time + 60; addWanted(1, 'heli'); toast('🚁 헬기 격추!'); return false;
+		sfxBoom(1); scene.remove(m); h.dead = true; game.heli = null; game.heliNext = game.time + 35; addWanted(1, 'heli'); toast('🚁 헬기 격추!'); return false;
 	}
 	return seen;
 }
 function updateRoadblocks() {
-	if (game.wanted < 4 || game.time < (game.blockNext || 0) || game.time < (game.dispatchAt || 0) + 20) return;
-	game.blockNext = game.time + 45;
+	if (game.wanted < 3 || game.time < (game.blockNext || 0) || game.time < (game.dispatchAt || 0) + 20) return;
+	game.blockNext = game.time + 45 - game.wanted * 4;
 	const v = player.car ? player.car.fwd : new THREE.Vector2(Math.sin(player.yaw), Math.cos(player.yaw));
 	const ax = player.pos.x + v.x * 110, az = player.pos.z + v.y * 110;
 	const [i, j] = nearestNode(ax, az), N = nodeXZ(i, j);
 	if (Math.hypot(N.x - player.pos.x, N.y - player.pos.z) < 50) return;
-	const up = cars.filter(c => c.block); if (up.length >= 6 || up.some(c => Math.hypot(c.pos.x - N.x, c.pos.z - N.y) < 25)) return; // already blocked, or enough of them around
+	const up = cars.filter(c => c.block); if (up.length >= (isMobile ? 4 : 6) || up.some(c => Math.hypot(c.pos.x - N.x, c.pos.z - N.y) < 25)) return; // already blocked, or enough of them around
 	const horiz = Math.abs(v.x) > Math.abs(v.y);
 	for (const k of [-1, 1]) { const c = new Car('police', MD.VEHICLES.police.color, N.x + (horiz ? 0 : k * 2.6), N.y + (horiz ? k * 2.6 : 0), horiz ? 0 : Math.PI / 2, { ai: { mode: 'idle' }, driver: 'npc' }); c.siren = true; c.block = true; }
 	toast('🚧 전방에 경찰 바리케이드!');

@@ -50,7 +50,7 @@ export function createTraffic(A) {
 				tx = goal.x; tz = goal.z;
 				if (game.trail && chase) v = 14; else if (deliver) v = dist < 11 ? 0 : Math.min(16, (dist - 9) * .8);
 				else if (foot) v = clamp((dist - 15) * 1.1, 0, 22); // pull up at a distance and get out
-				else { v = dist < 8 ? 20 : 22; const lead = Math.min(1.2, dist / 25); tx += p.car.vel.x * lead; tz += p.car.vel.y * lead; } // aim where the car is going to be
+				else { v = Math.max(22, Math.min(game.force?.drive || 26, p.car.vf + 9 + dist * .12)); const lead = Math.min(1.2, dist / 25); tx += p.car.vel.x * lead; tz += p.car.vel.y * lead; } // aim where the car is going to be
 			} else {
 				// along the streets; every second unit heads for where the player is going, to cut the way off
 				let gx = goal.x, gz = goal.z;
@@ -58,6 +58,10 @@ export function createTraffic(A) {
 				let N = ai.node || c.nearestNode(px, pz);
 				if (Math.hypot(rx(N[0]) - px, rz(N[1]) - pz) < 9) N = nextHop(N, gx, gz);
 				ai.node = N; tx = rx(N[0]); tz = rz(N[1]); v = deliver ? 17 : 26;
+				if (chase) { // flat out along the street, and off the gas in time for the corner
+					const nn = nextHop(N, gx, gz), dn = Math.hypot(tx - px, tz - pz), bend = Math.abs(wrapA(Math.atan2(rx(nn[0]) - tx, rz(nn[1]) - tz) - Math.atan2(tx - px, tz - pz)));
+					v = Math.min(game.trail ? 20 : game.force?.drive || 26, bend > .35 ? 14 + Math.max(0, dn - 9) * .55 : 99); if (Math.abs(wrapA(Math.atan2(tx - px, tz - pz) - k.a)) > .5) v = Math.min(v, 13);
+				}
 			}
 			if (chase) {
 				k.siren = true;
