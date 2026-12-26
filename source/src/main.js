@@ -63,6 +63,7 @@ import * as HB from './hitbox.js';
 import * as HS from './shapes.js';
 import { rayWalls, rayGround, rayBox, world, buildWorld, buildGrid, solidsNear, groundY, floorY, collideRoof, raySolids, districtName, RX, RZ, ROAD, WALK, CURB, TOWN, NODES, EDGES, neighbors, nearestNode, nearestLine, walkable, shoreDist, surf, SURF, MAP, STATIONS, districtAt } from './world.js';
 import { createMaps } from './maps.js';
+import { createPlaces, drawPlaces, MIN as MAP_FROM } from './places.js';
 import { initNotes } from './notes.js';
 import { createOcclusion } from './occlude.js';
 import { createUltra } from './ultra/index.js';
@@ -128,7 +129,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.59.0 「끈질긴 수배」';
+const GAME_VERSION = 'v2.60.0 「다 보이는 지도」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -3424,6 +3425,7 @@ function mapPlaces() {
 	for (const gr of GARAGES) add(gr, S.garages?.includes(gr.id) ? '#ffd23a' : '#8a8a8a', S.garages?.includes(gr.id) ? gr.name + ' (보유)' : gr.name, 'garage');
 	return out;
 }
+const places = createPlaces(mapPlaces); // every building and area, for the big map
 // map destination (waypoint): tap/click the big map to set, tap it again to clear
 let wpMarker = null;
 function setWaypoint(x, z) {
@@ -3453,7 +3455,10 @@ function drawMinimap() {
 		mg.fillStyle = col; mg.strokeStyle = '#000a'; mg.lineWidth = 3;
 		mg.beginPath(); mg.arc(mx, my, r, 0, 7); mg.fill(); mg.stroke();
 	};
-	for (const q of mapPlaces()) icon(q.x, q.z, q.col, q.k === 'store' ? 4 : 6, false);
+	for (const q of places.all()) { // shops as points, what people look for often with its picture
+		if (q.zone || q.tier > 3 || Math.abs(q.x - p.x) > 95 || Math.abs(q.z - p.z) > 95) continue; const big = q.tier < 3; icon(q.x, q.z, q.col, big ? 13 : 5, false);
+		if (big) { const [mx, my] = toMap(q.x, q.z); if (Math.hypot(mx - W / 2, my - Hh / 2) < W / 2 - 12) { mg.font = '17px system-ui'; mg.textAlign = 'center'; mg.textBaseline = 'middle'; mg.fillStyle = '#000'; mg.fillText(q.e, mx, my + 1); } }
+	}
 	if (S.waypoint) icon(S.waypoint.x, S.waypoint.z, '#ff4fd8', 9);
 	if (game.gig) { const st = game.gig.stops[game.gig.i]; icon(st.x, st.z, '#4adfff', 9); }
 	for (const ev of [eventPos(), biz.alarm()]) if (ev) icon(ev.x, ev.z, ev.col, 8);
@@ -3493,33 +3498,18 @@ function drawBigMap() {
 	const p = player.car ? player.car.pos : game.ride ? game.ride.pos : game.inside ? game.inside.back : player.pos;
 	if (!bigMapView) maps.focus(p.x, p.z, .9);
 	maps.size(cw, chh); if (!bigMapView) maps.focus(p.x, p.z, .9); maps.big(g); bigMapView = maps.view;
-	const toM = maps.toM, k = maps.view.k, close = k > .75; // zoomed out only areas and landmarks have names
+	const toM = maps.toM, k = maps.view.k;
 	const txt = (t, x, y, col = '#fff', size = 12, w = 800, align = 'left') => { g.font = `${w} ${size}px system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif`; g.textAlign = align; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 3.5; g.strokeStyle = 'rgba(0,0,0,.85)'; g.strokeText(t, x, y); g.fillStyle = col; g.fillText(t, x, y); };
-	// district names (faint, behind icons)
-	for (const l of world.labels) if (l.name && (close || l.big)) { const [mx, my] = toM(l.x, l.z); txt(l.name, mx, my, 'rgba(245,239,216,.85)', close ? 11 : 12, 700, 'center'); }
-	const placed = [];
-	const icon = (x, z, col, label, r = 6) => {
-		const [mx, my] = toM(x, z); if (mx < -20 || my < -20 || mx > cw + 20 || my > chh + 20) return;
-		g.fillStyle = col; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.arc(mx, my, r, 0, 7); g.fill(); g.stroke();
-		if (!label) return;
-		// skip a label that would overlap one already drawn (keeps the map readable)
-		g.font = '800 12px system-ui'; const w = g.measureText(label).width;
-		const box = [mx + r + 3, my - 8, mx + r + 3 + w, my + 8];
-		if (placed.some(b => b[0] < box[2] && box[0] < b[2] && b[1] < box[3] && box[1] < b[3])) return;
-		placed.push(box); txt(label, mx + r + 3, my, '#fff', 12);
-	};
-	const places = mapPlaces().filter(q => close || q.k === 'metro' || q.k === 'mark' || q.k === 'home' && !/차고/.test(q.label));
-	// important ones first so their labels win
-	const prio = { metro: 3, mark: 3, boat: 6, heli: 6, plane: 6, air: 6, car: 0, gun: 1, realty: 2, crime: 3, garage: 4, home: 5, hosp: 6, work: 7, fix: 8, gas: 9, barber: 10, fight: 5, fish: 5, store: 11, biz: 9 };
-	places.sort((a, b) => prio[a.k] - prio[b.k]);
-	for (const q of places) icon(q.x, q.z, q.col, q.label, close ? (q.k === 'store' ? 4.5 : 6.5) : 4.5);
-	if (online.on) for (const r of online.remotes()) icon(r.pos.x, r.pos.z, netplay.sameCrew(r) ? '#5dff9a' : '#38e8ff', r.name, 7);
-	if (game.job) icon(game.job.target.x, game.job.target.z, '#ff9a3a', '배달지', 7);
-	{ const q = biz.alarm(); if (q) icon(q.x, q.z, q.col, '🚨 강도', 8); }
-	if (game.heist) icon(game.heist.target.x, game.heist.target.z, '#d23cff', '의뢰 목표', 7);
-	for (const q of [...modes.icons(), ...trips.icons(), ...story.icons(), ...trophies.icons(), ...disasters.icons()]) { if (q.area) { const [ax, ay] = toM(q.x, q.z); g.fillStyle = q.col + '40'; g.beginPath(); g.arc(ax, ay, q.area * k, 0, 7); g.fill(); } icon(q.x, q.z, q.col, q.label, q.r); }
+	// what matters now comes first and keeps its name, then the city: see places.js
+	const items = [], icon = (x, z, col, label, r = 7) => items.push({ x, z, col, label, r, top: true });
 	if (S.waypoint) icon(S.waypoint.x, S.waypoint.z, '#ff4fd8', '목적지', 8);
 	if (game.gig) { const st = game.gig.stops[game.gig.i]; icon(st.x, st.z, '#4adfff', game.gig.T.title, 8); }
+	for (const q of [...modes.icons(), ...trips.icons(), ...story.icons(), ...trophies.icons(), ...disasters.icons()]) { if (q.area) { const [ax, ay] = toM(q.x, q.z); g.fillStyle = q.col + '40'; g.beginPath(); g.arc(ax, ay, q.area * k, 0, 7); g.fill(); } icon(q.x, q.z, q.col, q.label, q.r); }
+	if (game.heist) icon(game.heist.target.x, game.heist.target.z, '#d23cff', '의뢰 목표');
+	{ const q = biz.alarm(); if (q) icon(q.x, q.z, q.col, '🚨 강도', 8); }
+	if (game.job) icon(game.job.target.x, game.job.target.z, '#ff9a3a', '배달지');
+	if (online.on) for (const r of online.remotes()) icon(r.pos.x, r.pos.z, netplay.sameCrew(r) ? '#5dff9a' : '#38e8ff', r.name);
+	drawPlaces(g, [...items, ...places.all().filter(q => k >= MAP_FROM[q.tier]).sort((a, b) => a.tier - b.tier)], toM, k, cw, chh);
 	{ // player arrow, north-up
 		const [mx, my] = toM(p.x, p.z), a = veh() ? veh().a : player.yaw;
 		g.save(); g.translate(mx, my); g.rotate(Math.PI - a);
@@ -3527,7 +3517,7 @@ function drawBigMap() {
 		g.beginPath(); g.moveTo(0, -11); g.lineTo(8, 8); g.lineTo(0, 4); g.lineTo(-8, 8); g.closePath(); g.stroke(); g.fill(); g.restore();
 	}
 	// legend
-	const leg = [['#ffd23a', '자동차 매장·내 차고'], ['#e7ca79', '정비소 (차 타고 가기)'], ['#ff7a3a', '총포사'], ['#9fd7ff', '부동산·내 집'], ['#d23cff', '뒷골목 브로커'], ['#3ad07a', '편의점 응애24'], ['#7fe0a0', '배달 일'], ['#ff8a8a', '병원'], ['#ff5a5a', '주유소'], ['#8a8a8a', '차고 (매물)'], ['#c9a0ff', '사업체 (매물)'], ['#ff5a5a', '격투장'], ['#5ad0ff', '낚시점·마리나'], ['#4ac07a', '지하철역'], ['#ffe08a', '명소'], ['#ff4fd8', '목적지']];
+	const leg = [['#f5efd8', '지역 이름'], ['#ffe08a', '명소·탈것'], ['#4ac07a', '지하철역'], ['#ffd76a', '은행·증권사·보석상'], ['#ff8a8a', '병원·약국'], ['#ff5a5a', '주유소'], ['#3ad07a', '편의점·시장'], ['#ffa45a', '음식점'], ['#c9a27a', '카페·빵집'], ['#e7a0d0', '옷·미용·쇼핑'], ['#c9a0ff', '놀 곳·사업체 (매물)'], ['#8fd0ff', '호텔·공항·집'], ['#b8d0e0', '관공서·학교'], ['#a8a090', '공장·창고'], ['#b0a89c', '집·아파트'], ['#ff4fd8', '목적지']];
 	if (mouse.pad) { // a gamepad marks the middle of the map
 		g.strokeStyle = '#000'; g.lineWidth = 5; for (let i = 0; i < 2; i++) { g.beginPath(); for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { g.moveTo(cw / 2 + x * 6, chh / 2 + y * 6); g.lineTo(cw / 2 + x * 18, chh / 2 + y * 18); } g.stroke(); g.strokeStyle = '#ff4fd8'; g.lineWidth = 2.5; }
 		txt(`${gamepad.name('A')} 목적지 · ${gamepad.name('R2')}/${gamepad.name('L2')} 확대·축소 · ${gamepad.name('B')} 닫기`, 16, chh - 14, '#fff', 12, 800);
@@ -3535,7 +3525,7 @@ function drawBigMap() {
 	if (cw < 700) return; // no room on a phone
 	const lw = 150, lh = 16 * leg.length + 30;
 	g.fillStyle = 'rgba(10,18,17,.82)'; g.beginPath(); g.roundRect?.(8, 8, lw, lh, 8); g.fill();
-	txt('눌러서 목적지 · 끌어서 이동', 16, 20, '#e7ca79', 10, 800);
+	txt('확대하면 더 자세히 나와요', 16, 20, '#e7ca79', 10, 800);
 	leg.forEach(([col, t], i) => { const y = 38 + i * 16; g.fillStyle = col; g.beginPath(); g.arc(20, y, 5, 0, 7); g.fill(); txt(t, 31, y, '#fff', 11, 700); });
 }
 
