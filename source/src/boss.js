@@ -39,6 +39,7 @@ export const STAGES = [
 const LAST = STAGES.length - 1;
 const KILLING = 1.8;                 // and in the killing mode, which halves everything again
 export const DMG = { shell: 26, bomb: 20, mine: 18, swoop: 30, rocket: 15, beam: 9, stomp: 22, bolt: 6, slash: 17, doom: 95, land: 40 };
+const CHANCE = [40, 27, 18, 10, 5];  // online, out of a hundred: how often each stage comes by itself
 const AGAIN = .3;                    // of the prize for a stage won before
 const hpOf = D => D.cap * D.long, nodeHp = D => D.cap * 3;
 const BEACON = { x: 326, z: 99 }, NEAR = 320, IN = 260, MODEL = 1100;
@@ -73,7 +74,7 @@ export function createBoss(c) {
 	function begin(q) { const d = STAGES[q.stage]; R = { st: 'warn', t: 0, hp: hpOf(d), nodes: [0, 0, 0, 0].map(() => nodeHp(d)), ph: 1, open: 0, doom: 0, need: 0, age: 0, lone: 0, share: {}, to: null, cd: 2, stomp: 6, dying: 0, y: 0, yaw: 0, deaths: 0, owner: null, last: performance.now(), ...q }; bucket = d.cap * HOLD; acts = []; hits.clear(); won = null; d.kind.begin?.(R); build(); }
 	function notice() { const far = Math.round(flat(at(), R)); c.toast(`👹 ${Math.max(1, Math.round(R.t))}초 뒤 ${nm()} 강림 · ${R.stage + 1}단계 「${D().name}」${far > 60 ? ` · ${far}m · 지도에 표시했어요` : ''}`); c.tone(196, 1.2, 'sawtooth', .05); c.tone(147, 1.4, 'sawtooth', .05); c.tell('raidwarn', [`큰 게 와요. ${josa(nm(), '이에요', '예요')}.`]); }
 	function stop(msg) { if (!R) return; const r = R; R = null; ended = epoch; clear(); if (msg && (flat(at(), r) < 900 || !online.on)) c.toast(msg); next = performance.now() + EVERY * 1000; } // the wait for the next one starts here
-	function leave(msg = `${josa(nm(), '이', '가')} 물러갔어요`) { if (!R) return; stageOn = Math.max(0, R.stage - 1); if (online.on) online.sendGame('boss', { t: 'bye', e: epoch, x: msg }); stop(msg); }
+	function leave(msg = `${josa(nm(), '이', '가')} 물러갔어요`) { if (!R) return; if (online.on) online.sendGame('boss', { t: 'bye', e: epoch, x: msg }); stop(msg); }
 	function clear() { for (const a of acts) a.end?.(); acts = []; for (const g of guards.values()) g.o?.removeFromParent(); guards.clear(); M?.free(); M = null; kit?.free(); kit = null; fx?.free(); fx = null; foes = []; if (bar) bar.hidden = true; }
 
 	// ---------------------------------------------------------------- what can be hit. These stand beside the people in the lists of the weapons: { foe: true, pos, r: how big, hp, maxHp }
@@ -191,7 +192,7 @@ export function createBoss(c) {
 			later(T, () => { const q = posOf(o.to); if (g.f.dead || !q || !R) return; g.tell = 0; const e = v1.set(q.x, q.y + 1, q.z).sub(g.p); if (o.k === 'gd') { g.v.copy(e.normalize()).multiplyScalar(58); g.dash = .62; let hit = false; act({ tick() { if (!hit && !g.f.dead && chest().distanceTo(g.p) < 2.6) { hit = true; sting(DMG.slash, g.p.clone(), 1.2); for (let i = 0; i < 8; i++) B.spark(chest(), new V3(R0() - .5, R0(), R0() - .5).multiplyScalar(8), 0xffa040); } return this.t > .62; } }); return; }
 				for (let i = 0; i < 3; i++) later(i * .13, () => { const q = posOf(o.to); if (g.f.dead || !q || !fx) return; const m = fx.thing('bolt'), p = g.p.clone(), v = new V3(q.x, q.y + 1, q.z).addScaledVector(new V3(R0() - .5, R0() - .5, R0() - .5), 1.2).sub(p).normalize().multiplyScalar(64); c.noise?.(.07 * loud(p, 120), 'bandpass', 2200, .1, .6); act({ tick(dt) { const l = 64 * dt, d = v2.copy(v).normalize(), w = raySolids(p, d, l); p.addScaledVector(v, dt); fx.point(m, p, v); if (chest().distanceTo(p) < 1.5) { sting(DMG.bolt, p.clone()); return true; } if (w < l || p.y < groundY(p.x, p.z)) { if (dist(p) < 120) for (let i = 0; i < 4; i++) B.spark(p, new V3(R0() - .5, R0(), R0() - .5).multiplyScalar(6), 0xffa040); return true; } return this.t > 2.2; }, end() { fx?.off(m); } }); }); });
 		} else if (o.k === 'gx') { const g = guards.get(o.i); if (!g) return; g.f.dead = true; bang(g.p.clone(), 3.4); g.o?.removeFromParent(); guards.delete(g.id); if (near()) c.tell('raidgx', ['근위병 하나 처리했어요.', '하나 떨어졌어요.']);
-		} else if (o.k === 'die' && !R.over) { R.over = true; R.st = 'dying'; R.t = 0; R.hp = 0; for (const g of [...guards.values()]) run({ k: 'gx', i: g.id }); for (const a of acts) a.end?.(); acts = []; stageOn = Math.min(LAST, R.stage + 1); won = { w: o.w || {}, stage: R.stage, age: R.age, t: 2.6, got: flat(at(), R) < NEAR || R.dealt > 0 }; c.toast(`${josa(nm(), '이', '가')} 무너져요!`); c.tell('raidwin', ['끝났어요. 정말 대단해요!', '이겼어요! 멀리 떨어져요!']); }
+		} else if (o.k === 'die' && !R.over) { R.over = true; R.st = 'dying'; R.t = 0; R.hp = 0; for (const g of [...guards.values()]) run({ k: 'gx', i: g.id }); for (const a of acts) a.end?.(); acts = []; won = { w: o.w || {}, stage: R.stage, age: R.age, t: 2.6, got: flat(at(), R) < NEAR || R.dealt > 0 }; c.toast(`${josa(nm(), '이', '가')} 무너져요!`); c.tell('raidwin', ['끝났어요. 정말 대단해요!', '이겼어요! 멀리 떨어져요!']); }
 	}
 	const R3 = () => K().pos(R, new V3());
 	function boomGround(p, r) { const q = p.clone().setY(p.y + .3); for (let i = 0; i < few(12); i++) { const a = i / few(12) * 6.283; B.smoke(new V3(p.x + Math.sin(a) * r * .8, p.y + .4, p.z + Math.cos(a) * r * .8), 0x8b857c, 1.6, 1.8); } c.thud(loud(q, 260)); B.boom(loud(q, 300) * .8, q); c.shake(.55 * loud(q, 170)); }
@@ -255,15 +256,16 @@ export function createBoss(c) {
 	}
 
 	// ---------------------------------------------------------------- online
-	let ended = 0, next = 0, know = false, sub = false, joined = 0, quiet = 0, helloT = 0, tickT = 0, stageOn = 0; // next: when the next raid comes (performance.now), know: is that time agreed on
+	const draw = () => { let x = R0() * CHANCE.reduce((a, b) => a + b); for (let i = 0; i < CHANCE.length; i++) if ((x -= CHANCE[i]) < 0) return i; return 0; };
+	let ended = 0, next = 0, know = false, sub = false, joined = 0, quiet = 0, helloT = 0, tickT = 0; // next: when the next raid comes (performance.now), know: is that time agreed on
 	const ids = () => [online.id, ...online.remotes().map(r => r.id)].sort(), first = () => ids()[0] === online.id;
 	function schedule(dt) {
 		const now = performance.now(); if (!online.on) { if (sub) { sub = know = false; try { online.unsubGame('boss'); } catch { /* line is down */ } if (R && R.owner !== 'me') { R.owner = 'me'; } } return; }
 		if (!sub) { sub = true; know = false; joined = now; online.subGame('boss'); if (R) { R.owner = online.id; epoch++; } helloT = 0; }
 		if (!know && !R) { if ((helloT -= dt) <= 0) { helloT = 2; online.sendGame('boss', { t: 'hi' }); } if (now - joined > 7000) { know = true; next = now + EVERY * 1000; } return; }
 		if (!R) { // whoever is first in the list keeps the time; if that game sleeps, the next one does
-			const L = ids(), rank = L.indexOf(online.id); if ((tickT -= dt) <= 0) { tickT = 5; if (rank === 0) online.sendGame('boss', { t: 'q', l: Math.round((next - now) / 1000), s: stageOn, e: epoch }); }
-			if (now > next - NOTICE * 1000 + rank * 4000) spawn(stageOn, pickSite(), NOTICE); return;
+			const L = ids(), rank = L.indexOf(online.id); if ((tickT -= dt) <= 0) { tickT = 5; if (rank === 0) online.sendGame('boss', { t: 'q', l: Math.round((next - now) / 1000), s: 0, e: epoch }); }
+			if (now > next - NOTICE * 1000 + rank * 4000) spawn(draw(), pickSite(), NOTICE); return;
 		}
 		if (!mine() && now - R.last > 2800 + Math.max(0, ids().filter(id => id !== R.owner).indexOf(online.id)) * 1100) { R.owner = online.id; epoch++; sendT = 0; } // its game went quiet: this one carries on
 	}
@@ -276,10 +278,10 @@ export function createBoss(c) {
 	const fin = (v, a, b) => Number.isFinite(+v) ? clamp(+v, a, b) : a;
 	function onNet(m) {
 		if (!sub) return; const now = performance.now();
-		if (m.t === 'hi') { if (know && !R) online.sendGame('boss', { t: 'q', l: Math.round((next - now) / 1000), s: stageOn, e: epoch }); return; }
-		if (m.t === 'q') { epoch = Math.max(epoch, fin(m.e, 0, 1e9)); if (!know || m.i < online.id) { know = true; next = now + fin(m.l, 0, EVERY) * 1000; stageOn = fin(m.s, 0, LAST) | 0; } return; }
+		if (m.t === 'hi') { if (know && !R) online.sendGame('boss', { t: 'q', l: Math.round((next - now) / 1000), s: 0, e: epoch }); return; }
+		if (m.t === 'q') { epoch = Math.max(epoch, fin(m.e, 0, 1e9)); if (!know || m.i < online.id) { know = true; next = now + fin(m.l, 0, EVERY) * 1000; } return; }
 		if (m.t === 'h') { if (mine()) for (const h of (Array.isArray(m.h) ? m.h : []).slice(0, 16)) if (Array.isArray(h) && /^(b|c|n[0-3]|g\d{1,4})$/.test(h[0]) && +h[1] > 0) apply(h[0], Math.min(+h[1], 3e5), m.i); return; }
-		if (m.t === 'bye') { if (R && m.e >= epoch) { know = true; stageOn = Math.max(0, R.stage - 1); epoch = m.e; stop(String(m.x || '').slice(0, 60)); } return; }
+		if (m.t === 'bye') { if (R && m.e >= epoch) { know = true; epoch = m.e; stop(String(m.x || '').slice(0, 60)); } return; }
 		if (m.t !== 's' && m.t !== 'c' || !(m.e >= 0)) return; if (m.e < epoch || m.e <= ended || m.e === epoch && R && R.owner !== m.i && R.owner < m.i) return; // an older or losing one, or one that is over
 		if (m.t === 'c') { if (R && m.i === R.owner) run(m); return; }
 		const q = m.q; if (!Array.isArray(q) || q.length < 12) return; const st = ST[q[0]] || 'fight', stage = fin(q[1], 0, LAST) | 0, x = fin(q[2], -500, 4000), z = fin(q[3], -500, 4000), d = STAGES[stage]; if (won && st === 'dying' && !R) return;
