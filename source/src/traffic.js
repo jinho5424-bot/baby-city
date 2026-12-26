@@ -44,17 +44,17 @@ export function createTraffic(A) {
 		let tx, tz, v = ai.cruise ||= 9.8 + rand() * 3.4; // everybody has their own pace
 		const chase = mode === 'chase', deliver = mode === 'deliver', flee = mode === 'flee', auto = mode === 'auto', calm = mode === 'traffic' || auto;
 		if (chase || deliver) {
-			const goal = deliver ? ai.dest.pos : A.target(), dist = Math.hypot(goal.x - px, goal.z - pz), foot = !deliver && !p.car;
+			const goal = deliver ? ai.dest.pos : game.trail || A.target(), dist = Math.hypot(goal.x - px, goal.z - pz), foot = !deliver && !p.car && !game.trail;
 			if ((ai.lookT = (ai.lookT || 0) - dt) <= 0) { ai.lookT = .18; ai.clear = dist < 70 && A.sees(px, 1, pz, goal.x, 1, goal.z); }
 			if (ai.clear) {
 				tx = goal.x; tz = goal.z;
-				if (deliver) v = dist < 11 ? 0 : Math.min(16, (dist - 9) * .8);
+				if (game.trail && chase) v = 14; else if (deliver) v = dist < 11 ? 0 : Math.min(16, (dist - 9) * .8);
 				else if (foot) v = clamp((dist - 15) * 1.1, 0, 22); // pull up at a distance and get out
 				else { v = dist < 8 ? 20 : 22; const lead = Math.min(1.2, dist / 25); tx += p.car.vel.x * lead; tz += p.car.vel.y * lead; } // aim where the car is going to be
 			} else {
 				// along the streets; every second unit heads for where the player is going, to cut the way off
 				let gx = goal.x, gz = goal.z;
-				if (chase && p.car) { ai.cut ??= cars.filter(o => o.police && o.ai?.mode === 'chase').length % 2 === 0; if (ai.cut) { gx += p.car.vel.x * 4.5; gz += p.car.vel.y * 4.5; } }
+				if (chase && p.car && !game.trail) { ai.cut ??= cars.filter(o => o.police && o.ai?.mode === 'chase').length % 2 === 0; if (ai.cut) { gx += p.car.vel.x * 4.5; gz += p.car.vel.y * 4.5; } }
 				let N = ai.node || c.nearestNode(px, pz);
 				if (Math.hypot(rx(N[0]) - px, rz(N[1]) - pz) < 9) N = nextHop(N, gx, gz);
 				ai.node = N; tx = rx(N[0]); tz = rz(N[1]); v = deliver ? 17 : 26;

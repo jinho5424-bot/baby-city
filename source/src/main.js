@@ -128,7 +128,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.58.0 「깔끔한 폰」';
+const GAME_VERSION = 'v2.59.0 「끈질긴 수배」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -2434,7 +2434,7 @@ function crime(amount) {
 	ai.near(player.pos.x, player.pos.z, 14, n => { if (n.armed && !n.armHurt && !n.down && !n.cop && !n.mob && n.hp >= 60) n.hostile = Math.max(n.hostile || 0, 14); });
 	game.heat += amount;
 	game.crimeFlash = 1;
-	game.lastSeen = game.time;
+	game.lastSeen = game.time; game.unseen = 0;
 	if (game.heat >= 1 && game.wanted === 0) addWanted(1);
 	else if (game.heat >= 3 + game.wanted * 3 && game.wanted < 5) addWanted(1);
 }
@@ -2446,8 +2446,10 @@ function addWanted(n, why) {
 	// someone has to call it in and a unit has to drive over: no instant police
 	if (!before && game.wanted) game.dispatchAt = game.time + 30 + rand() * 20;
 	if (game.wanted > before) { game.crimeFlash = 1.5; game.escape = 0; toast('수배 ' + '★'.repeat(game.wanted)); }
-	game.lastSeen = game.time;
+	game.lastSeen = game.time; game.unseen = 0;
 }
+// seconds out of sight until the whole search is called off: every star goes at once. Story missions wait on it, so there it is a quarter.
+const LOSE = 20, loseTime = () => (7 + game.wanted * 3) * LOSE * (game.story ? .25 : 1) * (game.hiding ? .35 : 1) / (1 + (craft?.stealth || 0) * .6);
 function updatePolice(dt) {
 	const want = game.wanted ? Math.min(game.wanted, 4) : 0;
 	for (let i = cars.length - 1; i >= 0; i--) { const c = cars[i]; if (c.crewless && c.ai && c.pos.distanceTo(player.pos) > 60 && c.pos.distanceTo(camera.position) > 60) c.remove(); } // empty police cars left behind
@@ -2469,7 +2471,7 @@ function updatePolice(dt) {
 		for (const c of police) { if (c.pos.distanceTo(camera.position) > 90) c.remove(); else { c.ai.mode = 'idle'; c.siren = false; c.throttle = 0; c.hand = true; } }
 		for (const c of cars) if (c.police && c.ai?.mode === 'idle' && !c.wrecked && !c.parked && c.occ.length && !c.block) { const at = nearestNode(c.pos.x, c.pos.z), nb = neighbors(...at); c.ai = { mode: 'traffic', from: at, to: nb[(rand() * nb.length) | 0], beat: true }; } // everybody is back in: drive off
 		for (const c of cars.filter(c => c.police && (c.ai?.mode === 'idle' || c.ai?.beat))) if (c.pos.distanceTo(camera.position) > 90) c.remove();
-		game.escape = 0;
+		game.escape = game.unseen = 0; game.trail = game.lastAt = null;
 		return;
 	}
 	for (const c of cars) if (c.police && c.ai?.beat) c.ai = { mode: 'chase' }; // a unit still nearby turns round
@@ -2500,13 +2502,14 @@ function updatePolice(dt) {
 	updateRoadblocks();
 	if (game.hiding) seen = false;
 	if (seen) game.lastSeen = game.time;
-	const need = (7 + game.wanted * 3) * (game.hiding ? .35 : 1) / (1 + (craft?.stealth || 0) * .6);
-	// police are still on the way: you can't lose a tail that hasn't arrived yet
-	game.escape = game.time < (game.dispatchAt || 0) + 15 ? 0 : clamp((game.time - Math.max(game.lastSeen, game.dispatchAt || 0)) / need, 0, 1);
-	if (game.escape >= 1) {
-		game.wanted--; game.lastSeen = game.time; game.heat = Math.max(0, game.heat - 3);
-		if (!game.wanted) { toast('수배가 해제되었습니다'); game.heat = 0; }
-	}
+	// police are still on the way: you can't lose a tail that hasn't arrived yet. A glimpse only sets the count back a little, it does not start it over
+	const need = loseTime(), coming = game.time < (game.dispatchAt || 0) + 15;
+	game.unseen = coming ? 0 : clamp((game.unseen || 0) + (seen ? -dt * 3 : dt), 0, need);
+	game.escape = game.unseen / need; game.sighted = seen;
+	// out of sight for a while: they comb the streets round the last place anyone saw the player, wider and wider, instead of knowing where the player is
+	if (seen || coming || !game.lastAt) { game.lastAt = { x: player.pos.x, z: player.pos.z }; game.trail = null; }
+	else if (game.time - game.lastSeen > 12 && (!game.trail || game.time > game.trail.t)) { const a = rand() * 6.28, R = (30 + Math.min(150, game.unseen * .9)) * (.5 + rand() * .5); game.trail = { x: game.lastAt.x + Math.cos(a) * R, z: game.lastAt.z + Math.sin(a) * R, t: game.time + 11 }; }
+	if (game.escape >= 1) { game.wanted = game.heat = game.unseen = game.escape = 0; game.lastSeen = game.time; toast('수배가 전부 해제되었습니다'); }
 	game.heat = Math.max(0, game.heat - dt * .02);
 }
 
@@ -3558,7 +3561,7 @@ function updateHUD(dt) {
 	$('stars').textContent = '★'.repeat(game.wanted) + '☆'.repeat(5 - game.wanted);
 	$('stars').classList.toggle('flash', game.crimeFlash > 0 && Math.floor(game.time * 6) % 2 === 0);
 	document.querySelector('.stats').classList.toggle('calm', !game.wanted);
-	$('wantedText').textContent = game.wanted ? (game.escape > .05 ? '시야에서 벗어남 · 수배 해제 중' : `경찰 수배 ${game.wanted}단계`) : '수배 없음';
+	$('wantedText').textContent = game.wanted ? (!game.sighted && game.unseen > 2 ? (t => `시야에서 벗어남 · 해제까지 ${t / 60 | 0}:${String(t % 60).padStart(2, '0')}`)(Math.ceil(loseTime() - game.unseen)) : `경찰 수배 ${game.wanted}단계`) : '수배 없음';
 	$('escapeBar').hidden = !game.wanted; $('escape').style.width = game.escape * 100 + '%';
 	$('loc').textContent = game.inside ? game.inside.name : districtName(player.pos.x, player.pos.z);
 	$('speedo').hidden = !veh(); if (veh()) { const k = String(headlights.state(veh(), true)); if ($('lampHud').dataset.lamp !== k) $('lampHud').dataset.lamp = $('lampBtn').dataset.lamp = k; } $('controls').hidden = !!veh() || !!game.ride || tut.on || !!game.inside;
@@ -3828,7 +3831,7 @@ function updateHeli(dt) {
 	u.rotor.rotation.y += dt * 40; u.tr.rotation.x += dt * 60;
 	u.beam.visible = night.value > .3;
 	if (!want) h.leave = true;
-	const tgt = h.leave ? new V3(h.pos.x + (h.pos.x - player.pos.x), 80, h.pos.z + (h.pos.z - player.pos.z)) : (() => { h.ang += dt * .35; return new V3(player.pos.x + Math.cos(h.ang) * 32, 34, player.pos.z + Math.sin(h.ang) * 32); })();
+	const tgt = h.leave ? new V3(h.pos.x + (h.pos.x - player.pos.x), 80, h.pos.z + (h.pos.z - player.pos.z)) : (() => { h.ang += dt * .35; const at = game.trail || player.pos; return new V3(at.x + Math.cos(h.ang) * 32, 34, at.z + Math.sin(h.ang) * 32); })();
 	const d = tgt.clone().sub(h.pos), dl = d.length();
 	h.pos.addScaledVector(d.normalize(), Math.min(dl, 38 * dt));
 	m.position.copy(h.pos);
