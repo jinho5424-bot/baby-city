@@ -14,29 +14,39 @@ export const massOf = V => V.mass || (V.light ? 95 : V.bike ? 280 : Math.min(900
 export function specOf(V) {
 	let s = specs.get(V); if (s) return s;
 	const drive = V.bike ? 'R' : V.drive || 'F', front = V.front || (drive === 'F' ? .6 : V.model === 'hyper' || V.speed > 90 ? .44 : .52), tall = V.H / V.W;
-	const soft = Math.pow(clamp(tall / .8, .65, 1.6), 1.5) / (1 + (V.susp || 0) * .07), brake = V.brake || 20;
+	const soft = Math.pow(clamp(tall / .8, .65, 1.6), 1.5) / (1 + (V.susp || 0) * .07) * (1 - (V.set?.stiff || 0) * .09), brake = V.brake || 20;
 	s = {
 		drive, a: V.wb * (1 - front), b: V.wb * front, L: V.wb, h: V.H * .36,
-		mu: 1 + .52 * Math.log(Math.max(V.grip, 3.5) / 5),                 // how much the tyres hold: 1.1 for a hatchback, 2.2 with everything fitted
+		mu: (1 + .52 * Math.log(Math.max(V.grip, 3.5) / 5)) * (V.dry || 1),                 // how much the tyres hold: 1.1 for a hatchback, 2.2 with everything fitted
 		muB: 1 + .38 * Math.max(0, Math.log2(brake / 20)), brake: brake * .62, // stronger brakes also heat the tyres into holding better
 		abs: V.abs || 0, down: (V.down || (V.model === 'hyper' ? 7e-5 : 1.5e-5)) + (V.aero || 0) * 3e-5,
-		turnIn: clamp(8.5 - massOf(V) / 700, 4, 7.5), inertia: V.wb * V.wb * .25 * 1.15,
-		electric: /전기/.test(V.name || ''), quick: V.acc > 18, loose: V.off || 0,
+		turnIn: clamp(8.5 - massOf(V) / 700, 4, 7.5) * (1 + (V.set?.steer || 0) * .09), inertia: V.wb * V.wb * .25 * 1.15,
+		electric: /전기/.test(V.name || ''), quick: V.acc > 18 || V.shift > 5, loose: (V.off || 0) + (V.tyre === 'loose' ? .34 : 0) - (V.set?.stiff || 0) * .012, rain: V.tyre === 'rain', bias: (V.set?.bias || 0) * .055, tail: V.tyre === 'drift' ? .85 : 1, launch: 1 + (V.launch || 0) * .1,
 		soft, spring: 10 / Math.sqrt(soft), damp: clamp(.34 / Math.sqrt(soft) + (V.susp || 0) * .03, .24, .75),
 	};
 	specs.set(V, s); return s;
 }
 const PULL = .72; // the engines in VEHICLES are written for the simple physics; a real car has to be got moving
 
+// how wet the road feels to these tyres. wet: 1 = dry, less = slippery
+export const wetFor = (V, wet) => wet >= 1 ? wet : V.tyre === 'rain' ? 1 - (1 - wet) * .2 : V.tyre === 'slick' ? wet * wet * .94 : V.studs ? 1 - (1 - wet) * .2 : wet;
+// a turbo needs revs and time before it pushes; c.psi: 0 to 1, c.blow: set when the driver lifts off a turbo that was pushing. Returns what the engine's force is multiplied by
+export function spool(c, dt, u, maxS) {
+	const T = c.V.turbo; if (!T) { c.psi = 0; return 1; }
+	const g = c.gearN || 0, rev = clamp(Math.abs(u) / (maxS * GEARS[Math.min(4, g)]), 0, 1), th = Math.max(0, c.throttle || 0), was = c.psi || 0, to = th * (T.blow ? .25 + .75 * smooth(rev * 1.7) : 1);
+	c.psi = was + (to - was) * (1 - Math.exp(-dt / (to > was ? T.lag : .12))); if (T.blow && th < .2 && (c.psiTh || 0) > .6 && was > .45) c.blow = was * T.blow; c.psiTh = th;
+	return 1 + T.gain * c.psi;
+}
+
 // the engine: torque falls off with speed, and there is a short gap at every gear change
 function engine(c, s, u, maxS, boost, dt) {
 	const th = c.thr = (c.thr || 0) + ((c.throttle || 0) - (c.thr || 0)) * (1 - Math.exp(-dt * (s.electric ? 14 : 7)));
 	if (!s.electric) {
 		let g = c.gearN || 0; const v = Math.abs(u); while (g < 4 && v > maxS * GEARS[g] * .97) g++; while (g > 0 && v < maxS * GEARS[g - 1] * .72) g--;
-		if (g > (c.gearN || 0) && th > .5) c.shiftT = s.quick ? .07 : .2; c.gearN = g;
+		if (g > (c.gearN || 0) && th > .5) c.shiftT = s.quick ? .07 : .2 - (c.V.shift || 0) * .02; c.gearN = g;
 	}
 	c.shiftT = Math.max(0, (c.shiftT || 0) - dt);
-	const x = Math.max(0, u) / maxS;
+	const x = Math.max(0, u) / maxS; boost *= spool(c, dt, u, maxS);
 	return x >= 1 ? 0 : c.V.acc * PULL * boost * th * (1 - x * .65) * (c.shiftT > 0 ? .2 : 1);
 }
 
@@ -44,7 +54,7 @@ function engine(c, s, u, maxS, boost, dt) {
 export function stepCar(c, dt, o) {
 	const V = c.V, s = specOf(V), sin = Math.sin(c.a), cos = Math.cos(c.a);
 	let u = c.vel.x * sin + c.vel.y * cos, v = -c.vel.x * cos + c.vel.y * sin, w = c.yawV || 0;
-	const ground = o.surface.mu < 1 ? Math.min(1, o.surface.mu + s.loose) : 1, flood = o.wet < 1 && o.surface.mu === 1 ? 1 - .22 * smooth((Math.abs(u) - 22) / 22) : 1; // fast on a wet road the tyres start to float
+	const ground = o.surface.mu < 1 ? Math.min(1, o.surface.mu + s.loose) : 1, flood = o.wet < 1 && !s.rain && o.surface.mu === 1 ? 1 - .22 * smooth((Math.abs(u) - 22) / 22) : 1; // fast on a wet road the tyres start to float
 	const mu = s.mu * (o.hold || 1) * ground * o.wet * flood, grav = G + s.down * G * u * u;
 	const back = c.gear === 'R', pull = c.gear === 'D' || back ? engine(c, s, back ? -u * 8 : u, o.maxS, o.boost, dt) : (c.thr = 0);
 	c.brk = (c.brk || 0) + ((c.brakeIn || 0) - (c.brk || 0)) * (1 - Math.exp(-dt * 11));
@@ -58,19 +68,19 @@ export function stepCar(c, dt, o) {
 	for (let i = 0; i < n; i++) {
 		const slide = Math.hypot(u, v) > 5 && u > 0 ? Math.atan2(v, u) : 0, esc = c.hand || c.drift ? 0 : smooth((Math.abs(slide) - .07) / .1); // stability control: eases off the gas and straightens the car before the tail comes round
 		// weight on the axles: braking loads the front, pulling away the rear
-		const shift = clamp(ax * s.h / s.L, -.42 * G, .42 * G), nf = grav * s.b / s.L - shift, nr = grav * s.a / s.L + shift, Lf = mu * nf, Lr = mu * nr;
+		const shift = clamp(ax * s.h / s.L, -.42 * G, .42 * G), nf = grav * s.b / s.L - shift, nr = grav * s.a / s.L + shift, Lf = mu * nf, Lr = mu * nr * s.tail;
 		// along the car
 		let ff = 0, fr = 0, holdF = 1, holdR = 1; const au = Math.abs(u), dir = Math.sign(u) || 1;
 		if (pull > 0) {
 			const want = back ? (u > -11 ? -Math.max(pull, 3) : 0) : pull * (1 - .85 * esc), share = s.drive === 'F' ? 1 : s.drive === 'R' ? 0 : .45;
 			const sideF = c.useF || 0, sideR = c.useR || 0, give = (F, L, side) => { // traction control: what the corner needs comes first, unless the tail is out on purpose
-				if (!F) return 0; const cap = L * (c.drift || c.hand ? .9 : Math.sqrt(Math.max(.06, 1 - side * side * .95))); if (Math.abs(F) > cap) { if (au < 9 || c.drift) spin = Math.max(spin, clamp(Math.abs(F) / cap - 1, 0, 1)); return cap * Math.sign(F); } return F;
+				if (!F) return 0; const cap = L * (au < 14 ? s.launch : 1) * (c.drift || c.hand ? .9 : Math.sqrt(Math.max(.06, 1 - side * side * .95))); if (Math.abs(F) > cap) { if (au < 9 || c.drift) spin = Math.max(spin, clamp(Math.abs(F) / cap - 1, 0, 1)); return cap * Math.sign(F); } return F;
 			};
 			ff = give(want * share, Lf, sideF); fr = give(want * (1 - share), Lr, sideR);
 		}
 		if (c.brk > .02 && au > .05) {
 			const lim = (Lf + Lr) * s.muB * .93, ask = s.brake * c.brk, k = Math.min(ask, lim) / (Lf + Lr);
-			ff = -dir * k * Lf; fr = -dir * k * Lr;
+			ff = -dir * k * Lf * (1 + s.bias); fr = -dir * k * (Lr - Lf * s.bias);
 			if (ask > lim * .97 && au > 3) { const q = .5 + s.abs * .09; holdF = q; holdR = Math.min(1, q + .22); skid = Math.max(skid, (1 - q) * 1.1); } // on the limit: the wheels nearly lock and the car steers badly
 		}
 		if (c.hand && au > .05) { fr = -dir * Lr * .72; holdR = Math.min(holdR, .34); skid = Math.max(skid, clamp(speed0 / 10, 0, 1) * .8); }

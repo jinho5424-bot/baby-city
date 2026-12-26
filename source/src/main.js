@@ -73,6 +73,7 @@ import { createOcclusion } from './occlude.js';
 import { createUltra } from './ultra/index.js';
 import { createCabin } from './cabin.js';
 import { createPipes } from './pipes.js';
+import * as TU from './tuning.js';
 import { patchSky, updateSky as updateSkyFx, moonPhase } from './skyfx.js';
 import { initOffline } from './offline.js';
 import { fastAO, finalGrade, createFpsMeter, soundBloom } from './post.js';
@@ -133,7 +134,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.68.0 「웅장한 은행」';
+const GAME_VERSION = 'v2.69.0 「차 튜닝, 제대로」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -871,7 +872,7 @@ class Car {
 	simple(dt) {
 		const V = this.V, f = this.fwd, r = new THREE.Vector2(-f.y, f.x);
 		let vf = this.vel.dot(f), vr = this.vel.dot(r); const brake = (V.brake || 20) * (this.wet || 1);
-		const nl = this.V.nitro || 1, nos = this.nosOn ? 1.25 + nl * .1 : 1;
+		const nl = this.V.nitro || 1, nos = (this.nosOn ? 1.25 + nl * .1 : 1) * (V.turbo ? DV.spool(this, dt, vf, V.speed) : 1);
 		const maxS = V.speed * (this.health <= 0 ? .2 : 1) * (this.nosOn ? 1.1 + nl * .03 : 1) * (this.sprint ? 1.4 : 1);
 		const th = this.throttle;
 		if (this.gear && !this.ap) {
@@ -902,7 +903,7 @@ class Car {
 		if (this.drift && ((!this.hand && Math.abs(slip) < .06 && this.driftT > .4) || spd < 4)) { this.drift = 0; this.driftT = 0; }
 		if (this.drift) this.driftT = (this.driftT || 0) + dt;
 		// grip
-		const grip = (this.skillGrip || 1) * (this.wet || 1) * V.grip * (this.drift ? (this.hand ? .14 : .3 - Math.min(.15, th * .15)) : 1) * (Math.abs(vf) > 25 ? .8 : 1);
+		const grip = (this.skillGrip || 1) * (this.wet || 1) * V.grip * (V.dry || 1) * (this.drift ? (this.hand ? .14 : .3 - Math.min(.15, th * .15)) : 1) * (Math.abs(vf) > 25 ? .8 : 1);
 		vr *= Math.exp(-grip * dt);
 		// steering (more lock while drifting so you can counter-steer)
 		const target = this.steer * (V.bike ? .5 : .6) / (1 + Math.abs(vf) * (this.drift ? .012 : .035));
@@ -1272,36 +1273,12 @@ function makePlayer() {
 	vm.visible = false;
 }
 const GUN_MODELS = [...new Set(MD.WEAPONS.filter(w => w.type !== 'fist').map(w => w.type))];
-// ---------------------------------------------------------------- car tuning (owned cars, at the 정비소)
-// 10 stages each (nitro: 5); prices climb ~1.6x per stage
-const stages = (names, p0, n = 10) => ({ lv: ['순정', ...Array.from({ length: n }, (_, k) => names[k] || `${k + 1}단계`)], price: [0, ...Array.from({ length: n }, (_, k) => Math.round(p0 * Math.pow(1.6, k) / 500) * 500)] });
-const TUNE = [
-	{ id: 'engine', name: '엔진', ...stages(['흡배기', '에어필터·인터쿨러', 'ECU 맵핑', '캠샤프트', '터보 키트', '트윈터보', '단조 피스톤', '보어업', '레이스 엔진', '하이퍼 엔진'], 6000), desc: '최고속도 +5%/단계, 가속 +8%/단계' },
-	{ id: 'trans', name: '변속기', ...stages(['스포츠 클러치', '경량 플라이휠', '숏기어', '스포츠 변속기', 'LSD', '듀얼클러치', '레이스 기어비', '시퀀셜', '도그박스', '하이퍼 변속기'], 4000), desc: '가속 +6%/단계' },
-	{ id: 'brakes', name: '브레이크', lv: stages(['스포츠 패드', '고성능 오일', '스테인리스 호스', '드릴드 디스크', '슬롯 디스크', '대구경 디스크', '2피스 디스크', '4피스톤 캘리퍼', '6피스톤 캘리퍼', '8피스톤 캘리퍼', '레이스 패드', '모노블록 캘리퍼', '카본 세라믹', '카본-카본', '경량 로터', '레이스 마스터실린더', '브레이크 밸런스 조절', '티타늄 피스톤', '르망 사양', 'F1 사양'], 2500, 20).lv, price: stages([], 2500, 20).price.map((p, i) => Math.round(Math.min(p, 2500 * Math.pow(1.35, i - 1)) / 500) * 500), desc: '제동력 +12%/단계 (20단계)' },
-	{ id: 'abs', name: 'ABS·제동 보조', ...stages(['ABS', '고성능 ABS', '브레이크 어시스트', '레이스 ABS', '전자식 제동 분배'], 5000, 5), desc: '제동력 +10%/단계 · 고속에서 바퀴 잠김 방지' },
-	{ id: 'cool', name: '브레이크 냉각', ...stages(['냉각 덕트', '방열 실드', '고온 오일', '수냉 캘리퍼', '레이스 냉각'], 3000, 5), desc: '제동력 +8%/단계 · 연속 제동에도 안 밀림' },
-	{ id: 'aero', name: '다운포스·에어로', ...stages(['프론트 립', '사이드 스커트', '리어 스포일러', '디퓨저', '카나드', '대형 윙', '액티브 에어로', '그라운드 이펙트', '팬 카 시스템', '하이퍼 에어로'], 6000), desc: '고속 접지 +5%, 제동력 +5%/단계' },
-	{ id: 'airbrake', name: '에어 브레이크', ...stages(['플랩', '액티브 리어윙 브레이크', '대형 에어 브레이크'], 30000, 3), desc: '고속 제동 시 윙이 서서 공기로 감속' },
-	{ id: 'chute', name: '제동 낙하산', ...stages(['드래그 슈트'], 80000, 1), desc: '시속 150km 이상에서 브레이크 밟으면 낙하산이 펴짐' },
-	{ id: 'susp', name: '서스펜션', ...stages(['스프링', '로우다운', '스태빌라이저', '코일오버', '강화 부싱', '스트럿바', '레이스 댐퍼', '에어로 키트', '액티브 서스', '레이스 셋업'], 3000), desc: '코너링 접지 +7%/단계' },
-	{ id: 'tires', name: '타이어', ...stages(['스포츠', '광폭', '고성능', '세미 슬릭', '경량 휠', '단조 휠', '레이싱', '슬릭', '하이퍼 슬릭', '월드클래스'], 2000), desc: '접지 +6%/단계' },
-	{ id: 'tank', name: '연료통', ...stages(['대용량 연료통 (2배)', '보조 탱크 (3배)', '레이스 셀 (4배)', '장거리 탱크 (5배)'], 3000, 4), desc: '연료통 용량 배로 증가' },
-	{ id: 'armor', name: '방탄·보강', ...stages(['보강 8%', '보강 16%', '방탄 24%', '방탄 32%', '방탄 40%', '방탄 48%', '방탄 56%', '방탄 64%', '방탄 72%', '군용 80%'], 8000), desc: '받는 피해 감소 (총격·충돌)' },
-	{ id: 'nitro', name: '니트로', ...stages(['니트로 키트', '대용량 탱크', '듀얼 노즐', '레이스 니트로', '하이퍼 니트로'], 25000, 5), desc: '운전 중 SHIFT(모바일: 니트로 버튼)로 순간 가속 · 단계마다 더 세고 오래' },
-];
+// ---------------------------------------------------------------- car tuning (owned cars, at the 정비소 or from the phone): parts, numbers and the screen are in tuning.js
 const PAINTS = [['#b3121a', '레이싱 레드'], ['#0e0f12', '미드나잇 블랙'], ['#e8e8e8', '펄 화이트'], ['#1f4fa8', '랠리 블루'], ['#ffb000', '선셋 옐로'], ['#2f6b3a', '브리티시 그린'], ['#7a2fd0', '네온 퍼플'], ['#ff6a00', '하이퍼 오렌지'], ['#9aa3ad', '건메탈 실버'], ['#e83e8c', '핫 핑크']];
-function tunedV(type, mods) {
-	const B = MD.VEHICLES[type]; if (!mods) return B;
-	const e = mods.engine || 0, t = mods.trans || 0, b = mods.brakes || 0, su = mods.susp || 0, ti = mods.tires || 0, a = mods.armor || 0, n = mods.nitro || 0;
-	const ab = mods.abs || 0, co = mods.cool || 0, ae = mods.aero || 0;
-	const kp = MD.kitPerf(mods.kit);
-	return { ...B, speed: B.speed * (1 + e * .05) * (1 + kp.speed), acc: B.acc * (1 + e * .08) * (1 + t * .06) * (1 + kp.acc), brake: Math.min(95, (B.brake || 20) * (1 + b * .12) * (1 + ab * .1) * (1 + co * .08) * (1 + ae * .05) * (1 + kp.brake)), grip: B.grip * (1 + su * .07) * (1 + ti * .06) * (1 + ae * .05) * (1 + kp.grip), armorK: 1 - a * .08, nitro: n, airbrake: mods.airbrake || 0, chute: !!mods.chute, abs: ab, aero: ae, susp: su };
-}
 function applyTune(c) {
 	if (c.ownIdx == null) return;
 	const mods = S.carMods?.[c.ownIdx];
-	c.V = tunedV(c.type, mods);
+	c.V = TU.tunedV(c.type, mods);
 	if (mods?.color) { const from = c.paintMat || c.obj.userData.bodyMat, to = MD.paint(mods.color); c.obj.traverse(o => { if (o.isMesh && o.material === from) o.material = to; }); c.paintMat = to; c.obj.userData.bodyMat = to; }
 	applyKit(c);
 	c.obj.userData.onReal = () => applyKit(c);
@@ -1323,41 +1300,26 @@ function applyKit(c) {
 }
 function tuneShop(list) {
 	const c = player.car;
-	$('shopTitle').textContent = '정비소 · 차량 개조'; $('shopSub').textContent = `${c.V.name} · 최고 ${Math.round(c.V.speed * 3.6)} km/h · 가속 ${c.V.acc.toFixed(1)} · 접지 ${c.V.grip.toFixed(1)}`;
-	S.carMods ||= {}; const m = S.carMods[c.ownIdx] ||= {};
-	if (c.health < 100 || fxi.isWorn(c)) { const b = document.createElement('button'); b.className = 'item'; b.innerHTML = `<span class="sw" style="background:#7fe0a0"></span><span class="d"><strong>수리</strong><small>차체 ${Math.round(c.health)}%</small></span><em>${fmt(150)}</em>`; b.disabled = S.cash < 150; b.onclick = () => { S.cash -= 150; c.health = 100; c.damage = 0; fxi.fix(c); toast('수리 완료'); save(); openShop('tune'); }; list.append(b); }
-	for (const T of TUNE) {
-		const cur = m[T.id] || 0, nx = cur + 1, max = nx >= T.lv.length;
-		const b = document.createElement('button'); b.className = 'item';
-		b.innerHTML = `<span class="sw" style="background:#4a4f55"></span><span class="d"><strong>${T.name} · ${T.lv[cur]}${max ? ' (최고)' : ' → ' + T.lv[nx]}</strong><small>${T.desc}</small></span><em>${max ? '—' : fmt(T.price[nx])}</em>`;
-		b.disabled = max || S.cash < T.price[nx];
-		b.onclick = () => { if (max || S.cash < T.price[nx]) return; S.cash -= T.price[nx]; m[T.id] = nx; applyTune(c); toast(`${T.name}: ${T.lv[nx]} 장착`); sfxTone(520, .12, 'sawtooth', .06); save(); openShop('tune'); };
-		list.append(b);
-	}
-	// body kit: one row per part type, buy any option (순정 = take it off for free)
-	const kh = document.createElement('div'); kh.className = 'shopHead'; kh.textContent = '바디킷 · 외관 파츠'; list.append(kh);
-	m.kit ||= {};
-	const hyperBody = MD.VEHICLES[c.type].low || (MD.VEHICLES[c.type].model || c.type) === 'hyper';
+	if (!c || c.ownIdx == null) return closeShop();
+	TU.tuneScreen({
+		list, S, car: c, fmt, toast, save, title: (t, sub) => { $('shopTitle').textContent = t; $('shopSub').textContent = sub; }, click: f => sfxTone(f, .12, 'sawtooth', .06), apply: () => applyTune(c),
+		refresh: top => { const y = top ? 0 : $('shopList').scrollTop; openShop('tune'); $('shopList').scrollTop = y; },
+		repair: l => { if (c.health < 100 || fxi.isWorn(c)) { const b = document.createElement('button'); b.className = 'item'; b.innerHTML = `<span class="sw" style="background:#7fe0a0"></span><span class="d"><strong>수리</strong><small>차체 ${Math.round(c.health)}%</small></span><em>${fmt(150)}</em>`; b.disabled = S.cash < 150; b.onclick = () => { S.cash -= 150; c.health = 100; c.damage = 0; fxi.fix(c); toast('수리 완료'); save(); openShop('tune'); }; l.append(b); } },
+		looks: { kit: { name: '바디', draw: q => kitTab(c, q) }, paint: { name: '색', draw: q => paintTab(c, q) } },
+	});
+}
+function kitTab(c, { m, row, btn, pay }) {
+	m.kit ||= {}; const hyperBody = MD.VEHICLES[c.type].low || (MD.VEHICLES[c.type].model || c.type) === 'hyper';
+	if (c.V.bike) { row('오토바이', '', '오토바이에는 바디 파츠가 없어요. 색은 바꿀 수 있어요.'); return; }
 	for (const id in MD.KIT) {
 		const K = MD.KIT[id]; if (K.noHyper && (hyperBody || c.V.real === 'pickup') || id === 'spoiler' && c.V.ownWing) continue;
-		const cur = m.kit[id] | 0;
-		K.opts.forEach(([nm, price], i) => {
-			if (i === cur) return;
-			const b = document.createElement('button'); b.className = 'item';
-			b.innerHTML = `<span class="sw" style="background:${i ? '#2b2d33' : '#5a5f66'}"></span><span class="d"><strong>${K.name} · ${nm}</strong><small>${MD.perfText(K.opts[i][2]) || (i ? '외관' : '기본으로')} · 지금: ${K.opts[cur][0]}</small></span><em>${price ? fmt(price) : '무료'}</em>`;
-			b.disabled = S.cash < price;
-			b.onclick = () => { if (S.cash < price) return; S.cash -= price; if (i) m.kit[id] = i; else delete m.kit[id]; applyTune(c); toast(`${K.name}: ${nm}${i ? ' 장착' : '으로 되돌림'}`); sfxTone(440, .1, 'square', .05); save(); openShop('tune'); };
-			list.append(b);
-		});
+		const cur = m.kit[id] | 0, r = row(K.name, K.opts[cur][0], '');
+		K.opts.forEach(([nm, price], i) => { const on = i === cur; btn(r, `<b>${nm}</b><small>${MD.perfText(K.opts[i][2])}</small><em>${on ? '장착 중' : price ? fmt(price) : '무료'}</em>`, on || S.cash >= price, () => { if (!on) pay(price, () => { if (i) m.kit[id] = i; else delete m.kit[id]; }, `${K.name}: ${nm}${i ? ' 장착' : '으로 되돌림'}`); }, on ? 'on' : ''); });
 	}
-	const hd = document.createElement('div'); hd.className = 'shopHead'; hd.textContent = '도색 · $2,000'; list.append(hd);
-	for (const [col, nm] of PAINTS) {
-		const b = document.createElement('button'); b.className = 'item';
-		b.innerHTML = `<span class="sw" style="background:${col}"></span><span class="d"><strong>${nm}${m.color === col ? ' · 현재' : ''}</strong><small>전체 도색</small></span><em>${fmt(2000)}</em>`;
-		b.disabled = m.color === col || S.cash < 2000;
-		b.onclick = () => { S.cash -= 2000; m.color = col; applyTune(c); if (game.wanted && game.wanted <= 3) { game.wanted = 0; game.heat = 0; toast(`${nm} 도색 완료 · 차가 달라져서 수배가 풀렸습니다`); } else toast(`${nm} 도색 완료`); save(); openShop('tune'); };
-		list.append(b);
-	}
+}
+function paintTab(c, { m, row, btn, pay }) {
+	const r = row('전체 도색', fmt(2000), '별 3개까지는 색을 바꾸면 수배가 풀려요');
+	for (const [col, nm] of PAINTS) btn(r, `<i class="tnSw" style="background:${col}"></i><b>${nm}</b>${m.color === col ? '<em>현재</em>' : ''}`, m.color === col || S.cash >= 2000, () => { if (m.color === col) return; const free = game.wanted && game.wanted <= 3; pay(2000, () => { m.color = col; }, `${nm} 도색 완료${free ? ' · 차가 달라져서 수배가 풀렸습니다' : ''}`); if (free) { game.wanted = 0; game.heat = 0; } }, m.color === col ? 'on' : '');
 }
 
 
@@ -1667,11 +1629,16 @@ function phoneApp(id) {
 		const own = ownedCars();
 		if (!own.length) { const p = document.createElement('p'); p.textContent = '보유한 차가 없습니다. 자동차 매장에서 사 보세요.'; sc.append(p); }
 		for (const c of own) phoneBtn(sc, c.V.name, c.wrecked ? '파손됨 (보험에서 복구)' : `${Math.round(c.pos.distanceTo(player.pos))}m 떨어져 있음`, 300, !player.car && !c.wrecked, () => { bringCar(c); toast(`${c.V.name} 도착!`); phoneApp('valet'); }); // the phone stays open to call the next one
+	} else if (id === 'tune') { // the mechanic comes to the car
+		const c = player.car, own = c?.ownIdx != null, still = c && Math.abs(c.vf) < 1.5, ok = own && still && !game.wanted && !c.wrecked;
+		if (ok) { closePhone(); openShop('tune'); return; }
+		const sc = phonePage('튜닝', !own ? '튜닝할 내 차에 타고 다시 열어 주세요.' : !still ? '차를 세우면 어디서든 튜닝할 수 있어요.' : game.wanted ? '수배 중에는 정비사가 오지 않아요. 정비소로 직접 가면 돼요.' : '부서진 차예요. 보험에서 먼저 복구해 주세요.');
+		phoneBtn(sc, '정비소로 길 안내', '정비소에서는 언제든 튜닝할 수 있어요', 0, true, () => { closePhone(); setWaypoint(world.pois.garage.x, world.pois.garage.z); toast('정비소를 목적지로 찍었어요'); });
 	} else if (id === 'mycar') {
 		const own = ownedCars().sort((a, b) => a.ownIdx - b.ownIdx);
 		const sc = phonePage('내 차 관리', own.length ? '두 번 누르면 등록이 해제됩니다. 차와 튜닝이 사라지고 환불은 없어요.' : '등록된 차가 없습니다.');
 		for (const c of own) {
-			const tuned = Object.entries(S.carMods?.[c.ownIdx] || {}).some(([k, v]) => k === 'kit' ? Object.values(v).some(Boolean) : v);
+			const tuned = TU.isTuned(S.carMods?.[c.ownIdx]);
 			const info = `${c === player.car ? '지금 타고 있는 차' : `${Math.round(c.pos.distanceTo(player.pos))}m 떨어져 있음`}${tuned ? ' · 튜닝됨' : ''}${c.wrecked ? ' · 파손됨' : ''}`;
 			let armed = false;
 			const b = phoneBtn(sc, c.V.name, info, null, true, () => {
@@ -2062,7 +2029,7 @@ function updatePlayerCar(dt) {
 		const manual = ['w', 's', 'a', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].some(k => keys.has(k)) || (isTouch && wheel.id !== null && Math.abs(wheelSteer()) > .12) || pd && (Math.abs(pd.st) > .2 || pd.gas > .1 || pd.brk > .1);
 		if (manual) { c.ap = null; c.nosOn = false; toast('자율주행 해제'); }
 		else if (c.ap.mode === 'wild') {
-			c.wet = wetGrip(); c.hand = false; c.brakeIn = 0;
+			c.wet = DV.wetFor(c.V, wetGrip()); c.hand = false; c.brakeIn = 0;
 			wild.drive(c, dt); burnFuel(c, dt);
 			if (c.nosOn) camState.shake = Math.max(camState.shake || 0, .25);
 			if (Math.abs(c.vf) > 14 && Math.abs(c.vf * c.steerA) > 2.6 && rand() < dt * 30) smoke(c.pos.clone().add(new V3(-Math.sin(c.a) * c.V.L * .4, .3, -Math.cos(c.a) * c.V.L * .4)), 0xdddddd, 1.4, 1.2); // tyres
@@ -2130,7 +2097,7 @@ function updatePlayerCar(dt) {
 		c.pull = isTouch && !pd ? c.wheelieOn : keys.has('c');
 		if (!S.wheelieHint && c.vf > 4) { S.wheelieHint = 1; toast(isTouch ? '윌리 버튼을 누르면 앞바퀴를 들어요 (다시 누르면 내려요)' : 'C 키를 꾹 누르면 앞바퀴를 들어요 (윌리)'); }
 	}
-	c.wet = c.V.studs ? 1 - (1 - wetGrip()) * .2 : wetGrip();
+	c.wet = DV.wetFor(c.V, wetGrip());
 	// nitro: tank refills over ~12 s, burns in ~3 s
 	if (c.V.nitro) {
 		c.nos = Math.min(1, (c.nos ?? 1) + dt / 12);
@@ -2138,11 +2105,15 @@ function updatePlayerCar(dt) {
 		if (c.nosOn) { c.nos = Math.max(0, c.nos - dt / (2.5 + c.V.nitro * .7)); camState.shake = Math.max(camState.shake || 0, .25); }
 	} else c.nosOn = false;
 	$('nosBtn') && ($('nosBtn').hidden = !c.V.nitro && c.V.light !== 'bicycle');
+	if (c.blow) { const k = c.blow; c.blow = 0; blowOff(k); }
 	player.pos.copy(c.pos);
 	// drive-by: any gun can be fired out of the window towards the crosshair
 	updateWeapon(dt, false, true);
 	runOverPeople(c, dt);
 	if (game.time % .1 < dt) tut.drive = (tut.drive || 0) + 1;
+}
+function blowOff(k) { // the turbo lets its air go when the driver lifts off: a hiss, and a flutter from a big one
+	sfxNoise(.1 + .12 * k, 'highpass', 2600, .7, .28); if (k > .6) for (let i = 1; i < 6; i++) setTimeout(() => sfxNoise(.13 * k * (1 - i * .13), 'bandpass', 1900 - i * 130, 2.5, .05), 60 + i * 52);
 }
 function ringBell(pos = null) { if (snd.bell(pos)) return; if (pos && pos.distanceTo(camera.position) > 40) return; for (const f of [2350, 3140]) sfxTone(f, .5, 'sine', .04); }
 function runOverPeople(c, dt) {
@@ -3594,7 +3565,7 @@ function updateHUD(dt) {
 	$('escapeBar').hidden = !game.wanted; $('escape').style.width = game.escape * 100 + '%';
 	$('loc').textContent = game.inside ? game.inside.name : districtName(player.pos.x, player.pos.z);
 	$('speedo').hidden = !veh(); if (veh()) { const k = String(headlights.state(veh(), true)); if ($('lampHud').dataset.lamp !== k) $('lampHud').dataset.lamp = $('lampBtn').dataset.lamp = k; } $('controls').hidden = !!veh() || !!game.ride || tut.on || !!game.inside;
-	if (player.car) { $('kmh').textContent = Math.round(Math.abs(player.car.vf) * 3.6); $('gearHud').textContent = player.car.ap || player.car.taxi ? 'A' : (player.car.gear || 'D'); $('carname').textContent = player.car.V.name + (player.car.health < 40 ? ' · 엔진 손상' : '') + (player.car.V.nitro ? ` · 니트로 ${Math.round((player.car.nos ?? 1) * 100)}%` : '') + (player.car.V.light ? (player.car.V.light === 'bicycle' && !isTouch ? ' · SHIFT 전력 질주' : '') : ` · 연료 ${Math.round(carFuel(player.car) / tankSize(player.car) * 100)}%`) + (snd.station() ? ` · 📻 ${snd.station()}` : ''); }
+	if (player.car) { $('kmh').textContent = Math.round(Math.abs(player.car.vf) * 3.6); $('gearHud').textContent = player.car.ap || player.car.taxi ? 'A' : (player.car.gear || 'D'); $('carname').textContent = player.car.V.name + (player.car.health < 40 ? ' · 엔진 손상' : '') + (player.car.V.nitro ? ` · 니트로 ${Math.round((player.car.nos ?? 1) * 100)}%` : '') + (player.car.V.turbo ? ` · 부스트 ${'▮'.repeat(Math.round((player.car.psi || 0) * 5)).padEnd(5, '▯')}` : '') + (player.car.V.light ? (player.car.V.light === 'bicycle' && !isTouch ? ' · SHIFT 전력 질주' : '') : ` · 연료 ${Math.round(carFuel(player.car) / tankSize(player.car) * 100)}%`) + (snd.station() ? ` · 📻 ${snd.station()}` : ''); }
 	const scoped = S.view === 'first' && mouse.right && weapon().scope && !veh() && !game.ride && !player.hands?.R;
 	if (pool.cab) { $('kmh').textContent = Math.round(Math.abs(pool.cab.vf) * 3.6); $('gearHud').textContent = '👥'; $('carname').textContent = `${pool.cab.V.name} · 운전 ${pool.host?.name || ''}`; }
 	const showCross = (veh() ? !isMelee(weapon()) : true) && (S.view === 'third' || isMelee(weapon()) || !mouse.right || !!veh());
@@ -4022,7 +3993,7 @@ function devOverlay() {
 const admin = createAdmin({
 	riders: () => riders, devCar, rescue: () => rescue, boss: () => trips?.boss,
 	get shared() { return shared; }, setClock, holdWeather,
-	S, $, game, toast, save, fmt, AR, cars, npcs, CURB, WX, HOUSES, GARAGES, CRIMES, GIG_TYPES, TUNE, PAINTS, ATTS, SKILLS, WEAPONS: MD.WEAPONS, VEHICLES: MD.VEHICLES, KIT: MD.KIT, Car,
+	S, $, game, toast, save, fmt, AR, cars, npcs, CURB, WX, HOUSES, GARAGES, CRIMES, GIG_TYPES, TUNE: TU.TUNE, PAINTS, ATTS, SKILLS, WEAPONS: MD.WEAPONS, VEHICLES: MD.VEHICLES, KIT: MD.KIT, Car,
 	get craft() { return craft; }, get living() { return living; }, get life() { return life; }, get biz() { return biz; }, get modes() { return modes; }, get online() { return online; },
 	player: () => player, clock: phoneClock, setUi: v => { uiOpen = v; if (v) { keys.clear(); mouse.left = mouse.right = false; document.exitPointerLock?.(); } else lockPointer(); }, uiFree: () => !uiOpen && !photo.active,
 	maxSkills, applyLook, applyTune, tankSize, spawnOwned, ownedCars, bringCar, enterCar, exitCar, selectWeapon, weaponCap, die, blast, scare, placeNPC, spawnTraffic, startDrone, endDrone, mapPlaces, setWaypoint, setWeather, startEvent, endEvent, startHeist, startGig, startJob, startTutorial, openShop,
