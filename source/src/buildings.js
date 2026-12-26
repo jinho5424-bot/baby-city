@@ -13,6 +13,7 @@ import { CX, FURN } from './home.js';
 import { kit, mat, box, slab, cyl, turned, place, have, need, tidy, free, openSurfaces, wallMat, wallGeo, boxUV, curtain } from './roomkit.js';
 import { PIECES as REAL, pieceKit, ready, modelsOf } from './pieces.js';
 import { STYLE, EDGE, ITEMS, FEW, BACK, BESIDE, styleModels, lampsOf, fittings, shell, trim, decorate, fixtures, dressWindow } from './interior.js';
+import { columnsIn, hall, lampsAt } from './bankhall.js';
 import { SHOW, AISLES, show, row, photo, books, lying } from './goods.js';
 
 const V3 = THREE.Vector3, M4 = new THREE.Matrix4();
@@ -53,7 +54,7 @@ const TRADES = {
 	club: S_('rug', '#3a2338', ['sofa', 'coffee', 'piano', 'sofa'], null, { neon: 1 }),
 	pc: S_('rug', '#2a3140', ['desk', 'desk', 'desk'], null, { neon: 1 }),
 	gym: S_('rug', '#5a5f66', ['bench', 'bench', 'plant', 'bench']),
-	bank: S_('tile', '#e6dfce', ['sofa', 'plant', 'desk', 'plant'], 'bank'),
+	bank: S_('tile', '#efe5d0', ['sofa', 'plant', 'desk', 'plant'], 'bank', { h: 6.6, grand: 1, floorColor: 0xf6ecda }),
 	broker: S_('tile', '#dfe3e8', ['desk', 'plant', 'desk'], 'stock'),
 	medical: S_('tile', '#e8f0f0', ['hospitalbed', 'plant', 'hospitalbed', 'chair'], 'medical'),
 	hotel: S_('tile', '#d9c6a0', ['sofa', 'plant', 'coffee', 'chair'], 'hotel'),
@@ -100,7 +101,7 @@ export function createBuildings(ctx, home) {
 		const floors = plan(b), N = floors.length; n0 = clamp(n0, 1, N);
 		const seed = seedOf(b, n0), up = n0 > 1, spec = floors[n0 - 1];
 		const kind = up ? (spec.piano ? 'music' : spec.kind) : trade(b), R = TRADES[kind], along = b.front < 2, slim = b.upper && n0 > b.upper.from ? b.upper.inset * 2 : 0;
-		const w = clamp((along ? b.x1 - b.x0 : b.z1 - b.z0) - .8 - slim, 7, 20), d = clamp((along ? b.z1 - b.z0 : b.x1 - b.x0) - .8 - slim, 7, 14), h = R.h || 3.2;
+		const w = clamp((along ? b.x1 - b.x0 : b.z1 - b.z0) - .8 - slim, 7, R.grand ? 28 : 20), d = clamp((along ? b.z1 - b.z0 : b.x1 - b.x0) - .8 - slim, 7, R.grand ? 20 : 14), h = R.h || 3.2;
 		const g = new THREE.Group(), k = kit(), solids = [], objs = [], own = [];
 		room = { b, kind, R, w, d, h, group: g, objs, own, cars: [], people: [], staff: null, n: n0, N, stair: { x: CX + w / 2 - 1.2, z: d / 2 }, lift: N > 3 ? { x: CX + w / 2 - 2.75, z: d / 2 } : null, counter: null, stale: true };
 		openSurfaces();
@@ -114,7 +115,8 @@ export function createBuildings(ctx, home) {
 			for (const [a, c, W, H] of [[0, ph / 2, pw + .12, .06], [0, -ph / 2, pw + .12, .06], [-pw / 2, 0, .06, ph], [pw / 2, 0, .06, ph], [0, 0, .035, ph]]) k.add(FR, box(W, H, .08, .006), x + a, y + c, zf + .035);
 			k.add(R.dado?.[0] === 'wood' ? 'dark' : 'marble', box(pw + .2, .035, .13, .006), x, y - ph / 2 - .035, zf + .065); dressWindow(k, R, x, y, pw, ph, zf, n);
 		};
-		for (const s of [-1, 1]) for (let x = 1.9, n = 0; x + .8 < w / 2; x += 1.9, n++) if (tallGlass) pane(s * x, 1.65, 1.78, 2.5, n); else pane(s * x, 1.65, 1.5, 1.6, n);
+		if (R.grand) { for (const s of [-1, 1]) for (let x = 3, n = 0; x + 1 < w / 2; x += 3.2, n++) pane(s * x, 2.9, 1.8, 3.9, n); }
+		else for (const s of [-1, 1]) for (let x = 1.9, n = 0; x + .8 < w / 2; x += 1.9, n++) if (tallGlass) pane(s * x, 1.65, 1.78, 2.5, n); else pane(s * x, 1.65, 1.5, 1.6, n);
 		if (up) pane(0, 1.65, tallGlass ? 1.9 : 1.5, tallGlass ? 2.5 : 1.6, 1);
 		else { // glass double door with long handles, a mat inside
 			for (const s of [-1, 1]) {
@@ -140,15 +142,16 @@ export function createBuildings(ctx, home) {
 		const taken = [[-.8, -d / 2, .8, d / 2 - 2.4], [0, d / 2 - 2.4, w / 2, d / 2], [-1.2, -d / 2, 1.2, -d / 2 + 1.8]]; if (R.noLane) taken.shift(); if (up) taken.pop();
 		if (room.lift) taken.push([sx - 2.4, d / 2 - 2, sx - .7, d / 2]);
 		if (!R.nobody && !R.board && !R.cross && !R.screen && !R.cells && (!up || R.serve)) {
-			const cw = Math.min(3, w / 2 - 1.2), cxx = -w / 2 + .5 + cw / 2, cz = d / 2 - 1.7;
-			counter(k, R, kind, cxx, cz, cw);
+			const cw = R.grand ? Math.min(9.2, w * .34) : Math.min(3, w / 2 - 1.2), cxx = -w / 2 + .5 + cw / 2, cz = d / 2 - 1.7, tills = R.grand ? Math.round(cw / 2.3) : 1;
+			for (let i = 0; i < tills; i++) counter(k, R, kind, cxx - cw / 2 + (i + .5) * cw / tills, cz, cw / tills); room.tellers = { x: cxx, z: cz, w: cw, n: tills };
 			solids.push({ x0: CX + cxx - cw / 2, x1: CX + cxx + cw / 2, z0: cz - .3, z1: cz + .3, h: 1.05, kind: 'prop' });
-			taken.push([-w / 2, cz - 1.4, cxx + cw / 2 + .3, d / 2]); room.counter = { x: CX + cxx, z: cz, w: cw };
-			sign(up ? spec.label : ctx.biz?.sign(b) || b.title || b.name, cxx, Math.min(2.6, h - .6), d / 2 - .02, Math.min(3, cw), '#1d2a2a', '#f4e7c0');
-			room.staff = person(cxx, cz + .75, Math.PI, seed);
+			taken.push([-w / 2, cz - (R.grand ? 2.9 : 1.4), cxx + cw / 2 + .3, d / 2]); room.counter = { x: CX + cxx, z: cz, w: cw };
+			sign(up ? spec.label : ctx.biz?.sign(b) || b.title || b.name, cxx, R.grand ? 3.1 : Math.min(2.6, h - .6), d / 2 - .02, R.grand ? 4.4 : Math.min(3, cw), '#1d2a2a', '#f4e7c0');
+			room.staff = person(cxx, cz + .75, Math.PI, seed); if (R.grand) for (const s of ctx.isMobile ? [1] : [-1, 1]) person(cxx + s * cw / tills, cz + .75, Math.PI, seed + s * 7 + 50);
 			later.push(() => { if (R.back && DEF[R.back].w <= cw + .5) { const f = DEF[R.back]; put(R.back, -w / 2 + .06 + Math.max(f.w, cw) / 2, d / 2 - f.d / 2 - .02, 2, seed); } if (R.beside) { const f = DEF[R.beside], x = cxx + cw / 2 + f.w / 2 + .04; if (x + f.w / 2 < (up ? sx - (room.lift ? 2.5 : .8) : -.85)) { put(R.beside, x, cz, 2); taken.push([x - f.w / 2, cz - 1.2, x + f.w / 2, d / 2]); } } });
 		}
 		if (kind === 'bank' && !up && ctx.vault) room.vault = ctx.vault.build(b, { k, g, w, d, h, cx: CX, solids, taken });
+		if (R.grand) columnsIn(room, { k, w, d, h, cx: CX, solids, taken });
 		// furniture is collected here and built at the end: single pieces melt into one mesh per material, more copies are instanced
 		const used = {}, full = t => (used[t] || 0) >= (R.nobody && !['shelf', 'plant', 'chair', 'hay'].includes(t) ? 1 : FEW[t] ?? 99); // a home has one of most things
 		const spots = new Map(), kits = new Map(); room.spots = spots; room.kits = kits;
@@ -195,10 +198,10 @@ export function createBuildings(ctx, home) {
 		}
 		if (R.cells) furnishCells(R, taken, put, w, d, seed);
 		// lamps, what hangs on the walls, and the shell coloured with the light that reaches it
-		const flat = solids.map(q => ({ ...q, x0: q.x0 - CX, x1: q.x1 - CX })), lamps = lampsOf(R, w, d, h, room.cells);
+		const flat = solids.map(q => ({ ...q, x0: q.x0 - CX, x1: q.x1 - CX })), lamps = R.grand ? lampsAt(w, d, h) : lampsOf(R, w, d, h, room.cells); if (R.grand) hall(room, { k, w, d, h, lamps, tellers: room.tellers, vault: room.vault });
 		const walls = R.cells ? room.cells.flatMap(c => [[c.s * w / 2, (c.z0 + c.z1) / 2, -c.s * Math.PI / 2, c.z1 - c.z0], [(c.x0 + c.x1) / 2, c.z1, Math.PI, c.x1 - c.x0], [(c.x0 + c.x1) / 2, c.z0, 0, c.x1 - c.x0], [c.s * (HALL - .06), c.z1, -c.s * Math.PI / 2, 1.6]]) : [[-w / 2, -.4, Math.PI / 2, d - .8], room.vault ? [w / 2, (room.vault.z - d / 2) / 2, -Math.PI / 2, room.vault.z + d / 2 - .6] : [w / 2, -.9, -Math.PI / 2, d - 1.8]];
 		if (!R.bars && !R.cells && !room.counter && !R.screen && !R.board && !R.cross) walls.push([-w / 4 - .4, d / 2, Math.PI, w / 2 - 1.2]);
-		own.push(...shell(g, { cx: CX, w, d, h, R, wall: wallC, floor: R.floor, floorColor: R.floorColor || (R.floor === 'rug' ? R.neon ? 0x5a5670 : 0x9aa2b0 : R.floor === 'tile' ? 0xe4e1da : 0xffffff), solids: flat, lamps, extra, bounce: S.quality === 'ultra', frontLow }).own);
+		own.push(...shell(g, { cx: CX, w, d, h, R, wall: wallC, floor: R.floor, floorColor: R.floorColor || (R.floor === 'rug' ? R.neon ? 0x5a5670 : 0x9aa2b0 : R.floor === 'tile' ? 0xe4e1da : 0xffffff), solids: flat, lamps, extra, bounce: S.quality === 'ultra', frontLow, glow: room.vault ? [[room.vault.x - CX, 3.3, room.vault.z + 2.4, 1.1]] : [] }).own);
 		trim(k, R, w, d, h, { door: up ? 0 : .87, frontLow });
 		// models still on the way: the plain pieces stand in for a moment
 		const fill = () => {
@@ -208,7 +211,7 @@ export function createBuildings(ctx, home) {
 				if (!q) { const m = REAL[t] && !DEF[t].make ? null : DEF[t].make?.(S), o = m && (m.build ? m.build() : m); if (o) many.push([o, L]); continue; }
 				kits.set(key, q); if (L.length < 3) for (const m of L) one.put(q, 0, 0, 0, 0, m); else { for (const [n, a] of q.models()) for (const m of L) one.model(n, m.clone().multiply(a)); many.push([q.build(false), L]); }
 			}
-			const f = kit(); fittings(f, R, w, d, h, lamps, R.cells && room.cells); decorate(f, R, walls, flat, h, seed); fixtures(f, R, w, d, h, { shop: !!R.serve, up });
+			const f = kit(); fittings(f, R, w, d, h, R.grand ? [] : lamps, R.cells && room.cells); decorate(f, R, walls, flat, h, seed); fixtures(f, R, w, d, h, { shop: !!R.serve, up });
 			const fx = f.build(); fx.position.x = CX; fx.children.forEach(o => { o.castShadow = false; }); all.add(one.build(), fx); place(all, many); g.add(all); world.zone?.group === g && solids.forEach(q => { if (q.geos) delete q.parts; });
 		};
 		fill(); const lack = modelsFor(R), mine = room; if (!have(lack)) need(lack).then(() => { if (room === mine) fill(); });

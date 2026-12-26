@@ -25,7 +25,7 @@ export const STYLE = {
 	club: { ceil: 'plain', ceilColor: '#2a1a28', dado: PAINT('#22141f'), decor: ['photo', 'mirror'] },
 	pc: { ceil: 'raw', ceilColor: '#1c2230', decor: ['poster', 'poster'] },
 	gym: { ...RAW, dado: PAINT('#33383e'), decor: ['poster', 'clock'] },
-	bank: { ...GRID, dado: WOOD('#a97c55'), decor: ['photo', 'poster', 'clock'], blind: 1, top: 'marble' },
+	bank: { ceil: 'plain', dado: TILE('#d8ccb4', 1.15), decor: [], curtain: '#23473a', top: 'marble' },
 	broker: { ...GRID, decor: ['photo', 'clock', 'board'], blind: 1 },
 	medical: { ...GRID, dado: PAINT('#a9cdc6'), decor: ['poster', 'board', 'photo'], blind: 1 },
 	hotel: { ceil: 'plain', dado: WOOD('#6e4a34'), decor: ['mirror', 'photo'], chandelier: 1, curtain: '#8a6a4a', top: 'marble' },
@@ -57,7 +57,7 @@ export const STYLE = {
 export const EDGE = {
 	retail: ['coolerwall', 'wallgoods', 'wallgoods', 'coolerwall', 'wallgoods'], shop: ['loft', 'wallgoods', 'drawers', 'plant'], food: ['bigplant', 'cafeset', 'cafeset', 'drawers'], cafe: ['highbar', 'bigplant', 'cafeset', 'loft', 'cafeset'],
 	clothes: ['wallwear', 'wallwear', 'bigplant'], barber: ['barberset', 'barberset', 'barberset', 'plant'], play: ['arcade', 'arcade', 'arcade', 'arcade', 'vending'], pool: ['lounge', 'plant', 'waitrow', 'vending'], club: ['sofa', 'sidetable', 'lounge', 'sofa', 'bar'], pc: ['gamedesk', 'gamedesk', 'gamedesk', 'vending'],
-	gym: ['treadmill', 'treadmill', 'mirrorwall', 'lockers', 'sandbag', 'cooler'], bank: ['bigplant', 'waitrow', 'cabinet', 'bust'], broker: ['bigplant', 'tvwall', 'cabinet', 'cooler'], medical: ['hospitalbed', 'medshelf', 'hospitalbed', 'waitrow', 'plant'], hotel: ['bust', 'classicchair', 'bigplant', 'dresser', 'lounge'],
+	gym: ['treadmill', 'treadmill', 'mirrorwall', 'lockers', 'sandbag', 'cooler'], bank: ['bigplant', 'waitrow', 'bust', 'waitrow'], broker: ['bigplant', 'tvwall', 'cabinet', 'cooler'], medical: ['hospitalbed', 'medshelf', 'hospitalbed', 'waitrow', 'plant'], hotel: ['bust', 'classicchair', 'bigplant', 'dresser', 'lounge'],
 	guns: ['gunwall', 'gunwall', 'lockers'], dealer: ['bigplant', 'lounge', 'plant'], workshop: ['toolwall', 'loft', 'workbench', 'toolwall', 'crates'], depot: ['rackwall', 'rackwall', 'crates', 'rackwall'], office: ['cabinet', 'copier', 'bigplant', 'shelf', 'cooler', 'cabinet'],
 	library: ['bookwall', 'bookwall', 'bookwall', 'bookwall', 'lounge'], gallery: ['bust', 'bigplant'], house: ['kitchen', 'fridge', 'dresser', 'tv', 'shelf', 'bigplant', 'bed', 'sidetable', 'lounge', 'desk'], lobby: ['mailboxes', 'bigplant', 'bench2', 'plant'], school: ['lockers', 'shelf'], stadium: ['lockers', 'trophy', 'vending'],
 	dental: ['cabinet', 'waitrow', 'plant', 'medshelf'], surgery: ['cabinet', 'server', 'medshelf'], study: ['carrel', 'carrel', 'carrel', 'bookwall', 'cooler'], dojo: ['mirrorwall', 'sandbag', 'lockers', 'bench2'], meeting: ['bigplant', 'cabinet', 'cooler', 'plant'], canteen: ['vending', 'buffet', 'vending', 'cooler', 'plant'], foodcourt: ['buffet', 'buffet', 'bigplant', 'vending'],
@@ -66,7 +66,7 @@ export const EDGE = {
 };
 export const ITEMS = {
 	retail: ['goods', 'goods', 'produce', 'goods'], shop: ['goods', 'roundtable', 'foldtable', 'goods'], food: ['table', 'table', 'cafeset'], cafe: ['cafeset', 'cafeset', 'table'], clothes: ['clothes', 'foldtable', 'clothes', 'clothes'], barber: ['lounge', 'roundtable'], club: ['loungeset', 'piano', 'loungeset'],
-	bank: ['loungeset', 'desk', 'desk'], broker: ['officepod', 'desk'], medical: ['waitrow', 'hospitalbed', 'waitrow'], hotel: ['classicset', 'loungeset', 'plant'], guns: ['crates', 'gunwall'], dealer: ['loungeset', 'plant'], office: ['officepod', 'desk'], library: ['bookaisle', 'bookaisle', 'table', 'lounge'], gallery: ['bench2', 'bust', 'bench2'],
+	bank: ['loungeset'], broker: ['officepod', 'desk'], medical: ['waitrow', 'hospitalbed', 'waitrow'], hotel: ['classicset', 'loungeset', 'plant'], guns: ['crates', 'gunwall'], dealer: ['loungeset', 'plant'], office: ['officepod', 'desk'], library: ['bookaisle', 'bookaisle', 'table', 'lounge'], gallery: ['bench2', 'bust', 'bench2'],
 	pc: ['gamedesk'], house: ['loungeset', 'table'], lobby: ['loungeset'], gym: ['bench', 'bench', 'treadmill'], canteen: ['table'], foodcourt: ['table', 'cafeset'], lounge: ['loungeset', 'cafeset', 'pool'], exec: ['steeldesk', 'classicset'], unitB: ['loungeset', 'table', 'piano'], unitC: ['table', 'loungeset'], electronics: ['tvwall', 'washers', 'goods'], attic: ['steeldesk', 'classicchair', 'suitcase'], dorm: ['bench2', 'bench2', 'table'], study: ['carrel', 'carrel', 'lounge'],
 };
 // stands on the wall behind the counter, and next to the counter

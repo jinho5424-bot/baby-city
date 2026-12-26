@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 
 let seed = 1337;
+export const rndAt = v => v === undefined ? seed : (seed = v); // where the numbers are, or back to there: what is built in between leaves the rest of the town as it was
 export const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
 export const setSeed = s => { seed = s >>> 0; };
 

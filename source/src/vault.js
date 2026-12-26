@@ -8,8 +8,8 @@ import { kit, mat, slab, cyl } from './roomkit.js';
 
 export const CASH = 5000, BAR = 30000, BAG = 40, REFILL = 20 * 60e3; // dollars in a brick of notes and for a bar, bars one can carry, ms
 const KIND = { small: { cash: 100, gold: 40, drill: 9, stars: 4 }, big: { cash: 200, gold: 80, drill: 14, stars: 5 } };
-const PER_PILE = { cash: 100, gold: 40 }, TAKE = { cash: .035, gold: .1 }, SUIT = 3; // seconds for one brick or bar; seconds the flying suit needs for the door
-const R0 = 1.08, HY = 1.12, WALL = .35, PI = Math.PI;
+const PER_PILE = { cash: 100, gold: 40 }, TAKE = { cash: .035, gold: .1 }, SUIT = 3, SC = 1.4; // seconds for one brick or bar; seconds the flying suit needs for the door
+const R1 = 1.08, R0 = R1 * SC, HY = 1.56, WALL = .5, TOP = 3.7, PI = Math.PI; // the leaf is drawn with radius R1 and enlarged by SC; TOP: ceiling of the vault
 
 const face = (k, w, x, z, ry) => { // a wall of deposit boxes, front towards +z before turning
 	const q = kit().add('metal', slab(w, 2.3, .3), 0, 1.15, 0), nx = Math.round(w / .4), ny = 8;
@@ -28,18 +28,18 @@ export function createVault(c) {
 
 	// room: x and z around its middle; k: the kit of the room; g: its group; cx: where the middle is in the world
 	function build(b, { k, g, w, d, h, cx, solids, taken }) {
-		const big = w > 14, K = KIND[big ? 'big' : 'small'], x1 = w / 2, x0 = x1 - Math.min(big ? 7 : 5, w / 2 - 1.15), z1 = d / 2 - 2.5, z0 = z1 - (big ? 5 : Math.min(3.9, d - 6.3)), dx = (x0 + x1) / 2, vw = x1 - x0;
+		const big = b.floors > 9, K = KIND[big ? 'big' : 'small'], x1 = w / 2, x0 = x1 - Math.min(big ? 9 : 7, w / 2 - 1.15), z1 = d / 2 - 2.5, z0 = z1 - (big ? 6.4 : Math.min(4.6, d - 6.3)), dx = (x0 + x1) / 2, vw = x1 - x0;
 		// ---- steel front with a round hole, side and back wall
 		const s = new THREE.Shape([[-vw / 2, 0], [vw / 2, 0], [vw / 2, h], [-vw / 2, h]].map(p => new THREE.Vector2(...p))), hole = new THREE.Path(); hole.absarc(0, HY, R0, 0, PI * 2, true); s.holes.push(hole);
 		k.add('gloss:#7d868d', new THREE.ExtrudeGeometry(s, { depth: WALL, bevelEnabled: false, curveSegments: 40 }), dx, 0, z0);
 		k.add('gloss:#8b9399', slab(.2, h, z1 - z0 - .01), x0 + .1, h / 2, (z0 + z1) / 2 + .005).add('gloss:#8b9399', slab(vw, h, .2), dx, h / 2, z1 - .1);
-		k.add('chrome', new THREE.TorusGeometry(R0 + .07, .075, 10, 48), dx, HY, z0); for (let i = 0; i < 20; i++) { const a = i / 20 * PI * 2; if (Math.sin(a) > -.92) k.add('metal', cyl(.032, .032, .05, 8), dx + Math.cos(a) * (R0 + .24), HY + Math.sin(a) * (R0 + .24), z0 - .02, PI / 2); }
-		for (const q of [-1, 1]) k.add('gloss:#5d666d', slab(.12, h, .08), dx + q * (vw / 2 - .06), h / 2, z0 - .04); k.add('gloss:#d6a52a', slab(vw, .1, .03), dx, .05, z0 - .015).add('metal', slab(1.5, .03, WALL + .5), dx, .015, z0 + WALL / 2);
+		k.add('chrome', new THREE.TorusGeometry(R0 + .07, .075, 10, 48), dx, HY, z0); for (let i = 0; i < 20; i++) { const a = i / 20 * PI * 2; if (Math.sin(a) > -.86) k.add('metal', cyl(.032, .032, .05, 8), dx + Math.cos(a) * (R0 + .24), HY + Math.sin(a) * (R0 + .24), z0 - .02, PI / 2); }
+		for (const q of [-1, 1]) k.add('gloss:#5d666d', slab(.12, h, .08), dx + q * (vw / 2 - .06), h / 2, z0 - .04); k.add('gloss:#d6a52a', slab(vw, .1, .03), dx, .05, z0 - .015).add('metal', slab(2, .03, WALL + .6), dx, .015, z0 + WALL / 2).add('gold', slab(vw, .12, .06), dx, TOP + .5, z0 - .02).add('gloss:#efe6d3', slab(vw + .06, h - TOP - .55, .05), dx, (h + TOP + .55) / 2, z0 - .02).add('gloss:#c9cdd0', slab(vw - .3, .1, z1 - z0 - WALL), dx + .1, TOP + .05, (z0 + z1 + WALL) / 2);
 		face(k, vw - .5, dx, z1 - .36, PI); face(k, z1 - z0 - WALL - .75, x1 - .16, (z0 + WALL + z1 - .5) / 2, -PI / 2);
-		k.add('panel', slab(vw * .55, .03, .16), dx, h - .03, (z0 + z1) / 2 + .1);
+		for (const q of [-1, 1]) k.add('panel', slab(vw * .7, .03, .16), dx, TOP - .02, (z0 + z1) / 2 + .1 + q * .9);
 		const solid = (a, e, f, i, hh, kind = 'building') => { const q = { x0: cx + a, z0: e, x1: cx + f, z1: i, h: hh, kind }; solids.push(q); return q; };
-		solid(x0, z0, dx - .78, z0 + WALL, 9); solid(dx + .78, z0, x1, z0 + WALL, 9); solid(x0, z0, x0 + .2, z1, 9); solid(x0, z1 - .52, x1, z1, 9); solid(x1 - .32, z0, x1, z1, 9);
-		taken.push([x0 - .1, z0 - .1, x1, z1 + .1], [.8, z0 - 2.2, dx + 1.3, z0]);
+		solid(x0, z0, dx - 1.1, z0 + WALL, 9); solid(dx + 1.1, z0, x1, z0 + WALL, 9); solid(x0, z0, x0 + .2, z1, 9); solid(x0, z1 - .52, x1, z1, 9); solid(x1 - .32, z0, x1, z1, 9);
+		taken.push([x0 - .1, z0 - .1, x1, z1 + .1], [.8, z0 - 3, dx + 1.7, z0]);
 
 		// ---- what is in it
 		const rec = left(b), have = { cash: rec ? rec.c : K.cash, gold: rec ? rec.g : K.gold }, piles = [], M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), one = new V3(1, 1, 1);
@@ -60,13 +60,13 @@ export function createVault(c) {
 
 		// ---- the door: a steel plug on a hinge at its right, seen from outside; its wheel turns before it opens
 		const door = new THREE.Group(), leaf = kit(), wheel = new THREE.Group(), wk = kit();
-		leaf.add('metal', cyl(R0 - .01, R0 - .01, .16, 48), 0, 0, -.02, PI / 2).add('gloss:#99a2a8', cyl(R0 - .1, R0 - .1, .3, 48), 0, 0, .06, PI / 2).add('chrome', new THREE.TorusGeometry(R0 - .08, .035, 8, 48), 0, 0, -.1).add('gloss:#5d666d', new THREE.TorusGeometry(.62, .02, 8, 40), 0, 0, -.1).add('gold', cyl(.1, .1, .05, 24), -.45, .42, -.12, PI / 2).add('black', cyl(.07, .07, .02, 20), -.45, .42, -.15, PI / 2);
+		leaf.add('metal', cyl(R1 - .01, R1 - .01, .16, 48), 0, 0, -.02, PI / 2).add('gloss:#99a2a8', cyl(R1 - .1, R1 - .1, .3, 48), 0, 0, .06, PI / 2).add('chrome', new THREE.TorusGeometry(R1 - .08, .035, 8, 48), 0, 0, -.1).add('gloss:#5d666d', new THREE.TorusGeometry(.62, .02, 8, 40), 0, 0, -.1).add('gold', cyl(.1, .1, .05, 24), -.45, .42, -.12, PI / 2).add('black', cyl(.07, .07, .02, 20), -.45, .42, -.15, PI / 2);
 		for (let i = 0; i < 12; i++) { const a = i / 12 * PI * 2; leaf.add('chrome', cyl(.045, .045, .3, 10), Math.cos(a) * .92, Math.sin(a) * .92, .16, 0, 0, a + PI / 2).add('metal', cyl(.03, .03, .03, 8), Math.cos(a) * .8, Math.sin(a) * .8, -.105, PI / 2); }
-		for (const y of [-.5, .5]) leaf.add('gloss:#5d666d', slab(.42, .2, .16), R0 - .06, y, -.12).add('chrome', cyl(.07, .07, .34, 14), R0 + .1, y, -.1);
+		for (const y of [-.5, .5]) leaf.add('gloss:#5d666d', slab(.42, .2, .16), R1 - .06, y, -.12).add('chrome', cyl(.07, .07, .34, 14), R1 + .1, y, -.1);
 		wk.add('chrome', new THREE.TorusGeometry(.32, .028, 10, 36)).add('chrome', cyl(.09, .09, .12, 18), 0, 0, .03, PI / 2); for (let i = 0; i < 5; i++) { const a = i / 5 * PI * 2; wk.add('chrome', cyl(.018, .018, .34, 8), Math.cos(a) * .17, Math.sin(a) * .17, 0, 0, 0, a + PI / 2).add('black', cyl(.03, .03, .1, 10), Math.cos(a) * .32, Math.sin(a) * .32, -.05, PI / 2); }
-		wheel.add(wk.build()); wheel.position.set(0, 0, -.22); const lb = leaf.build(); lb.add(wheel); lb.position.x = -R0 - .1; door.add(lb); door.position.set(cx + dx + R0 + .1, HY, z0 + .02); g.add(door);
+		wheel.add(wk.build()); wheel.position.set(0, 0, -.22); const lb = leaf.build(); lb.add(wheel); lb.scale.setScalar(SC); lb.position.x = -R0 - .14; door.add(lb); door.position.set(cx + dx + R0 + .14, HY, z0 + .02); g.add(door);
 
-		cur = { b, K, big, piles, door, wheel, g, x: cx + dx, z: z0, st: rec ? 'open' : 'shut', t: 0, ang: rec ? 1.75 : 0, got: 0, rig: null, acc: 0, solids, plug: rec ? null : solid(dx - .8, z0 - .12, dx + .8, z0 + WALL, 9) };
+		cur = { b, K, big, lo: x0, piles, door, wheel, g, x: cx + dx, z: z0, st: rec ? 'open' : 'shut', t: 0, ang: rec ? 1.75 : 0, got: 0, rig: null, acc: 0, solids, plug: rec ? null : solid(dx - 1.12, z0 - .16, dx + 1.12, z0 + WALL, 9) };
 		door.rotation.y = -cur.ang; return cur;
 	}
 	const need = () => c.suitOn?.() ? SUIT : cur.K.drill;
@@ -78,7 +78,7 @@ export function createVault(c) {
 		ring(); cur.st = 'drill'; cur.t = 0; cur.need = need(); if (c.suitOn?.()) return;
 		const r = cur.rig = new THREE.Group(), q = kit().add('gloss:#e6ab1e', slab(.24, .24, .34), 0, 0, -.42).add('black', cyl(.07, .09, .16, 14), 0, 0, -.18, PI / 2).add('black', slab(.06, .2, .1), 0, -.2, -.5).add('screen', slab(.12, .08, .01), 0, .06, -.595); // drill, held by three legs
 		for (const a of [.5, PI - .5, -PI / 2]) q.add('metal', cyl(.018, .018, .5, 8), Math.cos(a) * .2, Math.sin(a) * .2, -.2, PI / 2 - Math.sin(a) * .5, 0, Math.cos(a) * .5).add('black', cyl(.05, .05, .02, 12), Math.cos(a) * .3, Math.sin(a) * .3, .03, PI / 2);
-		cur.bit = kit().add('chrome', cyl(.03, .012, .2, 6), 0, 0, 0, -PI / 2).build(); r.add(q.build(), cur.bit); r.position.set(cur.x - .5, HY - .1, cur.z - .16); cur.g.add(r);
+		cur.bit = kit().add('chrome', cyl(.03, .012, .2, 6), 0, 0, 0, -PI / 2).build(); r.add(q.build(), cur.bit); r.scale.setScalar(1.25); r.position.set(cur.x - .7, HY - .1, cur.z - .26); cur.g.add(r);
 	}
 	function open(blown) {
 		if (cur.rig) { cur.g.remove(cur.rig); cur.rig.traverse(o => o.geometry?.dispose()); cur.rig = null; }
@@ -109,8 +109,8 @@ export function createVault(c) {
 		if (!cur || p.dead) return '';
 		if (alarm) for (const e of room.people) e.handsUp = 1;
 		if (cur.st === 'drill') {
-			cur.t += dt; const at = new V3(cur.x - .5, HY - .1, cur.z - .05);
-			if (cur.rig) { cur.bit.rotation.z += dt * 40; cur.rig.position.x = cur.x - .5 + Math.sin(game.time * 90) * .004; }
+			cur.t += dt; const at = new V3(cur.x - .7, HY - .1, cur.z - .14);
+			if (cur.rig) { cur.bit.rotation.z += dt * 40; cur.rig.position.x = cur.x - .7 + Math.sin(game.time * 90) * .004; }
 			if (Math.random() < dt * 26) c.boom.spark(at, new V3((Math.random() - .5) * 3, Math.random() * 2.5, -1 - Math.random() * 3), 0xffc070);
 			if (Math.random() < dt * 2.5) c.boom.smoke(at.clone(), 0x8a857c, .35, 1.2);
 			if ((cur.hum = (cur.hum || 0) - dt) <= 0) { cur.hum = .12; c.tone(150 + Math.random() * 25 + cur.t * 4, .14, 'sawtooth', .025); }
@@ -122,7 +122,7 @@ export function createVault(c) {
 			if (cur.full > game.time - .2) return `가방이 가득 찼어요 · 금괴 ${BAG}개`;
 			return '';
 		}
-		if (Math.hypot(p.pos.x - cur.x, p.pos.z - cur.z + .9) < 1.7 && p.pos.z < cur.z + .1) { if (F) { start(); return ''; } return `<kbd>F</kbd> 금고 뚫기 · ${need()}초`; }
+		if (Math.hypot(p.pos.x - cur.x, p.pos.z - cur.z + 1) < 2 && p.pos.z < cur.z + .1) { if (F) { start(); return ''; } return `<kbd>F</kbd> 금고 뚫기 · ${need()}초`; }
 		return '';
 	}
 	function sell() {

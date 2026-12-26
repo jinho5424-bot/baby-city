@@ -10,6 +10,7 @@ import { inSpace } from './space.js';
 import { topOf, rayParts } from './hitbox.js';
 import { partsOf, softNear } from './shapes.js';
 import { buildRegions } from './regions.js';
+import { bankFront } from './bankfront.js';
 import { buildStations } from './stations.js';
 import * as SF from './surface.js';
 import { dress, WALLS, FRAME_COLOURS, windowGeo, barsGeo, windowGlass, shopInside, shopTag, shopSub, nameHash, doorParts } from './facade.js';
@@ -388,6 +389,8 @@ export async function buildWorld(scene, env) {
 		world.buildings.push(r); if (CLOTHES_SHOPS.includes(r.name)) world.clothesShops.push(r.door); return r;
 	}
 	const signs = [];
+	// goes through the motions of building something without leaving a trace: it only uses up the same random numbers
+	function unseen(fn) { const L = [world.solids, world.buildings, world.clothesShops, world.panes ||= [], world.walls, winFrames, winGlass, winKind, winLit, signs], n = L.map(q => q.length), add = B.add; B.add = () => { }; try { fn(); } finally { B.add = add; L.forEach((q, i) => { q.length = n[i]; }); } }
 	let lotKind = ''; // the kind of lot being built, kept on each building
 	function sign(text, x, y, z, ry, w = 6, bg = '#1d2a2a', fg = '#f4e7c0', shop = false) {
 		signs.push({ text, x, y, z, ry, w, bg, fg, shop });
@@ -411,7 +414,12 @@ export async function buildWorld(scene, env) {
 		const fr = [[cx, z1, 0], [cx, z0, Math.PI], [x1, cz, Math.PI / 2], [x0, cz, -Math.PI / 2]][front];
 		const nx = Math.sin(fr[2]), nz = Math.cos(fr[2]);
 		const rec = enterable({ name: name || shop || (roof === 'gable' ? '주택' : '빌라'), type: type || (shop ? 'shop' : roof === 'gable' ? 'house' : 'lobby'), x0, z0, x1, z1, front, roof: sol.exit, floors, fh, special: lotKind, sign: !!shop, skin });
-		if (shop) {
+		if (shop === '은행') { // a grand front of its own (bankfront.js)
+			const ry = fr[2], c = Math.cos(ry), s = Math.sin(ry), len = front < 2 ? x1 - x0 : z1 - z0, wide = Math.min(len - 2.4, 31); rec.grand = true;
+			const q = bankFront((key, g, tint, own) => { g = g.index ? g.ni() : g; g.rotateY(ry); g.translate(fr[0], y0, fr[1]); B.add(key, own ? g : worldUV(g, WALLS[key] || 3), tint); }, { len, top: h, wide, columns: wide > 25 ? 10 : 8, tag: shopTag(shop, x0, z0, 1.9),
+				solid: (a, o, b, e, hh, kind) => solid(fr[0] + a * c + o * s, fr[1] - a * s + o * c, fr[0] + b * c + e * s, fr[1] - b * s + e * c, hh, kind), plant: (a, y, o) => { for (const t of [0, 2, 4]) addInst('bush', fr[0] + a * c + o * s + Math.cos(t) * .18, y0 + y, fr[1] - a * s + o * c + Math.sin(t) * .18, t, .42); } });
+			sign(rec.title, fr[0] + nx * (q.out + .06), y0 + q.sign, fr[1] + nz * (q.out + .06), ry, 7, '#f0e8d8', '#6a4a1c');
+		} else if (shop) {
 			shopDoor(fr[0] + nx * .1, fr[1] + nz * .1, fr[2]);
 			// storefront glazing + awning + sign
 			const len = front < 2 ? x1 - x0 : z1 - z0;
@@ -474,9 +482,12 @@ export async function buildWorld(scene, env) {
 	function shopRow(L, z0, names, front, back = false, xStart = null) {
 		const xs = xStart ?? L.x0 + 1, n = names.length, span = (L.x1 - 1 - xs) / n;
 		names.forEach((nm, m) => {
-			const x0 = xs + m * span, x1 = x0 + span - 1.2;
-			const b = building({ x0, z0, x1, z1: z0 + 11, floors: 1 + (rnd() * 4 | 0), color: pick(LOOK[lotKind]?.walls || facadeColors), mat: rnd() > .6 ? 'brick' : 'plaster', shop: nm, front: back ? 0 : front, awning: pick([0x2f5d62, 0x8a3b2e, 0x3b4f8a, 0x1d7a46, 0x6a4a20, 0x6a2030]), lit: .6 });
-			if (nm === '편의점') world.stores.push(b.door);
+			const x0 = xs + m * span, x1 = x0 + span - 1.2, bank = nm === '은행', make = () => building({ x0, z0, x1, z1: z0 + 11, floors: 1 + (rnd() * 4 | 0), color: pick(LOOK[lotKind]?.walls || facadeColors), mat: rnd() > .6 ? 'brick' : 'plaster', shop: nm, front: back ? 0 : front, awning: pick([0x2f5d62, 0x8a3b2e, 0x3b4f8a, 0x1d7a46, 0x6a4a20, 0x6a2030]), lit: .6 });
+			if (bank || names[m + 1] === '은행') { // a bank takes the shop beside it as well and faces the main street
+				unseen(make); if (!bank) return; const at = T.rndAt(), z = back ? z0 : z0 + 1.4;
+				building({ x0: m ? x0 - span : x0, z0: z, x1, z1: z + (back ? 9.6 : 11.6), floors: 3, fh: 4.4, color: '#e9dfcc', mat: 'stone', shop: nm, front: back ? 0 : 1, lit: .6 }); T.rndAt(at); return;
+			}
+			const b = make(); if (nm === '편의점') world.stores.push(b.door);
 		});
 	}
 	world.stores = []; world.clothesShops = [];

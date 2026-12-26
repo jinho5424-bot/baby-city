@@ -120,7 +120,7 @@ export function dressCity({ B, boxAt, addInst, solid, rnd, RX, RZ, ROAD, CURB },
 	const lenOf = (b, f) => f < 2 ? b.x1 - b.x0 : b.z1 - b.z0;
 	const isFree = (b, f) => { const [x, z] = wallAt(b, f, .5, 1.1); return !world.solids.some(s => s.kind === 'building' && x > s.x0 - .2 && x < s.x1 + .2 && z > s.z0 - .2 && z < s.z1 + .2); };
 	for (const b of world.buildings) {
-		if (!b.floors || b.type === 'church') continue;
+		if (!b.floors || b.type === 'church' || b.grand) continue;
 		const N = b.floors, fh = b.fh, front = b.front, len = lenOf(b, front), P = plan(b), low = N < 9, old = ['commercial', 'homes', 'market', 'mall', 'plaza', 'civic', 'garage'].includes(b.special), h = N * fh, seed = seedOf(b);
 		const sides = [0, 1, 2, 3].filter(f => f !== front && isFree(b, f));
 		if (low && N > 1 && P.some(q => q.sign)) { // one sign per tenant: over their windows, and a stack of boxes sticking out at the corner
