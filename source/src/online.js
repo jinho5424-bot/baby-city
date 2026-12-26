@@ -19,10 +19,11 @@ import { raise } from './wheelie.js';
 
 export const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
 const QB = typeof location !== 'undefined' && new URLSearchParams(location.search).get('broker');
-if (QB) BROKERS.unshift(QB);
+if (QB) BROKERS.splice(0, BROKERS.length, QB);
 const ROOT = 'eungaecity/v2/';
 const SEND_HZ = 8, TIMEOUT = 7, MAX_REMOTE = 24;
 export const SERVERS = 3; // all in the same world (one ban list, ranking, time and weather), but only players on the same server meet
+const DEAF = 7000; // ms without an echo
 const HERE = 20, GONE = 50; // seconds: how often a player says which server they are on, and how long that is believed
 const V3 = THREE.Vector3;
 const r2 = v => Math.round(v * 100) / 100;
@@ -46,23 +47,26 @@ export function createOnline(ctx) {
 	const id = Math.random().toString(36).slice(2, 10);
 	const remotes = new Map();
 	const games = new Set(); // extra topics for the members of one game (bounty target, soldiers, islanders)
-	let cli = null, root = '', base = '', room = '', server = 0, hereT = 0, askT = 0, name = '', sendT = 0, status = 'off', lastErr = '';
-	const pid = browserId();
+	let links = [], chain = Promise.resolve(), seq = 0, ways = [], wayT = 0, ticked = 0, root = '', base = '', room = '', server = 0, hereT = 0, askT = 0, name = '', sendT = 0, status = 'off', lastErr = '';
+	const pid = browserId(), kept = new Map(); // kept: the retained messages of this session, topic -> message
+	const online = () => status === 'on' && links.some(L => L.up);
 	const bans = new Map(), pidOf = new Map(); // pid -> { b, t, n }, session id -> pid
 	try { for (const [u, v] of Object.entries(JSON.parse(store.get(BAN_KEY)) || {})) if (PID_RE.test(u) && v && Number.isFinite(v.t)) bans.set(u, v); } catch { }
-	let banSeen = new Set(), attempt = 0, errShown = false, staleBan = false; // staleBan: the room may still hold a ban of this browser that has been lifted here
+	let attempt = 0, errShown = false, staleBan = false; // staleBan: the room may still hold a ban of this browser that has been lifted here
 	const isBanned = u => !!bans.get(u)?.b;
 	// who is on which server: everyone says it on <room>/n, whatever server they are on. Browser id -> { n: name, v: server, t: when we heard it }
 	const crowd = new Map();
 	const srv = v => Number.isInteger(+v) && +v >= 1 && +v <= SERVERS ? +v : 1;
 	const there = () => { const now = performance.now(); for (const [u, q] of crowd) if (now - q.t > GONE * 1000) crowd.delete(u); return crowd; };
-	function onHere(m) {
-		if (m.q) { if (cli && !askT) askT = .1 + Math.random() * .9; return; } // somebody wants to see the list; not all at once
+	function onHere(m, k) {
+		if (m.q) { if (online() && !askT) askT = .1 + Math.random() * .9; return; } // somebody wants to see the list; not all at once
 		if (!PID_RE.test(m.u || '') || m.u === pid || isBanned(m.u)) return;
-		if (m.v) crowd.set(m.u, { n: String(m.n || '???').slice(0, 12), v: srv(m.v), t: performance.now() }); else crowd.delete(m.u);
-		ctx.onCrowd?.(m.u);
+		const now = performance.now(), was = crowd.get(m.u); if (!m.v) { if (!crowd.delete(m.u)) return; }
+		else crowd.set(m.u, { n: String(m.n || '???').slice(0, 12), v: srv(m.v), t: now, b: Array.isArray(m.b) ? m.b.filter(x => x >= 0 && x < BROKERS.length) : null, h: { ...was?.h, [k]: now }, away: !!m.a, ver: String(m.g || '').slice(0, 12) });
+		wayT = 0; ctx.onCrowd?.(m.u);
 	}
-	const sayHere = v => pub(cli, root + 'n', { u: pid, n: name, v });
+	const sayHere = () => pub(root + 'n', { u: pid, n: name, v: server, b: good().map(L => L.k), a: document.hidden ? 1 : undefined, g: ctx.version, i: id });
+	document.addEventListener('visibilitychange', () => { if (online()) { hereT = HERE; sayHere(); } }); // a phone in the pocket stops the game: friends see that
 	// This browser may not play at all, online or offline. It stays quiet until the password is in, because a lifted ban can't be read before that.
 	const blocked = () => isBanned(pid) && door.open && !ctx.isAdmin?.();
 	const netError = text => { if (!errShown) { errShown = true; ctx.onNetError?.(text); } };
@@ -132,26 +136,25 @@ export function createOnline(ctx) {
 
 	function applyBan(u, m) {
 		if (!PID_RE.test(u) || !Number.isFinite(m.t)) return;
-		banSeen.add(u);
 		const cur = bans.get(u); if (cur && cur.t >= m.t) { if (u === pid && m.b && !cur.b) staleBan = true; return; }
 		bans.set(u, { b: m.b ? 1 : 0, t: m.t, n: String(m.n || '').slice(0, 12) });
 		store.set(BAN_KEY, JSON.stringify(Object.fromEntries(bans)));
 		if (u === pid) ctx.onBlocked?.();
 		if (!m.b) return;
-		if (u === pid) { if (cli) checkSelf(); }
+		if (u === pid) { if (links.length) checkSelf(); }
 		else for (const r of [...remotes.values()]) if (pidOf.get(r.id) === u) { ctx.onChat?.(`🌐 ${r.name}님이 나갔습니다`); dropRemote(r); }
 	}
 	function setBan(u, n, b) {
-		if (!cli || !ctx.isAdmin?.() || !PID_RE.test(u || '')) return false;
+		if (!online() || !ctx.isAdmin?.() || !PID_RE.test(u || '')) return false;
 		const m = { b: b ? 1 : 0, t: Math.max(Date.now(), (bans.get(u)?.t || 0) + 1), n };
-		pub(cli, root + 'b/' + u, m, true); applyBan(u, m);
+		pubKept(root + 'b/' + u, m); applyBan(u, m);
 		return true;
 	}
 	// a banned player only ever sees an ordinary network error; admins can't be locked out
 	function checkSelf() {
 		if (!isBanned(pid)) return;
 		if (ctx.isAdmin?.()) { setBan(pid, name, false); return; }
-		const c = cli; cli = null; c?.close();
+		closeAll();
 		for (const r of [...remotes.values()]) dropRemote(r);
 		status = 'lost'; netError('연결이 끊겼습니다 · 다시 접속 중…'); ctx.onStatus?.();
 	}
@@ -165,91 +168,149 @@ export function createOnline(ctx) {
 		await recheck(rm);
 	}
 
+	// ---------------------------------------------------------------- brokers
+	// Players used to stop at the first broker that answered, and two who reached different ones never met. Now every game is connected to all it can
+	// reach and listens to all of them, but sends the fast messages (`fast`) only where they are needed: on the first broker it has, and on another one
+	// for everybody who does not have that. Each message of a player carries a number (z), so whatever arrives twice counts once.
+	const up = () => links.filter(L => L.up);
+	const good = () => { const L = up(), q = L.filter(l => l.ok); return q.length ? q : L; }; // the ones that also gave our own words back
+	const say = (L, topic, bytes, retain) => L.c.publish(topic, bytes, retain);
 	// encrypt, then publish; the chain keeps messages in the order they were sent
-	function pub(c, topic, obj, retain) { c.out = (c.out || Promise.resolve()).then(() => door.seal(topic, obj)).then(b => c.publish(topic, b, retain)).catch(e => console.warn(e)); }
+	function pub(topic, obj, { fast, retain, only } = {}) { const S_ = links; chain = chain.then(() => door.seal(topic, obj)).then(b => { for (const L of only ? [only] : fast ? route(S_) : S_) if (L.up || only) say(L, topic, b, retain); }).catch(e => console.warn(e)); }
+	const pubFast = (topic, m) => pub(topic, { ...m, z: ++seq }, { fast: true });
+	function pubKept(topic, obj) { kept.set(topic, obj); pub(topic, obj, { retain: true }); } // again on a broker that comes up later
+	function reach() { // which brokers the fast messages go to
+		there(); const mine = good().map(L => L.k); ways = mine.slice(0, 1); wayT = .5; if (!mine.length) return;
+		const now = performance.now(), need = has => { if (has.length && !has.some(k => ways.includes(k))) { const k = mine.find(k => has.includes(k)); if (k !== undefined) ways.push(k); } };
+		const late = h => BROKERS.map((_, k) => k).filter(k => now - (h?.[k] ?? -1e9) < 30e3); // versions before this one do not say where they are connected: where we heard them
+		for (const q of crowd.values()) if (q.v === server) need(q.b || late(q.h));
+		for (const r of remotes.values()) if (!crowd.get(pidOf.get(r.id))?.b) need(late(r.h));
+	}
+	const route = L => L.filter(q => { const on = ways.includes(q.k); if (on && q.up && !q.sent) q.sent = performance.now(); return on; });
+	const last = new Map(); // session id -> { s: number of the newest state, e: numbers of the other messages }
+	function twice(m, state) {
+		if (!Number.isFinite(m.z)) return false; // an older version, which is on one broker only
+		let q = last.get(m.i); if (!q) { if (last.size > 300) last.delete(last.keys().next().value); last.set(m.i, q = { s: 0, e: new Set(), bye: 0 }); }
+		if (m.z <= q.bye) return true;
+		if (state) { if (m.z <= q.s) return true; q.s = m.z; return false; }
+		if (q.e.has(m.z)) return true; q.e.add(m.z); if (q.e.size > 600) q.e.delete(q.e.values().next().value); if (m.t === 'bye') q.bye = m.z; return false;
+	}
 
 	async function connect(nm, rm, sv = 1) {
 		leave(true);
 		const my = ++attempt;
 		await door.ready;
 		if (my !== attempt) return false;
-		const stale = () => my !== attempt || status !== 'connecting';
 		name = (nm || '').trim().slice(0, 12) || '플레이어' + id.slice(0, 3); room = cleanRoom(rm); server = srv(sv);
 		status = 'connecting'; ctx.onStatus?.();
 		const top = ROOT + await door.topic(room) + '/';
-		if (stale()) return false;
-		root = top; const at = base = server > 1 ? root + 'v' + server + '/' : root; // the first server is where versions without servers play
+		if (my !== attempt || status !== 'connecting') return false;
+		if (root !== top) kept.clear();
+		root = top; base = server > 1 ? root + 'v' + server + '/' : root; // the first server is where versions without servers play
 		if (blocked()) { status = 'fail'; netError('온라인에 접속하지 못했습니다'); ctx.onStatus?.(); return false; } // recheck() notices when the ban is lifted
-		for (const url of BROKERS) {
-			const c = new Mqtt(url, { clientId: 'ec-' + id + '-' + Math.random().toString(36).slice(2, 6), will: { topic: at + 'e', payload: await door.seal(at + 'e', { i: id, t: 'bye' }) } });
-			try { await c.connect(); } catch (e) { lastErr = e.message; continue; }
-			if (stale()) { c.close(); return false; } // left while connecting
-			banSeen = new Set();
-			let inbox = Promise.resolve();
-			c.onmessage = (topic, bytes) => { const m = door.unseal(topic, bytes); inbox = inbox.then(async () => receive(topic, await m)).catch(e => console.warn(e)); };
-			const receive = (topic, m) => {
-				if (!m) return;
-				if (topic.startsWith(root + 'b/')) { applyBan(topic.slice(root.length + 2), m); return; }
-				if (topic.startsWith(root + 'r/')) { ctx.onRank?.(topic.slice(root.length + 2), m); return; }
-				if (topic === root + 'w') { ctx.onWorld?.(m); return; }
-				if (topic === root + 'n') { onHere(m); return; }
-				if (topic.startsWith(root + 'm/' + pid + '/')) { ctx.onMail?.(topic.slice(root.length + pid.length + 3), m); return; }
-				if (cli !== c || m.i === id) return;
-				if (m.u) pidOf.set(m.i, m.u);
-				if (isBanned(pidOf.get(m.i))) return;
-				if (/^(chat|dm|cinv)$/.test(m.t) && ctx.muted?.(pidOf.get(m.i))) return;
-				if (topic.endsWith('/s')) onState(m); else if (topic.startsWith(at + 'g/')) ctx.onGame?.(topic.slice(at.length + 2), m); else onEvent(m);
-			};
-			c.onclose = () => { if (cli === c) { cli = null; status = 'lost'; for (const r of [...remotes.values()]) dropRemote(r); netError('연결이 끊겼습니다 · 다시 접속 중…'); ctx.onStatus?.(); } };
-			// read the ban list before showing up in the room
-			c.subscribe(root + 'b/+'); c.subscribe(root + 'w');
-			const until = performance.now() + 800;
-			while (performance.now() < until && !(banSeen.has(pid))) await sleep(50);
-			if (stale()) { c.close(); return false; }
-			if (!c.connected) { lastErr = 'closed'; continue; }
-			if (isBanned(pid) && !ctx.isAdmin?.()) { c.close(); break; }
-			if (staleBan) { staleBan = false; pub(c, root + 'b/' + pid, bans.get(pid), true); }
-			cli = c; errShown = false; checkSelf();
-			c.subscribe(at + 's'); c.subscribe(at + 'e'); c.subscribe(root + 'r/+'); c.subscribe(root + 'n'); c.subscribe(root + 'm/' + pid + '/+'); for (const g of games) c.subscribe(at + 'g/' + g);
-			hereT = askT = 0; pub(c, root + 'n', { q: 1 });
-			// public brokers may forget retained messages: admins put missing entries back
-			setTimeout(() => { if (cli === c && ctx.isAdmin?.()) for (const [u, v] of bans) if (!banSeen.has(u)) pub(c, root + 'b/' + u, v, true); }, 4000);
-			status = 'on'; ctx.onStatus?.();
-			onSince = performance.now(); ctx.onChat?.(`🌐 ${server}서버에 접속했습니다 · 채팅은 폰에서 (키보드: Enter)`);
-			sendT = 0;
-			return true;
-		}
-		status = 'fail'; netError('온라인에 접속하지 못했습니다'); ctx.onStatus?.();
+		links = BROKERS.map((url, k) => ({ url, k, up: false, wait: 4, seen: new Map(), sent: 0 }));
+		const first = await new Promise(done => { let n = links.length; for (const L of links) open(L, my).then(ok => { if (ok) done(true); else if (!--n) done(false); }); });
+		if (first) return true;
+		if (my !== attempt || status !== 'connecting') return false;
+		links = []; attempt++; status = 'fail'; netError('온라인에 접속하지 못했습니다'); ctx.onStatus?.();
 		return false;
 	}
-	// read this browser's own ban without joining: for offline players, and to notice a lifted ban. true when the server was reached
+	// one broker; true once we are in the room there. It is tried again for as long as this connection lasts.
+	async function open(L, my) {
+		const c = L.c = new Mqtt(L.url, { clientId: 'ec-' + id + '-' + Math.random().toString(36).slice(2, 6) }), at = base, stale = () => my !== attempt || L.c !== c;
+		const again = () => { if (stale() || L.timer) return; if (L.upAt && performance.now() - L.upAt > 30e3) L.wait = 4; L.upAt = 0; L.timer = setTimeout(() => { L.timer = 0; if (!stale()) open(L, my); }, L.wait * 1000); L.wait = Math.min(60, L.wait * 2); };
+		L.up = L.ok = false; L.sent = L.echo = 0; L.seen = new Map();
+		try { await c.connect(); } catch (e) { lastErr = e.message; again(); return false; }
+		if (stale()) { c.close(); return false; } // left while connecting
+		let inbox = Promise.resolve();
+		c.onmessage = (topic, bytes) => { const m = door.unseal(topic, bytes); inbox = inbox.then(async () => receive(topic, await m)).catch(e => console.warn(e)); };
+		const receive = (topic, m) => {
+			if (!m || stale()) return;
+			if (/^\/[brw](\/|$)/.test(topic.slice(root.length - 1))) L.seen.set(topic, Math.max(L.seen.get(topic) || 0, +m.t || 0));
+			if (topic.startsWith(root + 'b/')) { applyBan(topic.slice(root.length + 2), m); return; }
+			if (topic.startsWith(root + 'r/')) { ctx.onRank?.(topic.slice(root.length + 2), m); return; }
+			if (topic === root + 'w') { ctx.onWorld?.(m); return; }
+			if (topic === root + 'n') { if (m.i !== id) onHere(m, L.k); else { L.echo = performance.now(); if (!L.ok && L.up) { L.ok = true; hereT = wayT = 0; } } return; }
+			if (topic.startsWith(root + 'm/' + pid + '/')) { ctx.onMail?.(topic.slice(root.length + pid.length + 3), m); return; }
+			if (m.i === id) { L.echo = performance.now(); return; }
+			const state = topic.endsWith('/s');
+			if (!L.up || !m.i || twice(m, state)) return;
+			if (m.u) pidOf.set(m.i, m.u);
+			if (isBanned(pidOf.get(m.i))) return;
+			if (/^(chat|dm|cinv)$/.test(m.t) && ctx.muted?.(pidOf.get(m.i))) return;
+			if (state) { onState(m); const r = remotes.get(m.i); if (r) (r.h ||= {})[L.k] = performance.now(); } else if (topic.startsWith(at + 'g/')) ctx.onGame?.(topic.slice(at.length + 2), m); else onEvent(m);
+		};
+		c.onclose = () => { if (stale()) return; L.up = false; again(); changedLinks(); };
+		// read the ban list before showing up in the room
+		c.subscribe(root + 'b/+'); c.subscribe(root + 'w');
+		const until = performance.now() + 800;
+		while (performance.now() < until && !L.seen.has(root + 'b/' + pid)) await sleep(50);
+		if (stale()) { c.close(); return false; }
+		if (!c.connected) { lastErr = 'closed'; again(); return false; }
+		if (isBanned(pid) && !ctx.isAdmin?.()) { checkSelf(); return false; }
+		if (staleBan) { staleBan = false; pubKept(root + 'b/' + pid, bans.get(pid)); pub(root + 'b/' + pid, bans.get(pid), { retain: true, only: L }); }
+		L.up = true; L.upAt = performance.now();
+		c.subscribe(at + 's'); c.subscribe(at + 'e'); c.subscribe(root + 'r/+'); c.subscribe(root + 'n'); c.subscribe(root + 'm/' + pid + '/+'); for (const g of games) c.subscribe(at + 'g/' + g);
+		// public brokers may forget retained messages, and one that was away missed them: put back what is newer here; admins do it for every ban
+		setTimeout(() => {
+			if (stale() || !L.up) return;
+			const old = (t, m) => !((L.seen.get(t) || 0) >= (m.t || Infinity));
+			if (ctx.isAdmin?.()) for (const [u, v] of bans) if (old(root + 'b/' + u, v)) pub(root + 'b/' + u, v, { retain: true, only: L });
+			for (const [t, m] of kept) if (old(t, m)) pub(t, m, { retain: true, only: L });
+		}, 4000);
+		changedLinks(); pub(root + 'n', { q: 1, i: id }, { only: L }); checkSelf();
+		return my === attempt;
+	}
+	// a broker came or went: we are online as long as one is left
+	function changedLinks() {
+		const n = up().length; reach();
+		if (n && status !== 'on') {
+			errShown = false; status = 'on'; ctx.onStatus?.();
+			onSince = ticked = performance.now(); ctx.onChat?.(`🌐 ${server}서버에 접속했습니다 · 채팅은 폰에서 (키보드: Enter)`);
+			sendT = 0;
+		} else if (!n && status === 'on') { status = 'lost'; for (const r of [...remotes.values()]) dropRemote(r); netError('연결이 끊겼습니다 · 다시 접속 중…'); ctx.onStatus?.(); return; }
+		if (n) hereT = 0;
+	}
+	// read this browser's own ban without joining: for offline players, and to notice a lifted ban. true when a broker was reached
 	async function recheck(rm) {
 		await door.ready;
-		if (cli || !door.open) return false;
-		const top = ROOT + await door.topic(cleanRoom(rm)) + '/', topic = top + 'b/' + pid, list = top + 'n';
-		for (const url of BROKERS) {
+		if (online() || !door.open) return false;
+		const top = ROOT + await door.topic(cleanRoom(rm)) + '/', topic = top + 'b/' + pid, list = top + 'n', lift = staleBan;
+		const got = await Promise.all(BROKERS.map(async (url, k) => {
 			const c = new Mqtt(url, { clientId: 'eb-' + Math.random().toString(36).slice(2, 12) });
-			try { await c.connect(); } catch { continue; }
-			c.onmessage = async (t, bytes) => { const m = (t === topic || t === list) && await door.unseal(t, bytes); if (m) t === list ? onHere(m) : applyBan(pid, m); };
-			c.subscribe(topic); c.subscribe(list); pub(c, list, { q: 1 }); await sleep(2000);
-			if (staleBan) { staleBan = false; pub(c, topic, bans.get(pid), true); await sleep(600); }
+			try { await c.connect(); } catch { return false; }
+			c.onmessage = async (t, bytes) => { const m = (t === topic || t === list) && await door.unseal(t, bytes); if (m) t === list ? onHere(m, k) : applyBan(pid, m); };
+			c.subscribe(topic); c.subscribe(list); c.publish(list, await door.seal(list, { q: 1 })); await sleep(2000);
+			if (staleBan || lift) { c.publish(topic, await door.seal(topic, bans.get(pid)), true); await sleep(600); }
 			c.close();
 			return true;
-		}
-		return false;
+		}));
+		if (got.some(Boolean)) staleBan = false;
+		return got.some(Boolean);
 	}
+	function closeAll() { const L = links; attempt++; links = []; ways = []; for (const q of L) { clearTimeout(q.timer); q.up = false; } setTimeout(() => { for (const q of L) q.c?.close(); }, 100); }
 	function leave(silent) {
-		if (cli) { emit({ t: 'bye' }); sayHere(0); const c = cli; cli = null; setTimeout(() => c.close(), 100); }
+		if (links.length) {
+			if (online()) { const L = up(), e = base + 'e', n = root + 'n', bye = { i: id, n: name, t: 'bye', z: ++seq }; chain = chain.then(async () => { for (const [t, m] of [[e, bye], [n, { u: pid, n: name, v: 0 }]]) { const b = await door.seal(t, m); for (const q of L) say(q, t, b); } }).catch(() => { }); }
+			closeAll();
+		}
 		for (const r of [...remotes.values()]) dropRemote(r);
 		if (status !== 'off' && !silent) ctx.onChat?.('🌐 오프라인으로 전환했습니다');
 		status = 'off'; ctx.onStatus?.();
 	}
-	function emit(ev) { if (cli) pub(cli, base + 'e', { i: id, n: name, ...ev }); }
+	function emit(ev) { if (online()) pubFast(base + 'e', { i: id, n: name, ...ev }); }
 
 	function update(dt) {
-		if (!cli) return;
+		if (!online()) return;
 		const now = performance.now();
-		if ((hereT -= dt) <= 0 || askT > 0 && (askT -= dt) <= 0) { hereT = HERE; askT = 0; sayHere(server); }
+		if (now - ticked > 2500) { for (const L of links) L.sent = 0; for (const r of remotes.values()) r.last = now; hereT = 0; } ticked = now; // the game stood still (a phone in the pocket): nobody else is to blame
+		if ((hereT -= dt) <= 0 || askT > 0 && (askT -= dt) <= 0) { hereT = HERE; askT = 0; sayHere(); }
+		if ((wayT -= dt) <= 0) {
+			reach();
+			// our own messages come back from the broker; when they stop, the line is dead, long before the socket notices
+			for (const L of links) if (!ways.includes(L.k)) L.sent = 0; else if (L.up && L.sent && now - Math.max(L.sent, L.echo) > DEAF) L.c.dead();
+			if (!online()) return;
+		}
 		// send own state
 		if ((sendT -= dt) <= 0) {
 			sendT = 1 / (ctx.carrying?.() ? 14 : SEND_HZ); // smoother for the people in the car
@@ -259,7 +320,7 @@ export function createOnline(ctx) {
 			if (L.x) Object.assign(m, L.x);
 			if (L.car) m.c = { t: L.car.type, col: L.car.color, sr: L.car.siren ? 1 : 0, a: r2(L.car.a), vf: r2(L.car.vf), st: r2(L.car.steer || 0), lt: L.car.lamp, wh: L.car.wh > .01 ? r2(L.car.wh) : undefined }; if (L.car?.pedal) m.c.th = 1;
 			if (ctx.carrying?.()) m.tm = Math.round(now) / 1000;
-			pub(cli, base + 's', m);
+			pubFast(base + 's', m);
 		}
 		// animate remotes
 		const cam = ctx.camera.position, riding = [];
@@ -336,30 +397,32 @@ export function createOnline(ctx) {
 	return {
 		id, connect, leave, update, rayHit, recheck, relink,
 		get blocked() { return blocked(); },
-		get on() { return !!cli; }, get status() { return status; }, get room() { return room; }, get server() { return server; },
+		get on() { return online(); }, get status() { return status; }, get room() { return room; }, get server() { return server; },
 		// how many play on a server; on our own one the players in sight count too, because older versions do not say where they are
-		count: v => { const n = [...there().values()].filter(q => q.v === v).length; return cli && v === server ? Math.max(n, remotes.size) + 1 : n; },
+		count: v => { const n = [...there().values()].filter(q => q.v === v).length; return online() && v === server ? Math.max(n, remotes.size) + 1 : n; },
 		where: u => there().get(u)?.v || 0,
+		away: u => !!there().get(u)?.away, version: u => there().get(u)?.ver || '', near: u => [...remotes.values()].find(r => pidOf.get(r.id) === u) || null,
+		brokers: () => up().map(L => L.k),
 		crowd: () => [...there()].map(([u, q]) => ({ u, n: q.n, v: q.v })),
 		// a letter of friends.js: it waits at the broker for a player who is away
-		mail: (u, m) => { if (cli && PID_RE.test(u)) pub(cli, root + 'm/' + u + '/' + pid, m, true); }, get name() { return name; }, get error() { return lastErr; },
+		mail: (u, m) => { if (online() && PID_RE.test(u)) pubKept(root + 'm/' + u + '/' + pid, m); }, get name() { return name; }, get error() { return lastErr; },
 		nameTag, pid, pidOf: r => pidOf.get(r.id), isBanned,
-		putRank: (u, m) => { if (cli) pub(cli, root + 'r/' + u, m, true); },
-		putWorld: m => { if (cli) pub(cli, root + 'w', m, true); },
-		subGame: g => { games.add(g); cli?.subscribe(base + 'g/' + g); }, unsubGame: g => { games.delete(g); cli?.unsubscribe(base + 'g/' + g); },
-		sendGame: (g, m) => { if (cli) pub(cli, base + 'g/' + g, { i: id, n: name, ...m }); },
-		emit: ev => { if (!cli) return false; emit(ev); return true; },
+		putRank: (u, m) => { if (online()) pubKept(root + 'r/' + u, m); },
+		putWorld: m => { if (online()) pubKept(root + 'w', m); },
+		subGame: g => { games.add(g); for (const L of up()) L.c.subscribe(base + 'g/' + g); }, unsubGame: g => { games.delete(g); for (const L of up()) L.c.unsubscribe(base + 'g/' + g); },
+		sendGame: (g, m) => { if (online()) pubFast(base + 'g/' + g, { i: id, n: name, ...m }); },
+		emit: ev => { if (!online()) return false; emit(ev); return true; },
 		remotes: () => [...remotes.values()],
 		positions: () => [...remotes.values()].map(r => r.pos),
 		players: () => [...remotes.values()].map(r => r.name),
-		chat: text => { text = String(text).trim().slice(0, 120); if (!text || !cli) return false; emit({ t: 'chat', x: text }); ctx.onChat?.(`${name}: ${text}`, true); return true; },
+		chat: text => { text = String(text).trim().slice(0, 120); if (!text || !online()) return false; emit({ t: 'chat', x: text }); ctx.onChat?.(`${name}: ${text}`, true); return true; },
 		hit: (r, dmg, car) => emit({ t: 'hit', to: r.id, d: Math.round(dmg), car: car ? 1 : 0 }),
 		runOver: (r, dmg, vel) => emit({ t: 'hit', to: r.id, d: Math.round(dmg), car: 0, ro: [r2(vel.x), r2(vel.y)] }),
 		shot: (a, b, w) => emit({ t: 'shot', a: [a.x, a.y, a.z].map(r2), b: [b.x, b.y, b.z].map(r2), w }),
 		killed: (byId, byName) => emit({ t: 'kill', by: byId, byn: byName }),
 		// money transfer to another online player (caller deducts own cash first)
-		pay: (toName, amt, memo = '') => { const r = [...remotes.values()].find(r => r.name === toName || r.id === toName); if (!r || !cli || !(amt > 0)) return false; emit({ t: 'pay', to: r.id, amt: Math.floor(amt), memo }); return true; },
-		dm: (toName, text) => { const r = [...remotes.values()].find(r => r.name === toName || r.id === toName); if (!r || !cli) return false; emit({ t: 'dm', to: r.id, x: String(text).slice(0, 200) }); return true; },
+		pay: (toName, amt, memo = '') => { const r = [...remotes.values()].find(r => r.name === toName || r.id === toName); if (!r || !online() || !(amt > 0)) return false; emit({ t: 'pay', to: r.id, amt: Math.floor(amt), memo }); return true; },
+		dm: (toName, text) => { const r = [...remotes.values()].find(r => r.name === toName || r.id === toName); if (!r || !online()) return false; emit({ t: 'dm', to: r.id, x: String(text).slice(0, 200) }); return true; },
 		// admin moderation (r = one of remotes()); canBan is false for admins and for old clients that send no browser id
 		canBan: r => PID_RE.test(pidOf.get(r.id) || '') && !r.s?.ad,
 		ban: r => setBan(pidOf.get(r.id), r.name, true),

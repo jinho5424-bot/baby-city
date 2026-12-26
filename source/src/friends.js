@@ -15,6 +15,7 @@ const b64 = b => btoa(String.fromCharCode(...b)), un64 = s => Uint8Array.from(at
 const cut = n => String(n || '???').slice(0, 12);
 
 // c: { online, page, btn, toast, sfx, goServer(v), goOnline(), onPage(): is the phone open on this app, onWait(n): requests not answered yet,
+//      way(remote): metres to another player, guide(remote): show the way there, version: of this game,
 //      chat: { got(u, texts), sent(u) when a message has arrived there, gone(u), open(u), unread(u) } }
 export function createFriends(c) {
 	const { online } = c, me = online.pid;
@@ -107,12 +108,16 @@ export function createFriends(c) {
 	setInterval(look, 2000);
 
 	// ---------------------------------------------------------------- the app on the phone
-	const stamp = () => JSON.stringify([view, sure, online.status, F, D.bl, online.crowd(), view && online.where(view), Object.keys(F).map(c.chat.unread)]);
+	const stamp = () => JSON.stringify([view, sure, online.status, F, D.bl, online.crowd(), view && online.where(view), Object.keys(F).map(u => [c.chat.unread(u), online.away(u), metres(u), online.version(u)])]);
 	function draw(force) {
 		if (!force && (!c.onPage() || drawn === stamp())) return; const top = c.onPage() ? c.onPage().scrollTop : 0;
 		if (view && F[view]?.st === 'on') one(view, F[view]); else { view = null; list(); }
 		drawn = stamp(); c.onPage().scrollTop = top;
 	}
+	// where a friend is, in words
+	const old = u => { const v = online.version(u); return v === c.version ? '' : v ? ` · 버전이 달라요 (${v})` : ' · 예전 버전이에요'; };
+	const metres = u => { const r = online.on && online.near(u); return r ? Math.round(c.way(r) / 10) * 10 : null; };
+	const place = (u, v) => (online.away(u) ? `💤 ${v}서버 · 게임 화면을 꺼 뒀어요` : v !== online.server ? `${v}서버에 있어요` : metres(u) === null ? '같은 서버 · 연결하는 중이에요' : `같은 서버 · ${metres(u)}m 떨어져 있어요`) + old(u);
 	const show = v => { view = v; sure = ''; draw(true); c.onPage().scrollTop = 0; };
 	function head(sc, t) { const h = document.createElement('h3'); h.textContent = t; sc.append(h); }
 	function list() {
@@ -120,7 +125,7 @@ export function createFriends(c) {
 		if (!online.on) B(online.status === 'connecting' ? '🌐 접속하는 중…' : '🌐 온라인으로 들어가기', '친구가 어디 있는지 보고 친구를 추가하려면 접속해야 해요', c.goOnline, online.status !== 'connecting');
 		for (const f of all('in')) { B(`✅ ${f.n}님 요청 받기`, '친구가 되면 서로 어느 서버에 있는지 보여요', () => accept(f.u)); B(`✖ ${f.n}님 요청 거절`, '', () => drop(f.u)); }
 		const L = all('on'); if (L.length) head(sc, `내 친구 ${L.length}명`); else { const p = document.createElement('p'); p.textContent = '아직 친구가 없어요. 접속한 사람을 눌러 친구 요청을 보내 보세요.'; sc.append(p); }
-		for (const f of L) B(`${f.v ? '🟢' : '⚪'} ${f.n}${c.chat.unread(f.u) ? ` 🔴 ${c.chat.unread(f.u)}` : ''}`, f.v ? `${f.v}서버에 있어요${f.v === online.server ? ' · 나와 같은 서버' : ''}` : online.on ? '지금은 접속하지 않았어요 · 메시지는 남길 수 있어요' : '', () => show(f.u));
+		for (const f of L) B(`${f.v ? '🟢' : '⚪'} ${f.n}${c.chat.unread(f.u) ? ` 🔴 ${c.chat.unread(f.u)}` : ''}`, f.v ? place(f.u, f.v) : online.on ? '지금은 접속하지 않았어요 · 메시지는 남길 수 있어요' : '', () => show(f.u));
 		for (const f of all('out')) B(`⏳ ${f.n}`, sure === f.u ? '한 번 더 누르면 요청을 취소해요' : '답을 기다리는 중', () => { if (sure === f.u) { sure = ''; drop(f.u); } else { sure = f.u; draw(); } });
 		const near = online.on ? online.crowd().filter(q => !F[q.u] && !D.bl[q.u]).sort((a, b) => a.v - b.v || a.n.localeCompare(b.n)) : [];
 		if (online.on) { head(sc, '접속한 사람'); if (!near.length) { const p = document.createElement('p'); p.textContent = '친구 요청을 보낼 수 있는 사람이 지금은 없어요.'; sc.append(p); } }
@@ -128,9 +133,10 @@ export function createFriends(c) {
 		const bl = Object.entries(D.bl); if (bl.length) head(sc, '차단한 사람'); for (const [u, n] of bl) B(`🚫 ${n}`, '눌러서 차단 풀기', () => { delete D.bl[u]; keep(); changed(); });
 	}
 	function one(u, f) {
-		const v = online.on ? online.where(u) : 0, sc = c.page(f.n, v ? `🟢 ${v}서버에 있어요` : '⚪ 지금은 접속하지 않았어요'), B = (a, b, g, ok = true) => c.btn(sc, a, b, null, ok, g); sc.classList.add('phPal');
+		const v = online.on ? online.where(u) : 0, sc = c.page(f.n, v ? place(u, v) + (old(u) ? '. 게임을 새로 열면 같은 버전이 돼요.' : '') : '⚪ 지금은 접속하지 않았어요'), B = (a, b, g, ok = true) => c.btn(sc, a, b, null, ok, g); sc.classList.add('phPal');
 		const back = sc.querySelector('.phBack'); back.textContent = '‹ 친구'; back.onclick = () => show(null);
-		B(v && v === online.server ? '🌐 같은 서버에 있어요' : v ? `🌐 ${v}서버로 따라가기` : '🌐 친구 서버로 따라가기', v ? '' : '친구가 접속하면 누를 수 있어요', () => c.goServer(v), !!v && v !== online.server);
+		if (v && v === online.server) B('📍 친구한테 길 안내', metres(u) === null ? '친구가 보이면 누를 수 있어요' : `${metres(u)}m 떨어져 있어요`, () => c.guide(online.near(u)), metres(u) !== null);
+		else B(v ? `🌐 ${v}서버로 따라가기` : '🌐 친구 서버로 따라가기', v ? '' : '친구가 접속하면 누를 수 있어요', () => c.goServer(v), !!v);
 		B(`💬 채팅${c.chat.unread(u) ? ` 🔴 ${c.chat.unread(u)}` : ''}`, v ? '' : '지금 남기면 친구가 들어올 때 보여요', () => c.chat.open(u));
 		B(sure === 'end' ? '정말 친구를 끊을까요?' : '친구 끊기', sure === 'end' ? '한 번 더 누르면 끊어요' : '', () => { if (sure === 'end') { sure = ''; drop(u); } else { sure = 'end'; draw(); } });
 		B(sure === 'bl' ? '정말 차단할까요?' : '🚫 차단하기', sure === 'bl' ? '한 번 더 누르면 차단해요' : '친구를 끊고, 요청과 채팅이 더는 안 보여요', () => { if (sure === 'bl') { sure = ''; block(u); } else { sure = 'bl'; draw(); } });
