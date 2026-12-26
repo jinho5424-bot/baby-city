@@ -24,13 +24,14 @@ const T = {
 const K = { metro: ['🚇', 1, '전철 지하철역 전철역 메트로'], mark: ['⭐', 1, '명소 관광지 구경'], boat: ['⛵', 2, '배 요트 보트 항구'], heli: ['🚁', 2, '헬리콥터'], plane: ['🛩', 2, '비행기 활주로'], air: ['✈️', 2, '군대 전투기 폭격기'], car: ['🚗', 2, ''], gun: ['🔫', 2, ''], realty: ['🏘', 2, '집 사는 곳 집 구하기 복덕방 아파트'], crime: ['🕵️', 2, '의뢰 강도 나쁜 일 범죄'], garage: ['🅿️', 3, '주차장 차고'], home: ['🏠', 2, HOME], hosp: ['🏥', 2, ''], work: ['📦', 2, '알바 아르바이트 돈 버는 곳 택배'], fix: ['🔧', 2, ''], gas: ['⛽', 2, '기름 기름 넣는 곳 휘발유 충전 연료'], barber: ['💈', 2, ''], fight: ['🥊', 2, '싸움 권투 복싱'], fish: ['🎣', 2, '낚시 물고기'], store: ['🏪', 3, ''], biz: ['💼', 3, '가게 사기 사업 매물'] };
 const SPOT = { homes: '주택가', commercial: '먹자골목', apartments: '아파트 단지', downtown: '하버 시티 도심', park: '공원', beach: '남쪽 해변', harbor: '항구' };
 const LAND = { park: '산책 나무 쉼터 놀이터', woods: '숲 나무 산책', beach: '바다 바닷가 해수욕장 모래사장', plaza: '광장 바다', harbor: '배 바다 부두', port: '배 바다 항구', homes: HOME, apartments: HOME + ' 아파트', commercial: FOOD, industrial: '공장 공단', pitch: '운동장 축구', church: '교회', stadium: '운동장', mountain: '산 등산', rock: '산 등산', lakepark: '공원 물 호수', palace: '궁궐 왕 경복궁', hanok: '전통 옛날 집', campus: '대학 학교', army: '군대 군부대', drill: '군대', theme: '놀이공원 놀이동산 롤러코스터 에버랜드', cargo: '항구 배', paddy: '논 벼 농사', farmland: '과일 사과 농사', village: '농촌 농사', newtown: HOME + ' 아파트', golf: '운동', circuit: '레이스 경주 트랙 자동차', wind: '풍력 풍차', ranch: '소 양 말 동물', airport: '비행기 여행', forest: '숲 나무', island: '섬 무인도', tower: '빌딩 회사 도심', plaza2: '광장', mall2: '쇼핑 쇼핑몰 백화점', central: '공원 나무', gas2: '기름', villas: HOME };
-const ROOM = /\d호$|^객실|^침실$|^다락|^창고$/; // rooms nobody looks for
+const ROOM = /\d호$|^객실|^침실$|^다락|^창고$|실$|라운지$|구내식당$|창구$/; // rooms nobody looks for
 
 export function createPlaces(dynamic) { // dynamic(): mapPlaces() of main.js
 	let fixed = null, now = null, at = -1e9, built = -1;
 	const key = (x, z) => Math.round(x) + ',' + Math.round(z);
+	const area = (x, z) => { const d = districtAt(x, z); if (d) return d[1] + (x < 700 && z > 760 && z < 1080 ? '/강남' : ''); const l = world.lots.find(l => x >= l.x0 - 9 && x <= l.x1 + 9 && z >= l.z0 - 9 && z <= l.z1 + 9); return l ? l.name || SPOT[l.special] || '' : ''; };
 	function build() {
-		const L = [], area = (x, z) => { const d = districtAt(x, z); if (d) return d[1]; const l = world.lots.find(l => x >= l.x0 - 9 && x <= l.x1 + 9 && z >= l.z0 - 9 && z <= l.z1 + 9); return l ? l.name || SPOT[l.special] || '' : ''; };
+		const L = [];
 		for (const b of world.buildings) {
 			const block = /^\d+동$/.test(b.name), t = T[b.name] || (block || /생활관$/.test(b.name) ? [b.name, '🏢', '#b0a89c', 4, HOME + (block ? ' 아파트' : ' 군대')] : [b.name, b.type === 'shop' ? '🏬' : '🏠', '#b8c4cc', b.type === 'shop' ? 3 : 4, '']);
 			const floors = (b.plan || []).map((f, i) => [f.label, i]).filter(([l]) => l && l !== b.name && !ROOM.test(l));
@@ -48,8 +49,8 @@ export function createPlaces(dynamic) { // dynamic(): mapPlaces() of main.js
 	// everything, the changing places first; a building that mapPlaces() already names is shown once
 	function all() {
 		const t = performance.now(); if (now && t - at < 1500) return now; at = t; if (built !== world.buildings.length) { built = world.buildings.length; fixed = build(); }
-		const byId = new Map(fixed.filter(q => !q.zone).map(q => [q.id, q])), out = [], seen = new Set(), marks = new Set();
-		for (const q of dynamic()) { const id = key(q.x, q.z), b = byId.get(id), k = K[q.k] || ['📍', 2, '']; if (q.k === 'mark') marks.add(q.label); if (b) seen.add(id); out.push({ x: q.x, z: q.z, label: q.label, col: q.col, e: b && q.k === 'mark' ? b.e : k[0], tier: q.k === 'garage' && /보유/.test(q.label) ? 2 : k[1], words: k[2] + (b ? ` ${b.label} ${b.words}` : ''), real: b?.real, area: b?.area ?? '', floors: b?.floors, k: q.k, id }); }
+		const byId = new Map(fixed.filter(q => !q.zone).map(q => [q.id, q])), ground = new Map(fixed.filter(q => q.zone).map(q => [q.label, q.words])), out = [], seen = new Set(), marks = new Set();
+		for (const q of dynamic()) { const id = key(q.x, q.z), b = byId.get(id), k = K[q.k] || ['📍', 2, '']; if (q.k === 'mark') marks.add(q.label); if (b) seen.add(id); out.push({ x: q.x, z: q.z, label: q.label, col: q.col, e: b && q.k === 'mark' ? b.e : k[0], tier: q.k === 'garage' && /보유/.test(q.label) ? 2 : k[1], words: `${k[2]} ${b ? `${b.label} ${b.words}` : ''} ${(q.k === 'mark' && ground.get(q.label)) || ''}`, real: b?.real, area: b ? b.area : area(q.x, q.z), floors: b?.floors, k: q.k, id }); }
 		for (const q of fixed) if (!(q.zone ? marks.has(q.label) : seen.has(q.id) || marks.has(q.label))) out.push(q);
 		return now = out;
 	}

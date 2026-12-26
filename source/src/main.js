@@ -64,6 +64,7 @@ import * as HB from './hitbox.js';
 import * as HS from './shapes.js';
 import { rayWalls, rayGround, rayBox, world, buildWorld, buildGrid, solidsNear, groundY, floorY, collideRoof, raySolids, districtName, RX, RZ, ROAD, WALK, CURB, TOWN, NODES, EDGES, neighbors, nearestNode, nearestLine, walkable, shoreDist, surf, SURF, MAP, STATIONS, districtAt } from './world.js';
 import { createMaps } from './maps.js';
+import { find as findPlaces } from './find.js';
 import { createRoute } from './route.js';
 import { createPlaces, drawPlaces, MIN as MAP_FROM } from './places.js';
 import { initNotes } from './notes.js';
@@ -131,7 +132,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.62.0 「길을 따라 안내」';
+const GAME_VERSION = 'v2.63.0 「지도에서 찾기」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -3516,6 +3517,7 @@ function drawBigMap() {
 	const way = navWay(p); nav.draw(g, way, toM, clamp(k * 6, 4, 8));
 	// what matters now comes first and keeps its name, then the city: see places.js
 	const items = [], icon = (x, z, col, label, r = 7) => items.push({ x, z, col, label, r, top: true });
+	if (mapPick) { items.push({ x: mapPick.x, z: mapPick.z, col: '#ffffff', label: mapPick.label, e: mapPick.e, r: 13, top: true }); }
 	if (S.waypoint) icon(S.waypoint.x, S.waypoint.z, '#ff4fd8', '목적지', 8);
 	if (game.gig) { const st = game.gig.stops[game.gig.i]; icon(st.x, st.z, '#4adfff', game.gig.T.title, 8); }
 	for (const q of [...modes.icons(), ...trips.icons(), ...story.icons(), ...trophies.icons(), ...disasters.icons()]) { if (q.area) { const [ax, ay] = toM(q.x, q.z); g.fillStyle = q.col + '40'; g.beginPath(); g.arc(ax, ay, q.area * k, 0, 7); g.fill(); } icon(q.x, q.z, q.col, q.label, q.r); }
@@ -4042,7 +4044,7 @@ $('saveNow').onclick = () => { save(); toast('저장했습니다'); };
 $('respawn').onclick = () => { closePause(); if (player && !player.dead) die('재설정', '병원에서 다시 시작합니다'); };
 $('tutRestart').onclick = () => { startTutorial(); closePause(); };
 $('shopClose').onclick = closeShop; $('phoneX').onclick = closePhone; $('phone').addEventListener('click', e => { if (e.target.id === 'phone') closePhone(); }); $('shopX').onclick = closeShop;
-function closeBigMap() { if (uiOpen === 'map') { bigMapView = null; mapDrag.on.clear(); $('bigmap').hidden = true; uiOpen = null; lockPointer(); } }
+function closeBigMap() { if (uiOpen === 'map') { endFind(); pickPlace(null); bigMapView = null; mapDrag.on.clear(); $('bigmap').hidden = true; uiOpen = null; lockPointer(); } }
 // wheel, + and - buttons and two fingers zoom; dragging moves the map
 const mapDrag = { on: new Map(), moved: false };
 {
@@ -4069,11 +4071,45 @@ $('bigmap').addEventListener('click', e => {
 		let u = (e.clientX - r.left) / r.width, v = (e.clientY - r.top) / r.height;
 		if (touchRot === 90) [u, v] = [v, 1 - u]; else if (touchRot === -90) [u, v] = [1 - v, u];
 		if (mapDrag.moved) return; const cw = parseFloat(c.style.width), chh = parseFloat(c.style.height), [x, z] = maps.from(u * cw, v * chh);
+		if (!$('mapHits').hidden) { endFind(true); return; } // a tap beside the answers only puts them away
 		if (S.admin && S.devTp) { devTeleport(x, z); closeBigMap(); return; }
 		setWaypoint(x, z); toast(S.waypoint ? '목적지를 찍었어요 · 분홍 선을 따라가세요' : '목적지를 지웠습니다'); drawBigMap(); return;
 	}
 	closeBigMap();
 });
+// search on the big map: find.js finds, this shows. The box and the answers are at the top, above an on-screen keyboard
+let mapPick = null;
+const farText = d => (d > 999 ? (d / 1000).toFixed(1) + 'km' : Math.round(d) + 'm'), mapSelf = () => player.car ? player.car.pos : game.ride ? game.ride.pos : game.inside ? game.inside.back : player.pos;
+function endFind(keep) { $('mapHits').hidden = true; $('mapFind').classList.remove('on'); if (!keep) $('mapQ').value = ''; $('mapQx').hidden = !$('mapQ').value; $('mapQ').blur(); }
+function pickPlace(o) { // shows a place on the map and offers the way there
+	mapPick = o?.q || null; $('mapPick').hidden = !o; if (!o) return; const p = mapSelf(); $('mapPickT').textContent = `${o.q.e} ${o.note || o.q.label} · ${farText(Math.hypot(o.q.x - p.x, o.q.z - p.z))}`;
+	endFind(true); maps.focus(o.q.x, o.q.z, Math.max(maps.view.k, o.q.zone ? 1 : 1.6)); drawBigMap();
+}
+function showFind() {
+	const L = $('mapHits'), t = $('mapQ').value; $('mapQx').hidden = !t; if (!t.trim()) { L.hidden = true; return; }
+	const p = mapSelf(), R = findPlaces(t, places.all(), p.x, p.z); L.replaceChildren(); L.hidden = false; $('mapFind').classList.add('on'); L.scrollTop = 0; fitFind();
+	if (!R.length) { const e = document.createElement('p'); e.textContent = '비슷한 곳을 못 찾았어요. 다른 말로 써 보세요.'; L.append(e); }
+	for (const o of R) {
+		const b = document.createElement('button'), i = document.createElement('i'), n = document.createElement('b'), s = document.createElement('small'), d = document.createElement('em'), area = o.q.area.split('/')[0];
+		b.type = 'button'; i.textContent = o.q.e; n.textContent = o.note || o.q.label; s.textContent = o.note ? `${o.q.label} 건물${area ? ' · ' + area : ''}` : o.q.zone ? '지역' : area; d.textContent = farText(o.d); if (s.textContent) n.append(s); b.append(i, n, d); b.onclick = () => pickPlace(o); L.append(b);
+	}
+}
+function fitFind() { // keeps box and answers clear of the on-screen keyboard, also when the page is turned by 90 degrees (the keyboard then stands at its side)
+	const f = $('mapFind'), v = visualViewport, L = $('mapHits'); if (!v) return; f.style.width = f.style.left = f.style.right = f.style.transform = L.style.maxHeight = ''; if (document.activeElement !== $('mapQ')) return;
+	if (!touchRot) { L.style.maxHeight = Math.max(92, v.offsetTop + v.height - L.getBoundingClientRect().top - 8) + 'px'; return; }
+	const free = v.height - 24; f.style.transform = 'none'; f.style.width = Math.min(720, Math.max(220, free)) + 'px'; f.style[touchRot === 90 ? 'left' : 'right'] = '12px'; f.style[touchRot === 90 ? 'right' : 'left'] = 'auto';
+}
+{
+	const q = $('mapQ'); for (const id of ['mapFind', 'mapPick']) $(id).addEventListener('click', e => e.stopPropagation()); for (const t of ['pointerdown', 'touchstart', 'wheel']) $('mapFind').addEventListener(t, e => e.stopPropagation(), { passive: true });
+	q.addEventListener('input', showFind); q.addEventListener('focus', () => { if (q.value) showFind(); setTimeout(fitFind, 350); }); q.addEventListener('blur', () => setTimeout(fitFind, 50)); visualViewport?.addEventListener('resize', fitFind);
+	q.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape' && !e.isComposing) { if (q.value) endFind(); else closeBigMap(); } }); q.addEventListener('keyup', e => e.stopPropagation());
+	$('mapForm').onsubmit = e => { e.preventDefault(); showFind(); $('mapHits').querySelector('button')?.click(); };
+	$('mapQx').onclick = () => { endFind(); pickPlace(null); if (!isTouch) q.focus(); }; $('mapPickX').onclick = () => { pickPlace(null); drawBigMap(); };
+	$('mapGo').onclick = () => { // sets the way and shows all of it
+		const g = mapPick; if (!g) return; setWaypoint(null); setWaypoint(g.x, g.z); pickPlace(null); toast(`${g.label}까지 분홍 선을 따라가세요`); const p = mapSelf(), v = maps.view;
+		maps.focus((p.x + g.x) / 2, (p.z + g.z) / 2, Math.min(1.6, .7 * Math.min(v.w / (Math.abs(p.x - g.x) + 60), v.h / (Math.abs(p.z - g.z) + 60)))); drawBigMap();
+	};
+}
 // the small map is the button for the big one: a tap, not a drag that began there
 {
 	const el = $('mapTap'), open = () => { if (game.started && !uiOpen && !photo.active) { audioInit(); pressed.add('m'); } }; let tap = null;
