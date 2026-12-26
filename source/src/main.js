@@ -64,6 +64,7 @@ import * as HB from './hitbox.js';
 import * as HS from './shapes.js';
 import { rayWalls, rayGround, rayBox, world, buildWorld, buildGrid, solidsNear, groundY, floorY, collideRoof, raySolids, districtName, RX, RZ, ROAD, WALK, CURB, TOWN, NODES, EDGES, neighbors, nearestNode, nearestLine, walkable, shoreDist, surf, SURF, MAP, STATIONS, districtAt } from './world.js';
 import { createMaps } from './maps.js';
+import { createRoute } from './route.js';
 import { createPlaces, drawPlaces, MIN as MAP_FROM } from './places.js';
 import { initNotes } from './notes.js';
 import { createOcclusion } from './occlude.js';
@@ -130,7 +131,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.61.0 「봐주지 않는 경찰」';
+const GAME_VERSION = 'v2.62.0 「길을 따라 안내」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -3428,6 +3429,10 @@ function mapPlaces() {
 	return out;
 }
 const places = createPlaces(mapPlaces); // every building and area, for the big map
+// the way there, along the streets: to the chosen place, or else to where the job in hand is
+const nav = createRoute((x, z) => solidsNear(x, z, .5).some(s => s.kind === 'building' && x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1));
+const navGoal = () => S.waypoint || game.heist?.target || game.gig?.stops[game.gig.i] || game.job?.target || null;
+const navWay = p => nav.update(p, navGoal(), !!game.ride || astra.active() && player.pos.y > groundY(player.pos.x, player.pos.z) + 6);
 // map destination (waypoint): tap/click the big map to set, tap it again to clear
 let wpMarker = null;
 function setWaypoint(x, z) {
@@ -3457,11 +3462,12 @@ function drawMinimap() {
 		mg.fillStyle = col; mg.strokeStyle = '#000a'; mg.lineWidth = 3;
 		mg.beginPath(); mg.arc(mx, my, r, 0, 7); mg.fill(); mg.stroke();
 	};
+	const way = navWay(p); nav.draw(mg, way, toMap, 11);
 	for (const q of places.all()) { // shops as points, what people look for often with its picture
 		if (q.zone || q.tier > 3 || Math.abs(q.x - p.x) > 95 || Math.abs(q.z - p.z) > 95) continue; const big = q.tier < 3; icon(q.x, q.z, q.col, big ? 13 : 5, false);
 		if (big) { const [mx, my] = toMap(q.x, q.z); if (Math.hypot(mx - W / 2, my - Hh / 2) < W / 2 - 12) { mg.font = '17px system-ui'; mg.textAlign = 'center'; mg.textBaseline = 'middle'; mg.fillStyle = '#000'; mg.fillText(q.e, mx, my + 1); } }
 	}
-	if (S.waypoint) icon(S.waypoint.x, S.waypoint.z, '#ff4fd8', 9);
+	if (S.waypoint) icon(S.waypoint.x, S.waypoint.z, '#ff4fd8', 10, !way?.road.length); // the line shows the way, so no point at the edge
 	if (game.gig) { const st = game.gig.stops[game.gig.i]; icon(st.x, st.z, '#4adfff', 9); }
 	for (const ev of [eventPos(), biz.alarm()]) if (ev) icon(ev.x, ev.z, ev.col, 8);
 	if (game.heli) icon(game.heli.pos.x, game.heli.pos.z, '#ffffff', 7);
@@ -3483,10 +3489,15 @@ function drawMinimap() {
 	// north marker
 	const [nx, ny] = (() => { const c = Math.cos(rot), sn = Math.sin(rot); return [W / 2 + (0 * c - -1 * sn) * (W / 2 - 16), Hh / 2 + (0 * sn + -1 * c) * (W / 2 - 16)]; })();
 	mg.fillStyle = '#e7ca79'; mg.font = '800 22px system-ui'; mg.textAlign = 'center'; mg.textBaseline = 'middle'; mg.fillText('N', nx, ny);
-	if (S.waypoint) {
-		const d = Math.hypot(S.waypoint.x - p.x, S.waypoint.z - p.z);
-		if (d < 14 && !game.race && !game.story) { setWaypoint(null); toast('목적지 도착'); } // in a race the next checkpoint follows
-		else { mg.font = '800 30px system-ui'; mg.lineWidth = 6; mg.strokeStyle = '#000c'; const t = d > 999 ? (d / 1000).toFixed(1) + 'km' : Math.round(d) + 'm'; mg.strokeText(t, W / 2, Hh - 40); mg.fillStyle = '#ff8ae6'; mg.fillText(t, W / 2, Hh - 40); }
+	if (S.waypoint && Math.hypot(S.waypoint.x - p.x, S.waypoint.z - p.z) < 14 && !game.race && !game.story) { setWaypoint(null); toast('목적지 도착'); } // in a race the next checkpoint follows
+	else if (way) {
+		const say = d => (d > 999 ? (d / 1000).toFixed(1) + 'km' : Math.round(d) + 'm'), put = (t, x, y, size, col) => { mg.font = `800 ${size}px system-ui`; mg.lineWidth = 6; mg.strokeStyle = '#000c'; mg.strokeText(t, x, y); mg.fillStyle = col; mg.fillText(t, x, y); };
+		put(say(way.left), W / 2, Hh - 36, 28, '#ff8ae6');
+		if (way.turn) { // the next corner: which way, and how far
+			const x = W / 2 - 34, y = 62, d = way.turn.right ? 1 : -1; mg.lineJoin = mg.lineCap = 'round';
+			for (const [c, l] of [['#000c', 13], ['#fff', 6]]) { mg.strokeStyle = c; mg.lineWidth = l; mg.beginPath(); mg.moveTo(x - 9 * d, y + 15); mg.lineTo(x - 9 * d, y - 5); mg.lineTo(x + 11 * d, y - 5); mg.moveTo(x + 3 * d, y - 14); mg.lineTo(x + 12 * d, y - 5); mg.lineTo(x + 3 * d, y + 4); mg.stroke(); }
+			put(say(Math.max(10, Math.round(way.turn.d / 10) * 10)), W / 2 + 24, y, 28, '#fff');
+		}
 	}
 }
 let bigMapView = null;
@@ -3502,6 +3513,7 @@ function drawBigMap() {
 	maps.size(cw, chh); if (!bigMapView) maps.focus(p.x, p.z, .9); maps.big(g); bigMapView = maps.view;
 	const toM = maps.toM, k = maps.view.k;
 	const txt = (t, x, y, col = '#fff', size = 12, w = 800, align = 'left') => { g.font = `${w} ${size}px system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif`; g.textAlign = align; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 3.5; g.strokeStyle = 'rgba(0,0,0,.85)'; g.strokeText(t, x, y); g.fillStyle = col; g.fillText(t, x, y); };
+	const way = navWay(p); nav.draw(g, way, toM, clamp(k * 6, 4, 8));
 	// what matters now comes first and keeps its name, then the city: see places.js
 	const items = [], icon = (x, z, col, label, r = 7) => items.push({ x, z, col, label, r, top: true });
 	if (S.waypoint) icon(S.waypoint.x, S.waypoint.z, '#ff4fd8', '목적지', 8);
@@ -4058,7 +4070,7 @@ $('bigmap').addEventListener('click', e => {
 		if (touchRot === 90) [u, v] = [v, 1 - u]; else if (touchRot === -90) [u, v] = [1 - v, u];
 		if (mapDrag.moved) return; const cw = parseFloat(c.style.width), chh = parseFloat(c.style.height), [x, z] = maps.from(u * cw, v * chh);
 		if (S.admin && S.devTp) { devTeleport(x, z); closeBigMap(); return; }
-		setWaypoint(x, z); toast(S.waypoint ? '목적지를 찍었습니다 · 미니맵 분홍 점' : '목적지를 지웠습니다'); drawBigMap(); return;
+		setWaypoint(x, z); toast(S.waypoint ? '목적지를 찍었어요 · 분홍 선을 따라가세요' : '목적지를 지웠습니다'); drawBigMap(); return;
 	}
 	closeBigMap();
 });
@@ -4862,7 +4874,7 @@ const PAD_TEXT = { // the lessons for a gamepad: text, then the buttons (gamepad
 };
 const gamepad = createGamepad({
 	S, $, game, toast, save, keys, pressed, mouse, touchState, suit: () => astra.active(), player: () => player, ui: () => uiOpen, rot: () => touchRot, audio: audioInit, escape: onEscape, photo: () => photo.active, photoSpeed, phonePage, phoneBtn, tick: () => sfxTone(620, .025, 'square', .025),
-	map: { pan: (x, y) => maps.pan(x, y), zoom: f => maps.zoom(f), draw: () => drawBigMap(), mark: () => { const { x, z } = maps.view; if (S.admin && S.devTp) { devTeleport(x, z); closeBigMap(); return; } setWaypoint(x, z); toast(S.waypoint ? '목적지를 찍었습니다 · 미니맵 분홍 점' : '목적지를 지웠습니다'); drawBigMap(); } },
+	map: { pan: (x, y) => maps.pan(x, y), zoom: f => maps.zoom(f), draw: () => drawBigMap(), mark: () => { const { x, z } = maps.view; if (S.admin && S.devTp) { devTeleport(x, z); closeBigMap(); return; } setWaypoint(x, z); toast(S.waypoint ? '목적지를 찍었어요 · 분홍 선을 따라가세요' : '목적지를 지웠습니다'); drawBigMap(); } },
 	changed: pad => { if (pad && isTouch) { wheel.ang = 0; mouse.right = false; unAim(); } if (!game.started) return; if (tut.on) stepText(); if (photo.active) showPhotoPad(); updateTouchUI(); if (uiOpen === 'map') drawBigMap(); },
 });
 function setTouchMode(on) {
