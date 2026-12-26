@@ -174,7 +174,7 @@ body.touch #storySay{bottom:auto;top:calc(118px + var(--sat));max-width:calc(46 
 .rkRow{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;font:14px system-ui}.rkRow:nth-child(even){background:#ffffff0a}.rkRow.rkMine{background:#e7ca792e}.rkNo{width:32px;text-align:center;font-weight:800;color:#c4cdbd}.rkTop .rkNo{font-size:20px}.rkWho{flex:1;min-width:0;display:flex;align-items:center;gap:7px}.rkWho b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rkWho i{width:8px;height:8px;border-radius:50%;background:#ffffff30;flex:none}.rkWho i.on{background:#5dff9a}.rkWho small{color:#e7ca79;font-weight:700}.rkVal{text-align:right}.rkVal b{display:block;color:#f4ecd0;font-variant-numeric:tabular-nums}.rkVal small{opacity:.65;font-size:11px}
 @media(max-height:480px){.rankp{padding:10px 14px}.rankp h2{font-size:17px;margin:0}#rkTabs{flex-wrap:nowrap;overflow-x:auto;margin-right:48px}#rkTabs button{white-space:nowrap;padding:5px 10px;flex:none}.rankp #rkSub{margin:0 0 4px}.rkRow{padding:4px 8px}#rkMe{padding-top:3px;margin-top:3px}}
 .netp{max-height:86vh;overflow:auto;width:min(560px,94vw)}.netp h3{margin:12px 0 6px;font-size:15px}.netp .row{display:flex!important;justify-content:space-between;align-items:center;gap:8px;margin:4px 0;padding:4px 0}.netp .row>span:first-child{flex:1;min-width:0;text-align:left}.netp .row small{display:block}.netp .btn{width:auto;display:inline-block;margin:4px 4px 0 0}
-.netp .dim{opacity:.7;font-size:12px}.netp .btn.sm{padding:4px 10px;font-size:13px;flex:none}.netp input{padding:6px 8px;border-radius:6px;border:1px solid #ffffff30;background:#0008;color:#fff;font-size:16px;flex:1}
+.srv{display:flex;gap:8px}.netp .srv .btn{flex:1;margin:0;padding:10px 4px}.srv .btn small{display:block;font-size:11px;font-weight:400;opacity:.85;margin-top:2px}.netp .dim{opacity:.7;font-size:12px}.netp .btn.sm{padding:4px 10px;font-size:13px;flex:none}.netp input{padding:6px 8px;border-radius:6px;border:1px solid #ffffff30;background:#0008;color:#fff;font-size:16px;flex:1}
 #fps{position:fixed;right:calc(6px + var(--sar));bottom:calc(17px + var(--sab));font:600 10px/1.35 ui-monospace,monospace;color:#b8ffb8;text-shadow:0 1px 2px #000,0 0 3px #000;text-align:right;white-space:pre;pointer-events:none;z-index:101}
 #lockHint{position:fixed;left:50%;top:58%;transform:translateX(-50%);padding:12px 20px;font:700 15px system-ui;white-space:nowrap}
 #ver{position:fixed;right:calc(6px + var(--sar));bottom:calc(3px + var(--sab));font:600 10px system-ui;color:#ffffff80;text-shadow:0 1px 2px #000;pointer-events:none;z-index:101}
@@ -414,6 +414,7 @@ body.touch #shop:has(.fit) .panel{padding:14px 18px}body.touch #shop:has(.fit) #
 		<div class="row"><span>그래픽 품질</span><select id="qIntro"><option value="min">최저 (렉 심할 때)</option><option value="low">낮음</option><option value="medium">중간</option><option value="high" selected>높음</option><option value="ultra">울트라</option></select></div>
 		<div class="row"><span>실사 사람·무기 모델</span><select id="realIntro"><option value="auto">자동 (낮음이면 끔)</option><option value="on">켜기</option><option value="off">끄기 (가벼움)</option></select></div>
 		<div class="row"><span>플레이 모드</span><select id="modeIntro"><option value="online">🌐 온라인</option><option value="offline">오프라인 (혼자)</option></select></div>
+		<div class="row" id="srvIntroRow"><span>🌐 서버</span><select id="srvIntro"></select></div>
 		<div class="row"><span>🌐 닉네임 (온라인)</span><input id="introName" type="text" maxlength="12" autocomplete="off" placeholder="비우면 자동" style="padding:6px 8px;border-radius:6px;border:1px solid #ffffff30;background:#0008;color:#fff;font-size:16px;width:140px"></div>
 		<div class="row touchOnly"><span>📱 화면 방향</span><select id="orientIntro"><option value="landscape">가로 (게임처럼 항상 가로)</option><option value="portrait">세로</option><option value="auto">자동 (폰 방향 따라)</option></select></div>
 		<label class="chk"><input type="checkbox" id="tutOn" checked> 튜토리얼로 시작하기</label>
@@ -472,6 +473,7 @@ body.touch #shop:has(.fit) .panel{padding:14px 18px}body.touch #shop:has(.fit) #
 			<div style="font-weight:800;color:#9fd8ff;margin-bottom:4px">🌐 온라인 / 오프라인</div>
 			<div class="row"><span>닉네임</span><input id="onName" type="text" maxlength="12" autocomplete="off" placeholder="닉네임" style="padding:6px 8px;border-radius:6px;border:1px solid #ffffff30;background:#0008;color:#fff;font-size:16px;width:140px"></div>
 			<div class="row"><span id="onStatus" style="font-size:12px;color:#cfe">오프라인</span><select id="modeSel"><option value="online">🌐 온라인</option><option value="offline">오프라인</option></select></div>
+			<div class="row"><span>🌐 서버</span><select id="srvSel"></select></div>
 			<div id="onList" style="font-size:12px;color:#cfe;opacity:.85"></div>
 			<div class="offBox" hidden><button class="btn ghost" type="button"></button><p class="small" role="status"></p></div>
 		</div>

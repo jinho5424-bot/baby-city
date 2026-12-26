@@ -43,7 +43,7 @@ import { createTrophies } from './trophies.js';
 import { createGamepad } from './gamepad.js';
 import { createAdmin } from './admin.js';
 import { LAMPS, createHeadlights } from './headlights.js';
-import { createOnline, BROKERS } from './online.js';
+import { createOnline, BROKERS, SERVERS } from './online.js';
 import { door } from './door.js';
 import { createNetPlay } from './netplay.js';
 import { createModes } from './modes.js';
@@ -126,7 +126,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.53.2 「검은 네모 안녕」';
+const GAME_VERSION = 'v2.55.0 「서버를 골라요」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -1534,7 +1534,7 @@ function closePhone() { phoneChatOpen = null; chatQuick = false; document.active
 function phoneClock() { const h = Math.floor(S.clock / 60), m = Math.floor(S.clock % 60); return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`; }
 function phoneHome() {
 	phoneChatOpen = null; chatQuick = false;
-	$('phTime').textContent = phoneClock(); $('phNet').textContent = online.on ? `🌐 ${online.players().length + 1}명 접속 중` : '응애폰';
+	$('phTime').textContent = phoneClock(); $('phNet').textContent = online.on ? `🌐 ${online.server}서버 · ${online.players().length + 1}명` : '응애폰';
 	const sc = $('phScreen'); sc.replaceChildren(); sc.className = 'phGrid';
 	const busy = game.ride || game.fishing;
 	for (const [id, ic, nm] of APPS) { if (busy && !HANDS_BUSY.includes(id) || id === 'full' && !canFull() || id === 'suit' && !superDev() || id === 'xmas' && !trips?.xmas.on && !trips?.xmas.won) continue; const n = id === 'chat' ? unreadSum(['room']) : id === 'msg' ? unreadSum(Object.keys(unread).filter(k => k !== 'room')) : 0, b = document.createElement('button'); b.className = 'phApp'; b.innerHTML = `<span>${ic}${n ? `<u>${n > 9 ? '9+' : n}</u>` : ''}</span><small>${nm}</small>`; b.onclick = () => phoneApp(id); sc.append(b); }
@@ -5185,7 +5185,7 @@ const online = createOnline({
 	onWorld: m => shared.receive(m), onRank: (u, m) => rank.onRank(u, m), onPlayerKill: () => { rank.add('pvp'); save(); },
 	onStatus: () => { shared?.onStatus(online.status); showTimeRows(); updateOnlineUI(); fire_('status', online.status); },
 	isAdmin: () => !!S.admin,
-	onBlocked: () => drawBlocked(),
+	onBlocked: () => drawBlocked(), onCrowd: () => drawServers(),
 	onNetError: text => { chatLine('🌐 네트워크 오류 · ' + text); toast('⚠️ 네트워크 오류'); },
 	showName: r => { const s = modes.tag(r) || netplay.tagStyle(r); names.show(r.id, { text: s.text, color: s.color, x: r.pos.x, y: r.pos.y + r.tagY, z: r.pos.z, range: r.air ? 600 : 260 }); },
 	onEvent: m => airEvent(m) || pool.onEvent(m) || bombs.onEvent(m) || dev.onEvent(m) || devCar.onEvent(m) || astra.onEvent(m) || netplay.onEvent(m) || modes.onEvent(m), onGame: (g, m) => g === 'boss' ? trips?.boss.onNet(m) : modes.onGame(g, m),
@@ -5213,7 +5213,7 @@ function showSelfName() { // not while aiming: the name would sit next to the cr
 const netplay = createNetPlay({
 	score: k => rank.add(k),
 	online, S, save, toast, chatLine, fmt, V3, player: () => player, npcs, makeMarker, markers, setWaypoint, RX, RZ, NODES, neighbors, nearestNode, CURB, groundY, npcGun, game,
-	sfx: f => sfxTone(f, .1, 'sine', .07), close: () => closeNet(), openMode: id => { openPhone(); phoneApp(id); },
+	sfx: f => sfxTone(f, .1, 'sine', .07), close: () => closeNet(), openMode: id => { openPhone(); phoneApp(id); }, servers: serverList, goServer,
 });
 onlineBus.status.push(st => { if (st !== 'on') { netplay.onOffline(); pool.drop(); } modes.onStatus(st); });
 let wasOn = false;
@@ -5282,13 +5282,14 @@ function closeNet() { $('net').hidden = true; if (uiOpen === 'net') uiOpen = nul
 $('netX').onclick = () => closeNet();
 function updateOnlineUI() {
 	const st = online.status, on = online.on;
-	const label = { off: '오프라인', connecting: '접속 중…', on: `접속됨 · 온라인 ${online.players().length + 1}명`, fail: '네트워크 오류 (인터넷 확인 후 다시 시도)', lost: '네트워크 오류 · 다시 접속 중…' }[st] || st;
+	const label = { off: '오프라인', connecting: '접속 중…', on: `접속됨 · ${online.server}서버 ${online.players().length + 1}명`, fail: '네트워크 오류 (인터넷 확인 후 다시 시도)', lost: '네트워크 오류 · 다시 접속 중…' }[st] || st;
 	if ($('onStatus')) $('onStatus').textContent = label;
 	if ($('onList')) $('onList').textContent = on ? '접속자: ' + [online.name + ' (나)', ...online.players()].join(', ') : '';
-	const b = $('onBadge'); if (b) { b.hidden = !on; b.textContent = `🌐 ${online.name} · 온라인 ${online.players().length + 1}명`; }
+	const b = $('onBadge'); if (b) { b.hidden = !on; b.textContent = `🌐 ${online.name} · ${online.server}서버 ${online.players().length + 1}명`; }
+	drawServers();
 }
 addEventListener('keydown', e => { if (keyOf(e) === 'enter' && game.started && !uiOpen && !photo.active && online.on && !player.dead && !game.drone && !game.fight && !/INPUT|TEXTAREA|BUTTON|SELECT/.test(document.activeElement?.tagName)) { e.preventDefault(); quickChat(); } });
-// one world server for everyone: auto-connect at game start, no room code
+// one world for everyone, with three servers to choose from: auto-connect to the chosen one at game start, no room code
 const WORLD_ROOM = 'world';
 let onlineWant = false, onlineRetry = 0;
 const autoName = () => '응애' + String(1000 + Math.floor(rand() * 9000));
@@ -5296,7 +5297,25 @@ const autoName = () => '응애' + String(1000 + Math.floor(rand() * 9000));
 function goOnline() {
 	S.onlineName = (S.onlineName || '').trim().slice(0, 12) || autoName(); save();
 	onlineWant = true; $('onName').value = S.onlineName;
-	return online.connect(S.onlineName, WORLD_ROOM);
+	return online.connect(S.onlineName, WORLD_ROOM, myServer());
+}
+function myServer() { const v = S.onlineServer | 0; return v >= 1 && v <= SERVERS ? v : 1; }
+function serverList() { return Array.from({ length: SERVERS }, (_, i) => ({ v: i + 1, n: online.count(i + 1), here: i + 1 === myServer() })); }
+function drawServers() { // the lists on the start screen and in the menu; an open list is left alone
+	for (const id of ['srvIntro', 'srvSel']) {
+		const e = $(id); if (document.activeElement === e && e.options.length) continue;
+		const L = serverList().map(q => `${q.v}서버${q.n ? ` · ${q.n}명` : ''}`);
+		if (e.options.length !== L.length) e.replaceChildren(...L.map((_, i) => new Option('', i + 1)));
+		L.forEach((t, i) => { if (e.options[i].text !== t) e.options[i].text = t; }); e.value = myServer();
+	}
+}
+// true when the player is on that server or on the way there
+function goServer(v) {
+	const why = modes.live || netplay.state.coop || netplay.state.race ? '협동 미션이나 온라인 게임을 먼저 끝내세요' : ''; v = clamp(v | 0, 1, SERVERS);
+	if (game.started && online.on && online.server === v) return true;
+	if (why && online.on) { toast(why); drawServers(); return false; }
+	S.onlineServer = v; save(); drawServers(); if (!game.started) return true;
+	S.onlineMode = $('modeSel').value = 'online'; toast(`🌐 ${v}서버로 들어가는 중…`); goOnline(); return true;
 }
 // A banned browser gets a full-screen network error instead of the game, offline too. It must not hint at a ban.
 let blockedNow = false;
@@ -5306,7 +5325,7 @@ function drawBlocked() {
 	if (b) { save(); keys.clear(); document.exitPointerLock?.(); document.activeElement?.blur?.(); audio.ctx?.suspend(); }
 	else { audio.ctx?.resume(); if (onlineWant && !online.on) goOnline(); }
 }
-async function recheckBan() { if (!online.on && online.status !== 'connecting') await online.recheck(WORLD_ROOM); drawBlocked(); }
+async function recheckBan() { if (!online.on && online.status !== 'connecting') await online.recheck(WORLD_ROOM); drawBlocked(); drawServers(); }
 $('netErrGo').onclick = async () => {
 	const b = $('netErrGo'); b.disabled = true; b.textContent = '연결 중…';
 	await Promise.all([recheckBan(), new Promise(r => setTimeout(r, 1500))]);
@@ -5331,6 +5350,8 @@ for (const id of ['onName', 'introName']) { $(id).addEventListener('keydown', e 
 $('onName').value = $('introName').value = S.onlineName || '';
 $('onName').addEventListener('change', () => { const n = $('onName').value.trim().slice(0, 12); if (!n || n === S.onlineName) return; S.onlineName = n; save(); if (online.on) goOnline(); });
 $('modeIntro').value = $('modeSel').value = S.onlineMode === 'offline' ? 'offline' : 'online';
+$('srvSel').onchange = $('srvIntro').onchange = e => { const v = +e.target.value; e.target.blur(); if (game.started && S.onlineMode === 'offline') { S.onlineServer = v; save(); } else goServer(v); }; // offline it is only the choice for next time
+$('modeIntro').onchange = () => { $('srvIntroRow').hidden = $('modeIntro').value === 'offline'; }; $('modeIntro').onchange();
 $('modeSel').onchange = () => {
 	S.onlineMode = $('modeSel').value; save();
 	if (S.onlineMode === 'offline') { onlineWant = false; clearTimeout(onlineRetry); online.leave(); }

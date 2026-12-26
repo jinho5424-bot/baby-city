@@ -22,6 +22,8 @@ const QB = typeof location !== 'undefined' && new URLSearchParams(location.searc
 if (QB) BROKERS.unshift(QB);
 const ROOT = 'eungaecity/v2/';
 const SEND_HZ = 8, TIMEOUT = 7, MAX_REMOTE = 24;
+export const SERVERS = 3; // all in the same world (one ban list, ranking, time and weather), but only players on the same server meet
+const HERE = 20, GONE = 50; // seconds: how often a player says which server they are on, and how long that is believed
 const V3 = THREE.Vector3;
 const r2 = v => Math.round(v * 100) / 100;
 const lerpA = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
@@ -44,12 +46,23 @@ export function createOnline(ctx) {
 	const id = Math.random().toString(36).slice(2, 10);
 	const remotes = new Map();
 	const games = new Set(); // extra topics for the members of one game (bounty target, soldiers, islanders)
-	let cli = null, base = '', room = '', name = '', sendT = 0, status = 'off', lastErr = '';
+	let cli = null, root = '', base = '', room = '', server = 0, hereT = 0, askT = 0, name = '', sendT = 0, status = 'off', lastErr = '';
 	const pid = browserId();
 	const bans = new Map(), pidOf = new Map(); // pid -> { b, t, n }, session id -> pid
 	try { for (const [u, v] of Object.entries(JSON.parse(store.get(BAN_KEY)) || {})) if (PID_RE.test(u) && v && Number.isFinite(v.t)) bans.set(u, v); } catch { }
 	let banSeen = new Set(), attempt = 0, errShown = false, staleBan = false; // staleBan: the room may still hold a ban of this browser that has been lifted here
 	const isBanned = u => !!bans.get(u)?.b;
+	// who is on which server: everyone says it on <room>/n, whatever server they are on. Browser id -> { n: name, v: server, t: when we heard it }
+	const crowd = new Map();
+	const srv = v => Number.isInteger(+v) && +v >= 1 && +v <= SERVERS ? +v : 1;
+	const there = () => { const now = performance.now(); for (const [u, q] of crowd) if (now - q.t > GONE * 1000) crowd.delete(u); return crowd; };
+	function onHere(m) {
+		if (m.q) { if (cli && !askT) askT = .1 + Math.random() * .9; return; } // somebody wants to see the list; not all at once
+		if (!PID_RE.test(m.u || '') || m.u === pid || isBanned(m.u)) return;
+		if (m.v) crowd.set(m.u, { n: String(m.n || '???').slice(0, 12), v: srv(m.v), t: performance.now() }); else crowd.delete(m.u);
+		ctx.onCrowd?.(m.u);
+	}
+	const sayHere = v => pub(cli, root + 'n', { u: pid, n: name, v });
 	// This browser may not play at all, online or offline. It stays quiet until the password is in, because a lifted ban can't be read before that.
 	const blocked = () => isBanned(pid) && door.open && !ctx.isAdmin?.();
 	const netError = text => { if (!errShown) { errShown = true; ctx.onNetError?.(text); } };
@@ -131,7 +144,7 @@ export function createOnline(ctx) {
 	function setBan(u, n, b) {
 		if (!cli || !ctx.isAdmin?.() || !PID_RE.test(u || '')) return false;
 		const m = { b: b ? 1 : 0, t: Math.max(Date.now(), (bans.get(u)?.t || 0) + 1), n };
-		pub(cli, base + 'b/' + u, m, true); applyBan(u, m);
+		pub(cli, root + 'b/' + u, m, true); applyBan(u, m);
 		return true;
 	}
 	// a banned player only ever sees an ordinary network error; admins can't be locked out
@@ -155,20 +168,20 @@ export function createOnline(ctx) {
 	// encrypt, then publish; the chain keeps messages in the order they were sent
 	function pub(c, topic, obj, retain) { c.out = (c.out || Promise.resolve()).then(() => door.seal(topic, obj)).then(b => c.publish(topic, b, retain)).catch(e => console.warn(e)); }
 
-	async function connect(nm, rm) {
+	async function connect(nm, rm, sv = 1) {
 		leave(true);
 		const my = ++attempt;
 		await door.ready;
 		if (my !== attempt) return false;
 		const stale = () => my !== attempt || status !== 'connecting';
-		name = (nm || '').trim().slice(0, 12) || '플레이어' + id.slice(0, 3); room = cleanRoom(rm);
+		name = (nm || '').trim().slice(0, 12) || '플레이어' + id.slice(0, 3); room = cleanRoom(rm); server = srv(sv);
 		status = 'connecting'; ctx.onStatus?.();
-		const root = ROOT + await door.topic(room) + '/';
+		const top = ROOT + await door.topic(room) + '/';
 		if (stale()) return false;
-		base = root;
+		root = top; const at = base = server > 1 ? root + 'v' + server + '/' : root; // the first server is where versions without servers play
 		if (blocked()) { status = 'fail'; netError('온라인에 접속하지 못했습니다'); ctx.onStatus?.(); return false; } // recheck() notices when the ban is lifted
 		for (const url of BROKERS) {
-			const c = new Mqtt(url, { clientId: 'ec-' + id + '-' + Math.random().toString(36).slice(2, 6), will: { topic: root + 'e', payload: await door.seal(root + 'e', { i: id, t: 'bye' }) } });
+			const c = new Mqtt(url, { clientId: 'ec-' + id + '-' + Math.random().toString(36).slice(2, 6), will: { topic: at + 'e', payload: await door.seal(at + 'e', { i: id, t: 'bye' }) } });
 			try { await c.connect(); } catch (e) { lastErr = e.message; continue; }
 			if (stale()) { c.close(); return false; } // left while connecting
 			banSeen = new Set();
@@ -179,10 +192,11 @@ export function createOnline(ctx) {
 				if (topic.startsWith(root + 'b/')) { applyBan(topic.slice(root.length + 2), m); return; }
 				if (topic.startsWith(root + 'r/')) { ctx.onRank?.(topic.slice(root.length + 2), m); return; }
 				if (topic === root + 'w') { ctx.onWorld?.(m); return; }
+				if (topic === root + 'n') { onHere(m); return; }
 				if (cli !== c || m.i === id) return;
 				if (m.u) pidOf.set(m.i, m.u);
 				if (isBanned(pidOf.get(m.i))) return;
-				if (topic.endsWith('/s')) onState(m); else if (topic.startsWith(root + 'g/')) ctx.onGame?.(topic.slice(root.length + 2), m); else onEvent(m);
+				if (topic.endsWith('/s')) onState(m); else if (topic.startsWith(at + 'g/')) ctx.onGame?.(topic.slice(at.length + 2), m); else onEvent(m);
 			};
 			c.onclose = () => { if (cli === c) { cli = null; status = 'lost'; for (const r of [...remotes.values()]) dropRemote(r); netError('연결이 끊겼습니다 · 다시 접속 중…'); ctx.onStatus?.(); } };
 			// read the ban list before showing up in the room
@@ -194,11 +208,12 @@ export function createOnline(ctx) {
 			if (isBanned(pid) && !ctx.isAdmin?.()) { c.close(); break; }
 			if (staleBan) { staleBan = false; pub(c, root + 'b/' + pid, bans.get(pid), true); }
 			cli = c; errShown = false; checkSelf();
-			c.subscribe(root + 's'); c.subscribe(root + 'e'); c.subscribe(root + 'r/+'); for (const g of games) c.subscribe(root + 'g/' + g);
+			c.subscribe(at + 's'); c.subscribe(at + 'e'); c.subscribe(root + 'r/+'); c.subscribe(root + 'n'); for (const g of games) c.subscribe(at + 'g/' + g);
+			hereT = askT = 0; pub(c, root + 'n', { q: 1 });
 			// public brokers may forget retained messages: admins put missing entries back
 			setTimeout(() => { if (cli === c && ctx.isAdmin?.()) for (const [u, v] of bans) if (!banSeen.has(u)) pub(c, root + 'b/' + u, v, true); }, 4000);
 			status = 'on'; ctx.onStatus?.();
-			onSince = performance.now(); ctx.onChat?.(`🌐 온라인 접속 · 채팅은 폰에서 (키보드: Enter)`);
+			onSince = performance.now(); ctx.onChat?.(`🌐 ${server}서버에 접속했습니다 · 채팅은 폰에서 (키보드: Enter)`);
 			sendT = 0;
 			return true;
 		}
@@ -209,12 +224,12 @@ export function createOnline(ctx) {
 	async function recheck(rm) {
 		await door.ready;
 		if (cli || !door.open) return false;
-		const topic = ROOT + await door.topic(cleanRoom(rm)) + '/b/' + pid;
+		const top = ROOT + await door.topic(cleanRoom(rm)) + '/', topic = top + 'b/' + pid, list = top + 'n';
 		for (const url of BROKERS) {
 			const c = new Mqtt(url, { clientId: 'eb-' + Math.random().toString(36).slice(2, 12) });
 			try { await c.connect(); } catch { continue; }
-			c.onmessage = async (t, bytes) => { const m = t === topic && await door.unseal(t, bytes); if (m) applyBan(pid, m); };
-			c.subscribe(topic); await sleep(2000);
+			c.onmessage = async (t, bytes) => { const m = (t === topic || t === list) && await door.unseal(t, bytes); if (m) t === list ? onHere(m) : applyBan(pid, m); };
+			c.subscribe(topic); c.subscribe(list); pub(c, list, { q: 1 }); await sleep(2000);
 			if (staleBan) { staleBan = false; pub(c, topic, bans.get(pid), true); await sleep(600); }
 			c.close();
 			return true;
@@ -222,7 +237,7 @@ export function createOnline(ctx) {
 		return false;
 	}
 	function leave(silent) {
-		if (cli) { emit({ t: 'bye' }); const c = cli; cli = null; setTimeout(() => c.close(), 100); }
+		if (cli) { emit({ t: 'bye' }); sayHere(0); const c = cli; cli = null; setTimeout(() => c.close(), 100); }
 		for (const r of [...remotes.values()]) dropRemote(r);
 		if (status !== 'off' && !silent) ctx.onChat?.('🌐 오프라인으로 전환했습니다');
 		status = 'off'; ctx.onStatus?.();
@@ -232,6 +247,7 @@ export function createOnline(ctx) {
 	function update(dt) {
 		if (!cli) return;
 		const now = performance.now();
+		if ((hereT -= dt) <= 0 || askT > 0 && (askT -= dt) <= 0) { hereT = HERE; askT = 0; sayHere(server); }
 		// send own state
 		if ((sendT -= dt) <= 0) {
 			sendT = 1 / (ctx.carrying?.() ? 14 : SEND_HZ); // smoother for the people in the car
@@ -318,10 +334,13 @@ export function createOnline(ctx) {
 	return {
 		id, connect, leave, update, rayHit, recheck, relink,
 		get blocked() { return blocked(); },
-		get on() { return !!cli; }, get status() { return status; }, get room() { return room; }, get name() { return name; }, get error() { return lastErr; },
+		get on() { return !!cli; }, get status() { return status; }, get room() { return room; }, get server() { return server; },
+		// how many play on a server; on our own one the players in sight count too, because older versions do not say where they are
+		count: v => { const n = [...there().values()].filter(q => q.v === v).length; return cli && v === server ? Math.max(n, remotes.size) + 1 : n; },
+		where: u => there().get(u)?.v || 0, get name() { return name; }, get error() { return lastErr; },
 		nameTag, pid, pidOf: r => pidOf.get(r.id), isBanned,
-		putRank: (u, m) => { if (cli) pub(cli, base + 'r/' + u, m, true); },
-		putWorld: m => { if (cli) pub(cli, base + 'w', m, true); },
+		putRank: (u, m) => { if (cli) pub(cli, root + 'r/' + u, m, true); },
+		putWorld: m => { if (cli) pub(cli, root + 'w', m, true); },
 		subGame: g => { games.add(g); cli?.subscribe(base + 'g/' + g); }, unsubGame: g => { games.delete(g); cli?.unsubscribe(base + 'g/' + g); },
 		sendGame: (g, m) => { if (cli) pub(cli, base + 'g/' + g, { i: id, n: name, ...m }); },
 		emit: ev => { if (!cli) return false; emit(ev); return true; },

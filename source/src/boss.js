@@ -257,10 +257,11 @@ export function createBoss(c) {
 
 	// ---------------------------------------------------------------- online
 	const draw = () => { let x = R0() * CHANCE.reduce((a, b) => a + b); for (let i = 0; i < CHANCE.length; i++) if ((x -= CHANCE[i]) < 0) return i; return 0; };
-	let ended = 0, next = 0, know = false, sub = false, joined = 0, quiet = 0, helloT = 0, tickT = 0; // next: when the next raid comes (performance.now), know: is that time agreed on
+	let where = 0, ended = 0, next = 0, know = false, sub = false, joined = 0, quiet = 0, helloT = 0, tickT = 0; // next: when the next raid comes (performance.now), know: is that time agreed on
 	const ids = () => [online.id, ...online.remotes().map(r => r.id)].sort(), first = () => ids()[0] === online.id;
 	function schedule(dt) {
-		const now = performance.now(); if (!online.on) { if (sub) { sub = know = false; try { online.unsubGame('boss'); } catch { /* line is down */ } if (R && R.owner !== 'me') { R.owner = 'me'; } } return; }
+		const now = performance.now(); if (online.on && where !== online.server) { if (where) { if (R) stop(); epoch = ended = 0; sub = know = false; } where = online.server; } // every server has a raid and a count of its own
+		if (!online.on) { if (sub) { sub = know = false; try { online.unsubGame('boss'); } catch { /* line is down */ } if (R && R.owner !== 'me') { R.owner = 'me'; } } return; }
 		if (!sub) { sub = true; know = false; joined = now; online.subGame('boss'); if (R) { R.owner = online.id; epoch++; } helloT = 0; }
 		if (!know && !R) { if ((helloT -= dt) <= 0) { helloT = 2; online.sendGame('boss', { t: 'hi' }); } if (now - joined > 7000) { know = true; next = now + EVERY * 1000; } return; }
 		if (!R) { // whoever is first in the list keeps the time; if that game sleeps, the next one does
@@ -277,7 +278,7 @@ export function createBoss(c) {
 	}
 	const fin = (v, a, b) => Number.isFinite(+v) ? clamp(+v, a, b) : a;
 	function onNet(m) {
-		if (!sub) return; const now = performance.now();
+		if (!sub || where !== online.server) return; const now = performance.now();
 		if (m.t === 'hi') { if (know && !R) online.sendGame('boss', { t: 'q', l: Math.round((next - now) / 1000), s: 0, e: epoch }); return; }
 		if (m.t === 'q') { epoch = Math.max(epoch, fin(m.e, 0, 1e9)); if (!know || m.i < online.id) { know = true; next = now + fin(m.l, 0, EVERY) * 1000; } return; }
 		if (m.t === 'h') { if (mine()) for (const h of (Array.isArray(m.h) ? m.h : []).slice(0, 16)) if (Array.isArray(h) && /^(b|c|n[0-3]|g\d{1,4})$/.test(h[0]) && +h[1] > 0) apply(h[0], Math.min(+h[1], 3e5), m.i); return; }

@@ -251,10 +251,12 @@ export function createNetPlay(c) {
 	// ---------------------------------------------------------------- panel UI
 	function render() {
 		const box = $('netBody'); if (!box || $('net').hidden) return;
-		if (!online.on) { box.innerHTML = '<p>오프라인입니다. 메뉴(ESC)에서 🌐 온라인으로 바꾸면 크루·협동 미션·레이스를 할 수 있어요.</p>'; return; }
+		const on = online.on, busy = online.status === 'connecting';
+		const srv = '<h3>🌐 서버</h3><div class="srv">' + c.servers().map(q => `<button class="btn${q.here ? '' : ' ghost'}" data-a="srv" data-id="${q.v}" ${busy || q.here && on ? 'disabled' : ''}>${q.v}서버<small>${q.here ? (on ? `여기 · ${q.n}명` : busy ? '접속 중…' : '들어가기') : q.n ? `${q.n}명` : '비어 있어요'}</small></button>`).join('') + '</div><p class="dim">같은 서버에 있는 사람끼리만 만나요. 순위·시간·날씨는 세 서버가 같아요.</p>';
+		if (!on) { box.innerHTML = srv + `<p>${busy ? '접속하는 중이에요…' : '지금은 오프라인이에요. 서버를 고르면 온라인으로 들어가고, 크루·협동 미션·레이스를 할 수 있어요.'}</p>`; return; }
 		const rem = online.remotes(), mates = crewMates();
 		let h = st.invite ? `<div class="row" style="background:#5dff9a22;border-radius:8px;padding:6px"><span>📨 ${esc(st.invite.n)}님의 크루 [${esc(st.invite.cname)}] 초대</span><span><button class="btn sm" data-a="invyes">수락</button> <button class="btn ghost sm" data-a="invno">거절</button></span></div>` : '';
-		h += '<h3>👥 크루</h3>';
+		h += srv + '<h3>👥 크루</h3>';
 		if (!S.crew) h += `<div class="row"><input id="netCrewName" maxlength="10" placeholder="크루 이름" autocomplete="off"><button class="btn ghost" data-a="mkcrew">크루 만들기</button></div><p class="dim">크루원은 이름표가 초록색, 서로 총에 안 맞고, 협동 미션을 같이 할 수 있어요.</p>`;
 		else h += `<p><b style="color:${CREW_COL}">[${esc(S.crew.name)}]</b> · 접속 중인 크루원: ${mates.length ? mates.map(r => esc(r.name)).join(', ') : '없음'} <button class="btn ghost sm" data-a="leavecrew">나가기</button></p>`;
 		h += '<div class="list">' + (rem.length ? rem.map(r => `<div class="row"><span>${esc(r.name)}${r.s?.cn ? ` <small style="color:${sameCrew(r) ? CREW_COL : '#9cf'}">[${esc(r.s.cn)}]</small>` : ''}</span>${S.crew && !sameCrew(r) ? `<button class="btn ghost sm" data-a="inv" data-id="${esc(r.id)}">초대</button>` : ''}</div>`).join('') : '<p class="dim">다른 접속자가 없어요</p>') + '</div>';
@@ -287,7 +289,8 @@ export function createNetPlay(c) {
 		const b = e.target.closest('button[data-a]'); if (!b) return;
 		const a = b.dataset.a, id = b.dataset.id;
 		if (a === 'mode') { c.close(); c.openMode(id); return; }
-		if (a === 'mkcrew') createCrew($('netCrewName')?.value);
+		if (a === 'srv') c.goServer(+id);
+		else if (a === 'mkcrew') createCrew($('netCrewName')?.value);
 		else if (a === 'leavecrew') leaveCrew();
 		else if (a === 'inv') invite(id);
 		else if (a === 'invyes' || a === 'invno') answerInvite(a === 'invyes');
