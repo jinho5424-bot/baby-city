@@ -44,6 +44,7 @@ import { createGamepad } from './gamepad.js';
 import { createAdmin } from './admin.js';
 import { LAMPS, createHeadlights } from './headlights.js';
 import { createOnline, BROKERS, SERVERS } from './online.js';
+import { createFriends } from './friends.js';
 import { door } from './door.js';
 import { createNetPlay } from './netplay.js';
 import { createModes } from './modes.js';
@@ -126,7 +127,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.55.0 「서버를 골라요」';
+const GAME_VERSION = 'v2.56.0 「친구 따라가기」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -1518,7 +1519,7 @@ function quickChat() { openPhone(); phoneChat('room'); chatQuick = true; }
 
 // ---------------------------------------------------------------- smartphone (T / 폰 button)
 const APPS = [
-	['story', '📖', '스토리'], ['trophy', '🏅', '업적'], ['chat', '💬', '채팅'], ['net', '🌐', '온라인'],
+	['story', '📖', '스토리'], ['trophy', '🏅', '업적'], ['chat', '💬', '채팅'], ['net', '🌐', '온라인'], ['pal', '🤝', '친구'],
 	['rank', '🏆', '순위'], ['bounty', '🎯', '현상금'],
 	['ins', '🛡️', '보험'], ['valet', '🚗', '차 호출'], ['mycar', '🔑', '내 차 관리'], ['auto', '🧭', '자율주행'], ['drone', '🛸', '드론'],
 	['jobs', '💼', '일자리'], ['taxi', '🚕', '택시'], ['msg', '✉️', '메시지'],
@@ -1526,7 +1527,7 @@ const APPS = [
 	['biz', '🏢', '사업'], ['stock', '📈', '주식'], ['race', '🏁', '레이스'], ['bank', '🏦', '은행'], ['lawyer', '⚖️', '변호사'], ['ammo', '📦', '탄약 배달'], ['cam', '📷', '카메라'],
 	['suit', '⚡', SUIT], ['slow', '🐢', '슬로우'], ['skills', '💪', '능력치'], ['set', '⚙️', '설정'], ['pad', '🎮', '게임패드'], ['full', '⛶', '전체 화면'],
 ];
-const HANDS_BUSY = ['chat', 'net', 'msg', 'rank', 'cam', 'slow', 'set', 'full', 'pad']; // what works while flying or fishing
+const HANDS_BUSY = ['chat', 'net', 'pal', 'msg', 'rank', 'cam', 'slow', 'set', 'full', 'pad']; // what works while flying or fishing
 const canFull = () => isTouch && !document.fullscreenElement && !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen); // never on iPhones
 const unAim = () => { for (const id of ['aimBtn', 'flySight']) $(id)?.classList.remove('lit'); };
 function openPhone() { keys.clear(); mouse.left = mouse.right = false; unAim(); uiOpen = 'phone'; document.exitPointerLock?.(); $('phone').hidden = false; phoneHome(); }
@@ -1537,7 +1538,7 @@ function phoneHome() {
 	$('phTime').textContent = phoneClock(); $('phNet').textContent = online.on ? `🌐 ${online.server}서버 · ${online.players().length + 1}명` : '응애폰';
 	const sc = $('phScreen'); sc.replaceChildren(); sc.className = 'phGrid';
 	const busy = game.ride || game.fishing;
-	for (const [id, ic, nm] of APPS) { if (busy && !HANDS_BUSY.includes(id) || id === 'full' && !canFull() || id === 'suit' && !superDev() || id === 'xmas' && !trips?.xmas.on && !trips?.xmas.won) continue; const n = id === 'chat' ? unreadSum(['room']) : id === 'msg' ? unreadSum(Object.keys(unread).filter(k => k !== 'room')) : 0, b = document.createElement('button'); b.className = 'phApp'; b.innerHTML = `<span>${ic}${n ? `<u>${n > 9 ? '9+' : n}</u>` : ''}</span><small>${nm}</small>`; b.onclick = () => phoneApp(id); sc.append(b); }
+	for (const [id, ic, nm] of APPS) { if (busy && !HANDS_BUSY.includes(id) || id === 'full' && !canFull() || id === 'suit' && !superDev() || id === 'xmas' && !trips?.xmas.on && !trips?.xmas.won) continue; const n = id === 'chat' ? unreadSum(['room']) : id === 'pal' ? unreadSum(['req']) : id === 'msg' ? unreadSum(Object.keys(unread).filter(k => k !== 'room' && k !== 'req')) : 0, b = document.createElement('button'); b.className = 'phApp'; b.innerHTML = `<span>${ic}${n ? `<u>${n > 9 ? '9+' : n}</u>` : ''}</span><small>${nm}</small>`; b.onclick = () => phoneApp(id); sc.append(b); }
 }
 function phonePage(title, sub) {
 	phoneChatOpen = null; chatQuick = false;
@@ -1639,6 +1640,7 @@ function phoneApp(id) {
 	if (id === 'rank') { $('phone').hidden = true; rank.open(); return; }
 	if (id === 'chat') { if (online.on) phoneChat('room'); else phoneApp('msg'); return; }
 	if (id === 'net') { closePhone(); openNet(); return; }
+	if (id === 'pal') { pals.app(); return; }
 	if (id === 'slow') { closePhone(); pressed.add('z'); return; }
 	if (id === 'full') { closePhone(); goFullscreen(); return; }
 	if (id === 'biz') { biz?.app(); return; }
@@ -5185,7 +5187,7 @@ const online = createOnline({
 	onWorld: m => shared.receive(m), onRank: (u, m) => rank.onRank(u, m), onPlayerKill: () => { rank.add('pvp'); save(); },
 	onStatus: () => { shared?.onStatus(online.status); showTimeRows(); updateOnlineUI(); fire_('status', online.status); },
 	isAdmin: () => !!S.admin,
-	onBlocked: () => drawBlocked(), onCrowd: () => drawServers(),
+	onBlocked: () => drawBlocked(), onCrowd: () => { drawServers(); pals?.look(); }, onMail: (u, m) => pals?.receive(u, m), muted: u => pals?.muted(u),
 	onNetError: text => { chatLine('🌐 네트워크 오류 · ' + text); toast('⚠️ 네트워크 오류'); },
 	showName: r => { const s = modes.tag(r) || netplay.tagStyle(r); names.show(r.id, { text: s.text, color: s.color, x: r.pos.x, y: r.pos.y + r.tagY, z: r.pos.z, range: r.air ? 600 : 260 }); },
 	onEvent: m => airEvent(m) || pool.onEvent(m) || bombs.onEvent(m) || dev.onEvent(m) || devCar.onEvent(m) || astra.onEvent(m) || netplay.onEvent(m) || modes.onEvent(m), onGame: (g, m) => g === 'boss' ? trips?.boss.onNet(m) : modes.onGame(g, m),
@@ -5213,9 +5215,14 @@ function showSelfName() { // not while aiming: the name would sit next to the cr
 const netplay = createNetPlay({
 	score: k => rank.add(k),
 	online, S, save, toast, chatLine, fmt, V3, player: () => player, npcs, makeMarker, markers, setWaypoint, RX, RZ, NODES, neighbors, nearestNode, CURB, groundY, npcGun, game,
-	sfx: f => sfxTone(f, .1, 'sine', .07), close: () => closeNet(), openMode: id => { openPhone(); phoneApp(id); }, servers: serverList, goServer,
+	sfx: f => sfxTone(f, .1, 'sine', .07), close: () => closeNet(), openMode: id => { openPhone(); phoneApp(id); }, servers: serverList, goServer, pals: () => pals,
 });
 onlineBus.status.push(st => { if (st !== 'on') { netplay.onOffline(); pool.drop(); } modes.onStatus(st); });
+var pals = createFriends({
+	online, page: phonePage, btn: phoneBtn, toast, sfx: f => sfxTone(f, .12, 'sine', .06), goServer: v => { if (goServer(v)) closePhone(); }, goOnline: () => goServer(myServer()),
+	onPage: () => uiOpen === 'phone' && $('phScreen').classList.contains('phPal') ? $('phScreen') : null, onWait: n => { if (n) unread.req = n; else delete unread.req; showUnread(); },
+});
+onlineBus.status.push(st => pals.onStatus(st));
 let wasOn = false;
 onlineBus.status.push(st => { if (st === 'on' && !wasOn) guard.joined(); wasOn = st === 'on'; });
 const friendly = r => netplay.sameCrew(r) || pool.mate(r); // no friendly fire inside a crew or a car

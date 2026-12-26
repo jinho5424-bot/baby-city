@@ -193,9 +193,11 @@ export function createOnline(ctx) {
 				if (topic.startsWith(root + 'r/')) { ctx.onRank?.(topic.slice(root.length + 2), m); return; }
 				if (topic === root + 'w') { ctx.onWorld?.(m); return; }
 				if (topic === root + 'n') { onHere(m); return; }
+				if (topic.startsWith(root + 'm/' + pid + '/')) { ctx.onMail?.(topic.slice(root.length + pid.length + 3), m); return; }
 				if (cli !== c || m.i === id) return;
 				if (m.u) pidOf.set(m.i, m.u);
 				if (isBanned(pidOf.get(m.i))) return;
+				if (/^(chat|dm|cinv)$/.test(m.t) && ctx.muted?.(pidOf.get(m.i))) return;
 				if (topic.endsWith('/s')) onState(m); else if (topic.startsWith(at + 'g/')) ctx.onGame?.(topic.slice(at.length + 2), m); else onEvent(m);
 			};
 			c.onclose = () => { if (cli === c) { cli = null; status = 'lost'; for (const r of [...remotes.values()]) dropRemote(r); netError('연결이 끊겼습니다 · 다시 접속 중…'); ctx.onStatus?.(); } };
@@ -208,7 +210,7 @@ export function createOnline(ctx) {
 			if (isBanned(pid) && !ctx.isAdmin?.()) { c.close(); break; }
 			if (staleBan) { staleBan = false; pub(c, root + 'b/' + pid, bans.get(pid), true); }
 			cli = c; errShown = false; checkSelf();
-			c.subscribe(at + 's'); c.subscribe(at + 'e'); c.subscribe(root + 'r/+'); c.subscribe(root + 'n'); for (const g of games) c.subscribe(at + 'g/' + g);
+			c.subscribe(at + 's'); c.subscribe(at + 'e'); c.subscribe(root + 'r/+'); c.subscribe(root + 'n'); c.subscribe(root + 'm/' + pid + '/+'); for (const g of games) c.subscribe(at + 'g/' + g);
 			hereT = askT = 0; pub(c, root + 'n', { q: 1 });
 			// public brokers may forget retained messages: admins put missing entries back
 			setTimeout(() => { if (cli === c && ctx.isAdmin?.()) for (const [u, v] of bans) if (!banSeen.has(u)) pub(c, root + 'b/' + u, v, true); }, 4000);
@@ -337,7 +339,10 @@ export function createOnline(ctx) {
 		get on() { return !!cli; }, get status() { return status; }, get room() { return room; }, get server() { return server; },
 		// how many play on a server; on our own one the players in sight count too, because older versions do not say where they are
 		count: v => { const n = [...there().values()].filter(q => q.v === v).length; return cli && v === server ? Math.max(n, remotes.size) + 1 : n; },
-		where: u => there().get(u)?.v || 0, get name() { return name; }, get error() { return lastErr; },
+		where: u => there().get(u)?.v || 0,
+		crowd: () => [...there()].map(([u, q]) => ({ u, n: q.n, v: q.v })),
+		// a letter of friends.js: it waits at the broker for a player who is away
+		mail: (u, m) => { if (cli && PID_RE.test(u)) pub(cli, root + 'm/' + u + '/' + pid, m, true); }, get name() { return name; }, get error() { return lastErr; },
 		nameTag, pid, pidOf: r => pidOf.get(r.id), isBanned,
 		putRank: (u, m) => { if (cli) pub(cli, root + 'r/' + u, m, true); },
 		putWorld: m => { if (cli) pub(cli, root + 'w', m, true); },

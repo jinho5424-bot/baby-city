@@ -249,6 +249,7 @@ export function createNetPlay(c) {
 	}
 
 	// ---------------------------------------------------------------- panel UI
+	const pal = r => { const u = online.pidOf(r), s = u ? c.pals()?.state(u) : 'blocked'; return s === 'on' ? '<small class="dim" style="flex:none">🤝 친구</small>' : s === 'out' ? '<small class="dim" style="flex:none">요청함</small>' : s === 'blocked' ? '' : `<button class="btn ghost sm" data-a="pal" data-id="${esc(u)}" data-n="${esc(r.name)}">${s === 'in' ? '친구 받기' : '+ 친구'}</button>`; };
 	function render() {
 		const box = $('netBody'); if (!box || $('net').hidden) return;
 		const on = online.on, busy = online.status === 'connecting';
@@ -259,7 +260,7 @@ export function createNetPlay(c) {
 		h += srv + '<h3>👥 크루</h3>';
 		if (!S.crew) h += `<div class="row"><input id="netCrewName" maxlength="10" placeholder="크루 이름" autocomplete="off"><button class="btn ghost" data-a="mkcrew">크루 만들기</button></div><p class="dim">크루원은 이름표가 초록색, 서로 총에 안 맞고, 협동 미션을 같이 할 수 있어요.</p>`;
 		else h += `<p><b style="color:${CREW_COL}">[${esc(S.crew.name)}]</b> · 접속 중인 크루원: ${mates.length ? mates.map(r => esc(r.name)).join(', ') : '없음'} <button class="btn ghost sm" data-a="leavecrew">나가기</button></p>`;
-		h += '<div class="list">' + (rem.length ? rem.map(r => `<div class="row"><span>${esc(r.name)}${r.s?.cn ? ` <small style="color:${sameCrew(r) ? CREW_COL : '#9cf'}">[${esc(r.s.cn)}]</small>` : ''}</span>${S.crew && !sameCrew(r) ? `<button class="btn ghost sm" data-a="inv" data-id="${esc(r.id)}">초대</button>` : ''}</div>`).join('') : '<p class="dim">다른 접속자가 없어요</p>') + '</div>';
+		h += '<div class="list">' + (rem.length ? rem.map(r => `<div class="row"><span>${esc(r.name)}${r.s?.cn ? ` <small style="color:${sameCrew(r) ? CREW_COL : '#9cf'}">[${esc(r.s.cn)}]</small>` : ''}</span>${S.crew && !sameCrew(r) ? `<button class="btn ghost sm" data-a="inv" data-id="${esc(r.id)}">초대</button>` : ''}${pal(r)}</div>`).join('') : '<p class="dim">다른 접속자가 없어요</p>') + '</div>';
 		if (S.admin) {
 			const bn = online.banned();
 			h += '<h3>👑 접속자 관리 (관리자)</h3><div class="list">' + (rem.length ? rem.map(r => `<div class="row"><span>${esc(r.name)} <small class="dim">#${esc(r.id.slice(0, 4))}</small></span>${r.s?.ad ? '<small class="dim">관리자</small>' : !online.canBan(r) ? '<small class="dim">구버전 접속</small>' : st.banAsk === r.id ? `<span><button class="btn sm" style="background:#d33;color:#fff" data-a="banyes" data-id="${esc(r.id)}">정말 밴</button> <button class="btn ghost sm" data-a="banno">취소</button></span>` : `<button class="btn ghost sm" data-a="ban" data-id="${esc(r.id)}">🚫 밴</button>`}</div>`).join('') : '<p class="dim">다른 접속자가 없어요</p>') + '</div>';
@@ -290,6 +291,7 @@ export function createNetPlay(c) {
 		const a = b.dataset.a, id = b.dataset.id;
 		if (a === 'mode') { c.close(); c.openMode(id); return; }
 		if (a === 'srv') c.goServer(+id);
+		else if (a === 'pal') c.pals()?.ask(id, b.dataset.n);
 		else if (a === 'mkcrew') createCrew($('netCrewName')?.value);
 		else if (a === 'leavecrew') leaveCrew();
 		else if (a === 'inv') invite(id);
