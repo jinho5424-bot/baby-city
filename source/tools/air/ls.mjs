@@ -1,0 +1,3 @@
+import { load, box } from './load.mjs'; const f = v => v.map(x => x.toFixed(2)).join(',');
+const { parts, yaw } = await load(process.argv[2], { yaw: process.argv[3] === undefined ? null : +process.argv[3] }); const b = parts.map(p => box(p.P)); const A = { lo: [0, 1, 2].map(k => Math.min(...b.map(q => q.lo[k]))), hi: [0, 1, 2].map(k => Math.max(...b.map(q => q.hi[k]))) };
+console.log('yaw', yaw, 'box', f(A.lo), '..', f(A.hi)); parts.forEach((p, i) => console.log(p.node.replace('-FACES', ''), p.mat.replace('-FACES', '~'), p.P.length / 9, p.tex ? 'T' : p.color.map(v => v.toFixed(2)).join('/'), f(b[i].lo), '..', f(b[i].hi)));

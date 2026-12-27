@@ -62,6 +62,7 @@ export function createAirFx(ctx) {
 		const P = o.userData.parts; if (!P) return; const F = o.userData.fx || setup(o), light = lerp(.25, 1, ctx.day());
 		// wheels fold backwards one after the other's heels, then disappear inside
 		const g0 = F.gear; F.gear = clamp(F.gear + (s.gear ? dt : -dt) / 1.1, 0, 1); if (g0 !== F.gear) for (const m of P.legs) { m.rotation.x = (1 - F.gear) * 1.65; m.visible = F.gear > .02; }
+		if (g0 !== F.gear && P.down) for (const m of P.down) m.visible = F.gear > .02; if (g0 !== F.gear && P.up) for (const m of P.up) m.visible = F.gear <= .02;
 		const b0 = F.bay; F.bay = clamp(F.bay + (s.bay ? dt : -dt) / .45, 0, 1); if (b0 !== F.bay) for (const m of P.doors) m.rotation.z = m.userData.side * F.bay * 1.75;
 		if (P.flame) { P.flame.visible = s.boost > .04; P.flame.scale.set(1, 1, s.boost * (.9 + Math.random() * .2)); }
 		// hard turns squeeze water out of the air; high up the engines leave contrails

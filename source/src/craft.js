@@ -148,7 +148,7 @@ export function createCraft(ctx) {
 			if (u.D.kind === 'boat' || u.air || u.ghost || u.fly) continue; const p = ctx.player().pos; if (Math.abs(p.x - u.pos.x) > 40 || Math.abs(p.z - u.pos.z) > 40) continue;
 			if (!outlines.has(u.type)) {
 				const L = [], inv = new THREE.Matrix4(); u.obj.updateWorldMatrix(true, true); inv.copy(u.obj.matrixWorld).invert();
-				u.obj.traverse(o => { if (!o.isMesh || !o.visible || o.material.blending === THREE.AdditiveBlending || o.material.alphaTest) return; L.push(...decompose(trianglesOf(o.geometry, new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)))); });
+				u.obj.traverse(o => { if (!o.isMesh || o.userData.fine || !o.visible && !o.userData.hull || o.material.blending === THREE.AdditiveBlending || o.material.alphaTest) return; L.push(...decompose(trianglesOf(o.geometry, new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)))); });
 				outlines.set(u.type, L.filter(k => Math.max(k.x1 - k.x0, k.z1 - k.z0) > .15));
 			}
 			const key = u.pos.x + ',' + u.pos.y + ',' + u.pos.z + ',' + u.a; if (u.solid?.key !== key) {
