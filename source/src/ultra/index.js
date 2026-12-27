@@ -1,5 +1,5 @@
 // Ultra graphics: everything here exists only while the quality setting is "ultra".
-//  sea.js  waves, foam, reflections  |  fire.js  explosions, fire and smoke  |  rain.js, wet.js  rain and wet streets
+//  sea.js  waves, foam, reflections  |  ../fireball.js  explosions, fire and smoke  |  rain.js, wet.js  rain and wet streets
 //  lens.js  motion blur, focus, sun flare   |  nature.js  wind in trees, blades of grass  |  skin.js  people, rooms behind windows
 //  sky.js  physical sky, clouds, sun, moon   |  bvh.js  the city as a ray-tracing structure  |  movers.js  people and cars in it  |  gi.js  bounced light
 //  here    wet streets, ray-traced reflections and far shadows, light shafts, haze, final grade
@@ -12,7 +12,7 @@ import { WET } from './wet.js';
 import { SNOW } from '../snowcover.js';
 import { createRain } from './rain.js';
 import { createSea } from './sea.js';
-import { createFire } from './fire.js';
+import { createBoom } from '../fireball.js';
 import { createLens } from './lens.js';
 import { createNature, lawn } from './nature.js';
 import { person, rooms, dirt } from './skin.js';
@@ -367,7 +367,7 @@ export function createUltra(ctx) {
 				ctx.renewEnv(); return;
 			}
 			S3 = createUltraSky(renderer, { cloudSize: isMobile ? 1024 : 1536 }); if (rays) { movs = createMovers(); gi = createGI(U, S3.U, NLAMP); }
-			makeMats(); rain3 = createRain(U, isMobile ? 5000 : 16000); scene.add(rain3.mesh); storm = createStorm(); scene.add(storm.mesh); sea = createSea(U, S3.U, ctx.waterNormals, isMobile); fire = createFire(U, S3.U, isMobile); scene.add(sea.mesh); fireScene.add(fire.mesh); lens = createLens(U, S3.U, isMobile); nature = createNature(U, isMobile); scene.add(...nature.meshes);
+			makeMats(); rain3 = createRain(U, isMobile ? 5000 : 16000); scene.add(rain3.mesh); storm = createStorm(); scene.add(storm.mesh); sea = createSea(U, S3.U, ctx.waterNormals, isMobile); fire = createBoom({ ...ctx.boom, light: isMobile, fxLight: ctx.fxLight, ultra: { U, SU: S3.U } }); scene.add(sea.mesh); fireScene.add(fire.mesh); lens = createLens(U, S3.U, isMobile); nature = createNature(U, isMobile); scene.add(...nature.meshes);
 			sky.visible = false; stars.visible = false; sky2.visible = false; S3.mesh.userData.ultraSky = true; scene.add(S3.mesh); S3.envMesh.scale.setScalar(500); ctx.skyScene.add(S3.envMesh);
 			const M = world().materials;
 			if (M) { patch(M.road, 'road', street(1)); patch(M.mark, 'mark', street(1)); patch(M.walk, 'walk', street(.8)); patch(M.lot, 'lot', street(.9)); patch(world().glassMat, 'pane', pane);
@@ -402,7 +402,7 @@ export function createUltra(ctx) {
 			const rain = Math.min(1.3, wx.rain), base = (lerp(.06, .30, night) + (S.weather === 'fog' ? .2 : 0)) * (1 - st.snow);
 			U.uRainV.value.set(1.1 + st.wind.x, -11, .5 + st.wind.z); // gusts drive the rain at a slant U.uRainO.value.addScaledVector(U.uRainV.value, dt);
 			if (all) wet = rain ? 1 : base; else wet += rain ? dt / 25 * (wet < 1) : (wet > base ? -dt / 240 : dt / 60);
-			U.uWet.value = clamp(wet, 0, 1); U.uRainNow.value += (rain - U.uRainNow.value) * Math.min(1, dt * 2 + (all ? 1 : 0)); U.uWTime.value += dt; sea.update(camera, dt, wx, !st.inside && !st.space); fire.update(dt); rain3.mesh.visible = U.uRainNow.value > .01 && !st.inside; if (st.drops) st.drops.visible = false;
+			U.uWet.value = clamp(wet, 0, 1); U.uRainNow.value += (rain - U.uRainNow.value) * Math.min(1, dt * 2 + (all ? 1 : 0)); U.uWTime.value += dt; sea.update(camera, dt, wx, !st.inside && !st.space); fire.update(dt, camera); rain3.mesh.visible = U.uRainNow.value > .01 && !st.inside; if (st.drops) st.drops.visible = false;
 			// light for traced surfaces
 			U.uKeyDir.value.copy(st.ld); U.uKeyCol.value.copy(sun.color).multiplyScalar(sun.intensity); U.uRtNight.value = night * (st.power ?? 1);
 			// lightning: while a stroke burns it is the key light, from where it stands, so everything throws a hard shadow away from it
