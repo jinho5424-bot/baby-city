@@ -3604,7 +3604,7 @@ function drawBigMap() {
 	{ const q = biz.alarm(); if (q) icon(q.x, q.z, q.col, '🚨 강도', 8); }
 	if (game.job) icon(game.job.target.x, game.job.target.z, '#ff9a3a', '배달지');
 	if (online.on) for (const r of online.remotes()) { const q = r.inn ? r.tgt : r.pos; icon(q.x, q.z, netplay.sameCrew(r) ? '#5dff9a' : '#38e8ff', r.name); }
-	drawPlaces(g, [...items, ...places.all().filter(q => k >= MAP_FROM[q.tier]).sort((a, b) => a.tier - b.tier)], toM, k, cw, chh);
+	drawPlaces(g, [...items, ...places.all().filter(q => k >= MAP_FROM[q.tier]).sort((a, b) => a.tier - b.tier || (b.zone && b.z > 2010 ? 1 : 0) - (a.zone && a.z > 2010 ? 1 : 0))], toM, k, cw, chh);
 	{ // player arrow, north-up
 		const [mx, my] = toM(p.x, p.z), a = veh() ? veh().a : player.yaw;
 		g.save(); g.translate(mx, my); g.rotate(Math.PI - a);
