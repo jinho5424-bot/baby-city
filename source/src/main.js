@@ -139,7 +139,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.79.1 「건물 안에서도 친구가 보여요」';
+const GAME_VERSION = 'v2.80.0 「응애부대 대확장」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -471,7 +471,7 @@ function carSurface(x, z) {
 	if (world.circuit && districtAt(x, z)?.[0] === 'circuit') { if (world.circuit.path.some(q => (q[0] - x) ** 2 + (q[1] - z) ** 2 < 49)) return TRACK; return GRASS; }
 	const k = groundKind(x, z); return k === 'grass' || k === 'water' ? GRASS : k === 'gravel' ? GRAVEL : TARMAC;
 }
-const SOFT = new Set(['mountain', 'lakepark', 'drill', 'army', 'paddy', 'farmland', 'village', 'golf', 'wind', 'ranch', 'forest', 'rock', 'island', 'central', 'airport']); // districts one walks on grass or earth
+const SOFT = new Set(['mountain', 'lakepark', 'drill', 'army', 'warbase', 'paddy', 'farmland', 'village', 'golf', 'wind', 'ranch', 'forest', 'rock', 'island', 'central', 'airport']); // districts one walks on grass or earth
 // 0 in town, 1 at the water's edge and beyond
 function shore(x, z) {
 	return world.island && !SP.inSpace(x) ? clamp(1 - (shoreDist(x, z) - 26) / 90, 0, 1) : 0;
