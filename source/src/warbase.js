@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeMilitary } from './military.js';
+import { want, inColour } from './realair.js';
 import { CURB, WARBASE } from './land.js';
 
 const H = Math.PI / 2;
@@ -12,7 +13,7 @@ export const CONSOLE = { x: 3070, z: 291 };                  // where one stands
 
 // a parked aircraft as one geometry with colours per vertex, so that a whole row is one draw
 function parked(type, color, glass = 0x27323a) {
-	const g = makeMilitary(type, color), P = g.userData.parts, list = [], c = new THREE.Color(); g.updateMatrixWorld(true);
+	const g = makeMilitary(type, color, false, true), P = g.userData.parts, list = [], c = new THREE.Color(); g.updateMatrixWorld(true);
 	g.traverse(o => {
 		if (!o.isMesh || o === P.flame) return;
 		let q = o.geometry.clone().applyMatrix4(o.matrixWorld); if (q.index) q = q.toNonIndexed(); const n = q.attributes.position.count;
@@ -20,7 +21,13 @@ function parked(type, color, glass = 0x27323a) {
 		for (const k of Object.keys(q.attributes)) if (!['position', 'normal', 'color'].includes(k)) q.deleteAttribute(k);
 		q.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2)); list.push(q);
 	});
-	return mergeGeometries(list, false);
+	const out = mergeGeometries(list, false); late.push([type, color, out]); return out;
+}
+// the detailed ones take the place of the simple ones inside the very same geometry, the first time somebody comes near the base
+const late = []; let asked = false;
+export function dressBase(p) {
+	if (asked || p.x < WARBASE[0] - 700 || p.x > WARBASE[2] + 700 || p.z < WARBASE[1] - 700 || p.z > WARBASE[3] + 700) return; asked = true;
+	for (const [type, color, g] of late) want(type, () => { const q = inColour(type, 'park', color); g.dispose(); for (const k of Object.keys(g.attributes)) g.deleteAttribute(k); for (const k of ['position', 'normal', 'color']) g.setAttribute(k, q.attributes[k]); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(q.attributes.position.count * 2), 2)); g.setIndex(q.index); g.boundingBox = g.boundingSphere = null; g.computeBoundingSphere(); });
 }
 
 export function buildWarbase(t) {

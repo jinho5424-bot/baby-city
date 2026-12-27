@@ -26,6 +26,8 @@ import { createBoarding } from './boarding.js';
 import { createCarpool } from './carpool.js';
 import { createSound } from './sound.js';
 import * as AS from './assets.js';
+import { setPhone } from './realair.js';
+import { dressBase } from './warbase.js';
 import * as RC from './realcars.js';
 import * as AR from './armor.js';
 import { createCraft, makeCraft, CRAFT, craftSpots } from './craft.js';
@@ -703,7 +705,7 @@ async function buildEverything() {
 	const rest = isMobile ? () => new Promise(r => setTimeout(r, 25)) : undefined;
 	await buildWorld(scene, { night, light: isMobile || isLow(), rest }); await rest?.();
 	// real cars draw less than the old stand-ins, so every quality level gets them
-	RC.state.on = S.real !== 'off'; RC.state.light = isMobile || isLow();
+	RC.state.on = S.real !== 'off'; RC.state.light = isMobile || isLow(); setPhone(RC.state.light);
 	if (useRealModels()) {
 		AS.start({ aniso: Math.min(isMobile ? 4 : 8, renderer.capabilities.getMaxAnisotropy()), player: S.avatar ?? 0, light: isMobile, people: isMobile ? 8 : S.quality === 'medium' ? 14 : 24 });
 		AS.swapProps(scene, world).then(() => { chunkObjs = null; continent?.redo(); HS.refresh(); });
@@ -4873,6 +4875,7 @@ function step(dt) {
 	if (game.ride && player.dead) craft.leave(true);
 	if (player.dead && craft?.eject.on) craft.eject.end();
 	if (craft && !game.ride) craft.update(dt);
+	dressBase(game.ride ? game.ride.pos : player.pos);
 	if (game.inside) { stepInside(dt); return; }
 	if (gangAreas.length) updateGangs();
 	if (!player.dead) {

@@ -146,10 +146,10 @@ export function createCraft(ctx) {
 		const out = [];
 		for (const u of standing()) {
 			if (u.D.kind === 'boat' || u.air || u.ghost || u.fly) continue; const p = ctx.player().pos; if (Math.abs(p.x - u.pos.x) > 40 || Math.abs(p.z - u.pos.z) > 40) continue;
-			if (!outlines.has(u.type)) {
+			const now = !!u.obj.userData.dressed; if (outlines.get(u.type)?.dressed !== now) {
 				const L = [], inv = new THREE.Matrix4(); u.obj.updateWorldMatrix(true, true); inv.copy(u.obj.matrixWorld).invert();
 				u.obj.traverse(o => { if (!o.isMesh || o.userData.fine || !o.visible && !o.userData.hull || o.material.blending === THREE.AdditiveBlending || o.material.alphaTest) return; L.push(...decompose(trianglesOf(o.geometry, new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)))); });
-				outlines.set(u.type, L.filter(k => Math.max(k.x1 - k.x0, k.z1 - k.z0) > .15));
+				const l = L.filter(k => Math.max(k.x1 - k.x0, k.z1 - k.z0) > .15); l.dressed = now; outlines.set(u.type, l); if (u.solid) u.solid.key = '';
 			}
 			const key = u.pos.x + ',' + u.pos.y + ',' + u.pos.z + ',' + u.a; if (u.solid?.key !== key) {
 				const c = Math.cos(u.a), s = Math.sin(u.a), parts = placed(outlines.get(u.type), [c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, u.pos.x, u.pos.y, u.pos.z, 1]), R = (f, k) => f(...parts.map(q => q[k]));

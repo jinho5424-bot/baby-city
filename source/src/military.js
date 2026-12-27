@@ -253,6 +253,8 @@ const SHAPES = {
 const WELL = (x, y, z, w, l, yo = y) => [x, y, z, w, l, yo]; // a lid over a wheel well: middle, half width, half length, height of the outer edge
 const REAL = {
 	jet: { color: '#87909a', fit(k) { for (const s of [-1, 1]) k.flame(s * .6, 1.84, -7.6, .46).add(at(new THREE.PlaneGeometry(.86, .3).rotateY(Math.PI), s * .6, 1.84, -5.6), 'white', 'glow'); k.tips(6.9, 1.85, -4); }, lids: [WELL(0, .98, 3.85, .3, .7), WELL(1.88, .98, -2.35, .8, .6, 1.95), WELL(-1.88, .98, -2.35, .8, .6, 1.95)] },
+	fa50: { fit(k) { k.flame(0, 1.95, -6.3, .42).add(at(new THREE.CircleGeometry(.36, 18).rotateY(Math.PI), 0, 1.95, -5.72), 'white', 'glow'); k.tips(4.6, 2.05, -2.2); } },
+	kf21: { fit(k) { for (const s of [-1, 1]) k.flame(s * .53, 2, -7.6, .4).add(at(new THREE.CircleGeometry(.34, 18).rotateY(Math.PI), s * .53, 2, -7), 'white', 'glow'); k.tips(5.6, 2.05, -3); } },
 	a10: { color: '#5b685c', fit(k) { for (const s of [-1, 1]) k.add(at(new THREE.CircleGeometry(.3, 16).rotateY(Math.PI), s * 1.45, 3.05, -3.6), 'white', 'glow'); k.tips(8.7, 2.5, -.8); } },
 	b52: { fit(k) { k.tips(19, 3.6, -8).bay(.75, 1.75, -1.5, 6.5); } },
 	b1b: { fit(k) { for (const s of [-1, 1]) for (const x of [2.1, 3.25]) k.flame(s * x, 2.3, -8.3, .5).add(at(new THREE.CircleGeometry(.36, 16).rotateY(Math.PI), s * x, 2.3, -7.7), 'white', 'glow'); k.tips(14.2, 2.6, -5).bay(.8, 2.4, 1, 7.5); } },
@@ -268,17 +270,17 @@ function detailed(t, color, plain) {
 	if (M.hatch) (P.down = []).push(mesh(AIR.inColour(t, 'hatch', paint)));
 	if (R.lids) { const q = new Kit(); for (const [x, y, z, w, l, yo] of R.lids) { const s = Math.sign(x) || 1, a = [x - s * w, y, z + l], b = [x + s * w, yo, z + l], c = [x + s * w, yo, z - l], d = [x - s * w, y, z - l], f = new THREE.BufferGeometry(); f.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c, ...a, ...c, ...d], 3)); f.computeVertexNormals(); q.add(f); } const o = q.build(paint || new THREE.Color(...I.base)).children[0]; o.material = skin; o.visible = false; g.add(o); P.up = [o]; }
 	if (M.rotor) { const o = g.userData.rotor = mesh(M.rotor); o.position.set(...I.rotor); } if (M.tail) { const o = g.userData.tail = mesh(M.tail); o.position.set(...I.tail); }
-	return g;
+	g.userData.dressed = true; return g;
 }
 // the detailed body moves into the group that somebody already holds
 function dress(g, t, color, plain) {
 	const n = detailed(t, color, plain), U = g.userData, P = U.parts, Q = n.userData.parts, fold = P.legs[0], keep = new Set([U.fx?.cone, ...(U.fx?.puffs || [])]), burning = P.flame?.visible;
 	for (const o of g.children.slice()) if (!keep.has(o)) { g.remove(o); if (o.isMesh) o.geometry.dispose(); } g.add(...n.children);
 	for (const l of Q.legs) if (fold) { l.rotation.copy(fold.rotation); l.visible = fold.visible; } for (const o of Q.down || []) o.visible = !fold || fold.visible; for (const o of Q.up || []) o.visible = !!fold && !fold.visible; if (Q.flame) Q.flame.visible = !!burning;
-	Object.assign(P, Q); for (const k of ['rotor', 'tail', 'glow']) if (n.userData[k]) { if (U[k]?.isObject3D) n.userData[k].rotation.copy(U[k].rotation); U[k] = n.userData[k]; }
+	Object.assign(P, Q); for (const k of ['rotor', 'tail', 'glow']) if (n.userData[k]) { if (U[k]?.isObject3D) n.userData[k].rotation.copy(U[k].rotation); U[k] = n.userData[k]; } U.dressed = true;
 }
-// plain: the far body only, for crowds of them
-export const makeMilitary = (t, color, plain) => {
-	if (AIR.ready(t)) return detailed(t, color, plain); const g = SHAPES[t](color || null);
+// plain: the far body only, for crowds of them. simple: do not fetch anything
+export const makeMilitary = (t, color, plain, simple) => {
+	if (simple) return SHAPES[t](color || null); if (AIR.ready(t)) return detailed(t, color, plain); const g = SHAPES[t](color || null);
 	AIR.want(t, () => dress(g, t, color, plain)); return g;
 };

@@ -1,10 +1,11 @@
 // what each downloaded aircraft is made of. at(node, box, material) -> part of the game model, or null = left out
 // axis: a left and a right piece that mirror each other (as seen in the file), nose: 1 = the file's nose points to +z after that, -1 = away
 // z: where tail and nose end up; ground: height of the lowest point; wipe: badges and lettering painted over, as fractions of a picture: [node, material ending, u0, v0, u1, v1]
+import { fa50, kf21 } from './korean.mjs';
 const F22_GEAR = /^(Nose|Left_Main|Right_Main)_(Gear|Wheel)|^OilTank/;
 export const PLANES = {
 	jet: {
-		file: 'f22', axis: ['Left_Main_Gear_Pnevmatic', 'Right_Main_Gear_Pnevmatic'], nose: -1, z: [-9.5, 9.6], ground: 0, tris: 24000, far: 3400,
+		file: 'f22', park: true, axis: ['Left_Main_Gear_Pnevmatic', 'Right_Main_Gear_Pnevmatic'], nose: -1, z: [-9.5, 9.6], ground: 0, tris: 24000, far: 3400,
 		at(n, b) {
 			if (/_MGear_Door|_Gear_Door/.test(n)) return 'hatch'; if (/_Gear_Bay$/.test(n)) return 'body'; if (/^(Pilot_Fuel|Box1[4-7]|Box9|Box10|Box12)/.test(n)) return null;
 			if (F22_GEAR.test(n)) return n.startsWith('Nose') ? 'leg0' : (b.lo[0] + b.hi[0]) / 2 < 0 ? 'leg1' : 'leg2'; return n === 'Cabin_Glass' ? 'glass' : 'body';
@@ -12,7 +13,7 @@ export const PLANES = {
 		wipe: [['Left_Wing', '', .42, .46, .66, .78], ['Right_Wing', '_0', .42, .46, .66, .78], ['Fuselage', '_1', .7, .35, .8, .9], ['Left_Keel', '', .2, .14, .68, .41], ['Right_Keel', '', .2, .14, .68, .41], ['Fuselage', '_2', .47, .52, .66, .8], ['Fuselage', '_3', .47, .52, .66, .8]],
 	},
 	ah64: {
-		file: 'ah64', axis: ['ah86b', 'ah86b01'], hub: { rotor: /^ah63$/, tail: /^ah59/ }, nose: -1, z: [-7.6, 5.5], ground: 0, tris: 26000, far: 3000,
+		file: 'ah64', park: true, axis: ['ah86b', 'ah86b01'], hub: { rotor: /^ah63$/, tail: /^ah59/ }, nose: -1, z: [-7.6, 5.5], ground: 0, tris: 26000, far: 3000,
 		at(n, b, m, a) {
 			if (/^ah(63|64|73|79|62\d)/.test(n)) return 'rotor'; if (/^ah(59|60|61|77|78|76)/.test(n)) return 'tail'; if (/^ah(05|Object)|^Object01/.test(n)) return a < .9 ? 'glass' : 'body'; return 'body';
 		},
@@ -46,4 +47,6 @@ export const PLANES = {
 		},
 		wipe: [],
 	},
+	fa50: { make: fa50, park: true, tris: 26000, far: 3400, calm: 0, gear: [[0, 2.35, .84, 'f0'], [1.15, -1.55, .9, 'f1'], [-1.15, -1.55, .9, 'f2']], wipe: [] },
+	kf21: { make: kf21, tris: 28000, far: 3400, gear: [[0, 3.9, .98, 'f0'], [1.45, -2, .98, 'f1'], [-1.45, -2, .98, 'f2']], wipe: [] },
 };

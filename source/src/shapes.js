@@ -150,7 +150,7 @@ export function rayDrawn(o, d, max) {
 export function rayObject(root, o, d, max) {
 	let best = null, t = max; root.updateWorldMatrix(true, false);
 	const go = m => {
-		if (!m.visible) return;
+		if (!m.visible && !m.userData.hull || m.userData.fine) return; // aircraft: always the simple body
 		if (m.isMesh && !m.isInstancedMesh && !m.isSkinnedMesh && m.geometry.attributes.position?.count > 2 && !(m.material.blending === THREE.AdditiveBlending) && !m.material.alphaTest) {
 			m.updateWorldMatrix(false, false); const g = m.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); const S = g.boundingSphere, s = m.matrixWorld.getMaxScaleOnAxis(); if (s > 1e-3) {
 				_c.copy(S.center).applyMatrix4(m.matrixWorld).sub(o); const k = _c.dot(d), r = S.radius * s; if (k > -r && k < t + r && _c.lengthSq() - k * k < r * r) { const h = rayGeo(g, m.matrixWorld, o, d, t); if (h < t) { t = h; best = { t, n: _n.clone() }; } }
