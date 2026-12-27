@@ -329,12 +329,12 @@ export function createOnline(ctx) {
 			pubFast(base + 's', m);
 		}
 		// animate remotes
-		const cam = ctx.camera.position, riding = [], here = ctx.room?.() || '';
+		const cam = ctx.camera.position, riding = [];
 		for (const r of [...remotes.values()]) {
 			if ((now - r.last) / 1000 > TIMEOUT) { ctx.onChat?.(`🌐 ${r.name}님의 연결이 끊겼습니다`); dropRemote(r); continue; }
 			const m = r.s || {}, age = Math.min(.35, (now - r.last) / 1000);
-			const inn = m.rm && m.rm[0] === here ? r.loc : null, want = (inn || r.tgt).clone().addScaledVector(r.vel, m.rm && !inn ? 0 : age);
-			if (!!inn !== !!r.inn || inn && r.pos.distanceTo(inn) > 12) { r.pos.copy(inn || r.tgt); r.yaw = m.y ?? r.yaw; } r.inn = !!inn; r.hid = !!m.rm && !inn; // somebody in another room or on another floor is not to be seen
+			const inn = m.rm ? ctx.seen?.(m.rm[0], r.loc.clone().addScaledVector(r.vel, age)) || null : null, want = inn ? inn[0] : r.tgt.clone().addScaledVector(r.vel, m.rm ? 0 : age), way = inn ? inn[2] : 0, myaw = (m.ry ?? m.y ?? r.yaw) + (inn ? inn[1] : 0);
+			if (way !== (r.way || 0) || inn && r.pos.distanceTo(want) > 12) { r.pos.copy(want); r.yaw = myaw; } r.way = way; r.inn = way === 1; r.hid = !!m.rm && !inn; // somebody in another room or on another floor is not to be seen
 			const before = r.pos.clone();
 			const near_ = r.car && ctx.aboard?.(r); if (near_) { const q = r.glide ||= { v: r.vel.clone(), w: 0 }, e = 1 - Math.exp(-7 * dt); q.v.lerp(r.vel, e); q.w += (r.turn - q.w) * e; r.pos.addScaledVector(q.v, dt); } else r.glide = null; // sitting in it, every jerk shows
 			r.pos.lerp(want, 1 - Math.exp(-(near_ ? 3.5 : 12) * dt));
@@ -358,7 +358,7 @@ export function createOnline(ctx) {
 				o.userData.camD = cam.distanceTo(r.pos); carLod(o, cam.distanceTo(r.pos) > 50);
 				r.tagY = (r.car.V.H || 1.5) + .5;
 			} else {
-				r.yaw = lerpA(r.yaw, m.y ?? r.yaw, 1 - Math.exp(-14 * dt));
+				r.yaw = lerpA(r.yaw, myaw, 1 - Math.exp(-14 * dt));
 				r.walkT += dt * Math.min(moved, 9) * 2.9;
 				r.k += ((m.k ?? 0) - r.k) * Math.min(1, dt * 10); r.run += ((m.r ?? 0) - r.run) * Math.min(1, dt * 6); r.aim += ((m.a ?? 0) - r.aim) * Math.min(1, dt * 14);
 				const h = r.model, sp = ctx.suitPose?.(r, m); h.visible = !r.hid && cam.distanceTo(r.pos) < 260; if (!h.userData.rig) showHuman(h, cam.distanceTo(r.pos) < 25 ? 'near' : 'far');

@@ -122,6 +122,7 @@ export function createRuin(c) {
 
 	// ---------------------------------------------------------------- holes: a bite out of whatever stands there; behind a wall one sees the room
 	function bite(p, rad, s = null, n = null) {
+		if (world.giveWay && !world.giveWay(p.x - rad * 1.25, p.z - rad * 1.25, p.x + rad * 1.25, p.z + rad * 1.25)) return null;
 		if (holes.length >= MAX.hole) mend(holes.reduce((a, b) => b.t + away(b.p.x, b.p.z) * .5 > a.t + away(a.p.x, a.p.z) * .5 ? b : a));
 		const r = rad * 1.25, side = n ? [n.x, 0, n.z, n.x * p.x + n.z * p.z - .9] : null, bodies = [lumpBody(p, rad), lumpBody(_v.set(p.x + (R() - .5) * rad * .8, p.y + (R() - .5) * rad * .6, p.z + (R() - .5) * rad * .8), rad * .8)];
 		const y0 = baseY(p.x, p.z) + .02; for (const b of bodies) { b.push([0, -1, 0, -y0]); if (side) b.push([-side[0], 0, -side[2], -side[3]]); } // a wall is opened, what lies far behind it is left alone
@@ -149,7 +150,7 @@ export function createRuin(c) {
 	// ---------------------------------------------------------------- collapse
 	const strength = s => { const a = (s.x1 - s.x0) * (s.z1 - s.z0); return s.kind === 'building' ? 60 * Math.sqrt(a / 100) * Math.max(1, s.h / 3.2) ** .85 : 14 + a * Math.min(s.h, 20) * .9; };
 	const isLong = s => { const a = s.x1 - s.x0, b = s.z1 - s.z0; return s.kind !== 'building' && Math.max(a, b) > 7 && Math.min(a, b) < 3 || Math.max(a, b) > 95; };
-	const free = s => { const q = c.inside(); return !q || q.x < s.x0 - 5 || q.x > s.x1 + 5 || q.z < s.z0 - 5 || q.z > s.z1 + 5; }; // the building the player is in stands
+	const free = s => { const q = c.inside(); return (!q || q.x < s.x0 - 5 || q.x > s.x1 + 5 || q.z < s.z0 - 5 || q.z > s.z1 + 5) && (!world.giveWay || world.giveWay(s.x0, s.z0, s.x1, s.z1)); }; // the building the player is in stands
 	const distTo = (s, p) => Math.hypot(Math.max(s.x0 - p.x, 0, p.x - s.x1), Math.max(0, p.y - s.h - CURB), Math.max(s.z0 - p.z, 0, p.z - s.z1));
 	function boxFor(s) { // the solid and what hangs on it, as far as no neighbour is there
 		const grow = (dx0, dz0, dx1, dz1) => { for (const g of [2.1, 1.1, .4]) { const b = { x0: s.x0 - dx0 * g, x1: s.x1 + dx1 * g, z0: s.z0 - dz0 * g, z1: s.z1 + dz1 * g }; if (g === .4 || !solidsNear((s.x0 + s.x1) / 2, (s.z0 + s.z1) / 2, Math.max(s.x1 - s.x0, s.z1 - s.z0) / 2 + 3).some(o => o !== s && o.kind === 'building' && o.x1 > b.x0 && o.x0 < b.x1 && o.z1 > b.z0 && o.z0 < b.z1 && !(o.x0 >= s.x0 - .1 && o.x1 <= s.x1 + .1 && o.z0 >= s.z0 - .1 && o.z1 <= s.z1 + .1))) return g; } return .1; };
@@ -295,8 +296,8 @@ export function createRuin(c) {
 	}
 	// ---- indoors: furniture and counters. The room is built anew each time one walks in, so nothing has to be put back
 	let den = null;
-	function indoors(p, r) {
-		const z = world.zone; if (!z?.group) return; if (den?.group !== z.group) den = { group: z.group, carver: createCarver(z.group, () => { }, true), falls: [] };
+	function indoors(p, r, z = world.zone) {
+		 if (!z?.group) return; if (den?.group !== z.group) den = { group: z.group, carver: createCarver(z.group, () => { }, true), falls: [] };
 		z.group.updateMatrixWorld(true); const hit = z.solids.filter(s => s.kind === 'prop' && !s.off && s.x1 - s.x0 < 9 && s.z1 - s.z0 < 9 && distTo(s, p) < r * .62).sort((a, b) => distTo(a, p) - distTo(b, p)).slice(0, mobile ? 6 : 14); if (!hit.length) return;
 		const b = { x0: 1e9, z0: 1e9, x1: -1e9, z1: -1e9, y0: .012, y1: .3 }, bodies = hit.map(s => { s.off = true; const e = { x0: s.x0 - .025, x1: s.x1 + .025, z0: s.z0 - .025, z1: s.z1 + .025, y0: .012, y1: Math.max(.3, Math.min(z.h - .3, s.h + .55)) }; for (const k of ['x0', 'z0']) b[k] = Math.min(b[k], e[k]); for (const k of ['x1', 'z1', 'y1']) b[k] = Math.max(b[k], e[k]); return e; });
 		const parts = new Map(), add = (key, m, polys) => { let l = parts.get(key); if (!l) parts.set(key, l = { m, polys: [] }); for (const q of polys) l.polys.push(q); }, holds = e => bodies.some(q => e[12] > q.x0 && e[12] < q.x1 && e[14] > q.z0 && e[14] < q.z1 && e[13] < q.y1), gone = [], M4 = new THREE.Matrix4();
@@ -310,8 +311,8 @@ export function createRuin(c) {
 			const at = {}; let k = 0; for (const [name, a] of M.attrs) { at[name] = k; k += a.itemSize; } const u = at.uv, l = at.color, nn = at.normal, T = M.shift;
 			add(M.o.material.uuid, M.o.material, got.map(q => q.map(v => [v[0] + T[0], v[1] + T[1], v[2] + T[2], v[nn] ?? 0, v[nn + 1] ?? 1, v[nn + 2] ?? 0, v[u] ?? 0, v[u + 1] ?? 0, v[l] ?? 1, v[l + 1] ?? 1, v[l + 2] ?? 1])));
 		});
-		for (const e of bodies) for (let i = 0; i < 5; i++) fx.board(_v.set((e.x0 + e.x1) / 2, .5, (e.z0 + e.z1) / 2), _w.set(0, 2, 0), 4, i % 2 ? 0x9a7448 : 0x6d6a66, .1 + R() * .3, .03, .06 + R() * .12, 14);
-		if (!parts.size) return; const q = { b, cx: (b.x0 + b.x1) / 2, cz: (b.z0 + b.z1) / 2, x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1, building: false }; q.bits = chunks(q, parts, b, b.y1 - b.y0, p, false, scene); den.falls.push(q);
+		if (z === world.zone) for (const e of bodies) for (let i = 0; i < 5; i++) fx.board(_v.set((e.x0 + e.x1) / 2, .5, (e.z0 + e.z1) / 2), _w.set(0, 2, 0), 4, i % 2 ? 0x9a7448 : 0x6d6a66, .1 + R() * .3, .03, .06 + R() * .12, 14);
+		if (!parts.size) return; const q = { b, cx: (b.x0 + b.x1) / 2, cz: (b.z0 + b.z1) / 2, x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1, building: false }; q.bits = chunks(q, parts, b, b.y1 - b.y0, p, false, z.group); q.bits.G.renderOrder = z.group.renderOrder; den.falls.push(q);
 	}
 
 	// ---- long walls, fences, quays and halls: only the stretch that was hit goes, the rest stays solid
@@ -332,9 +333,10 @@ export function createRuin(c) {
 		if (s.hurt < strength(s)) return false; raze(s, boxFor(s), p.clone()); return true;
 	}
 	function blast(p, r) {
+		if (world.inOpenRoom?.(p, (z, at) => indoors(at, r, z))) return;
 		if (p.x > 5000) { indoors(p, r); return; } moversNear(p, r); const base = baseY(p.x, p.z);
 		if (p.y - base < r * .45 && p.y > base - 2) crater(p.x, p.z, clamp(r * .3, .5, 9));
-		let made = 0; const near = solidsNear(p.x, p.z, Math.min(r, 70)).map(s => [distTo(s, p), s]).filter(([d, s]) => d < r * .75 && !s.off && s.h > .3).sort((a, b) => a[0] - b[0]);
+		let made = 0; const near = solidsNear(p.x, p.z, Math.min(r, 70)).map(s => [distTo(s, p), s]).filter(([d, s]) => d < r * .75 && !s.off && !s.room && s.h > .3).sort((a, b) => a[0] - b[0]);
 		for (const [d, s] of near) {
 			if (s.src && s.kind !== 'building') continue; // a prop: breakables.js
 			if (s.off || hurt(s, r * r * 1.1 * (1 - d / r), p) || s.kind !== 'building' || made >= (mobile ? 1 : 2)) continue;
@@ -351,7 +353,7 @@ export function createRuin(c) {
 	}
 	let ramT = 0;
 	function ram(s, car, v) {
-		if (!free(s) || s.src) return false; const E = v * Math.sqrt(massOf(car.V) / 1500), n = { x: 0, z: 0 }, p = _s.set(clamp(car.pos.x, s.x0, s.x1), car.pos.y + .9, clamp(car.pos.z, s.z0, s.z1)).clone(), root = s.root || s;
+		if (s.room || s.src || !free(s)) return false; const E = v * Math.sqrt(massOf(car.V) / 1500), n = { x: 0, z: 0 }, p = _s.set(clamp(car.pos.x, s.x0, s.x1), car.pos.y + .9, clamp(car.pos.z, s.z0, s.z1)).clone(), root = s.root || s;
 		if (s.kind !== 'building' && s.h < 9) { const thick = Math.min(root.x1 - root.x0, root.z1 - root.z0) * Math.min(s.h, 3); if (E < 9 + thick * 9) return false; if (isLong(root)) breach(s, p, car.V.W * .75 + .3); else if ((s.x1 - s.x0) * (s.z1 - s.z0) * s.h < E * 1.6) raze(s, boxFor(s), p); else return false; return true; }
 		if (E < 20 || clock < ramT || s.kind !== 'building') return false; ramT = clock + .6; if (hurt(s, E * E * .07, p)) return false;
 		if (Math.min(Math.abs(p.x - s.x0), Math.abs(p.x - s.x1)) < Math.min(Math.abs(p.z - s.z0), Math.abs(p.z - s.z1))) n.x = Math.abs(p.x - s.x0) < Math.abs(p.x - s.x1) ? -1 : 1; else n.z = Math.abs(p.z - s.z0) < Math.abs(p.z - s.z1) ? -1 : 1;
@@ -379,6 +381,8 @@ export function createRuin(c) {
 	function late(dt) { // the town stands still while one is indoors, so the pieces in a room fall here
 		if (den) { if (den.group.parent) for (const q of den.falls) { if (q.bits.live) fallOn(q, dt); } else { for (const q of den.falls) drop(q.bits.G); den = null; } }
 	}
+	// buildings with holes, ruins and doors behind a crater: not to be walked into (doors.js)
+	world.damaged = b => { const m = 1, hit = (x0, z0, x1, z1) => x1 > b.x0 - m && x0 < b.x1 + m && z1 > b.z0 - m && z0 < b.z1 + m; return b.razed || holes.some(q => hit(q.p.x - .5, q.p.z - .5, q.p.x + .5, q.p.z + .5)) || falls.some(q => hit(q.x0, q.z0, q.x1, q.z1)) || craters.some(q => Math.hypot(q.x - b.door.x, q.z - b.door.z) < q.R * 1.5 + 2); };
 	const inRect = (x, z, r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1;
 	return {
 		blast, wave, ram, update, late, craters, holes, falls, carver, raze: s => raze(s, boxFor(s), new V3((s.x0 + s.x1) / 2, 2, s.z1)), isRuined: s => !!s.off,
