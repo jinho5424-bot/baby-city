@@ -135,7 +135,7 @@ export function createOnline(ctx) {
 		else if (m.t === 'hit' && m.to === id) ctx.onHit?.(m.d, m.n, !!m.car, m.i, Array.isArray(m.ro) ? [+m.ro[0] || 0, +m.ro[1] || 0] : null);
 		else if (m.t === 'pay' && m.to === id) ctx.onPay?.(Math.max(0, Math.floor(+m.amt || 0)), m.n, m.i, String(m.memo || '').slice(0, 60));
 		else if (m.t === 'dm' && m.to === id) ctx.onDM?.(m.n, String(m.x).slice(0, 200), m.i);
-		else if (m.t === 'kill') { if (m.by === id) ctx.onPlayerKill?.(); ctx.onChat?.(m.by === id ? `💀 ${m.n}님을 쓰러뜨렸습니다!` : `💀 ${m.byn || '누군가'} → ${m.n}`); }
+		else if (m.t === 'kill') { if (m.by === id) ctx.onPlayerKill?.(Math.min(1e12, Math.max(0, Math.floor(+m.amt || 0))), m.n); ctx.onChat?.(m.by === id ? `💀 ${m.n}님을 쓰러뜨렸습니다!` : `💀 ${m.byn || '누군가'} → ${m.n}`); }
 		else if (ctx.onEvent?.(m)) { /* handled by game systems (crews, co-op, races) */ }
 		else if (m.t === 'shot') { const s = remotes.get(m.i); if (s) s.flash = true; const a = new V3(...m.a), b = new V3(...m.b); ctx.shotFx?.(a, b, m.w, a.distanceTo(ctx.camera.position)); }
 	}
@@ -426,7 +426,7 @@ export function createOnline(ctx) {
 		hit: (r, dmg, car) => emit({ t: 'hit', to: r.id, d: Math.round(dmg), car: car ? 1 : 0 }),
 		runOver: (r, dmg, vel) => emit({ t: 'hit', to: r.id, d: Math.round(dmg), car: 0, ro: [r2(vel.x), r2(vel.y)] }),
 		shot: (a, b, w) => emit({ t: 'shot', a: [a.x, a.y, a.z].map(r2), b: [b.x, b.y, b.z].map(r2), w }),
-		killed: (byId, byName) => emit({ t: 'kill', by: byId, byn: byName }),
+		killed: (byId, byName, amt = 0) => emit({ t: 'kill', by: byId, byn: byName, amt }), // amt: the cash the killer takes
 		// money transfer to another online player (caller deducts own cash first)
 		pay: (toName, amt, memo = '') => { const r = [...remotes.values()].find(r => r.name === toName || r.id === toName); if (!r || !online() || !(amt > 0)) return false; emit({ t: 'pay', to: r.id, amt: Math.floor(amt), memo }); return true; },
 		dm: (toName, text) => { const r = [...remotes.values()].find(r => r.name === toName || r.id === toName); if (!r || !online()) return false; emit({ t: 'dm', to: r.id, x: String(text).slice(0, 200) }); return true; },

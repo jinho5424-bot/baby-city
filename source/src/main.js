@@ -104,7 +104,7 @@ import { whichCode, DEV_ID, SUPER_ID } from './codes.js';
 import * as DV from './drive.js';
 import * as WH from './wheelie.js';
 import { patchAt, relief } from './land.js';
-import { createPurse, ENDLESS } from './purse.js';
+import { createPurse, ENDLESS, deathLoss } from './purse.js';
 
 const $ = id => document.getElementById(id);
 const V3 = THREE.Vector3;
@@ -142,7 +142,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.89.0 「와르르」';
+const GAME_VERSION = 'v2.90.0 「목숨값」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -3346,7 +3346,10 @@ function updateGuard() {
 }
 function die(title, sub, arrested = false) {
 	if (player.dead) return;
-	if (online.on && game.pvp && game.time - game.pvp.t < 4) { rank.add('pd'); online.killed(game.pvp.id, game.pvp.name); modes.onKilledBy(game.pvp.id); }
+	const by = online.on && game.pvp && game.time - game.pvp.t < 4 ? game.pvp : null, looter = by && online.remotes().some(r => r.id === by.id);
+	const loss = deathLoss(S, looter ? 'player' : S.health <= 0 ? 'other' : 'reset'); // starting over from the menu is free, unless it is to get away from a player
+	if (by) { rank.add('pd'); online.killed(by.id, by.name, looter ? loss : 0); modes.onKilledBy(by.id); }
+	if (loss) { S.cash -= loss; save(); } // at once, so that closing the page does not save the money
 	game.pvp = null;
 	if (game.heist) endHeist(false, '의뢰 실패 · 쓰러졌습니다', true);
 	living?.vault.lose();
@@ -3354,8 +3357,8 @@ function die(title, sub, arrested = false) {
 	player.dead = true; game.fading = true;
 	if (player.car) { const c = player.car; player.car = null; c.driver = null; c.ap = null; c.nosOn = false; c.throttle = 0; c.hand = true; player.model.visible = true; }
 	endDrone();
-	const fee = arrested ? Math.min(S.cash, 500 + game.wanted * 200) : 0; // no hospital bill
-	$('fadeTitle').textContent = title; $('fadeSub').textContent = fee ? `${sub} · -${fmt(fee)}` : sub;
+	const fee = arrested ? Math.min(S.cash, 500 + game.wanted * 200) : 0;
+	$('fadeTitle').textContent = title; $('fadeSub').textContent = loss ? looter ? `${by.name}님이 현금 ${fmt(loss)}을 가져갔습니다` : `${sub} · 현금 -${fmt(loss)}` : fee ? `${sub} · -${fmt(fee)}` : sub;
 	player.fallDir = 1; player.deadT = 0;
 	setTimeout(() => $('fade').classList.add('on'), 600);
 	setTimeout(() => {
@@ -5313,7 +5316,7 @@ const online = createOnline({
 	onChat: chatLine,
 	onDM: (from, text, fromId) => { chatLine(`✉️ ${from}: ${text}`); fire_('dm', from, text, fromId); },
 	onPay: (amt, from, fromId, memo) => { if (!amt) return; S.cash += amt; save(); chatLine(`💸 ${from}님이 ${fmt(amt)}을 보냈습니다${memo ? ' · ' + memo : ''}`); toast(`💸 ${from}님에게서 ${fmt(amt)} 입금`); sfxTone(1320, .12, 'sine', .08); fire_('pay', amt, from, fromId, memo); },
-	onWorld: m => shared.receive(m), onRank: (u, m) => rank.onRank(u, m), onPlayerKill: () => { rank.add('pvp'); save(); },
+	onWorld: m => shared.receive(m), onRank: (u, m) => rank.onRank(u, m), onPlayerKill: (loot, from) => { rank.add('pvp'); if (loot) { S.cash += loot; toast(`💰 ${from}님에게서 ${fmt(loot)}을 빼앗았습니다`); sfxTone(1320, .12, 'sine', .08); } save(); },
 	onStatus: () => { shared?.onStatus(online.status); showTimeRows(); updateOnlineUI(); fire_('status', online.status); },
 	isAdmin: () => !!S.admin,
 	onBlocked: () => drawBlocked(), onCrowd: () => { drawServers(); pals?.look(); }, onMail: (u, m) => pals?.receive(u, m), muted: u => pals?.muted(u), version: GAME_VERSION.split(' ')[0],
