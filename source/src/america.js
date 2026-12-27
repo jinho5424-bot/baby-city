@@ -7,10 +7,11 @@ import { CURB, OLD, south } from './land.js';
 import { BLOCKS, CITIES, PADS, TOLLS, REGIONS2, DECKS, blockOf, cityAt } from './land2.js';
 import { plan } from './route.js';
 import { painted } from './regions.js';
+import { HARD } from './locals.js';
 
 const V3 = THREE.Vector3, H = Math.PI / 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
 const BX = (x, y, z) => new THREE.BoxGeometry(x, y, z), CY = (a, b, h, n = 16) => new THREE.CylinderGeometry(a, b, h, n);
-export const LOOT = { cartel: 100000, camp: 60000, bunker: 125000, depot: 75000 };
+export const LOOT = { cartel: 300000, camp: 180000, bunker: 375000, depot: 225000 };
 export const SAFE = { cartel: -16, camp: -18, bunker: -14, depot: -8 }; // where the safe stands, from the middle of the place
 const TOLL = 30, PASS = 5000, BAG = 20000, MAXBAG = 5, REST = 600; // REST: seconds until a hideout has something to take again
 
@@ -106,22 +107,41 @@ export function createAmerica(c) {
 		last = { t, v: along };
 	}
 
-	// ---------------------------------------------------------------- 습격: beat the guards, open the safe, get away
-	const HIDE = PADS.filter(p => p.raid).map(p => ({ ...p, x: (p.x0 + p.x1) / 2, z: (p.z0 + p.z1) / 2, gate: { x: (p.x0 + p.x1) / 2, z: p.z1 + 6 }, safe: { x: (p.x0 + p.x1) / 2, z: (p.z0 + p.z1) / 2 + SAFE[p.id] }, pay: LOOT[p.id] })); let R = null, safe = null;
-	for (const h of HIDE) { world.landmarks.push({ name: '습격 · ' + h.name, x: h.gate.x, z: h.gate.z }); c.marker(h.gate.x, c.groundY(h.gate.x, h.gate.z), h.gate.z, 0xff4a3a); }
-	const wait = h => Math.max(0, ((S.raidRest ||= {})[h.id] || 0) + REST * 1000 - Date.now()), alive = h => { const g = c.hideout?.(h.id); return g ? [...g.mobs.values()].filter(n => !n.dead && !(n.mob?.st & 1)).length : null; };
-	function begin(h) {
-		const why = c.blocked(); if (why) { c.toast(why); return; } if (wait(h)) { c.toast(`아직 금고가 비어 있어요 · ${Math.ceil(wait(h) / 60000)}분 뒤에 오세요`); return; }
-		R = { h, t: 0, hold: 0, got: false, seen: false }; if (!safe) { safe = new THREE.Group(); safe.add(part([[BX(1.5, 1.7, 1.2), 0x3a4048, [0, .85, 0]], [BX(1.3, 1.5, .08), 0x5a626a, [0, .85, .62]], [CY(.22, .22, .1, 20), 0xd8b23a, [.1, .9, .7], [H, 0, 0]], [BX(.08, .5, .1), 0xd8b23a, [-.4, .85, .7]]])); const b = new THREE.Mesh(new THREE.CylinderGeometry(.35, .35, 24, 14, 1, true), new THREE.MeshBasicMaterial({ color: 0xffc83a, transparent: true, opacity: .22, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); b.position.y = 12; safe.add(b); scene.add(safe); }
-		safe.position.set(h.safe.x, h.y + CURB, h.safe.z); safe.visible = true; c.toast(`🔥 습격 시작 · ${h.name}의 경비를 모두 쓰러뜨리세요`); c.sfx(520); c.alarmHideout?.(h.id);
+	// ---------------------------------------------------------------- 습격: taken from the broker. Go there, get through every wave and the boss, hold out at the safe, shake off the police
+	const HIDE = PADS.filter(p => p.raid).map(p => ({ ...p, x: (p.x0 + p.x1) / 2, z: (p.z0 + p.z1) / 2, gate: { x: (p.x0 + p.x1) / 2, z: p.z1 + 6 }, safe: { x: (p.x0 + p.x1) / 2, z: (p.z0 + p.z1) / 2 + SAFE[p.id] }, pay: LOOT[p.id] })), NEAR = 110, OPEN = 30, AWAY = 600, FREE = 60; let R = null, safe = null;
+	for (const h of HIDE) world.landmarks.push({ name: h.name, x: h.gate.x, z: h.gate.z });
+	const wait = h => Math.max(0, ((S.raidRest ||= {})[h.id] || 0) + REST * 1000 - Date.now()), standing = h => { const g = c.hideout?.(h.id); return g ? [...g.mobs.values()].filter(n => !n.dead && !(n.mob?.st & 1)) : null; };
+	const job = () => HIDE.find(h => h.id === S.raidJob) || null, guide = h => { c.setWaypoint(null); c.setWaypoint(h.gate.x, h.gate.z); };
+	function take(h) {
+		if (R) { c.toast('하던 습격을 먼저 끝내세요'); return; } if (S.raidJob === h.id) { S.raidJob = null; c.setWaypoint(null); c.save(); c.toast('습격 의뢰를 포기했어요'); return; }
+		S.raidJob = h.id; c.save(); guide(h); c.toast(`🔥 습격 의뢰 수락 · ${h.name}으로 가세요`); c.sfx(520);
 	}
-	function stopRaid(ok, msg) { const h = R?.h; R = null; if (safe) safe.visible = false; if (ok) { pay(h.pay); did('camp'); S.hits = (S.hits || 0) + 1; (S.raidRest ||= {})[h.id] = Date.now(); c.toast(`💰 습격 성공! +${c.fmt(h.pay)}`); c.sfx(1320); c.save(); } else if (msg) c.toast(msg); }
+	const contracts = () => HIDE.map(h => ({ title: `🔥 습격 · ${h.name}${S.raidJob === h.id ? ' · 받은 의뢰' : ''}`, off: !!wait(h) && S.raidJob !== h.id, pay: h.pay, go: () => take(h),
+		desc: S.raidJob === h.id ? '다시 누르면 포기해요' : wait(h) ? `${Math.ceil(wait(h) / 60000)}분 뒤에 다시 받을 수 있어요` : `방탄조끼를 입은 경비 ${HARD.waves.length}무리와 두목, 금고 ${OPEN}초 버티기, 수배 5성 추격까지. 쓰러지면 실패.` }));
+	function begin(h) {
+		R = { h, t: 0, ask: 0, hold: 0, got: false, seen: false, clear: false }; if (!safe) { safe = new THREE.Group(); safe.add(part([[BX(1.5, 1.7, 1.2), 0x3a4048, [0, .85, 0]], [BX(1.3, 1.5, .08), 0x5a626a, [0, .85, .62]], [CY(.22, .22, .1, 20), 0xd8b23a, [.1, .9, .7], [H, 0, 0]], [BX(.08, .5, .1), 0xd8b23a, [-.4, .85, .7]]])); const b = new THREE.Mesh(new THREE.CylinderGeometry(.35, .35, 24, 14, 1, true), new THREE.MeshBasicMaterial({ color: 0xffc83a, transparent: true, opacity: .22, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); b.position.y = 12; safe.add(b); scene.add(safe); }
+		safe.position.set(h.safe.x, h.y + CURB, h.safe.z); safe.visible = true; c.setWaypoint(null); c.toast(`🔥 습격 시작 · ${h.name}의 경비를 모두 쓰러뜨리세요`); c.sfx(520);
+	}
+	function stopRaid(ok, msg) { const h = R?.h; R = null; S.raidJob = null; if (safe) safe.visible = false; if (ok) { pay(h.pay); did('heist'); S.hits = (S.hits || 0) + 1; (S.raidRest ||= {})[h.id] = Date.now(); c.toast(`💰 습격 성공! +${c.fmt(h.pay)}`); c.sfx(1320); } else if (msg) c.toast(msg); c.save(); }
 	function raid(dt) {
-		if (!R) return ''; const p = c.player(), h = R.h, q = at(), d = Math.hypot(q.x - h.x, q.z - h.z); if (p.dead) { stopRaid(false, '습격 실패 · 쓰러졌어요'); return ''; } if (game.inside) return '🔥 습격 중'; R.t += dt;
-		if (R.got) { if (d > 170) { stopRaid(true); return ''; } return `🔥 돈가방을 챙겼어요 · 멀리 달아나세요 (${Math.round(170 - d)}m)`; }
-		if (d > 420) { stopRaid(false, '너무 멀리 떠나서 습격이 끝났어요'); return ''; } const n = alive(h); if (n) R.seen = true; if (n || !R.seen && R.t < 12) return `🔥 ${h.name} · 남은 경비 ${n ?? '…'}명`;
-		if (!p.car && Math.hypot(p.pos.x - h.safe.x, p.pos.z - h.safe.z) < 3) { R.hold += dt; if ((R.hold * 5 | 0) !== ((R.hold - dt) * 5 | 0)) c.tone(900 + R.hold * 90, .03, 'square', .03); if (R.hold > 5) { R.got = true; safe.visible = false; c.crime?.(3); c.toast('🚨 경보가 울렸어요! 경찰이 와요'); c.sfx(1100); } return `🔓 금고 여는 중 ${Math.round(R.hold / 5 * 100)}%`; }
-		return '🔓 경비가 없어요 · 노란 빛이 나는 금고를 여세요';
+		const p = c.player(), q = at();
+		if (!R) { // on the way: anything goes, the bus and the plane as well
+			const h = job(); if (!h || p.dead || game.inside || Math.hypot(q.x - h.x, q.z - h.z) > NEAR) return ''; const why = c.blocked(); if (why) return `🔥 ${h.name} · ${why}`; begin(h);
+		}
+		const h = R.h, d = Math.hypot(q.x - h.x, q.z - h.z); if (p.dead) { stopRaid(false, '습격 실패 · 브로커에게 다시 의뢰를 받으세요'); return ''; } if (game.inside) return '🔥 습격 중'; R.t += dt;
+		if (R.got) { const cop = c.copsNear?.(FREE); if (d > AWAY && !cop) { stopRaid(true); return ''; } return d > AWAY ? `🚨 추격을 떼어내세요 · ${FREE}m 안에 경찰이 있어요` : `🔥 돈가방을 챙겼어요 · 멀리 달아나세요 (${Math.round(AWAY - d)}m)`; }
+		if (d > 260) { stopRaid(false, '습격 실패 · 너무 멀리 떠났어요'); return ''; }
+		const L = standing(h), M = c.hideout?.(h.id)?.meta, n = L?.length, W = HARD.waves.length; R.left = L || [];
+		if (n && M?.raid) R.seen = true; else if (!R.seen && R.t > R.ask) { R.ask = R.t + 3; c.raidHideout?.(h.id); } // whoever runs the guards may not have heard it the first time
+		if (!R.clear) {
+			if (!(R.seen && M?.raid && M.w >= W && n === 0)) { const b = L?.find(n => n.mob.type === 1); return `🔥 ${h.name} · ${b ? `👑 두목 ${Math.ceil(b.mob.hp / b.mob.max * 100)}% · ` : ''}${M?.w || 1}/${W}번째 무리 · 남은 경비 ${n ?? '…'}명`; }
+			R.clear = true; c.toast('🔓 금고를 여세요 · 열기 시작하면 지원군이 와요'); c.sfx(880);
+		}
+		if (!p.car && Math.hypot(p.pos.x - h.safe.x, p.pos.z - h.safe.z) < 4) {
+			if (!R.called) { R.called = true; c.raidHideout?.(h.id, true); c.toast('🚨 지원군이 와요! 금고 앞에서 버티세요'); c.tone(300, .3, 'sawtooth', .05); }
+			R.hold += dt; if ((R.hold * 5 | 0) !== ((R.hold - dt) * 5 | 0)) c.tone(900 + R.hold * 15, .03, 'square', .03); if (R.hold > OPEN) { R.got = true; safe.visible = false; c.crime?.(Math.max(0, 5 - game.wanted)); c.toast('🚨 경보가 울렸어요! 경찰이 총출동해요'); c.sfx(1100); } return `🔓 금고 여는 중 ${Math.round(R.hold / OPEN * 100)}%${n ? ` · 지원군 ${n}명` : ''}`;
+		}
+		R.hold = Math.max(0, R.hold - dt); return R.called ? `🔓 금고로 돌아가세요 · 진행이 줄고 있어요 ${Math.round(R.hold / OPEN * 100)}%` : '🔓 노란 빛이 나는 금고를 여세요';
 	}
 
 	// ---------------------------------------------------------------- sports: [name, throws, prize per point, most]. Hold to gather power, let go to shoot
@@ -222,14 +242,14 @@ export function createAmerica(c) {
 		['🚌 응애버스', '도시와 도시를 잇는 버스 · 자고 가면 바로 도착', null, () => busPage()],
 		['📟 하이패스 단말기', S.hipass ? `달려 있어요 · 통행료 50% 할인 · ${S.tolls || 0}번 통과` : `${c.fmt(PASS)} · 파란 차로를 멈추지 않고 지나가요`, null, () => { if (S.hipass) c.toast('📟 이미 달려 있어요'); else if (S.cash < PASS) c.toast('돈이 모자라요'); else { S.cash -= PASS; S.hipass = true; c.save(); c.closePhone(); c.toast('📟 하이패스 단말기를 달았어요 · 모든 차에서 쓸 수 있어요'); c.sfx(1320); } }],
 		...GATES.map(g => [`✈️ ${g.to}행 비행기`, `${g.name} · 표 ${c.fmt(FARE)}`, g]),
-		...HIDE.map(h => [`🔥 습격 · ${h.name}`, wait(h) ? `${Math.ceil(wait(h) / 60000)}분 뒤에 다시 할 수 있어요` : `경비를 쓰러뜨리고 금고 열기 · ${c.fmt(h.pay)}`, h.gate]),
+		job() ? [`🔥 습격 · ${job().name}`, `받은 의뢰 · ${c.fmt(job().pay)}`, job().gate] : ['🔥 습격', `뒷골목 브로커에게 의뢰를 받으세요 · 매우 어려움 · 최대 ${c.fmt(Math.max(...HIDE.map(h => h.pay)))}`, c.crimePoi()],
 		...Object.entries(sp).map(([k, g]) => [`${{ kick: '⚽', field: '🏈', three: '🏀', derby: '⚾' }[k]} ${g.name}`, `스포츠 시티 · 상금 최대 ${c.fmt(g.max)}${S.fair?.['us_' + k] ? ` · 최고 ${S.fair['us_' + k]}` : ''}`, g]),
 		['🔭 응애 천문대', '큰 망원경으로 달과 토성 보기 · 무료', eye],
 		['🕶 수상한 사람', `도시마다 한 명 · 20분마다 자리를 옮겨요${S.bags?.n ? ` · 가방 ${S.bags.n}개` : ''}`, dealerSpot(DEALERS.reduce((a, d) => { const f = q => Math.hypot(dealerSpot(q).x - at().x, dealerSpot(q).z - at().z); return f(d) < f(a) ? d : a; }))],
 		...[['🗼 응애타워', '뉴응애시티 · 가장 높은 빌딩, 승강기로 전망대까지', '응애타워'], ['💃 클럽 응애', '뉴응애시티의 밤', '클럽 응애'], ['🎬 응애우드 대극장', '별들의 거리', '응애우드 대극장'], ['🎰 피라미드 카지노', '라스응애스', '피라미드 카지노']].map(([t, d, n]) => { const b = blockOf(n); return [t, d, { x: b.cx, z: b.z1 + 4 }]; }),
 	]; };
 	return {
-		LIST, hold, busPage, ride, fly, play, begin, STOPS, HIDE, GAMES, get state() { return { G, R, ball }; },
+		LIST, contracts, take, hold, busPage, ride, fly, play, STOPS, HIDE, GAMES, get state() { return { G, R, ball }; },
 		update(dt) {
 			if (riding && (!game.seat || game.seat.r !== riding)) { riding = null; if (bus) bus.visible = false; if (jet) jet.visible = false; }
 			if (south(at().x, at().z)) tolls(dt); else if (last) { last = null; for (const a of arms) a.g.visible = false; }
@@ -243,11 +263,11 @@ export function createAmerica(c) {
 			for (const s of STOPS) if (near(s, 3)) return hit(() => { c.openPhone(); busPage(s); }) ? '' : `<kbd>F</kbd> 응애버스 타기 · ${s.name}`;
 			for (const [i, g] of GATES.entries()) if (near(g)) return hit(() => fly(i)) ? '' : `<kbd>F</kbd> ${g.to}행 비행기 타기 ${c.fmt(FARE)}`;
 			for (const k in GAMES) if (near(GAMES[k])) return hit(() => play(k)) ? '' : `<kbd>F</kbd> ${GAMES[k].name} · 무료 · 상금 최대 ${c.fmt(GAMES[k].max)}`;
-			for (const h of HIDE) if (near(h.gate, 3.4)) { if (R) return hit(() => stopRaid(false, '습격을 그만뒀어요')) ? '' : '<kbd>F</kbd> 습격 그만두기'; return wait(h) ? `${h.name} · ${Math.ceil(wait(h) / 60000)}분 뒤에 다시 습격할 수 있어요` : hit(() => begin(h)) ? '' : `<kbd>F</kbd> ${h.name} 습격 · ${c.fmt(h.pay)}`; }
+			if (!job()) for (const h of HIDE) if (near(h.gate, 3.4)) return `${h.name} · 습격은 뒷골목 브로커에게 의뢰를 받아야 해요`;
 			if (near(eye, 3)) return hit(look) ? '' : '<kbd>F</kbd> 큰 망원경으로 별 보기';
 			return deal();
 		},
-		icons: () => [...(R ? [{ x: R.h.safe.x, z: R.h.safe.z, col: '#ffc83a', label: '금고', r: 8 }] : []), ...DEALERS.map(d => dealerSpot(d)).filter(q => Math.hypot(q.x - at().x, q.z - at().z) < 420).map(q => ({ x: q.x, z: q.z, col: '#b08aff', label: '수상한 사람', r: 6 }))],
-		get on() { return !!G || !!R; }, stop() { if (G) leave(false); if (R) stopRaid(false); if (sky) look(); },
+		icons: () => [...(R && !R.got ? [{ x: R.h.safe.x, z: R.h.safe.z, col: '#ffc83a', label: '금고', r: 8 }, ...(R.left || []).map(n => ({ x: n.pos.x, z: n.pos.z, col: n.mob?.type ? '#ffd23a' : '#ff3030', label: '', r: n.mob?.type ? 9 : 6 }))] : []), ...DEALERS.map(d => dealerSpot(d)).filter(q => Math.hypot(q.x - at().x, q.z - at().z) < 420).map(q => ({ x: q.x, z: q.z, col: '#b08aff', label: '수상한 사람', r: 6 }))],
+		get on() { return !!G || !!R; }, get hot() { return !!R; }, stop() { if (G) leave(false); if (R) stopRaid(false); if (sky) look(); },
 	};
 }

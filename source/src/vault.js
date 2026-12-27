@@ -11,7 +11,7 @@ export const CASH = 2500, BAR = 15000, BAG = 40, REFILL = 20 * 60e3; // dollars 
 const KIND = { small: { cash: 100, gold: 40, drill: 9, stars: 4 }, big: { cash: 200, gold: 80, drill: 14, stars: 5 }, gem: { cash: 30, gold: 32, drill: 7, stars: 3 }, broker: { cash: 100, gold: 14, drill: 7, stars: 3 } };
 // which vault a building has, if any: banks, the jeweller and the brokerages that are wide enough for one
 export const vaultOf = b => b.name === '은행' ? b.floors > 9 ? 'big' : 'small' : b.name === '보석상' ? 'gem' : b.name === '증권사' && (b.front < 2 ? b.x1 - b.x0 : b.z1 - b.z0) > 10.4 ? 'broker' : null;
-const PER_PILE = { cash: 100, gold: 40 }, TAKE = { cash: .035, gold: .1 }, SUIT = 3, SC = 1.4; // seconds for one brick or bar; seconds the flying suit needs for the door
+const PER_PILE = { cash: 100, gold: 40 }, TAKE = { cash: .035, gold: .1 }, SUIT = 3, TOUGH = 60, BLAST = 15, SC = 1.4; // seconds for one brick or bar; seconds the flying suit needs for the door; the door in the central bank job, and what one explosion saves there
 const R1 = 1.08, R0 = R1 * SC, HY = 1.56, WALL = .5, TOP = 3.7, PI = Math.PI; // the leaf is drawn with radius R1 and enlarged by SC; TOP: ceiling of the vault
 
 const face = (k, w, x, z, ry) => { // a wall of deposit boxes, front towards +z before turning
@@ -72,7 +72,8 @@ export function createVault(c) {
 		cur = { b, K, big, lo: x0, piles, door, wheel, g, x: cx + dx, z: z0, st: rec ? 'open' : 'shut', t: 0, ang: rec ? 1.75 : 0, got: 0, rig: null, acc: 0, solids, plug: rec ? null : solid(dx - 1.12, z0 - .16, dx + 1.12, z0 + WALL, 9) };
 		door.rotation.y = -cur.ang; return cur;
 	}
-	const need = () => c.suitOn?.() ? SUIT : cur.K.drill;
+	const tough = () => !!game.heist?.big && game.heist.bank === cur.b; // the central bank job: a far stronger door
+	const need = () => tough() ? c.suitOn?.() ? TOUGH / 3 : TOUGH : c.suitOn?.() ? SUIT : cur.K.drill;
 	function ring() { // the alarm goes off: stars, and whoever is in the bank puts his hands up
 		if (alarm) return; alarm = 1; beep = 0; c.addWanted(Math.max(0, cur.K.stars - game.wanted)); toast('🚨 경보가 울렸어요 · 경찰이 오고 있어요'); c.robbed?.(cur.b);
 	}
@@ -97,6 +98,7 @@ export function createVault(c) {
 	// an explosion anywhere: one close to the door blows it open
 	function blast(p, r, power) {
 		if (!cur || !game.inside || cur.st === 'open' || power < 60 || Math.hypot(p.x - cur.x, p.z - cur.z) > Math.min(3.5, r * .6) || c.robWhy?.()) return;
+		if (tough()) { if (cur.st === 'shut') start(); if (cur.st !== 'drill') return; cur.t += BLAST; if (cur.t < cur.need) { toast(`💥 금고 문이 흔들려요 · ${Math.ceil(cur.need - cur.t)}초 남았어요`); return; } }
 		ring(); open(true); for (let i = 0; i < 5; i++) c.boom.smoke(new V3(cur.x + (Math.random() - .5) * 1.6, .6 + Math.random() * 1.4, cur.z - .3), 0x6a665f, 1.6, 3);
 	}
 	function take(dt, p) {

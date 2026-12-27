@@ -6,8 +6,10 @@ import { world } from './world.js';
 import { WARBASE } from './land.js';
 import { painted } from './regions.js';
 import { PADS } from './land2.js';
+import { showVest } from './armor.js';
 import { DEALERS, dealerSpot } from './america.js';
 
+export const HARD = { waves: [12, 12, 10], more: 8, hp: 260, boss: 3200, apart: .16, gun: { range: 62, gap: 1.1, hit: .42, dmg: 9 }, big: { range: 70, gap: .7, hit: .5, dmg: 15 } };
 const V3 = THREE.Vector3, TAU = Math.PI * 2;
 
 export function createLocals(c, mobs) {
@@ -76,12 +78,13 @@ export function createLocals(c, mobs) {
 			shoot(g, n, dt);
 		},
 	};
-	function shoot(g, n, dt) {
+	function shoot(g, n, dt, H) { // H: harder guards (HARD in this file)
 		 if (!n.gun) c.npcGun(n); n.gun.visible = !n.dead; const m = n.mob, p = me(); n.aim = m.st & ST.AIM ? 1 : 0;
 			if (!n.aim || p.dead || g.meta.foe !== online.id) return;
-			const d = at().distanceTo(n.pos); if (d > 50 || (m.shootT = (m.shootT ?? .8 + Math.random()) - dt) > 0) return; m.shootT = 1 + Math.random() * 1.4;
+			const d = at().distanceTo(n.pos); if (d > (H ? H.range : 50) || (m.shootT = (m.shootT ?? .8 + Math.random()) - dt) > 0) return; m.shootT = H ? H.gap * (.7 + Math.random() * .6) : 1 + Math.random() * 1.4; if (H && !m.type) { if (game.time < (g.shotAt || 0)) { m.shootT = .1 + Math.random() * .2; return; } g.shotAt = game.time + HARD.apart; } // not all of them in the same moment
 			const from = n.pos.clone().add(new V3(0, 1.4, 0)), to = at().clone().add(new V3((Math.random() - .5) * .8, 1 + Math.random() * .6, (Math.random() - .5) * .8)), dir = to.clone().sub(from).normalize(); if (c.raySolids(from, dir, d) < d - 1) return;
 			c.tracer(from, to); c.muzzleFlash(from.clone().addScaledVector(dir, .5), dir); c.sfxShot('rifle', Math.max(.2, 1 - d / 60), 'rifle', false, from);
+			if (H) { if (Math.random() < H.hit * (d < 14 ? 1 : d < 30 ? .75 : .5)) { if (p.car) p.car.health = Math.max(0, p.car.health - H.dmg * .5 * (p.car.V.armorK || 1)); c.hurtPlayer(H.dmg * (p.car ? .4 : 1), !p.car, from); } return; }
 			if (Math.random() < (d < 12 ? .35 : .2)) { if (p.car) p.car.health = Math.max(5, p.car.health - 3); else c.hurtPlayer(5, true, from); }
 	}
 
@@ -107,20 +110,50 @@ export function createLocals(c, mobs) {
 
 	// ---------------------------------------------------------------- the hideouts of the continent (america.js): guards who go for anybody they see
 	const black = s => ({ skin: c.MD.SKINS[s % 5], hair: '#14110e', shirt: ['#2a2c30', '#4a2a2a', '#3a3a28', '#26303a'][s % 4], pants: '#23252a', shoes: '#0e0f10' }), POST = [[-30, 34], [28, 30], [-14, 22], [12, 20], [-34, 2], [34, 6], [-20, -6], [22, -4], [4, 8], [-6, -2], [40, 40], [-42, 24]];
-	const gang = pad => { const cx = (pad.x0 + pad.x1) / 2, cz = (pad.z0 + pad.z1) / 2; return {
-		types: [{ hp: 120, corpse: 9000, twoHand: true, key: s => 'gang' + s % 4, look: black }],
+	// a contract from the broker (america.js) makes them this hard. waves: how many at a time, the boss comes with the last one; more: whoever comes while the safe is being opened
+	const gang = pad => { const cx = (pad.x0 + pad.x1) / 2, cz = (pad.z0 + pad.z1) / 2; const kind = {
+		types: [{ hp: 120, corpse: 9000, twoHand: true, key: s => 'gang' + s % 4, look: black }, { hp: HARD.boss, pad: 1e6, scale: 1.14, sturdy: 3, corpse: 9000, twoHand: true, key: () => 'gangboss', look: () => ({ ...black(1), shirt: '#6a1414', pants: '#121316' }) }],
 		start(g) { g.meta = { foe: 0 }; POST.slice(0, c.isMobile || c.lite() ? 8 : 12).forEach(([x, z], k) => mobs.spawn(g, 0, cx + x, cz + z, { id: 1 + k })); },
-		onHurt: army.onHurt, onMsg: army.onMsg, tick(g, dt) { if (mobs.mine(g) && g.meta.foe && (g.angry = (g.angry ?? 25) - dt) <= 0) { g.meta.foe = 0; g.sendT = 0; } },
-		think(g, n, dt) {
-			const m = n.mob; n.run = 0; n.aim = 0; const [h, d] = nearest(n, g.meta.foe || undefined);
-			if (h && d < (g.meta.foe ? 95 : 30)) {
-				if ((m.chk = (m.chk || 0) - dt) < 0) { m.chk = .6; m.clear = c.raySolids(new V3(n.pos.x, n.pos.y + 1.4, n.pos.z), new V3((h.pos.x - n.pos.x) / d, (h.pos.y - n.pos.y) / d, (h.pos.z - n.pos.z) / d), d) >= d - 1; if (m.clear) { g.meta.foe = h.id; g.angry = 25; } }
-				if (g.meta.foe) { if (d > 24 || !m.clear) { m.st = ST.RUN; n.run = 1; mobs.walk(n, h.pos.x + Math.sin(m.id * 2.4) * 6, h.pos.z + Math.cos(m.id * 2.4) * 6, 4.4, dt); } else { m.st = ST.AIM; n.k = 0; n.aim = 1; turn(n, Math.atan2(h.pos.x - n.pos.x, h.pos.z - n.pos.z), dt); } return; }
+		onHurt: army.onHurt, onMsg(g, m) { if (m.t === 'raid' && mobs.mine(g)) raid(g, m.i, !!m.more); else army.onMsg(g, m); },
+		tick(g, dt) {
+			if (!mobs.mine(g)) return; const M = g.meta;
+			if (M.raid) { // a contract is on: wave after wave, and nobody calms down as long as a player is around
+				const P = people().filter(h => Math.hypot(h.pos.x - cx, h.pos.z - cz) < 200); g.alone = P.length ? 0 : (g.alone || 0) + dt; if (g.alone > 6) { g.meta = { foe: 0 }; g.sendT = 0; return; }
+				if (P.length && !P.some(h => h.id === M.foe)) { M.foe = P[0].id; g.sendT = 0; }
+				if (M.w < HARD.waves.length && !standing(g)) { g.rest = (g.rest ?? 4) - dt; if (g.rest <= 0) { g.rest = 4; M.w++; wave(g, HARD.waves[M.w - 1]); if (M.w === HARD.waves.length) wave(g, 1, 1); g.sendT = 0; } }
+				return;
 			}
-			m.st = 0; const P = POST[m.id - 1], x = cx + P[0] + Math.sin(game.time * .13 + m.id) * 7, z = cz + P[1] + Math.cos(game.time * .11 + m.id) * 5; if (Math.hypot(x - n.pos.x, z - n.pos.z) > 1) mobs.walk(n, x, z, 1.4, dt); else n.k = 0;
+			if (M.foe && (g.angry = (g.angry ?? 25) - dt) <= 0) { M.foe = 0; g.sendT = 0; }
 		},
-		local(g, n, dt) { n.dressed = []; shoot(g, n, dt); },
-	}; };
+		think(g, n, dt) {
+			const m = n.mob; n.run = 0; n.aim = 0; const hard = g.meta.raid, [h, d] = nearest(n, g.meta.foe || undefined);
+			if (h && d < (hard ? 200 : g.meta.foe ? 95 : 30)) {
+				if ((m.chk = (m.chk || 0) - dt) < 0) { m.chk = .6; m.clear = c.raySolids(new V3(n.pos.x, n.pos.y + 1.4, n.pos.z), new V3((h.pos.x - n.pos.x) / d, (h.pos.y - n.pos.y) / d, (h.pos.z - n.pos.z) / d), d) >= d - 1; if (m.clear) { g.meta.foe = h.id; g.angry = 25; } }
+				if (g.meta.foe) { if (d > (hard ? 34 : 24) || !m.clear) {
+					m.st = ST.RUN; n.run = 1; let x = h.pos.x + Math.sin(m.id * 2.4) * 6, z = h.pos.z + Math.cos(m.id * 2.4) * 6;
+					if ((m.goT = (m.goT ?? .8) - dt) <= 0) { if (Math.hypot(n.pos.x - (m.gx ?? 1e9), n.pos.z - (m.gz ?? 1e9)) < 1.2) { m.turn = (Math.random() < .5 ? -1 : 1) * (1.2 + Math.random() * .8); m.goT = 1.6; } else { m.turn = 0; m.goT = .8; } m.gx = n.pos.x; m.gz = n.pos.z; } // stuck on a wall: round it
+					if (m.turn) { const a = Math.atan2(x - n.pos.x, z - n.pos.z) + m.turn; x = n.pos.x + Math.sin(a) * 5; z = n.pos.z + Math.cos(a) * 5; } mobs.walk(n, x, z, hard ? 5.2 : 4.4, dt);
+				} else { m.st = ST.AIM; n.k = 0; n.aim = 1; turn(n, Math.atan2(h.pos.x - n.pos.x, h.pos.z - n.pos.z), dt); } return; }
+			}
+			m.st = 0; const P = POST[(m.id - 1) % POST.length], x = cx + P[0] + Math.sin(game.time * .13 + m.id) * 7, z = cz + P[1] + Math.cos(game.time * .11 + m.id) * 5; if (Math.hypot(x - n.pos.x, z - n.pos.z) > 1) mobs.walk(n, x, z, 1.4, dt); else n.k = 0;
+		},
+		local(g, n, dt) { n.dressed = []; const hard = !!g.meta.raid; n.vest = hard && !n.mob.type ? 3 : 0; if (n.vest !== n.mob.vest) { n.mob.vest = n.vest; showVest(n.model, n.vest); } shoot(g, n, dt, hard && (n.mob.type ? HARD.big : HARD.gun)); }, // a vest: only a shot in the head kills at once
+	};
+	const standing = g => [...g.mobs.values()].filter(n => !n.dead && !(n.mob.st & ST.DEAD)).length;
+	function wave(g, n, type = 0) { // they come from wherever no player is looking on from close by
+		const few = c.isMobile || c.lite(), far = P => Math.min(99, ...people().map(h => Math.hypot(h.pos.x - cx - P[0], h.pos.z - cz - P[1]))), L = [...POST].sort((a, b) => far(b) - far(a)).slice(0, 7);
+		n = type ? 1 : few ? Math.ceil(n * .65) : n; for (let k = 0; k < n; k++) { const P = L[k % L.length], q = mobs.spawn(g, type, cx + P[0] + Math.random() * 3, cz + P[1] + Math.random() * 3, type ? {} : { hp: HARD.hp }); if (!type) q.mob.max = HARD.hp; }
+	}
+	function raid(g, by, more) {
+		const M = g.meta; g.angry = 25; g.alone = 0;
+		if (more) { if (M.raid) { M.more = (M.more || 0) + 1; wave(g, HARD.more); } }
+		else if (!M.raid || M.w >= HARD.waves.length && !standing(g)) { // those on guard put on their vests, and the first wave fills them up
+			g.meta = { foe: by, raid: 1, w: 1 }; g.rest = 4; for (const n of g.mobs.values()) if (!n.dead && !n.mob.type) { n.mob.hp = n.mob.max = HARD.hp; n.hp = HARD.hp; }
+			const lack = HARD.waves[0] - standing(g); if (lack > 0) wave(g, lack);
+		}
+		g.sendT = 0;
+	}
+	kind.raid = raid; return kind; };
 	// ---------------------------------------------------------------- one shady person in every city
 	const shady = d => ({
 		types: [{ hp: 90, corpse: 9000, key: s => 'shady' + s % 3, look: s => ({ skin: c.MD.SKINS[s % 5], hair: '#14110e', shirt: ['#1e1e24', '#2e2436', '#24302a'][s % 3], pants: '#1c1d20', shoes: '#0e0f10' }) }],
@@ -149,5 +182,5 @@ export function createLocals(c, mobs) {
 	// everybody at the base goes after this player
 	function alarm(g) { if (mobs.mine(g)) army.onHurt(g, null, 0, online.id); else mobs.send(g, { t: 'spot' }); }
 	const place = id => places.find(q => q.gid === id)?.g;
-	return { hideout: id => place('hide_' + id), alarmAt(id) { const g = place('hide_' + id); if (g) alarm(g); }, dealerGone(id) { places.gone = id; const q = places.find(q => q.gid === 'shady_' + id); if (q.g) { mobs.close(q.g); q.g = null; } setTimeout(() => { places.gone = null; }, 9e5); }, update, alarm, get army() { return places[0].g; }, get isle() { return places[1].g; } };
+	return { hideout: id => place('hide_' + id), raidAt(id, more) { const g = place('hide_' + id); if (g) mobs.mine(g) ? g.kind.raid(g, online.id, more) : mobs.send(g, { t: 'raid', more: more ? 1 : 0 }); }, dealerGone(id) { places.gone = id; const q = places.find(q => q.gid === 'shady_' + id); if (q.g) { mobs.close(q.g); q.g = null; } setTimeout(() => { places.gone = null; }, 9e5); }, update, alarm, get army() { return places[0].g; }, get isle() { return places[1].g; } };
 }
