@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 const PI = Math.PI, H = PI / 2, STONE = 0xf0e8d8, WARM = 0xe2d7c2, GOLD = 0xd9ad4a, BRONZE = 0x6a4a2c, GREEN = 0x1f4a3a;
 const B = (w, h, d) => new THREE.BoxGeometry(w, h, d), C = (a, b, h, s = 16) => new THREE.CylinderGeometry(a, b, h, s);
+export const DOOR = { w: 1.29, h: 3.2 }; // the opening for the two bronze leaves: half its width, its height
 export const DEPTH = 3.1; // how far the columns stand out into the street
 
 // a round shaft with twenty flutes, wider at the foot
@@ -26,9 +27,11 @@ export function bankFront(put, { len, top, wide, columns, tag, solid, plant }) {
 	const add = (key, g, c, x = 0, y = 0, z = 0) => put(key, g.translate(x, y, z), c);
 	const HC = 7.6, zc = DEPTH - .62, r = .46, bay = (wide - 1.4) / (columns - 1), X = i => -(wide - 1.4) / 2 + i * bay, wallTop = Math.min(top - .1, 11.6);
 	// stone in courses over the whole wall, with corner blocks
-	add('stone', B(len + .1, wallTop, .36), STONE, 0, wallTop / 2, .18); for (let y = .95; y < wallTop - .4; y += .95) add('concrete', B(len + .14, .045, .38), 0xa89e8c, 0, y, .185);
+	// (beside the door and above it: the doors swing open and one walks through, doors.js)
+	const beside = (key, l, h, d, c, y, z) => { const w = l / 2 - DOOR.w; for (const s of [-1, 1]) add(key, B(w, h, d), c, s * (DOOR.w + w / 2), y, z); };
+	beside('stone', len + .1, wallTop, .36, STONE, wallTop / 2, .18); add('stone', B(DOOR.w * 2, wallTop - DOOR.h, .36), STONE, 0, (wallTop + DOOR.h) / 2, .18); for (let y = .95; y < wallTop - .4; y += .95) if (y < DOOR.h + .1) beside('concrete', len + .14, .045, .38, 0xa89e8c, y, .185); else add('concrete', B(len + .14, .045, .38), 0xa89e8c, 0, y, .185);
 	for (const s of [-1, 1]) for (let y = 0, i = 0; y < wallTop - .9; y += .95, i++) add('stone', B(i % 2 ? 1.1 : .75, .86, .2), WARM, s * (len / 2 - (i % 2 ? .5 : .33)), y + .475, .4);
-	add('concrete', B(len + .3, .7, .5), 0xb8ae9c, 0, .35, .22); add('stone', B(len + .5, .34, .7), WARM, 0, wallTop, .3); add('stone', B(len + .3, .2, .55), STONE, 0, wallTop - .3, .28);
+	beside('concrete', len + .3, .7, .5, 0xb8ae9c, .35, .22); add('stone', B(len + .5, .34, .7), WARM, 0, wallTop, .3); add('stone', B(len + .3, .2, .55), STONE, 0, wallTop - .3, .28);
 	// between the columns, and beyond them: windows with a round head
 	const win = x => {
 		const w = Math.min(1.9, bay - 1.35), sill = 1, h = 4.1, g = new THREE.PlaneGeometry(w, 2.4), u = g.attributes.uv; for (let i = 0; i < 4; i++) u.setXY(i, u.getX(i) * w, u.getY(i) * 2.4 + .15);
@@ -38,7 +41,7 @@ export function bankFront(put, { len, top, wide, columns, tag, solid, plant }) {
 	};
 	const mid = (columns - 1) / 2; for (let i = 0; i < columns - 1; i++) if (Math.abs(i + .5 - mid) > .6) win((X(i) + X(i + 1)) / 2); for (let x = wide / 2 + 1.7; x < len / 2 - 1.2; x += 3) { win(x); win(-x); }
 	// bronze doors, wide open to business
-	add('dark', B(2.5, 4.3, .06), 0x15110d, 0, 2.15, .38); for (const s of [-1, 1]) { add('metal', B(1.2, 3.2, .1), BRONZE, s * .62, 1.6, .42); for (const [y, h] of [[.55, .7], [1.5, .9], [2.55, .9]]) { add('metal', B(.86, h, .05), 0x8a6238, s * .62, y, .48); add('metal', C(.16, .16, .05, 18).rotateX(H), GOLD, s * .62, y, .5); } add('metal', C(.028, .028, 1, 10), GOLD, s * .14, 1.4, .56); add('stone', B(.42, 4.6, .42), WARM, s * 1.5, 2.3, .46); }
+	add('dark', B(2.5, DOOR.h, .06), 0x15110d, 0, DOOR.h / 2, .38); add('dark', B(2.5, 4.3 - DOOR.h, .06), 0x15110d, 0, (4.3 + DOOR.h) / 2, .38); for (const s of [-1, 1]) { add('metal', B(1.2, 3.2, .1), BRONZE, s * .62, 1.6, .42); for (const [y, h] of [[.55, .7], [1.5, .9], [2.55, .9]]) { add('metal', B(.86, h, .05), 0x8a6238, s * .62, y, .48); add('metal', C(.16, .16, .05, 18).rotateX(H), GOLD, s * .62, y, .5); } add('metal', C(.028, .028, 1, 10), GOLD, s * .14, 1.4, .56); add('stone', B(.42, 4.6, .42), WARM, s * 1.5, 2.3, .46); }
 	add('metal', B(2.5, .12, .14), GOLD, 0, 3.26, .43); add('sign', B(2.3, .86, .04), 0xffe2a8, 0, 3.8, .4); for (let i = 0; i < 7; i++) add('metal', B(.035, .9, .06), BRONZE, -1.05 + i * .35, 3.8, .43); add('stone', B(3.9, .4, .6), WARM, 0, 4.7, .5); add('stone', B(4.2, .14, .8), STONE, 0, 4.96, .56);
 	// floor of the porch, columns, what they carry
 	add('lot', new THREE.PlaneGeometry(wide + .6, DEPTH).rotateX(-H), 0xf4ecdc, 0, .02, DEPTH / 2 + .1); add('lot', new THREE.PlaneGeometry(2.6, DEPTH - .3).rotateX(-H), 0x7a2430, 0, .03, DEPTH / 2 + .2);

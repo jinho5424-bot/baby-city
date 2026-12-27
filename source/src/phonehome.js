@@ -5,7 +5,7 @@ export const TILES = [
 	{ id: 'story', name: '스토리', c: ['#f2a65a', '#c8553d'], d: '<path d="M12 6.6C10 5.1 7 4.6 4 5v13c3-.4 6 .1 8 1.6 2-1.5 5-2 8-1.6V5c-3-.4-6 .1-8 1.6zM12 6.6v13"/>', open: 'story' },
 	{ id: 'play', name: '놀이', c: ['#ff8fa3', '#d6336c'], d: '<path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.2-4.1 5.8-.8z"/>', apps: [
 		['boss', '👹', '레이드', '보스를 쓰러뜨리고 상금과 슈트 받기'], ['bounty', '🎯', '현상금', '숨은 수배범을 찾아 잡기'], ['race', '🏁', '레이스', '바로 시작하는 자동차 경주'],
-		['xmas', '🎄', '크리스마스', '산타의 선물 레이스'], ['todo', '🎡', '할 거리', '관광, 놀이공원, 잠입까지 가는 길 찾기']] },
+		['cal', '🗓️', '달력과 이벤트', '오늘 날짜, 해마다 열리는 축제와 선물'], ['xmas', '🎄', '크리스마스', '산타의 선물 레이스'], ['todo', '🎡', '할 거리', '관광, 놀이공원, 잠입까지 가는 길 찾기']] },
 	{ id: 'money', name: '돈벌이', c: ['#63d39b', '#12805c'], d: '<circle cx="12" cy="12" r="8.6"/><path d="M14.9 9.4c-.4-1-1.5-1.6-2.9-1.6-1.6 0-2.8.8-2.8 2.1 0 2.9 5.8 1.3 5.8 4.2 0 1.3-1.3 2.1-3 2.1-1.5 0-2.6-.6-3-1.7M12 6.2v11.6"/>', apps: [
 		['daily', '📅', '매일 임무', '날마다 새 임무 3개, 큰 상금'], ['jobs', '💼', '일자리', '택시 기사, 구급대원 같은 근무'], ['biz', '🏢', '사업', '가게를 사고 수익 받기'], ['stock', '📈', '주식', '사고팔기와 뉴스'], ['bank', '🏦', '은행', '저축과 송금']] },
 	{ id: 'net', name: '온라인', c: ['#6cb8ff', '#2563c9'], d: '<circle cx="12" cy="12" r="8.6"/><path d="M3.4 12h17.2M12 3.4c2.6 2.4 3.8 5.3 3.8 8.6s-1.2 6.2-3.8 8.6c-2.6-2.4-3.8-5.3-3.8-8.6s1.2-6.2 3.8-8.6z"/>', apps: [
@@ -22,10 +22,10 @@ export const TILES = [
 	{ id: 'set', dock: true, name: '설정', c: ['#9aa7b3', '#4b5763'], d: '<path d="M4 7.5h8.6M17 7.5h3M4 16.5h3M11.4 16.5H20"/><circle cx="14.8" cy="7.5" r="2.2"/><circle cx="9.2" cy="16.5" r="2.2"/>', apps: [
 		['set', '⚙️', '게임 설정', '그래픽, 소리, 조작, 메뉴'], ['pad', '🎮', '게임패드', '연결과 버튼 보기'], ['full', '⛶', '전체 화면', '화면 꽉 채우기']] },
 ];
-const HANDS_BUSY = ['net', 'pal', 'msg', 'rank', 'cam', 'slow', 'set', 'full', 'pad']; // what works on a ride or while fishing
+const HANDS_BUSY = ['cal', 'net', 'pal', 'msg', 'rank', 'cam', 'slow', 'set', 'full', 'pad']; // what works on a ride or while fishing
 const LATER = '지금은 못 써요 · 탈것에서 내리거나 낚시를 끝내면 열려요';
 
-// c: screen() the phone's screen, cleared · page(title) a page with a way back · open(id) · has(id) does the app show at all · name(id) · busy() · unread(id) · clock() · line() · toast
+// c: screen() the phone's screen, cleared · page(title) a page with a way back · open(id) · has(id) does the app show at all · name(id) · busy() · unread(id) · clock() · date() · line() · toast
 export function createPhoneHome(c) {
 	const appsOf = t => t.open ? [t.open] : t.apps.map(a => a[0]).filter(c.has), usable = id => !c.busy() || HANDS_BUSY.includes(id), badge = n => n ? `<u>${n > 9 ? '9+' : n}</u>` : '';
 	const el = (tag, cls, html = '') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; return e; };
@@ -37,7 +37,7 @@ export function createPhoneHome(c) {
 			const L = appsOf(t), n = L.reduce((s, id) => s + c.unread(id), 0);
 			(t.dock ? dock : grid).append(press(el('button', 'phApp', `<span style="--a:${t.c[0]};--b:${t.c[1]}"><svg viewBox="0 0 24 24" aria-hidden="true">${t.d}</svg>${badge(n)}</span><small>${t.name}</small>`), L.some(usable), () => t.open ? c.open(t.open) : group(t.id)));
 		}
-		const w = el('div', 'phWatch', '<b></b><i></i>'); w.querySelector('b').textContent = c.clock(); w.querySelector('i').textContent = c.line();
+		const w = el('div', 'phWatch', '<button aria-label="달력 열기"></button><b></b><i></i>'); const d = w.querySelector('button'); d.textContent = c.date(); d.onclick = () => c.open('cal'); w.querySelector('b').textContent = c.clock(); w.querySelector('i').textContent = c.line();
 		sc.append(w, grid, dock);
 	}
 	function group(id) {

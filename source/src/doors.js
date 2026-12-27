@@ -9,10 +9,12 @@ import * as THREE from 'three';
 import { world, groundY, solidsNear } from './world.js';
 import { CX } from './home.js';
 import { mat } from './roomkit.js';
+import { DOOR } from './bankfront.js';
 
 const V3 = THREE.Vector3, NEAR = 7, FAR = 15, GAP = .4, OUT = .13; // metres: from here a room is built, kept; wall between street and room; how far the seal stands off the wall
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
-const depthOnly = new THREE.MeshBasicMaterial({ colorWrite: false }), shade = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
+const depthOnly = new THREE.MeshBasicMaterial({ colorWrite: false }), depthNear = new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -24 }), // ahead of the paving, whose layers are pulled towards the eye as well (regions.js)
+	 shade = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
 const quads = (list, m) => { // [corner, corner, corner, corner] each, seen from the side where they run anticlockwise
 	const P = [], N = [], U = [], a = new V3(), b = new V3(); for (const q of list) { const [A, B, C, D] = q.map(v => new V3(...v)), n = a.subVectors(B, A).cross(b.subVectors(C, A)).normalize(); for (const v of [A, B, C, A, C, D]) { P.push(v.x, v.y, v.z); N.push(n.x, n.y, n.z); U.push(v.x + v.z, v.y + v.z); } }
 	const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); return new THREE.Mesh(g, m);
@@ -35,7 +37,8 @@ export function createDoors(ctx, bldg, { openZone, letGo, mirror }) {
 		const along = b.front < 2, W = along ? b.x1 - b.x0 : b.z1 - b.z0, D = along ? b.z1 - b.z0 : b.x1 - b.x0, n = [Math.sin(b.yaw), Math.cos(b.yaw)];
 		const x = b.front === 2 ? b.x1 : b.front === 3 ? b.x0 : (b.x0 + b.x1) / 2, z = b.front === 0 ? b.z1 : b.front === 1 ? b.z0 : (b.z0 + b.z1) / 2;
 		const sol = solidsNear((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, 1).find(s => Math.abs(s.x0 - b.x0) + Math.abs(s.x1 - b.x1) + Math.abs(s.z0 - b.z0) + Math.abs(s.z1 - b.z1) < .2);
-		if (sol && b.type !== 'myhome' && W >= 7.8 && D >= 7.8 && Math.hypot(b.door.x - x - n[0] * 1.3, b.door.z - z - n[1] * 1.3) < .3) { const a = b.yaw + Math.PI; F = { x, z, y: groundY(b.door.x, b.door.z) + .012, a, c: Math.cos(a), s: Math.sin(a), sol, shop: !!b.sign, W: b.sign ? .9 : .8, H: b.sign ? 2.39 : 2.43, y0: b.sign ? .02 : .13 }; if (solidsNear(x, z, 2).some(s => { if (s === sol || s.h < .6) return false; const p = local(F, s.x0, s.z0), q = local(F, s.x1, s.z1); return Math.min(p[0], q[0]) < .7 && Math.max(p[0], q[0]) > -.7 && Math.min(p[1], q[1]) < 0 && Math.max(p[1], q[1]) > -1.2; })) F = null; } // a wall of its own in front of it (the banks)
+		if (sol && b.type !== 'myhome' && W >= 7.8 && D >= 7.8 && Math.hypot(b.door.x - x - n[0] * 1.3, b.door.z - z - n[1] * 1.3) < .3) { const a = b.yaw + Math.PI, wall = b.grand && solidsNear(x, z, 2).find(s => s.kind === 'wall' && s.x0 < x + .5 && s.x1 > x - .5 && s.z0 < z + .5 && s.z1 > z - .5); F = { x, z, y: groundY(b.door.x, b.door.z) + .012, a, c: Math.cos(a), s: Math.sin(a), sol, shop: !!b.sign, W: b.sign ? .9 : .8, H: b.sign ? 2.39 : 2.43, y0: b.sign ? .02 : .13, out: OUT, w: .83 }; if (wall) Object.assign(F, { wall, W: 1.27, H: DOOR.h, out: .62, w: 1.2 }); // a bank has a stone wall and a pair of bronze doors in front (bankfront.js)
+			 if (solidsNear(x, z, 2).some(s => { if (s === sol || s === wall || s.h < .6) return false; const p = local(F, s.x0, s.z0), q = local(F, s.x1, s.z1); return Math.min(p[0], q[0]) < .7 && Math.max(p[0], q[0]) > -.7 && Math.min(p[1], q[1]) < 0 && Math.max(p[1], q[1]) > -1.2; })) F = null; }
 		frames.set(b, F); return F;
 	}
 	const local = (F, x, z) => [(x - F.x) * F.c - (z - F.z) * F.s, (x - F.x) * F.s + (z - F.z) * F.c]; // [to the side, how far in from the street wall]
@@ -45,7 +48,7 @@ export function createDoors(ctx, bldg, { openZone, letGo, mirror }) {
 	function* findParts(b, F, h) {
 		if (parts.has(b)) return parts.get(b); const out = [], M = world.materials, top = F.y + h + .15;
 		for (const o of scene.children) {
-			if (!o.userData.static || !o.isMesh || o.isInstancedMesh || ![M.leaf, M.metal, M.concrete].includes(o.material)) continue;
+			if (!o.userData.static || !o.isMesh || o.isInstancedMesh || !([M.leaf, M.metal, M.concrete].includes(o.material) || F.wall && o.material === M.dark)) continue;
 			const c = o.userData.chunk; if (!c || Math.abs(c.x - F.x) > 90 || Math.abs(c.z - F.z) > 90) continue;
 			const P = o.geometry.attributes.position.array, L = [];
 			for (let i = 0; i < P.length; i += 9) {
@@ -53,7 +56,7 @@ export function createDoors(ctx, bldg, { openZone, letGo, mirror }) {
 				let door = true, inside = true, flat = true;
 				for (let k = 0; k < 9 && (door || inside); k += 3) {
 					const x = P[i + k], y = P[i + k + 1], z = P[i + k + 2];
-					if (door) { const [u, v] = local(F, x, z); if (Math.abs(u) > (F.shop ? .965 : .806) || y < F.y - .1 || y > F.y + (F.shop ? 2.47 : 2.44) || v < -.35 || v > .1) door = false; }
+					if (door) { const [u, v] = local(F, x, z); if (F.wall ? Math.abs(u) > (o.material === M.metal ? 1.235 : 1.28) || y < F.y - .1 || y > F.y + F.H + .02 || v < -.66 || v > -.3 : Math.abs(u) > (F.shop ? .965 : .806) || y < F.y - .1 || y > F.y + (F.shop ? 2.47 : 2.44) || v < -.35 || v > .1) door = false; }
 					if (inside && (x < b.x0 - .12 || x > b.x1 + .12 || z < b.z0 - .12 || z > b.z1 + .12 || y > top || Math.abs(y - P[i + 1]) > .001)) inside = false;
 				}
 				if (door) L.push(i, 1); else if (inside && flat) L.push(i, 0);
@@ -75,35 +78,37 @@ export function createDoors(ctx, bldg, { openZone, letGo, mirror }) {
 		const g = new THREE.Group(), { w, d, h } = z.look, { W, H, y0 } = F, own = []; g.position.set(F.x, F.y, F.z); g.rotation.y = F.a; g.userData.indoor = true;
 		const add = (o, order) => { const q = new THREE.Group(); q.renderOrder = order; q.add(o); g.add(q); own.push(o.geometry); return o; }, X = w / 2 + GAP;
 		add(quads([rect(-X, -.1, -W, h + .3, .06), rect(W, -.1, X, h + .3, .06), rect(-W, H, W, h + .3, .06), rect(-W, -.1, W, 0, .06)], depthOnly), -3);
-		const seal = add(quads([rect(-W, y0, W, H, -OUT)], depthOnly), -1);
-		add(quads([[[-X, .09, .02], [-X, .09, GAP + d], [X, .09, GAP + d], [X, .09, .02]], [[-X, h - .03, .02], [X, h - .03, .02], [X, h - .03, GAP + d], [-X, h - .03, GAP + d]]], depthOnly), -1); // the lawn of the lot runs on under the house, the slab of the roof hangs in at the top
+		const seal = add(quads([rect(-W, y0, W, H, -F.out)], depthOnly), -1);
+		const slabs = add(quads([[[-X, .09, .02], [-X, .09, GAP + d], [X, .09, GAP + d], [X, .09, .02]], [[-X, h - .03, .02], [X, h - .03, .02], [X, h - .03, GAP + d], [-X, h - .03, GAP + d]]], depthOnly), -1); // the lawn of the lot runs on under the house, the slab of the roof hangs in at the top
 		// what one walks through: from the size of the door outside to that of the opening in the room
-		const m = new THREE.MeshStandardMaterial({ color: F.shop ? 0xb9bcbe : 0xd6d2c8, roughness: .7 }), fm = new THREE.MeshStandardMaterial({ color: 0x77736c, roughness: .6 }), R = .835, T = 2.325, a = -OUT, e = GAP + .012, Q = W + .02, V = H + .01; own.push(m, fm);
+		const m = new THREE.MeshStandardMaterial({ color: F.shop ? 0xb9bcbe : 0xd6d2c8, roughness: .7 }), fm = new THREE.MeshStandardMaterial({ color: 0x77736c, roughness: .6 }), R = z.look.door[0] + .005, T = z.look.door[1] + .005, a = -F.out, e = GAP + .012, Q = W + .02, V = H + .01; own.push(m, fm);
 		add(quads([[[-Q, 0, a], [-Q, V, a], [-R, T, e], [-R, 0, e]], [[Q, 0, a], [R, 0, e], [R, T, e], [Q, V, a]], [[-Q, V, a], [Q, V, a], [R, T, e], [-R, T, e]]], m), -2); add(quads([[[-Q, .002, a], [-R, .002, e], [R, .002, e], [Q, .002, a]]], fm), -2); m.side = fm.side = THREE.DoubleSide;
 		// keeps the sun off the room, except through the door
 		const z0 = .05, z1 = GAP + d + .1, S = quads([[[-X, 0, z0], [-X, h + .2, z0], [-X, h + .2, z1], [-X, 0, z1]], [[X, 0, z0], [X, 0, z1], [X, h + .2, z1], [X, h + .2, z0]], [[-X, 0, z1], [-X, h + .2, z1], [X, h + .2, z1], [X, 0, z1]], [[-X, h + .2, z0], [X, h + .2, z0], [X, h + .2, z1], [-X, h + .2, z1]], rect(-X, 0, -W, h + .2, z0), rect(W, 0, X, h + .2, z0), rect(-W, H, W, h + .2, z0)], shade); S.castShadow = true; add(S, 0);
 		const leaves = [], M = world.materials;
 		const leaf = (x, dir) => { const q = new THREE.Group(); q.renderOrder = -2; q.position.x = x; g.add(q); leaves.push([q, dir]); return q; };
 		const piece = (to, geo, m) => { const o = new THREE.Mesh(geo, m); o.castShadow = o.receiveShadow = true; to.add(o); own.push(geo); };
-		if (F.shop) for (const s of [-1, 1]) { // a glass leaf in a metal frame, like the one the city model has
+		if (F.wall) for (const s of [-1, 1]) { // the bronze leaves of the bank, each on its own side
+			const q = leaf(s * 1.22, s); q.position.z = -.42; for (const p of list) if (p.o.material === M.metal) lift(p, q, s * 1.22, -.42, u => u * s > 0);
+		} else if (F.shop) for (const s of [-1, 1]) { // a glass leaf in a metal frame, like the one the city model has
 			const q = leaf(s * W, s), P = [], bar = (x, y, bw, bh, t = .05, zz = 0) => { const k = new THREE.BoxGeometry(bw, bh, t); k.translate(-s * x, y, -.09 + zz); P.push(k.toNonIndexed()); };
 			bar(W / 2, H - .04, W - .01, .07); bar(W / 2, .12, W - .01, .2); bar(.03, H / 2 + .01, .05, H - .03); bar(W - .032, H / 2 + .01, .05, H - .03); bar(W - .13, 1.15, .035, .7, .05, -.05); bar(W - .13, 1.15, .035, .7, .05, .05);
 			const n = P.reduce((t, k) => t + k.attributes.position.count, 0), G = new THREE.BufferGeometry(); for (const [k, c] of [['position', 3], ['normal', 3], ['uv', 2]]) { const A = new Float32Array(n * c); let at = 0; for (const p of P) { A.set(p.attributes[k].array, at); at += p.attributes[k].array.length; } G.setAttribute(k, new THREE.BufferAttribute(A, c)); }
 			const C = new Float32Array(n * 3); for (let i = 0; i < n; i++) new THREE.Color(0xd8dadc).toArray(C, i * 3); G.setAttribute('color', new THREE.BufferAttribute(C, 3)); piece(q, G, M.metal);
 			const pane = new THREE.PlaneGeometry(W - .08, H - .28); pane.translate(-s * W / 2, (H + .2) / 2, -.09); const po = new THREE.Mesh(pane, mat.glass()); q.add(po); own.push(pane);
 		} else { // the leaf of the city model itself, on its hinges
-			const q = leaf(W, 1);
-			for (const { o, L, was } of list) {
-				const A = o.geometry.attributes, I = []; for (let k = 0; k < L.length; k += 2) if (L[k + 1]) I.push(k / 2); if (!I.length) continue;
-				const G = new THREE.BufferGeometry(), n = I.length * 3, P = new Float32Array(n * 3), N = new Float32Array(n * 3), C = new Float32Array(n * 3), U = new Float32Array(n * 2); let v = 0;
-				for (const k of I) for (let j = 0; j < 3; j++, v++) { const i = L[k * 2] / 3 + j, [x, zz] = local(F, was[k * 9 + j * 3], was[k * 9 + j * 3 + 2]), nx = A.normal.getX(i), nz = A.normal.getZ(i); P.set([x - W, was[k * 9 + j * 3 + 1] - F.y, zz], v * 3); N.set([nx * F.c - nz * F.s, A.normal.getY(i), nx * F.s + nz * F.c], v * 3); C.set([A.color.getX(i), A.color.getY(i), A.color.getZ(i)], v * 3); U.set([A.uv.getX(i), A.uv.getY(i)], v * 2); }
-				for (const [k, a, c] of [['position', P, 3], ['normal', N, 3], ['color', C, 3], ['uv', U, 2]]) G.setAttribute(k, new THREE.BufferAttribute(a, c)); piece(q, G, o.material);
-			}
+			const q = leaf(W, 1); for (const p of list) lift(p, q, W, 0);
 			if (!q.children.length) return null;
 		}
-		return { g, leaves, own, seal };
+		return { g, leaves, own, seal, slabs };
+		function lift({ o, L, was }, q, hx, hz, mine) { // the pieces of the door, taken out of the city model
+				const A = o.geometry.attributes, I = []; for (let k = 0; k < L.length; k += 2) if (L[k + 1] && (!mine || mine(local(F, was[k / 2 * 9], was[k / 2 * 9 + 2])[0]))) I.push(k / 2); if (!I.length) return;
+				const G = new THREE.BufferGeometry(), n = I.length * 3, P = new Float32Array(n * 3), N = new Float32Array(n * 3), C = new Float32Array(n * 3), U = new Float32Array(n * 2); let v = 0;
+				for (const k of I) for (let j = 0; j < 3; j++, v++) { const i = L[k * 2] / 3 + j, [x, zz] = local(F, was[k * 9 + j * 3], was[k * 9 + j * 3 + 2]), nx = A.normal.getX(i), nz = A.normal.getZ(i); P.set([x - hx, was[k * 9 + j * 3 + 1] - F.y, zz - hz], v * 3); N.set([nx * F.c - nz * F.s, A.normal.getY(i), nx * F.s + nz * F.c], v * 3); C.set([A.color.getX(i), A.color.getY(i), A.color.getZ(i)], v * 3); U.set([A.uv.getX(i), A.uv.getY(i)], v * 2); }
+				for (const [k, a, c] of [['position', P, 3], ['normal', N, 3], ['color', C, 3], ['uv', U, 2]]) G.setAttribute(k, new THREE.BufferAttribute(a, c)); piece(q, G, o.material);
+		}
 	}
-	const turn = (c, k) => { const e = k * k * (3 - 2 * k) * 1.72; for (const [q, dir] of c.front.leaves) q.rotation.y = dir * e; };
+	const turn = (c, k) => { const e = k * k * (3 - 2 * k) * (c.F.wall ? 1.52 : 1.72); for (const [q, dir] of c.front.leaves) q.rotation.y = dir * e; };
 	// the light of the room on its own surfaces, while the city has another one
 	function dress(c, on) {
 		if (!on) { for (const [m, k] of c.lit) { m.envMap = null; m.envMapIntensity = k; m.envMapRotation.y = 0; if (m.userData.at) m.userData.at.makeTranslation(-CX, 0, 0); } c.lit = null; c.glow = 1; return; }
@@ -120,15 +125,15 @@ export function createDoors(ctx, bldg, { openZone, letGo, mirror }) {
 		if (bldg.room?.shut) bldg.room.shut.visible = false; glow(c); trim(c); if (!g.parent) scene.add(g); if (!c.front.g.parent) scene.add(c.front.g);
 	}
 	function solids(c) { // walls and furniture where the closed box of the building was
-		const { F, z, b } = c, { w, d, h } = z.look, L = [], put = (x0, z0, x1, z1, H, kind) => { const p = place(F, x0, z0), q = place(F, x1, z1); L.push({ x0: Math.min(p[0], q[0]), x1: Math.max(p[0], q[0]), z0: Math.min(p[1], q[1]), z1: Math.max(p[1], q[1]), h: H, kind, box: true, room: true }); };
-		const X = (b.front < 2 ? b.x1 - b.x0 : b.z1 - b.z0) / 2, D = b.front < 2 ? b.z1 - b.z0 : b.x1 - b.x0, H = F.sol.h, k = GAP + d / 2;
-		put(-X, 0, -.83, GAP, H, 'building'); put(.83, 0, X, GAP, H, 'building'); put(-X, 0, -w / 2, D, H, 'building'); put(w / 2, 0, X, D, H, 'building'); put(-X, GAP + d, X, D, H, 'building');
+		const { F, z, b } = c, { w, d, h } = z.look, L = [], put = (x0, z0, x1, z1, H, kind) => { const p = place(F, x0, z0), q = place(F, x1, z1); L.push({ x0: Math.min(p[0], q[0]), x1: Math.max(p[0], q[0]), z0: Math.min(p[1], q[1]), z1: Math.max(p[1], q[1]), h: H, kind, box: true }); };
+		const X = (b.front < 2 ? b.x1 - b.x0 : b.z1 - b.z0) / 2, D = b.front < 2 ? b.z1 - b.z0 : b.x1 - b.x0, H = F.sol.h, W = F.w, k = GAP + d / 2;
+		put(-X, 0, -W, GAP, H, 'building'); put(W, 0, X, GAP, H, 'building'); if (F.wall) { put(-X, -.4, -W, 0, H, 'wall'); put(W, -.4, X, 0, H, 'wall'); } put(-X, 0, -w / 2, D, H, 'building'); put(w / 2, 0, X, D, H, 'building'); put(-X, GAP + d, X, D, H, 'building');
 		for (const s of z.solids) if (Math.abs((s.x0 + s.x1) / 2 - CX) < w / 2 && Math.abs((s.z0 + s.z1) / 2) < d / 2) { put(s.x0 - CX, s.z0 + k, s.x1 - CX, s.z1 + k, s.h, s.kind); L.at(-1).of = s; L.at(-1).off = s.off; }
-		put(-.83, 0, .83, .12, H, 'building'); const gate = L.at(-1); // the closed door
-		put(-.83, 0, .83, GAP + .35, H, 'building'); const stop = L.at(-1); stop.off = true; // brings the camera in after a player who has walked on
+		put(-W, F.wall ? -.45 : 0, W, .12, H, 'building'); const gate = L.at(-1); // the closed door
+		put(-W, 0, W, GAP + .35, H, 'building'); const stop = L.at(-1); stop.off = true; // brings the camera in after a player who has walked on
 		return { gate, stop, solids: L, x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1, top: F.y + h };
 	}
-	const passable = (c, on) => { if (on === !!c.way) return; c.way = on; c.F.sol.off = on; world.doorway = on ? c.doorway ||= solids(c) : null; for (const q of c.boxes ||= world.walls.filter(q => q.x0 > c.b.x0 - .4 && q.x1 < c.b.x1 + .4 && q.z0 > c.b.z0 - .4 && q.z1 < c.b.z1 + .4)) q.open = on; };
+	const passable = (c, on) => { if (on === !!c.way) return; c.way = on; c.F.sol.off = on; if (c.F.wall) c.F.wall.off = on; world.doorway = on ? c.doorway ||= solids(c) : null; for (const q of c.boxes ||= world.walls.filter(q => q.x0 > c.b.x0 - .4 && q.x1 < c.b.x1 + .4 && q.z0 > c.b.z0 - .4 && q.z1 < c.b.z1 + .4)) q.open = on; };
 
 	// ------------------------------------------------ putting a room up, step by step
 	function* prepare(c) {
@@ -174,7 +179,7 @@ export function createDoors(ctx, bldg, { openZone, letGo, mirror }) {
 		const p = ctx.player(); if (!p) return;
 		if (game.inside) { // walking towards the door from within
 			const z = game.inside; if (z.kind !== 'bldg' || bldg.room?.n !== 1 || p.dead || !frame(z.of)) { away = false; return; }
-			const x = p.pos.x - CX, zz = p.pos.z + z.look.d / 2; away = Math.abs(x) < 1.1 && zz < 2.4 && (p.wz < -.3 || cur?.leave); if (away && zz < 1.5 && Math.abs(x) < .95 && p.wz < -.5 || cur?.leave) go = true;
+			const x = p.pos.x - CX, zz = p.pos.z + z.look.d / 2; away = Math.abs(x) < frame(z.of).w + .27 && zz < 2.4 && (p.wz < -.3 || cur?.leave); if (away && zz < 1.5 && Math.abs(x) < frame(z.of).w + .12 && p.wz < -.5 || cur?.leave) go = true;
 			return;
 		}
 		const foot = !p.car && !p.dead && !game.ride && !game.drone && !p.swim && p.pos.y < groundY(p.pos.x, p.pos.z) + 1.5;
@@ -187,15 +192,15 @@ export function createDoors(ctx, bldg, { openZone, letGo, mirror }) {
 		if (c.it) run(c, c.want ? 16 : (ctx.isMobile ? 5 : 6) * (Math.hypot(x, zz) < 4 ? 1.6 : 1));
 		if (!inRoom && Math.hypot(x, zz) > (c.open > 0 ? 40 : FAR) || !foot && !c.open) { drop(); return; }
 		if (c.walk > 0) c.walk -= c.open > .4 ? dt : 0;
-		const at = Math.abs(x) < .8 && zz < 0 && zz > -1.3; if (foot && at && game.time - allowed < .3 && (p.wx || 0) * F.s + (p.wz || 0) * F.c > .6) { c.push = (c.push || 0) + dt; if (c.push > .12) c.want = true; } else c.push = 0;
+		const at = Math.abs(x) < F.w - .03 && zz < 0 && zz > -1.3; if (foot && at && game.time - allowed < .3 && (p.wx || 0) * F.s + (p.wz || 0) * F.c > .6) { c.push = (c.push || 0) + dt; if (c.push > .12) c.want = true; } else c.push = 0;
 		if (!c.ready) return;
-		{ const [, z0] = local(F, camera.position.x, camera.position.z); c.front.seal.position.z = clamp(z0 + camera.near + .01, -OUT, -.002) + OUT; } // right in the doorway it has to stay ahead of the eye
+		{ const [, z0] = local(F, camera.position.x, camera.position.z); c.front.seal.position.z = clamp(z0 + camera.near + .01, -F.out, -.002) + F.out; c.front.slabs.material = z0 > .05 ? depthNear : depthOnly; } // right in the doorway it has to stay ahead of the eye
 		const [cx, cz] = local(F, camera.position.x, camera.position.z), deep = inRoom && zz > GAP + 1 && (cz > GAP + .3 || zz > GAP + 4.6);
 		if (c.doorway) c.doorway.stop.off = !(inRoom && !(c.hold > 0) && !(c.walk > 0 && c.aim < 0) && zz > GAP + 1 && p.wx * F.s + p.wz * F.c > -.4);
 		c.hold = Math.max(0, (c.hold || 0) - dt); const out = c.hold > 0 || c.walk > 0 && c.aim < 0; // on the way out
 		if (inRoom) c.want = out || !(deep && !(p.wx * F.s + p.wz * F.c < -.4 && zz < 2.6)); else if (Math.abs(x) < 1.5 && zz > -2.2) { if (c.open > .1) c.want = true; } else c.want = c.walk > 0 && c.aim > 0;
-		const thru = q => { const [u, v] = local(F, q.x, q.z); return Math.abs(u) < 1 && v > -1.2 && v < GAP + 1.2; }; if (!c.want && !inRoom && ctx.remotes().some(r => !r.car && !r.hid && thru(r.pos))) c.want = true; // a friend walks through it
-		if (!c.want && Math.abs(x) < 1.1 && zz > -.6 && zz < GAP + .9) c.want = true; // nobody is shut in the door
+		const thru = q => { const [u, v] = local(F, q.x, q.z); return Math.abs(u) < F.w + .17 && v > -1.2 && v < GAP + 1.2; }; if (!c.want && !inRoom && ctx.remotes().some(r => !r.car && !r.hid && thru(r.pos))) c.want = true; // a friend walks through it
+		if (!c.want && Math.abs(x) < F.w + .27 && zz > -F.out - .47 && zz < GAP + .9) c.want = true; // nobody is shut in the door
 		const was = c.open; c.open = clamp(c.open + (c.want ? dt / .42 : -dt / .38), 0, 1); if (c.open !== was) { turn(c, c.open); if (!was) sound(true); else if (!c.open) sound(false); }
 		if (c.open > .25 || inRoom) { passable(c, true); c.doorway.gate.off = c.open > .25; } else if (!c.want) passable(c, false); else if (c.doorway) c.doorway.gate.off = false;
 		if (tick % 6 === 0) glow(c);

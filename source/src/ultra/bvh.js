@@ -1,4 +1,5 @@
 // The standing city as a ray-tracing structure on the graphics chip: every wall, window, sign, pole and tree crown.
+import { LOOK as SEASON } from '../seasons.js';
 import * as THREE from 'three';
 import { MeshBVH, SAH } from 'three-mesh-bvh';
 
@@ -69,7 +70,7 @@ export function buildCityBVH(scene, world) {
 	scene.updateMatrixWorld(true);
 	scene.traverse(o => {
 		if (!o.isMesh || !(o.userData.static || o.userData.chunk) || o.userData.noTrace || Array.isArray(o.material)) return;
-		const m = o.material; if (flat.has(m) || m.alphaTest > 0 || (m.transparent && m.opacity < .2)) return;
+		const m = o.material; if (flat.has(m) || m.alphaTest > 0 || m.defines?.SEASON_LEAF && SEASON[0] > .5 /* no leaves, no crown */ || (m.transparent && m.opacity < .2)) return;
 		const geo = o.userData.lod?.far || o.geometry;
 		if (!o.isInstancedMesh) { add(geo, m, o.matrixWorld); return; }
 		const rg = m.userData.rtGlass ? geo : rough(geo); if (!rg) return;

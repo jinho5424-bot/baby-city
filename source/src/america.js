@@ -10,7 +10,7 @@ import { painted } from './regions.js';
 
 const V3 = THREE.Vector3, H = Math.PI / 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
 const BX = (x, y, z) => new THREE.BoxGeometry(x, y, z), CY = (a, b, h, n = 16) => new THREE.CylinderGeometry(a, b, h, n);
-export const LOOT = { cartel: 200000, camp: 120000, bunker: 250000, depot: 150000 };
+export const LOOT = { cartel: 100000, camp: 60000, bunker: 125000, depot: 75000 };
 export const SAFE = { cartel: -16, camp: -18, bunker: -14, depot: -8 }; // where the safe stands, from the middle of the place
 const TOLL = 30, PASS = 5000, BAG = 20000, MAXBAG = 5, REST = 600; // REST: seconds until a hideout has something to take again
 
@@ -130,19 +130,19 @@ export function createAmerica(c) {
 		kick: { name: '승부차기', n: 5, per: 4000, max: 20000, x: so.cx + 52 - 11, z: so.cz, yaw: H, r: .11, v: [16, 17], up: .16, tip: '골키퍼를 피해 골대 안으로 차세요' },
 		field: { name: '필드골', n: 5, per: 4000, max: 20000, x: fo.cx + 55 - 32, z: fo.cz, yaw: H, r: .13, v: [17, 14], up: .62, tip: '노란 기둥 사이로 높이 차세요' },
 		three: { name: '3점 슛 대회', n: 10, per: 2000, max: 20000, x: co.x0 + 32 + 12.7 - 6.75, z: co.z0 + 30, yaw: H, r: .12, v: [6.6, 5], up: .86, tip: '골대 뒤판을 보고 힘을 맞춰 던지세요' },
-		derby: { name: '홈런 더비', n: 10, per: 2500, max: 25000, x: ba.x0 + 44, z: ba.z0 + 44, yaw: Math.PI / 4, r: .05, tip: '공이 홈에 올 때 눌러서 치세요' },
+		derby: { name: '홈런 더비', n: 10, per: 1500, max: 15000, x: ba.x0 + 44, z: ba.z0 + 44, yaw: Math.PI / 4, r: .05, tip: '공이 홈에 올 때 눌러서 치세요' },
 	};
 	for (const k in GAMES) { const g = GAMES[k]; world.landmarks.push({ name: g.name, x: g.x, z: g.z }); c.marker(g.x, CURB, g.z, 0x4adf7a); }
 	let G = null, ball = null, keeper = null, bat = null; const fwd = a => new V3(Math.sin(a), 0, Math.cos(a));
 	function play(id) {
 		const why = c.blocked(); if (why) { c.toast(why); return; } if (game.wanted) { c.toast('수배 중에는 할 수 없어요'); return; } const g = GAMES[id], p = c.player();
-		G = game.fair = { id: id === 'three' ? 'hoop' : id, kind: id, g, name: g.name, left: g.n, n: 0, cam: id === 'derby' ? 4.4 : 3.6, cross: id !== 'derby', wait: .6, pow: 0, wind: id === 'field' ? (Math.random() - .5) * 11 : 0 }; pressed.delete('f'); mouse.clicked = false; c.snap(); c.tone(660, .12, 'sine', .08);
+		G = game.fair = { id: id === 'three' ? 'hoop' : id, kind: id, g, name: g.name, left: g.n, n: 0, cam: id === 'derby' ? 4.4 : 3.6, cross: id !== 'derby', wait: .6, pow: 0, wind: 0 }; pressed.delete('f'); mouse.clicked = false; c.snap(); c.tone(660, .12, 'sine', .08);
 		p.pos.set(g.x - Math.sin(g.yaw) * .9, CURB, g.z - Math.cos(g.yaw) * .9); if (id === 'derby') p.pos.set(g.x - .75, CURB, g.z + .75); p.yaw = p.camYaw = g.yaw; p.camPitch = id === 'three' ? .12 : id === 'derby' ? -.06 : .05;
 		if (!ball) { ball = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .7 })); ball.castShadow = true; scene.add(ball); } ball.visible = true; ball.scale.set(g.r, g.r, g.r * (id === 'field' ? 1.7 : 1)); ball.material.color.set({ kick: 0xf4f4f0, field: 0x8a4a26, three: 0xd8641e, derby: 0xf4f4f0 }[id]);
 		if (id === 'kick') { if (!keeper) { const F = [], skin = 0xe0ac86; F.push([CY(.17, .2, .62, 14), 0xf2c23a, [0, 1.16, 0], [0, 0, 0], [1, 1, .7]], [new THREE.SphereGeometry(.13, 14, 10), skin, [0, 1.66, 0]], [new THREE.SphereGeometry(.137, 14, 8, 0, 6.283, 0, 1.6), 0x2a1c12, [0, 1.69, -.015]]); for (const s of [-1, 1]) F.push([CY(.055, .05, .62, 8), 0xf2c23a, [s * .42, 1.5, 0], [0, 0, -s * 1.05]], [BX(.12, .14, .08), 0xf4f4f0, [s * .72, 1.68, 0]], [CY(.08, .07, .82, 10), 0x24262a, [s * .12, .45, 0]], [BX(.1, .08, .26), 0x101214, [s * .12, .04, .06]]); keeper = part(F); scene.add(keeper); } keeper.visible = true; }
 		if (id === 'derby') { if (!bat) { bat = part([[CY(.033, .018, .86, 12), 0xc89a5a, [0, .43, 0]]]); scene.add(bat); } bat.visible = true; } reset(); c.toast(`${g.name} · ${g.tip}`);
 	}
-	function reset() { const g = G.g; G.live = false; G.pow = 0; G.v = new V3(); G.t = 0; if (G.kind === 'derby') { G.pitch = 1.1 + Math.random() * 1.1; G.sp = 24 + Math.random() * 13; G.curve = (Math.random() - .5) * .5; ball.visible = false; } else ball.position.set(g.x, CURB + (G.kind === 'three' ? 1.6 : g.r), g.z); }
+	function reset() { const g = G.g; if (G.kind === 'field') G.wind = (Math.random() < .5 ? -1 : 1) * (1.5 + Math.random() * 4); G.live = false; G.pow = 0; G.v = new V3(); G.t = 0; if (G.kind === 'derby') { G.pitch = 1.1 + Math.random() * 1.1; G.sp = 24 + Math.random() * 13; G.curve = (Math.random() - .5) * .5; ball.visible = false; } else ball.position.set(g.x, CURB + (G.kind === 'three' ? 1.6 : g.r), g.z); }
 	function leave(finished) {
 		const p = c.player(), g = G.g; if (finished) { const prize = Math.min(g.max, G.n * g.per), key = 'us_' + G.kind, rec = G.n > ((S.fair ||= {})[key] || 0); if (rec) S.fair[key] = G.n; S.cash += prize; did('fair'); c.toast(`${g.name} · ${G.n}${G.kind === 'three' ? '점' : '개'} · 상금 ${c.fmt(prize)}${rec ? ' · 최고 기록!' : ''}`); c.tone(990, .2, 'sine', .1); c.save(); }
 		for (const o of [ball, keeper, bat]) if (o) o.visible = false; G = game.fair = null; p.vel.set(0, 0, 0); p.pos.x -= Math.sin(g.yaw) * 1.5; p.pos.z -= Math.cos(g.yaw) * 1.5; c.snap();
@@ -184,7 +184,7 @@ export function createAmerica(c) {
 
 	// ---------------------------------------------------------------- shady bags: bought in one city, worth more in another
 	const dealer = () => { for (const d of DEALERS) { const q = dealerSpot(d); if (near(q, 3)) return { d, q, id: d.city.id + Math.floor(Date.now() / 1.2e6 + d.city.cx) }; } return null; };
-	const worth = d => { const f = S.bags?.from, a = CITIES.find(q => q.id === f), k = Math.sin(Math.floor(Date.now() / 1.2e6) * 7.3 + d.city.cx) * .5 + .5; return a ? Math.round((BAG * 1.15 + Math.hypot(a.cx - d.city.cx, a.cz - d.city.cz) * 2.6 * (.6 + .8 * k)) / 100) * 100 : 0; };
+	const worth = d => { const f = S.bags?.from, a = CITIES.find(q => q.id === f), k = Math.sin(Math.floor(Date.now() / 1.2e6) * 7.3 + d.city.cx) * .5 + .5; return a ? Math.round((BAG * 1.15 + Math.hypot(a.cx - d.city.cx, a.cz - d.city.cz) * 1.3 * (.6 + .8 * k)) / 100) * 100 : 0; };
 	function deal() {
 		const n = S.bags?.n || 0, D = dealer(); if (!D) return ''; if (S.snitch === D.id) return ''; const sell = n && S.bags.from !== D.d.city.id;
 		if (pressed.has('r') && !n) { pressed.delete('r'); S.snitch = D.id; pay(15000); c.toast(`🚔 신고했어요 · 경찰이 마약상을 잡아갔어요 · 포상금 ${c.fmt(15000)}`); c.sfx(1100); c.dealerGone?.(D.d.city.id); return ''; }

@@ -2,6 +2,7 @@
 // Without a message everything follows from the real time, so players agree without talking: one real second is one game minute.
 // What an admin changes is one retained message on <room>/w. The newest wins, players who join later read it too, and
 // everyone keeps a copy and puts it back if the public broker forgot it. Only admins send one, and only theirs is believed.
+import { setNow, SEASONS } from './calendar.js';
 const KEY = 'eungaecity_world', DAY = 1440, MAX_HOLD = 3600; // seconds that stopped or fast time and pinned weather last at most, in case nobody undoes them
 const num = Number.isFinite, mod = (a, b) => (a % b + b) % b;
 
@@ -12,8 +13,8 @@ export function serverTime(date) { const d = Date.parse(date || '') / 1000 + .5 
 // c: { S, WX, online: { on, room, putWorld(m) }, isAdmin(), at(): where the admin is }
 export function createShared(c) {
 	const { S, WX, online } = c;
-	let w = {}, served = 0, room = null, sendT = 0, backT = 0; // w: { t: sent (ms), m: game minute at `at`, at (s), sp: speed, wx: { k, id, at, x, z, hold }, nd: 1 = no disasters }
-	const now = () => Date.now() / 1000 + ahead;
+	let w = {}, served = 0, room = null, sendT = 0, backT = 0; // w: { t: sent (ms), m: game minute at `at`, at (s), sp: speed, wx: { k, id, at, x, z, hold }, nd: 1 = no disasters, se: season an admin picked }
+	const now = () => Date.now() / 1000 + ahead; setNow(() => now() * 1000);
 	const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 	const keep = () => { try { localStorage.setItem(KEY, JSON.stringify({ room, w })); } catch { } };
 	function clean(m) {
@@ -22,6 +23,7 @@ export function createShared(c) {
 		if (num(m.m) && num(m.at)) { r.m = m.m; r.at = m.at; r.sp = [0, 1, 4].includes(m.sp) ? m.sp : 1; }
 		if (m.wx && Object.hasOwn(WX, m.wx.k) && [m.wx.id, m.wx.at, m.wx.x, m.wx.z].every(num)) r.wx = { k: m.wx.k, id: m.wx.id, at: m.wx.at, x: m.wx.x, z: m.wx.z, hold: m.wx.hold ? 1 : 0 };
 		if (m.nd) r.nd = 1;
+		if (typeof m.se === 'string' && Object.hasOwn(SEASONS, m.se)) r.se = m.se;
 		return r;
 	}
 	const speed = () => w.at === undefined || now() - w.at > MAX_HOLD ? 1 : w.sp;
@@ -37,7 +39,7 @@ export function createShared(c) {
 		return true;
 	}
 	return {
-		now, minutes, speed, get on() { return online.on; }, get quiet() { return !!w.nd; }, get held() { return !!(w.wx?.hold && now() < w.wx.at + MAX_HOLD); },
+		now, minutes, speed, get on() { return online.on; }, get quiet() { return !!w.nd; }, get season() { return w.se; }, get held() { return !!(w.wx?.hold && now() < w.wx.at + MAX_HOLD); },
 		// what the sky does now: { k, e: seconds since it began, id, x, z }; x is missing when nobody chose the place
 		weather(slotLength, draw) {
 			const t = now(), s = Math.floor(t / slotLength), x = w.wx; let until = 0;
@@ -53,6 +55,7 @@ export function createShared(c) {
 		setSpeed: sp => send({ m: minutes(), at: now(), sp }),
 		setWeather: k => { const p = c.at(); return send({ wx: { k, id: 1 + Math.floor(Math.random() * 1e6), at: now(), x: Math.round(p.x), z: Math.round(p.z), hold: 0 } }); },
 		hold: (on, cur) => send({ wx: { ...cur, hold: on ? 1 : 0, at: now() - Math.min(cur.e, on ? 600 : (WX[cur.k].dur || 900) - 1) } }),
+		setSeason: k => send({ se: k }),
 		setQuiet: on => send({ nd: on ? 1 : 0 }),
 		receive(m) { if (!m?.ad) return; const n = clean(m); if (!n) return; served = Math.max(served, n.t); if (n.t > (w.t || 0)) { w = n; keep(); } },
 		onStatus(s) {

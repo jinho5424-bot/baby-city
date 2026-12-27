@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { setSnow } from './snowcover.js';
 import { season } from './xmaskit.js';
+import { LOOK } from './seasons.js';
 
 const rand = Math.random, clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 // sun, fog, grey: light and haze. cover, dark: clouds on ultra. rain: 0 none, 1, 2 pouring. snow: 0..1. wind: 1 = 30 m/s.
@@ -22,15 +23,20 @@ export const WX = {
 	tornado: { name: '토네이도', sun: .22, fog: 1.9, grey: .95, rain: 0, cover: 1, dark: 1, wind: .4, dur: 112, alert: ['토네이도 경보', '회오리바람이 다가옵니다. 지도의 🌪 표시에서 멀리 달아나세요.'] },
 	quake: { name: '지진', sun: .55, fog: 1.8, grey: .5, rain: 0, cover: .7, dark: .25, wind: .05, dur: 75, alert: ['지진 조기경보', '곧 강하게 흔들립니다. 건물에서 떨어져 넓은 곳으로 가세요.'] },
 };
-const ODDS = [['clear', 34], ['cloudy', 14], ['rain', 11], ['fog', 5], ['storm', 5], ['snow', 6], ['blizzard', 5], ['typhoon', 6], ['flood', 5], ['tornado', 5], ['quake', 4]];
+// how often each weather comes, per season; the last row of each are the disasters
+const ODDS = {
+	spring: { clear: 36, cloudy: 14, rain: 14, fog: 8, storm: 3, flood: 3, tornado: 7, quake: 4 },
+	summer: { clear: 32, cloudy: 12, rain: 17, fog: 2, storm: 10, typhoon: 9, flood: 8, tornado: 4, quake: 3 },
+	autumn: { clear: 42, cloudy: 14, rain: 9, fog: 9, storm: 3, typhoon: 7, flood: 3, tornado: 4, quake: 4 },
+	winter: { clear: 34, cloudy: 14, rain: 2, fog: 4, snow: 24, blizzard: 12, quake: 5 },
+};
 const TAME = { blizzard: 'snow', typhoon: 'storm', flood: 'rain', tornado: 'cloudy', quake: 'cloudy' }; // with disasters switched off
-const xmas = season(); for (const o of ODDS) if (xmas && o[0] === 'snow') o[1] = 34; // more snow at Christmas
-const draw = r => { r *= ODDS.reduce((a, o) => a + o[1], 0); for (const [k, w] of ODDS) if ((r -= w) < 0) return k; return 'clear'; };
+const draw = (r, s) => { const L = Object.entries(ODDS[s]).map(([k, w]) => [k, k === 'snow' && season() ? 34 : w]); r *= L.reduce((a, o) => a + o[1], 0); for (const [k, w] of L) if ((r -= w) < 0) return k; return 'clear'; }; // more snow at Christmas
 const turn = a => Math.atan2(Math.sin(a), Math.cos(a)); // the short way round
 const SLOT = 600; // online the weather changes every ten minutes
 const hash = n => { n = Math.imul(n ^ (n >>> 15), 0x2c1b3c6d); n = Math.imul(n ^ (n >>> 12), 0x297a2d39); return ((n ^ (n >>> 15)) >>> 0) / 4294967296; };
 
-// c: { S, scene, camera, shared (shared.js), toast, snd, boom, player, isMobile, low(), ultra(), photo, calm(), night(), inside(), away(), spot(seed), alert(title, text) }
+// c: { S, scene, camera, shared (shared.js), season(): spring, summer, autumn or winter, toast, snd, boom, player, isMobile, low(), ultra(), photo, calm(), night(), inside(), away(), spot(seed), alert(title, text) }
 export function createWeather(c) {
 	const { S, scene, camera } = c;
 	const st = { t: 0, flash: 0, drops: null, snow: 0, ev: null, now: null, wind: new THREE.Vector3(), gust: 0, base: 0, dir: rand() * 6.28, dirTo: null, e: 0 };
@@ -47,7 +53,7 @@ export function createWeather(c) {
 	function set(k) { if (sh.on) { if (sh.setWeather(k)) schedule(0); } else begin(k); }
 	function schedule(dt) {
 		if (sh.on) { // the same for everybody
-			const q = sh.weather(SLOT, s => draw(hash(s))), byHand = q.x !== undefined, k = TAME[q.k] && (c.calm() || sh.quiet && !byHand) ? TAME[q.k] : q.k, key = k + q.id;
+			const q = sh.weather(SLOT, s => draw(hash(s), c.season())), byHand = q.x !== undefined, k = TAME[q.k] && (c.calm() || sh.quiet && !byHand) ? TAME[q.k] : q.k, key = k + q.id;
 			if (key !== seen) { seen = key; const id = Math.floor(q.id); if (k !== S.weather || WX[k].dur) begin(k, { e: q.e, seed: id, ...(byHand ? { x: q.x, z: q.z } : c.spot(hash(id + 7))) }); const d = hash(id + 3) * 6.28; if (st.dirTo === null) st.dir = d; st.dirTo = d; }
 			st.e = q.e; if (st.ev) st.ev.e = q.e; return;
 		}
@@ -56,12 +62,12 @@ export function createWeather(c) {
 		const ok = k => TAME[k] && (S.disasters === 'off' || c.calm()) ? TAME[k] : k;
 		if (S.admin && S.devWx || st.ev) return;
 		st.t -= dt * (S.timeSpeed ?? 1); if (st.t > 0) return;
-		const k = ok(draw(rand())); if (k !== S.weather || WX[k].dur) begin(k); else st.t = 480 + rand() * 600;
+		const k = ok(draw(rand(), c.season())); if (k !== S.weather || WX[k].dur) begin(k); else st.t = 480 + rand() * 600;
 	}
 
 	// ---------------------------------------------------------------- things in the air: moved on the graphics chip in a box around the camera
 	const lit = { value: new THREE.Color() }, time = { value: 0 };
-	function flying(count, box, leaf) {
+	function flying(count, box, leaf, tone = 'kind > .88 ? vec3(.75, .73, .66) : kind > .45 ? vec3(.10, .15, .04) : vec3(.20, .11, .04)') { // tone: the colour of a leaf
 		const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
 		const r = new Float32Array(count * 4); for (let i = 0; i < r.length; i++) r[i] = rand(); g.setAttribute('seed', new THREE.InstancedBufferAttribute(r, 4)); g.instanceCount = count;
 		const own = { uOff: { value: new THREE.Vector3() }, uVel: { value: new THREE.Vector3(0, -1, 0) }, uAmt: { value: 0 }, uLit: lit, uT: time };
@@ -76,7 +82,7 @@ export function createWeather(c) {
 					${leaf ? `
 					float a = uT * (5. + 6. * seed.x) + seed.y * 6.28, b = uT * (3. + 5. * seed.z) + seed.x * 6.28, kind = fract(seed.w * 57.3); sz = mix(.045, .10, seed.x) * (kind > .88 ? 1.7 : 1.);
 					vec3 u = vec3(cos(a), sin(a) * sin(b), sin(a) * cos(b)), v = vec3(0., cos(b), -sin(b)); q = p + (u * position.x + v * position.y * .65) * sz;
-					vC = vec4((kind > .88 ? vec3(.75, .73, .66) : kind > .45 ? vec3(.10, .15, .04) : vec3(.20, .11, .04)) * uLit, 1.);` : `
+					vC = vec4((${tone}) * uLit, 1.);` : `
 					sz = max(mix(.018, .050, seed.x * seed.x), d * .0013); vec3 side = normalize(cross(uVel, p)), up = normalize(cross(p, side)); float streak = min(.35, abs(dot(uVel, up)) * .012);
 					q = p + side * position.x * sz + up * position.y * (sz + streak); vC = vec4(uLit, .95 * sz / (sz + streak * .7) + .1);`}
 					vC.a *= smoothstep(.5, 1.6, d) * smoothstep(${(box[0] * .5).toFixed(1)}, ${(box[0] * .36).toFixed(1)}, d);
@@ -87,7 +93,7 @@ export function createWeather(c) {
 		const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.userData.skip = true; mesh.renderOrder = 8; mesh.visible = false; scene.add(mesh);
 		return { mesh, own, move(v, dt) { own.uVel.value.copy(v); own.uOff.value.addScaledVector(v, dt); } };
 	}
-	let flakes = null, leaves = null; const v3 = new THREE.Vector3();
+	let flakes = null, leaves = null, petals = null, falling = null; const v3 = new THREE.Vector3();
 	function air(W, dt) {
 		const hide = c.inside() || c.away() || c.photo.active, few = c.isMobile || c.low(), n = c.night();
 		time.value += dt; lit.value.setRGB(1, 1.02, 1.06).multiplyScalar(lerp(.8, .10, n) * (.5 + .5 * st.now.sun) + st.flash);
@@ -95,6 +101,11 @@ export function createWeather(c) {
 		if (flakes) { flakes.own.uAmt.value += ((s ? .25 + .75 * s : 0) - flakes.own.uAmt.value) * Math.min(1, dt * .8); flakes.mesh.visible = !hide && flakes.own.uAmt.value > .01; flakes.move(v3.set(st.wind.x * .8, -1.7, st.wind.z * .8), dt); }
 		const l = st.snow > .3 ? 0 : clamp((st.base - .25) * 1.5, 0, 1); if (l && !leaves) leaves = flying(few ? 90 : 320, [44, 16, 44], true);
 		if (leaves) { leaves.own.uAmt.value = l; leaves.mesh.visible = !hide && l > 0; leaves.move(v3.set(st.wind.x * .7, -.5, st.wind.z * .7), dt); }
+		// cherry petals in spring, coloured leaves in autumn: a few are always in the air
+		const low = !W.rain && !s && camera.position.y < 45, pk = low ? LOOK[2] * .8 : 0, fk = low ? LOOK[1] * (1 - LOOK[0]) * .7 : 0;
+		if (pk > .02 && !petals) petals = flying(few ? 110 : 420, [44, 14, 44], true, 'vec3(.86, .56, .64)');
+		if (fk > .02 && !falling) falling = flying(few ? 40 : 130, [44, 14, 44], true, 'kind > .6 ? vec3(.62, .38, .04) : kind > .25 ? vec3(.52, .16, .02) : vec3(.36, .05, .02)');
+		for (const [o, k, v] of [[petals, pk, -.55], [falling, fk, -.8]]) if (o) { o.own.uAmt.value = k; o.mesh.visible = !hide && k > .02; o.move(v3.set(st.wind.x * .7 + .25, v, st.wind.z * .7 + .15), dt); }
 		// rain: a box of streaks that follows the camera (ultra draws its own, see ultra/rain.js)
 		if (W.rain && !st.drops) {
 			const N = c.isMobile ? 1500 : 4000, pos = new Float32Array(N * 6);
@@ -138,7 +149,7 @@ export function createWeather(c) {
 	}
 	return {
 		st, set, update, get kind() { return WX[S.weather] || WX.clear; },
-		hideAir() { if (st.drops) st.drops.visible = false; if (flakes) flakes.mesh.visible = false; if (leaves) leaves.mesh.visible = false; },
+		hideAir() { if (st.drops) st.drops.visible = false; if (flakes) flakes.mesh.visible = false; for (const o of [leaves, petals, falling]) if (o) o.mesh.visible = false; },
 		grip: () => [1, .66, .57][WX[S.weather]?.rain || 0] * (1 - .55 * st.snow), // 1 = dry; drive.js and Car read it as c.wet
 	};
 }

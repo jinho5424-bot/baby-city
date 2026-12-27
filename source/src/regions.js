@@ -1,5 +1,6 @@
 // Draws everything outside the old town from the plan in land.js: ground, beaches, streets, bridges, hills, and the skyline seen
 // from far away. What stands inside each district is in districts.js. Static parts go into world.js's batches (B, addInst).
+import { takesPart } from './seasons.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as T from './tex.js';
@@ -64,6 +65,7 @@ function materials(M, night) {
 	const grey = tiled(canvas(512, 512, (g, w) => { g.drawImage(gr.map.image, 0, 0, w, w); const d = g.getImageData(0, 0, w, w), p = d.data; let sum = 0; for (let i = 0; i < p.length; i += 4) { p[i] = p[i + 1] = p[i + 2] = p[i] * .3 + p[i + 1] * .59 + p[i + 2] * .11; sum += p[i]; } const k = 205 / (sum / (p.length / 4)); for (let i = 0; i < p.length; i += 4) p[i] = p[i + 1] = p[i + 2] = Math.min(255, p[i] * k * .6 + 205 * .4); g.putImageData(d, 0, 0); })); // grass without its colour, so a field can be any colour
 	M.earth = std({ map: grey, color: 0xbcbcb4, normalMap: gr.normalMap, roughness: .96, vertexColors: true });
 	layer('floor', M.plaster.map, M.plaster.normalMap, .25); layer('base', M.plaster.map, M.plaster.normalMap, .5); layer('field', grey, gr.normalMap, 1); layer('track', M.road.map, M.road.normalMap, 2); layer('court', M.walk.map, M.walk.normalMap, 2); layer('slab', M.plaster.map, M.plaster.normalMap, 2); layer('line', null, null, 3);
+	takesPart(M.earth, 'GRASS', 2); takesPart(M.field, 'GRASS', 2);
 	M.pond = std({ color: 0x24505c, roughness: .06, metalness: .2, vertexColors: true });
 }
 

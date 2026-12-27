@@ -171,7 +171,7 @@ export function createXmasCity(c, paper) {
 		icons: () => { const p = c.player(), at = p.car ? p.car.pos : p.pos; return spots.flatMap((o, i) => !got(i) && Math.hypot(o.x - at.x, o.z - at.z) < 90 ? [{ x: o.x, z: o.z, col: '#ff5a4a', label: '선물 상자', r: 6, near: true }] : []); },
 		app(sc) {
 			c.phoneBtn(sc, '❄️ 눈싸움 한 판', `${FIGHT}초 · 이기면 ${c.fmt(FIGHT_PRIZE)}부터${X().fights ? ` · ${X().fights}번 이김` : ''} · 평소에도 눈덩이를 던지면 시민들이 받아쳐요`, null, !c.player().car, () => { c.closePhone(); start(); });
-			c.phoneBtn(sc, '🎁 선물 상자 찾기', X().all ? `${spots.length}개 모두 찾음 · 트리 모자 획득` : `${count()}/${spots.length} · 가까이 가면 반짝이고 종소리가 나요 · 모두 찾으면 ${c.fmt(ALL)}와 한정판 모자`, null, false, () => { });
+			c.phoneBtn(sc, '🎁 선물 상자 찾기', count() >= spots.length ? `${spots.length}개 모두 찾음 · 트리 모자 획득` : `${count()}/${spots.length} · 가까이 가면 반짝이고 종소리가 나요 · 모두 찾으면 ${c.fmt(ALL)}와 한정판 모자`, null, false, () => { });
 			c.phoneBtn(sc, '🎄 대형 트리로 가는 길', '우리 집 앞 꽃길 공원', null, true, () => { c.setWaypoint(null); c.setWaypoint(TREE.x, TREE.z + 12); c.closePhone(); });
 		},
 	};
