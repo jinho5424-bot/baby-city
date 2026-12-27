@@ -111,6 +111,8 @@ export function createBoss(c) {
 		if (R.hp <= floor + H * 1e-4) { if (R.ph >= 3) die(); else phase(); }
 	}
 	function phase() { R.ph++; R.open = 0; R.doom = 0; R.nodes = R.nodes.map(() => nodeHp(D())); R.cd = 2.5; R.guardT = 1.5; R.doomT = 14; const T = target(), q = closest({ x: R.x + (R0() - .5) * 160, z: R.z + (R0() - .5) * 160 }, R), to = T && flat(posOf(T), R) < IN && R0() < .5 ? closest(posOf(T), R) : q, ok = flat(to, R) < 190; cast({ k: K().leaps && ok ? 'lp' : 'ph', x: ok ? to.x : R.x, z: ok ? to.z : R.z, p: R.ph }); }
+	// the orbital cannon (cannon.js) ends any fight, whatever is still shut; by: who fired it, null for the player here
+	function smite(by) { if (!R || !mine() || R.st === 'warn' || R.st === 'dying') return false; const id = by ?? myId(); R.share[id] = (R.share[id] || 0) + Math.max(1, R.hp); R.ph = 3; die(); return true; }
 	function die() { R.hp = 0; const sum = Object.values(R.share).reduce((a, b) => a + b, 0) || 1, w = {}; for (const id in R.share) w[id] = r3(R.share[id] / sum); cast({ k: 'die', w }); R.sendNow = true; }
 
 	// ---------------------------------------------------------------- its brain (owner only)
@@ -312,6 +314,7 @@ export function createBoss(c) {
 	function summon(stage, place) { if (R) { c.toast(`${josa(nm(), '이', '가')} 이미 나와 있어요 · 한 번에 하나만 나와요`); return false; } know = true; return spawn(stage, placeOf(place), 6); } // admins, offline and online
 	function dismiss() { if (!R) { c.toast('나와 있는 보스가 없어요'); return; } if (online.on) { R.owner = online.id; epoch++; } leave(`${josa(nm(), '을', '를')} 돌려보냈어요`); }
 	return {
+		smite, spot: () => R && { x: R.x, z: R.z },
 		update, onNet, ray, hurt, closed, start, summon, dismiss, PLACES: () => PLACES().map(([k, n]) => [k, n]), BEACON, spots, owns, begin(q) { clear(); begin(q); },
 		get foes() { return foes; }, get on() { return !!R && near() && R.st !== 'warn'; }, get state() { return R; }, forbid, get banned() { return banned(); }, mmss, get model() { return M; }, get acts() { return acts; }, get guards() { return guards; },
 		text() { if (!R) return ''; if (R.st === 'warn') return `👹 ${nm()} 강림까지 ${Math.ceil(R.t)}초 · ${Math.round(flat(at(), R))}m`; return near() ? `👹 ${nm()} · ${R.doom > 0 ? '심장을 집중 공격하거나 건물 뒤로' : R.open > 0 ? '열린 심장을 공격하세요' : K().hint}` : ''; },

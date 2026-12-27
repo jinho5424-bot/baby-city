@@ -140,7 +140,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.81.0 「따끔한 비행」';
+const GAME_VERSION = 'v2.82.0 「우주 캐논 「낙성」」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -772,6 +772,7 @@ async function buildEverything() {
 		marker: (x, y, z, col) => markers.push(makeMarker(new V3(x, y, z), col, 'trip')),
 		npcs, ai: () => ai, light: isMobile || isLow(), leave: () => exitCar(true), wear: (on, id = 'santa') => { S.eventSuit = on ? id : null; fitting?.refresh(); save(); toast(on ? id !== 'santa' ? `🛡 ${CU.SUITS.find(q => q[0] === id)?.[1]} · 입었어요` : '🎅 산타 레이서 슈트를 입었어요' : '슈트를 벗었어요'); }, hold: type => selectWeapon(MD.WEAPONS.findIndex(w => w.type === type)),
 		boom: boomCtx, hurt: hurtPlayer, knock: t => knockPlayer(t), suit: () => ({ on: !!astra?.active(), kill: !!astra?.killing, ...astra?.tier?.war }), tell: (k, l) => { if (superDev()) astra?.aide.say(k, l, { p: 3, gap: 9 }); }, noise: (v, type, f, dur, q) => audio.ctx && sfxNoise(v, type, f, q, dur), fxBoom: (p, r) => guarded('blastFx', () => blastFx(p, r)), paper: { burst: (...a) => trips?.xmas.paper.burst(...a) }, scare: (p, r) => scare(p, r, 'blast'),
+		cloud: p => dev.cloud(p), aimMap: o => aimMap(o), deskWhy: () => !player || player.dead ? '지금은 쏠 수 없어요' : tut.on ? '튜토리얼을 먼저 끝내세요' : game.ride || game.drone || game.seat ? '내린 뒤에 쏘세요' : game.story ? '스토리 미션을 먼저 끝내세요' : modes.live ? '하던 모드를 먼저 끝내세요' : '', // the orbital cannon (cannon.js)
 		reward: () => { const i = MD.WEAPONS.findIndex(w => w.type === 'gift'), w = MD.WEAPONS[i]; S.weapons[i] = true; S.ammo[i] = { mag: w.cap, res: w.reserve }; S.eventSuit = 'santa'; fitting?.refresh(); },
 	});
 	setupGangs();
@@ -1902,6 +1903,7 @@ function bumpPeople(dt) {
 // off the feet: no control until the body has rolled up again (seconds)
 function knockPlayer(t) { if (!player.swim && !player.dead && !veh() && !guard.on && !game.inside && !isGod() && !astra?.active()) player.fall = Math.max(player.fall, t); }
 function hurtPlayer(d, shot = false, from = null) {
+	if (trips?.cannon.on) return; // the film of the orbital cannon has the camera: nothing happens to the one who fired it
 	if (player.dead || guard.on || S.admin && player.car?.V.dev) return;
 	if (astra.active()) { d = astra.absorb(d, from); if (!(d > 0)) return; shot = false; } // shields, plates; a shot no longer reaches a limb
 	if (isGod()) return;
@@ -3539,6 +3541,7 @@ function drawBigMap() {
 	// what matters now comes first and keeps its name, then the city: see places.js
 	const items = [], icon = (x, z, col, label, r = 7) => items.push({ x, z, col, label, r, top: true });
 	if (mapPick) { items.push({ x: mapPick.x, z: mapPick.z, col: '#ffffff', label: mapPick.label, e: mapPick.e, r: 13, top: true }); }
+	if (mapAim?.at) { const [ax, ay] = toM(...mapAim.at); for (const [r, f, s] of [[mapAim.r, '#ff7a1a38', '#ffb02a'], [mapAim.r * .5, '#ff5a1a30', '#ff8a2a80'], [mapAim.core, '#fff2c0a0', '#fff']]) { g.fillStyle = f; g.strokeStyle = s; g.lineWidth = 2; g.beginPath(); g.arc(ax, ay, r * k, 0, 7); g.fill(); g.stroke(); } for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { g.beginPath(); g.moveTo(ax + x * 6, ay + y * 6); g.lineTo(ax + x * 22, ay + y * 22); g.stroke(); } }
 	if (S.waypoint) icon(S.waypoint.x, S.waypoint.z, '#ff4fd8', '목적지', 8);
 	if (game.gig) { const st = game.gig.stops[game.gig.i]; icon(st.x, st.z, '#4adfff', game.gig.T.title, 8); }
 	for (const q of [...modes.icons(), ...trips.icons(), ...story.icons(), ...trophies.icons(), ...(daily?.icons() || []), ...disasters.icons()]) { if (q.area) { const [ax, ay] = toM(q.x, q.z); g.fillStyle = q.col + '40'; g.beginPath(); g.arc(ax, ay, q.area * k, 0, 7); g.fill(); } icon(q.x, q.z, q.col, q.label, q.r); }
@@ -4069,7 +4072,7 @@ $('saveNow').onclick = () => { save(); toast('저장했습니다'); };
 $('respawn').onclick = () => { closePause(); if (player && !player.dead) die('재설정', '병원에서 다시 시작합니다'); };
 $('tutRestart').onclick = () => { startTutorial(); closePause(); };
 $('shopClose').onclick = closeShop; $('phoneX').onclick = closePhone; $('phone').addEventListener('click', e => { if (e.target.id === 'phone') closePhone(); }); $('shopX').onclick = closeShop;
-function closeBigMap() { if (uiOpen === 'map') { endFind(); pickPlace(null); bigMapView = null; mapDrag.on.clear(); $('bigmap').hidden = true; uiOpen = null; lockPointer(); } }
+function closeBigMap() { if (uiOpen === 'map') { mapAim = null; $('mapFind').hidden = false; $('mapGo').textContent = '길 안내'; endFind(); pickPlace(null); bigMapView = null; mapDrag.on.clear(); $('bigmap').hidden = true; uiOpen = null; lockPointer(); } }
 // wheel, + and - buttons and two fingers zoom; dragging moves the map
 const mapDrag = { on: new Map(), moved: false };
 {
@@ -4097,11 +4100,18 @@ $('bigmap').addEventListener('click', e => {
 		if (touchRot === 90) [u, v] = [v, 1 - u]; else if (touchRot === -90) [u, v] = [1 - v, u];
 		if (mapDrag.moved) return; const cw = parseFloat(c.style.width), chh = parseFloat(c.style.height), [x, z] = maps.from(u * cw, v * chh);
 		if (!$('mapHits').hidden) { endFind(true); return; } // a tap beside the answers only puts them away
+		if (mapAim) { aimAt(x, z); return; }
 		if (S.admin && S.devTp) { devTeleport(x, z); closeBigMap(); return; }
 		setWaypoint(x, z); toast(S.waypoint ? '목적지를 찍었어요 · 분홍 선을 따라가세요' : '목적지를 지웠습니다'); drawBigMap(); return;
 	}
 	closeBigMap();
 });
+// aiming on the big map (cannon.js): o = { r, core, hint, label(x, z), go, sure, yes, ok(x, z), fire(x, z) }. A tap marks the spot, the button asks once more, then it is fired
+let mapAim = null;
+function aimMap(o) { keys.clear(); mouse.left = mouse.right = false; unAim(); uiOpen = 'map'; bigMapView = null; $('bigmap').hidden = false; document.exitPointerLock?.(); $('mapFind').hidden = true; mapAim = { ...o, at: null, sure: 0 }; mapAim.ask = o.sure; aimText(); drawBigMap(); maps.focus(1480, 900, 0); drawBigMap(); }
+function aimText() { const a = mapAim; $('mapPick').hidden = false; $('mapPickT').textContent = !a.at ? a.hint : a.sure ? a.ask : a.label(...a.at); $('mapGo').hidden = !a.at; $('mapGo').textContent = a.sure ? a.yes : a.go; }
+function aimAt(x, z) { if (!mapAim.ok(x, z)) return; mapAim.at = [x, z]; mapAim.sure = 0; aimText(); drawBigMap(); }
+function aimGo() { const a = mapAim; if (!a?.at) return; if (!a.sure) { a.sure = performance.now(); aimText(); return; } if (performance.now() - a.sure < 350) return; closeBigMap(); a.fire(...a.at); } // a double tap is no answer
 // search on the big map: find.js finds, this shows. The box and the answers are at the top, above an on-screen keyboard
 let mapPick = null;
 const farText = d => (d > 999 ? (d / 1000).toFixed(1) + 'km' : Math.round(d) + 'm'), mapSelf = () => player.car ? player.car.pos : game.ride ? game.ride.pos : game.inside ? game.inside.back : player.pos;
@@ -4129,8 +4139,9 @@ function fitFind() { // keeps box and answers clear of the on-screen keyboard, a
 	q.addEventListener('input', showFind); q.addEventListener('focus', () => { if (q.value) showFind(); setTimeout(fitFind, 350); }); q.addEventListener('blur', () => setTimeout(fitFind, 50)); visualViewport?.addEventListener('resize', fitFind);
 	q.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape' && !e.isComposing) { if (q.value) endFind(); else closeBigMap(); } }); q.addEventListener('keyup', e => e.stopPropagation());
 	$('mapForm').onsubmit = e => { e.preventDefault(); showFind(); $('mapHits').querySelector('button')?.click(); };
-	$('mapQx').onclick = () => { endFind(); pickPlace(null); if (!isTouch) q.focus(); }; $('mapPickX').onclick = () => { pickPlace(null); drawBigMap(); };
+	$('mapQx').onclick = () => { endFind(); pickPlace(null); if (!isTouch) q.focus(); }; $('mapPickX').onclick = () => { if (mapAim) { closeBigMap(); return; } pickPlace(null); drawBigMap(); };
 	$('mapGo').onclick = () => { // sets the way and shows all of it
+		if (mapAim) { aimGo(); return; }
 		const g = mapPick; if (!g) return; setWaypoint(null); setWaypoint(g.x, g.z); pickPlace(null); toast(`${g.label}까지 분홍 선을 따라가세요`); const p = mapSelf(), v = maps.view;
 		maps.focus((p.x + g.x) / 2, (p.z + g.z) / 2, Math.min(1.6, .7 * Math.min(v.w / (Math.abs(p.x - g.x) + 60), v.h / (Math.abs(p.z - g.z) + 60)))); drawBigMap();
 	};
@@ -4749,6 +4760,7 @@ function step(dt) {
 	updateSignals();
 	updateNeeds(dt);
 	updateFuelRun(dt);
+	guarded('cannon', () => trips?.cannon.update(dt));
 	game.funTxt = fun?.update(dt) || trips?.update(dt) || '';
 	life?.update(dt * gameSpeed()); biz?.update(dt, dt * gameSpeed()); game.storyTxt = ''; guarded('story', () => { game.storyTxt = story?.update(dt, dt * gameSpeed()) || ''; }); guarded('trophies', () => trophies?.update(dt, game.time)); guarded('daily', () => daily?.update(dt));
 	if (game.ride && player.dead) craft.leave(true);
@@ -4806,7 +4818,7 @@ function step(dt) {
 	for (const tg of world.targets) if (tg.reset > 0) { tg.reset -= dt; if (tg.reset <= 0) { tg.hp = 3; setTarget(tg, true); } }
 	guarded('effects', () => updateEffects(dt));
 	fxi.recoil.update(dt);
-	if (!pool.cab) { updateCamera(dt); disasters.camera(); } // else once the driver has moved: online.moved
+	if (!pool.cab) { updateCamera(dt); disasters.camera(); trips?.cannon.look(); } // else once the driver has moved: online.moved
 	if (!veh() && !game.ride && !game.drone) fxi.recoil.camera();
 	updateViewModel(dt);
 	updateTutorial(dt);
@@ -4869,7 +4881,7 @@ function cullChunks() {
 	if (!chunkObjs) { chunkObjs = []; scene.traverse(o => { if (o.userData.chunk) chunkObjs.push(o); }); for (const o of chunkObjs) LOD.freeze(o); }
 	else if ((cullChunks.n = (cullChunks.n || 0) + 1) % (astra?.flying && astra.speed > 200 ? 2 : 6) && !photo.active) return;
 	// from the air the whole town has to be there, with the same detail up close as from the street
-	const high = (!!game.ride || astra.flying || !!game.seat?.on || !!craft?.eject.on) && camera.position.y > 22, R = Math.max((VIEW_DIST[S.quality] || 400) * DETAIL[DR.level], high ? (isLow() ? 520 : 640) : 0) + 85, far = isMobile || isLow() ? 1 : 2, cx = camera.position.x, cz = camera.position.z;
+	const high = (!!game.ride || astra.flying || !!game.seat?.on || !!craft?.eject.on || !!trips?.cannon.on) && camera.position.y > 22, R = Math.max((VIEW_DIST[S.quality] || 400) * DETAIL[DR.level], high ? (isLow() ? 520 : 640) : 0) + 85, far = isMobile || isLow() ? 1 : 2, cx = camera.position.x, cz = camera.position.z;
 	cullChunks.reach = R - 40; // the list is a few frames old when moving fast
 	for (const o of chunkObjs) { const c = o.userData.chunk; const d = Math.hypot(c.x - cx, c.z - cz), L = o.userData.lod; if (o.userData.proxy) { o.visible = !photo.active && d >= R && !SP.inSpace(cx); continue; } o.visible = photo.active || d < R;
 		// phones: a block left far behind gives its graphics memory back (it is sent again when it comes into view)
@@ -4936,7 +4948,7 @@ const PAD_TEXT = { // the lessons for a gamepad: text, then the buttons (gamepad
 };
 const gamepad = createGamepad({
 	S, $, game, toast, save, keys, pressed, mouse, touchState, suit: () => astra.active(), player: () => player, ui: () => uiOpen, rot: () => touchRot, audio: audioInit, escape: onEscape, photo: () => photo.active, photoSpeed, phonePage, phoneBtn, tick: () => sfxTone(620, .025, 'square', .025),
-	map: { pan: (x, y) => maps.pan(x, y), zoom: f => maps.zoom(f), draw: () => drawBigMap(), mark: () => { const { x, z } = maps.view; if (S.admin && S.devTp) { devTeleport(x, z); closeBigMap(); return; } setWaypoint(x, z); toast(S.waypoint ? '목적지를 찍었어요 · 분홍 선을 따라가세요' : '목적지를 지웠습니다'); drawBigMap(); } },
+	map: { pan: (x, y) => maps.pan(x, y), zoom: f => maps.zoom(f), draw: () => drawBigMap(), mark: () => { const { x, z } = maps.view; if (mapAim) { if (mapAim.at && Math.hypot(mapAim.at[0] - x, mapAim.at[1] - z) < 1) aimGo(); else aimAt(x, z); return; } if (S.admin && S.devTp) { devTeleport(x, z); closeBigMap(); return; } setWaypoint(x, z); toast(S.waypoint ? '목적지를 찍었어요 · 분홍 선을 따라가세요' : '목적지를 지웠습니다'); drawBigMap(); } },
 	changed: pad => { if (pad && isTouch) { wheel.ang = 0; mouse.right = false; unAim(); } if (!game.started) return; if (tut.on) stepText(); if (photo.active) showPhotoPad(); updateTouchUI(); if (uiOpen === 'map') drawBigMap(); },
 });
 function setTouchMode(on) {
@@ -5257,7 +5269,7 @@ const online = createOnline({
 	onBlocked: () => drawBlocked(), onCrowd: () => { drawServers(); pals?.look(); }, onMail: (u, m) => pals?.receive(u, m), muted: u => pals?.muted(u), version: GAME_VERSION.split(' ')[0],
 	onNetError: text => { chatLine('🌐 네트워크 오류 · ' + text); toast('⚠️ 네트워크 오류'); },
 	showName: r => { const s = modes.tag(r) || netplay.tagStyle(r); names.show(r.id, { text: s.text, color: s.color, x: r.pos.x, y: r.pos.y + r.tagY, z: r.pos.z, range: r.air ? 600 : 260 }); },
-	onEvent: m => airEvent(m) || pool.onEvent(m) || bombs.onEvent(m) || dev.onEvent(m) || devCar.onEvent(m) || astra.onEvent(m) || crewJob.onEvent(m) || netplay.onEvent(m) || modes.onEvent(m), onGame: (g, m) => g === 'boss' ? trips?.boss.onNet(m) : modes.onGame(g, m),
+	onEvent: m => airEvent(m) || pool.onEvent(m) || bombs.onEvent(m) || dev.onEvent(m) || devCar.onEvent(m) || astra.onEvent(m) || trips?.cannon.onEvent(m) || crewJob.onEvent(m) || netplay.onEvent(m) || modes.onEvent(m), onGame: (g, m) => g === 'boss' ? trips?.boss.onNet(m) : modes.onGame(g, m),
 	shotFx: (a, b, base, d) => { if (d > 220) return; tracer(a, b); muzzleFlash(a, b.clone().sub(a).normalize()); sfxShot(base === 'fist' || base === 'melee' ? 'pistol' : base, clamp(1 - d / 150, .08, .8), base === 'fist' || base === 'melee' ? 'pistol' : base, false, a); },
 });
 function airEvent(m) {

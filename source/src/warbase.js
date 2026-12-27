@@ -100,6 +100,10 @@ export function buildWarbase(t) {
 		at(BX(3.6, 5, 4.6).translate(18.6, 5, 0).rotateY(-a), 'metal', 0x3a4048, tx, 0, tz); solidAt(tx + c * 19, tz + s * 19, 2.4, 2.4, 7, 'wall'); at(CY(.5, .5, 11, 8).rotateZ(H).translate(25, 1, 0).rotateY(-a), 'metal', 0x8a9298, tx, 0, tz);
 	}
 	at(CY(3.2, 4.6, 60, 20), 'metal', 0x2c3138, tx, 33, tz); for (let k = 0; k < 9; k++) at(CY(5.2 - k * .18, 5.2 - k * .18, .9, 20), 'metal', k % 3 ? 0x8a9298 : 0xd8b24a, tx, 9 + k * 6.4, tz); for (const [y, r] of [[24, 14.4], [46, 9.6], [64, 7.6]]) at(new THREE.TorusGeometry(r, .8, 8, 36).rotateX(H), 'metal', 0xd6d9dc, tx, y, tz); at(new THREE.ConeGeometry(3, 12, 20), 'metal', 0xe6e8ea, tx, 70, tz);
+	{ // the desk from which the cannon is fired: a bank of screens under a small roof
+		const { x, z } = CONSOLE, d = z + 3; box('metal', x - 3.4, 0, d - .5, x + 3.4, 1, d + .5, 0x343b44); box('solidPaint', x - 3.5, 1, d - .7, x + 3.5, 1.08, d + .6, YEL); box('metal', x - 3.2, 1.08, d + .3, x + 3.2, 2.3, d + .5, 0x20252c); sign('낙 성  발 사 대', x, 1.7, d + .28, Math.PI, 5.6, '#081426', '#8fd8ff'); solid(x - 3.5, d - .7, x + 3.5, d + .6, 1.6, 'wall');
+		for (const s of [-1, 1]) { box('metal', x + s * 4 - .14, 0, d - .1, x + s * 4 + .14, 3.6, d + .18, 0x59616b); solidAt(x + s * 4, d, .2, .2, 3.4, 'pole'); at(CY(.16, .2, .9, 10), 'solidPaint', 0xc8302a, x + s * 2.6, 1.4, d - .2); } box('metal', x - 4.6, 3.6, d - 2.6, x + 4.6, 3.8, d + .9, 0x4a5058); box('solidPaint', x - 4.6, 3.56, d - 2.62, x + 4.6, 3.84, d - 2.5, YEL); disc('court', x, z, 4, CURB + .05, 0x5a6470, 24);
+	}
 	sign('우주 캐논 관제탑', tx, 6.6, tz - 24.8, Math.PI, 12, '#10182a', '#ffd98a');
 
 	// ---------------------------------------------------------------- towers, lights, a last few trees
