@@ -132,29 +132,27 @@ export function createDevItems(c) {
 	const waves = [];
 	// the mushroom: one set of big soft puffs that rises, rolls outwards at the top, cools from orange to brown and fades
 	function makeCloud(p) {
-		const mat = () => new THREE.SpriteMaterial({ map: c.puffTex, transparent: true, depthWrite: false, fog: false }), M = [mat(), mat(), mat()], g = new THREE.Group(), list = [];
-		const add = (kind, n, f) => { for (let i = 0; i < n; i++) { const s = new THREE.Sprite(M[kind]); g.add(s); list.push({ s, kind, ...f(i, n) }); } };
+		const list = [], still = new V3();
+		const add = (kind, n, f) => { for (let i = 0; i < n; i++) list.push({ s: c.hold(p, still), kind, late: rand() * 5, ...f(i, n) }); };
 		const few = c.touch() ? .55 : 1; // big sprites one behind the other are what a phone is slow at
 		add(0, Math.round(34 * few), (i, n) => ({ a: i / n * 6.283 * 2 + rand() * .3, ring: .55 + rand() * .5, roll: rand() * 6.28, size: 15 + rand() * 8 }));
 		add(1, Math.round(12 * few), () => ({ a: rand() * 6.28, ring: rand() * .4, roll: rand() * 6.28, size: 17 + rand() * 6 })); // glowing heart of the cap
 		add(2, Math.round(20 * few), (i, n) => ({ a: rand() * 6.28, y: (i + rand()) / n, size: 9 + rand() * 5 }));
-		g.position.copy(p); g.scale.setScalar(BIG); c.scene.add(g);
 		// the wave itself: a ring of light that runs over the ground
 		const ring = new THREE.Mesh(RING, new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 1.7, .8), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false, fog: false })); ring.position.copy(p).setY(p.y + 2.5); c.scene.add(ring);
-		const hot = new THREE.Color(1, .42, .1), cold = new THREE.Color(.2, .165, .14), stem = new THREE.Color(.26, .2, .16);
 		return {
 			set(t) {
 				const w = Math.min(1, t / NUKE_TIME); ring.visible = w < 1; ring.scale.set(w * NUKE_R, 1, w * NUKE_R); ring.material.opacity = .9 * (1 - w) ** .7;
-				const grow = 1 - Math.exp(-t / 1.5), h = 6 + 46 * grow, R = 5 + 17 * (1 - Math.exp(-t / 2.4)), cool = Math.min(1, t / 6), fade = Math.min(1, (CLOUD_TIME - t) / 7);
-				M[0].color.copy(hot).lerp(cold, Math.sqrt(cool)); M[1].color.setRGB(2.4, 1.1, .3).lerp(cold, cool); M[2].color.copy(hot).lerp(stem, Math.sqrt(cool)); M[0].opacity = .9 * fade; M[1].opacity = .8 * fade * (1 - cool * .5); M[2].opacity = .85 * fade;
+				const grow = 1 - Math.exp(-t / 1.5), h = 6 + 46 * grow, R = 5 + 17 * (1 - Math.exp(-t / 2.4)), cool = Math.min(1, t / 7), fade = Math.min(1, (CLOUD_TIME - t) / 7);
 				for (const q of list) {
 					const z = q.size * (.35 + .65 * grow) * (1 + t * .03);
-					if (q.kind === 2) { const w = 3 + 5 * Math.pow(Math.abs(q.y - .45) * 1.6, 2); q.s.position.set(Math.cos(q.a + t * .3) * w, q.y * h * .92, Math.sin(q.a + t * .3) * w); }
-					else { const ro = q.roll - t * .9, r = R * q.ring + Math.cos(ro) * R * .3; q.s.position.set(Math.cos(q.a) * r, h + Math.sin(ro) * R * .28 + (q.kind ? 2 : 0), Math.sin(q.a) * r); }
-					q.s.scale.setScalar(z);
+					if (q.kind === 2) { const w = 3 + 5 * Math.pow(Math.abs(q.y - .45) * 1.6, 2); still.set(Math.cos(q.a + t * .3) * w, q.y * h * .92, Math.sin(q.a + t * .3) * w); }
+					else { const ro = q.roll - t * .9, r = R * q.ring + Math.cos(ro) * R * .3; still.set(Math.cos(q.a) * r, h + Math.sin(ro) * R * .28 + (q.kind ? 2 : 0), Math.sin(q.a) * r); }
+					const s = q.s; s.p.copy(still).multiplyScalar(BIG).add(p); s.size = z * BIG * .8; s.a = .95 * fade; s.turn = Math.sin(q.a * 5) * .7;
+					s.f0 = Math.min(35, 4 + q.late + 27 * cool ** .7); s.hot = q.kind === 1 ? 1.3 : 1.1; // the film of the burning gas, slowed down to the size of this
 				}
 			},
-			free() { ring.removeFromParent(); ring.material.dispose(); g.removeFromParent(); M.forEach(m => m.dispose()); },
+			free() { ring.removeFromParent(); ring.material.dispose(); for (const q of list) q.s.life = 0; },
 		};
 	}
 	// the whole screen goes white for a moment; weaker the further away

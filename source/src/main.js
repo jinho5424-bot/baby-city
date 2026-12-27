@@ -82,6 +82,7 @@ import { createImpact } from './impact.js';
 import * as GP from './gunplay.js';
 import { createGunFx, createBullets } from './gunfx.js';
 import { createBoomFx } from './boomfx.js';
+import { createBoom, loadFilm } from './fireball.js';
 import { createTreads } from './treads.js';
 import { SNOW } from './snowcover.js';
 import { makeArm, placeArm, showHeld, GRIP } from './viewarms.js';
@@ -135,7 +136,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.71.1 「천천히 오르는 별」';
+const GAME_VERSION = 'v2.72.0 「영화 같은 폭발」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -324,7 +325,7 @@ function setupPost() {
 	renderer.setSize(innerWidth, innerHeight, false);
 	viewW = viewH = 0;
 	if (composer) { for (const p of composer.passes) p.dispose(); composer.dispose(); } // the composer leaves the pictures of its passes behind
-	ultra ||= createUltra({ renderer, scene, camera, sun, hemi, sky, sky2, skyScene, stars, lampLights, headL, headT, fxLight, isMobile, world, cars, npcs, game, player: () => player, waterNormals: T.waterNormals(), renewEnv() { envTimer = -1; lastEnvSun.set(0, -2, 0); } });
+	ultra ||= createUltra({ renderer, scene, camera, sun, hemi, sky, sky2, skyScene, stars, lampLights, headL, headT, fxLight, boom: boomKit, isMobile, world, cars, npcs, game, player: () => player, waterNormals: T.waterNormals(), renewEnv() { envTimer = -1; lastEnvSun.set(0, -2, 0); } });
 	ultra.setMode(S.quality === 'ultra');
 	const [uGrab, uLight] = ultra.on ? ultra.passes() : [];
 	const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
@@ -676,7 +677,7 @@ let fitting = null; // the clothing shop's preview and character looks (fitting.
 let life = null; // clothes, barber/tattoo, stocks (life.js)
 let biz = null; // shops and companies to own (business.js)
 let gfx = null, bullets = null; // smoke, cases, streaks; bullets on their way (gunfx.js)
-let boomfx = null; // fireballs, smoke, flying chunks and scorch marks (boomfx.js)
+let boomfx = null; // flying chunks and scorch marks (boomfx.js)
 let treads = null; // splashes, water columns, spray from wheels, footprints (treads.js)
 let fxi = null; // dents, breakable things, recoil, hit feedback (impact.js)
 let hangarAt = null; // aircraft opened in the hangar shop
@@ -696,10 +697,12 @@ async function buildEverything() {
 	buildGrid();
 	gfx = createGunFx({ scene, camera, night, groundY, floorY, mobile: isMobile, sound: (key, p, vol) => snd.gun(key, p, vol) });
 	const _bl = { dir: new V3(), col: new THREE.Color(), amb: new THREE.Color(), night: 0 };
-	const fxLight = () => { const n = night.value; _bl.night = n; _bl.dir.copy(sun.position).sub(sun.target.position).normalize(); _bl.col.copy(sun.color).multiplyScalar(clamp(sun.intensity / 3.2, 0, 1.25) * (1 - n * .9)); _bl.amb.setRGB(.62 - .575 * n, .64 - .57 * n, .68 - .56 * n); return _bl; };
+	const airLight = () => { const n = night.value; _bl.night = n; _bl.dir.copy(sun.position).sub(sun.target.position).normalize(); _bl.col.copy(sun.color).multiplyScalar(clamp(sun.intensity / 3.2, 0, 1.25) * (1 - n * .9)); _bl.amb.setRGB(.62 - .575 * n, .64 - .57 * n, .68 - .56 * n); return _bl; };
+	plainPuffs = createBoom({ ...boomKit, light: isMobile, fxLight, sky: { sun, fog: () => scene.fog } }); scene.add(plainPuffs.mesh);
+	if (!isMobile) loadFilm(renderer, false);
 	boomfx = createBoomFx({ scene, camera, mobile: isMobile, groundY: (x, z) => x > 5000 ? -1e3 : SW.offshore(x, z) > 0 ? SW.WATER_Y : groundY(x, z), smoke: (p, col, s, l) => smoke(p, col, s, l), flame: (p, s, l, v) => fireBlob(p, s, l, v), wind: () => { try { return weather.st.wind; } catch { return null; } },
-		light: fxLight, wet: (x, z) => x < 5000 && SW.offshore(x, z) > 0, sink: (x, y, z) => { if (x > 5000 || !(SW.offshore(x, z) > 0)) return false; treads.step(x, SW.WATER_Y - .2, z, 0, 1, 4, null); return true; } });
-	treads = createTreads({ scene, mobile: isMobile, light: fxLight, water: waterAt, puddle: puddleHere, ground: softGround,
+		light: airLight, wet: (x, z) => x < 5000 && SW.offshore(x, z) > 0, sink: (x, y, z) => { if (x > 5000 || !(SW.offshore(x, z) > 0)) return false; treads.step(x, SW.WATER_Y - .2, z, 0, 1, 4, null); return true; } });
+	treads = createTreads({ scene, mobile: isMobile, light: airLight, water: waterAt, puddle: puddleHere, ground: softGround,
 		street: (x, z) => { const s = surf(x, z); return (s === SURF.ROAD || s === SURF.WALK) && surf(x + .75, z + .75) === s && surf(x - .75, z - .75) === s && surf(x + .75, z - .75) === s && surf(x - .75, z + .75) === s ? groundY(x, z) + .015 : null; } });
 	waterFx.use(treads);
 	bullets = createBullets({ ray: shootRay, streak: (a, b) => gfx.streak(a, b), hit: bulletHit });
@@ -2401,7 +2404,7 @@ const boomCtx = {
 	wall: (o, d, max) => raySolids(o, d, max), friendly: r => friendly(r), attack: () => guard.drop(), touch: () => isTouch, blood: bloodPuff,
 	flame: fireBlob, smoke, tone: sfxTone, thud: sfxThud, boom: sfxBoom, glass: p => sfxGlass(clamp(1 - p.distanceTo(camera.position) / 60, 0, .8)), shot: k => bombSfx[k]?.(), nuke: (p, w) => dev.nuke(p, w), hole: (p, w) => dev.hole(p, w), paper: (...a) => trips?.xmas.paper.burst(...a), snow: (p, ghost) => trips?.xmas.snow(p, ghost), wreck: (o, quiet) => { if (o.wrecked) return; guarded('explodeCar', () => explodeCar(o, quiet)); o.wrecked = true; }, breakAt: (p, r) => fxi.blast(p, r),
 	shake: v => { game.shake = Math.max(game.shake || 0, v); },
-	get puffTex() { return smokeTex; },
+	hold: (p, v) => puffs().puff(p, v, { size: 1, from: 1, life: Infinity, drag: 0, rise: 0, col: 0x4a4038 }), // a puff that devitems.js moves itself
 	knock: (n, dir, power, t = 2.6) => { MO.bodyHit(n, null, dir, power); if (n.hp > 0) n.fall = Math.max(n.fall, t); }, knockMe: (dir, power) => { MO.bodyHit(player, null, dir, power); knockPlayer(2.6); },
 	glow: (p, col = 0xff8a3a, k = 120) => { if (game.boomT > .1) return; boomLight.color.set(col); boomLight.position.set(p.x, p.y + 1.2, p.z); boomLight.intensity = k * (.8 + rand() * .4); game.glowT = .08; },
 };
@@ -2524,9 +2527,19 @@ function dust(p, n) {
 	s.position.copy(p); s.scale.setScalar(.3); scene.add(s);
 	effects.push({ obj: s, vel: n.clone().multiplyScalar(.6), life: .8, max: .8, grow: 1.6, kind: 'smoke' });
 }
+// fireballs, flames and smoke (fireball.js): one set of puffs for ordinary graphics, another inside ultra
+const boomKit = { ground: (x, z) => x > 5000 ? -1e3 : SW.offshore(x, z) > 0 ? SW.WATER_Y : groundY(x, z), offshore: (x, z) => SW.offshore(x, z) > 0 };
+let plainPuffs = null;
+const puffs = () => ultra?.fire || plainPuffs;
+// a blast lights up the street, then flickers down from white to deep orange. The flash itself comes only once when many follow each other
+const boomHot = new THREE.Color(0xffdcae), boomDim = new THREE.Color(0xff5a1c);
+function boomGlow(p, r) {
+	game.boomFlash = game.time - (game.boomAt ?? -9) < .6 ? 0 : 1; game.boomAt = game.time;
+	boomLight.position.set(p.x, p.y + 1.5 + r * .3, p.z); boomLight.distance = 30 + r * 5; game.boomMax = game.boomT = .8 + Math.min(r, 20) * .06; game.boomK = 700 + Math.min(r, 20) * 90;
+	boomLight.color.copy(boomHot); boomLight.intensity = game.boomK * (1 + game.boomFlash);
+}
 function smoke(p, col = 0x333333, size = 1, life = 2) {
-	if (ultra?.fire) { ultra.fire.smoke(p, col, size, life); return; }
-	boomfx?.smoke(p, col, size, life);
+	puffs()?.smoke(p, col, size, life);
 }
 const flashTex = T.flashSprite(), _zero = new V3(), FLASH = { shotgun: 1.7, dbshotgun: 2, autoshotgun: 1.6, sniper: 1.9, dmr: 1.6, rifle: 1.35, ak: 1.5, lmg: 1.4, revolver: 1.3, heavy: 1.4, launcher: 1.6 };
 // quiet: with a suppressor there is hardly a flash; who: see gunfx.js, only for the player's own gun
@@ -2542,8 +2555,16 @@ function muzzleFlash(p, d, type = 'pistol', quiet = false, who = null) {
 }
 // ---------------------------------------------------------------- car explosions
 function fireBlob(p, size, life, vel, col = 0xff8a30, soft = false) { // soft: a round glow instead of a jagged flash
-	if (ultra?.fire) { ultra.fire.flame(p, size, life, vel); return; }
-	boomfx?.flame(p, size, life, vel);
+	puffs()?.flame(p, size, life, vel);
+}
+function charCar(c) {
+	// charred body (keep the originals so it can be repaired / respawned)
+	c.obj.traverse(o => {
+		if (!o.isMesh || o.userData.origMat) return;
+		o.userData.origMat = o.material;
+		const char = m => { m = m.clone(); if (m.color) m.color.multiplyScalar(.1); if (m.emissive) m.emissive.set(0); if ('emissiveIntensity' in m) m.emissiveIntensity = 0; if ('roughness' in m) m.roughness = .95; if ('metalness' in m) m.metalness = .2; if ('clearcoat' in m) m.clearcoat = 0; if ('sheen' in m) m.sheen = 0; if ('envMapIntensity' in m) m.envMapIntensity = .15; if ('specularIntensity' in m) m.specularIntensity = .15; if (m.map && m.color) m.color.setScalar(.08); return m; };
+		o.material = Array.isArray(o.material) ? o.material.map(char) : char(o.material);
+	});
 }
 function explodeCar(c, quiet = false) { // quiet: one of very many at once, without its own fireball, noise and chain reaction
 	if (c.wrecked) return;
@@ -2552,17 +2573,11 @@ function explodeCar(c, quiet = false) { // quiet: one of very many at once, with
 	const p = c.pos.clone().add(new V3(0, .9, 0)), L = c.V.L || 4;
 	fxi.explode(c);
 	// fireball, debris, smoke
-	if (!quiet) { if (ultra?.fire) ultra.fire.boom(p, 6); else boomfx.boom(p, clamp(L * 1.3, 5, 9), true);
+	if (!quiet) { puffs().boom(p, clamp(L * 1.15, 4, 7.5));
 	boomfx.bits(p, 5, isMobile ? 3 : 6);
 	for (let i = 0; i < 40; i++) spark(p, new V3(rand() - .5, .3 + rand(), rand() - .5).multiplyScalar(10 + rand() * 10), i % 2 ? 0xffc070 : 0xffd080);
-	boomLight.position.set(p.x, p.y + 2, p.z); boomLight.intensity = 600; game.boomT = .7; }
-	// charred body (keep the originals so it can be repaired / respawned)
-	c.obj.traverse(o => {
-		if (!o.isMesh || o.userData.origMat) return;
-		o.userData.origMat = o.material;
-		const char = m => { m = m.clone(); if (m.color) m.color.multiplyScalar(.1); if (m.emissive) m.emissive.set(0); if ('emissiveIntensity' in m) m.emissiveIntensity = 0; if ('roughness' in m) m.roughness = .95; if ('metalness' in m) m.metalness = .2; if ('clearcoat' in m) m.clearcoat = 0; if ('sheen' in m) m.sheen = 0; if ('envMapIntensity' in m) m.envMapIntensity = .15; if ('specularIntensity' in m) m.specularIntensity = .15; if (m.map && m.color) m.color.setScalar(.08); return m; };
-		o.material = Array.isArray(o.material) ? o.material.map(char) : char(o.material);
-	});
+	boomGlow(p, 5); }
+	charCar(c);
 	c.throttle = 0; c.hand = true; c.siren = false; c.steer = 0;
 	if (c.ai) c.ai.mode = 'idle';
 	c.vel.multiplyScalar(.3);
@@ -2648,10 +2663,10 @@ const _wp = new V3();
 // what an explosion looks and sounds like, also for the ones other players cause
 function blastFx(p, r) {
 	fxi.blast(p, r);
-	if (ultra?.fire) ultra.fire.boom(p, r * .8); else boomfx.boom(p, r);
+	puffs().boom(p, r * .7);
 	boomfx.bits(p, r);
 	for (let i = 0; i < 30; i++) spark(p, new V3(rand() - .5, .3 + rand(), rand() - .5).multiplyScalar(10 + rand() * 14), i % 2 ? 0xffc070 : 0xffd080);
-	boomLight.position.set(p.x, p.y + 3, p.z); boomLight.intensity = 900; game.boomT = .8;
+	boomGlow(p, r * .7);
 	game.shake = Math.max(game.shake || 0, clamp(1.3 - camera.position.distanceTo(p) / 60, 0, 1));
 	sfxBoom(clamp(1 - camera.position.distanceTo(p) / 200, .15, 1), p);
 }
@@ -2692,7 +2707,7 @@ function gunRay(o, d, dmg = 40, range = 500) {
 	scare(o, 60);
 }
 function updateWreck(c, dt) {
-	c.wreckT += dt;
+	if (Math.floor(c.wreckT) !== Math.floor(c.wreckT += dt)) charCar(c); // its detailed model may have arrived after the blast
 	if (c.burn > 0) {
 		c.burn -= dt;
 		const near = c.pos.distanceTo(camera.position) < 150;
@@ -2742,9 +2757,13 @@ function updateEffects(dt) {
 	}
 	if (game.flashT > 0) { game.flashT -= dt; if (game.flashT <= 0) flashLight.intensity = 0; }
 	if (game.glowT > 0 && !(game.boomT > 0) && (game.glowT -= dt) <= 0) boomLight.intensity = 0;
-	if (game.boomT > 0) { game.boomT -= dt; boomLight.color.set(0xff8a3a); boomLight.intensity = Math.max(0, game.boomT / .7) ** 2 * 600; }
+	if (game.boomT > 0) {
+		game.boomT = Math.max(0, game.boomT - dt); const k = game.boomT / game.boomMax;
+		boomLight.color.lerpColors(boomDim, boomHot, k ** 3); boomLight.intensity = (k * k * (.75 + .25 * Math.sin(game.time * 43) * Math.sin(game.time * 29)) + (k > .9 ? game.boomFlash : 0)) * game.boomK;
+		if (!game.boomT) boomLight.distance = 45;
+	}
 	resolveFxLight();
-	bullets.update(dt); gfx.update(dt); boomfx.update(dt); treads.update(dt); guarded('puddles', () => updateStreetWet(dt)); fxi.late(dt);
+	bullets.update(dt); gfx.update(dt); plainPuffs.update(dt, camera); boomfx.update(dt); treads.update(dt); guarded('puddles', () => updateStreetWet(dt)); fxi.late(dt);
 }
 
 // ================================================================ camera
@@ -5143,7 +5162,7 @@ function startGame() {
 		$('intro').hidden = true; $('hud').hidden = false;
 		game.started = true; blackbox?.start();
 		if (isMobile) { // the rest of the people and the downloaded models follow once the first pictures are drawn
-			setTimeout(onScreen, 1500);
+			setTimeout(onScreen, 1500); setTimeout(() => loadFilm(renderer, true), 1000);
 			const more = setInterval(() => { if (have >= nPeople) clearInterval(more); else addPerson(have++); }, 60);
 		}
 		canvas.focus();
@@ -5438,7 +5457,7 @@ hookPhoneOnline();
 if (isMobile) RD.setCap(3); // bodies falling at the same time
 // feet of someone whose body is on the surface (a developer, here or on another screen) stay up there too; motion.js asks from .3 above
 MO.init({ step: (h, x, z, yaw, side, v) => { if (!treads) return; if (h === player?.model) player.hookT = game.time; const y = SW.footY(x, z, h.position.y + .3); if (h.position.y - y < .4) guarded('treads', () => treads.step(x, y, z, yaw, side, v, h.userData)); }, ground: (x, z, y) => { const g = Math.max(SW.footY(x, z, y), y > .5 ? carFloor(x, z, y) : -9); return g < SW.WATER_Y && y > SW.WATER_Y + .25 && SW.offshore(x, z, y) > 0 ? SW.WATER_Y : g; }, rest: SW.restY, wet: SW.inWater, solids: (x, z, r) => solidsNear(x, z, r + 1).flatMap(s => HS.partsOf(s) || s), cars: (x, z) => { const l = []; for (const c of cars) if (!c.V.bike && Math.abs(c.pos.x - x) < 5 && Math.abs(c.pos.z - z) < 5) l.push({ x: c.pos.x, y: c.pos.y, z: c.pos.z, c: Math.cos(c.a), s: Math.sin(c.a), w: c.V.W / 2, l: c.V.L / 2, h: c.V.H * .62 }); return l; } });
-window.__game = { get army() { return army; }, get astra() { return astra; }, get shared() { return shared; }, headlights, headL, rescue, get gfx() { return gfx; }, get bullets() { return bullets; }, GP, weather, disasters, pool, DV, carSurface, setWeather, get biz() { return biz; }, HS, HB, occlusion, riders, boarding, bombs, dev, devCar, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, exitCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
+window.__game = { puffs, get army() { return army; }, get astra() { return astra; }, get shared() { return shared; }, headlights, headL, rescue, get gfx() { return gfx; }, get bullets() { return bullets; }, GP, weather, disasters, pool, DV, carSurface, setWeather, get biz() { return biz; }, HS, HB, occlusion, riders, boarding, bombs, dev, devCar, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, exitCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
 Object.defineProperty(window.__game, 'cullChunks', { get: () => cullChunks });
 window.__game.ultra = () => ultra;
 window.__craftSpots = craftSpots; window.__life = () => life; window.__living = () => living; window.__fun = () => fun; window.__trips = () => trips;
