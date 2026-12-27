@@ -104,13 +104,14 @@ import { whichCode, DEV_ID, SUPER_ID } from './codes.js';
 import * as DV from './drive.js';
 import * as WH from './wheelie.js';
 import { patchAt } from './land.js';
+import { createPurse, ENDLESS } from './purse.js';
 
 const $ = id => document.getElementById(id);
 const V3 = THREE.Vector3;
 const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 const rand = Math.random;
 const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
-const fmt = n => '$' + Math.floor(n).toLocaleString('en-US');
+const fmt = n => n >= ENDLESS ? '$∞' : '$' + Math.floor(n).toLocaleString('en-US');
 
 // ================================================================ save / settings
 const SAVE_KEY = 'eungae-realistic-v4';
@@ -134,13 +135,14 @@ function load() {
 // what the developer code alone does not give; screens and patch notes stay silent about it
 function superDev() { return !!(S.admin && S.superDev); }
 function isGod() { return !!(superDev() && S.god); }
-function stripDev() { MD.WEAPONS.forEach((w, i) => { if (w.dev && !superDev()) S.weapons[i] = false; }); if (!superDev()) { S.devJet = S.god = false; if (S.devSuit !== SUIT_BUY && !(S.devSuit === SUIT_ADM && S.admin)) S.devSuit = null; } }
-function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, health: Math.max(30, S.health) })); } catch { } }
+function stripDev() { MD.WEAPONS.forEach((w, i) => { if (w.dev && !superDev()) S.weapons[i] = false; }); if (!superDev()) { S.devJet = S.god = S.endless = false; if (S.devSuit !== SUIT_BUY && !(S.devSuit === SUIT_ADM && S.admin)) S.devSuit = null; } }
+function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...purse.save(), health: Math.max(30, S.health) })); } catch { } }
 load();
+const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen > 돈
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.82.0 「우주 캐논 「낙성」」';
+const GAME_VERSION = 'v2.86.0 「천둥이 겹칠 때」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -1118,7 +1120,7 @@ class Human {
 		this.model.position.copy(this.pos);
 		this.model.rotation.set(0, this.yaw, 0);
 		if (this.shot) { this.shot = false; MO.shot(this); }
-		if (this.gun?.visible) { extra.gun = this.gunType || 'pistol'; if (this.gunType) extra.twoHand = true; }
+		if (this.gun?.visible) { extra.gun = this.gunType || 'pistol'; if (this.gunType) { extra.twoHand = true; extra.fore = GP.foreEnd(this.gunType); } }
 		const near = this === player || this.model.userData.avOn || this.pos.distanceToSquared(camera.position) < 900;
 		if (near && AS.motion(this.model, { k: this.k, run: this.run, aim: this.aim, punch: this.punch, punchL: this.punchL, guard: this.guard, lean: this.lean, air: !this.onGround, dead: this.dead, fall: this.fall, fallDir: this.fallDir, down: this.down, limp: this.legHits > 0, crouch: this.crouch, handsUp: this.handsUp, cower: this.cower, phone: this.phone, brolly: this.brolly, talk: this.talk, hands: Array.isArray(this.hands) ? this.hands : undefined /* the player's .hands is the gun timeline (gunplay.js), not a place to hold on to */, swim: this.swim, near: this === player || this.pos.distanceToSquared(camera.position) < 100, ...extra }, this)) return;
 		if (this.dead || this.fall > 0) {
@@ -1527,7 +1529,7 @@ const assets = () => ({
 	homeVal: HOUSES.filter(h => S.houses?.includes(h.id)).reduce((a, h) => a + h.price, 0) + GARAGES.filter(g => S.garages?.includes(g.id)).reduce((a, g) => a + g.price, 0),
 	airVal: Object.keys(S.crafts || {}).reduce((a, t) => a + (S.crafts[t] && CRAFT[t]?.price || 0), 0),
 });
-const worthNow = () => { const a = assets(); return S.cash + (S.savings || 0) + a.carVal + a.homeVal + a.airVal + (life?.worth() || 0) + (biz?.worth() || 0); };
+const worthNow = () => { const a = assets(); return purse.own() + (S.savings || 0) + a.carVal + a.homeVal + a.airVal + (life?.worth() || 0) + (biz?.worth() || 0); };
 const ownedCars = () => cars.filter(c => c.ownIdx != null && !c.forSale);
 // Take a car off the owned list. carMods and carFuel are keyed by the index in S.cars, so every later car's entries move down with it.
 function unregisterCar(c) {
@@ -1602,6 +1604,7 @@ function suitApp() {
 	if (superDev() && !top.lite) { const sw = (k, t, n, f) => phoneBtn(sc, `${t}: ${S[k] !== false ? '켜짐' : '꺼짐'}`, n, null, true, () => { S[k] = S[k] === false; f?.(); suitApp(); }); sw('aide', astra.aide.name, '슈트를 벗어도 옆에서 알려 주는 인공지능 비서예요', () => astra.aide.hush()); if (S.aide !== false) { sw('aideVoice', '음성', astra.aide.speaks ? '끄면 자막만 나와요' : '이 기기에는 한국어 음성이 없어 자막만 나와요', () => astra.aide.hush()); sw('aideAim', '자동 조준', '위험한 적을 스스로 골라 겨눠요'); sw('aideSlow', '자동 시간 감속', '위험한 순간에 시간을 늦춰요'); sw('aideDodge', '자동 회피', '총알과 달려드는 차를 대신 피해요'); } }
 	const row = (k, t, n) => { const b = phoneBtn(sc, t, n, null, true, () => { }); b.querySelector('em').textContent = k; b.style.pointerEvents = 'none'; }; if (!isTouch) { row('SPACE', '날기 · 상승', '땅에서 누르면 떠올라요'); row('C', '하강 · 착륙', ''); row('SHIFT', '가속', '누르고 있으면 계속 빨라져요'); row('S', '급정지', ''); }
 	for (const id in astra.SKILLS) { if (off.has(id)) continue; const [, k, t, m, e, g, cd] = astra.SKILLS[id], cs = v => Math.round(v * top.cost * 10) / 10, cl = Math.round(cd * top.cool * 10) / 10; row(isTouch ? m : k, t, [e && `에너지 ${cs(e)}`, g && `입자 ${Math.round(g * Math.min(1.4, top.cost) * 10) / 10}`, cl >= 1 && `${cl}초마다`].filter(Boolean).join(' · ')); }
+	if (superDev() && !top.lite) { row('⚡', `만뢰 개방 · 궁극기 ${astra.OPEN}%`, `쿨타임과 소모가 사라지고 스킬이 바뀌어요. ${astra.SHUT}% 아래로 내려가면 닫혀요`); for (const id in astra.NAMES) row(isTouch ? astra.SKILLS[id][3] : astra.SKILLS[id][1], astra.NAMES[id][0], `${astra.SKILLS[id][2]} 대신`); }
 }
 function phoneApp(id) {
 	phoneFrom = phoneTiles.groupOf(id) || null;
@@ -1859,7 +1862,7 @@ function updatePlayerFoot(dt) {
 	if (p.swim) p.reload = 0; else updateWeapon(dt, aiming); // both hands are busy
 	if (S.view !== 'first' && GP.spec(weapon().type)) { const w = weapon(), h = p.hands; GP.move(p.guns[w.type], w.type, h.o, { kick: h.kick, spin: h.spin, empty: S.ammo[p.weapon].mag <= 0, plain: !p.model.userData.rig }); }
 	for (const t in p.guns) p.guns[t].visible = weapon().type === t && S.view !== 'first' && !handEmpty() && !p.swim;
-	{ const w = weapon(), fp = S.view === 'first', melee = isMelee(w); p.pose({ aim: Math.max(p.aim, p.raise), pitch: p.camPitch, twoHand: !MD.oneHanded(w.base), gun: melee || fp || p.swim || w.base === 'throw' ? null : w.base, melee: w.base === 'melee' && !p.swim, blade: w.blade, fp, reload: p.reload, rl: melee || w.base === 'throw' || !GP.spec(w.type) ? undefined : p.hands.o, limp: game.legHurtT > 0, look: fp ? undefined : p.camYaw, ...astra.pose() }); }
+	{ const w = weapon(), fp = S.view === 'first', melee = isMelee(w); p.pose({ aim: Math.max(p.aim, p.raise), pitch: p.camPitch, twoHand: !MD.oneHanded(w.base), gun: melee || fp || p.swim || w.base === 'throw' ? null : w.base, melee: w.base === 'melee' && !p.swim, blade: w.blade, fp, reload: p.reload, rl: melee || w.base === 'throw' || !GP.spec(w.type) ? undefined : p.hands.o, fore: GP.foreEnd(w.type), limp: game.legHurtT > 0, look: fp ? undefined : p.camYaw, ...astra.pose() }); }
 	p.model.userData.head.visible = S.view !== 'first';
 	{ // in first person with a gun out the view model has its own arms: the body's arms would only show up in the picture as a second pair
 		const u = p.model.userData, w = weapon(), off = S.view === 'first' && !veh() && w.base !== 'fist' && !photo.active && !p.dead;
@@ -4028,7 +4031,7 @@ const admin = createAdmin({
 	player: () => player, clock: phoneClock, setUi: v => { uiOpen = v; if (v) { keys.clear(); mouse.left = mouse.right = false; document.exitPointerLock?.(); } else lockPointer(); }, uiFree: () => !uiOpen && !photo.active,
 	maxSkills, applyLook, applyTune, tankSize, spawnOwned, ownedCars, bringCar, enterCar, exitCar, selectWeapon, weaponCap, die, blast, scare, placeNPC, spawnTraffic, startDrone, endDrone, mapPlaces, setWaypoint, setWeather, startEvent, endEvent, startHeist, startGig, startJob, startTutorial, openShop,
 	fixCar: c => { c.health = 100; c.damage = 0; fxi?.fix(c); },
-	refreshAtts: () => { wCache.clear(); refreshAtts(); }, redrawSky: () => updateSky(0), teleport: devTeleport, enterSpace, leaveSpace, blink, inSpace: () => SP.inSpace(here().x), onOff: updateAdminBadge, openNet: () => openNet(),
+	refreshAtts: () => { wCache.clear(); refreshAtts(); }, redrawSky: () => updateSky(0), teleport: devTeleport, enterSpace, leaveSpace, blink, inSpace: () => SP.inSpace(here().x), onOff: updateAdminBadge, saved: () => purse.save(), openNet: () => openNet(),
 	phone: id => { openPhone(); phoneApp(id); }, openMap: () => { uiOpen = 'map'; $('bigmap').hidden = false; drawBigMap(); document.exitPointerLock?.(); },
 	cancelJobs: () => { endHeist(false, '의뢰를 취소했습니다', true); endGig(false); endEvent(false, ''); if (game.job) { game.job = null; jobMarker.group.visible = false; } toast('하던 일을 모두 취소했습니다'); },
 });
@@ -5090,9 +5093,9 @@ $('padEditBtn').onclick = () => { closePause(); keys.clear(); uiOpen = 'padedit'
 // the suit's own buttons (.sk in the template): shown while it can fight, the round ones fill up again as a skill comes back
 let skBtns = null, suitMore = false;
 function suitPad(pad) {
-	const on = astra.active(); if (pad.classList.contains('suited') !== on) { pad.classList.toggle('suited', on); $('aimBtn').textContent = on ? astra.SKILLS.ray[3] : '조준'; $('runBtn').textContent = on ? '가속' : '달리기'; if (!on) { suitMore = false; pad.classList.remove('more'); if (mouse.right) { mouse.right = false; unAim(); } } }
+	const on = astra.active(); if (pad.classList.contains('suited') !== on) { pad.classList.toggle('suited', on); suitPad.o = null; $('aimBtn').textContent = on ? astra.SKILLS.ray[3] : '조준'; $('runBtn').textContent = on ? '가속' : '달리기'; if (!on) { suitMore = false; pad.classList.remove('more'); if (mouse.right) { mouse.right = false; unAim(); } } }
 	if (!on) return; pad.classList.toggle('lite', astra.tier.lite); if (pressed.has('sk_more')) { suitMore = !suitMore; pad.classList.toggle('more', suitMore); $('skMore').textContent = suitMore ? '닫기' : '스킬'; } if (pressed.has('sk_voice')) { S.aideVoice = S.aideVoice === false; if (!S.aideVoice) astra.aide.hush(); toast(`${astra.aide.name} 음성 ${S.aideVoice ? '켜짐' : '꺼짐 · 자막만 나와요'}`); save(); }
-	{ const h = astra.holding, k = astra.killing; if (suitPad.h !== h) { suitPad.h = h; $('skChain').textContent = h ? '던지기' : '사슬'; } if (suitPad.k !== k) { suitPad.k = k; pad.classList.toggle('killing', k); } const m = ['호위', '원격', '호위'][astra.mode]; if (suitPad.m !== m) { suitPad.m = m; $('skMode').innerHTML = `드론<br>${m}`; } $('skVoice').classList.toggle('lit', S.aideVoice !== false); }
+	{ const h = astra.holding, k = astra.killing, o = astra.over; if (suitPad.o !== o) { suitPad.o = o; suitPad.h = null; pad.classList.toggle('surge', o); $('aimBtn').textContent = astra.label('ray'); for (const b of pad.querySelectorAll('[data-sk]')) { const id = b.dataset.sk; if (!astra.NAMES[id]) continue; b.base ??= b.innerHTML; b.innerHTML = o ? astra.label(id).replace(' ', '<br>') : b.base; } } if (suitPad.h !== h) { suitPad.h = h; $('skChain').textContent = h ? '던지기' : astra.label('chain'); } if (suitPad.k !== k) { suitPad.k = k; pad.classList.toggle('killing', k); } const m = ['호위', '원격', '호위'][astra.mode]; if (suitPad.m !== m) { suitPad.m = m; $('skMode').innerHTML = `드론<br>${m}`; } $('skVoice').classList.toggle('lit', S.aideVoice !== false); }
 	for (const [b, id] of skBtns ||= [...pad.querySelectorAll('[data-sk]')].map(b => [b, b.dataset.sk])) {
 		const p = Math.round(astra.cd(id) * 50) * 2, t = p ? astra.badge(id) : ''; if (b.cdP !== p) { b.cdP = p; b.style.setProperty('--cd', p + '%'); } if (b.cdT !== t) { b.cdT = t; b.dataset.left = t; } b.classList.toggle('poor', !astra.can(id)); b.classList.toggle('lit', astra.lit(id));
 	}
@@ -5111,7 +5114,7 @@ function updateTouchUI() {
 		$('flyFlare').hidden = !CRAFT[ty].plate; $('flySight').hidden = CRAFT[ty].weapon !== 'bomb'; $('flyCarpet').hidden = CRAFT[ty].weapon !== 'bomb' && !CRAFT[ty].nuke; $('flyCarpet').textContent = CRAFT[ty].nuke ? '☢ 핵폭탄' : '융단폭격'; $('flyFire').hidden = CRAFT[ty].weapon !== 'jet'; $('flyFire').textContent = rk === 'heli' ? '🚀 로켓' : '🚀 미사일';
 	}
 	if (flying) $('nosBtn').hidden = false; else if (!player?.car) $('nosBtn').hidden = true;
-	const fireTxt = astra.active() ? astra.SKILLS.shot[3] : rk && CRAFT[game.ride.type].weapon === 'bomb' ? '폭탄' : { hoop: '던지기', tower: '내리치기' }[game.fair?.id] || '사격'; if ($('fireBtn').textContent !== fireTxt) $('fireBtn').textContent = fireTxt;
+	const fireTxt = astra.active() ? astra.label('shot') : rk && CRAFT[game.ride.type].weapon === 'bomb' ? '폭탄' : { hoop: '던지기', tower: '내리치기' }[game.fair?.id] || '사격'; if ($('fireBtn').textContent !== fireTxt) $('fireBtn').textContent = fireTxt;
 	{ const t = flying ? '부스트' : player?.car?.V.light ? '전력 질주' : '니트로'; if ($('nosBtn').textContent !== t) $('nosBtn').textContent = t; }
 	if (!rk && pad.dataset.rk) { pad.dataset.rk = ''; if ($('flySight').classList.contains('lit')) { $('flySight').classList.remove('lit'); mouse.right = false; } }
 	$('wheelieBtn').hidden = !!rk || !player?.car?.V.bike; $('wheelieBtn').classList.toggle('lit', !!player?.car?.pull);
@@ -5244,7 +5247,7 @@ const online = createOnline({
 	moved: dt => { if (pool.cab && pool.follow()) { updateCamera(dt); disasters.camera(); } },
 	scene, camera, makeCraft, ride: (k, h) => boarding.ride(k, h), avDist: () => useRealModels() ? avDist() : 0, makeChute, airTick: (r, dt) => craft?.remote(r, dt), airGone: o => craft?.dropFx(o),
 	room: () => game.inside && !player?.car ? living?.roomKey() : '',
-	getLocal: () => { const p = player, c = p?.car, rk = !c && game.inside && living?.roomKey(); const q = c ? c.pos : game.inside ? game.inside.back : game.seat?.on && game.seat.r.air ? new V3(game.seat.r.x, CURB, game.seat.r.z) : p?.pos; return p ? { p: [q.x, q.y, q.z], yaw: p.yaw, k: p.k, run: p.run, aim: Math.max(p.aim, p.raise || 0), ground: p.onGround && !p.climb, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, x: { rm: rk ? [rk, ...p.pos.toArray().map(v => Math.round(v * 100) / 100)] : undefined, av: S.armor > 0 ? S.vest : 0, bd: S.avatar ?? 0, lk: fitting?.net(), as: astra?.net(), iv: [Math.round(S.cash), Math.round(S.vest ? S.armor : 0), S.vest ? AR.VESTS[S.vest].max : 0, game.wanted | 0], pn: p.punch > .05 ? r1(p.punch) : undefined, rl: p.reload > 0 ? 1 : undefined, fl: p.fall > 0 ? r1(p.fall) : undefined, ...netplay.stateExtra(), ...modes.stateExtra(), rd: pool.state(), sp: guard.on && !p.dead ? 1 : undefined, sw: p.swim && !p.dead ? 1 : undefined, cr: airState(), ch: craft?.eject.open ? 1 : undefined }, car: c ? { lamp: c.lightsOut ? 0 : c.lamp, pedal: c.V.light && c.throttle > 0, type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, tu: c.ownIdx != null ? CL.pack(S.carMods?.[c.ownIdx]) : undefined, a: c.a, vf: c.vf, steer: c.steerA, siren: c.siren, wh: c.wh } : null } : { p: [0, 0, 0] }; },
+	getLocal: () => { const p = player, c = p?.car, rk = !c && game.inside && living?.roomKey(); const q = c ? c.pos : game.inside ? game.inside.back : game.seat?.on && game.seat.r.air ? new V3(game.seat.r.x, CURB, game.seat.r.z) : p?.pos; return p ? { p: [q.x, q.y, q.z], yaw: p.yaw, k: p.k, run: p.run, aim: Math.max(p.aim, p.raise || 0), ground: p.onGround && !p.climb, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, x: { rm: rk ? [rk, ...p.pos.toArray().map(v => Math.round(v * 100) / 100)] : undefined, av: S.armor > 0 ? S.vest : 0, bd: S.avatar ?? 0, lk: fitting?.net(), as: astra?.net(), iv: [Math.round(purse.own()), Math.round(S.vest ? S.armor : 0), S.vest ? AR.VESTS[S.vest].max : 0, game.wanted | 0], pn: p.punch > .05 ? r1(p.punch) : undefined, rl: p.reload > 0 ? 1 : undefined, fl: p.fall > 0 ? r1(p.fall) : undefined, ...netplay.stateExtra(), ...modes.stateExtra(), rd: pool.state(), sp: guard.on && !p.dead ? 1 : undefined, sw: p.swim && !p.dead ? 1 : undefined, cr: airState(), ch: craft?.eject.open ? 1 : undefined }, car: c ? { lamp: c.lightsOut ? 0 : c.lamp, pedal: c.V.light && c.throttle > 0, type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, tu: c.ownIdx != null ? CL.pack(S.carMods?.[c.ownIdx]) : undefined, a: c.a, vf: c.vf, steer: c.steerA, siren: c.siren, wh: c.wh } : null } : { p: [0, 0, 0] }; },
 	onHit: (dmg, from, inCar, fromId, push) => {
 		if (player.dead || game.inside || guard.on) return;
 		if (push) { // run over by another player's car; the driver may not have seen us get into a car or hide yet
@@ -5280,7 +5283,7 @@ function airEvent(m) {
 }
 const airState = () => { const u = game.ride; return u && u.D.kind !== 'boat' ? [u.type, +u.pitch.toFixed(2), +u.roll.toFixed(2), S.craftMods?.[u.type]?.color || '', +(u.thr || 0).toFixed(1), ...craft.state] : undefined; };
 const rank = createRank({
-	online, S, fmt, worth: worthNow,
+	online, S, fmt, worth: worthNow, cash: purse.own,
 	open: () => { uiOpen = 'rank'; document.exitPointerLock?.(); keys.clear(); mouse.left = mouse.right = false; unAim(); }, close: () => { if (uiOpen === 'rank') uiOpen = null; lockPointer(); },
 });
 $('rkX').onclick = () => rank.close();

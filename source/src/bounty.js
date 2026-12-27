@@ -2,6 +2,7 @@
 // and criminals who hide behind guards, run, or drive off. Alive pays in full, dead pays 40%.
 // Players can also put a price on each other.
 import { did } from './daily.js';
+import { endless } from './purse.js';
 import { assetUrl } from './offline.js';
 import { ST } from './mobs.js';
 
@@ -285,7 +286,7 @@ export function createBounty(c, mobs) {
 		for (const r of rs) {
 			const on = playerPrice(r);
 			c.btn(sc, `${r.name}${on ? ` · 🎯 ${c.fmt(on)}` : ''}`, on ? '눌러서 위치 찍기' : '현상금 없음', null, true, () => { c.setWaypoint(null); c.setWaypoint(r.pos.x, r.pos.z); c.closePhone(); c.toast(`${r.name}님 위치를 찍었습니다`); });
-			for (const amt of [5000, 50000]) c.btn(sc, `└ ${r.name}님에게 현상금 걸기`, '', amt, true, () => { S.cash += amt; put(r.id, amt); app(); });
+			for (const amt of [5000, 50000]) c.btn(sc, `└ ${r.name}님에게 현상금 걸기`, '', amt, true, () => { if (!endless(S)) S.cash += amt; put(r.id, amt); app(); });
 		}
 	}
 	let page = null;

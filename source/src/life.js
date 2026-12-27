@@ -107,7 +107,7 @@ export function createLife(ctx) {
 				const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 8px';
 				const b = (label, ok, fn) => { const k = document.createElement('button'); k.className = 'phBack'; k.style.cssText = 'flex:1;min-width:70px;padding:10px 4px;font-weight:800'; k.textContent = label; k.disabled = !ok; k.onclick = () => { fn(); save(); stockApp(s.id); }; row.append(k); };
 				const buy = n => { const c = n * m.px[s.id]; if (c > S.cash) return; S.cash -= c; m.hold[s.id] += n; m.cost[s.id] += c; toast(`${s.name} ${n}주 매수`); };
-				const maxN = Math.floor(S.cash / m.px[s.id]);
+				const maxN = Math.floor(Math.min(S.cash, 1e9) / m.px[s.id]);
 				b('1주 사기', maxN >= 1, () => buy(1)); b('10주', maxN >= 10, () => buy(10)); b('100주', maxN >= 100, () => buy(100)); b(`최대 ${maxN}주`, maxN >= 1, () => buy(maxN));
 				b('전부 팔기', q > 0, () => { const v = q * m.px[s.id]; S.cash += v; m.hold[s.id] = 0; m.cost[s.id] = 0; toast(`${s.name} ${q}주 매도 · ${fmt(Math.round(v))}`); });
 				sc.append(row);
