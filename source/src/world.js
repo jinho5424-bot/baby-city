@@ -786,14 +786,15 @@ export async function buildWorld(scene, env) {
 			case 'stadium': {
 				lotSurface(L, 'grass', 0x9ac090);
 				const sx0 = L.x0 + 2, sx1 = L.x1 - 2, sz0 = L.z0 + 2, sz1 = L.z1 - 2;
-				for (let r = 0; r < 5; r++) {
-					const y = CURB + r * 1.4, t = 2 + r * 1.2;
+				{ // the stands. Only their outer shape: there are rooms inside (doors.js)
+					const y = CURB + 5.6, t = 6.8;
 					B.add('panel', boxAt(sx0, CURB, sz0, sx1, y + 1.4, sz0 + t, 3.6), 0xd8d6d0); B.add('panel', boxAt(sx0, CURB, sz1 - t, sx1, y + 1.4, sz1, 3.6), 0xd8d6d0);
 				}
 				for (const [z0, z1, front] of [[sz1 - 6.8, sz1, 0], [sz0, sz0 + 6.8, 1]]) { // two stands with rooms underneath
+					if (!front) for (const s of [-1, 1]) for (let x = 1.9; x + .8 < 12; x += 1.9) { const X = cx + s * x; B.add('dark', boxAt(X - .75, CURB + .85, z1 - .02, X + .75, CURB + 2.45, z1 + .015), 0xffffff); B.add('glassFront', boxAt(X - .75, CURB + .85, z1, X + .75, CURB + 2.45, z1 + .03), 0x7fa4b8); for (const [a, b, c, d] of [[-.8, .8, 2.42, 2.5], [-.8, .8, .8, .88], [-.8, -.72, .8, 2.5], [.72, .8, .8, 2.5], [-.03, .03, .8, 2.5]]) B.add('metal', boxAt(X + a, CURB + c, z1, X + b, CURB + d, z1 + .07), 0x2a2c2e); } // the windows of the hall
 					solid(sx0, z0, sx1, z1, 7); door(cx, front ? z0 : z1, front ? Math.PI : 0);
 					B.add('woodProp', boxAt(cx - .5, CURB + 6.9, (z0 + z1) / 2 - .5, cx + .5, CURB + 7.1, (z0 + z1) / 2 + .5, 2), 0x6a5040);
-					enterable({ name: front ? '경기장 북쪽 관중석' : '하버 경기장', type: 'stadium', x0: sx0, z0, x1: sx1, z1, front, roof: { x: cx + 1.2, y: CURB + 7, z: (z0 + z1) / 2, yaw: front ? 0 : Math.PI } });
+					enterable({ name: front ? '경기장 북쪽 관중석' : '하버 경기장', type: 'stadium', trade: front ? 'changing' : 'stadium', x0: sx0, z0, x1: sx1, z1, front, roof: { x: cx + 1.2, y: CURB + 7, z: (z0 + z1) / 2, yaw: front ? 0 : Math.PI } });
 				}
 				for (const lx of [sx0 + 2, sx1 - 2]) { const lp = new THREE.CylinderGeometry(.2, .3, 24, 8); lp.translate(lx, CURB + 12, cz); B.add('metal', lp.ni(), 0xbbbbbb); B.add('lampHead' in M ? 'metal' : 'metal', boxAt(lx - 1.5, CURB + 23, cz - .3, lx + 1.5, CURB + 25, cz + .3), 0xffffee); solid(lx - .3, cz - .3, lx + .3, cz + .3, 24, 'pole'); }
 				sign('하버 경기장', cx, CURB + 9, sz1 + .2, 0, 8);
