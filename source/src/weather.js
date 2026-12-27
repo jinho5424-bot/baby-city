@@ -1,6 +1,6 @@
 // The weather: what it is now, what comes next, and everything that falls or flies through the air (rain, snow, leaves).
 // What a disaster does to the city (flood, tornado, earthquake) is in disasters.js, lying snow is drawn by snowcover.js.
-// Offline the weather is drawn by lot. Online it follows the clock, so everybody has the same sky without sending anything;
+// It is the real weather of Seoul (seoul.js), so everybody has the same sky without sending anything. Without internet it is drawn by lot;
 // weather an admin sets by hand reaches everybody and wins until it is over (shared.js).
 import * as THREE from 'three';
 import { setSnow } from './snowcover.js';
@@ -36,25 +36,33 @@ const turn = a => Math.atan2(Math.sin(a), Math.cos(a)); // the short way round
 const SLOT = 600; // online the weather changes every ten minutes
 const hash = n => { n = Math.imul(n ^ (n >>> 15), 0x2c1b3c6d); n = Math.imul(n ^ (n >>> 12), 0x297a2d39); return ((n ^ (n >>> 15)) >>> 0) / 4294967296; };
 
-// c: { S, scene, camera, shared (shared.js), season(): spring, summer, autumn or winter, toast, snd, boom, player, isMobile, low(), ultra(), photo, calm(), night(), inside(), away(), spot(seed), alert(title, text) }
+// c: { S, scene, camera, shared (shared.js), season(): spring, summer, autumn or winter, toast, snd, boom, player, isMobile, low(), ultra(), photo, calm(), night(), inside(), away(), spot(seed), alert(title, text), seoul (seoul.js) }
 export function createWeather(c) {
 	const { S, scene, camera } = c;
 	const st = { t: 0, flash: 0, drops: null, snow: 0, ev: null, now: null, wind: new THREE.Vector3(), gust: 0, base: 0, dir: rand() * 6.28, dirTo: null, e: 0 };
-	const sh = c.shared; let seen = ''; // seen: which of the shared weathers is on
+	const sh = c.shared, real = c.seoul; let handT = 0, saidT = 5, seen = ''; // handT: seconds left of weather an admin set offline.
+	 // seen: which of the shared weathers is on
 
 	// o: { e: seconds already gone, x, z: where, seed, quiet }
 	function begin(k, o = {}) {
 		const W = WX[k], p = c.player()?.pos; S.weather = k; st.t = 480 + rand() * 600;
-		st.ev = W.dur ? { k, e: o.e || 0, x: o.x ?? p?.x ?? 0, z: o.z ?? p?.z ?? 0, seed: o.seed ?? Math.floor(rand() * 1e6) } : null;
+		st.ev = W.dur ? { k, e: o.e || 0, x: o.x ?? p?.x ?? 0, z: o.z ?? p?.z ?? 0, seed: o.seed ?? Math.floor(rand() * 1e6), k1: o.k1 ?? 1 } : null; // k1: strength of an earthquake
 		if (o.quiet) return;
-		if (W.alert && st.ev.e < 20) c.alert(...W.alert); else c.toast(`날씨: ${W.name}`);
+		if (W.alert && st.ev.e < 20) c.alert(...(o.alert || (o.real ? real.alert(k, W) : W.alert))); else c.toast(o.real ? `서울 날씨: ${W.name} ${real.temp()}` : `날씨: ${W.name}`);
 	}
+	let tuned = false; // the sky now is Seoul's
 	// by hand: online it reaches everybody, see shared.js
-	function set(k) { if (sh.on) { if (sh.setWeather(k)) schedule(0); } else begin(k); }
+	function set(k) { if (sh.on) { if (sh.setWeather(k)) schedule(0); } else { begin(k); handT = WX[k].dur || 900; } }
+	// the weather nobody chose, for a ten-minute slot
+	const natural = s => real.on ? real.slot(s) : draw(hash(s), c.season());
 	function schedule(dt) {
-		if (sh.on) { // the same for everybody
-			const q = sh.weather(SLOT, s => draw(hash(s), c.season())), byHand = q.x !== undefined, k = TAME[q.k] && (c.calm() || sh.quiet && !byHand) ? TAME[q.k] : q.k, key = k + q.id;
-			if (key !== seen) { seen = key; const id = Math.floor(q.id); if (k !== S.weather || WX[k].dur) begin(k, { e: q.e, seed: id, ...(byHand ? { x: q.x, z: q.z } : c.spot(hash(id + 7))) }); const d = hash(id + 3) * 6.28; if (st.dirTo === null) st.dir = d; st.dirTo = d; }
+		real.update(); handT = Math.max(0, handT - dt); const held = S.admin && S.devWx, solo = !sh.on && real.on && !held && !handT; tuned = false; if (real.waiting && !st.ev) return; // a moment at the start: don't show a sky that is gone a second later
+		if (sh.on || solo) { // the same for everybody
+			let q = solo ? null : sh.weather(SLOT, natural, real.on ? real.kind() : undefined);
+			if (solo) { const t = sh.now(), s = Math.floor(t / SLOT), e = t - s * SLOT; q = { k: natural(s), e, id: s }; const D = WX[q.k].dur; if (D && e > D) q = { k: real.kind(), e, id: s + .5 }; }
+			const byHand = q.x !== undefined, shake = byHand ? null : real.quake(), calm = c.calm() || !byHand && (sh.on ? sh.quiet : S.disasters === 'off'); if (shake && !calm) q = { k: 'quake', e: shake.e, id: shake.id };
+			tuned = real.on && !byHand; const k = TAME[q.k] && calm ? TAME[q.k] : q.k, key = k + q.id;
+			if (key !== seen) { seen = key; const id = Math.floor(q.id); if (k !== S.weather || WX[k].dur) begin(k, { e: q.e, seed: id, real: tuned, ...(k === 'quake' && shake ? { k1: shake.k, alert: ['지진 발생', `서울에서 ${Math.round(shake.km)}km 떨어진 곳에서 규모 ${shake.mag.toFixed(1)} 지진이 났어요. 흔들림에 대비하세요.`] } : {}), ...(byHand ? { x: q.x, z: q.z } : c.spot(hash(id + 7))) }); const d = hash(id + 3) * 6.28; if (st.dirTo === null) st.dir = d; st.dirTo = d; }
 			st.e = q.e; if (st.ev) st.ev.e = q.e; return;
 		}
 		seen = ''; st.e = 0; st.dirTo = null;
@@ -126,25 +134,27 @@ export function createWeather(c) {
 	function update(dt) {
 		if (!WX[S.weather]) S.weather = 'clear';
 		schedule(dt);
-		const W = WX[S.weather], e = st.ev?.e ?? 99, f = st.now && dt ? 1 - Math.exp(-dt / 5) : 1; st.now ||= {};
+		const live = tuned && real.on, W = live ? real.tune(WX[S.weather]) : WX[S.weather], e = st.ev?.e ?? 99, f = st.now && dt ? 1 - Math.exp(-dt / 5) : 1; st.now ||= {};
 		for (const k of ['sun', 'fog', 'grey', 'cover', 'dark']) st.now[k] = lerp(st.now[k] ?? W[k], W[k], f);
 		st.now.rain = W.rain; st.now.snow = W.snow || 0; st.now.wind = st.base;
 		// wind: slow swells and sharp gusts, turning a little all the time
 		const t = sh.on ? sh.now() % 86400 : performance.now() / 1000; st.base = lerp(st.base, (W.wind || 0) * clamp(.25 + e / 22, 0, 1), dt ? 1 - Math.exp(-dt / 3) : 0);
-		st.gust = clamp(.62 + .24 * Math.sin(t * .53) + .2 * Math.sin(t * 1.31 + 1) + .16 * Math.sin(t * 2.9 + 2), .15, 1.15); st.dir += st.dirTo === null ? dt * .012 * Math.sin(t * .05) : turn(st.dirTo + .4 * Math.sin(t * .02) - st.dir) * (1 - Math.exp(-dt * 1.2));
+		st.gust = clamp(.62 + .24 * Math.sin(t * .53) + .2 * Math.sin(t * 1.31 + 1) + .16 * Math.sin(t * 2.9 + 2), .15, 1.15); st.dir += live ? turn(real.to + .4 * Math.sin(t * .02) - st.dir) * (1 - Math.exp(-dt * 1.2)) : st.dirTo === null ? dt * .012 * Math.sin(t * .05) : turn(st.dirTo + .4 * Math.sin(t * .02) - st.dir) * (1 - Math.exp(-dt * 1.2));
 		st.wind.set(Math.cos(st.dir), 0, Math.sin(st.dir)).multiplyScalar(st.base * 30 * st.gust);
 		// lying snow
-		const most = W.snow ? .35 + .65 * W.snow : 0;
+		const lies = live ? real.lying() : 0, most = Math.max(lies, W.snow ? .35 + .65 * W.snow : 0);
+		if (lies && !st.lay) { st.lay = true; st.snow = Math.max(st.snow, lies); } // it lay there before the game was opened
 		if (st.ev?.k === 'blizzard' && e - dt < .5 && dt) st.snow = Math.max(st.snow, .02); if (W.snow && st.ev && e > 40 && st.snow < .2) st.snow = clamp(e / 80, 0, most); // came in late
 		if (W.snow && sh.on) st.snow = Math.max(st.snow, Math.min(most, st.e / 80 * W.snow)); // as deep as for those who were here before
-		st.snow = st.snow < most ? Math.min(most, st.snow + dt / 80 * W.snow) : Math.max(most, st.snow - dt / (W.rain ? 45 : 170));
+		st.snow = st.snow < most ? Math.min(most, st.snow + dt / 80 * (W.snow || .3)) : Math.max(most, st.snow - dt / (W.rain ? 45 : 170));
 		const p = c.player(), car = p?.car, q = car ? car.pos : p?.pos; setSnow(c.away() ? 0 : st.snow, q?.x ?? 0, (q?.y ?? 0) + .3, q?.z ?? 0, car ? Math.max(1.6, car.V.L * .5) : 1.1);
 		air(W, dt);
+		if ((saidT -= dt) < 0) { saidT = 30; const x = real.extreme(); if (x && S.saidWx !== x.id && !c.calm() && c.player()) { S.saidWx = x.id; c.alert(x.title, x.text); } }
 		// lightning + thunder
 		st.flash = Math.max(0, st.flash - dt * 4);
 		// a stroke seldom comes alone: the same channel lights up again once or twice within a third of a second, so the light flickers
 		if (st.re?.length) { st.re = st.re.map(t => t - dt); if (st.re.some(t => t <= 0)) { st.flash = Math.max(st.flash, .55 + rand() * .45); st.re = st.re.filter(t => t > 0); } }
-		if ((W.rain > 1 || S.weather === 'tornado') && rand() < dt * (st.ev ? .14 : .08)) { st.flash = 1; st.bolt = (st.bolt || 0) + 1; st.re = rand() < .7 ? [.07 + rand() * .08, .2 + rand() * .15] : [.1 + rand() * .12]; setTimeout(() => { if (!c.snd.thunder()) c.boom(.35); }, 400 + rand() * 1800); }
+		if ((W.rain > 1 && !(W.quiet && !W.dur) || S.weather === 'tornado') && rand() < dt * (st.ev ? .14 : .08)) { st.flash = 1; st.bolt = (st.bolt || 0) + 1; st.re = rand() < .7 ? [.07 + rand() * .08, .2 + rand() * .15] : [.1 + rand() * .12]; setTimeout(() => { if (!c.snd.thunder()) c.boom(.35); }, 400 + rand() * 1800); }
 		return st.now;
 	}
 	return {

@@ -5,7 +5,8 @@
 // stops at red lights and leaves people more room.
 import { RX, RZ, ROAD, NODES as ALL, nextNode, neighbors, nearestNode, onStreet } from './world.js';
 import { nodesNear } from './land.js';
-import { inSeoul, N as CROSS, OFF } from './seoulland.js';
+import { inSeoul } from './seoulland.js';
+import { plan as streets } from './route.js';
 const STEP = 2;            // metres between two points of the driving line
 const TURN = 5;            // seconds a corner costs when choosing the route
 const CORNER = 40;         // sideways acceleration (m/s²) it dares in corners
@@ -96,6 +97,23 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute, 
 		return P;
 	}
 
+	// Seoul's streets bend as they like: the way over the map, a point every two metres with the corners rounded off
+	function bendy(pts, k, vTop, end, corner, ai) {
+		const X = [], Z = [], W = [], half = k.V.W / 2, lit = []; let rest = 0;
+		for (let q = 1; q < pts.length; q++) {
+			const [ax, az] = pts[q - 1], [bx, bz, hw = ROAD, light] = pts[q], l = Math.hypot(bx - ax, bz - az); let s = rest;
+			for (; s < l; s += STEP) { X.push(ax + (bx - ax) * s / l); Z.push(az + (bz - az) * s / l); W.push(hw); } rest = s - l; if (light) lit.push(X.length - 1);
+		}
+		X.push(pts.at(-1)[0]); Z.push(pts.at(-1)[1]); W.push(W.at(-1) ?? ROAD); const n = X.length;
+		const soft = A => { const S = [0]; for (const v of A) S.push(S.at(-1) + v); return A.map((_, i) => { const r = Math.min(4, i, n - 1 - i); return (S[i + r + 1] - S[i - r]) / (2 * r + 1); }); };
+		const x = soft(soft(X)), z = soft(soft(Z)), P = [], brake = ((k.V.brake || 20) * .8 + (k.V.bike ? 0 : HAND * .6)) * grip(k), room = i => Math.max(.3, Math.min(W[i], W[Math.max(0, i - 4)], W[Math.min(n - 1, i + 4)]) - half - .35);
+		const way = i => { const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1); return Math.atan2(x[b] - x[a], z[b] - z[a]); };
+		for (let i = 0; i < n; i++) { const a = way(i), a0 = way(Math.max(0, i - 3)), a1 = way(Math.min(n - 1, i + 3)), c = Math.abs(wrapA(a1 - a0)) / (6 * STEP), r = room(i); P.push({ x: x[i], z: z[i], dx: Math.sin(a), dz: Math.cos(a), lo: -r, hi: r, w: W[i], v: Math.min(vTop, c > .002 ? Math.sqrt(corner / c) : vTop), left: 0 }); }
+		if (end) P[n - 1].v = 0; for (let q = n - 2; q >= 0; q--) { const d = Math.hypot(P[q + 1].x - P[q].x, P[q + 1].z - P[q].z); P[q].left = P[q + 1].left + d; P[q].v = Math.min(P[q].v, Math.sqrt(P[q + 1].v ** 2 + 2 * brake * d)); }
+		ai.stops = ai.law ? lit.map(i => i - Math.round(STOP / STEP)).filter(i => i > 0).map(i => ({ i, axis: Math.abs(P[i].dx) > Math.abs(P[i].dz) ? 'x' : 'z' })) : [];
+		return P;
+	}
+
 	const ahead = k => k.vf * k.vf / (2 * (k.V.brake || 20) * grip(k) * .72) + 90; // look this far ahead before the route runs out
 	function plan(k, ai) {
 		if (S.waypoint) ai.fin = false;
@@ -106,8 +124,10 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute, 
 			if (!ai.roam || far(ai.roam) < need) { let b = null; const NODES = inSeoul(k.pos.x, k.pos.z) ? nodesNear(k.pos.x, k.pos.z, 1500).concat([nearestNode(k.pos.x, k.pos.z)]) : ALL; for (let t = 0; t < 30 && !(b && far(b) > need); t++) { const [i, j] = NODES[(rand() * NODES.length) | 0], q = onStreet(RX[i], RZ[j]); if (!b || far(q) > far(b)) b = q; } ai.roam = b; }
 			goal = ai.roam;
 		}
-		const pts = route(k, goal);
-		ai.path = line(pts, k, k.V.speed * 1.5, !!wp, (ai.law ? CORNER_LAW : CORNER) * grip(k)); ai.stops = ai.law ? stops(pts, ai.path) : []; ai.at = 0; ai.planT = game.time; ai.wpx = wp?.x; ai.wpz = wp?.z; ai.lat = null; ai.thinkT = 0;
+		const free = inSeoul(k.pos.x, k.pos.z) || inSeoul(goal.x, goal.z), corner = (ai.law ? CORNER_LAW : CORNER) * grip(k); let pts;
+		if (free) { pts = streets(k.pos.x, k.pos.z, goal.x, goal.z).pts; if (pts.length < 2) pts = [[k.pos.x, k.pos.z], [goal.x, goal.z]]; ai.path = bendy(pts, k, k.V.speed * 1.5, !!wp, corner, ai); }
+		else { pts = route(k, goal); ai.path = line(pts, k, k.V.speed * 1.5, !!wp, corner); ai.stops = ai.law ? stops(pts, ai.path) : []; }
+		 ai.at = 0; ai.planT = game.time; ai.wpx = wp?.x; ai.wpz = wp?.z; ai.lat = null; ai.thinkT = 0;
 		onRoute?.(pts);
 	}
 
@@ -115,7 +135,7 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute, 
 	function stops(pts, P) {
 		const out = []; let from = 0;
 		for (let q = 1; q < pts.length - 1; q++) {
-			const [x, z] = pts[q], dx = x - pts[q - 1][0], dz = z - pts[q - 1][1], l = Math.hypot(dx, dz); if (l < STOP || (inSeoul(x, z) ? !CROSS.sig[nearestNode(x, z)[0] - OFF] : neighbors(...nearestNode(x, z)).length < 3)) continue; // a plain bend has no lights
+			const [x, z] = pts[q], dx = x - pts[q - 1][0], dz = z - pts[q - 1][1], l = Math.hypot(dx, dz); if (l < STOP || neighbors(...nearestNode(x, z)).length < 3) continue; // a plain bend has no lights
 			const sx = x - dx / l * STOP, sz = z - dz / l * STOP; let b = from, bd = Infinity;
 			for (let i = from; i < P.length; i++) { const d = (P[i].x - sx) ** 2 + (P[i].z - sz) ** 2; if (d < bd) { bd = d; b = i; } else if (bd < 400 && d > bd + 900) break; }
 			out.push({ i: b, axis: Math.abs(dx) > Math.abs(dz) ? 'x' : 'z' }); from = b;
@@ -175,9 +195,9 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute, 
 	function think(k, ai) {
 		const v = Math.max(0, k.vf), H = clamp(v / (k.V.brake || 20) * 1.15, 1.6, 4.2), obs = obstacles(k, ai, v * H + 45), P = ai.path;
 		const here = P[ai.at], off = here.hi + here.lo, mid = off / 2; // middle of the road, seen from the driving line
-		const far = P[Math.min(P.length - 1, ai.at + Math.round(clamp(v * .3, 5, 30) / STEP))], pref = ai.law ? clamp((far.lo + far.hi) / 2 + LANE, far.lo, far.hi) : 0;
+		const far = P[Math.min(P.length - 1, ai.at + Math.round(clamp(v * .3, 5, 30) / STEP))], pref = ai.law ? clamp((far.lo + far.hi) / 2 + Math.max(LANE, (far.w || 0) * .45), far.lo, far.hi) : 0;
 		let best = null;
-		const lats = new Set([pref, 0, clamp(mid, here.lo, here.hi)]); for (let l = -4; l <= 4; l += .5) lats.add(clamp(l, here.lo, here.hi)); if (ai.lat != null) lats.add(ai.lat);
+		const lats = new Set([pref, 0, clamp(mid, here.lo, here.hi)]); for (let l = -4; l <= 4; l += .5) lats.add(clamp((pref > 4 ? pref : 0) + l, here.lo, here.hi)); if (ai.lat != null) lats.add(ai.lat);
 		for (const lat of lats) {
 			let cost = Math.abs(lat - pref) * .7 + Math.abs(lat - (ai.lat ?? ai.err)) * 1.1, gas = true;
 			const a = tryOut(k, ai, obs, lat, 99, H);
@@ -195,7 +215,7 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute, 
 	// is the nose (way = 1) or the tail (-1) about to leave the asphalt?
 	function edge(k, ai, way) {
 		const p = ai.path[ai.at], f = k.fwd, out = (-f.x * p.dz + f.y * p.dx) * way, side = -(k.pos.x - p.x) * p.dz + (k.pos.z - p.z) * p.dx - (p.lo + p.hi) / 2;
-		return Math.abs(side) < ROAD && Math.abs(out) > .3 && side * Math.sign(out) + Math.abs(out) * k.V.L / 2 > ROAD - .5;
+		const R = p.w || ROAD; return Math.abs(side) < R && Math.abs(out) > .3 && side * Math.sign(out) + Math.abs(out) * k.V.L / 2 > R - .5;
 	}
 	function drive(k, dt) {
 		const ai = k.ap, wp = S.waypoint;
@@ -211,9 +231,9 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute, 
 		const dist = i => (P[i].x - k.pos.x) ** 2 + (P[i].z - k.pos.z) ** 2;
 		{ let b = ai.at, bd = dist(b); for (let i = ai.at + 1; i < Math.min(P.length, ai.at + 14); i++) { const d = dist(i); if (d < bd) { bd = d; b = i; } } ai.at = b; }
 		let p = P[ai.at];
-		if (!wp && !there && p.left < ahead(k) && game.time - ai.planT > 1 || Math.sqrt(dist(ai.at)) > (ai.joined ? 8 : 60)) { ai.joined = false; plan(k, ai); P = ai.path; p = P[0]; }
+		if (!wp && !there && p.left < ahead(k) && game.time - ai.planT > 1 || Math.sqrt(dist(ai.at)) > (ai.joined ? Math.max(8, (p.w || 0) + 4) : 60) && !(p.w && game.time - ai.planT < 2)) { ai.joined = false; plan(k, ai); P = ai.path; p = P[0]; }
 		ai.err = -(k.pos.x - p.x) * p.dz + (k.pos.z - p.z) * p.dx;
-		if (Math.abs(ai.err) < 4) ai.joined = true;
+		if (Math.abs(ai.err) < Math.max(4, p.w || 0)) ai.joined = true;
 		if (ai.wpx != null && p.left < 5 && Math.abs(k.vf) < 4) { ai.done = true; k.throttle = 0; k.nosOn = false; return; }
 		ai.cap = ai.law ? lights(k, ai, Math.max(0, k.vf)) : Infinity; // a red light
 		if ((ai.thinkT -= dt) <= 0) { ai.thinkT = .066; think(k, ai); }

@@ -46,6 +46,7 @@ for (const n of ['loungeset', 'classicset', 'lounge', 'classic', 'classicchair']
 const S_ = (floor, wall, items, serve = null, o = {}) => ({ floor, wall, items, serve, ...o });
 const TRADES = {
 	retail: S_('tile', '#e9e7e0', ['goods', 'goods', 'goods', 'fridge'], 'store'),
+	lookout: S_('tile', '#e9ebea', ['plant', 'cafeset', 'plant'], null, { h: 4, own: 'lookout', mid: 8.25, up: '전망대 엘리베이터' }),
 	shop: S_('tile', '#e4dfd2', ['goods', 'shelf', 'goods', 'plant']),
 	food: S_('wood', '#d8c09a', ['table', 'table', 'plant', 'table'], 'food'),
 	cafe: S_('wood', '#cdb9a0', ['table', 'coffee', 'table', 'plant'], 'food'),
@@ -76,7 +77,7 @@ const TRADES = {
 	barn: S_('concrete', '#8a5a3c', ['hay', 'crates', 'hay', 'workbench'], null, { h: 4.4, nobody: 1 }),
 	stadium: S_('concrete', '#d3d5d1', ['cafeset', 'roundtable'], 'food', { h: 3.9, own: 'arena', wide: 24 }),
 	changing: S_('tile', '#dfe3e6', [], null, { own: 'locker', nobody: 1, solid: 1, floorColor: 0xc3c9cd, h: 3.1 }),
-	lighthouse: S_('concrete', '#f0ece4', ['lamp', 'crates'], null, { nobody: 1, h: 4 }),
+	lighthouse: S_('wood', '#f0ece4', [], null, { nobody: 1, h: 3.1, own: 'keeper', mid: 1.75, up: '등탑 계단 · 전망대' }),
 };
 Object.assign(TRADES, TRADES_UP);
 for (const n in TRADES) Object.assign(TRADES[n], STYLE[n], ITEMS[n] && !TRADES[n].cells ? { items: ITEMS[n] } : null, { edge: TRADES[n].cells ? null : EDGE[n], back: BACK[n], beside: BESIDE[n] });
@@ -110,7 +111,7 @@ export function createBuildings(ctx, home) {
 		const kind = up ? (spec.piano ? 'music' : spec.kind) : trade(b), R = TRADES[kind], along = b.front < 2, slim = b.upper && n0 > b.upper.from ? b.upper.inset * 2 : 0;
 		const low = v => v > 5.9 ? Math.min(7, v) : 7, w = clamp((along ? b.x1 - b.x0 : b.z1 - b.z0) - .8 - slim, 7, R.grand ? 28 : R.wide || 20), d = clamp((along ? b.z1 - b.z0 : b.x1 - b.x0) - .8 - slim, low((along ? b.z1 - b.z0 : b.x1 - b.x0) - .8 - slim), R.grand ? 20 : 14), h = !up && vaultOf(b) ? Math.max(R.h || 0, 4.4) : R.h || 3.2;
 		const g = new THREE.Group(), k = kit(), solids = [], objs = [], own = [];
-		room = { b, kind, R, w, d, h, group: g, objs, own, cars: [], people: [], staff: null, n: n0, N, stair: { x: CX + w / 2 - 1.2, z: d / 2 }, lift: N > 3 ? { x: CX + w / 2 - 2.75, z: d / 2 } : null, counter: null, stale: true };
+		room = { b, kind, R, w, d, h, group: g, objs, own, cars: [], people: [], staff: null, n: n0, N, stair: R.mid ? { x: CX, z: d / 2 - R.mid } : { x: CX + w / 2 - 1.2, z: d / 2 }, lift: N > 3 ? { x: CX + w / 2 - 2.75, z: d / 2 } : null, counter: null, stale: true };
 		openSurfaces(); const guests = room.crowd = new THREE.Group(); g.add(guests); // whoever stands in it moves with the room
 		const wallC = new THREE.Color(R.walls ? R.walls[seed % R.walls.length] : R.wall).multiplyScalar(R.neon ? 4 : R.dim ? 3.6 : 1), wm = wallMat(wallC); own.push(wm);
 		for (const [x0, z0, x1, z1] of [[-w / 2 - .5, -d / 2 - .5, w / 2 + .5, -d / 2], [-w / 2 - .5, d / 2, w / 2 + .5, d / 2 + .5], [-w / 2 - .5, -d / 2, -w / 2, d / 2], [w / 2, -d / 2, w / 2 + .5, d / 2]]) solids.push({ x0: CX + x0, z0, x1: CX + x1, z1, h: 9, kind: 'building' });
@@ -159,14 +160,14 @@ export function createBuildings(ctx, home) {
 		if (!up) { const q = room.shut = kd.build(); q.position.x = CX; q.children.forEach(o => { o.castShadow = false; }); if (dpanes.length) { const v = view(dpanes); v.position.x = 0; q.add(v); } g.add(q); }
 		yield;
 		// stairs to the roof, back right
-		const sx = w / 2 - 1.2, zb = d / 2; k.add('gloss:#8b9296', box(1.08, 2.13, .05, .006), sx, 1.07, zb - .03).add('glass', slab(.2, .6, .01), sx + .25, 1.55, zb - .058).add('black', slab(.2, .6, .004), sx + .25, 1.55, zb - .0565).add('metal', box(.26, .66, .012, .004), sx + .25, 1.55, zb - .056).add('chrome', box(.13, .025, .02, .006), sx - .4, 1.04, zb - .1).add('chrome', box(.05, .15, .012, .004), sx - .45, 1.04, zb - .062).add('chrome', slab(1, .22, .004), sx, .16, zb - .057).add('metal', box(.24, .06, .05, .01), sx + .3, 2.02, zb - .08);
-		for (const s of [-1, 1]) k.add('gloss:#5b6166', box(.08, 2.2, .12, .006), sx + s * .58, 1.1, zb - .05); k.add('gloss:#5b6166', box(1.24, .08, .12, .006), sx, 2.19, zb - .05);
+		const sx = w / 2 - 1.2, zb = d / 2; if (!R.mid) k.add('gloss:#8b9296', box(1.08, 2.13, .05, .006), sx, 1.07, zb - .03).add('glass', slab(.2, .6, .01), sx + .25, 1.55, zb - .058).add('black', slab(.2, .6, .004), sx + .25, 1.55, zb - .0565).add('metal', box(.26, .66, .012, .004), sx + .25, 1.55, zb - .056).add('chrome', box(.13, .025, .02, .006), sx - .4, 1.04, zb - .1).add('chrome', box(.05, .15, .012, .004), sx - .45, 1.04, zb - .062).add('chrome', slab(1, .22, .004), sx, .16, zb - .057).add('metal', box(.24, .06, .05, .01), sx + .3, 2.02, zb - .08);
+		if (!R.mid) for (const s of [-1, 1]) k.add('gloss:#5b6166', box(.08, 2.2, .12, .006), sx + s * .58, 1.1, zb - .05); if (!R.mid) k.add('gloss:#5b6166', box(1.24, .08, .12, .006), sx, 2.19, zb - .05);
 		if (room.lift) { // lift doors beside the stairs
 			const lx = sx - 1.55; for (const s of [-1, 1]) k.add('metal', slab(.53, 2.1, .02), lx + s * .268, 1.05, zb - .02).add('metal', box(.1, 2.2, .12, .006), lx + s * .6, 1.1, zb - .05); k.add('metal', box(1.3, .12, .12, .006), lx, 2.16, zb - .05).add('black', box(.34, .13, .03, .006), lx, 2.32, zb - .015).add('screen', slab(.26, .07, .004), lx, 2.32, zb - .032).add('metal', slab(1.1, .01, .1), lx, .006, zb - .05);
 			k.add('metal', box(.1, .26, .016, .004), lx - .77, 1.15, zb - .01); for (const y of [1.2, 1.1]) k.add('chrome', cyl(.022, .022, .008, 16), lx - .77, y, zb - .022, Math.PI / 2).add('lamp', cyl(.012, .012, .004, 12), lx - .77, y, zb - .027, Math.PI / 2);
 		}
 		const sign = (t, x, y, z, sw, bg, fg2, ry = Math.PI) => { const tx = T.signTexture(t, bg, fg2), m = new THREE.MeshStandardMaterial({ map: tx, emissiveMap: tx, emissive: 0xffffff, emissiveIntensity: .8, roughness: .5 }), o = new THREE.Mesh(new THREE.PlaneGeometry(sw, sw / 4), m); own.push(m); m.userData.tex = tx; o.position.set(CX + x, y, z); o.rotation.y = ry; g.add(o); };
-		sign(N === 1 ? '계단 · 옥상' : `계단 · ${n0}층`, sx, 2.45, d / 2 - .02, 1.4, '#0b3a1c', '#d8ffe4'); if (!up) sign('출구', 0, 2.55 + lift, -d / 2 + .02, .9, '#0b3a1c', '#d8ffe4', 0);
+		sign(R.up || (N === 1 ? '계단 · 옥상' : `계단 · ${n0}층`), R.mid ? 0 : sx, 2.45, d / 2 - .02 - (R.mid ? R.mid + .13 : 0), 1.4, '#0b3a1c', '#d8ffe4'); if (!up) sign('출구', 0, 2.55 + lift, -d / 2 + .02, .9, '#0b3a1c', '#d8ffe4', 0);
 		yield; // counter with a member of staff behind it, back left
 		const later = [];
 		const taken = [[-.8, -d / 2, .8, d / 2 - 2.4], [0, d / 2 - 2.4, w / 2, d / 2], [-1.2, -d / 2, 1.2, -d / 2 + 1.8]]; if (R.noLane) taken.shift(); if (up) taken.pop();
@@ -254,7 +255,7 @@ export function createBuildings(ctx, home) {
 		}
 		yield; const fx = k.build(); fx.position.x = CX; fx.children.forEach(o => { o.castShadow = false; }); g.add(fx);
 		const back = b.door.clone(); g.userData.indoor = true;
-		const spawn = at === 'stair' ? new V3(room.stair.x, 0, d / 2 - 1.1) : at === 'lift' && room.lift ? new V3(room.lift.x, 0, d / 2 - 1.1) : new V3(CX, 0, -d / 2 + 1.2);
+		const spawn = at === 'stair' ? new V3(room.stair.x, 0, room.stair.z - 1.1) : at === 'lift' && room.lift ? new V3(room.lift.x, 0, d / 2 - 1.1) : new V3(CX, 0, -d / 2 + 1.2);
 		return { kind: 'bldg', of: b, name: N > 1 ? `${b.title || b.name} ${n0}층${up ? ' · ' + spec.label : ''}` : b.name, back, backYaw: b.yaw, cx: CX, group: g, solids, h, spawn, yaw: at === 'door' ? 0 : Math.PI, light: { y: h - 1.3, z: 0, i: R.neon ? 7 + w * d * .05 : .01, color: R.neon ? 0xc79aff : R.cool ? 0xcfe6ff : R.dim ? 0xffc890 : 0xfff0dc, dist: 34 }, env: R.neon ? 1.5 : R.dim ? .7 : 1, hemi: R.neon ? 1.3 : R.dim ? .5 : 1.1, sun: false,
 			look: { w, d, h, door: [SHUT / 2, TOP], floor: R.floor === 'rug' ? 0x5a6068 : R.floor === 'wood' ? 0x8a6848 : 0xb8b6b0, wall: wallC, ceil: R.ceilColor || 0xeae7e0, lamps, lampSize: R.ceil === 'raw' ? [.3, .3] : R.ceil === 'grid' ? [1.2, .6] : [.45, .45], glow: R.neon || R.dim ? 5 : 9, warm: R.cool ? 0xe4f0ff : R.ceil === 'grid' ? 0xfff6e8 : 0xffe6c4, windows: room.views, boxes: flat, key: R.neon ? .5 : R.dim ? .7 : 1 } };
 	}
@@ -324,7 +325,8 @@ export function createBuildings(ctx, home) {
 
 	function look() { // the city, seen from the windows of this floor
 		const { b } = room, s = b.upper && room.n > b.upper.from ? b.upper.inset : 0, o = 1 + s; room.stale = false; room.seenAt = ctx.night(); const me = ctx.player().model, was = me.visible; me.visible = false; // whoever looks out does not see himself out there
-		ctx.cityView.shoot(b.door.x - Math.sin(b.yaw) * o, (b.y || 0) + Math.min((room.n - 1) * (b.fh || 3.2), 400) + 1.75, b.door.z - Math.cos(b.yaw) * o, b.yaw); me.visible = was;
+		const gy = groundY(b.door.x, b.door.z), up = b.y || (gy > 1 ? gy : 0); // on a hill
+		ctx.cityView.shoot(b.door.x - Math.sin(b.yaw) * o, up + Math.min((room.n - 1) * (b.fh || 3.2), 400) + 1.75, b.door.z - Math.cos(b.yaw) * o, b.yaw); me.visible = was;
 	}
 	function pose() { for (const e of room.people) { e.pose(); if (ctx.real()) AS.wantAvatar(e.model, true, e.seed); } } // seen from the street
 	// ------------------------------------------------ prompts
@@ -343,7 +345,7 @@ export function createBuildings(ctx, home) {
 			if (F && (!top || b.roof)) { if (top) ctx.leave(b.roof); else goFloor(room.n + 1, 'stair'); return ''; }
 			if (up && pressed.has('r')) { goFloor(room.n - 1, 'stair'); return ''; }
 			const down = up ? `<kbd>R</kbd> ${room.n - 1}층으로` : '';
-			return [top && !b.roof ? '' : `<kbd>F</kbd> ${top ? '옥상으로' : `${room.n + 1}층으로`} 올라가기`, down].filter(Boolean).join(' · ');
+			return [top && !b.roof ? '' : `<kbd>F</kbd> ${top ? (R.mid ? '전망대로' : '옥상으로') : `${room.n + 1}층으로`} 올라가기`, down].filter(Boolean).join(' · ');
 		}
 		if (counter && Math.abs(p.pos.x - counter.x) < counter.w / 2 + .7 && Math.abs(p.pos.z - counter.z) < 1.5) {
 			const own = up ? '' : ctx.biz?.counter(b) || ''; // buying or running this shop (business.js)

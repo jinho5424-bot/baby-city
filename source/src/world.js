@@ -481,8 +481,17 @@ export async function buildWorld(scene, env) {
 		B.add('concrete', boxAt(x - 2.4, top - .25, z - 2.4, x + 2.4, top, z + 2.4, 2), 0xd8d4ca);
 		for (const o of [.5, 1]) { B.add('metal', boxAt(x - 2.4, top + o - .04, z - 2.4, x + 2.4, top + o, z - 2.34), 0xd8dadc); B.add('metal', boxAt(x - 2.4, top + o - .04, z + 2.34, x + 2.4, top + o, z + 2.4), 0xd8dadc); B.add('metal', boxAt(x - 2.4, top + o - .04, z - 2.4, x - 2.34, top + o, z + 2.4), 0xd8dadc); B.add('metal', boxAt(x + 2.34, top + o - .04, z - 2.4, x + 2.4, top + o, z + 2.4), 0xd8dadc); }
 		for (const a of [-2.37, 0, 2.37]) for (const b of [-2.37, 0, 2.37]) if (a || b) B.add('metal', boxAt(x + a - .03, top, z + b - .03, x + a + .03, top + 1, z + b + .03), 0xd8dadc);
-		B.add('plaster', boxAt(x - 1.1, y, z + 1.4, x + 1.1, y + 2.7, z + 2.4, 3), 0xf3efe8); door(x, z + 2.4, 0, y);
-		enterable({ name: '등대', type: 'lighthouse', x0: x - 2.4, z0: z - 2.4, x1: x + 2.4, z1: z + 2.4, front: 0, roof: { x, y: top, z: z + 1.75, yaw: 0 } });
+		// the keeper's house round the foot of the tower: that is where one goes in, and the room in it is as big as the house (doors.js)
+		const X = 4.9, Z0 = z - 3.4, Z1 = z + 4.6, H = 3.3, wall = 0xf6f2ea, blue = 0x3f6f8c; for (const [a, b, c, d] of [[-X - .12, Z0 - .12, X + .12, Z0 + .05], [-X - .12, Z0, .05 - X, Z1], [X - .05, Z0, X + .12, Z1], [-X - .12, Z1 - .05, -1.02, Z1 + .12], [1.02, Z1 - .05, X + .12, Z1 + .12]]) B.add('concrete', boxAt(x + a, y - 1.2, b, x + c, y + .32, d, 2), 0x9a958c); // round the foot of the walls only: the floor is the room's
+		 B.add('plaster', boxAt(x - X, y, Z0, x + X, y + H, Z1, 3), wall);
+		for (const a of [-1, 1]) for (const b of [Z0, Z1]) B.add('stone', boxAt(x + a * X - .16, y, b - .16, x + a * X + .16, y + H, b + .16, 2), 0xd8d0c0); B.add('woodProp', boxAt(x - X - .3, y + H - .06, Z0 - .3, x + X + .3, y + H + .12, Z1 + .3, 2), 0xf4f1ea);
+		{ const roof = new THREE.CylinderGeometry(.46 * Math.SQRT2, Math.SQRT2, 1.7, 4, 1); roof.rotateY(Math.PI / 4); roof.scale(X + .35, 1, (Z1 - Z0) / 2 + .35); roof.translate(x, y + H + .95, (Z0 + Z1) / 2); const g = roof.ni(); g.computeVertexNormals(); B.add('roof', worldUV(g, 2), 0xa83a2c); }
+		const pane = (px, pz, side) => { const out = (k, a, b, c, d, t, col) => side ? B.add(k, boxAt(Math.min(px, px + side * t), y + b, pz + a, Math.max(px, px + side * t), y + d, pz + c, 2), col) : B.add(k, boxAt(px + a, y + b, pz, px + c, y + d, pz + t, 2), col);
+			out('dark', -.75, .85, .75, 2.45, .015, 0xffffff); out('glassFront', -.75, .85, .75, 2.45, .03, 0x7fa4b8); for (const [a, b, c, d] of [[-.82, 2.42, .82, 2.52], [-.9, .76, .9, .87], [-.82, .8, -.73, 2.5], [.73, .8, .82, 2.5], [-.03, .8, .03, 2.5], [-.8, 1.62, .8, 1.67]]) out('woodProp', a, b, c, d, .07, 0xf8f5ee); for (const s of [-1, 1]) { out('woodProp', s < 0 ? -1.32 : .86, .82, s < 0 ? -.86 : 1.32, 2.48, .05, blue); for (let i = 0; i < 6; i++) out('woodProp', s < 0 ? -1.27 : .91, .92 + i * .26, s < 0 ? -.91 : 1.27, 1.08 + i * .26, .065, 0x5a8aa6); } };
+		for (const s of [-1, 1]) { pane(x + s * 2.6, Z1, 0); pane(x + s * X, z - .9, s); pane(x + s * X, z + 2.2, s); }
+		{ const at = (g, px, py, pz, k, c) => { g.translate(px, py, pz); B.add(k, g.ni(), c); }; for (let i = 0; i < 8; i++) at(new THREE.TorusGeometry(.32, .075, 8, 6, Math.PI / 4).rotateZ(i * Math.PI / 4), x + 1.25, y + 1.6, Z1 + .09, 'solidPaint' in M ? 'solidPaint' : 'plaster', i % 2 ? 0xd8402e : 0xf6f3ea); at(new THREE.CylinderGeometry(.1, .24, .3, 16), x - 1.3, y + 2.25, Z1 + .32, 'metal', 0xc79a3e); B.add('metal', boxAt(x - 1.33, y + 2.42, Z1, x - 1.27, y + 2.47, Z1 + .36), 0x2a2c2e); }
+		door(x, Z1 + .01, 0, y); const house = solid(x - X, Z0, x + X, Z1, y + H - CURB); house.box = true;
+		enterable({ name: '등대', type: 'lighthouse', x0: x - X, z0: Z0, x1: x + X, z1: Z1, front: 0, also: [s], roof: { x, y: top, z: z + 1.75, yaw: 0 } });
 	}
 
 	const SHOPS = ['편의점', '편의점', '카페', '치킨집', '피자', '버거', '국밥집', '중국집', '분식', '노래방', 'PC방', '헬스장', '은행', '약국', '세탁소', '꽃집', '서점', '안경점', '미용실', '휴대폰', '전자상가', '가구점', '빵집', '모텔', '마트', '횟집', '고깃집', '당구장', '볼링장', '사진관'];
@@ -667,9 +676,9 @@ export async function buildWorld(scene, env) {
 				lotSurface(L, 'sand', 0xffffff);
 				for (const a of [5, 14, 26, 35]) { addInst('umbrella', L.x0 + a, CURB, L.z0 + 18, rnd() * 6); B.add('awning', planeAt(L.x0 + a - .9, L.z0 + 18.6, L.x0 + a + .9, L.z0 + 20.4, CURB + .04), name === '모래 해변' ? 0xd86c50 : 0x468f99); tree(L.x0 + a, L.z0 + 5, .9); }
 				if (name === '등대 해변') {
-					const lh = new THREE.CylinderGeometry(1.6, 2.4, 18, 24); lh.translate(L.x0 + 30, CURB + 9, L.z0 + 6);
+					const lh = new THREE.CylinderGeometry(1.6, 2.26, 14.8, 32); lh.translate(L.x0 + 30, CURB + 10.6, L.z0 + 6);
 					B.add('plaster', worldUV(lh.ni(), 3), 0xf3efe8);
-					for (let k = 0; k < 3; k++) { const r = new THREE.CylinderGeometry(1.95 - k * .2, 2.05 - k * .2, 1.6, 24); r.translate(L.x0 + 30, CURB + 3 + k * 5, L.z0 + 6); B.add('plaster', r.ni(), 0xc23a2e); }
+					for (let k = 0; k < 3; k++) { const r = new THREE.CylinderGeometry(1.95 - k * .2, 2.05 - k * .2, 1.6, 24); r.translate(L.x0 + 30, CURB + 6.2 + k * 4, L.z0 + 6); B.add('plaster', r.ni(), 0xc23a2e); }
 					const top = new THREE.CylinderGeometry(1.2, 1.2, 2, 16); top.translate(L.x0 + 30, CURB + 19, L.z0 + 6); B.add('glassFront', top.ni(), 0xfff2b0);
 					const cap = new THREE.ConeGeometry(1.6, 1.6, 16); cap.translate(L.x0 + 30, CURB + 20.8, L.z0 + 6); B.add('metal', cap.ni(), 0xc23a2e);
 					lighthouse(L.x0 + 30, L.z0 + 6, CURB);
@@ -858,8 +867,8 @@ export async function buildWorld(scene, env) {
 	for (let k = 0; k < 14; k++) for (const s of [0, 1]) { const g = new THREE.CylinderGeometry(.15, .15, 3.4, 8); g.translate(PX + s * 4, -1.4, PZ + 1 + k * 4.4); B.add('woodProp', g.ni(), 0x6a5038); }
 	{
 		const lx = GX1 + BEACH - 10, lz = GZ1 + BEACH - 10;
-		const lh = new THREE.CylinderGeometry(1.6, 2.4, 18, 24); lh.translate(lx, 9, lz); B.add('plaster', worldUV(lh.ni(), 3), 0xf3efe8);
-		for (let k = 0; k < 3; k++) { const r = new THREE.CylinderGeometry(1.95 - k * .2, 2.05 - k * .2, 1.6, 24); r.translate(lx, 3 + k * 5, lz); B.add('plaster', r.ni(), 0xc23a2e); }
+		const lh = new THREE.CylinderGeometry(1.6, 2.26, 14.8, 32); lh.translate(lx, 10.6, lz); B.add('plaster', worldUV(lh.ni(), 3), 0xf3efe8);
+		for (let k = 0; k < 3; k++) { const r = new THREE.CylinderGeometry(1.95 - k * .2, 2.05 - k * .2, 1.6, 24); r.translate(lx, 6.2 + k * 4, lz); B.add('plaster', r.ni(), 0xc23a2e); }
 		const top = new THREE.CylinderGeometry(1.2, 1.2, 2, 16); top.translate(lx, 19, lz); B.add('glassFront', top.ni(), 0xfff2b0);
 		const cap = new THREE.ConeGeometry(1.6, 1.6, 16); cap.translate(lx, 20.8, lz); B.add('metal', cap.ni(), 0xc23a2e);
 		lighthouse(lx, lz, 0);

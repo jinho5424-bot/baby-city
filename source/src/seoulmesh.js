@@ -1,4 +1,4 @@
-// The shapes of Seoul: turns the plain data of seoul.js into triangles. No textures and no scene here (seoulview.js has those).
+// The shapes of Seoul: turns the plain data of seoulland.js into triangles. No textures and no scene here (seoulview.js has those).
 // Everything is measured from the middle of its own piece (ox, oz), so that far from the middle of the map nothing trembles.
 import * as SE from './seoulland.js';
 import { S, STEP, E, N, P, F, KIND, FLOOR, cornerY, terrain, pointY, lifted, stretches, edgesNear, at, coverAt } from './seoulland.js';

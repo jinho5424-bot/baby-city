@@ -39,11 +39,12 @@ function drive(A, B) { // A, B: points from onto()
 }
 const wet = (a, b, c, d) => { const n = Math.ceil(Math.hypot(c - a, d - b) / 8); for (let i = 1; i < n; i++) if (!isLand(a + (c - a) * i / n, b + (d - b) * i / n)) return true; return false; };
 // { pts: along the streets, empty when there are none, off: how far the player was from them, end: metres from the last street to the goal }
-// Seoul: the net of seoul.js; between it and the old town there are only the two gates
+// Seoul: the net of seoulland.js; between it and the old town there are only the two gates
 function seoulLeg(x, z, gx, gz) { // along the streets of Seoul, from and to places in it
 	const A = SE.nearest(x, z), B = SE.nearest(gx, gz), P0 = SE.path(A, B, 140000), pts = [];
-	for (let i = 1; i < P0.length; i++) for (const [a, b] of SE.wayPoints([SE.OFF + P0[i - 1], SE.OFF + P0[i - 1]], [SE.OFF + P0[i], SE.OFF + P0[i]]).p) if (!pts.length || Math.hypot(pts.at(-1)[0] - a, pts.at(-1)[1] - b) > .5) pts.push([a, b]); if (!pts.length) pts.push([SE.N.x[A[0] - SE.OFF], SE.N.z[A[0] - SE.OFF]]);
-	const trim = (L, X, Z) => { while (L.length > 1) { const [a, b] = L[0], [c, d] = L[1], n = (c - a) ** 2 + (d - b) ** 2, t = Math.max(0, Math.min(1, ((X - a) * (c - a) + (Z - b) * (d - b)) / (n || 1))); if (t >= 1 && L.length > 2) L.shift(); else { L[0] = [a + (c - a) * t, b + (d - b) * t]; break; } } }; // both ends lie beside where one is, not at the last crossing
+	for (let i = 1; i < P0.length; i++) { const w = SE.wayPoints(SE.pair(P0[i - 1]), SE.pair(P0[i])); for (const [a, b] of w.p) if (!pts.length || Math.hypot(pts.at(-1)[0] - a, pts.at(-1)[1] - b) > .5) pts.push([a, b, w.hw]); if (pts.length) pts.at(-1)[3] = SE.N.sig[P0[i]] > 0; } // x, z, half the width, traffic lights here?
+	 if (!pts.length) pts.push([SE.N.x[A[0] - SE.OFF], SE.N.z[A[0] - SE.OFF]]);
+	const trim = (L, X, Z) => { while (L.length > 1) { const [a, b] = L[0], [c, d] = L[1], n = (c - a) ** 2 + (d - b) ** 2, t = Math.max(0, Math.min(1, ((X - a) * (c - a) + (Z - b) * (d - b)) / (n || 1))); if (t >= 1 && L.length > 2) L.shift(); else { L[0] = [a + (c - a) * t, b + (d - b) * t, L[1][2]]; break; } } }; // both ends lie beside where one is, not at the last crossing
 	trim(pts, x, z); pts.reverse(); trim(pts, gx, gz); return pts.reverse();
 }
 export function plan(x, z, gx, gz, wall) {

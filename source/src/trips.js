@@ -2,7 +2,7 @@
 // base (raid.js), races (rally.js), the games at the amusement park (fair.js), and the phone page that lists them all.
 import { world, groundY } from './world.js';
 import { createJump } from './airtour.js';
-import { createRaid } from './raid.js';
+import { createRaid, FILES, QUIET, LOUD } from './raid.js';
 import { createRally } from './rally.js';
 import { createFair } from './fair.js';
 import { createXmas, START as XMAS } from './xmas.js';
@@ -26,7 +26,7 @@ export function createTrips(c) {
 		['👹 보스 레이드', '단계마다 다른 보스 · 상금과 한정판 슈트', boss.BEACON],
 		...(xmas.on ? [['🎄 산타의 선물 레이스', xmas.state(), XMAS]] : []),
 		['✈️ 여객기 시내 관광', `표 ${c.fmt(500)} · 하늘에서 뛰어내려 표적에 내리면 최대 ${c.fmt(30000)}${S.dropBest == null ? '' : ` · 최고 ${S.dropBest}m`}`, T],
-		['🪖 군부대 잠입', `기밀 서류 3개 · 안 들키면 ${c.fmt(350000)}${S.raids ? ` · 성공 ${S.raids}번` : ''}`, G],
+		['🪖 군부대 잠입', `매우 어려움 · 기밀 서류 ${FILES}개 · 안 들키면 ${c.fmt(QUIET)}${S.raids ? ` · 성공 ${S.raids}번` : ''}`, G],
 		...starts.map(s => ['🏁 ' + s.name, `상대 3명 · 1등 ${c.fmt(40000)}${rally.record(s.id) ? ` · 최고 ${rally.record(s.id)}` : ''}`, s]),
 		['🎡 미니게임 마당', `응애랜드 · 범퍼카, 사격장, 농구, 망치${S.fair ? ` · 최고 ${['bump', 'range', 'hoop', 'tower'].map(k => S.fair[k] || 0).join(' / ')}점` : ''}`, world.fair.range],
 		...world.rides.filter(r => r !== T).map(r => ['🎢 ' + r.name, `표 ${c.fmt(r.price)}`, r]),
@@ -41,6 +41,9 @@ export function createTrips(c) {
 		prompt: () => usa.state.G ? usa.prompt() : fair.prompt() || cannon.prompt() || boss.prompt() || xmas.prompt() || rally.prompt() || raid.prompt() || usa.prompt(),
 		icons: () => [...usa.icons(), ...cannon.icons(), ...boss.icons(), ...xmas.icons(), ...rally.icons(), ...raid.icons(), ...jump.icons()],
 		app(id) { if (id === 'xmas') { xmas.app(); return true; } if (id === 'boss') { boss.app(); return true; } if (id !== 'todo') return false; const sc = c.phonePage('할 거리', '누르면 가는 길을 지도에 표시해요.'); for (const [t, d, q, f] of LIST()) c.phoneBtn(sc, t, d, null, true, () => { if (f) { f(); return; } c.setWaypoint(null); c.setWaypoint(q.x, q.z); c.closePhone(); c.toast(`🧭 ${t} 길을 표시했어요`); }); return true; },
+		// what the broker has besides the bank (crimeShop in main.js)
+		contracts: () => [...usa.contracts(), { title: '🪖 군부대 잠입', desc: `기밀 서류 ${FILES}개를 훔쳐 나오세요. 들키면 수배 5성에 보수는 ${c.fmt(LOUD)}. 철조망 앞에서 시작해요.`, pay: QUIET, go: () => { c.setWaypoint(null); c.setWaypoint(G.x, G.z); c.toast('🧭 군부대 철조망까지 길을 표시했어요'); } }],
+		get hot() { return usa.hot || raid.hot; }, // the police go all out
 		get busy() { return xmas.racing || xmas.fighting || raid.on || rally.on || fair.on || jump.on || boss.on || cannon.on || usa.on; },
 		stop() { xmas.stop(); raid.stop(); rally.stop(); fair.stop(); jump.stop(); usa.stop(); },
 	};

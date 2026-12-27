@@ -123,13 +123,20 @@ export function buildDistricts(t) {
 			grid(p.x0 + 4, p.z0 + 4, p.x1 - 4, p.z1 - 4, 8.5, (x, z) => { const h = Y(p, x, z); if (p.near(x, z)[0] < 8 || Math.hypot(x - T.x, z - T.z) < 50 || landNoise(x / 30, z / 30) < .3) return; wood(rnd() < .55 ? 'oak' : 'fir', x, z, .75 + rnd() * .6, h - .2); });
 			// the top: a paved terrace, the tower, a café
 			const Y0 = T.y; disc('court', T.x, T.z, 40, Y0 + .06, 0xd8d2c4, 40, 1.1, 1);
-			const rings = [[7, 8.5, 0, 6], [2.6, 3.4, 6, 46], [9.6, 4, 52, 4], [10.4, 9.6, 56, 5.2], [8.6, 10.4, 61.2, 1.2]];
+			const rings = [[7, 7.35, 4.6, 1.4], [2.6, 3.4, 6, 46], [9.6, 4, 52, 4], [10.4, 9.6, 56, 5.2], [8.6, 10.4, 61.2, 1.2]];
 			rings.forEach(([a, b, y1, h], i) => at(CY(a, b, h, 36), i === 3 ? 'glassBlue' : 'concrete', i === 3 ? 0xffffff : 0xe8e6e0, T.x, Y0 + y1 + h / 2, T.z, 0, 8));
 			const top = Y0 + 62.4, r = 7.2, s = solid(T.x - r, T.z - r, T.x + r, T.z + r, top - CURB); s.par = 1; s.tops = [{ x0: T.x - 2.4, z0: T.z - 2.4, x1: T.x + 2.4, z1: T.z + 2.4, h: s.h + 6 }]; s.noProxy = true;
 			at(CY(8, 8, .3, 36), 'concrete', 0xc8c4ba, T.x, top - .15, T.z); at(CY(2.3, 2.5, 8, 20), 'concrete', 0xe8e6e0, T.x, top + 4, T.z); at(CY(1, 1.4, 14, 14), 'metal', 0xe8e8e8, T.x, top + 15, T.z); for (let i = 0; i < 4; i++) at(CY(.5 - i * .1, .6 - i * .1, 6, 10), 'solidPaint', i % 2 ? 0xf2f0ea : 0xd8402e, T.x, top + 25 + i * 6, T.z);
 			for (const o of [.5, 1.05]) { box('metal', T.x - r, top + o - .05, T.z - r, T.x + r, top + o, T.z - r + .06); box('metal', T.x - r, top + o - .05, T.z + r - .06, T.x + r, top + o, T.z + r); box('metal', T.x - r, top + o - .05, T.z - r, T.x - r + .06, top + o, T.z + r); box('metal', T.x + r - .06, top + o - .05, T.z - r, T.x + r, top + o, T.z + r); }
-			enterable({ name: '응애산 타워', type: 'shop', x0: T.x - 7, z0: T.z - 7, x1: T.x + 7, z1: T.z + 7, front: 0, floors: 1, fh: 3.2, roof: { x: T.x, y: top, z: T.z + 4.4, yaw: 0 } });
-			box('concrete', T.x - 3, Y0, T.z + 6, T.x + 3, Y0 + 3.4, T.z + 7.2, 0xf0eee8); door(T.x, T.z + 7.2, 0, Y0); sign('응애산 타워', T.x, Y0 + 4, T.z + 7.4, 0, 6, '#1d3a5a', '#ffffff');
+			// the visitors' hall round the foot of the tower: that is where one goes in, and the room in it is as big as the hall (doors.js)
+			const hx = 9, hz0 = T.z - 8, hz1 = T.z + 8.5, hh = 4.6, hall = solid(T.x - hx, hz0, T.x + hx, hz1, Y0 + hh - CURB); hall.box = true; box('plaster', T.x - hx, Y0 - .6, hz0, T.x + hx, Y0 + hh, hz1, 0xeceae4, 3);
+			box('concrete', T.x - hx - .7, Y0 + hh, hz0 - .7, T.x + hx + .7, Y0 + hh + .28, hz1 + .7, 0xd9d6ce, 3); for (const [a, b, c, d] of [[-hx - .74, hz0 - .74, hx + .74, hz0 - .66], [-hx - .74, hz1 + .66, hx + .74, hz1 + .74], [-hx - .74, hz0 - .66, -hx - .66, hz1 + .66], [hx + .66, hz0 - .66, hx + .74, hz1 + .66]]) box('solidPaint', T.x + a, Y0 + hh + .06, b, T.x + c, Y0 + hh + .22, d, 0x2a5f9e);
+			const bay = (u, v, side, w = .75) => { const o = (k, a, b, c, d, n, col) => side === 'z' ? box(k, T.x + u + a, Y0 + b, v > T.z ? v : v - n, T.x + u + c, Y0 + d, v > T.z ? v + n : v, col) : box(k, side > 0 ? T.x + v : T.x + v - n, Y0 + b, u + a, side > 0 ? T.x + v + n : T.x + v, Y0 + d, u + c, col); // a window with its frame and sill
+				o('glassBlue', -w, .85, w, 2.45, .03, 0xffffff); for (const [a, b, c, d] of [[-w - .07, 2.42, w + .07, 2.5], [-w - .1, .77, w + .1, .87], [-w - .07, .8, .02 - w, 2.48], [w - .02, .8, w + .07, 2.48], [-.02, .8, .02, 2.48]]) o('metal', a, b, c, d, .08, 0x5a6066); };
+			for (const s of [-1, 1]) { for (const u of [1.9, 3.8, 5.7, 7.6]) { bay(s * u, hz1, 'z'); bay(s * u, hz0, 'z'); } for (let i = 0; i < 7; i++) bay(hz0 + 2.05 + i * 2.07, s * hx, s); }
+			for (const s of [-1, 1]) { box('metal', T.x + s * 2 - .05, Y0, hz1 + 1.85, T.x + s * 2 + .05, Y0 + 2.95, hz1 + 1.95, 0x5a6066); box('concrete', T.x + s * 4.6 - 1.5, Y0, hz1 + 1.1, T.x + s * 4.6 + 1.5, Y0 + .5, hz1 + 1.8, 0xc8c4ba, 2); box('solidPaint', T.x + s * 4.6 - 1.4, Y0 + .5, hz1 + 1.18, T.x + s * 4.6 + 1.4, Y0 + .82, hz1 + 1.72, 0x4c7a3e); } box('metal', T.x - 2.3, Y0 + 2.95, hz1, T.x + 2.3, Y0 + 3.07, hz1 + 2.1, 0x5a6066); // the porch, and hedges on both sides
+			enterable({ name: '응애산 타워', type: 'shop', trade: 'lookout', also: [s], x0: T.x - hx, z0: hz0, x1: T.x + hx, z1: hz1, front: 0, floors: 1, fh: 3.2, roof: { x: T.x, y: top, z: T.z + 4.4, yaw: 0 } });
+			door(T.x, hz1 + .01, 0, Y0); sign('응애산 타워', T.x, Y0 + 3.84, hz1 + .12, 0, 5, '#1d3a5a', '#ffffff');
 			for (let k = 0; k < 14; k++) { const a = k / 14 * 6.283; addInst('bench', T.x + Math.cos(a) * 20, Y0 + .06, T.z + Math.sin(a) * 18, -a + H); }
 			t.landmark('응애산 타워', T.x, T.z + 20); stop(1030, 432, '응애산 입구');
 			t.board('응애산 드라이브 길', 1040, 3.2, 424, 0, 6, '#1d5a3a', '#ffffff');

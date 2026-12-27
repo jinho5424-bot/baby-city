@@ -1,6 +1,6 @@
 // The big buildings of Seoul that stand open: warehouse store, shopping malls, the indoor amusement park, car parks below ground.
 // They are not rooms somewhere else but part of the city: one walks or drives in from the street, and everything that works outside
-// works in here too (guns, police, cars, people). seoul.js knows their floors (SE.halls), so the ground under anybody is the right one.
+// works in here too (guns, police, cars, people). seoulland.js knows their floors (SE.halls), so the ground under anybody is the right one.
 //   plans.js style: each kind lays out floors, walls and furniture in its own place, x to the right, z towards the front door, y up
 //   Site: records it all; what it looks like is only made when somebody comes near, a little per frame
 import * as THREE from 'three';

@@ -1,4 +1,4 @@
-// Seoul on screen. The plain data is in seoul.js, its shapes are made in seoulmesh.js; here they get their materials and come and go
+// Seoul on screen. The plain data is in seoulland.js, its shapes are made in seoulmesh.js; here they get their materials and come and go
 // with the player, because a million buildings can never all exist at once. Three rings: far away one rough piece of 2 km (a painted
 // ground and the higher buildings), nearer tiles of 400 m with everything that stands there, and round the player pieces of 200 m with
 // kerbs, paint, lamps, trees, shop fronts and all that one can bump into. A few milliseconds of building per frame.
