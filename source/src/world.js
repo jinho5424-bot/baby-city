@@ -1027,19 +1027,19 @@ let grid = null;
 const CELL = 16;
 export function buildGrid() {
 	grid = new Map();
-	for (const s of world.solids) {
-		for (let gx = Math.floor((s.bx0 ?? s.x0) / CELL); gx <= Math.floor((s.bx1 ?? s.x1) / CELL); gx++) // bx0..: with what sticks out of the box
-			for (let gz = Math.floor((s.bz0 ?? s.z0) / CELL); gz <= Math.floor((s.bz1 ?? s.z1) / CELL); gz++) {
-				const k = gx * 10000 + gz;
-				if (!grid.has(k)) grid.set(k, []);
-				grid.get(k).push(s);
-			}
-	}
+	for (const s of world.solids) gridAdd(s);
 }
+const cellsOf = (s, f) => {
+	for (let gx = Math.floor((s.bx0 ?? s.x0) / CELL); gx <= Math.floor((s.bx1 ?? s.x1) / CELL); gx++) // bx0..: with what sticks out of the box
+		for (let gz = Math.floor((s.bz0 ?? s.z0) / CELL); gz <= Math.floor((s.bz1 ?? s.z1) / CELL); gz++) f(gx * 10000 + gz);
+};
+// one solid more or less while the game runs
+export const gridAdd = s => cellsOf(s, k => { if (!grid.has(k)) grid.set(k, []); grid.get(k).push(s); });
+export const gridDrop = s => cellsOf(s, k => { const l = grid.get(k), i = l ? l.indexOf(s) : -1; if (i >= 0) l.splice(i, 1); });
 const seen = new Set();
 export function solidsNear(x, z, r = 2) {
 	if (inSpace(x)) return [];
-	if (x > ZONE_X) return world.zone ? world.zone.solids : [];
+	if (x > ZONE_X) return world.zone ? world.zone.solids.filter(s => !s.off) : [];
 	const out = [];
 	seen.clear();
 	for (let gx = Math.floor((x - r) / CELL); gx <= Math.floor((x + r) / CELL); gx++)

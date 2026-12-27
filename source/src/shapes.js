@@ -73,6 +73,7 @@ export function softNear(x, z, r = 1.5) {
 export const softCount = () => { const a = new Set(); for (const l of softGrid.values()) for (const s of l) a.add(s); return a.size; };
 
 // ---------------------------------------------------------------- triangles
+export function refit(geo) { const t = trees.get(geo); if (t) { t.refit(); } } // the triangles of a piece of city have moved (ruin.js)
 const trees = new WeakMap(), ray = new THREE.Ray(), inv = new THREE.Matrix4(), mat = new THREE.Matrix4(), box = new THREE.Box3(), _c = new V3(), _n = new V3(), _p = new V3();
 function treeOf(geo, make = true) { let t = trees.get(geo); if (!t && make) trees.set(geo, t = new MeshBVH(geo, { strategy: CENTER, maxLeafTris: 12, indirect: true })); return t; }
 const through = m => { m = Array.isArray(m) ? m[0] : m; return m.transparent || m.alphaTest > 0 || m === world.glassMat || m.userData.pass; };
@@ -133,14 +134,14 @@ export function rayDrawn(o, d, max) {
 		for (let i = 0; i < im.count; i++) {
 			const e = i * 16, s = Math.hypot(A[e], A[e + 1], A[e + 2]); if (s < 1e-3) continue; // snapped off
 			const x = A[e + 12] - o.x, y = A[e + 13] - o.y, z = A[e + 14] - o.z, k = Math.max(0, Math.min(t, x * d.x + y * d.y + z * d.z)); if ((x - d.x * k) ** 2 + (y - d.y * k) ** 2 + (z - d.z * k) ** 2 > (r0 * s) ** 2) continue;
-			mat.fromArray(A, e); const h = rayGeo(geo, mat, o, d, t); if (h < t) { t = h; best = { t, n: _n.clone(), key, x: A[e + 12], z: A[e + 14] }; }
+			mat.fromArray(A, e); const h = rayGeo(geo, mat, o, d, t); if (h < t) { t = h; best = { t, n: _n.clone(), key, m: A, o: e, x: A[e + 12], z: A[e + 14] }; }
 		}
 	}
 	const C = world.clutter; for (const cell of C.cells.values()) {
 		if (!near(cell.x, cell.z, 16)) continue;
 		for (const kind in cell.by) {
 			const im = C.meshes[kind]; if (!im?.castShadow) continue; const geo = im.geometry; if (!geo.boundingSphere) geo.computeBoundingSphere(); const S = geo.boundingSphere, r0 = S.center.length() + S.radius;
-			for (const i of cell.by[kind]) { const A = C.items[kind].m[i], x = A[12] - o.x, y = A[13] - o.y, z = A[14] - o.z, k = Math.max(0, Math.min(t, x * d.x + y * d.y + z * d.z)); if ((x - d.x * k) ** 2 + (y - d.y * k) ** 2 + (z - d.z * k) ** 2 > (r0 * Math.hypot(A[0], A[1], A[2])) ** 2) continue; mat.fromArray(A); const h = rayGeo(geo, mat, o, d, t); if (h < t) { t = h; best = { t, n: _n.clone(), key: null }; } }
+			for (const i of cell.by[kind]) { const A = C.items[kind].m[i], x = A[12] - o.x, y = A[13] - o.y, z = A[14] - o.z, k = Math.max(0, Math.min(t, x * d.x + y * d.y + z * d.z)); if ((x - d.x * k) ** 2 + (y - d.y * k) ** 2 + (z - d.z * k) ** 2 > (r0 * Math.hypot(A[0], A[1], A[2])) ** 2) continue; mat.fromArray(A); const h = rayGeo(geo, mat, o, d, t); if (h < t) { t = h; best = { t, n: _n.clone(), key: 'c:' + kind, m: A, i }; } }
 		}
 	}
 	return best;

@@ -248,7 +248,7 @@ export function buildRegions(tools) {
 
 	return {
 		kinds, mats, hide, later,
-		update(t, dt, cam, inside) { if (inside) return; for (const m of movers) { const d = Math.hypot(m.x - cam.x, m.z - cam.z), on = d < (m.r || 700); if (m.obj && m.obj.visible !== on) m.obj.visible = on; if (on) m.tick(t, dt, d); } },
+		update(t, dt, cam, inside) { if (inside) return; for (const m of movers) { if (m.off) { m.obj.visible = false; continue; } const d = Math.hypot(m.x - cam.x, m.z - cam.z), on = d < (m.r || 700); if (m.obj && m.obj.visible !== on) m.obj.visible = on; if (on) m.tick(t, dt, d); } },
 		movers,
 	};
 }

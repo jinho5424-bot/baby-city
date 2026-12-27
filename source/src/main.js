@@ -106,7 +106,7 @@ import { createDevCar } from './devcar.js';
 import { whichCode, DEV_ID, SUPER_ID } from './codes.js';
 import * as DV from './drive.js';
 import * as WH from './wheelie.js';
-import { patchAt } from './land.js';
+import { patchAt, relief } from './land.js';
 import { createPurse, ENDLESS } from './purse.js';
 
 const $ = id => document.getElementById(id);
@@ -145,7 +145,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.89.0 「돌고 도는 사계절」';
+const GAME_VERSION = 'v2.90.0 「돌고 도는 사계절」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -710,13 +710,16 @@ async function buildEverything() {
 	const airLight = () => { const n = night.value; _bl.night = n; _bl.dir.copy(sun.position).sub(sun.target.position).normalize(); _bl.col.copy(sun.color).multiplyScalar(clamp(sun.intensity / 3.2, 0, 1.25) * (1 - n * .9)); _bl.amb.setRGB(.62 - .575 * n, .64 - .57 * n, .68 - .56 * n); return _bl; };
 	plainPuffs = createBoom({ ...boomKit, light: isMobile, fxLight, sky: { sun, fog: () => scene.fog } }); scene.add(plainPuffs.mesh);
 	if (!isMobile) loadFilm(renderer, false);
-	boomfx = createBoomFx({ scene, camera, mobile: isMobile, groundY: (x, z) => x > 5000 ? -1e3 : SW.offshore(x, z) > 0 ? SW.WATER_Y : groundY(x, z), smoke: (p, col, s, l) => smoke(p, col, s, l), flame: (p, s, l, v) => fireBlob(p, s, l, v), wind: () => { try { return weather.st.wind; } catch { return null; } },
+	boomfx = createBoomFx({ dug: (x, z) => relief.at(x, z) < -.08, scene, camera, mobile: isMobile, groundY: (x, z) => x > 5000 ? -1e3 : SW.offshore(x, z) > 0 ? SW.WATER_Y : groundY(x, z), smoke: (p, col, s, l) => smoke(p, col, s, l), flame: (p, s, l, v) => fireBlob(p, s, l, v), wind: () => { try { return weather.st.wind; } catch { return null; } },
 		light: airLight, wet: (x, z) => x < 5000 && SW.offshore(x, z) > 0, sink: (x, y, z) => { if (x > 5000 || !(SW.offshore(x, z) > 0)) return false; treads.step(x, SW.WATER_Y - .2, z, 0, 1, 4, null); return true; } });
 	treads = createTreads({ scene, mobile: isMobile, light: airLight, water: waterAt, puddle: puddleHere, ground: softGround,
 		street: (x, z) => { const s = surf(x, z); return (s === SURF.ROAD || s === SURF.WALK) && surf(x + .75, z + .75) === s && surf(x - .75, z - .75) === s && surf(x + .75, z - .75) === s && surf(x - .75, z + .75) === s ? groundY(x, z) + .015 : null; } });
 	waterFx.use(treads);
 	bullets = createBullets({ ray: shootRay, streak: (a, b) => gfx.streak(a, b), hit: bulletHit });
-	fxi = createImpact({ scene, camera, mobile: isMobile, cars, player: () => player, remotes: () => online.on ? online.remotes() : [], smoke, $, sfx: { at: snd.at, thud: sfxThud, glass: sfxGlass, metal: sfxMetal, tick: k => sfxTone(k === 'kill' ? 520 : k === 'head' ? 1500 : 1050, k === 'kill' ? .09 : .03, 'triangle', k === 'kill' ? .12 : .07), shake: v => { game.shake = Math.max(game.shake || 0, v); } } });
+	fxi = createImpact({ scene, camera, mobile: isMobile, cars, player: () => player, remotes: () => online.on ? online.remotes() : [], smoke, $, sfx: { at: snd.at, thud: sfxThud, glass: sfxGlass, metal: sfxMetal, tick: k => sfxTone(k === 'kill' ? 520 : k === 'head' ? 1500 : 1050, k === 'kill' ? .09 : .03, 'triangle', k === 'kill' ? .12 : .07), shake: v => { game.shake = Math.max(game.shake || 0, v); } }, ruin: {
+		inside: () => game.inside?.back || null, crush: b => crush(b),
+		rumble: (p, v) => { if (!audio.ctx) return; v *= clamp(1.1 - camera.position.distanceTo(p) / 420, 0, 1); if (v < .03) return; sfxNoise(.5 * v, 'lowpass', 190, .7, 3.4); sfxNoise(.32 * v, 'bandpass', 620, .8, 2.2); sfxThud(v); setTimeout(() => sfxNoise(.4 * v, 'lowpass', 420, .6, 2.6), 700); },
+	} });
 	craft = createCraft({
 		scene, camera, get S() { return S; }, game, player: () => player, keys, pressed, touchState, get isTouch() { return isTouch; }, wheelSteer, toast, fmt, save, camState,
 		shake: v => { game.shake = Math.max(game.shake || 0, v); },
@@ -884,7 +887,7 @@ class Car {
 		if (d < 220 || this === player?.car) DV.suspend(this, dt, this.axS, this.latA, !this.air && (close || this === player?.car) ? groundY : null, Math.abs(vf) > .5 && close ? this.rough ?? .004 : 0);
 		fxi?.car(this, dt); // breakable things give way before the car is stopped
 		if (!(this === player?.car && ghost())) this.collideWorld();
-		const gy = groundY(this.pos.x, this.pos.z), off = gy > .01 ? -9 : SW.offshore(this.pos.x, this.pos.z, this.pos.y), s = surf(this.pos.x, this.pos.z), hill = off < -6 && (s === SURF.PATCH || s === SURF.BRIDGE);
+		const gy = groundY(this.pos.x, this.pos.z), off = gy > .01 ? -9 : SW.offshore(this.pos.x, this.pos.z, this.pos.y), s = surf(this.pos.x, this.pos.z), hill = off < -6 && (s === SURF.PATCH || s === SURF.BRIDGE || relief.touches(this.pos.x - 3, this.pos.z - 3, this.pos.x + 3, this.pos.z + 3));
 		if (V.dev && devCar.lift(this, Math.max(gy, off >= -6 ? SW.WATER_Y : gy), dt)) { this.tilt = lerp(this.tilt || 0, 0, 1 - Math.exp(-6 * dt)); this.sync(dt); return; }
 		if (off >= -6) { if (V.dev || seaWalk() && (this === player?.car ? this.dry = true : this.dry)) glideCar(this, dt); else sinkCar(this, dt); } else this.pos.y = lerp(this.pos.y, gy, 1 - Math.exp(-(V.dev ? 90 : hill ? 30 : 15) * dt));
 		if (hill || this.tilt) { // lean with the hill, roll down it
@@ -968,7 +971,9 @@ class Car {
 			const x = this.pos.x, z = this.pos.z; if (x < (s.bx0 ?? s.x0) - R || x > (s.bx1 ?? s.x1) + R || z < (s.bz0 ?? s.z0) - R || z > (s.bz1 ?? s.z1) + R) continue;
 			A ||= HS.carPoly(this); const P = HS.partsOf(s, mine);
 			if (this.air && !P && this.pos.y > s.h + CURB - .35) continue; // flying over it, or parked on its roof
-			if (P) { for (const k of P) if (k.y1 > low + .1 && k.y0 < high) push(k.p, at); } else push(HB.boxPoly(s.x0, s.z0, s.x1, s.z1), at);
+			const B = P ? P.filter(k => k.y1 > low + .1 && k.y0 < high).map(k => k.p) : [HB.boxPoly(s.x0, s.z0, s.x1, s.z1)];
+			if (fxi && B.some(b => HB.overlap(A, b, this.vel.x, this.vel.y)) && fxi.ram(this, s)) continue; // it broke
+			for (const b of B) push(b, at);
 		}
 		if (hit > 4) {
 			const at = { x: hx / hn, z: hz / hn }; this.crash(hit, at, { x: nx, z: nz }, Math.min(1.6, .8 + hn * .25));
@@ -2307,7 +2312,7 @@ function bulletHit(h, dir, b) { impact(h, dir, b.dmg, true); if (h.npc || h.car 
 function shootRay(o, d, maxD) {
 	const room = game.inside || o.x > 5000, walls = room ? raySolids(o, d, maxD) : rayGround(o, d, rayWalls(o, d, maxD)); let best = { t: walls, kind: 'world' };
 	if (!room) {
-		const s = HS.rayDrawn(o, d, best.t + .02); if (s && s.t < best.t + .02) { const q = s.key && fxi?.br.at(s.key, s.x, s.z); best = q ? { t: s.t, kind: 'prop', prop: q, normal: s.n } : { t: s.t, kind: 'world', normal: s.n }; }
+		const s = HS.rayDrawn(o, d, best.t + .02); if (s && s.t < best.t + .02) { const q = s.key && fxi?.br.place(s.key, s.m, s.o || 0, s.i); best = q ? { t: s.t, kind: 'prop', prop: q, normal: s.n } : { t: s.t, kind: 'world', normal: s.n }; }
 		for (const m of world.regions?.movers || []) if (m.obj?.visible && Math.hypot(m.x - o.x, m.z - o.z) < 160) { const h = HS.rayObject(m.obj, o, d, best.t); if (h) best = { t: h.t, kind: 'world', normal: h.n }; } // rides, turbines
 		for (const u of craft?.standing() || []) if (u.pos.distanceToSquared(o) < 4e4) { const h = HS.rayObject(u.obj, o, d, best.t); if (h) best = { t: h.t, kind: 'world', normal: h.n, unit: u }; }
 	}
@@ -2445,7 +2450,7 @@ const boomCtx = {
 	S, scene, camera, cars, npcs, game, keys, mouse, player: () => player, weapon: () => weapon(), get online() { return online; }, shootRay, normalAt: estimateNormal, groundY, floorY, blast, blastFx, hurtPlayer, killNPC, crime, aimRay, muzzle: muzzleWorld, toast, spark,
 	foes: () => foesNow(), hitFoe: (f, d) => hitFoe(f, d), // the raid boss, its weak points and guards, and the army
 	wall: (o, d, max) => raySolids(o, d, max), friendly: r => friendly(r), attack: () => guard.drop(), touch: () => isTouch, blood: bloodPuff,
-	flame: fireBlob, smoke, tone: sfxTone, thud: sfxThud, boom: sfxBoom, glass: p => sfxGlass(clamp(1 - p.distanceTo(camera.position) / 60, 0, .8)), shot: k => bombSfx[k]?.(), nuke: (p, w) => dev.nuke(p, w), hole: (p, w) => dev.hole(p, w), paper: (...a) => trips?.xmas.paper.burst(...a), snow: (p, ghost) => trips?.xmas.snow(p, ghost), wreck: (o, quiet) => { if (o.wrecked) return; guarded('explodeCar', () => explodeCar(o, quiet)); o.wrecked = true; }, breakAt: (p, r) => fxi.blast(p, r),
+	flame: fireBlob, smoke, tone: sfxTone, thud: sfxThud, boom: sfxBoom, glass: p => sfxGlass(clamp(1 - p.distanceTo(camera.position) / 60, 0, .8)), shot: k => bombSfx[k]?.(), nuke: (p, w) => dev.nuke(p, w), hole: (p, w) => dev.hole(p, w), paper: (...a) => trips?.xmas.paper.burst(...a), snow: (p, ghost) => trips?.xmas.snow(p, ghost), wreck: (o, quiet) => { if (o.wrecked) return; guarded('explodeCar', () => explodeCar(o, quiet)); o.wrecked = true; }, breakAt: (p, r) => { fxi.blast(p, r); if (r >= 60) fxi.ruin.wave(p, r * 3.6); }, wave: (p, r) => fxi.ruin.wave(p, r),
 	shake: v => { game.shake = Math.max(game.shake || 0, v); },
 	hold: (p, v) => puffs().puff(p, v, { size: 1, from: 1, life: Infinity, drag: 0, rise: 0, col: 0x4a4038 }), // a puff that devitems.js moves itself
 	knock: (n, dir, power, t = 2.6) => { MO.bodyHit(n, null, dir, power); if (n.hp > 0) n.fall = Math.max(n.fall, t); }, knockMe: (dir, power) => { MO.bodyHit(player, null, dir, power); knockPlayer(2.6); },
@@ -2704,6 +2709,13 @@ function waterShot(p, d) {
 	return true;
 }
 const _wp = new V3();
+// a house comes down on whoever is in it, on it or right beside it
+function crush(b) {
+	const under = (p, m = 0) => p.x > b.x0 - m && p.x < b.x1 + m && p.z > b.z0 - m && p.z < b.z1 + m && p.y < b.h + 3;
+	for (const n of npcs) if (!n.dead && !n.boss && under(n.pos)) { n.hp = 0; n.fallDir = 1; killNPC(n, false); }
+	for (const o of cars) if (!o.wrecked && !o.V.dev && !o.fly && under(o.pos, -.5)) { o.health = Math.max(0, o.health - (o.V.plate ? 5 : 70)); if (o !== player.car) o.shotByPlayer = false; }
+	if (!game.inside && !game.ride && under(player.pos)) { hurtPlayer(player.pos.y > 2.4 ? 25 : 55); if (!player.car) knockPlayer(2.6); }
+}
 // what an explosion looks and sounds like, also for the ones other players cause
 function blastFx(p, r) {
 	fxi.blast(p, r);
