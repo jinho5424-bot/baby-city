@@ -5,6 +5,8 @@ import { ST } from './mobs.js';
 import { world } from './world.js';
 import { WARBASE } from './land.js';
 import { painted } from './regions.js';
+import { PADS } from './land2.js';
+import { DEALERS, dealerSpot } from './america.js';
 
 const V3 = THREE.Vector3, TAU = Math.PI * 2;
 
@@ -71,14 +73,17 @@ export function createLocals(c, mobs) {
 		},
 		local(g, n, dt) {
 			dress(n, 'army'); for (const m of n.dressed) m.visible = !n.model.userData.rig; // the real soldiers wear their own cap
+			shoot(g, n, dt);
+		},
+	};
+	function shoot(g, n, dt) {
 		 if (!n.gun) c.npcGun(n); n.gun.visible = !n.dead; const m = n.mob, p = me(); n.aim = m.st & ST.AIM ? 1 : 0;
 			if (!n.aim || p.dead || g.meta.foe !== online.id) return;
 			const d = at().distanceTo(n.pos); if (d > 50 || (m.shootT = (m.shootT ?? .8 + Math.random()) - dt) > 0) return; m.shootT = 1 + Math.random() * 1.4;
 			const from = n.pos.clone().add(new V3(0, 1.4, 0)), to = at().clone().add(new V3((Math.random() - .5) * .8, 1 + Math.random() * .6, (Math.random() - .5) * .8)), dir = to.clone().sub(from).normalize(); if (c.raySolids(from, dir, d) < d - 1) return;
 			c.tracer(from, to); c.muzzleFlash(from.clone().addScaledVector(dir, .5), dir); c.sfxShot('rifle', Math.max(.2, 1 - d / 60), 'rifle', false, from);
 			if (Math.random() < (d < 12 ? .35 : .2)) { if (p.car) p.car.health = Math.max(5, p.car.health - 3); else c.hurtPlayer(5, true, from); }
-		},
-	};
+	}
 
 	// guards of the extension: the same soldiers, only walking up and down
 	const yard = { ...army, start(g) { g.meta = { t: 0, foe: 0 }; beats2().slice(0, c.isMobile || c.lite() ? 4 : 8).forEach((b, k) => { mobs.spawn(g, 3, b[0], b[1], { id: 70 + k }); }); } };
@@ -100,8 +105,33 @@ export function createLocals(c, mobs) {
 		},
 	};
 
+	// ---------------------------------------------------------------- the hideouts of the continent (america.js): guards who go for anybody they see
+	const black = s => ({ skin: c.MD.SKINS[s % 5], hair: '#14110e', shirt: ['#2a2c30', '#4a2a2a', '#3a3a28', '#26303a'][s % 4], pants: '#23252a', shoes: '#0e0f10' }), POST = [[-30, 34], [28, 30], [-14, 22], [12, 20], [-34, 2], [34, 6], [-20, -6], [22, -4], [4, 8], [-6, -2], [40, 40], [-42, 24]];
+	const gang = pad => { const cx = (pad.x0 + pad.x1) / 2, cz = (pad.z0 + pad.z1) / 2; return {
+		types: [{ hp: 120, corpse: 9000, twoHand: true, key: s => 'gang' + s % 4, look: black }],
+		start(g) { g.meta = { foe: 0 }; POST.slice(0, c.isMobile || c.lite() ? 8 : 12).forEach(([x, z], k) => mobs.spawn(g, 0, cx + x, cz + z, { id: 1 + k })); },
+		onHurt: army.onHurt, onMsg: army.onMsg, tick(g, dt) { if (mobs.mine(g) && g.meta.foe && (g.angry = (g.angry ?? 25) - dt) <= 0) { g.meta.foe = 0; g.sendT = 0; } },
+		think(g, n, dt) {
+			const m = n.mob; n.run = 0; n.aim = 0; const [h, d] = nearest(n, g.meta.foe || undefined);
+			if (h && d < (g.meta.foe ? 95 : 30)) {
+				if ((m.chk = (m.chk || 0) - dt) < 0) { m.chk = .6; m.clear = c.raySolids(new V3(n.pos.x, n.pos.y + 1.4, n.pos.z), new V3((h.pos.x - n.pos.x) / d, (h.pos.y - n.pos.y) / d, (h.pos.z - n.pos.z) / d), d) >= d - 1; if (m.clear) { g.meta.foe = h.id; g.angry = 25; } }
+				if (g.meta.foe) { if (d > 24 || !m.clear) { m.st = ST.RUN; n.run = 1; mobs.walk(n, h.pos.x + Math.sin(m.id * 2.4) * 6, h.pos.z + Math.cos(m.id * 2.4) * 6, 4.4, dt); } else { m.st = ST.AIM; n.k = 0; n.aim = 1; turn(n, Math.atan2(h.pos.x - n.pos.x, h.pos.z - n.pos.z), dt); } return; }
+			}
+			m.st = 0; const P = POST[m.id - 1], x = cx + P[0] + Math.sin(game.time * .13 + m.id) * 7, z = cz + P[1] + Math.cos(game.time * .11 + m.id) * 5; if (Math.hypot(x - n.pos.x, z - n.pos.z) > 1) mobs.walk(n, x, z, 1.4, dt); else n.k = 0;
+		},
+		local(g, n, dt) { n.dressed = []; shoot(g, n, dt); },
+	}; };
+	// ---------------------------------------------------------------- one shady person in every city
+	const shady = d => ({
+		types: [{ hp: 90, corpse: 9000, key: s => 'shady' + s % 3, look: s => ({ skin: c.MD.SKINS[s % 5], hair: '#14110e', shirt: ['#1e1e24', '#2e2436', '#24302a'][s % 3], pants: '#1c1d20', shoes: '#0e0f10' }) }],
+		start(g) { const q = dealerSpot(d); g.meta = {}; mobs.spawn(g, 0, q.x, q.z - .9, { id: 1 }); }, onHurt(g, n) { n.mob.scared = 20; return false; },
+		think(g, n, dt) { const m = n.mob, [h, dd] = nearest(n); n.k = 0; if (m.scared > 0 && h) { m.scared -= dt; m.st = ST.RUN; n.run = 1; mobs.walk(n, n.pos.x * 2 - h.pos.x, n.pos.z * 2 - h.pos.z, 5, dt); return; } m.st = 0; const q = dealerSpot(d); if (Math.hypot(q.x - n.pos.x, q.z - .9 - n.pos.z) > .6) mobs.walk(n, q.x, q.z - .9, 1.4, dt); else if (h && dd < 12) turn(n, Math.atan2(h.pos.x - n.pos.x, h.pos.z - n.pos.z), dt); },
+	});
+
 	// ---------------------------------------------------------------- open while somebody is near, closed when they leave
 	const places = [{ gid: 'army', kind: army, in: 90, out: 150, d: p => { const A = world.army; return Math.hypot(Math.max(A.x0 - p.x, 0, p.x - WARBASE[0]), Math.max(A.z0 - p.z, 0, p.z - A.z1)); } }, { gid: 'isle', kind: isle, in: 150, out: 210, d: p => Math.hypot(p.x - world.isle.x, p.z - world.isle.z) }, { gid: 'yard', kind: yard, in: 90, out: 150, d: p => { const [a, b, x, z] = WARBASE; return Math.hypot(Math.max(a - p.x, 0, p.x - x), Math.max(b - p.z, 0, p.z - z)); } }];
+	for (const pad of PADS) if (pad.raid) places.push({ gid: 'hide_' + pad.id, kind: gang(pad), in: 110, out: 190, d: p => Math.hypot(Math.max(pad.x0 - p.x, 0, p.x - pad.x1), Math.max(pad.z0 - p.z, 0, p.z - pad.z1)) });
+	for (const d of DEALERS) places.push({ gid: 'shady_' + d.city.id, kind: shady(d), in: 90, out: 130, d: p => { if (places.gone === d.city.id) return 1e9; const q = dealerSpot(d); return Math.hypot(p.x - q.x, p.z - q.z); } });
 	let tick = 0, drum = 0, beat = 0, chest = null;
 	function update(dt) {
 		const p = at();
@@ -118,5 +148,6 @@ export function createLocals(c, mobs) {
 	}
 	// everybody at the base goes after this player
 	function alarm(g) { if (mobs.mine(g)) army.onHurt(g, null, 0, online.id); else mobs.send(g, { t: 'spot' }); }
-	return { update, alarm, get army() { return places[0].g; }, get isle() { return places[1].g; } };
+	const place = id => places.find(q => q.gid === id)?.g;
+	return { hideout: id => place('hide_' + id), alarmAt(id) { const g = place('hide_' + id); if (g) alarm(g); }, dealerGone(id) { places.gone = id; const q = places.find(q => q.gid === 'shady_' + id); if (q.g) { mobs.close(q.g); q.g = null; } setTimeout(() => { places.gone = null; }, 9e5); }, update, alarm, get army() { return places[0].g; }, get isle() { return places[1].g; } };
 }

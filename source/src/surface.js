@@ -3,7 +3,7 @@
 // wheel tracks, old and repaired patches and a concrete gutter with drains; pavements get granite kerbs and the yellow blocks
 // with bumps that lead to a crossing. Where the streets run comes from land.js through two small lookup textures.
 import * as THREE from 'three';
-import { RX, RZ, SEGS, TOWN, ROAD, WALK, CURB, MAP } from './land.js';
+import { RX0 as RX, RZ0 as RZ, SEGS0 as SEGS, TOWN, ROAD, WALK, CURB, OLD as MAP } from './land.js'; // the old country's streets only; the continent draws its own
 
 const f = v => Number(v).toFixed(3);
 

@@ -128,10 +128,10 @@ export function buildDistricts(t) {
 			const top = Y0 + 62.4, r = 7.2, s = solid(T.x - r, T.z - r, T.x + r, T.z + r, top - CURB); s.par = 1; s.tops = [{ x0: T.x - 2.4, z0: T.z - 2.4, x1: T.x + 2.4, z1: T.z + 2.4, h: s.h + 6 }]; s.noProxy = true;
 			at(CY(8, 8, .3, 36), 'concrete', 0xc8c4ba, T.x, top - .15, T.z); at(CY(2.3, 2.5, 8, 20), 'concrete', 0xe8e6e0, T.x, top + 4, T.z); at(CY(1, 1.4, 14, 14), 'metal', 0xe8e8e8, T.x, top + 15, T.z); for (let i = 0; i < 4; i++) at(CY(.5 - i * .1, .6 - i * .1, 6, 10), 'solidPaint', i % 2 ? 0xf2f0ea : 0xd8402e, T.x, top + 25 + i * 6, T.z);
 			for (const o of [.5, 1.05]) { box('metal', T.x - r, top + o - .05, T.z - r, T.x + r, top + o, T.z - r + .06); box('metal', T.x - r, top + o - .05, T.z + r - .06, T.x + r, top + o, T.z + r); box('metal', T.x - r, top + o - .05, T.z - r, T.x - r + .06, top + o, T.z + r); box('metal', T.x + r - .06, top + o - .05, T.z - r, T.x + r, top + o, T.z + r); }
-			enterable({ name: '응애타워', type: 'shop', x0: T.x - 7, z0: T.z - 7, x1: T.x + 7, z1: T.z + 7, front: 0, floors: 1, fh: 3.2, roof: { x: T.x, y: top, z: T.z + 4.4, yaw: 0 } });
-			box('concrete', T.x - 3, Y0, T.z + 6, T.x + 3, Y0 + 3.4, T.z + 7.2, 0xf0eee8); door(T.x, T.z + 7.2, 0, Y0); sign('응애타워', T.x, Y0 + 4, T.z + 7.4, 0, 6, '#1d3a5a', '#ffffff');
+			enterable({ name: '응애산 타워', type: 'shop', x0: T.x - 7, z0: T.z - 7, x1: T.x + 7, z1: T.z + 7, front: 0, floors: 1, fh: 3.2, roof: { x: T.x, y: top, z: T.z + 4.4, yaw: 0 } });
+			box('concrete', T.x - 3, Y0, T.z + 6, T.x + 3, Y0 + 3.4, T.z + 7.2, 0xf0eee8); door(T.x, T.z + 7.2, 0, Y0); sign('응애산 타워', T.x, Y0 + 4, T.z + 7.4, 0, 6, '#1d3a5a', '#ffffff');
 			for (let k = 0; k < 14; k++) { const a = k / 14 * 6.283; addInst('bench', T.x + Math.cos(a) * 20, Y0 + .06, T.z + Math.sin(a) * 18, -a + H); }
-			t.landmark('응애타워', T.x, T.z + 20); stop(1030, 432, '응애산 입구');
+			t.landmark('응애산 타워', T.x, T.z + 20); stop(1030, 432, '응애산 입구');
 			t.board('응애산 드라이브 길', 1040, 3.2, 424, 0, 6, '#1d5a3a', '#ffffff');
 		},
 		// ------------------------------------------------------------ the palace
@@ -381,4 +381,5 @@ export function buildDistricts(t) {
 	for (const L of DISTRICTS) { setKind(L[0] === 'gas2' ? 'gas' : 'new_' + L[0]); D[L[0]](L); }
 	buildSights(t);
 	{ const dice = rndAt(); setKind('new_army'); buildWarbase({ ...t, kind, put, pave, line, fence, at, disc, ring, clut, stop, BX, CY, SP, wheels }); rndAt(dice); } // with its own throw of the dice: the rest of the country stays as it was
+	return { ...t, D, kind, put, pave, line, fence, wall, at, disc, ring, stop, grid, wood, trunk, hall, offset, jet, BX, CY, SP, CO }; // the continent builds with these too (blocks.js)
 }

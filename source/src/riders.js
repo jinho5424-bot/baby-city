@@ -3,7 +3,7 @@
 // take, and what happens when somebody on two small wheels is hit.
 // A rider is an ordinary pedestrian (npcs) with n.bike set: he can be shot, hit and heard like everyone else, and once he is
 // off the bike he is a pedestrian again. The bike is an ordinary Car with V.light, car.riders and ai.mode 'rider'.
-import { RX, RZ, ROAD, EDGES, onStreet, surf, SURF } from './world.js';
+import { RX, RZ, TOWN, ROAD, EDGES, onStreet, surf, SURF } from './world.js';
 
 const EDGE = 4.25, PAVE = 7.1; // distance from the middle of the road: along the kerb, on the pavement
 const KICKS = ['#16b364', '#7b3ff2', '#f4c20d', '#e8e8e8', '#ff5a36', '#1b1d22'], BIKES = ['#1f9d55', '#e9ecef', '#2a62b0', '#b3121a', '#20242a'];
@@ -192,7 +192,7 @@ export function createRiders(c) {
 		for (const q of c.poi()) {
 			if (used.length >= (c.isMobile ? 5 : 9)) break; if (!q || used.some(u => Math.hypot(u.x - q.x, u.z - q.z) < 45)) continue;
 			let best = null, bd = 60; // the nearest free piece of pavement along a street running north to south
-			for (const x of RX) for (const s of [-1, 1]) for (let t = -4; t <= 4; t++) { const px = x + s * (ROAD + 1.05), pz = q.z + t * 3.1, d = Math.hypot(px - q.x, pz - q.z); if (d < bd && d > 3 && surf(px, pz) === SURF.WALK && !RZ.some(z => Math.abs(z - pz) < 13) && pz > RZ[0] && pz < RZ.at(-1) && empty(px, pz) && empty(px, pz + 1)) { bd = d; best = { x: px, z: pz, s }; } }
+			for (const x of TOWN.RX) for (const s of [-1, 1]) for (let t = -4; t <= 4; t++) { const px = x + s * (ROAD + 1.05), pz = q.z + t * 3.1, d = Math.hypot(px - q.x, pz - q.z); if (d < bd && d > 3 && surf(px, pz) === SURF.WALK && !TOWN.RZ.some(z => Math.abs(z - pz) < 13) && pz > TOWN.RZ[0] && pz < 1400 && empty(px, pz) && empty(px, pz + 1)) { bd = d; best = { x: px, z: pz, s }; } }
 			if (!best) continue; used.push(q);
 			['kick', 'bicycle'].forEach((kind, i) => { const k = new c.Car(kind, kind === 'kick' ? '#16b364' : '#e9ecef', best.x, best.z + i, best.s * Math.PI / 2 + .12, {}); k.pos.y = c.groundY(k.pos.x, k.pos.z); k.hand = true; k.shared = true; k.sync(); });
 		}

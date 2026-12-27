@@ -14,7 +14,7 @@ const KIND = {
 	umbrella: { snap: 2, slow: .01, m: 8, r: .15, h: 2.6, mat: 'wood' },
 };
 // everything else that is drawn many times: how it breaks follows from what it is and how big it is
-const TREE = /^(tree|pine|fir|oak|palm|cherry|maple|ginkgo|birch|bamboo|cypress|willow|xtree)/, PLANT = /bush|flower|crop|cabbage|hedge|reed|grass|vine|scarecrow/, WOODEN = /wood|pallet|picnic|stall|crate|goods|barrel|bench|table|sign|board|fence|carton|parasol|tent|boat|log|hay|laundry|surf|cart$/, STONE = /grave|stone|rock|planter|pots|statue|lantern|wall|barrier|jar/, LITTER = /^(cup|can|bottle|paper|leaves)$/;
+const TREE = /^(tree|pine|w?fir|w?oak|palm|cherry|maple|ginkgo|birch|bamboo|cypress|willow|xtree)/, PLANT = /bush|flower|crop|cabbage|hedge|reed|grass|vine|scarecrow/, WOODEN = /wood|pallet|picnic|stall|crate|goods|barrel|bench|table|sign|board|fence|carton|parasol|tent|boat|log|hay|laundry|surf|cart$/, STONE = /grave|stone|rock|planter|pots|statue|lantern|wall|barrier|jar/, LITTER = /^(cup|can|bottle|paper|leaves)$/;
 function general(key, box) {
 	const k = key.replace('c:', ''), h = Math.max(.05, box.max.y - box.min.y), w = Math.max(box.max.x - box.min.x, box.max.z - box.min.z), size = Math.max(h, w), vol = h * (box.max.x - box.min.x) * (box.max.z - box.min.z);
 	if (TREE.test(k)) return { snap: 8, slow: .34, m: 700, r: .3, h, mat: 'wood', tree: true, hp: 14 };
@@ -30,17 +30,16 @@ export function createBreakables({ scene, fx, mobile, smoke, sound, player }) {
 	const grid = new Map(), props = [], bodies = [], jets = [], live = new Map(), down = new Set(); let tick = 0;
 	const MAX = mobile ? 12 : 28;
 	const cellOf = (x, z) => Math.floor(x / CELL) * 10000 + Math.floor(z / CELL);
-	for (const key in KIND) {
-		const list = world.instanced[key]; if (!list?.length) continue;
-		const g0 = list[0].geometry; // one part per prop is enough to know where they stand
-		for (const im of list) if (im.geometry === g0) for (let i = 0; i < im.count; i++) {
+	const register = (key, im, tile = null) => {
+		for (let i = 0; i < im.count; i++) {
 			const m = new THREE.Matrix4(); im.getMatrixAt(i, m);
-			const p = { key, K: KIND[key], m, x: m.elements[12], z: m.elements[14], broken: false, hp: 3 };
+			const p = { key, K: KIND[key], tile, m, x: m.elements[12], z: m.elements[14], broken: false, hp: 3 };
 			if (p.K.solid) p.solid = solidsNear(p.x, p.z, 1).find(s => s.kind === p.K.solid && Math.abs((s.x0 + s.x1) / 2 - p.x) < .06 && Math.abs((s.z0 + s.z1) / 2 - p.z) < .06);
 			if (!p.solid) p.solid = softNear(p.x, p.z, .2).find(s => s.src?.[0][0] === key && Math.abs(s.src[0][1][s.src[0][2] + 12] - p.x) < .02 && Math.abs(s.src[0][1][s.src[0][2] + 14] - p.z) < .02); // hydrants, parasols
 			props.push(p); const c = cellOf(p.x, p.z); if (!grid.has(c)) grid.set(c, []); grid.get(c).push(p);
 		}
-	}
+	};
+	for (const key in KIND) { const list = world.instanced[key]; if (list?.length) for (const im of list) if (im.geometry === list[0].geometry) register(key, im); } // one part per prop is enough to know where they stand
 	// ---- props that are only looked up when something hits them. n: the number in the clutter list (clutter.js)
 	const kinds = new Map(), sizeOf = key => {
 		let b = kinds.get(key); if (b) return b; b = new THREE.Box3(); const add = g => { if (!g.boundingBox) g.computeBoundingBox(); b.union(g.boundingBox); };
@@ -207,6 +206,13 @@ export function createBreakables({ scene, fx, mobile, smoke, sound, player }) {
 
 	const blow = (q, p, r, at) => { const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz), k = 14 * (1 - Math.min(1, d / r)) + 3; snap(q, new V3(dx / (d || 1) * k, 3, dz / (d || 1) * k), 14, at); };
 	const api = {
+		// a piece of the continent (continent.js) brings its props along, and takes them away again
+		adopt(im, tile) { const key = im.userData.propKey; (world.instanced[key] ||= []).push(im); if (KIND[key] && im.userData.first) register(key, im, tile); },
+		leave(tile) {
+			const L = [...down].filter(p => p.tile === tile || p.id && p.x >= tile.x0 && p.x <= tile.x1 && p.z >= tile.z0 && p.z <= tile.z1), gone = new Set(L); for (const p of L) restore(p);
+			for (let i = bodies.length - 1; i >= 0; i--) if (gone.has(bodies[i].p)) { scene.remove(bodies[i].o); bodies.splice(i, 1); }
+			for (let i = props.length - 1; i >= 0; i--) if (props[i].tile === tile) { const p = props[i], c = cellOf(p.x, p.z), l = grid.get(c), n = l ? l.indexOf(p) : -1; if (n >= 0) l.splice(n, 1); if (l && !l.length) grid.delete(c); props.splice(i, 1); }
+		},
 		props, bodies, down, broken: () => down.size, breakPane, paneAt, snap, place,
 		// the prop that a solid stands for
 		ofSolid(s) { if (s.kind === 'trunk' || s.src?.length) { if (s.src) for (const [k, a, o] of s.src) { const n = k.startsWith('c:') ? world.clutter.items[k.slice(2)].m.indexOf(a) : undefined, p = place(k, a, o, n < 0 ? undefined : n); if (p) return p; } else { let best = null; around({ x: (s.x0 + s.x1) / 2, y: 0, z: (s.z0 + s.z1) / 2 }, .5, (k, a, o, n) => { if (!best && sizeOf(k).K.tree) best = place(k, a, o, n); }); return best; } } return null; },

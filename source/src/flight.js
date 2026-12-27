@@ -57,7 +57,7 @@ export function createFlight(ctx) {
 	}
 	function turnBack(u, dt) {
 		if (inSpace(u.pos.x)) { u.back = false; return; }
-		const dx = (MAP.x0 + MAP.x1) / 2 - u.pos.x, dz = (MAP.z0 + MAP.z1) / 2 - u.pos.z;
+		const cx = clamp(u.pos.x, MAP.x0 + 2600, MAP.x1 - 2600), cz = clamp(u.pos.z, MAP.z0 + 1200, MAP.z1 - 2600), dx = cx - u.pos.x, dz = cz - u.pos.z; // measured from the land, not from its middle: the country is long
 		if (Math.hypot(dx, dz) < (u.D.range || RANGE)) { u.back = false; return; }
 		if (!u.back) { u.back = true; ctx.toast('마을에서 너무 멀어졌어요 · 마을 쪽으로 돌아갑니다'); }
 		u.aimA += wrapA(Math.atan2(dx, dz) - u.aimA) * ease(4, dt);

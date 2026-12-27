@@ -2,7 +2,8 @@
 // The body itself is posed in motion.js (s.swim). The land's outline is asked for in offshore() only.
 import * as THREE from 'three';
 import { world, floorY } from './world.js';
-import { NORTH, SOUTH, BEACH, SURF, surf, groundY } from './land.js';
+import { NORTH, SOUTH, BEACH, SURF, surf, groundY, south } from './land.js';
+import { coast } from './land2.js';
 
 const V3 = THREE.Vector3, clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
 export const WATER_Y = -.45;
@@ -16,8 +17,9 @@ export function offshore(x, z, y) {
 	if (!world.island || x > 5000) return -99; // far east lie the rooms behind the doors
 	const s = surf(x, z);
 	if (s === SURF.PATCH) { const g = groundY(x, z); return g > -.13 ? -99 : (-.13 - g) / .157; } // lake and islet: the depth decides, see bedY
+	if (s === SURF.PIER && south(x, z)) return y === undefined || y > -.2 ? -99 : -coast(x, z);
 	if (s === SURF.BRIDGE && (y === undefined || y > groundY(x, z) - 1.6) || s === SURF.LAND || s === SURF.ROAD || s === SURF.WALK) return -99;
-	return Math.min(past(NORTH, x, z), past(SOUTH, x, z));
+	return Math.min(past(NORTH, x, z), past(SOUTH, x, z), z > 1900 ? Math.max(0, -coast(x, z) - 28) : 1e4); // the continent's shore lies about 28 m further out than its first dry metre
 }
 export const inWater = (x, z, y) => offshore(x, z, y) > 2.1;
 // the sand under foot; 0 on dry ground, as groundY

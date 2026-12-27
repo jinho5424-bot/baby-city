@@ -8,7 +8,7 @@
 // Nobody loses anything here: owned cars and things are never touched, and all of it is gone when the raid is over.
 import * as THREE from 'three';
 import { solidsNear, groundY, raySolids } from './world.js';
-import { NODES, RX, RZ, neighbors } from './land.js';
+import { NODES0 as NODES, RX, RZ, neighbors } from './land.js';
 import { FORT, makeGuardKit, createRaidFx } from './bosskit.js';
 import { RAY } from './boss2.js';
 import { WYRM } from './boss3.js';

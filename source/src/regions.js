@@ -5,8 +5,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as T from './tex.js';
 import * as MD from './models.js';
-import { RX, RZ, ROAD, WALK, CURB, SEGS, NODES, neighbors, nextNode, BRIDGES, bridgeY, NORTH, SOUTH, BEACH, PATCHES, MAP, SURF, surf, setPier, inTown, DISTRICTS, landNoise } from './land.js';
+import { RX, RZ, ROAD, WALK, CURB, SEGS0 as SEGS, NODES0 as NODES, neighbors, nextNode, BRIDGES, bridgeY, NORTH, SOUTH, BEACH, PATCHES, OLD as MAP, SURF, surf, setPier, inTown, DISTRICTS, landNoise } from './land.js';
 import { buildDistricts } from './districts.js';
+import { blockKinds } from './blocks.js';
 
 const V3 = THREE.Vector3;
 const YEL = 0xe8b923, WHT = 0xeeeeea;
@@ -60,10 +61,10 @@ function materials(M, night) {
 	M.thatch = std({ map: M.woodProp.map, roughness: 1, vertexColors: true, side: THREE.DoubleSide });
 	M.poly = std({ roughness: .3, transparent: true, opacity: .5, vertexColors: true, side: THREE.DoubleSide, depthWrite: false }); // greenhouse film
 	// layers of paint on the flat ground, each a step nearer than the one below: field, then court / track / slab, then lines
-	const layer = (k, map, normalMap, n) => { M[k] = std({ map, normalMap, color: k === 'field' || k === 'slab' ? 0xbcbcb4 : 0xffffff, roughness: .93, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -4 * n }); };
+	const layer = (k, map, normalMap, n) => { M[k] = std({ map, normalMap, color: k === 'field' || k === 'slab' || k === 'base' || k === 'floor' ? 0xbcbcb4 : 0xffffff, roughness: .93, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -4 * n }); };
 	const grey = tiled(canvas(512, 512, (g, w) => { g.drawImage(gr.map.image, 0, 0, w, w); const d = g.getImageData(0, 0, w, w), p = d.data; let sum = 0; for (let i = 0; i < p.length; i += 4) { p[i] = p[i + 1] = p[i + 2] = p[i] * .3 + p[i + 1] * .59 + p[i + 2] * .11; sum += p[i]; } const k = 205 / (sum / (p.length / 4)); for (let i = 0; i < p.length; i += 4) p[i] = p[i + 1] = p[i + 2] = Math.min(255, p[i] * k * .6 + 205 * .4); g.putImageData(d, 0, 0); })); // grass without its colour, so a field can be any colour
 	M.earth = std({ map: grey, color: 0xbcbcb4, normalMap: gr.normalMap, roughness: .96, vertexColors: true });
-	layer('field', grey, gr.normalMap, 1); layer('track', M.road.map, M.road.normalMap, 2); layer('court', M.walk.map, M.walk.normalMap, 2); layer('slab', M.plaster.map, M.plaster.normalMap, 2); layer('line', null, null, 3);
+	layer('floor', M.plaster.map, M.plaster.normalMap, .25); layer('base', M.plaster.map, M.plaster.normalMap, .5); layer('field', grey, gr.normalMap, 1); layer('track', M.road.map, M.road.normalMap, 2); layer('court', M.walk.map, M.walk.normalMap, 2); layer('slab', M.plaster.map, M.plaster.normalMap, 2); layer('line', null, null, 3);
 	takesPart(M.earth, 'GRASS', 2); takesPart(M.field, 'GRASS', 2);
 	M.pond = std({ color: 0x24505c, roughness: .06, metalness: .2, vertexColors: true });
 }
@@ -232,8 +233,9 @@ export function buildRegions(tools) {
 	mats.oak = new THREE.MeshStandardMaterial({ map: leafCard(1), alphaTest: .5, side: THREE.DoubleSide, roughness: .95 });
 	mats.vc = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8, side: THREE.DoubleSide });
 	kinds.fir = { fir: cardGeo(6.4, 10) }; kinds.oak = { oak: cardGeo(7.5, 7.5) };
-	buildDistricts({ ...tools, board, box, flat, ribbon, movers, later, kinds, mats, hide, painted, canvas, tiled, rnd, landmark, pier: setPier });
+	const kit = buildDistricts({ ...tools, board, box, flat, ribbon, movers, later, kinds, mats, hide, painted, canvas, tiled, rnd, landmark, pier: setPier });
 
+	blockKinds(kit); box('concrete', 1640, -3, 1939, 1780, CURB - .04, 2010, 0xb4b0a6, 5); // the bank under the road to the continent
 	for (const [kind, name, x0, z0, x1, z1] of DISTRICTS) if (!['drill', 'tower', 'villas', 'gas2'].includes(kind)) world.labels.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, name, big: x1 - x0 > 150 });
 
 	// ---------------------------------------------------------------- the skyline: plain boxes that stand in for blocks too far away to draw
@@ -247,7 +249,7 @@ export function buildRegions(tools) {
 	for (const key in far) { const [ck, mat] = key.split('|'), [ix, iz] = ck.split(',').map(Number), m = new THREE.Mesh(mergeGeometries(far[key], false), M[mat]); m.userData.chunk = new V3(ix * 120 + 60, 0, iz * 120 + 60); m.userData.proxy = true; m.userData.static = true; m.visible = false; scene.add(m); }
 
 	return {
-		kinds, mats, hide, later,
+		kinds, mats, hide, later, kit,
 		update(t, dt, cam, inside) { if (inside) return; for (const m of movers) { if (m.off) { m.obj.visible = false; continue; } const d = Math.hypot(m.x - cam.x, m.z - cam.z), on = d < (m.r || 700); if (m.obj && m.obj.visible !== on) m.obj.visible = on; if (on) m.tick(t, dt, d); } },
 		movers,
 	};

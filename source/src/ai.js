@@ -1,7 +1,7 @@
 // Everyday brains: what people notice, how they decide, how they get around. Fighters are in squad.js, drivers in traffic.js.
 // Full thinking happens only near the camera; people further away run the same walk in bigger, rarer steps.
 import * as THREE from 'three';
-import { solidsNear, raySolids, groundY, RX, RZ, ROAD, nearestLine, walkable, surf, SURF } from './world.js';
+import { solidsNear, raySolids, groundY, streetsAt, ROAD, nearestLine, walkable, surf, SURF } from './world.js';
 import { settle } from './swim.js';
 import { createSquad } from './squad.js';
 import { createTraffic } from './traffic.js';
@@ -9,7 +9,7 @@ import { createTraffic } from './traffic.js';
 const V3 = THREE.Vector3, rand = Math.random;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
-const LINES_X = RX.flatMap(x => [x - ROAD - 1.6, x + ROAD + 1.6]), LINES_Z = RZ.flatMap(z => [z - ROAD - 1.6, z + ROAD + 1.6]);
+
 const KERB = ROAD + .55; // where people stop to wait for the lights
 
 export function createAI(c) {
@@ -145,7 +145,7 @@ export function createAI(c) {
 	}
 	// back onto the pavement network after moving freely
 	function rejoin(n) {
-		let best = 1e9;
+		let best = 1e9; const { LX: LINES_X, LZ: LINES_Z } = streetsAt(n.pos.x, n.pos.z);
 		for (const l of LINES_X) { const d = Math.abs(n.pos.x - l); if (d < best) { best = d; n.horiz = false; n.line = l; } }
 		for (const l of LINES_Z) { const d = Math.abs(n.pos.z - l); if (d < best) { best = d; n.horiz = true; n.line = l; } }
 		return best;
@@ -155,6 +155,7 @@ export function createAI(c) {
 
 	function walk(n, m, dt) {
 		const fleeing = n.flee > 0, side = n.horiz ? n.pos.z : n.pos.x;
+		const { RX, RZ, LX: LINES_X, LZ: LINES_Z } = streetsAt(n.pos.x, n.pos.z);
 		const lane = n.line + (n.robber || n.thief ? 0 : m.off + (n.dir > 0 ? .25 : -.25));
 		if (Math.abs(side - n.line) > 2.5) { // off the network: walk back to it first
 			if (Math.abs(side - n.line) > 12 || !m.back) { rejoin(n); m.back = true; }
@@ -254,7 +255,7 @@ export function createAI(c) {
 		if (r <= .12 || n.brolly || !calm || n.flee > 0) return;
 		if (m.act === 'walk' && !(m.dry > game.time)) {
 			m.dry = game.time + 20 + rand() * 25;
-			if (rand() < .4) { const roads = n.horiz ? RZ : RX, R = roads[nearestLine(roads, n.line)], s = Math.sign(n.line - R) || 1, tx = n.horiz ? n.pos.x : n.line + s * 1.9, tz = n.horiz ? n.line + s * 1.9 : n.pos.z;
+			if (rand() < .4) { const { RX, RZ } = streetsAt(n.pos.x, n.pos.z), roads = n.horiz ? RZ : RX, R = roads[nearestLine(roads, n.line)], s = Math.sign(n.line - R) || 1, tx = n.horiz ? n.pos.x : n.line + s * 1.9, tz = n.horiz ? n.line + s * 1.9 : n.pos.z;
 				if (walkable(tx, tz)) { m.sx = tx; m.sz = tz; m.fx = n.horiz ? n.pos.x : R; m.fz = n.horiz ? R : n.pos.z; setAct(n, 'shelter', 40 + rand() * 50); return; } }
 			m.hurry = game.time + 18; // no umbrella: walk fast
 		}

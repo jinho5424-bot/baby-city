@@ -48,7 +48,7 @@ export function createRuin(c) {
 		const D = s === SURF.BRIDGE ? .22 : clamp(rad * .36, .12, Math.max(.16, Math.min(3, base + .4))), rim = clamp(Math.min(rad * .13, D * .75), .05, .75) * (s === SURF.BRIDGE ? .5 : 1), o = rad * OUT;
 		const q = { x, z, R: rad, D, rim, t: 0, x0: x - o, x1: x + o, z0: z - o, z1: z + o, f: (a, b) => profile(q, Math.hypot(a - x, b - z)) };
 		q.cut = { ground: true, bodies: [wellBody(x, z, rad * .95, base - 4, base + 4)], box: carver.box(x - rad, base - 4, z - rad, x + rad, base + (s === SURF.PATCH ? 4 : 1.2), z + rad) };
-		carver.cut(q.cut, M => under.add(M.o.material.name)); relief.add(q); craters.push(q); q.mesh = bowl(q, ['road', 'walk', 'lot', 'track', 'court', 'slab', 'concrete'].some(k => under.has(k)), under.has('walk') || under.has('lot') || under.has('slab')); scene.add(q.mesh); return q;
+		carver.cut(q.cut, M => under.add(M.o.material.name)); relief.add(q); craters.push(q); q.mesh = bowl(q, ['road', 'walk', 'lot', 'track', 'court', 'slab', 'base', 'floor', 'concrete'].some(k => under.has(k)), under.has('walk') || under.has('lot') || under.has('slab')); scene.add(q.mesh); return q;
 	}
 	function bowl(q, hard, pale) {
 		dressUp(); const A = mobile ? 26 : 40, rings = [0, .18, .36, .52, .66, .78, .88, .96, 1.02, 1.1, 1.22, 1.4, 1.75, 2.1], P = [], N = [], U = [], C = [], I = [], seed = R() * 90;
