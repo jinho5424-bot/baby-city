@@ -6,29 +6,32 @@ const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), lerp = (a, b, t)
 const key = (t, k) => { if (t <= k[0]) return k[1]; for (let i = 2; i < k.length; i += 2) if (t < k[i]) return lerp(k[i - 1], k[i + 1], ease((t - k[i - 2]) / (k[i] - k[i - 2]))); return k[k.length - 1]; };
 
 // T: seconds for a reload with a round still in the chamber; E: extra when it was fired empty; fore: where the free hand rests;
-// mag: where it takes the magazine; down: which way that comes out; port: where cases fly out; charge: what the hand works at the end
+// knob: what it pulls or presses to chamber a round; mag: where it takes the magazine; down: which way that comes out; port: where cases fly out; charge: what the hand works at the end
 export const GUNS = {
 	pistol: { kind: 'mag', T: 1.35, E: .4, fore: [.012, -.045, .0], mag: [.0, -.12, -.045], down: [0, -.97, -.25], port: [-.016, .06, .015], stroke: .042, hold: true, charge: 'slide', drop: true, v: 360, drag: .0018, zero: 25, brass: [.0098, .019] },
-	heavy: { kind: 'mag', T: 1.5, E: .45, fore: [.014, -.05, -.02], mag: [0, -.12, -.03], down: [0, -.97, .2], port: [-.02, .065, .03], stroke: .05, hold: true, charge: 'slide', drop: true, v: 430, drag: .0016, zero: 25, brass: [.0125, .033] },
-	mp: { kind: 'mag', T: 1.5, E: .45, fore: [.012, -.045, .0], mag: [0, -.19, -.03], down: [0, -.98, .18], port: [-.018, .055, .03], stroke: .035, charge: 'slide', drop: true, v: 350, drag: .0018, zero: 25, brass: [.0098, .019] },
-	smg: { kind: 'mag', T: 1.75, E: .6, fore: [0, .012, .2], mag: [0, -.16, .065], down: [0, -.99, -.1], port: [-.024, .045, .02], stroke: .06, charge: 'left', v: 390, drag: .0017, zero: 50, brass: [.0098, .019] },
-	rifle: { kind: 'mag', T: 1.95, E: .45, fore: [0, .026, .27], mag: [0, -.15, .06], down: [0, -.98, -.15], port: [-.028, .045, .02], stroke: .06, hold: true, charge: 'catch', v: 900, drag: .00125, zero: 100, brass: [.0096, .045] },
-	ak: { kind: 'mag', T: 2.2, E: .7, fore: [0, .024, .27], mag: [0, -.15, .12], down: [0, -.9, .42], rock: .45, port: [-.028, .06, .04], stroke: .08, charge: 'over', v: 715, drag: .0014, zero: 100, brass: [.0115, .039] },
-	dmr: { kind: 'mag', T: 2.1, E: .5, fore: [0, .026, .28], mag: [0, -.15, .06], down: [0, -.98, -.15], port: [-.028, .045, .02], stroke: .07, hold: true, charge: 'catch', v: 830, drag: .0009, zero: 100, brass: [.012, .051] },
-	lmg: { kind: 'belt', T: 4.6, E: .5, fore: [0, .026, .27], mag: [.02, -.12, .04], down: [.25, -.95, 0], port: [-.03, .02, .03], stroke: .07, charge: 'over', v: 900, drag: .00125, zero: 100, brass: [.0096, .045] },
+	heavy: { knob: [.012, .058, -.04], kind: 'mag', T: 1.5, E: .45, fore: [.014, -.04, -.02], mag: [0, -.1, -.055], down: [0, -.96, -.26], port: [-.018, .035, -.01], stroke: .04, hold: true, charge: 'slide', drop: true, v: 430, drag: .0016, zero: 25, brass: [.0125, .033] },
+	mp: { knob: [.035, .062, .11], kind: 'mag', T: 1.5, E: .45, fore: [.012, -.045, -.02], mag: [0, -.055, .06], down: [0, -.95, .3], port: [-.012, .072, .05], stroke: .035, charge: 'left', drop: true, v: 350, drag: .0018, zero: 25, brass: [.0098, .019] },
+	smg: { knob: [.035, .105, .234], kind: 'mag', T: 1.75, E: .6, fore: [0, .055, .2], mag: [0, -.08, .11], down: [0, -.96, .28], port: [-.018, .06, .07], stroke: .06, charge: 'left', v: 390, drag: .0017, zero: 50, brass: [.0098, .019] },
+	rifle: { knob: [.04, .045, .09], kind: 'mag', T: 1.95, E: .45, fore: [0, .058, .27], mag: [0, -.08, .11], down: [0, -.985, .17], port: [-.02, .055, .12], stroke: .06, hold: true, charge: 'catch', v: 900, drag: .00125, zero: 100, brass: [.0096, .045] },
+	ak: { knob: [-.045, .065, .1], kind: 'mag', T: 2.2, E: .7, fore: [0, .042, .27], mag: [0, -.09, .15], down: [0, -.9, .42], rock: .45, port: [-.022, .058, .13], stroke: .08, charge: 'over', v: 715, drag: .0014, zero: 100, brass: [.0115, .039] },
+	dmr: { knob: [.04, .045, .1], kind: 'mag', T: 2.1, E: .5, fore: [0, .035, .29], mag: [0, -.07, .12], down: [0, -.99, .12], port: [-.02, .07, .1], stroke: .07, hold: true, charge: 'catch', v: 830, drag: .0009, zero: 100, brass: [.012, .051] },
+	lmg: { knob: [-.07, .08, .05], kind: 'belt', T: 4.6, E: .5, fore: [0, .02, .28], mag: [.03, -.09, .11], down: [.25, -.95, 0], port: [-.03, .045, .1], stroke: .07, charge: 'over', v: 900, drag: .00125, zero: 100, brass: [.0096, .045] },
 	sniper: { kind: 'mag', T: 2.4, E: .95, fore: [0, .0, .24], mag: [0, -.13, .04], down: [0, -1, 0], port: [-.022, .07, -.0], stroke: .075, act: 'bolt', cycle: 1.02, bolt: [-.066, .03, -.05], v: 840, drag: .0009, zero: 100, brass: [.012, .054] },
-	shotgun: { kind: 'shells', start: .42, each: .56, end: .34, E: .5, fore: [0, .014, .26], gate: [0, -.03, .06], port: [-.026, .04, .0], stroke: .09, act: 'pump', cycle: .56, v: 400, drag: .006, zero: 25, hull: true, brass: [.0203, .062] },
-	autoshotgun: { kind: 'shells', start: .42, each: .48, end: .3, E: .4, fore: [0, .022, .25], gate: [0, -.03, .06], port: [-.028, .05, .02], stroke: .07, hold: true, v: 400, drag: .006, zero: 25, hull: true, brass: [.0203, .062] },
-	dbshotgun: { kind: 'break', T: 2.4, E: 0, fore: [0, .02, .2], port: [0, .05, -.01], v: 390, drag: .007, zero: 25, hull: true, brass: [.0203, .062] },
-	revolver: { kind: 'cyl', T: 2.7, E: 0, fore: [.012, -.05, -.02], port: [.05, .03, -.01], v: 380, drag: .0017, zero: 25, brass: [.0105, .032] },
+	shotgun: { kind: 'shells', start: .42, each: .56, end: .34, E: .5, fore: [0, -.006, .35], gate: [0, -.03, .11], port: [-.02, .02, .1], stroke: .09, act: 'pump', cycle: .56, v: 400, drag: .006, zero: 25, hull: true, brass: [.0203, .062] },
+	autoshotgun: { knob: [-.04, .062, .15], kind: 'mag', T: 3.3, E: .6, fore: [0, .012, .44], mag: [0, -.07, .165], down: [0, -.95, .3], port: [-.022, .05, .15], stroke: .06, hold: true, charge: 'over', v: 400, drag: .006, zero: 25, hull: true, brass: [.0203, .062] },
+	dbshotgun: { lower: [0, -.075, .28], breech: [0, .085, .13], kind: 'break', T: 2.4, E: 0, fore: [0, -.008, .31], port: [0, .035, .1], v: 390, drag: .007, zero: 25, hull: true, brass: [.0203, .062] },
+	revolver: { kind: 'cyl', T: 2.7, E: 0, fore: [.012, -.045, -.03], port: [.05, .035, .02], v: 380, drag: .0017, zero: 25, brass: [.0105, .032] },
 	launcher40: { kind: 'drum', T: 3.4, E: 0, fore: [0, -.05, .34] },
-	rocket: { kind: 'rocket', T: 2.8, E: 0, fore: [0, .0, .1] },
+	rocket: { tip: [0, .068, .42], kind: 'rocket', T: 2.8, E: 0, fore: [0, .045, .19] },
 	nuke: { kind: 'rocket', T: 1, E: 0, fore: [0, .0, .1] },
 	gift: { kind: 'rocket', T: 1.7, E: 0, fore: [0, .0, .16] },
 	blackhole: { kind: 'rocket', T: 2, E: 0, fore: [0, .0, .16] },
 };
 export const spec = type => GUNS[type];
-const BELT = [.2, -.4, -.12]; // out of sight, towards the left hip
+// the fore-end of the guns measured on a real model, for the bodies in third person; the others keep the usual place (HOLD in motion.js)
+const MEASURED = new Set(['smg', 'rifle', 'ak', 'dmr', 'lmg', 'shotgun', 'autoshotgun', 'dbshotgun']);
+export const foreEnd = type => MEASURED.has(type) ? GUNS[type].fore : undefined;
+const SLIDE = [.012, .075, -.05], BELT = [.2, -.4, -.12]; // out of sight, towards the left hip
 
 // what moves, at one moment. x y z: the gun's place in view; pitch (muzzle up), roll (magazine well towards the left hand), yaw
 export const rest = (o, G) => { o.x = o.y = o.z = o.pitch = o.roll = o.yaw = 0; o.hx = G?.fore[0] || 0; o.hy = G?.fore[1] || 0; o.hz = G?.fore[2] || 0; o.belt = 0; o.magOut = 0; o.magRock = 0; o.magSeen = 1; o.magHand = 0; o.slide = o.boltUp = o.pump = o.open = o.eject = o.cover = 0; o.head = 1; o.held = ''; o.right = 0; o.busy = 0; o.reload = false; return o; };
@@ -53,9 +56,9 @@ export function sample(o, R) {
 		o.magRock = (G.rock || 0) * key(u, [.15, 0, .22, 1, .6, 1, .7, 0]);
 		if (R.empty) {
 			const a = T * .84, b = len - .22; if (G.hold) o.slide = 1;
-			if (G.charge === 'slide') { path2(o, t, a, [G.fore, [.012, .075, -.05], [.012, .075, -.05], G.fore], b); o.slide = G.hold ? +(t < a + (b - a) * .55) : key(t, [a, 0, lerp(a, b, .5), 1, lerp(a, b, .55), 1, lerp(a, b, .62), 0]); }
-			else if (G.charge === 'catch') { path2(o, t, a, [g, [.045, .02, -.01], [.036, .025, -.01], G.fore], b); o.slide = +(t < lerp(a, b, .55)); }
-			else if (G.charge === 'left' || G.charge === 'over') { const p = G.charge === 'left' ? [.05, .055, .02] : [-.05, .075, .07], q = [p[0], p[1], p[2] - G.stroke]; path2(o, t, a, [g, p, q, G.fore], b); o.slide = key(t, [lerp(a, b, .34), 0, lerp(a, b, .62), 1, lerp(a, b, .68), 1, lerp(a, b, .74), 0]); if (G.charge === 'over') o.roll += key(t, [a, 0, lerp(a, b, .3), -.75, lerp(a, b, .75), -.75, b, 0]); }
+			if (G.charge === 'slide') { path2(o, t, a, [G.fore, G.knob || SLIDE, G.knob || SLIDE, G.fore], b); o.slide = G.hold ? +(t < a + (b - a) * .55) : key(t, [a, 0, lerp(a, b, .5), 1, lerp(a, b, .55), 1, lerp(a, b, .62), 0]); }
+			else if (G.charge === 'catch') { path2(o, t, a, [g, off(G.knob, [1, 0, 0], .008), G.knob, G.fore], b); o.slide = +(t < lerp(a, b, .55)); }
+			else if (G.charge === 'left' || G.charge === 'over') { const p = G.knob, q = [p[0], p[1], p[2] - G.stroke]; path2(o, t, a, [g, p, q, G.fore], b); o.slide = key(t, [lerp(a, b, .34), 0, lerp(a, b, .62), 1, lerp(a, b, .68), 1, lerp(a, b, .74), 0]); if (G.charge === 'over') o.roll += key(t, [a, 0, lerp(a, b, .3), -.75, lerp(a, b, .75), -.75, b, 0]); }
 			else if (G.act === 'bolt') cycle(o, G, t - T);
 		}
 	} else if (G.kind === 'belt') {
@@ -63,7 +66,7 @@ export function sample(o, R) {
 		const top = [.02, .12, -.05], g = G.mag, lid = [.03, .17, -.02];
 		path(o, u, [0, G.fore, .09, top, .15, lid, .22, g, .26, g, .32, off(g, G.down, .16), .4, 'belt', .48, 'belt', .58, off(g, G.down, .16), .64, g, .7, [.05, .06, .05], .78, [.03, .075, .05], .83, lid, .88, top, .92, top, 1, G.fore]);
 		o.cover = key(u, [.09, 0, .16, 1, .83, 1, .88, 0]); o.magSeen = +(u < .4 || u > .48); o.magHand = u > .26 && u < .64 ? 1 : 0; o.y += key(u, [.86, 0, .885, -.02, .93, 0]);
-		if (R.empty) { const a = T * .94, b = len - .1; path2(o, t, a, [top, [-.05, .07, .0], [-.05, .07, -.07], G.fore], b); o.slide = key(t, [lerp(a, b, .34), 0, lerp(a, b, .62), 1, lerp(a, b, .7), 1, lerp(a, b, .78), 0]); }
+		if (R.empty) { const a = T * .94, b = len - .1; path2(o, t, a, [top, G.knob, off(G.knob, [0, 0, -1], G.stroke), G.fore], b); o.slide = key(t, [lerp(a, b, .34), 0, lerp(a, b, .62), 1, lerp(a, b, .7), 1, lerp(a, b, .78), 0]); }
 	} else if (G.kind === 'shells') {
 		const k = key(t, [0, 0, G.start * .8, 1, len - G.end, 1, len, 0]); o.busy = k; o.pitch = k * .2; o.roll = k * .8; o.y = k * .115; o.x = -k * .04;
 		const s = (t - G.start) / G.each, i = Math.floor(s), f = s - i;
@@ -80,13 +83,13 @@ export function sample(o, R) {
 		o.held = u > .5 && u < .755 ? 'loader' : '';
 	} else if (G.kind === 'break') {
 		const u = t / G.T, k = key(u, [0, 0, .1, 1, .88, 1, 1, 0]); o.busy = k; o.pitch = k * .1; o.roll = k * .22; o.y = k * .05 + key(u, [.8, 0, .86, .03, .94, 0]); o.x = -k * .04;
-		o.open = key(u, [.08, 0, .2, 1, .78, 1, .86, 0]); const b = [0, .06, -.07], F = G.fore, L = [0, -.09, .16];
+		o.open = key(u, [.08, 0, .2, 1, .78, 1, .86, 0]); const b = G.breech, F = G.fore, L = G.lower;
 		path(o, u, [0, F, .1, F, .2, L, .28, L, .42, 'belt', .48, 'belt', .62, b, .68, off(b, [0, -.3, 1], .045), .72, b, .78, L, .86, F, 1, F]); o.held = u > .46 && u < .685 ? 'pair' : '';
 	} else if (G.kind === 'drum') {
 		const u = t / G.T, k = key(u, [0, 0, .1, 1, .9, 1, 1, 0]); o.busy = k; o.pitch = k * .15; o.roll = k * .45; o.y = k * .05; o.x = -k * .04; o.open = key(u, [.07, 0, .14, 1, .84, 1, .9, 0]);
 		const s = (u - .16) / .22, i = Math.floor(s), f = s - i, b = [.08, .04, .0]; if (u < .16) path(o, u / .16, [0, G.fore, .4, [.08, .03, .12], 1, 'belt']); else if (i < 3) { path(o, f, [0, 'belt', .15, 'belt', .65, b, .8, off(b, [0, 0, 1], .05), 1, i === 2 ? [.085, .03, .12] : 'belt']); o.held = f > .12 && f < .8 ? 'grenade' : ''; } else path(o, (u - .82) / .18, [0, [.085, .03, .12], .45, [.06, .03, .12], 1, G.fore]);
 	} else if (G.kind === 'rocket') {
-		const u = t / G.T, k = key(u, [0, 0, .14, 1, .86, 1, 1, 0]), tip = [0, .06, .72]; o.busy = k; o.pitch = k * .1; o.yaw = k * .55; o.y = -k * .02; o.x = -k * .06; o.z = k * .18;
+		const u = t / G.T, k = key(u, [0, 0, .14, 1, .86, 1, 1, 0]), tip = G.tip || [0, .06, .72]; o.busy = k; o.pitch = k * .1; o.yaw = k * .55; o.y = -k * .02; o.x = -k * .06; o.z = k * .18;
 		path(o, u, [0, G.fore, .3, 'belt', .42, 'belt', .64, tip, .78, off(tip, [0, 0, -1], .06), .84, off(tip, [0, 0, -1], .06), 1, G.fore]); o.head = u > .4 ? 1 : 0; o.magOut = key(u, [.42, .5, .64, .1, .78, 0]);
 	}
 	return o;
