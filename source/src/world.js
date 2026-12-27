@@ -188,6 +188,7 @@ export async function buildWorld(scene, env) {
 	const M = makeMaterials(env.light); M.shopIn = shopInside(env.night);
 	const B = new Batch(); await env.rest?.();
 	const night = env.night; // {value}
+	let winGap = null, doorAt = null; // no windows here: something stands in front of the wall, or there is a door one walks through
 	const winFrames = [], winGlass = [], winLit = [], winKind = [];
 	const inst = {}; // instanced props: key -> [matrix]
 	const addInst = (key, x, y, z, ry = 0, s = 1) => {
@@ -316,6 +317,7 @@ export async function buildWorld(scene, env) {
 					winFrames.push(m); winGlass.push(m); winKind.push(winStyle | (f === 0 && winBars ? 4 : 0));
 					const on = rnd() < lit;
 					winLit.push(on ? new THREE.Color().setHSL(.09 + rnd() * .04, .6, .45 + rnd() * .2) : new THREE.Color(0, 0, 0));
+					if (f === 0 && doorAt && Math.hypot(x - doorAt[0], z - doorAt[1]) < 1 || winGap && x > winGap.x0 && x < winGap.x1 && z > winGap.z0 && z < winGap.z1) for (const q of [winFrames, winGlass, winKind, winLit]) q.pop();
 				}
 			}
 		});
@@ -399,7 +401,7 @@ export async function buildWorld(scene, env) {
 	function sign(text, x, y, z, ry, w = 6, bg = '#1d2a2a', fg = '#f4e7c0', shop = false) {
 		signs.push({ text, x, y, z, ry, w, bg, fg, shop });
 	}
-	function building({ x0, z0, x1, z1, floors = 2, mat = 'plaster', color, roof = 'flat', front = 0, shop = null, awning = null, fh = 3.2, lit = .35, kind = 'building', roofColor, name = null, type = null, hut = true, skin = null }) {
+	function building({ x0, z0, x1, z1, floors = 2, mat = 'plaster', color, roof = 'flat', front = 0, shop = null, awning = null, fh = 3.2, lit = .35, kind = 'building', roofColor, name = null, type = null, hut = true, skin = null, noDoor = false }) {
 		const h = floors * fh, y0 = CURB;
 		color ??= pick(LOOK[lotKind]?.walls || facadeColors);
 		const D = dress({ x0, z0, x1, z1, floors, mat, color, kind: lotKind, gable: roof !== 'flat', skin, shop }); ({ mat, color } = D); winStyle = D.frame; winBars = D.barred; skin ||= D.skin;
@@ -411,7 +413,7 @@ export async function buildWorld(scene, env) {
 		// base plinth
 		B.add('concrete', boxAt(x0 - .05, y0 - .2, z0 - .05, x1 + .05, y0 + .45, z1 + .05, 2), 0x8f8a82);
 		const sol = solid(x0, z0, x1, z1, h, kind); sol.box = true; // its walls are its box: no outline to look for
-		sol.skin = skin; sol.tint = color; if (!skin || D.skin) windowsOn(x0, z0, x1, z1, y0, floors, fh, shop ? front : null, lit, !!skin);
+		sol.skin = skin; sol.tint = color; doorAt = shop ? null : [[(x0 + x1) / 2, z1], [(x0 + x1) / 2, z0], [x1, (z0 + z1) / 2], [x0, (z0 + z1) / 2]][front]; if (!skin || D.skin) windowsOn(x0, z0, x1, z1, y0, floors, fh, shop ? front : null, lit, !!skin); doorAt = null;
 		if (roof === 'flat') flatRoof(x0, z0, x1, z1, y0 + h, sol, hut); else gableRoof(x0, z0, x1, z1, y0 + h, roofColor ?? pick([0x8a4a3a, 0x5b5e66, 0x7a5a3a, 0x3f5560]), sol, mat, color);
 		// front door on chosen face
 		const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
@@ -454,7 +456,7 @@ export async function buildWorld(scene, env) {
 			{ // lamps on bent arms over the sign
 				const w = Math.min(len - 2, 9), n = Math.max(2, Math.round(w / 2.4)), y = y0 + 4.02 + w * .1; for (let k = 0; k < n; k++) { const o = (k + .5) / n * w - w / 2; for (const [ww, hh, d, key, c, up, out] of [[.03, .03, .62, 'metal', 0x2a2c2e, .2, .48], [.24, .05, .09, 'metal', 0x2a2c2e, .185, .78], [.2, .012, .06, 'sign', 0xfff0c8, .155, .78]]) { const g = new THREE.BoxGeometry(ww, hh, d); g.rotateY(fr[2]); g.translate(fr[0] + along[0] * o + nx * out, y + up, fr[1] + along[1] * o + nz * out); B.add(key, g.ni(), c); } }
 			}
-		} else door(fr[0] + nx * .01, fr[1] + nz * .01, fr[2]);
+		} else if (!noDoor) door(fr[0] + nx * .01, fr[1] + nz * .01, fr[2]);
 		return { door: new THREE.Vector3(fr[0] + nx * 2.2, 0, fr[1] + nz * 2.2), h, shopName: shop, rec };
 	}
 	function lotSurface(L, type, c) {
@@ -740,10 +742,15 @@ export async function buildWorld(scene, env) {
 			}
 			case 'church': {
 				lotSurface(L, 'grass');
-				building({ x0: L.x0 + 10, z0: L.z0 + 4, x1: L.x0 + 26, z1: L.z0 + 26, floors: 2, fh: 5, color: '#e9e3d6', roof: 'gable', roofColor: 0x5a3a2a, front: 0, lit: .5, name: '성당', type: 'church' });
-				const tx = L.x0 + 18, tz = L.z0 + 27.5;
-				world.buildings.at(-1).door.z = tz + 3.5; door(tx, tz + 2.21, 0); // the bell tower stands in front of the nave
-				B.add('plaster', boxAt(tx - 2.2, CURB, tz - 2.2, tx + 2.2, CURB + 20, tz + 2.2, 4), 0xe9e3d6); solid(tx - 2.2, tz - 2.2, tx + 2.2, tz + 2.2, 20);
+				winGap = { x0: L.x0 + 15.2, x1: L.x0 + 20.8, z0: L.z0 + 25, z1: L.z0 + 27 };
+				building({ x0: L.x0 + 10, z0: L.z0 + 4, x1: L.x0 + 26, z1: L.z0 + 26, floors: 2, fh: 5, color: '#e9e3d6', roof: 'gable', roofColor: 0x5a3a2a, front: 0, lit: .5, name: '성당', type: 'church', noDoor: true });
+				winGap = null; const tx = L.x0 + 18, tz = L.z0 + 27.5;
+				world.buildings.at(-1).door.z = tz + 3.5; world.buildings.at(-1).deep = 3.7; door(tx, tz + 2.21, 0); // the bell tower stands in front of the nave
+				{ // open towards the nave: one walks in under the bells (doors.js)
+					const foot = boxAt(tx - 2.2, CURB, tz - 2.2, tx + 2.2, CURB + 9.9, tz + 2.2, 4), N = foot.attributes.normal, P = foot.attributes.position; for (let i = 0; i < P.count; i++) if (N.getZ(i) < -.5) P.setXYZ(i, tx, CURB + 9, tz);
+					B.add('plaster', foot, 0xe9e3d6); B.add('plaster', boxAt(tx - 2.2, CURB + 9.9, tz - 2.2, tx + 2.2, CURB + 20, tz + 2.2, 4), 0xe9e3d6);
+				}
+				 solid(tx - 2.2, tz - 2.2, tx + 2.2, tz + 2.2, 20);
 				const sp = new THREE.ConeGeometry(2.9, 9, 4); sp.rotateY(Math.PI / 4); sp.translate(tx, CURB + 24.5, tz); B.add('roof', worldUV(sp.ni(), 2), 0x5a3a2a);
 				B.add('metal', boxAt(tx - .08, CURB + 29, tz - .08, tx + .08, CURB + 31.5, tz + .08), 0xd4b56a); B.add('metal', boxAt(tx - .7, CURB + 30.4, tz - .08, tx + .7, CURB + 30.6, tz + .08), 0xd4b56a);
 				for (let k = 0; k < 6; k++) tree(L.x0 + 3 + (k % 2) * 34, L.z0 + 6 + (k >> 1) * 9, .9);

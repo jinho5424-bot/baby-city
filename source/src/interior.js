@@ -174,10 +174,10 @@ export function shell(g, { cx, w, d, h, R, wall, floor, floorColor, solids, lamp
 	return { own, *steps() { for (const j of jobs) { yield* j(); yield; } }, relight(q) { slowly = false; const L = shine(q); for (const o of made) { paint(o.geometry, L); o.geometry.attributes.color.needsUpdate = true; } if (bounce) { paint(ce.geometry, ceilOf(L)); ce.geometry.attributes.color.needsUpdate = true; } } }; // after furniture was moved
 }
 // rails, slats and skirting that go with it
-export function trim(k, R, w, d, h, { door = 0, frontLow = .8 } = {}) {
+export function trim(k, R, w, d, h, { door = 0, at = 0, frontLow = .8 } = {}) { // at: where the door is, from the middle
 	const base = R.ceil === 'raw' ? 'black' : R.dado?.[0] === 'wood' ? 'dark' : 'white';
 	const run = (x, z, l, ry, y, hh, t, m) => k.add(m, box(l, hh, t, .004), x, y, z, 0, ry);
-	run(0, d / 2 - .012, w, 0, .05, .1, .024, base); run(-w / 2 + .012, 0, d, H, .05, .1, .024, base); run(w / 2 - .012, 0, d, H, .05, .1, .024, base); const a = w / 2 - door; for (const s of door ? [-1, 1] : [0]) run(s * (door + a / 2), -d / 2 + .012, s ? a : w, 0, .05, .1, .024, base);
+	run(0, d / 2 - .012, w, 0, .05, .1, .024, base); run(-w / 2 + .012, 0, d, H, .05, .1, .024, base); run(w / 2 - .012, 0, d, H, .05, .1, .024, base); const a = w / 2 - door; for (const s of door ? [-1, 1] : [0]) run(s * (door + a / 2) + (s ? at / 2 : 0), -d / 2 + .012, s ? a - s * at : w, 0, .05, .1, .024, base);
 	if (!R.dado) return; const [kind, dh, c] = R.dado, m = kind === 'wood' ? 'dark' : kind === 'tile' ? 'white' : 'gloss:' + c;
 	run(0, d / 2 - .017, w, 0, dh, .045, .034, m); run(-w / 2 + .017, 0, d, H, dh, .045, .034, m); run(w / 2 - .017, 0, d, H, dh, .045, .034, m); const f = Math.min(dh, frontLow - .03); for (const s of door ? [-1, 1] : [0]) run(s * (door + a / 2), -d / 2 + .017, s ? a : w, 0, f, .045, .034, m);
 	if (kind === 'wood') for (const s of [-1, 1]) for (let z = -d / 2 + .3; z < d / 2; z += .6) k.add('dye:' + c, slab(.014, dh - .1, .05), s * (w / 2 - .016), dh / 2 + .03, z);

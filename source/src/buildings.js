@@ -91,6 +91,7 @@ const SERVE = { store: '물건 고르기', food: '주문하기', clothes: '옷 �
 const USABLE = { sofa: '앉아서 쉬기', chair: '앉아서 쉬기', tv: 'TV 켜기·끄기', bench: '운동하기', mic: '노래하기', piano: '연주하기', loungeset: '앉아서 쉬기', classicset: '앉아서 쉬기', lounge: '앉아서 쉬기', classic: '앉아서 쉬기', classicchair: '앉아서 쉬기' };
 const FACE = new Set(['sofa', 'chair', 'lounge', 'loungeset', 'classicset', 'desk', 'steeldesk', 'gunwall', 'tvwall', 'washers', 'fridge', 'arcade', 'gamedesk']); // turned towards the aisle where that fits
 
+const WALL = .4; // between the street and the room, as in doors.js
 const HALL = 1.08, GAP = 1.1; // corridor floors: half the width of the corridor, and the doorways
 export function createBuildings(ctx, home) {
 	const { game, S, pressed, toast, scene } = ctx;
@@ -105,7 +106,7 @@ export function createBuildings(ctx, home) {
 		const floors = plan(b), N = floors.length; n0 = clamp(n0, 1, N);
 		const seed = seedOf(b, n0), up = n0 > 1, spec = floors[n0 - 1];
 		const kind = up ? (spec.piano ? 'music' : spec.kind) : trade(b), R = TRADES[kind], along = b.front < 2, slim = b.upper && n0 > b.upper.from ? b.upper.inset * 2 : 0;
-		const w = clamp((along ? b.x1 - b.x0 : b.z1 - b.z0) - .8 - slim, 7, R.grand ? 28 : 20), d = clamp((along ? b.z1 - b.z0 : b.x1 - b.x0) - .8 - slim, 7, R.grand ? 20 : 14), h = !up && vaultOf(b) ? Math.max(R.h || 0, 4.4) : R.h || 3.2;
+		const low = v => v > 6 ? Math.min(7, v) : 7, w = clamp((along ? b.x1 - b.x0 : b.z1 - b.z0) - .8 - slim, 7, R.grand ? 28 : 20), d = clamp((along ? b.z1 - b.z0 : b.x1 - b.x0) - .8 - slim, low((along ? b.z1 - b.z0 : b.x1 - b.x0) - .8 - slim), R.grand ? 20 : 14), h = !up && vaultOf(b) ? Math.max(R.h || 0, 4.4) : R.h || 3.2;
 		const g = new THREE.Group(), k = kit(), solids = [], objs = [], own = [];
 		room = { b, kind, R, w, d, h, group: g, objs, own, cars: [], people: [], staff: null, n: n0, N, stair: { x: CX + w / 2 - 1.2, z: d / 2 }, lift: N > 3 ? { x: CX + w / 2 - 2.75, z: d / 2 } : null, counter: null, stale: true };
 		openSurfaces(); const guests = room.crowd = new THREE.Group(); g.add(guests); // whoever stands in it moves with the room
@@ -120,11 +121,11 @@ export function createBuildings(ctx, home) {
 			for (const [a, c, W, H] of [[0, ph / 2, pw + .12, .06], [0, -ph / 2, pw + .12, .06], [-pw / 2, 0, .06, ph], [pw / 2, 0, .06, ph], [0, 0, .035, ph]]) k.add(FR, box(W, H, .08, .006), x + a, y + c, zf + .035);
 			k.add(R.dado?.[0] === 'wood' ? 'dark' : 'marble', box(pw + .2, .035, .13, .006), x, y - ph / 2 - .035, zf + .065); dressWindow(k, R, x, y, pw, ph, zf, n);
 		};
-		const big = R.grand && !up, SHUT = big ? 2.4 : 1.66, TOP = big ? 3.1 : 2.32, hw = big ? 1.18 : .8, lift = TOP - 2.32, BAR = big ? 'gold' : 'metal', POST = big ? 'gold' : 'black'; // the opening of the street door in the front wall; its leaves
+		const big = R.grand && !up, arch = !up && b.deep, SHUT = big ? 2.4 : arch ? 2.1 : 1.66, TOP = big ? 3.1 : arch ? 2.9 : 2.32, hw = big ? 1.18 : .8, lift = TOP - 2.32, BAR = big ? 'gold' : 'metal', POST = big ? 'gold' : 'black'; // the opening of the street door in the front wall; its leaves
 		if (R.grand) { for (const s of [-1, 1]) for (let x = 3, n = 0; x + 1 < w / 2; x += 3.2, n++) pane(s * x, 2.9, 1.8, 3.9, n); }
 		else for (const s of [-1, 1]) for (let x = 1.9, n = 0; x + .8 < w / 2; x += 1.9, n++) if (tallGlass) pane(s * x, 1.65, 1.78, 2.5, n); else pane(s * x, 1.65, 1.5, 1.6, n);
 		if (up) pane(0, 1.65, tallGlass ? 1.9 : 1.5, tallGlass ? 2.5 : 1.6, 1);
-		else { // glass double door with long handles, a mat inside
+		else if (!arch) { // glass double door with long handles, a mat inside
 			for (const s of [-1, 1]) {
 				dpanes.push(MD.xf(new THREE.PlaneGeometry(hw - .1, 2 + lift), [s * hw / 2, 1.12 + lift / 2, zf + .03], [0, 0, 0])); k.add(POST, box(.07, 2.3 + lift, .12, .008), s * (hw + .02), 1.15 + lift / 2, zf + .06);
 				for (const [a, c, W, H] of [[0, 1.02 + lift / 2, hw - .04, .07], [0, -1.02 - lift / 2, hw - .04, .13], [.04 - hw / 2, 0, .055, 2.1 + lift], [hw / 2 - .04, 0, .055, 2.1 + lift]]) kd.add(BAR, box(W, H, .045, .006), s * hw / 2 + a, 1.12 + lift / 2 + c, zf + .05);
@@ -134,8 +135,26 @@ export function createBuildings(ctx, home) {
 			kd.add('black', slab(SHUT, TOP, .02), 0, TOP / 2, zf - .02);
 			k.add(POST, box(hw * 2 + .11, .1, .12, .008), 0, 2.3 + lift, zf + .06).add('rubber', box(1.7, .014, 1.05, .006), 0, .008, zf + .72); for (let i = 0; i < 20; i++) k.add('leather', slab(1.6, .004, .022), 0, .016, zf + .24 + i * .05);
 		}
+		const nave = !up && b.deep ? { hw: 1.75, h: 3.4, z: b.deep - .3 } : null; // the foot of the bell tower, between the street door and the nave
+		if (nave) {
+			const zo = zf - WALL - nave.z, L = nave.z + WALL, S = 'gloss:#e4dccb', Q = SHUT / 2, side = nave.hw - Q;
+			for (const s of [-1, 1]) {
+				k.add(S, box(.1, nave.h, L - WALL + .05, .004), s * (nave.hw + .05), nave.h / 2, zo + (L - WALL) / 2).add(S, box(side, nave.h, WALL + .06, .004), s * (Q + side / 2), nave.h / 2, zf - WALL / 2 - .05).add(S, box(nave.hw - .84, nave.h, .06, .004), s * (nave.hw + .84) / 2, nave.h / 2, zo - .03);
+				k.add('dark', box(.1, TOP + .05, .14, .008), s * (Q + .05), (TOP + .05) / 2, zf + .05).add('dark', box(.05, .9, L - WALL - .1, .006), s * (nave.hw - .025), .45, zo + (L - WALL) / 2).add('wood', box(.08, .05, L - WALL - .1, .01), s * (nave.hw - .04), .92, zo + (L - WALL) / 2);
+				k.add('black', cyl(.012, .012, .2, 8), s * (nave.hw - .1), 2.05, zo + 1.6, 0, 0, Math.PI / 2).add('gold', cyl(.07, .05, .05, 14), s * (nave.hw - .2), 2.07, zo + 1.6).add('lamp', new THREE.SphereGeometry(.085, 12, 10), s * (nave.hw - .2), 2.19, zo + 1.6);
+			}
+			k.add(S, box(Q * 2, nave.h - TOP, WALL + .06, .004), 0, (nave.h + TOP) / 2, zf - WALL / 2 - .05).add(S, box(1.68, nave.h - 2.33, .06, .004), 0, (nave.h + 2.33) / 2, zo - .03).add('white', slab(nave.hw * 2 + .1, .08, L), 0, nave.h + .04, zo + L / 2).add('dark', box(Q * 2 + .3, .1, .14, .008), 0, TOP + .05, zf + .05);
+			k.add('marble', slab(nave.hw * 2, .02, L + .02), 0, -.004, zo + L / 2).add('dye:#7a1f2a', slab(1.3, .006, L - .5), 0, .01, zo + L / 2 + .1);
+			for (const z of [1.1, 2.5]) k.add('dark', box(nave.hw * 2, .16, .16, .01), 0, nave.h - .08, zo + z); // beams, and the rope of the bell coming down between them
+			k.add('dye:#cbb58a', cyl(.016, .016, 2.1, 8), 1.05, nave.h - 1.05, zo + 1.8).add('dye:#7a1f2a', cyl(.028, .024, .42, 10), 1.05, nave.h - 2.1, zo + 1.8).add('black', cyl(.09, .09, .03, 18), 1.05, nave.h - .17, zo + 1.8);
+			k.add('wood', box(.34, .05, 1.2, .01), -nave.hw + .24, .45, zo + 2.3).add('dark', box(.3, .42, .06, .01), -nave.hw + .24, .22, zo + 1.8).add('dark', box(.3, .42, .06, .01), -nave.hw + .24, .22, zo + 2.8); // a bench
+			for (const s of [-1, 1]) { // the street door from inside: two wooden leaves with iron bands
+				kd.add('dark', box(.82, 2.3, .07, .008), s * .415, 1.16, zo - .02); for (const y of [.62, 1.65]) kd.add('wood', box(.58, y < 1 ? .8 : .95, .02, .01), s * .415, y, zo + .022); for (const y of [.35, 1.95]) kd.add('black', box(.7, .05, .014, .004), s * .47, y, zo + .036);
+				kd.add('black', new THREE.TorusGeometry(.055, .009, 8, 20), s * .1, 1.08, zo + .05);
+			}
+		}
 		room.views = [...panes, ...dpanes].map(q => { q.computeBoundingBox(); const b = q.boundingBox; return [(b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, -d / 2 + .05, b.max.x - b.min.x, b.max.y - b.min.y]; }); const view = L => { const o = new THREE.Mesh(MD.merge(L), gm); o.position.x = CX; return o; }; if (panes.length) g.add(view(panes));
-		if (!up) { const q = room.shut = kd.build(); q.position.x = CX; q.children.forEach(o => { o.castShadow = false; }); const v = view(dpanes); v.position.x = 0; q.add(v); g.add(q); }
+		if (!up) { const q = room.shut = kd.build(); q.position.x = CX; q.children.forEach(o => { o.castShadow = false; }); if (dpanes.length) { const v = view(dpanes); v.position.x = 0; q.add(v); } g.add(q); }
 		yield;
 		// stairs to the roof, back right
 		const sx = w / 2 - 1.2, zb = d / 2; k.add('gloss:#8b9296', box(1.08, 2.13, .05, .006), sx, 1.07, zb - .03).add('glass', slab(.2, .6, .01), sx + .25, 1.55, zb - .058).add('black', slab(.2, .6, .004), sx + .25, 1.55, zb - .0565).add('metal', box(.26, .66, .012, .004), sx + .25, 1.55, zb - .056).add('chrome', box(.13, .025, .02, .006), sx - .4, 1.04, zb - .1).add('chrome', box(.05, .15, .012, .004), sx - .45, 1.04, zb - .062).add('chrome', slab(1, .22, .004), sx, .16, zb - .057).add('metal', box(.24, .06, .05, .01), sx + .3, 2.02, zb - .08);

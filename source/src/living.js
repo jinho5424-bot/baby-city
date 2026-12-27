@@ -32,7 +32,7 @@ export function createLiving(base) {
 	const spots = {}; setSmall(base.isMobile); setSmallGoods(base.isMobile);
 	const fishing = createFishing(ctx); ctx.pier = fishing.pier; const vault = ctx.vault = createVault(ctx);
 	const home = createHome(ctx), fight = createFight(ctx), bldg = createBuildings(ctx, home), metro = createMetro(ctx);
-	const doors = ctx.doors = createDoors(ctx, bldg, { openZone, letGo, mirror: K => reflections(base.renderer, K) });
+	const doors = ctx.doors = createDoors(ctx, bldg, { home: home.street, openZone, letGo, mirror: K => reflections(base.renderer, K) });
 	const rooms = { home, fight, bldg, metro }, room = () => rooms[game.inside.kind];
 
 	// ------------------------------------------------ places in town
@@ -79,9 +79,10 @@ export function createLiving(base) {
 	const keyOf = (kind, at, n) => `${kind}${Math.round(at.x)},${Math.round(at.z)}:${n}`;
 	function roomKey() { const z = game.inside; return z && z.kind !== 'fight' ? keyOf(z.kind, z.back, z.kind === 'bldg' ? bldg.room?.n || 1 : 0) : ''; }
 	// where the player is in a room: [key, x, y, z] as in the room's own place, also while it stands open to the street (doors.js)
-	function inRoom() { const p = base.player().pos, k = roomKey(), q = k ? p : doors.inner(p); return q && [k || keyOf('bldg', doors.cur.b.door, 1), q.x, q.y, q.z]; }
+	function inRoom() { const p = base.player().pos, k = roomKey(), q = k ? p : doors.inner(p); return q && [k || openKey(), q.x, q.y, q.z]; }
+	const openKey = () => { const b = doors.cur.b, q = b.door; return b.type === 'myhome' ? keyOf('home', { x: q.x, z: q.z + .6 }, 0) : keyOf('bldg', q, 1); }; // the same for the room whose door is open
 	// where to draw somebody who is at v in that room: [place, how far to turn him, which way it is worked out]; null when one cannot look in
-	function seen(key, v) { if (key === roomKey()) return [v, 0, 1]; const c = !game.inside && doors.cur; return c && c.open > 0 && key === keyOf('bldg', c.b.door, 1) ? [doors.outer(v), c.F.a, 2] : null; }
+	function seen(key, v) { if (key === roomKey()) return [v, 0, 1]; const c = !game.inside && doors.cur; return c && c.open > 0 && key === openKey() ? [doors.outer(v), c.F.a, 2] : null; }
 	function leave(roof = null) { // back to the street, or up to a roof exit { x, y, z, yaw }
 		const z = game.inside; if (!z) return; const p = base.player();
 		doors.forget(); room().dispose(); outdoors(); scene.remove(z.group); game.inside = null; world.zone = null; base.setFar(4000);
@@ -124,7 +125,8 @@ export function createLiving(base) {
 		const h = near(world.pois.home) ? { id: 'base', name: '우리 집', x: world.pois.home.x, z: world.pois.home.z } : base.houses().find(h => near(h)); if (!h) return '';
 		if (ready !== h.id) { ready = h.id; home.prefetch(h.id); }
 		if (pressed.has('r')) { base.sleep(); return ''; }
-		if (pressed.has('f')) { home.enter(h.id, h.name, new V3(h.x, 0, h.z + .6)); return ''; }
+		const own = h.id === 'base' && world.buildings.find(b => b.type === 'myhome'); if (own && doors.wide(own)) return '';
+		if (pressed.has('f')) { if (own && doors.ask(own)) return ''; home.enter(h.id, h.name, new V3(h.x, 0, h.z + .6)); return ''; }
 		return `<kbd>F</kbd> ${h.name} 들어가기 · <kbd>R</kbd> 휴식·저장`;
 	}
 	function prompt(near) {
