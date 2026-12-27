@@ -80,7 +80,7 @@ const through = m => { m = Array.isArray(m) ? m[0] : m; return m.transparent || 
 let still = [], copies = [];
 export function refresh() { // the list of what stands still; again after the downloaded props have replaced the simple ones
 	still = []; copies = []; done = null; const names = new Map(); for (const k in world.instanced) for (const im of world.instanced[k]) names.set(im, k);
-	for (const k of ['wire', 'line', 'mark', 'pond', 'water', 'track', 'court', 'field', 'slab']) if (world.materials[k]) world.materials[k].userData.pass = true;
+	for (const k of ['wire', 'line', 'mark', 'pond', 'water', 'track', 'court', 'field', 'slab', 'base', 'floor']) if (world.materials[k]) world.materials[k].userData.pass = true;
 	for (const o of scene.children) {
 		const c = o.userData.chunk; if (!o.isMesh || !c || o.userData.proxy || o.userData.ground || o.userData.noTrace || o.userData.streamed || through(o.material)) continue;
 		if (o.isInstancedMesh) { const geo = o.userData.lod?.near || o.geometry; if (!geo.boundingSphere) geo.computeBoundingSphere(); copies.push({ o, c, geo, key: names.get(o) || null }); }

@@ -42,7 +42,7 @@ export function blockKinds(t) {
 
 	// ---------------------------------------------------------------- four lots of the old town on one block, with a lane between them
 	BLOCK.quad = (b, kinds) => {
-		const w = b.x1 - b.x0, d = b.z1 - b.z0; pave(b.x0, b.z0, b.x1, b.z1, 0xb8b6ae, 'slab', .005); pave(b.x0 + 41, b.z0 - 1, b.x1 - 41, b.z1 + 1, 0x9c9c9a, 'track', .02); pave(b.x0 - 1, b.z0 + 37, b.x1 + 1, b.z1 - 37, 0x9c9c9a, 'track', .02);
+		const w = b.x1 - b.x0, d = b.z1 - b.z0; pave(b.x0, b.z0, b.x1, b.z1, 0xb8b6ae, 'base', .005); pave(b.x0 + 41, b.z0 - 1, b.x1 - 41, b.z1 + 1, 0x9c9c9a, 'track', .02); pave(b.x0 - 1, b.z0 + 37, b.x1 + 1, b.z1 - 37, 0x9c9c9a, 'track', .02);
 		kinds.forEach((k, n) => { const x = n % 2 ? b.x1 - 41 : b.x0 + 1, z = n > 1 ? b.z1 - 37 : b.z0 + 1, L = { x0: x, z0: z, x1: x + 40, z1: z + 36, i: b.id + n, j: (b.id + n) % 4, special: k, name: '' }; if (!b.pad) L.name = b.name; world.lots.push(L); setKind(k); buildLot(L); world.deliveries.push({ x: x + 20, z: z + 37.5, name: b.name }); });
 	};
 	// kinds of the old country's districts that fit any rectangle
@@ -50,7 +50,7 @@ export function blockKinds(t) {
 
 	// ---------------------------------------------------------------- 뉴응애시티
 	BLOCK.bigtower = b => { // 응애타워: 60 floors one can go up in, a terrace on top of them, and a crown up to 400 m
-		const [cx, cz] = mid(b), r = 21, h = CURB + 240; setKind('new_tower'); pave(b.x0, b.z0, b.x1, b.z1, 0xdedad0, 'slab', .005);
+		const [cx, cz] = mid(b), r = 21, h = CURB + 240; setKind('new_tower'); pave(b.x0, b.z0, b.x1, b.z1, 0xdedad0, 'base', .005);
 		const q = building({ x0: cx - r, z0: cz - r, x1: cx + r, z1: cz + r, floors: 60, fh: 4, skin: 'glassBlue', color: '#ffffff', front: 0, shop: '응애타워', name: '응애타워', lit: .5 });
 		for (const [s, u] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) box('metal', cx + s * r - .7, 0, cz + u * r - .7, cx + s * r + .7, h + 5, cz + u * r + .7, 0xe8ecee);
 		let y = h; for (const [w, k, q2] of [[12.5, 34, 'glassBlue'], [9.5, 30, 'glassDark'], [6.5, 26, 'glassBlue'], [3.6, 18, 'glassDark']]) { box(q2, cx - w, y, cz - w, cx + w, y + k, cz + w, 0xffffff, 16); outline(cx - w, cz - w, cx + w, cz + w, y + k - .4, 0x9adfff, .3); solid(cx - w, cz - w, cx + w, cz + w, y + k - CURB); y += k; }
@@ -61,7 +61,7 @@ export function blockKinds(t) {
 		for (let k = 0; k < 5; k++) for (const s of [-1, 1]) tree(cx + s * (r + 14), b.z0 + 8 + k * 17, .9); q.rec.tower = true;
 	};
 	BLOCK.square = b => { // screens on every wall
-		const [cx, cz] = mid(b), w = b.x1 - b.x0; setKind('new_tower'); pave(b.x0, b.z0, b.x1, b.z1, 0xc8c4bc, 'slab', .005); const HUE = [0xff3a6a, 0x3ad0ff, 0xffc83a, 0x7aff6a, 0xc06aff, 0xff7a2a], AD = ['응애콜라', '응애폰 PRO', '응애버거', '별빛게임즈', '클럽 응애', '응애비앤비', 'HARBOR MOTORS', '응애뮤지컬', '치킨 24시', '응애방송'];
+		const [cx, cz] = mid(b), w = b.x1 - b.x0; setKind('new_tower'); pave(b.x0, b.z0, b.x1, b.z1, 0xc8c4bc, 'base', .005); const HUE = [0xff3a6a, 0x3ad0ff, 0xffc83a, 0x7aff6a, 0xc06aff, 0xff7a2a], AD = ['응애콜라', '응애폰 PRO', '응애버거', '별빛게임즈', '클럽 응애', '응애비앤비', 'HARBOR MOTORS', '응애뮤지컬', '치킨 24시', '응애방송'];
 		const spots = [[b.x0 + 3, b.z0 + 4, 30, 30, 26], [b.x1 - 33, b.z0 + 4, 30, 30, 32], [b.x0 + 3, b.z1 - 32, 27, 28, 20], [b.x1 - 30, b.z1 - 32, 27, 28, 17]]; let n = 0;
 		for (const [i, [x, z, a, d, f]] of spots.entries()) {
 			const nm = ['백화점', '레스토랑', '카페', '옷가게'][i], south = i < 2; building({ x0: x, z0: z, x1: x + a, z1: z + d, floors: f, fh: 3.6, skin: ['glassDark', 'office', 'glassBlue', 'glassDark'][i], color: '#ffffff', front: south ? 0 : 1, shop: nm, name: nm, lit: .7 });
@@ -72,7 +72,7 @@ export function blockKinds(t) {
 	};
 	// ---------------------------------------------------------------- nightlife
 	BLOCK.club = b => {
-		const [cx] = mid(b), z = b.z0 + 8; setKind('commercial'); pave(b.x0, b.z0, b.x1, b.z1, 0x8a8890, 'slab', .005);
+		const [cx] = mid(b), z = b.z0 + 8; setKind('commercial'); pave(b.x0, b.z0, b.x1, b.z1, 0x8a8890, 'base', .005);
 		const q = building({ x0: cx - 25, z0: z, x1: cx + 25, z1: z + 32, floors: 2, fh: 6, mat: 'panel', color: '#2a2436', front: 0, shop: '클럽', name: '클럽', lit: .1 }); title(q.rec, b.name);
 		for (let k = 0; k < 9; k++) { const x = cx - 24 + k * 6; if (Math.abs(x - cx) < 5) continue; neon(x - .12, .4, z + 32.1, x + .12, 12, z + 32.3, [0xff2a9a, 0x7a3aff, 0x2ad0ff][k % 3]); } for (const [y, c] of [[12.2, 0xff2a9a], [6.2, 0x7a3aff]]) outline(cx - 25, z, cx + 25, z + 32, y, c, .22);
 		sign(b.name, cx, 9.2, z + 32.6, 0, 20, '#160a24', '#ff7ad8'); box('dark', cx - 6, 4.7, z + 32, cx + 6, 5.1, z + 38, 0x1a1622); for (const s of [-1, 1]) { box('metal', cx + s * 5.7 - .1, 0, z + 37.6, cx + s * 5.7 + .1, 4.7, z + 37.8, 0xd8b23a); neon(cx - 6, 4.6, z + 38, cx + 6, 4.8, z + 38.1, 0xffc83a); }
@@ -81,7 +81,7 @@ export function blockKinds(t) {
 		building({ x0: b.x0 + 2, z0: z, x1: cx - 28, z1: z + 20, floors: 3, mat: 'brick', color: '#5a3a4a', front: 0, shop: '노래방', awning: 0x7a2aa8, lit: .8 }); building({ x0: cx + 28, z0: z, x1: b.x1 - 2, z1: z + 20, floors: 3, mat: 'brick', color: '#3a4a5a', front: 0, shop: '레스토랑', awning: 0x2a6aa8, lit: .8 });
 	};
 	BLOCK.casino = b => {
-		const [cx, cz] = mid(b), pyr = b.name.startsWith('피라미드'), gold = ['glassGold', 'glassDark', 'glassBlue', 'office'][b.id % 4], c = [0xffc83a, 0xff3a6a, 0x3ad0ff, 0xb06aff][b.id % 4]; setKind('hotel'); pave(b.x0, b.z0, b.x1, b.z1, 0xd8c8a8, 'slab', .005);
+		const [cx, cz] = mid(b), pyr = b.name.startsWith('피라미드'), gold = ['glassGold', 'glassDark', 'glassBlue', 'office'][b.id % 4], c = [0xffc83a, 0xff3a6a, 0x3ad0ff, 0xb06aff][b.id % 4]; setKind('hotel'); pave(b.x0, b.z0, b.x1, b.z1, 0xd8c8a8, 'base', .005);
 		if (pyr) { const g = new THREE.ConeGeometry(38, 56, 4); g.rotateY(Math.PI / 4); at(g, 'glassDark', 0xffffff, cx, 28 + 5, b.z0 + 32, 0, 14); for (let i = 0; i < 9; i++) solid(cx - 26 + i * 2.9, b.z0 + 6 + i * 2.9, cx + 26 - i * 2.9, b.z0 + 58 - i * 2.9, 6 + i * 6); at(CY(.5, 1.4, 130, 10, true), 'neon', 0xdfeaff, cx, 124, b.z0 + 32); }
 		else { building({ x0: cx - 34, z0: b.z0 + 4, x1: cx + 34, z1: b.z0 + 22, floors: 26 + b.id % 9, fh: 3.4, skin: gold, color: '#ffffff', front: 1, shop: '그랜드 호텔', name: '그랜드 호텔', lit: .7 }); outline(cx - 34, b.z0 + 4, cx + 34, b.z0 + 22, (26 + b.id % 9) * 3.4 + 1, c, .35); }
 		const z = pyr ? b.z0 + 60 : b.z0 + 26, q = building({ x0: cx - 30, z0: z, x1: cx + 30, z1: z + (pyr ? 12 : 26), floors: 1, fh: 7, mat: 'stone', color: '#e8d8b0', front: 0, shop: '카지노', name: '카지노', lit: .8 }), f = z + (pyr ? 12 : 26); title(q.rec, b.name);
@@ -91,7 +91,7 @@ export function blockKinds(t) {
 	};
 	// ---------------------------------------------------------------- 응애우드
 	BLOCK.theater = b => {
-		const [cx] = mid(b), z = b.z0 + 6; setKind('commercial'); pave(b.x0, b.z0, b.x1, b.z1, 0xd8cdb8, 'slab', .005);
+		const [cx] = mid(b), z = b.z0 + 6; setKind('commercial'); pave(b.x0, b.z0, b.x1, b.z1, 0xd8cdb8, 'base', .005);
 		const q = building({ x0: cx - 26, z0: z, x1: cx + 26, z1: z + 40, floors: 3, fh: 5.4, mat: 'stone', color: '#c8563e', front: 0, shop: '극장', name: '극장', lit: .6 }); title(q.rec, b.name);
 		for (const s of [-1, 1]) { at(CY(1.5, 1.7, 17, 14), 'solidPaint', 0xb8301e, cx + s * 11, 8.6, z + 43); solid(cx + s * 11 - 1.6, z + 41.4, cx + s * 11 + 1.6, z + 44.6, 17, 'wall'); box('stone', cx + s * 23 - 4, 0, z + 40, cx + s * 23 + 4, 21, z + 44, 0xd8a078, 5); solid(cx + s * 23 - 4, z + 40, cx + s * 23 + 4, z + 44, 21); at(CO(5.4, 7, 4), 'roof', 0x2a6a5a, cx + s * 23, 24.4, z + 42, Math.PI / 4); }
 		{ const g = new THREE.ConeGeometry(19, 9, 4); g.rotateY(Math.PI / 4); g.scale(1, 1, .42); at(g, 'roof', 0x2a6a5a, cx, 21.6, z + 42); } box('solidPaint', cx - 13, 16.4, z + 40, cx + 13, 17.4, z + 45, 0xd8a83a);
@@ -113,7 +113,7 @@ export function blockKinds(t) {
 	};
 	// ---------------------------------------------------------------- 스포츠 시티: four big grounds
 	BLOCK.soccer = b => {
-		const [cx, cz] = mid(b); pave(b.x0, b.z0, b.x1, b.z1, 0xc8c8c0, 'slab', .005); const X = 52, Z = 34; flat('field', cx - X - 5, cz - Z - 5, cx + X + 5, cz + Z + 5, CURB + .03, 0x9ad07a); for (let k = 0; k < 10; k += 2) flat('field', cx - X + k * 10.4, cz - Z, cx - X + (k + 1) * 10.4, cz + Z, CURB + .045, 0x86c066);
+		const [cx, cz] = mid(b); pave(b.x0, b.z0, b.x1, b.z1, 0xc8c8c0, 'base', .005); const X = 52, Z = 34; flat('field', cx - X - 5, cz - Z - 5, cx + X + 5, cz + Z + 5, CURB + .03, 0x9ad07a); for (let k = 0; k < 10; k += 2) flat('field', cx - X + k * 10.4, cz - Z, cx - X + (k + 1) * 10.4, cz + Z, CURB + .045, 0x86c066);
 		const L = (a, c, d, e) => line(cx + a, cz + c, cx + d, cz + e, 0xf4f4f0, .08); L(-X, -Z, X, -Z + .14); L(-X, Z - .14, X, Z); L(-X, -Z, -X + .14, Z); L(X - .14, -Z, X, Z); L(-.07, -Z, .07, Z); ring(cx, cz, 9.1, .14, 0xf4f4f0);
 		for (const s of [-1, 1]) { const g = (a, w) => { L(Math.min(s * X, s * (X - a)), -w, Math.max(s * X, s * (X - a)), -w + .14); L(Math.min(s * X, s * (X - a)), w - .14, Math.max(s * X, s * (X - a)), w); L(s * (X - a) - .07, -w, s * (X - a) + .07, w); }; g(16.5, 20); g(5.5, 9.2); goal(cx + s * X, cz, s); }
 		steps(cx - 56, cz + 42, cx + 56, cz + 62, 14, 0); steps(cx - 56, cz - 62, cx + 56, cz - 42, 14, 1); steps(cx + 60, cz - 36, cx + 78, cz + 36, 12, 2); for (const [x, z] of [[-66, -52], [66, -52], [-66, 52], [66, 52]]) lightMast(cx + x, cz + z);
@@ -121,7 +121,7 @@ export function blockKinds(t) {
 	};
 	function goal(x, z, s) { for (const o of [-3.66, 3.66]) { box('solidPaint', x - .06, 0, z + o - .06, x + .06, 2.5, z + o + .06, 0xffffff); solid(x - .1, z + o - .1, x + .1, z + o + .1, 2.4, 'pole'); } box('solidPaint', x - .06, 2.44, z - 3.72, x + .06, 2.56, z + 3.72, 0xffffff); for (let k = 0; k <= 12; k++) { box('wire', x + s * 2 - .015, 0, z - 3.66 + k * .61, x + s * 2 + .015, 2, z - 3.64 + k * .61, 0xeeeeee); } for (let k = 0; k < 5; k++) box('wire', x + s * 2 - .015, .3 + k * .42, z - 3.66, x + s * 2 + .015, .33 + k * .42, z + 3.66, 0xeeeeee); }
 	BLOCK.ballpark = b => { // home plate in the north-west, the outfield opens to the south-east
-		pave(b.x0, b.z0, b.x1, b.z1, 0xc8c4b8, 'slab', .005); const px = b.x0 + 44, pz = b.z0 + 44, R = 104, fan = (r, k, c, y, a0 = 0, a1 = H) => { const g = new THREE.CircleGeometry(r, 40, a0, a1 - a0); g.rotateX(H); g.translate(px, y, pz); const n = g.index ? g.ni() : g; { const p = n.attributes.position; for (let i = 0; i < p.count; i += 3) { const x = p.getX(i + 1), z = p.getZ(i + 1); p.setXYZ(i + 1, p.getX(i + 2), p.getY(i + 2), p.getZ(i + 2)); p.setXYZ(i + 2, x, y, z); } const N = n.attributes.normal; for (let i = 0; i < N.count; i++) N.setXYZ(i, 0, 1, 0); const uv = n.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / 6, p.getZ(i) / 6); } B.add(k, n, c); };
+		pave(b.x0, b.z0, b.x1, b.z1, 0xc8c4b8, 'base', .005); const px = b.x0 + 44, pz = b.z0 + 44, R = 104, fan = (r, k, c, y, a0 = 0, a1 = H) => { const g = new THREE.CircleGeometry(r, 40, a0, a1 - a0); g.rotateX(H); g.translate(px, y, pz); const n = g.index ? g.ni() : g; { const p = n.attributes.position; for (let i = 0; i < p.count; i += 3) { const x = p.getX(i + 1), z = p.getZ(i + 1); p.setXYZ(i + 1, p.getX(i + 2), p.getY(i + 2), p.getZ(i + 2)); p.setXYZ(i + 2, x, y, z); } const N = n.attributes.normal; for (let i = 0; i < N.count; i++) N.setXYZ(i, 0, 1, 0); const uv = n.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / 6, p.getZ(i) / 6); } B.add(k, n, c); };
 		pave(px - 12, pz - 12, b.x1 - 10, b.z1 - 10, 0xc89a6a, 'field', .02); fan(R - 6, 'field', 0x8ac86a, CURB + .04); fan(30, 'court', 0xc08a5a, CURB + .05); { const g = new THREE.PlaneGeometry(27, 27); g.rotateX(-H); g.translate(px + 14.5, CURB + .07, pz + 14.5); const n = g.ni(), uv = n.attributes.uv, p = n.attributes.position; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / 6, p.getZ(i) / 6); B.add('court', n, 0x8ab86a); }
 		line(px, pz - .08, px + R, pz + .08); line(px - .08, pz, px + .08, pz + R); for (const [x, z] of [[27.4, 0], [27.4, 27.4], [0, 27.4], [0, 0]]) box('solidPaint', px + x - .3, CURB, pz + z - .3, px + x + .3, CURB + .09, pz + z + .3, 0xffffff); disc('court', px + 18.4, pz + 18.4, 2.6, CURB + .09, 0xc08a5a);
 		for (let k = 0; k < 24; k++) { const a = (k + .5) / 24 * H, x = px + Math.cos(a) * R, z = pz + Math.sin(a) * R; const g = BX(7.1, 3.4, .5); at(g, 'solidPaint', 0x1d5a3a, x, 1.8, z, H - a + 0); solid(x - 2.6, z - 2.6, x + 2.6, z + 2.6, 3.3, 'wall'); }
@@ -129,13 +129,13 @@ export function blockKinds(t) {
 		const sx = px + R * .74 + 10, sz = pz + R * .74 + 10; box('dark', sx - 9, 6, sz - .6, sx + 9, 16, sz + .6, 0x18201c); solid(sx - 9, sz - 1, sx + 9, sz + 1, 16, 'wall'); sign('응애 볼파크', sx, 13.4, sz - .8, Math.PI, 16, '#0c1a14', '#ffe89a'); sign('HOME RUN', sx, 8.6, sz - .8, Math.PI, 12, '#0c1a14', '#ff8a5a'); board('응애 볼파크', b.x0 + 16, 6, b.z1 - 6, 0, 10, '#8a2a1e', '#ffffff');
 	};
 	BLOCK.courts = b => {
-		const [cx] = mid(b); pave(b.x0, b.z0, b.x1, b.z1, 0xb8c0b0, 'slab', .005);
+		const [cx] = mid(b); pave(b.x0, b.z0, b.x1, b.z1, 0xb8c0b0, 'base', .005);
 		for (let k = 0; k < 4; k++) { const x = b.x0 + 32 + k * 46, z = b.z0 + 30; pave(x - 17, z - 11, x + 17, z + 11, [0x3a6a9a, 0xa84a3a, 0x3a7a5a, 0x6a4a8a][k], 'court', .04); const L = (a, c, d, e) => line(x + a, z + c, x + d, z + e, 0xf4f4f0, .08); L(-14, -7.5, 14, -7.4); L(-14, 7.4, 14, 7.5); L(-14, -7.5, -13.9, 7.5); L(13.9, -7.5, 14, 7.5); L(-.05, -7.5, .05, 7.5); ring(x, z, 1.8, .1, 0xf4f4f0); for (const s of [-1, 1]) { put('hoop', x + s * 13, z, s > 0 ? -H : H); solid(x + s * 14.1 - .2, z - .2, x + s * 14.1 + .2, z + .2, 3.4, 'pole'); L(Math.min(s * 8.2, s * 14), -2.4, Math.max(s * 8.2, s * 14), -2.3); L(Math.min(s * 8.2, s * 14), 2.3, Math.max(s * 8.2, s * 14), 2.4); L(s * 8.2 - .05, -2.4, s * 8.2 + .05, 2.4); } }
 		for (let k = 0; k < 4; k++) { const x = b.x0 + 32 + k * 46, z = b.z0 + 88; pave(x - 11, z - 18, x + 11, z + 18, 0x2f6a4a, 'court', .04); const L = (a, c, d, e) => line(x + a, z + c, x + d, z + e, 0xf4f4f0, .08); L(-5.5, -11.9, 5.5, -11.8); L(-5.5, 11.8, 5.5, 11.9); for (const q of [-5.5, -4.1, 4.1, 5.5]) L(q - .04, -11.9, q + .04, 11.9); L(-4.1, -6.4, 4.1, -6.3); L(-4.1, 6.3, 4.1, 6.4); L(-.04, -6.4, .04, 6.4); box('wire', x - 6, .2, z - .03, x + 6, 1.1, z + .03, 0xf4f4f0); solid(x - 6, z - .06, x + 6, z + .06, .95, 'wall'); }
 		fence(b.x0 + 6, b.z0 + 112, b.x1 - 6, b.z0 + 112, 'fence', [[cx - 5, cx + 5]]); building({ x0: cx - 26, z0: b.z0 + 122, x1: cx + 26, z1: b.z0 + 146, floors: 2, fh: 4.5, mat: 'panel', color: '#c8d4da', front: 0, shop: '헬스장', name: '헬스장', awning: 0xc8462e }); sign('응애 농구 코트', cx, 12, b.z0 + 146.4, 0, 14, '#a84a1e', '#ffffff'); parking(cx, b.z1 - 16, 24); for (let k = 0; k < 8; k++) tree(b.x0 + 8 + k * 26, b.z1 - 5, .9);
 	};
 	BLOCK.football = b => {
-		const [cx, cz] = mid(b); pave(b.x0, b.z0, b.x1, b.z1, 0xc8c8c0, 'slab', .005); const X = 55, Z = 24.4; flat('field', cx - X - 5, cz - Z - 5, cx + X + 5, cz + Z + 5, CURB + .03, 0x86c066); for (const s of [-1, 1]) flat('field', cx + Math.min(s * 45.7, s * X), cz - Z, cx + Math.max(s * 45.7, s * X), cz + Z, CURB + .05, s > 0 ? 0x8a3a3a : 0x3a5a9a);
+		const [cx, cz] = mid(b); pave(b.x0, b.z0, b.x1, b.z1, 0xc8c8c0, 'base', .005); const X = 55, Z = 24.4; flat('field', cx - X - 5, cz - Z - 5, cx + X + 5, cz + Z + 5, CURB + .03, 0x86c066); for (const s of [-1, 1]) flat('field', cx + Math.min(s * 45.7, s * X), cz - Z, cx + Math.max(s * 45.7, s * X), cz + Z, CURB + .05, s > 0 ? 0x8a3a3a : 0x3a5a9a);
 		line(cx - X, cz - Z, cx + X, cz - Z + .2); line(cx - X, cz + Z - .2, cx + X, cz + Z); for (let k = -10; k <= 10; k++) line(cx + k * 4.57 - .07, cz - Z, cx + k * 4.57 + .07, cz + Z); for (let k = -50; k <= 50; k++) for (const o of [-3, 3]) line(cx + k * .914 - .04, cz + o - .35, cx + k * .914 + .04, cz + o + .35);
 		for (const s of [-1, 1]) { const x = cx + s * X; box('solidPaint', x - .12, 0, cz - .12, x + .12, 3, cz + .12, 0xf2c83a); box('solidPaint', x - .08, 3, cz - 2.8, x + .08, 3.16, cz + 2.8, 0xf2c83a); for (const o of [-2.8, 2.8]) box('solidPaint', x - .07, 3, cz + o - .07, x + .07, 12, cz + o + .07, 0xf2c83a); solid(x - .2, cz - .2, x + .2, cz + .2, 3, 'pole'); }
 		steps(cx - 58, cz + 33, cx + 58, cz + 60, 18, 0); steps(cx - 58, cz - 60, cx + 58, cz - 33, 18, 1); steps(cx + 64, cz - 30, cx + 82, cz + 30, 12, 2); for (const [x, z] of [[-70, -46], [70, -46], [-70, 46], [70, 46]]) lightMast(cx + x, cz + z, 38); sign('응애 미식축구장', cx, 13, cz + 60.4, 0, 20, '#1b2a5a', '#ffffff'); board('응애 미식축구장', b.x0 + 16, 6, b.z1 - 6, 0, 11, '#1b2a5a', '#ffffff'); parking(cx, b.z1 - 14, 26);

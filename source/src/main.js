@@ -68,7 +68,7 @@ import * as HB from './hitbox.js';
 import * as HS from './shapes.js';
 import { rayWalls, rayGround, rayBox, world, buildWorld, buildGrid, addToGrid, removeFromGrid, solidsNear, groundY, floorY, collideRoof, raySolids, districtName, RX, RZ, ROAD, WALK, CURB, TOWN, NODES, EDGES, neighbors, nearestNode, nearestLine, walkable, shoreDist, surf, SURF, MAP, STATIONS, districtAt, laneFor, isHighway, streetsAt, cityNode, south } from './world.js';
 import { NODES0, CITYNODES } from './land.js';
-import { HIGHWAYS, desert, coast, cityAt } from './land2.js';
+import { HIGHWAYS, desert, coast, cityAt, BLOCKS } from './land2.js';
 import { createContinent } from './continent.js';
 import { createMaps } from './maps.js';
 import { find as findPlaces } from './find.js';
@@ -779,7 +779,7 @@ async function buildEverything() {
 	biz.place(doorsteps);
 	trips = createTrips({
 		wet: () => wetGrip(),
-		scene, camera, S, game, player: () => player, keys, pressed, mouse, touchState, isTouch: () => isTouch, view: () => S.view, toast, fmt, save, setWaypoint, phonePage, phoneBtn, closePhone, openPhone, lock: lockPointer, blocked: blockedWhy, crime: n => addWanted(n), hideout: id => modes.locals.hideout(id), alarmHideout: id => modes.locals.alarmAt(id), dealerGone: id => modes.locals.dealerGone(id),
+		scene, camera, S, game, player: () => player, keys, pressed, mouse, touchState, isTouch: () => isTouch, view: () => S.view, toast, fmt, save, setWaypoint, phonePage, phoneBtn, closePhone, openPhone, setUi: v => { uiOpen = v; if (v) { keys.clear(); mouse.left = mouse.right = false; document.exitPointerLock?.(); } else lockPointer(); }, blocked: blockedWhy, crime: n => addWanted(n), hideout: id => modes.locals.hideout(id), alarmHideout: id => modes.locals.alarmAt(id), dealerGone: id => modes.locals.dealerGone(id),
 		cars, Car, board: c => boardCar(c), spawnTraffic, online, army: () => modes.locals.army, alarm: g => modes.locals.alarm(g), eject: () => craft.eject, raySolids, aimRay, tracer, night: () => night.value,
 		tone: sfxTone, thud: sfxThud, sfx: f => sfxTone(f, .16, 'sine', .1), shotSound: at => sfxShot('pistol', .35, 'pistol', true, at), snap: () => { camState.snap = true; }, shake: v => { game.shake = Math.max(game.shake || 0, v); },
 		marker: (x, y, z, col) => markers.push(makeMarker(new V3(x, y, z), col, 'trip')),
@@ -3337,7 +3337,7 @@ const guard = createSpawnGuard({
 	enemies: () => online.remotes().filter(r => !r.s?.d && !friendly(r)).map(r => r.pos),
 	onDrop: () => toast('🛡 공격해서 부활 보호가 풀렸습니다'),
 });
-const streetCorners = () => TOWN_CORNERS.map(([i, j]) => [RX[i] + ROAD + 2.2, RZ[j] + ROAD + 2.2]);
+const streetCorners = () => player && south(player.pos.x, player.pos.z) ? BLOCKS.filter(b => b.city).map(b => [b.x0 - 1.5, b.z0 - 1.5]) : TOWN_CORNERS.map(([i, j]) => [RX[i] + ROAD + 2.2, RZ[j] + ROAD + 2.2]);
 const shielded = r => r.s?.sp === 1;
 // the shot is still sent (the other side decides), but it must not look like a hit
 function shieldHit(p) {

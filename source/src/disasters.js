@@ -51,8 +51,8 @@ export function createDisasters(c) {
 		if (sheet) { sheet.visible = level > 0 && !c.inside() && !c.away(); sheet.position.y = out.water; sheet.userData.time.value += dt; const m = mats[c.ultraOn() ? 1 : 0]; if (sheet.material !== m) sheet.material = m; }
 		c.waterFx.level(depth(me()) > .05 ? out.water : null);
 	}
-	// metres of flood water above a point; the sea and the river keep their own rules (swim.js)
-	function depth(p) { if (!p || level <= 0 || p.x > FAR || out.water < p.y) return 0; const s = surf(p.x, p.z); return s === SURF.WATER || s === SURF.LOW ? 0 : out.water - p.y; }
+	// metres of flood water above a point; the sea and the river keep their own rules (swim.js), and the continent in the south lies higher
+	function depth(p) { if (!p || level <= 0 || p.x > FAR || p.z > SOUTH.z1 + 26 || out.water < p.y) return 0; const s = surf(p.x, p.z); return s === SURF.WATER || s === SURF.LOW ? 0 : out.water - p.y; }
 
 	// ---------------------------------------------------------------- tornado
 	const T = { on: false, x: 0, z: 0, k: 0 }; let funnel = null, breakT = 0, dustT = 0, me9 = null; // me9: the player is up in the air

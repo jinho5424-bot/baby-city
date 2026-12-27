@@ -60,10 +60,10 @@ function materials(M, night) {
 	M.thatch = std({ map: M.woodProp.map, roughness: 1, vertexColors: true, side: THREE.DoubleSide });
 	M.poly = std({ roughness: .3, transparent: true, opacity: .5, vertexColors: true, side: THREE.DoubleSide, depthWrite: false }); // greenhouse film
 	// layers of paint on the flat ground, each a step nearer than the one below: field, then court / track / slab, then lines
-	const layer = (k, map, normalMap, n) => { M[k] = std({ map, normalMap, color: k === 'field' || k === 'slab' ? 0xbcbcb4 : 0xffffff, roughness: .93, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -4 * n }); };
+	const layer = (k, map, normalMap, n) => { M[k] = std({ map, normalMap, color: k === 'field' || k === 'slab' || k === 'base' || k === 'floor' ? 0xbcbcb4 : 0xffffff, roughness: .93, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -4 * n }); };
 	const grey = tiled(canvas(512, 512, (g, w) => { g.drawImage(gr.map.image, 0, 0, w, w); const d = g.getImageData(0, 0, w, w), p = d.data; let sum = 0; for (let i = 0; i < p.length; i += 4) { p[i] = p[i + 1] = p[i + 2] = p[i] * .3 + p[i + 1] * .59 + p[i + 2] * .11; sum += p[i]; } const k = 205 / (sum / (p.length / 4)); for (let i = 0; i < p.length; i += 4) p[i] = p[i + 1] = p[i + 2] = Math.min(255, p[i] * k * .6 + 205 * .4); g.putImageData(d, 0, 0); })); // grass without its colour, so a field can be any colour
 	M.earth = std({ map: grey, color: 0xbcbcb4, normalMap: gr.normalMap, roughness: .96, vertexColors: true });
-	layer('field', grey, gr.normalMap, 1); layer('track', M.road.map, M.road.normalMap, 2); layer('court', M.walk.map, M.walk.normalMap, 2); layer('slab', M.plaster.map, M.plaster.normalMap, 2); layer('line', null, null, 3);
+	layer('floor', M.plaster.map, M.plaster.normalMap, .25); layer('base', M.plaster.map, M.plaster.normalMap, .5); layer('field', grey, gr.normalMap, 1); layer('track', M.road.map, M.road.normalMap, 2); layer('court', M.walk.map, M.walk.normalMap, 2); layer('slab', M.plaster.map, M.plaster.normalMap, 2); layer('line', null, null, 3);
 	M.pond = std({ color: 0x24505c, roughness: .06, metalness: .2, vertexColors: true });
 }
 

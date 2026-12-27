@@ -49,7 +49,16 @@ export function createContinent({ scene, world, kit, isMobile, changed, viewR, a
 	const show = (q, meshes) => { for (const m of meshes) { m.userData.keep = true; q.on.meshes.push(m); } changed(meshes, true); };
 
 	// ---------------------------------------------------------------- ground
-	const mesh = (pos, col, idx, uvs) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2)); g.setIndex(idx); g.computeVertexNormals(); const m = new THREE.Mesh(g, M.earth); m.receiveShadow = true; m.renderOrder = .5; m.userData.static = m.userData.ground = true; return m; };
+	const LAND = M.earth.clone(); LAND.name = M.earth.name; LAND.customProgramCacheKey = () => 'land2'; // steep rock takes its pattern from the side, or it would be drawn out into long streaks
+	LAND.onBeforeCompile = s => {
+		s.vertexShader = 'varying vec3 vLandP, vLandN;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vLandP = position; vLandN = normal;');
+		s.fragmentShader = 'varying vec3 vLandP, vLandN;\n' + s.fragmentShader.replace('#include <map_fragment>', /* glsl */`
+			vec3 landW = pow(abs(normalize(vLandN)), vec3(4.)); landW /= landW.x + landW.y + landW.z; float landS = 1. - landW.y;
+			vec3 landC = texture2D(map, vMapUv).rgb * landW.y + texture2D(map, vLandP.zy / 9.).rgb * landW.x + texture2D(map, vLandP.xy / 9.).rgb * landW.z;
+			landC *= 1. + landS * (texture2D(map, vec2(vLandP.x + vLandP.z, vLandP.y * 2.6) / 90.).r - .5) * .9; diffuseColor.rgb *= landC;`)
+			.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize(mix(normal, nonPerturbedNormal, landS));');
+	};
+	const mesh = (pos, col, idx, uvs) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2)); g.setIndex(idx); g.computeVertexNormals(); const m = new THREE.Mesh(g, LAND); m.receiveShadow = true; m.renderOrder = .5; m.userData.static = m.userData.ground = true; return m; };
 	function ground(x0, z0, step, n, h, holes) { // h: heights with one row more on every side, so that neighbours share their normals
 		const W = n + 1, pos = new Float32Array(W * W * 3), col = new Float32Array(W * W * 3), uv = new Float32Array(W * W * 2), idx = [], c = [0, 0, 0];
 		for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
@@ -154,7 +163,7 @@ export function createContinent({ scene, world, kit, isMobile, changed, viewR, a
 		if (P.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.computeVertexNormals(); B.add('walk', g, 0xc8c5bc); }
 	};
 	for (const c of CITIES) item('city', c.x0, c.z0, c.x1, c.z1, 1300, q => { q.on = piece(q, 1, () => {
-		const paved = c.id === 'ny' || c.id === 'port' || c.id === 'sport'; rectangles(c, (k, x0, z0, x1, z1) => { if (k === SURF.ROAD) flat('road', x0, z0, x1, z1, 0, 0xffffff); else if (k === SURF.WALK) flat('walk', x0, z0, x1, z1, CURB, 0xe0ddd6); else { const outer = x0 < c.X[0].v || x1 > c.X.at(-1).v || z0 < c.Z[0].v || z1 > c.Z.at(-1).v; for (let x = x0; x < x1; x += 60) { const e = Math.min(x1, x + 60); flat(paved && !outer ? 'slab' : 'earth', x, z0, e, z1, CURB, paved && !outer ? 0xb8b6ae : hex(groundColour((x + e) / 2, (z0 + z1) / 2, 0, 0))); } } });
+		const paved = c.id === 'ny' || c.id === 'port' || c.id === 'sport'; rectangles(c, (k, x0, z0, x1, z1) => { if (k === SURF.ROAD) flat('road', x0, z0, x1, z1, 0, 0xffffff); else if (k === SURF.WALK) flat('walk', x0, z0, x1, z1, CURB, 0xe0ddd6); else { const outer = x0 < c.X[0].v || x1 > c.X.at(-1).v || z0 < c.Z[0].v || z1 > c.Z.at(-1).v; for (let x = x0; x < x1; x += 60) { const e = Math.min(x1, x + 60); flat(paved && !outer ? 'floor' : 'earth', x, z0, e, z1, CURB, paved && !outer ? 0xb8b6ae : hex(groundColour((x + e) / 2, (z0 + z1) / 2, 0, 0))); } } });
 		const paint = (L, O, h) => { for (const l of L) { // between one crossing and the next
 			const stops = [...(l.big ? [(h ? c.x0 : c.z0) - 99] : []), ...O.map(o => o.v), ...(l.big ? [(h ? c.x1 : c.z1) + 99] : [])], walk = v => O.find(o => o.v === v)?.walk ?? 0; for (let i = 1; i < stops.length; i++) { let a = stops[i - 1], b = stops[i]; a = Math.max(a + walk(a) + 3, h ? c.x0 : c.z0); b = Math.min(b - walk(b) - 3, h ? c.x1 : c.z1); if (b - a < 4) continue;
 				const m = (o, w, col, p = a, s = b) => h ? flat('mark', p, l.v + o - w, s, l.v + o + w, .012, col) : flat('mark', l.v + o - w, p, l.v + o + w, s, .012, col);

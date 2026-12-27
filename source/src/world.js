@@ -64,7 +64,7 @@ function lotAt(i, j) {
 
 // ---------------------------------------------------------------- geometry batching
 const col = new THREE.Color();
-const UNDER = new Set(['road', 'mark', 'walk', 'lot', 'grass', 'sand', 'earth', 'gravel', 'field', 'court', 'track', 'slab', 'line']);
+const UNDER = new Set(['road', 'mark', 'walk', 'lot', 'grass', 'sand', 'earth', 'gravel', 'field', 'court', 'track', 'slab', 'base', 'floor', 'line']);
 const SEE_THROUGH = new Set(['glassFront', 'balcony', 'wire', 'water']);
 // one merged geometry that grows as pieces come in, so that no piece has to be kept until the end (phones have little memory)
 class Heap {
@@ -104,7 +104,7 @@ class Batch {
 			for (const ck in chunks) {
 				const mesh = new THREE.Mesh(chunks[ck].build(), materials[k]);
 				const [ix, iz] = ck.split(',').map(Number); if (ground) mesh.userData.ground = true; else mesh.userData.chunk = this.tile ? this.tile.c : new THREE.Vector3(ix * 120 + 60, 0, iz * 120 + 60);
-				mesh.castShadow = shadows && !ground && !['pond', 'poly', 'track', 'court', 'field', 'slab', 'line', 'road', 'mark', 'grass', 'water', 'sand', 'glassFront', 'shopIn', 'sign', 'lot', 'wire', 'balcony'].includes(k);
+				mesh.castShadow = shadows && !ground && !['pond', 'poly', 'track', 'court', 'field', 'slab', 'base', 'floor', 'line', 'road', 'mark', 'grass', 'water', 'sand', 'glassFront', 'shopIn', 'sign', 'lot', 'wire', 'balcony'].includes(k);
 				mesh.receiveShadow = true;
 				if (UNDER.has(k)) mesh.renderOrder = .5; // ground after everything that stands on it: what is covered costs nothing
 				mesh.userData.static = true;

@@ -82,7 +82,7 @@ export function fastAO(gtao, scale) {
 	G.fragmentShader = swap(swap(simple(G.fragmentShader), 'vec4 sampleClipPos = cameraProjectionMatrix * vec4(sampleViewPos, 1.);', ''),
 		'sampleClipPos.xy / sampleClipPos.w * 0.5 + 0.5', 'vec2(cameraProjectionMatrix[0][0], cameraProjectionMatrix[1][1]) * sampleViewPos.xy / -sampleViewPos.z * 0.5 + 0.5');
 	// the shade carries the direction and distance of its surface along, so the blur learns all about a neighbour in one read
-	G.fragmentShader = swap(swap(G.fragmentShader, 'discard;', 'gl_FragColor = vec4(1., 0., 0., 6e4);', 2), 'gl_FragColor = FRAGMENT_OUTPUT;', 'gl_FragColor = vec4(ao, viewNormal.xy / max(1. + viewNormal.z, .02), -viewPos.z);');
+	G.fragmentShader = swap(swap(G.fragmentShader, 'discard;', 'gl_FragColor = vec4(1., 0., 0., 6e4);', 2), 'gl_FragColor = FRAGMENT_OUTPUT;', 'gl_FragColor = vec4(mix(ao, 1., smoothstep(90., 200., -viewPos.z)), viewNormal.xy / max(1. + viewNormal.z, .02), -viewPos.z);');
 	P.fragmentShader = [
 		['vec4 sampleTexel = textureLod(tDiffuse, sampleUv, 0.0);', 'vec4 s = textureLod(tDiffuse, sampleUv, 0.); float l = dot(s.yz, s.yz);'],
 		['float sampleDepth = getDepth(sampleUv);', ''],
