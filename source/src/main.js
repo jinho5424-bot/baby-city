@@ -66,7 +66,7 @@ import { createNames } from './names.js';
 import { createRank } from './rank.js';
 import * as HB from './hitbox.js';
 import * as HS from './shapes.js';
-import { rayWalls, rayGround, rayBox, world, buildWorld, buildGrid, solidsNear, groundY, floorY, collideRoof, raySolids, districtName, RX, RZ, ROAD, WALK, CURB, TOWN, NODES, EDGES, neighbors, nearestNode, nearestLine, walkable, shoreDist, surf, SURF, MAP, STATIONS, districtAt } from './world.js';
+import { rayWalls, rayGround, rayBox, world, buildWorld, buildGrid, solidsNear, groundY, floorY, collideRoof, raySolids, districtName, RX, RZ, ROAD, WALK, CURB, TOWN, NODES, EDGES, neighbors, nearestNode, nearestLine, walkable, shoreDist, surf, SURF, MAP, STATIONS, districtAt, laneFor, isHighway, streetsAt, cityNode, south } from './world.js';
 import { createMaps } from './maps.js';
 import { find as findPlaces } from './find.js';
 import { createRoute } from './route.js';
@@ -873,7 +873,7 @@ class Car {
 		if (d < 220 || this === player?.car) DV.suspend(this, dt, this.axS, this.latA, !this.air && (close || this === player?.car) ? groundY : null, Math.abs(vf) > .5 && close ? this.rough ?? .004 : 0);
 		fxi?.car(this, dt); // breakable things give way before the car is stopped
 		if (!(this === player?.car && ghost())) this.collideWorld();
-		const gy = groundY(this.pos.x, this.pos.z), off = gy > .01 ? -9 : SW.offshore(this.pos.x, this.pos.z, this.pos.y), s = surf(this.pos.x, this.pos.z), hill = off < -6 && (s === SURF.PATCH || s === SURF.BRIDGE);
+		const gy = groundY(this.pos.x, this.pos.z), off = gy > .01 ? -9 : SW.offshore(this.pos.x, this.pos.z, this.pos.y), s = surf(this.pos.x, this.pos.z), hill = off < -6 && (s === SURF.PATCH || s === SURF.BRIDGE || south(this.pos.x, this.pos.z));
 		if (V.dev && devCar.lift(this, Math.max(gy, off >= -6 ? SW.WATER_Y : gy), dt)) { this.tilt = lerp(this.tilt || 0, 0, 1 - Math.exp(-6 * dt)); this.sync(dt); return; }
 		if (off >= -6) { if (V.dev || seaWalk() && (this === player?.car ? this.dry = true : this.dry)) glideCar(this, dt); else sinkCar(this, dt); } else this.pos.y = lerp(this.pos.y, gy, 1 - Math.exp(-(V.dev ? 90 : hill ? 30 : 15) * dt));
 		if (hill || this.tilt) { // lean with the hill, roll down it
@@ -1027,12 +1027,12 @@ function spawnTraffic(car, far = true) {
 	for (let tries = 0; tries < 60; tries++) {
 		const e = pool[(rand() * pool.length) | 0], flip = rand() < .5, [i, j] = flip ? e.b : e.a, [ni, nj] = flip ? e.a : e.b;
 		const A = nodeXZ(i, j), Bn = nodeXZ(ni, nj), d = Bn.clone().sub(A).normalize(), r = new THREE.Vector2(-d.y, d.x);
-		const t = 14 + rand() * (A.distanceTo(Bn) - 28);
-		const p = A.clone().addScaledVector(d, t).addScaledVector(r, 2.5);
+		const t = 14 + rand() * (A.distanceTo(Bn) - 28), lane = laneFor([i, j], [ni, nj], rand);
+		const p = A.clone().addScaledVector(d, t).addScaledVector(r, lane);
 		const away = P ? Math.hypot(p.x - P.x, p.y - P.z) : 200; if (away > RING + 60 && tries < 55 || far && away < 70) continue;
 		if (cars.some(c => c !== car && Math.hypot(c.pos.x - p.x, c.pos.z - p.y) < 10) || trips?.xmas.closed(p.x, p.y) || trips?.boss.closed(p.x, p.y)) continue;
 		car.pos.set(p.x, groundY(p.x, p.y), p.y); car.a = Math.atan2(d.x, d.y); car.vel.set(d.x * 8, d.y * 8);
-		car.ai = { from: [i, j], to: [ni, nj], mode: 'traffic' }; car.health = 100; car.stuck = 0; fxi?.fix(car);
+		car.ai = { from: [i, j], to: [ni, nj], mode: 'traffic', lane, on: [i, j] }; car.ai.on = car.ai.from; car.health = 100; car.stuck = 0; fxi?.fix(car);
 		return true;
 	}
 	return false;
@@ -1143,17 +1143,16 @@ const EMS_LOOK = {
 const WEAR = ['#16171a', '#1d1e22', '#f1f0ec', '#e7e5df', '#8e9093', '#a7a8aa', '#5f6164', '#1f2a44', '#24324f', '#3e4f3a', '#5b6347', '#c4b090', '#a8875c', '#7a5b3c', '#dfe6ee', '#b9cbe0', '#7d97b8', '#6b2a2e', '#8f3b2f', '#c9a227', '#2f6f6a', '#d9c6b4', '#b5b8a1', '#43484f', '#5c3d52', ...MD.SHIRTS],
 	LEGS = ['#3b5675', '#4f6c8f', '#6f8daf', '#233249', '#1a2433', '#16171a', '#26282c', '#3a3c40', '#7c7f84', '#c2ae8c', '#a6936f', '#4c5240', '#5d4a3a', '#e6e2d8', ...MD.PANTS];
 const NPC_LOOKS = () => ({ skin: MD.SKINS[(rand() * 5) | 0], hair: MD.HAIRS[(rand() * rand() * 5) | 0], shirt: WEAR[(rand() * WEAR.length) | 0], pants: LEGS[(rand() * LEGS.length) | 0], longHair: rand() > .6, hat: rand() > .8 ? 'cap' : null, hatColor: ['#b03030', '#2a4a8a', '#e0c050'][(rand() * 3) | 0], short: rand() > .5 });
-const LINES_X = RX.flatMap(x => [x - ROAD - 1.6, x + ROAD + 1.6]), LINES_Z = RZ.flatMap(z => [z - ROAD - 1.6, z + ROAD + 1.6]);
 const CIV_AMMO = 3;
 function placeNPC(n, near) {
 	if (SP.inSpace((near || player?.pos)?.x)) near = { x: 354, z: 226 }; // nobody lives out there: into the town
 	if (n.bike) riders.release(n);
 	for (let t = 0; t < 30; t++) {
 		const horiz = rand() > .5;
-		const L = horiz ? LINES_Z : LINES_X, at = near || player?.pos || { x: 354, z: 226 }, v = horiz ? at.z : at.x; let line = L[(rand() * L.length) | 0];
+		const near0 = near || player?.pos || { x: 354, z: 226 }, { LX, LZ } = streetsAt(near0.x, near0.z), L = horiz ? LZ : LX, at = near || player?.pos || { x: 354, z: 226 }, v = horiz ? at.z : at.x; let line = L[(rand() * L.length) | 0];
 		for (let q = 0; q < 12 && Math.abs(line - v) > (near ? 130 : 190); q++) line = L[(rand() * L.length) | 0];
 		const c = (horiz ? at.x : at.z) + (rand() - .5) * (near ? 260 : 380), x = horiz ? c : line, z = horiz ? line : c;
-		if (t < 29 && (!walkable(x, z) || surf(x, z) !== SURF.WALK) || t === 29 && !walkable(x, z)) { if (t === 29) { const N = nearestNode(at.x, at.z); n.pos.set(RX[N[0]] + ROAD + 1.6, CURB, RZ[N[1]] + ROAD + 1.6); n.horiz = true; n.line = RZ[N[1]] + ROAD + 1.6; n.dir = 1; } else continue; } else
+		if (t < 29 && (!walkable(x, z) || surf(x, z) !== SURF.WALK) || t === 29 && !walkable(x, z)) { if (t === 29) { const N = cityNode(at.x, at.z); n.pos.set(RX[N[0]] + ROAD + 1.6, CURB, RZ[N[1]] + ROAD + 1.6); n.horiz = true; n.line = RZ[N[1]] + ROAD + 1.6; n.dir = 1; } else continue; } else
 		{ if (near && t < 29 && Math.hypot(x - near.x, z - near.z) < 35) continue; n.pos.set(x, CURB, z); n.horiz = horiz; n.dir = rand() > .5 ? 1 : -1; n.line = line; }
 		n.speed = .55 + rand() * .3; n.ammo = CIV_AMMO; n.dead = false; n.hp = 100; n.flee = 0; n.fall = 0; n.deadT = 0;
 		n.down = false; n.aid = 0; n.legHits = 0; n.armHurt = false; n.hostile = 0; n.armed = rand() < .22; if (n.gun) n.gun.visible = false;

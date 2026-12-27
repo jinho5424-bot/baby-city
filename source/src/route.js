@@ -6,8 +6,8 @@ import { inSpace } from './space.js';
 const P = [], next = [], E = [], id = new Map(); // points, links and stretches of the street net
 const add = (x, z) => { P.push([x, z]); next.push([]); return P.length - 1; };
 const join = (a, b) => { next[a].push(b); next[b].push(a); E.push([a, b]); };
-for (const [i, j] of NODES) id.set(i * 100 + j, add(RX[i], RZ[j]));
-for (const e of EDGES) join(id.get(e.a[0] * 100 + e.a[1]), id.get(e.b[0] * 100 + e.b[1]));
+for (const [i, j] of NODES) id.set(i * 1000 + j, add(RX[i], RZ[j]));
+for (const e of EDGES) join(id.get(e.a[0] * 1000 + e.a[1]), id.get(e.b[0] * 1000 + e.b[1]));
 const len = (a, b) => Math.hypot(P[a][0] - P[b][0], P[a][1] - P[b][1]);
 function onto(x, z, wall) { // the closest point of the street net; wall(x, z): is there a building? Then a street a little farther away, with nothing in between
 	const all = []; let best = null, bd = Infinity;

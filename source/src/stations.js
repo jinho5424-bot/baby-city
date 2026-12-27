@@ -1,6 +1,6 @@
 // Street entrances of the subway, built with the city: a glass shelter with stairs on a free stretch of pavement near each
 // point in STATIONS. Afterwards station.x/z is where one stands to go down.
-import { STATIONS, SEGS, ROAD, CURB, surf, SURF } from './land.js';
+import { STATIONS, SEGS0 as SEGS, ROAD, CURB, surf, SURF } from './land.js';
 
 const GREEN = '#2f8f4e';
 export function buildStations({ world, box, solid, sign }) {

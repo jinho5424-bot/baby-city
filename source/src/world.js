@@ -14,8 +14,9 @@ import { bankFront } from './bankfront.js';
 import { buildStations } from './stations.js';
 import * as SF from './surface.js';
 import { dress, WALLS, FRAME_COLOURS, windowGeo, barsGeo, windowGlass, shopInside, shopTag, shopSub, nameHash, doorParts } from './facade.js';
+import { nameAt } from './land2.js';
 import { ROAD, WALK, CURB, WATER_Y, TOWN, BRIDGES, bridgeY, groundY, surf, SURF, setPier, uneven, districtAt } from './land.js';
-export { RX, RZ, ROAD, WALK, CURB, WATER_Y, TOWN, NODES, isNode, neighbors, nextNode, nearestNode, onStreet, nearestLine, groundY, isLand, shoreDist, toLand, surf, SURF, walkable, shoreAt, groundUnder, nextHop, EDGES, SEGS, DISTRICTS, STATIONS, districtAt, MAP } from './land.js';
+export { NODES0, isHighway, isMid, laneFor, straightOn, streetsAt, cityNode, south, RX, RZ, ROAD, WALK, CURB, WATER_Y, TOWN, NODES, isNode, neighbors, nextNode, nearestNode, onStreet, nearestLine, groundY, isLand, shoreDist, toLand, surf, SURF, walkable, shoreAt, groundUnder, nextHop, EDGES, SEGS, DISTRICTS, STATIONS, districtAt, MAP } from './land.js';
 
 // The old town: a full grid in the north-west corner. The rest of the land (land.js) is drawn by regions.js.
 const { RX, RZ } = TOWN;
@@ -85,7 +86,7 @@ class Heap {
 	}
 }
 class Batch {
-	constructor() { this.g = {}; }
+	constructor() { this.g = {}; this.tile = null; } // tile: { c } while one piece of the continent is being built, which stays in one piece
 	add(key, geo, color) {
 		const b = geo.userData.box;
 		if (b && !SEE_THROUGH.has(key) && b.x1 - b.x0 > 3 && b.z1 - b.z0 > 3 && b.y1 - b.y0 > 2.5) world.walls.push(b);
@@ -95,22 +96,22 @@ class Batch {
 		const SIZE = this.ground ? 480 : 120, P = geo.attributes.position.array; let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
 		for (let i = 0; i < P.length; i += 3) { const x = P[i], z = P[i + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
 		const chunks = this.g[this.ground ? key + '|ground' : key] ||= {};
-		(chunks[Math.floor((x0 + x1) * .5 / SIZE) + ',' + Math.floor((z0 + z1) * .5 / SIZE)] ||= new Heap()).add(geo, col.r, col.g, col.b);
+		(chunks[this.tile ? '0,0' : Math.floor((x0 + x1) * .5 / SIZE) + ',' + Math.floor((z0 + z1) * .5 / SIZE)] ||= new Heap()).add(geo, col.r, col.g, col.b);
 	}
 	build(scene, materials, shadows = true) {
-		for (const id in this.g) {
+		const out = []; for (const id in this.g) {
 			const [k, ground] = id.split('|'), chunks = this.g[id];
 			for (const ck in chunks) {
 				const mesh = new THREE.Mesh(chunks[ck].build(), materials[k]);
-				const [ix, iz] = ck.split(',').map(Number); if (ground) mesh.userData.ground = true; else mesh.userData.chunk = new THREE.Vector3(ix * 120 + 60, 0, iz * 120 + 60);
+				const [ix, iz] = ck.split(',').map(Number); if (ground) mesh.userData.ground = true; else mesh.userData.chunk = this.tile ? this.tile.c : new THREE.Vector3(ix * 120 + 60, 0, iz * 120 + 60);
 				mesh.castShadow = shadows && !ground && !['pond', 'poly', 'track', 'court', 'field', 'slab', 'line', 'road', 'mark', 'grass', 'water', 'sand', 'glassFront', 'shopIn', 'sign', 'lot', 'wire', 'balcony'].includes(k);
 				mesh.receiveShadow = true;
 				if (UNDER.has(k)) mesh.renderOrder = .5; // ground after everything that stands on it: what is covered costs nothing
 				mesh.userData.static = true;
-				scene.add(mesh);
+				scene.add(mesh); out.push(mesh);
 			}
 		}
-		this.g = {};
+		this.g = {}; return out;
 	}
 }
 
@@ -860,37 +861,47 @@ export async function buildWorld(scene, env) {
 	await env.rest?.();
 	buildStations({ world, solid, sign, box: (k, x0, y0, z0, x1, y1, z1, c = 0xffffff, uv = 4) => B.add(k, boxAt(x0, y0, z0, x1, y1, z1, uv), c) });
 	{ let seed = 20261222; dressCity({ B, boxAt, addInst, solid, rnd: () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296), RX, RZ, ROAD, CURB }, world, scene); } // own random numbers, so the rest of town stays as it was
-	// ----- signs: dark backing batched with the city, faces merged per unique text (one draw call each)
-	const faceGroups = {};
-	for (const s of signs) {
-		const h = s.w / 4 * .8;
-		const back = new THREE.BoxGeometry(s.w, h, .12); back.rotateY(s.ry); back.translate(s.x, s.y, s.z);
-		B.add('dark', back.ni(), 0x1d2424);
-		const face = new THREE.PlaneGeometry(s.w - .08, h - .08); face.translate(0, 0, .065); face.rotateY(s.ry); face.translate(s.x, s.y, s.z);
-		const key = s.text + '|' + s.bg + '|' + s.fg + (s.shop ? '|shop' : '');
-		(faceGroups[key] ||= { s, geos: [] }).geos.push(face);
+	// ----- what has been collected becomes meshes: once for the old country, and later once for every piece of the continent (kit below)
+	const chunkKey = p => (B.tile ? '0,0' : Math.floor(p.x / 120) + ',' + Math.floor(p.z / 120)), chunkAt = (ix, iz) => (B.tile ? B.tile.c : new THREE.Vector3(ix * 120 + 60, 0, iz * 120 + 60));
+	let faceGroups = {};
+	function signBacks() { // dark backing batched with the city, faces merged per unique text
+		faceGroups = {};
+		for (const s of signs) {
+			const h = s.w / 4 * .8;
+			const back = new THREE.BoxGeometry(s.w, h, .12); back.rotateY(s.ry); back.translate(s.x, s.y, s.z);
+			B.add('dark', back.ni(), 0x1d2424);
+			const face = new THREE.PlaneGeometry(s.w - .08, h - .08); face.translate(0, 0, .065); face.rotateY(s.ry); face.translate(s.x, s.y, s.z);
+			const key = s.text + '|' + s.bg + '|' + s.fg + (s.shop ? '|shop' : '');
+			(faceGroups[key] ||= { s, geos: [] }).geos.push(face);
+		}
+		signs.length = 0;
 	}
-	await env.rest?.(); B.build(scene, M); await env.rest?.();
 	// all signs share a few big textures (exact copies of the single ones), one draw per page and 120 m chunk
-	const keys = Object.keys(faceGroups), PER = 60, pages = {};
-	keys.forEach((key, n) => {
-		const p = pages[(n / PER) | 0] ||= { c: Object.assign(document.createElement('canvas'), { width: 2080, height: 2048 }), chunks: {} }, i = n % PER, px = (i % 4) * 520 + 4, py = ((i / 4) | 0) * 136 + 4;
-		const { s, geos } = faceGroups[key], nh = nameHash(s.text), one = s.shop ? T.shopSign(s.text, shopSub(s.text, nh >>> 9), s.bg, s.fg, nh) : T.signTexture(s.text, s.bg, s.fg).image, g = p.c.getContext('2d');
-		g.drawImage(one, 0, 0, 512, 128, px - 4, py - 4, 520, 136); g.drawImage(one, px, py); one.width = one.height = 0; // a rim of its own colour, so mipmaps never mix neighbours
-		for (const f of geos) {
-			const uv = f.attributes.uv; for (let q = 0; q < uv.count; q++) uv.setXY(q, (px + uv.getX(q) * 512) / 2080, 1 - (py + (1 - uv.getY(q)) * 128) / 2048);
-			f.computeBoundingBox(); const m = f.boundingBox.getCenter(new THREE.Vector3()); (p.chunks[Math.floor(m.x / 120) + ',' + Math.floor(m.z / 120)] ||= []).push(f);
+	function signFaces() {
+		const out = [], keys = Object.keys(faceGroups), PER = 60, pages = {}, high = B.tile ? Math.ceil(keys.length / 4) * 136 + 8 : 2048;
+		keys.forEach((key, n) => {
+			const p = pages[(n / PER) | 0] ||= { c: Object.assign(document.createElement('canvas'), { width: 2080, height: Math.min(2048, high) }), chunks: {} }, i = n % PER, px = (i % 4) * 520 + 4, py = ((i / 4) | 0) * 136 + 4, HH = p.c.height;
+			const { s, geos } = faceGroups[key], nh = nameHash(s.text), one = s.shop ? T.shopSign(s.text, shopSub(s.text, nh >>> 9), s.bg, s.fg, nh) : T.signTexture(s.text, s.bg, s.fg).image, g = p.c.getContext('2d');
+			g.drawImage(one, 0, 0, 512, 128, px - 4, py - 4, 520, 136); g.drawImage(one, px, py); one.width = one.height = 0; // a rim of its own colour, so mipmaps never mix neighbours
+			for (const f of geos) {
+				const uv = f.attributes.uv; for (let q = 0; q < uv.count; q++) uv.setXY(q, (px + uv.getX(q) * 512) / 2080, 1 - (py + (1 - uv.getY(q)) * 128) / HH);
+				f.computeBoundingBox(); const m = f.boundingBox.getCenter(new THREE.Vector3()); (p.chunks[chunkKey(m)] ||= []).push(f);
+			}
+		});
+		for (const k in pages) {
+			const tex = T.canvasTexture(pages[k].c); if (!B.tile) (world.bigPictures ??= []).push(tex);
+			const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: world.signMats?.[0]?.emissiveIntensity ?? .25, roughness: .5 });
+			mat.userData.sign = true; mat.userData.own = !!B.tile; (world.signMats ??= []).push(mat);
+			for (const ck in pages[k].chunks) {
+				const mesh = new THREE.Mesh(mergeGeometries(pages[k].chunks[ck], false), mat), [ix, iz] = ck.split(',').map(Number);
+				mesh.userData.static = true; mesh.userData.chunk = chunkAt(ix, iz); scene.add(mesh); out.push(mesh);
+			}
 		}
-	});
-	for (const k in pages) {
-		const tex = T.canvasTexture(pages[k].c); (world.bigPictures ??= []).push(tex);
-		const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: .25, roughness: .5 });
-		mat.userData.sign = true; (world.signMats ??= []).push(mat);
-		for (const ck in pages[k].chunks) {
-			const mesh = new THREE.Mesh(mergeGeometries(pages[k].chunks[ck], false), mat), [ix, iz] = ck.split(',').map(Number);
-			mesh.userData.static = true; mesh.userData.chunk = new THREE.Vector3(ix * 120 + 60, 0, iz * 120 + 60); scene.add(mesh);
-		}
+		faceGroups = {}; return out;
 	}
+	signBacks();
+	await env.rest?.(); B.build(scene, M); await env.rest?.();
+	signFaces();
 
 	await env.rest?.();
 	// ----- windows (instanced)
@@ -902,21 +913,24 @@ export async function buildWorld(scene, env) {
 	glassMat.userData.rtGlass = true; world.glassMat = glassMat;
 	const glassGeo = new THREE.PlaneGeometry(1.36, 1.5); glassGeo.translate(0, 0, .01);
 	const _p = new THREE.Vector3();
+	function windows() { const out = [];
 	const winChunks = {}, HIGH = 43; // tower windows above this are their own group: from the street they are as far away as a distant block
-	winFrames.forEach((m, i) => { _p.setFromMatrixPosition(m); const k = Math.floor(_p.x / 120) + ',' + Math.floor(_p.z / 120) + (_p.y > HIGH ? ',1' : ',0'); (winChunks[k] ||= []).push(i); });
+	winFrames.forEach((m, i) => { _p.setFromMatrixPosition(m); const k = chunkKey(_p) + (_p.y > HIGH ? ',1' : ',0'); (winChunks[k] ||= []).push(i); });
 	for (const k in winChunks) {
 		const idx = winChunks[k];
 		const frameMesh = new THREE.InstancedMesh(frameGeo, frameMat, idx.length), glassMesh = new THREE.InstancedMesh(glassGeo, glassMat, idx.length);
 		idx.forEach((wi, n) => { frameMesh.setMatrixAt(n, winFrames[wi]); frameMesh.setColorAt(n, FRAME_COLOURS[winKind[wi] & 3]); glassMesh.setMatrixAt(n, winFrames[wi]); glassMesh.setColorAt(n, winLit[wi]); });
 		frameMesh.castShadow = true; frameMesh.receiveShadow = true; glassMesh.receiveShadow = true;
 		frameMesh.computeBoundingSphere(); glassMesh.computeBoundingSphere();
-		const [ix, iz, up] = k.split(',').map(Number); frameMesh.userData.chunk = glassMesh.userData.chunk = new THREE.Vector3(ix * 120 + 60, 0, iz * 120 + 60);
+		const [ix, iz, up] = k.split(',').map(Number); frameMesh.userData.chunk = glassMesh.userData.chunk = chunkAt(ix, iz);
 		frameMesh.userData.noTrace = true;
 		frameMesh.userData.lod = { near: frameGeo, far: frameFar, at: 20, y0: up ? HIGH : -9, y1: up ? 999 : HIGH };
 		const barred = idx.filter(wi => winKind[wi] & 4);
-		if (barred.length) { const im = new THREE.InstancedMesh(barGeo, barMat, barred.length); barred.forEach((wi, n) => im.setMatrixAt(n, winFrames[wi])); im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); im.userData.chunk = frameMesh.userData.chunk; im.userData.noTrace = true; im.userData.lod = { near: barGeo, far: noBars, at: 20, hide: 60 }; scene.add(im); }
-		scene.add(frameMesh, glassMesh); (world.winGlass ||= []).push(glassMesh);
+		if (barred.length) { const im = new THREE.InstancedMesh(barGeo, barMat, barred.length); barred.forEach((wi, n) => im.setMatrixAt(n, winFrames[wi])); im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); im.userData.chunk = frameMesh.userData.chunk; im.userData.noTrace = true; im.userData.lod = { near: barGeo, far: noBars, at: 20, hide: 60 }; scene.add(im); out.push(im); }
+		scene.add(frameMesh, glassMesh); out.push(frameMesh, glassMesh); (world.winGlass ||= []).push(glassMesh);
 	}
+	winFrames.length = winGlass.length = winLit.length = winKind.length = 0; return out; }
+	windows();
 
 	// ----- instanced props
 	const m = MD.mats();
@@ -942,16 +956,17 @@ export async function buildWorld(scene, env) {
 		bush: { leaves: MD.merge([0, 1, 2, 3, 4, 5].map(i => MD.xf(new THREE.PlaneGeometry(1.6, 1.6), [0, .7, 0], [T.rnd() * 3, i, T.rnd() * 3]))), leafBlob: (() => { const g = new THREE.IcosahedronGeometry(.6, 1); g.translate(0, .6, 0); return g; })() },
 	};
 	Object.assign(kinds, world.regions.kinds); Object.assign(propMats, world.regions.mats);
-	world.instanced = {};
+	world.instanced = {}; 
 	const SMALL = { hydrant: 70, bin: 70, bench: 90, crate: 90, bush: 140, ...world.regions.hide }; // metres past which small props are not drawn
 	const farGeo = {}; for (const key of ['lamp', 'signal', 'bench', 'hydrant', 'bin']) for (const part in kinds[key]) if (kinds[key][part].attributes.position.count > 300) farGeo[key + part] = farProp(kinds[key][part]);
+	function props() { const out = [];
 	for (const key in inst) {
 		const geos = kinds[key];
 		if (!geos) continue;
-		world.instanced[key] = [];
+		world.instanced[key] ||= [];
 		// chunk instanced props too, so far-away parts of the island can be skipped
 		const chunks = {}; const _q = new THREE.Vector3();
-		for (const mm of inst[key]) { _q.setFromMatrixPosition(mm); const k = key === 'target' ? 'all' : Math.floor(_q.x / 120) + ',' + Math.floor(_q.z / 120); (chunks[k] ||= []).push(mm); }
+		for (const mm of inst[key]) { _q.setFromMatrixPosition(mm); const k = key === 'target' ? 'all' : chunkKey(_q); (chunks[k] ||= []).push(mm); }
 		for (const ck in chunks) for (const part in geos) {
 			let mat = propMats[part] || m[part];
 			if (key === 'pine' && part === 'leaves') mat = propMats.pineLeaves;
@@ -960,12 +975,14 @@ export async function buildWorld(scene, env) {
 			list.forEach((mm, i) => im.setMatrixAt(i, mm));
 			im.castShadow = true; im.receiveShadow = true;
 			im.computeBoundingSphere();
-			if (ck !== 'all') { const [ix, iz] = ck.split(',').map(Number); im.userData.chunk = new THREE.Vector3(ix * 120 + 60, 0, iz * 120 + 60); }
+			if (ck !== 'all') { const [ix, iz] = ck.split(',').map(Number); im.userData.chunk = chunkAt(ix, iz); }
 			if (farGeo[key + part] || SMALL[key]) im.userData.lod = { near: geos[part], far: farGeo[key + part] || geos[part], at: 10, hide: SMALL[key] };
-			scene.add(im);
-			world.instanced[key].push(im);
+			scene.add(im); out.push(im);
+			if (!B.tile) world.instanced[key].push(im);
 		}
 	}
+	for (const key in inst) delete inst[key]; return out; }
+	props();
 	world.targetMesh = world.instanced.target;
 	// the models behind the props, for their outlines (shapes.js). Leaves are left out: only trunks stop anybody
 	world.models = {}; for (const key in kinds) { const l = Object.keys(kinds[key]).filter(p => !['leaves', 'pineLeaves', 'leafBlob', 'pineNeedle', 'fir', 'oak'].includes(p)).map(p => kinds[key][p]); if (l.length) world.models[key] = () => l; }
@@ -984,6 +1001,24 @@ export async function buildWorld(scene, env) {
 		world.signals[axis].push(mat);
 	}
 
+	// the tools that build one piece of the continent (continent.js). begin(): from here on everything goes into this piece;
+	// end(): the steps that turn it into meshes, one per frame, and what it added to the lists of the world
+	const lists = () => Object.entries(world).filter(([k, v]) => Array.isArray(v) && !['bigPictures', 'signMats', 'winGlass', 'signalBulbs'].includes(k)).map(([, v]) => v);
+	world.kit = {
+		B, M, kinds, propMats, chunkMats: world.regions.mats, bulbGeo, scene, ...world.regions.kit, setKind: k => { lotKind = k; },
+		begin(tile, seed) {
+			const L = lists(), n = L.map(l => l.length), pois = { ...world.pois }, dice = T.rndAt(); B.tile = tile; B.ground = false; T.setSeed(seed); lotKind = '';
+			return () => {
+				const added = new Map(); L.forEach((l, i) => { if (l.length > n[i]) added.set(l, l.slice(n[i])); }); for (const k in world.pois) if (!(k in pois)) delete world.pois[k]; Object.assign(world.pois, pois); world.regions.later.length = 0;
+				T.rndAt(dice); lotKind = ''; signBacks();
+				const mine = { B: B.g, faceGroups, win: [winFrames, winGlass, winLit, winKind].map(a => a.splice(0)), inst: { ...inst } }; B.g = {}; faceGroups = {}; for (const k in inst) delete inst[k]; B.tile = null;
+				const step = f => () => { const at = T.rndAt(); B.tile = tile; try { return f(); } finally { B.tile = null; T.rndAt(at); } };
+				return { added, steps: [step(() => { const old = B.g; B.g = mine.B; const o = B.build(scene, M); B.g = old; return o; }), step(() => { faceGroups = mine.faceGroups; return signFaces(); }), step(() => { [winFrames, winGlass, winLit, winKind].forEach((a, i) => { a.length = 0; for (const v of mine.win[i]) a.push(v); }); return windows(); }), step(() => { Object.assign(inst, mine.inst); return props(); })] };
+			};
+		},
+		// a flat merged mesh or two that belong to no piece (road surfaces, far shapes)
+		loose(fn, tile = null) { const g = B.g, t = B.tile, n = world.walls.length; B.g = {}; B.tile = tile || { c: new THREE.Vector3() }; try { fn(B); const o = B.build(scene, M, false); for (const m of o) { delete m.userData.chunk; } return o; } finally { B.g = g; B.tile = t; world.walls.length = n; } },
+	};
 	for (const k in M) M[k].name ||= k; for (const k in propMats) if (propMats[k]) propMats[k].name ||= k; // names say how ultra treats their light (ultra/materials.js)
 	world.materials = M;
 	world.lampMat = m.lampHead;
@@ -1011,6 +1046,7 @@ export function districtName(x, z) {
 		if (L.name) return L.name;
 		return ({ dealer: '항구 모터스', market: '중앙 시장', park: '꽃길 공원', garage: '정비 골목', hospital: '하버 병원', range: '하버 사격장', harbor: '항구 창고', home: '우리 집', homes: '주택가' })[L.special] || '응애마을';
 	}
+	if (z >= 2010 && x < 5000) return nameAt(x, z);
 	const s = surf(x, z), b = s === SURF.BRIDGE && BRIDGES.find(q => Math.abs(q.x - x) < 9); if (b) return b.name;
 	const D = districtAt(x, z); if (D) return D[1];
 	if (s === SURF.WATER) return z > 500 && z < 740 && x > -130 && x < 2640 ? '응애강' : '바다';
@@ -1022,9 +1058,14 @@ export function districtName(x, z) {
 // grid for fast collision queries
 let grid = null;
 const CELL = 16;
-export function buildGrid() {
-	grid = new Map();
-	for (const s of world.solids) {
+export function buildGrid() { grid = new Map(); addToGrid(world.solids); }
+export function removeFromGrid(list) {
+	const cells = new Set(), gone = new Set(list);
+	for (const s of list) for (let gx = Math.floor((s.bx0 ?? s.x0) / CELL); gx <= Math.floor((s.bx1 ?? s.x1) / CELL); gx++) for (let gz = Math.floor((s.bz0 ?? s.z0) / CELL); gz <= Math.floor((s.bz1 ?? s.z1) / CELL); gz++) cells.add(gx * 10000 + gz);
+	for (const k of cells) { const l = grid.get(k); if (!l) continue; const q = l.filter(s => !gone.has(s)); if (q.length) grid.set(k, q); else grid.delete(k); }
+}
+export function addToGrid(list) {
+	for (const s of list) {
 		for (let gx = Math.floor((s.bx0 ?? s.x0) / CELL); gx <= Math.floor((s.bx1 ?? s.x1) / CELL); gx++) // bx0..: with what sticks out of the box
 			for (let gz = Math.floor((s.bz0 ?? s.z0) / CELL); gz <= Math.floor((s.bz1 ?? s.z1) / CELL); gz++) {
 				const k = gx * 10000 + gz;

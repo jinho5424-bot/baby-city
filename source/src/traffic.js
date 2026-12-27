@@ -1,6 +1,6 @@
 // Drivers. They keep their distance, stop for people, drive round whatever blocks the lane, make room for sirens,
 // flee from gunfire and get out of a car that is about to burn. Police drivers split up: some follow, some cut you off.
-import { RX, RZ, WALK, nextHop } from './world.js';
+import { RX, RZ, WALK, nextHop, neighbors, isHighway, isMid, laneFor, straightOn } from './world.js';
 const LANE = 2.5, NONE = [];
 
 export function createTraffic(A) {
@@ -74,18 +74,19 @@ export function createTraffic(A) {
 			if (ai.panicIn > 0) ai.panicIn -= dt; else if (ai.panic > 0) ai.panic -= dt;
 			const scared = mode === 'traffic' && ai.panic > 0 && !(ai.panicIn > 0);
 			let ax = rx(ai.from[0]), az = rz(ai.from[1]), bx = rx(ai.to[0]), bz = rz(ai.to[1]), len = Math.hypot(bx - ax, bz - az) || 1, dx = (bx - ax) / len, dz = (bz - az) / len;
+			const hw = isHighway(ai.from, ai.to), mid = isMid(ai.to); if (ai.on !== ai.from) { const go = hw && ai.lane && ai.straight; ai.on = ai.from; if (!go) ai.lane = laneFor(ai.from, ai.to, rand); } ai.straight = false; const home = ai.lane || LANE; if (hw) v *= 2;
 			let along = (px - ax) * dx + (pz - az) * dz, remain = len - along;
 			if (scared && !ai.turned && remain > 14 && along > 10) { // the shots come from ahead: turn round
 				const fa = (ai.fx - px) * dx + (ai.fz - pz) * dz, fs = Math.abs((ai.fx - px) * dz - (ai.fz - pz) * dx);
 				if (fa > 7 && fa < 45 && fs < 14 && laneFree(k, dx, dz)) { ai.turned = true; [ai.from, ai.to] = [ai.to, ai.from]; ai.pass = 0; return drive(k, 0); }
 			}
 			if (!(ai.panic > 0)) ai.turned = false;
-			if (remain < 8) {
+			if (remain < (mid ? 3 : 8)) {
 				let opts = c.neighbors(...ai.to).filter(o => !same(o, ai.from)); const open = opts.filter(o => !c.rescue.shut(ai.to, o)); if (open.length < opts.length) opts = open; // closed by the police
-				let nx = opts.length ? opts[(rand() * opts.length) | 0] : ai.from;
+				let nx = opts.length ? (isHighway(ai.from, ai.to) && rand() < .7 && straightOn(ai.from, ai.to, opts)) || opts[(rand() * opts.length) | 0] : ai.from;
 				if (auto && S.waypoint && opts.length) nx = nextHop(ai.to, S.waypoint.x, S.waypoint.z, opts);
 				if ((flee || scared) && opts.length) nx = awayNode(k, opts);
-				ai.from = ai.to; ai.to = nx; ai.pass = 0; ai.block = 0;
+				ai.straight = hw && isHighway(ai.to, nx) && !!straightOn(ai.from, ai.to, [nx]); ai.from = ai.to; ai.to = nx; ai.pass = 0; ai.block = 0;
 				return drive(k, dt);
 			}
 			const bar = calm && !(auto && remain < 0) ? c.rescue.bar(ai.from, ai.to, along) : null; let shutV = 99;
@@ -95,13 +96,14 @@ export function createTraffic(A) {
 			}
 			if (ai.around > 0) ai.around -= dt;
 			ai.at = -(px - ax) * dz + (pz - az) * dx; // how far right of the centre line we are
-			let lane = LANE; ai.queue = false;
-			if (auto) v = ai.speed || 16; else if (flee) v = 24; else if (scared) v = 18;
+			let lane = home; ai.queue = false;
+			if (auto) v = (ai.speed || 16) * (hw ? 1.7 : 1); else if (flee) v = 24; else if (scared) v = 18;
 			v = Math.min(v, shutV, ai.around > 0 ? 5 : 99); if (shutV < 2) ai.queue = true;
-			if (remain < 18) v = Math.min(v, auto ? 9 : flee || scared ? 12 : 7);
+			if (!mid && hw) v = Math.min(v, 8 + Math.max(0, remain - 18) * .22);
+			if (remain < 18 && !mid) v = Math.min(v, auto ? 9 : flee || scared ? 12 : 7);
 			// traffic light
-			const light = c.signalGreen(Math.abs(dx) > .5 ? 'x' : 'z');
-			if (light !== 'g' && !flee && !scared && remain > WALK + 3.6 && remain < WALK + 3.6 + (light === 'y' ? 6 : 14)) { v = Math.max(0, (remain - (WALK + 4)) * 1.2); ai.queue = true; }
+			const light = c.signalGreen(Math.abs(dx) > .5 ? 'x' : 'z'), wide = az >= 2010 && (hw || neighbors(...ai.to).some(n => isHighway(ai.to, n))) ? 4 : 0;
+			if (!mid && light !== 'g' && !flee && !scared && remain > WALK + 3.6 + wide && remain < WALK + 3.6 + wide + (light === 'y' ? 6 : 14)) { v = Math.max(0, (remain - (WALK + 4 + wide)) * 1.2); ai.queue = true; }
 			if (calm) {
 				// a siren close by: pull over to the right and let it through
 				for (const o of sirens) if (o !== k) { const ox = o.pos.x - px, oz = o.pos.z - pz, a = ox * dx + oz * dz, s = Math.abs(ox * dz - oz * dx); if (s < 7 && a < 14 && a > -42 && Math.abs(o.vf) > 5 && remain > 16) { lane = 3.7; v = Math.min(v, 3); ai.queue = true; ai.pass = 0; } }
@@ -143,7 +145,7 @@ export function createTraffic(A) {
 					}
 				} else ai.block = 0;
 				if (ai.pass > 0) {
-					lane = -2.3; v = Math.min(v, 7);
+					lane = hw ? (home > 4 ? 2.7 : 6.3) : -2.3; v = Math.min(v, hw ? 14 : 7);
 					if (remain < 13 || ai.pass < 3.6 && !cars.some(o => { if (o === k) return false; const ox = o.pos.x - px, oz = o.pos.z - pz, a = ox * dx + oz * dz; return a > -5.5 && a < 9 && Math.abs(-ox * dz + oz * dx + ai.at - LANE) < 1.8; })) ai.pass = 0; // past it: back into our lane
 				}
 				// people on the road

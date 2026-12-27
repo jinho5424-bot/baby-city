@@ -4,8 +4,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as T from './tex.js';
 import * as MD from './models.js';
-import { RX, RZ, ROAD, WALK, CURB, SEGS, NODES, neighbors, nextNode, BRIDGES, bridgeY, NORTH, SOUTH, BEACH, PATCHES, MAP, SURF, surf, setPier, inTown, DISTRICTS, landNoise } from './land.js';
+import { RX, RZ, ROAD, WALK, CURB, SEGS0 as SEGS, NODES0 as NODES, neighbors, nextNode, BRIDGES, bridgeY, NORTH, SOUTH, BEACH, PATCHES, OLD as MAP, SURF, surf, setPier, inTown, DISTRICTS, landNoise } from './land.js';
 import { buildDistricts } from './districts.js';
+import { blockKinds } from './blocks.js';
 
 const V3 = THREE.Vector3;
 const YEL = 0xe8b923, WHT = 0xeeeeea;
@@ -230,8 +231,9 @@ export function buildRegions(tools) {
 	mats.oak = new THREE.MeshStandardMaterial({ map: leafCard(1), alphaTest: .5, side: THREE.DoubleSide, roughness: .95 });
 	mats.vc = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8, side: THREE.DoubleSide });
 	kinds.fir = { fir: cardGeo(6.4, 10) }; kinds.oak = { oak: cardGeo(7.5, 7.5) };
-	buildDistricts({ ...tools, board, box, flat, ribbon, movers, later, kinds, mats, hide, painted, canvas, tiled, rnd, landmark, pier: setPier });
+	const kit = buildDistricts({ ...tools, board, box, flat, ribbon, movers, later, kinds, mats, hide, painted, canvas, tiled, rnd, landmark, pier: setPier });
 
+	blockKinds(kit); box('concrete', 1640, -3, 1939, 1780, CURB - .04, 2010, 0xb4b0a6, 5); // the bank under the road to the continent
 	for (const [kind, name, x0, z0, x1, z1] of DISTRICTS) if (!['drill', 'tower', 'villas', 'gas2'].includes(kind)) world.labels.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, name, big: x1 - x0 > 150 });
 
 	// ---------------------------------------------------------------- the skyline: plain boxes that stand in for blocks too far away to draw
@@ -245,7 +247,7 @@ export function buildRegions(tools) {
 	for (const key in far) { const [ck, mat] = key.split('|'), [ix, iz] = ck.split(',').map(Number), m = new THREE.Mesh(mergeGeometries(far[key], false), M[mat]); m.userData.chunk = new V3(ix * 120 + 60, 0, iz * 120 + 60); m.userData.proxy = true; m.userData.static = true; m.visible = false; scene.add(m); }
 
 	return {
-		kinds, mats, hide, later,
+		kinds, mats, hide, later, kit,
 		update(t, dt, cam, inside) { if (inside) return; for (const m of movers) { const d = Math.hypot(m.x - cam.x, m.z - cam.z), on = d < (m.r || 700); if (m.obj && m.obj.visible !== on) m.obj.visible = on; if (on) m.tick(t, dt, d); } },
 		movers,
 	};
