@@ -27,7 +27,7 @@ export function createRank(c) {
 		if (all.size > MAX) for (const [u] of [...all].sort((a, b) => a[1].t - b[1].t).slice(0, all.size - MAX)) all.delete(u);
 		try { localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(all))); } catch { }
 	};
-	const mine = () => clean({ n: online.name || S.onlineName || '나', w: c.worth(), m: S.cash, pk: st.pvp, pd: st.pd, nk: st.npc, b: S.bountyWins, rc: st.race, ad: S.admin, t: Date.now() });
+	const mine = () => clean({ n: online.name || S.onlineName || '나', w: c.worth(), m: c.cash(), pk: st.pvp, pd: st.pd, nk: st.npc, b: S.bountyWins, rc: st.race, ad: S.admin, t: Date.now() });
 
 	function publish() {
 		if (!online.on) return;

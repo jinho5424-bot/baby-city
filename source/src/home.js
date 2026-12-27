@@ -5,6 +5,7 @@ import * as AS from './assets.js';
 import { ZONE_X, world } from './world.js';
 import { fishMesh } from './fishing.js';
 import { mat, kit, box, slab, cyl, boxUV, need, have, tidy, curtain, openSurfaces } from './roomkit.js';
+import { endless } from './purse.js';
 import { PIECES, piece, pieceKit, ready, modelsOf } from './pieces.js';
 import { shell, trim, lampsOf, fittings, fixtures, dressWindow, styleModels } from './interior.js';
 const _std = {}, std = (k, o) => _std[k] ||= Object.assign(new THREE.MeshStandardMaterial(o()), { name: 'kit:' + k }); // one shared material per kind, as in roomkit.js (the picture frame used it without having it)
@@ -158,7 +159,7 @@ export function createHome(ctx) {
 	}
 	function cancel() { // puts a moved piece back where it was
 		if (!ghost) return; const g = ghost; ghost = null; room.group.remove(g.o); g.o.remove(g.box); ctx.bar(null);
-		if (g.from) { put(g.from.o, g.from.it); room.objs.push(g.from); room.group.add(g.from.o); solids(); } else S.cash += FURN[g.t].price;
+		if (g.from) { put(g.from.o, g.from.it); room.objs.push(g.from); room.group.add(g.from.o); solids(); } else if (!endless(S)) S.cash += FURN[g.t].price;
 	}
 	function updateGhost() {
 		const p = ctx.player(), f = FURN[ghost.t], { w, d } = room, a = p.camYaw;
@@ -235,7 +236,7 @@ export function createHome(ctx) {
 		if (kind === 'safe') {
 			ctx.title('🔒 금고', `금고 ${fmt(S.safe)} · 현금 ${fmt(S.cash)}. 금고 돈은 체포돼도 그대로예요. 내 집 금고는 모두 이어져 있어요.`);
 			const mv = v => { v = Math.floor(v); S.cash -= v; S.safe += v; ctx.tone(v > 0 ? 500 : 800, .1, 'square', .05); ctx.reopen('safe'); };
-			for (const [n, v] of [['$1,000 넣기', 1000], ['$10,000 넣기', 10000], ['$100,000 넣기', 100000], ['현금 전부 넣기', S.cash]]) ctx.item(list, '#3ad07a', n, '', null, v >= 1 && S.cash >= v, () => mv(v));
+			for (const [n, v] of [['$1,000 넣기', 1000], ['$10,000 넣기', 10000], ['$100,000 넣기', 100000], ['현금 전부 넣기', endless(S) ? 0 : S.cash]]) ctx.item(list, '#3ad07a', n, '', null, v >= 1 && S.cash >= v, () => mv(v));
 			for (const [n, v] of [['$1,000 꺼내기', 1000], ['$10,000 꺼내기', 10000], ['$100,000 꺼내기', 100000], ['전부 꺼내기', S.safe]]) ctx.item(list, '#e7ca79', n, '', null, v >= 1 && S.safe >= v, () => mv(-v));
 			return true;
 		}
