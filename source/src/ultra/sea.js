@@ -1,5 +1,6 @@
 // Ultra sea: rolling waves on a grid that follows the camera, sand showing through the shallows, foam at the shore and on
 // the crests, and a surface that mirrors the sky, the clouds and (with traced rays) the city.
+import { BOX2, SEAM, LAKES, coast } from '../land2.js';
 import * as THREE from 'three';
 import { NORTH, SOUTH, BEACH, ISLE, LAKE } from '../land.js';
 import { SKY_LOOKUP } from './sky.js';
@@ -13,7 +14,9 @@ uniform float uSeaT, uSwell; uniform vec4 uCalm; // uCalm: around a low camera t
 const vec4 W0 = vec4(.80, .60, 31., .34), W1 = vec4(-.35, .94, 19., .20), W2 = vec4(.97, -.24, 11., .12), W3 = vec4(.20, .98, 6.3, .065), W4 = vec4(-.86, -.51, 3.7, .035);
 float box(vec2 p, vec4 r) { vec2 q = abs(p - (r.xy + r.zw) * .5) - (r.zw - r.xy) * .5; return length(max(q, 0.)) + min(max(q.x, q.y), 0.); }
 // metres from the sand of either bank and of the islet; the lake lies inside the northern one
+uniform sampler2D uCoast; // the same for the continent, measured from its real outline
 float shoreAt(vec2 p) {
+	if (p.y > ${f1(SEAM)}) { vec2 q = (p - vec2(${f1(BOX2.x0)}, ${f1(BOX2.z0)})) / vec2(${f1(BOX2.x1 - BOX2.x0)}, ${f1(BOX2.z1 - BOX2.z0)}); float far = length(max(abs(q - .5) - .498, 0.) * vec2(${f1(BOX2.x1 - BOX2.x0)}, ${f1(BOX2.z1 - BOX2.z0)})); return texture2D(uCoast, clamp(q, .002, .998)).r + far; }
 	float land = min(min(${rect(NORTH)}, ${rect(SOUTH)}), distance(p, vec2(${f1(ISLE.x)}, ${f1(ISLE.z)})) - 42.);
 	return max(land, (1.3 - length((p - vec2(${f1(LAKE.x)}, ${f1(LAKE.z)})) / vec2(${f1(LAKE.rx)}, ${f1(LAKE.rz)}))) * 40.);
 }
@@ -24,12 +27,17 @@ vec3 waves(vec2 p, float sh) {
 	return wave1(W0, p, a) + wave1(W1, p, a) + wave1(W2, p, a) + wave1(W3, p, a) + wave1(W4, p, a) - vec3(.602 * a, 0., 0.); // measured from the middle
 }
 `;
+function coastMap() {
+	const n = 512, a = new Uint16Array(n * n), H = THREE.DataUtils.toHalfFloat;
+	for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = BOX2.x0 + (i + .5) / n * (BOX2.x1 - BOX2.x0), z = BOX2.z0 + (j + .5) / n * (BOX2.z1 - BOX2.z0); let v = 24 - coast(x, z); if (v < 0) for (const l of LAKES) v = Math.max(v, (1.12 - Math.hypot((x - l.x) / l.rx, (z - l.z) / l.rz)) * Math.min(l.rx, l.rz) * .8); a[j * n + i] = H(Math.max(-500, Math.min(900, v))); }
+	const t = new THREE.DataTexture(a, n, n, THREE.RedFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+}
 export function createSea(U, SU, normals, light) {
 	const rings = light ? 90 : 170, seg = light ? 120 : 240, pos = [], idx = [];
 	for (let i = 0; i <= rings; i++) { const r = i ? .6 * Math.pow(4200 / .6, i / rings) : 0; for (let j = 0; j <= seg; j++) { const a = j / seg * Math.PI * 2; pos.push(Math.cos(a) * r, 0, Math.sin(a) * r); } }
 	for (let i = 0; i < rings; i++) for (let j = 0; j < seg; j++) { const a = i * (seg + 1) + j, b = a + seg + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
 	const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
-	const own = { uSeaT: { value: 0 }, uSwell: { value: 1 }, uWaveN: { value: normals }, uCalm: { value: new THREE.Vector4() } };
+	const own = { uSeaT: { value: 0 }, uSwell: { value: 1 }, uWaveN: { value: normals }, uCalm: { value: new THREE.Vector4() }, uCoast: { value: coastMap() } };
 	const take = (from, k) => Object.fromEntries(k.split(' ').map(n => [n, from[n]]));
 	const mat = new THREE.ShaderMaterial({
 		uniforms: { ...own, ...take(SU, 'uSkyLut uCloudA uCloudB uCloudMix'), ...take(U, 'uWet uRainNow uWTime uNodes uTris uKeyDir uKeyCol uAmbUp uAmbLow uRtNight uRT') },

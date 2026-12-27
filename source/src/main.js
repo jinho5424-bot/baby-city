@@ -66,7 +66,10 @@ import { createNames } from './names.js';
 import { createRank } from './rank.js';
 import * as HB from './hitbox.js';
 import * as HS from './shapes.js';
-import { rayWalls, rayGround, rayBox, world, buildWorld, buildGrid, solidsNear, groundY, floorY, collideRoof, raySolids, districtName, RX, RZ, ROAD, WALK, CURB, TOWN, NODES, EDGES, neighbors, nearestNode, nearestLine, walkable, shoreDist, surf, SURF, MAP, STATIONS, districtAt, laneFor, isHighway, streetsAt, cityNode, south } from './world.js';
+import { rayWalls, rayGround, rayBox, world, buildWorld, buildGrid, addToGrid, removeFromGrid, solidsNear, groundY, floorY, collideRoof, raySolids, districtName, RX, RZ, ROAD, WALK, CURB, TOWN, NODES, EDGES, neighbors, nearestNode, nearestLine, walkable, shoreDist, surf, SURF, MAP, STATIONS, districtAt, laneFor, isHighway, streetsAt, cityNode, south } from './world.js';
+import { NODES0, CITYNODES } from './land.js';
+import { HIGHWAYS, desert, coast, cityAt } from './land2.js';
+import { createContinent } from './continent.js';
 import { createMaps } from './maps.js';
 import { find as findPlaces } from './find.js';
 import { createRoute } from './route.js';
@@ -251,13 +254,14 @@ let water = null, waterSimple = null, waterOn = false;
 function updateWaterMode() {
 	if (!world.island || !water) return;
 	if (ultra?.sea) { water.visible = waterSimple.visible = false; return; }
-	const c = camera.position, real = waterOn && shoreDist(c.x, c.z) < (water.visible ? 90 : 70);
+	const c = camera.position, sx = Math.round(c.x / 600) * 600, sz = Math.round(c.z / 600) * 600; if (sx !== water.position.x || sz !== water.position.z) for (const w of [water, waterSimple]) { w.position.x = sx; w.position.z = sz; w.updateMatrixWorld(); } // the sea goes along in steps that fit its pattern
+	const real = waterOn && shoreDist(c.x, c.z) < (water.visible ? 90 : 70);
 	water.visible = real; waterSimple.visible = !real;
 }
 function makeWater() {
 	const geo = new THREE.PlaneGeometry(9000, 9000, 60, 60); // in pieces: with two giant triangles its depth was off by a foot near the camera
 	water = new Water(geo, { textureWidth: 512, textureHeight: 512, waterNormals: T.waterNormals(), sunDirection: new V3(), sunColor: 0xffffff, waterColor: 0x0b3442, distortionScale: 2.2, fog: true, alpha: 1 });
-	water.rotation.x = -Math.PI / 2; water.position.set((MAP.x0 + MAP.x1) / 2, -.45, (MAP.z0 + MAP.z1) / 2);
+	water.rotation.x = -Math.PI / 2; water.position.set(1500, -.45, 900);
 	water.material.uniforms.size.value = 6;
 	water.userData.water = true;
 	scene.add(water);
@@ -459,9 +463,10 @@ function groundKind(x, z) {
 		if (disasters.water > -.3 && disasters.depth({ x, y: groundY(x, z), z }) > .06) return 'water';
 		if (weather.st.snow > .4) return 'gravel';
 		const s = surf(x, z); if (s === SURF.ROAD || s === SURF.WALK || s === SURF.BRIDGE || s === SURF.PIER) return 'hard';
+		if (south(x, z) && s === SURF.PATCH) return desert(x, z) > .5 || coast(x, z) < 46 ? 'gravel' : 'grass'; if (south(x, z) && !cityAt(x, z)) return 'hard';
 		if (s === SURF.LOW) return 'gravel'; if (s === SURF.PATCH) return 'grass';
 		const D = districtAt(x, z); if (D) return SOFT.has(D[0]) ? 'grass' : 'hard';
-		const b = world.bounds; if (x < b.X0 || x > b.X1 || z < b.Z0 || z > b.Z1) return shore(x, z) > .85 ? 'gravel' : 'grass';
+		const b = world.bounds; if (!south(x, z) && (x < b.X0 || x > b.X1 || z < b.Z0 || z > b.Z1)) return shore(x, z) > .85 ? 'gravel' : 'grass';
 		const L = world.lots.find(q => x >= q.x0 && x <= q.x1 && z >= q.z0 && z <= q.z1);
 		return ({ park: 'grass', woods: 'grass', farm: 'grass', pitch: 'grass', homes: 'grass', home: 'grass', beach: 'gravel' })[L?.special] || 'hard';
 }
@@ -470,7 +475,7 @@ const TARMAC = { mu: 1, soft: 0, rough: .004, y: (x, z) => groundY(x, z) + .03 }
 const GRASS = { mu: .66, soft: 1.3, rough: .022, y: groundY }, GRAVEL = { mu: .6, soft: 2, rough: .017, y: groundY };
 function carSurface(x, z) {
 	const s = surf(x, z); if (!SP.inSpace(x) && (s === SURF.ROAD || s === SURF.WALK || s === SURF.BRIDGE || s === SURF.PIER)) return TARMAC;
-	if (s === SURF.PATCH) { const p = patchAt(x, z); return p?.path && p.near(x, z)[0] < 4.8 ? HILLROAD : GRASS; }
+	if (s === SURF.PATCH) { if (south(x, z)) return desert(x, z) > .5 ? GRAVEL : GRASS; const p = patchAt(x, z); return p?.path && p.near(x, z)[0] < 4.8 ? HILLROAD : GRASS; }
 	if (world.circuit && districtAt(x, z)?.[0] === 'circuit') { if (world.circuit.path.some(q => (q[0] - x) ** 2 + (q[1] - z) ** 2 < 49)) return TRACK; return GRASS; }
 	const k = groundKind(x, z); return k === 'grass' || k === 'water' ? GRASS : k === 'gravel' ? GRAVEL : TARMAC;
 }
@@ -677,6 +682,7 @@ let fun = null; // minigames + big heist (fun.js)
 let story = null; // story missions (story.js)
 let trophies = null; // achievements and golden bottles (trophies.js)
 let daily = null; // three missions a day (daily.js)
+let continent = null; // the land in the south (continent.js)
 let trips = null; // things to do in the new districts (trips.js)
 let living = null; // home interiors, fight club, fishing (living.js)
 let fitting = null; // the clothing shop's preview and character looks (fitting.js)
@@ -695,12 +701,12 @@ async function buildEverything() {
 	RC.state.on = S.real !== 'off'; RC.state.light = isMobile || isLow();
 	if (useRealModels()) {
 		AS.start({ aniso: Math.min(isMobile ? 4 : 8, renderer.capabilities.getMaxAnisotropy()), player: S.avatar ?? 0, light: isMobile, people: isMobile ? 8 : S.quality === 'medium' ? 14 : 24 });
-		AS.swapProps(scene, world).then(() => { chunkObjs = null; HS.refresh(); });
+		AS.swapProps(scene, world).then(() => { chunkObjs = null; continent?.redo(); HS.refresh(); });
 		AS.swapTextures(world);
 	}
 	HS.attach(world, scene);
 	marks = DV.createMarks(scene, isMobile ? 300 : 900);
-	buildGrid();
+	buildGrid(); continent = startContinent();
 	gfx = createGunFx({ scene, camera, night, groundY, floorY, mobile: isMobile, sound: (key, p, vol) => snd.gun(key, p, vol) });
 	const _bl = { dir: new V3(), col: new THREE.Color(), amb: new THREE.Color(), night: 0 };
 	const airLight = () => { const n = night.value; _bl.night = n; _bl.dir.copy(sun.position).sub(sun.target.position).normalize(); _bl.col.copy(sun.color).multiplyScalar(clamp(sun.intensity / 3.2, 0, 1.25) * (1 - n * .9)); _bl.amb.setRGB(.62 - .575 * n, .64 - .57 * n, .68 - .56 * n); return _bl; };
@@ -3284,7 +3290,7 @@ const guard = createSpawnGuard({
 	enemies: () => online.remotes().filter(r => !r.s?.d && !friendly(r)).map(r => r.pos),
 	onDrop: () => toast('🛡 공격해서 부활 보호가 풀렸습니다'),
 });
-const streetCorners = () => NODES.map(([i, j]) => [RX[i] + ROAD + 2.2, RZ[j] + ROAD + 2.2]);
+const streetCorners = () => TOWN_CORNERS.map(([i, j]) => [RX[i] + ROAD + 2.2, RZ[j] + ROAD + 2.2]);
 const shielded = r => r.s?.sp === 1;
 // the shot is still sent (the other side decides), but it must not look like a hit
 function shieldHit(p) {
@@ -4815,7 +4821,7 @@ function step(dt) {
 		for (const n of npcs) if (!n.model.visible && !n.dead && !n.down && !n.fly && !n.bike && !n.held && !n.bed && n.model.parent === scene && (n.pos.x - cp.x) ** 2 + (n.pos.z - cp.z) ** 2 < far) crowdList.push(n);
 		crowd.update(crowdList, game.time);
 	});
-	living.update(dt); world.regions.update(performance.timeOrigin / 1000 % 86400 + performance.now() / 1000, dt, camera.position);
+	living.update(dt); continent?.update(player.pos); world.regions.update(performance.timeOrigin / 1000 % 86400 + performance.now() / 1000, dt, camera.position);
 	updatePolice(dt); guarded('rescue', () => { rescue.update(dt); for (const n of npcs) if (n.bed) rescue.onBed(n); });
 	for (const tg of world.targets) if (tg.reset > 0) { tg.reset -= dt; if (tg.reset <= 0) { tg.hp = 3; setTarget(tg, true); } }
 	guarded('effects', () => updateEffects(dt));
@@ -4872,6 +4878,9 @@ function stepInside(dt) {
 // distance culling for the big island: static chunks (120 m) beyond the view range are skipped
 let chunkObjs = null;
 const occlusion = createOcclusion(renderer, world.walls);
+// the country in the south comes and goes piece by piece
+const startContinent = () => createContinent({ scene, world, kit: world.kit, isMobile, addToGrid, removeFromGrid, viewR: () => clamp((VIEW_DIST[S.quality] || 400) / 430, .55, 1.25),
+	changed(list, added) { if (added) for (const o of list) LOD.freeze(o); if (!chunkObjs) return; if (added) { for (const o of list) if (o.userData.chunk) chunkObjs.push(o); } else { const gone = new Set(list); chunkObjs = chunkObjs.filter(o => !gone.has(o)); } } });
 
 const VIEW_DIST = { min: 170, low: 260, medium: 380, high: 520, ultra: 700 };
 // closer than this nothing is drawn. As far out as the view allows, so distant ground and sea stay apart
@@ -4880,14 +4889,14 @@ function setNear() {
 	if (Math.abs(camera.near - n) > n * .15) { camera.near = n; camera.updateProjectionMatrix(); }
 }
 function cullChunks() {
-	if (!chunkObjs) { chunkObjs = []; scene.traverse(o => { if (o.userData.chunk) chunkObjs.push(o); }); for (const o of chunkObjs) LOD.freeze(o); }
+	if (!chunkObjs) { chunkObjs = [];  scene.traverse(o => { if (o.userData.chunk) chunkObjs.push(o); }); for (const o of chunkObjs) LOD.freeze(o); }
 	else if ((cullChunks.n = (cullChunks.n || 0) + 1) % (astra?.flying && astra.speed > 200 ? 2 : 6) && !photo.active) return;
 	// from the air the whole town has to be there, with the same detail up close as from the street
 	const high = (!!game.ride || astra.flying || !!game.seat?.on || !!craft?.eject.on || !!trips?.cannon.on) && camera.position.y > 22, R = Math.max((VIEW_DIST[S.quality] || 400) * DETAIL[DR.level], high ? (isLow() ? 520 : 640) : 0) + 85, far = isMobile || isLow() ? 1 : 2, cx = camera.position.x, cz = camera.position.z;
 	cullChunks.reach = R - 40; // the list is a few frames old when moving fast
-	for (const o of chunkObjs) { const c = o.userData.chunk; const d = Math.hypot(c.x - cx, c.z - cz), L = o.userData.lod; if (o.userData.proxy) { o.visible = !photo.active && d >= R && !SP.inSpace(cx); continue; } o.visible = photo.active || d < R;
+	for (const o of chunkObjs) { const c = o.userData.chunk; const d = Math.hypot(c.x - cx, c.z - cz), L = o.userData.lod; if (o.userData.proxy) { o.visible = !photo.active && d >= R && !SP.inSpace(cx); continue; } o.visible = photo.active || d < R || !!o.userData.keep;
 		// phones: a block left far behind gives its graphics memory back (it is sent again when it comes into view)
-		if (isMobile && !L && !o.isInstancedMesh) { if (o.visible) o.userData.sent = true; else if (o.userData.sent && d > R + 120) { o.userData.sent = false; o.geometry.dispose(); } }
+		if (isMobile && !L && !o.isInstancedMesh && !o.userData.keep) { if (o.visible) o.userData.sent = true; else if (o.userData.sent && d > R + 120) { o.userData.sent = false; o.geometry.dispose(); } }
 		if (L) { const e = d - 85; if (L.hide && e > L.hide * far * .5) o.visible = false; const g = (L.y0 == null ? e : Math.max(e, L.y0 - camera.position.y, camera.position.y - L.y1)) > L.at * far ? L.far : L.near; if (o.geometry !== g) o.geometry = g; } }
 }
 // people and cars behind buildings; the boxes are generous so that raised arms, guns and open doors stay inside
@@ -5348,6 +5357,7 @@ const weather = createWeather({
 	shared, calm: () => tut.on, inside: () => !!game.inside, away: () => SP.inSpace(camera.position.x),
 	spot: k => { const [i, j] = TOWN_NODES[Math.floor(k * TOWN_NODES.length)]; return { x: RX[i], z: RZ[j] }; }, // online disasters start where most people are
 });
+const TOWN_CORNERS = NODES0.concat(CITYNODES.filter(([i, j]) => !HIGHWAYS.some(([h, line]) => line === (h ? RZ[j] : RX[i]))));
 const TOWN_NODES = NODES.filter(([i, j]) => RX[i] < 700 && RZ[j] > 60 && RZ[j] < 1000);
 const disasters = createDisasters({
 	S, game, scene, camera, W: weather, normals: T.waterNormals(), ultraOn: () => !!ultra?.on, player: () => player, cars, npcs, fxi: () => fxi, snd, thud: sfxThud, smoke, hurt: hurtPlayer, knock: knockPlayer, bodyHit: MO.bodyHit, killNPC, scare,
@@ -5481,7 +5491,7 @@ hookPhoneOnline();
 if (isMobile) RD.setCap(3); // bodies falling at the same time
 // feet of someone whose body is on the surface (a developer, here or on another screen) stay up there too; motion.js asks from .3 above
 MO.init({ step: (h, x, z, yaw, side, v) => { if (!treads) return; if (h === player?.model) player.hookT = game.time; const y = SW.footY(x, z, h.position.y + .3); if (h.position.y - y < .4) guarded('treads', () => treads.step(x, y, z, yaw, side, v, h.userData)); }, ground: (x, z, y) => { const g = Math.max(SW.footY(x, z, y), y > .5 ? carFloor(x, z, y) : -9); return g < SW.WATER_Y && y > SW.WATER_Y + .25 && SW.offshore(x, z, y) > 0 ? SW.WATER_Y : g; }, rest: SW.restY, wet: SW.inWater, solids: (x, z, r) => solidsNear(x, z, r + 1).flatMap(s => HS.partsOf(s) || s), cars: (x, z) => { const l = []; for (const c of cars) if (!c.V.bike && Math.abs(c.pos.x - x) < 5 && Math.abs(c.pos.z - z) < 5) l.push({ x: c.pos.x, y: c.pos.y, z: c.pos.z, c: Math.cos(c.a), s: Math.sin(c.a), w: c.V.W / 2, l: c.V.L / 2, h: c.V.H * .62 }); return l; } });
-window.__game = { puffs, get army() { return army; }, get astra() { return astra; }, get shared() { return shared; }, headlights, headL, rescue, get gfx() { return gfx; }, get bullets() { return bullets; }, GP, weather, disasters, pool, DV, carSurface, setWeather, get biz() { return biz; }, HS, HB, occlusion, riders, boarding, bombs, dev, devCar, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, exitCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
+window.__game = { get sky() { return [sky, stars]; }, puffs, get army() { return army; }, get astra() { return astra; }, get shared() { return shared; }, headlights, headL, rescue, get gfx() { return gfx; }, get bullets() { return bullets; }, GP, weather, disasters, pool, DV, carSurface, setWeather, get biz() { return biz; }, HS, HB, occlusion, riders, boarding, bombs, dev, devCar, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, exitCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
 Object.defineProperty(window.__game, 'cullChunks', { get: () => cullChunks });
 window.__game.ultra = () => ultra;
-window.__craftSpots = craftSpots; window.__life = () => life; window.__living = () => living; window.__fun = () => fun; window.__trips = () => trips;
+Object.defineProperty(window.__game, 'continent', { get: () => continent }); window.__craftSpots = craftSpots; window.__life = () => life; window.__living = () => living; window.__fun = () => fun; window.__trips = () => trips;

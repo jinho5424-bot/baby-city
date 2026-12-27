@@ -506,11 +506,11 @@ export async function swapProps(scene, world) {
 		const fit = new THREE.Matrix4().makeTranslation(pb.getCenter(_p).x, pb.min.y, pb.getCenter(_p).z)
 			.multiply(new THREE.Matrix4().makeScale(key === 'bench' ? sx : s, sy, key === 'bench' ? sz : s))
 			.multiply(new THREE.Matrix4().makeTranslation(-ab.getCenter(_p).x, -ab.min.y, -ab.getCenter(_p).z));
-		const g0 = list[0].geometry, out = [];
+		const g0 = list[0].geometry, out = []; (world.swapped ??= {})[key] = [];
 		for (const a of list) {
 			if (a.geometry !== g0) continue;
 			const mats = []; for (let i = 0; i < a.count; i++) { const m = new THREE.Matrix4(); a.getMatrixAt(i, m); mats.push(m); }
-			for (const im of instanceProp(gl, mats, fit)) { im.userData.chunk = a.userData.chunk; scene.add(im); out.push(im); }
+			const made = instanceProp(gl, mats, fit); for (const im of made) { im.userData.chunk = a.userData.chunk; scene.add(im); out.push(im); } if (!world.swapped[key].length) world.swapped[key] = made;
 		}
 		for (const im of list) { scene.remove(im); }
 		for (const im of out) im.userData.lod.hide = key === 'bench' ? 90 : 70;

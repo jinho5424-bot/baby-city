@@ -967,6 +967,10 @@ export async function buildWorld(scene, env) {
 		// chunk instanced props too, so far-away parts of the island can be skipped
 		const chunks = {}; const _q = new THREE.Vector3();
 		for (const mm of inst[key]) { _q.setFromMatrixPosition(mm); const k = key === 'target' ? 'all' : chunkKey(_q); (chunks[k] ||= []).push(mm); }
+		if (B.tile && world.swapped?.[key]?.length) { // the downloaded model, as everywhere else in town
+			for (const a of world.swapped[key]) { const im = new THREE.InstancedMesh(a.geometry, a.material, inst[key].length); inst[key].forEach((mm, i) => im.setMatrixAt(i, mm)); im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); im.userData.chunk = B.tile.c; im.userData.lod = { ...a.userData.lod }; scene.add(im); out.push(im); }
+			continue;
+		}
 		for (const ck in chunks) for (const part in geos) {
 			let mat = propMats[part] || m[part];
 			if (key === 'pine' && part === 'leaves') mat = propMats.pineLeaves;

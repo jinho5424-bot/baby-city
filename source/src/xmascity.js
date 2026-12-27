@@ -95,7 +95,7 @@ export function createXmasCity(c, paper) {
 
 	// ---------------------------------------------------------------- thirty presents: behind houses, in parks, on far pavements. The places are the same for everybody
 	const spots = []; {
-		const lots = world.lots.filter(L => L.x1 - L.x0 > 20), far = EDGES.filter(e => (e.x0 > 700 || e.z0 > 740) && Math.hypot(e.x1 - e.x0, e.z1 - e.z0) > 60);
+		const lots = world.lots.filter(L => L.x1 - L.x0 > 20), far = EDGES.filter(e => e.z1 < 2010 && (e.x0 > 700 || e.z0 > 740) && Math.hypot(e.x1 - e.x0, e.z1 - e.z0) > 60);
 		for (let i = 0; spots.length < 20 && i < lots.length; i++) { const L = lots[(i * 37 + 11) % lots.length]; for (let k = 0; k < 10; k++) { const x = rnd(i, k + 60) < .5 ? L.x0 + 1.4 + rnd(i, k) * 4 : L.x1 - 1.4 - rnd(i, k) * 4, z = L.z0 + 1.4 + rnd(i, k + 20) * (L.z1 - L.z0 - 2.8); if (free(x, z, .6) && !spots.some(q => Math.hypot(q.x - x, q.z - z) < 90)) { spots.push({ x, z }); break; } } }
 		for (let i = 0; spots.length < PRESENTS && i < far.length * 3; i++) { const e = far[(i * 7 + 3) % far.length], t = .25 + rnd(i, 1) * .5, s = rnd(i, 2) < .5 ? -7.1 : 7.1, x = e.x0 + (e.x1 - e.x0) * t + (e.h ? 0 : s), z = e.z0 + (e.z1 - e.z0) * t + (e.h ? s : 0); if (free(x, z, .5) && groundY(x, z) < 3 && !spots.some(q => Math.hypot(q.x - x, q.z - z) < 90)) spots.push({ x, z }); }
 	}

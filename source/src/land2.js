@@ -20,13 +20,13 @@ export const HIGHWAYS = [ // [along x?, line, from, to, name]
 	[false, -5000, 3200, 11312, '서부 해안 고속도로'], [false, -2200, 2992, 11208, '중부 고속도로'], [false, 1710, SEAM, 11208, '응애 1번 고속도로'], [false, 3400, 3200, 11208, '동부 고속도로'],
 	[true, 3200, -5000, 3400, '북부 횡단 고속도로'], [true, 7200, -5900, 3830, '대륙 횡단 고속도로'], [true, 11000, -5224, 3770, '남부 횡단 고속도로'],
 ];
-const LANES = [[false, -4776, 6200, 6888], [true, 5100, 3240, 3400]]; // country roads: up to the observatory, to the airport
+const LANES = [[false, -4770, 6200, 6888], [true, 5100, 3240, 3400]]; // country roads: up to the observatory, to the airport
 
 // cities: a crossing of two highways in the middle, blocks counted from it. kx, kz: first and last street
 const CITY = (id, name, cx, cz, kx, kz, px = 112, pz = 104, o = {}) => ({ id, name, cx, cz, kx, kz, px, pz, ...o });
 export const CITIES = [
 	CITY('ny', '뉴응애시티', 3400, 7200, [-6, 3], [-5, 5]),
-	CITY('wood', '응애우드', -5000, 7200, [-5, 4], [-3, 5]),
+	CITY('wood', '응애우드', -5000, 7200, [-5, 4], [-3, 5], 115),
 	CITY('vegas', '라스응애스', -2200, 11000, [-3, 3], [-4, 2]),
 	CITY('sport', '스포츠 시티', 1710, 7200, [-1, 1], [-1, 1], 224, 208),
 	CITY('farm', '응애빌', 1710, 11000, [-2, 2], [-2, 2]),
@@ -74,9 +74,9 @@ export function coast(x, z) {
 
 // ---------------------------------------------------------------- heights
 const RISES = [ // x, z, radius, height: gentle enough to drive over
-	[-4776, 6140, 640, 84], [-3650, 7200, 1050, 74], [-2200, 5150, 800, 38], [1710, 9100, 800, 42], [3400, 9150, 700, 30], [-300, 3200, 900, 40], [-100, 11000, 700, 26], [-5000, 4700, 800, 48], [-5000, 9150, 850, 52], [-2200, 9150, 700, 34], [-600, 7200, 800, 30], [-3500, 11000, 650, 24], [-3700, 3200, 800, 44],
+	[-4770, 6140, 720, 84, 1.18], [-3650, 7200, 1050, 74], [-2200, 5150, 800, 38], [1710, 9100, 800, 42], [3400, 9150, 700, 30], [-300, 3200, 900, 40], [-100, 11000, 700, 26], [-5000, 4700, 800, 48], [-5000, 9150, 850, 52], [-2200, 9150, 700, 34], [-600, 7200, 800, 30], [-3500, 11000, 650, 24], [-3700, 3200, 800, 44],
 ];
-export function E(x, z) { let y = 0; for (const [a, b, r, h] of RISES) { const d = Math.hypot(x - a, z - b); if (d < r) y = Math.max(y, h * smooth(1 - d / r)); } return y; }
+export function E(x, z) { let y = 0; for (const [a, b, r, h, k = 1] of RISES) { const d = Math.hypot(x - a, z - b); if (d < r) y = Math.max(y, h * smooth((1 - d / r) * k)); } return y; }
 const MASSIFS = [ // x, z, half axes, height
 	[-3550, 5250, 1050, 1700, 470], [-3600, 9200, 950, 1450, 360], [-5000, 6050, 760, 470, 70], [-5700, 4700, 520, 1500, 90], [2560, 9050, 620, 1450, 150], [-900, 5200, 700, 1300, 60], [350, 8500, 900, 700, 50],
 ];
