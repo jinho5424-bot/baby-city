@@ -135,7 +135,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.71.0 「날마다 큰돈」';
+const GAME_VERSION = 'v2.71.1 「천천히 오르는 별」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -2424,10 +2424,13 @@ const armyKit = () => army ||= createArmy({
 	shot: (kind, v, pos) => { if (v < .03) return; if (kind === 'tank') { sfxBoom(v * .7, pos.clone()); sfxTone(62, .5, 'sine', v * .3); } else if (kind === 'rocket') audio.ctx && sfxNoise(v * .3, 'bandpass', 700, .6, .8); else sfxShot('rifle', v * (kind === 'cannon' ? .8 : .6), 'rifle', false, pos.clone()); },
 });
 const updateArmy = dt => { let seen = false; if (army || game.wanted >= 6) guarded('army', () => { seen = armyKit().update(dt, game.wanted); }); return seen; };
+// The first star comes at once; every star after it takes twenty times as much as it once did. So what counts towards the next star, and what cools off again, is a twentieth from then on.
+// Only stars that a job, a mission or an alarm sets come straight away (addWanted without a reason).
+const RISE = 20, rise = v => game.wanted ? v / RISE : v;
 function crime(amount) {
 	if (modes.noCrime() || story?.quiet() || trips?.xmas.racing || trips?.boss.on) return; // the road is closed for the Christmas race; nobody calls the police on somebody who fights the boss
 	ai.near(player.pos.x, player.pos.z, 14, n => { if (n.armed && !n.armHurt && !n.down && !n.cop && !n.mob && n.hp >= 60) n.hostile = Math.max(n.hostile || 0, 14); });
-	game.heat += amount;
+	game.heat += rise(amount);
 	game.crimeFlash = 1;
 	game.lastSeen = game.time; game.unseen = 0;
 	if (game.heat >= 1 && game.wanted === 0) addWanted(1);
@@ -2436,9 +2439,10 @@ function crime(amount) {
 const topStars = () => game.story ? 5 : MAX_STARS; // no army in the middle of a story mission
 function addWanted(n, why) {
 	if (S.admin && S.noWanted || modes.noCrime() || trips?.xmas.racing || trips?.boss.on) return;
-	if (why === 'ram' || why === 'shoot-police') { game.heat += .7; n = game.heat > 3 + game.wanted * 3 ? 1 : 0; if (game.wanted === 0) n = 1; }
+	if (why) { game.heat += rise(why === 'ram' || why === 'shoot-police' ? .7 : 3 * n); n = !game.wanted || game.heat >= 3 + game.wanted * 3 ? 1 : 0; } // a stolen car or a downed helicopter once was a whole star, 3 heat
 	const before = game.wanted;
 	game.wanted = clamp(game.wanted + n, 0, Math.max(before, topStars()));
+	if (!why && game.wanted > before) game.heat = Math.max(game.heat, game.wanted * 3); // an alarm's stars: the next one is as far away as after any other
 	// someone has to call it in and a unit has to drive over: no instant police
 	if (!before && game.wanted) game.dispatchAt = game.time + (game.heist || game.story ? 30 + rand() * 20 : 12 + rand() * 8);
 	if (game.wanted > before) { game.crimeFlash = 1.5; game.escape = 0; toast('수배 ' + '★'.repeat(game.wanted)); }
@@ -2508,7 +2512,7 @@ function updatePolice(dt) {
 	if (seen || coming || !game.lastAt) { game.lastAt = { x: player.pos.x, z: player.pos.z }; game.trail = null; }
 	else if (game.time - game.lastSeen > 12 && (!game.trail || game.time > game.trail.t)) { const a = rand() * 6.28, R = (30 + Math.min(150, game.unseen * .9)) * (.5 + rand() * .5); game.trail = { x: game.lastAt.x + Math.cos(a) * R, z: game.lastAt.z + Math.sin(a) * R, t: game.time + 11 }; }
 	if (game.escape >= 1) { did('escape', game.wanted); game.wanted = game.heat = game.unseen = game.escape = 0; game.lastSeen = game.time; toast('수배가 전부 해제되었습니다'); }
-	game.heat = Math.max(0, game.heat - dt * .02);
+	game.heat = Math.max(0, game.heat - rise(dt * .02));
 }
 
 // ================================================================ effects
