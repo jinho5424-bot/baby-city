@@ -137,7 +137,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.74.0 「보석상도 털어요」';
+const GAME_VERSION = 'v2.75.0 「군대 총출동」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -1112,7 +1112,7 @@ class Human {
 		this.model.position.copy(this.pos);
 		this.model.rotation.set(0, this.yaw, 0);
 		if (this.shot) { this.shot = false; MO.shot(this); }
-		if (this.gun?.visible) { extra.gun = 'pistol'; }
+		if (this.gun?.visible) { extra.gun = this.gunType || 'pistol'; if (this.gunType) extra.twoHand = true; }
 		const near = this === player || this.model.userData.avOn || this.pos.distanceToSquared(camera.position) < 900;
 		if (near && AS.motion(this.model, { k: this.k, run: this.run, aim: this.aim, punch: this.punch, punchL: this.punchL, guard: this.guard, lean: this.lean, air: !this.onGround, dead: this.dead, fall: this.fall, fallDir: this.fallDir, down: this.down, limp: this.legHits > 0, crouch: this.crouch, handsUp: this.handsUp, cower: this.cower, phone: this.phone, brolly: this.brolly, talk: this.talk, hands: Array.isArray(this.hands) ? this.hands : undefined /* the player's .hands is the gun timeline (gunplay.js), not a place to hold on to */, swim: this.swim, near: this === player || this.pos.distanceToSquared(camera.position) < 100, ...extra }, this)) return;
 		if (this.dead || this.fall > 0) {
@@ -1168,7 +1168,7 @@ function hitZone(n, p) {
 }
 function npcGun(n) {
 	if (n.gun) { n.gun.visible = true; return; }
-	n.gun = AS.registerGun(MD.makeGun('pistol'), 'pistol'); n.model.userData.handR.add(n.gun); n.gun.position.set(0, -.08, .02); n.gun.rotation.set(Math.PI / 2, 0, 0);
+	const gt = n.gunType || 'pistol'; n.gun = AS.registerGun(MD.makeGun(gt), gt); n.model.userData.handR.add(n.gun); n.gun.position.set(0, -.08, .02); n.gun.rotation.set(Math.PI / 2, 0, 0);
 }
 // ordinary citizens are hopeless in a gunfight: wild shots, tiny damage, three bullets, and the recoil can knock them over.
 // gang members and robbers keep the full stats (squad.js).
@@ -2425,6 +2425,7 @@ let army = null;
 const foesNow = () => { const a = trips?.boss.foes || [], b = army?.foes || []; return !b.length ? a : a.length ? a.concat(b) : b; };
 const hitFoe = (f, d) => f.unit ? army.hurt(f, d) : trips.boss.hurt(f, d);
 const armyKit = () => army ||= createArmy({
+	troops: (n, hard) => ai.squad.troops(n, hard),
 	scene, game, cars, camera, phone: isMobile, player: () => player, tracer, toast, smoke, flame: fireBlob, spark, crime, hurt: hurtPlayer, knock: t => knockPlayer(t), scare: (p, r) => scare(p, r, 'blast'), boom: (p, r) => guarded('blastFx', () => blastFx(p, r)),
 	suit: () => ({ on: !!astra?.active(), kill: !!astra?.killing }), noise: (v, type, f0, dur, q) => audio.ctx && sfxNoise(v, type, f0, q, dur), tone: sfxTone, blocked: () => !!trips?.boss.on || S.admin && S.noWanted,
 	shot: (kind, v, pos) => { if (v < .03) return; if (kind === 'tank') { sfxBoom(v * .7, pos.clone()); sfxTone(62, .5, 'sine', v * .3); } else if (kind === 'rocket') audio.ctx && sfxNoise(v * .3, 'bandpass', 700, .6, .8); else sfxShot('rifle', v * (kind === 'cannon' ? .8 : .6), 'rifle', false, pos.clone()); },
@@ -2458,7 +2459,7 @@ function addWanted(n, why) {
 const LOSE = 20, loseTime = () => (7 + game.wanted * 3) * LOSE * (game.story ? .25 : 1) * (game.hiding ? .35 : 1) / (1 + (craft?.stealth || 0) * .6);
 const force = () => cops(game.wanted, isMobile, !!game.story);
 function updatePolice(dt) {
-	const F = game.force = force(), want = game.wanted ? F.cars : 0;
+	const F = game.force = force(), want = game.wanted ? army?.level ? Math.min(2, F.cars) : F.cars : 0; // the army needs the room
 	for (let i = cars.length - 1; i >= 0; i--) { const c = cars[i]; if (c.crewless && c.ai && c.pos.distanceTo(player.pos) > 60 && c.pos.distanceTo(camera.position) > 60) c.remove(); else if (c.police && game.wanted && (c.block || c.ai?.mode === 'chase') && !c.parked && c !== player.car && c.pos.distanceTo(player.pos) > (c.block ? 220 : 480) && c.pos.distanceTo(camera.position) > 200) c.remove(); } // empty police cars left behind, and those that are out of the hunt
 	const police = cars.filter(c => c.police && c.ai?.mode === 'chase' && !c.wrecked);
 	if (police.length < want && game.time > (game.dispatchAt || 0) && (game.time - (game.lastCop || 0)) > F.gap && cars.filter(c => c.police).length < want + 8) {
@@ -3600,8 +3601,8 @@ function updateHUD(dt) {
 	if (game.heist) obj = `<b>${game.heist.title}</b>${game.heist.goal} · 보수 ${fmt(Math.round(game.heist.pay * crewJob.pay(game.heist)))}${crewJob.line() ? ' · ' + crewJob.line() : ''}`;
 	else if (!game.inside && S.gold) obj = living.vault.hud();
 	else if (game.job) obj = `<b>배달 업무</b>${game.job.target.name}까지 이동하세요 · 보수 ${fmt(game.job.pay)}`;
-	else if (game.wanted >= 6) obj = `<b>🪖 군대 출동</b>전차는 빨간 조준선이 보이면 1초 뒤에 쏴요. 건물 뒤로 숨거나 로켓으로 부수세요.`;
 	else if (game.wanted && crewJob.waiting) obj = `<b>경찰 추격</b>나는 따돌렸어요. ${crewJob.waiting}님도 따돌리면 별이 함께 사라져요.`;
+	else if (game.wanted >= 6) obj = `<b>🪖 군대 출동${army?.level ? ` · ${army.level + 1}단계` : ''}</b>전투기 ${army?.downs || 0}대 격추${army?.next ? ` · ${army.next}대면 군대가 더 세져요` : ' · 군대 총출동'}. 빨간 조준선이 보이면 비키고, 건물 뒤로 숨으세요.`;
 	else if (game.wanted) obj = `<b>경찰 추격</b>경찰의 시야에서 벗어나 숨으세요. 미니맵의 깜박이는 점이 경찰입니다.`;
 	else obj = `<b>자유 탐험</b>J 키나 폰의 📖 스토리에서 ${story?.finished ? '미션을 다시 하거나' : '미션을 이어서 하거나'}, 시장에서 배달 일을 받아 보세요.`;
 	if (game.inside) obj = game.inside.kind === 'home' ? `<b>${game.inside.name}</b>R로 가구를 사서 꾸미세요. 가구 앞에서 F로 사용, R로 옮기기.` : game.inside.kind === 'bldg' ? `<b>${game.inside.name}</b>안쪽 계단과 엘리베이터로 다른 층과 옥상에 갈 수 있어요.` : '<b>지하 격투장</b>베팅 책상에서 상대를 고르고 철창 안에서 싸우세요.';
@@ -5329,6 +5330,7 @@ const disasters = createDisasters({
 	waterFx, splash: sfxSplash, toast, inside: () => !!game.inside, away: () => SP.inSpace(camera.position.x), isMobile, night: () => night.value,
 });
 const ai = createAI({
+	AS, makeChute, armyForce: () => army ? army.strength(true) : 1, walkable,
 	rain: () => weather.kind.rain || 0,
 	game, npcs, cars, camera, scene, S, MD, isMobile, player: () => player, gunOut: () => !['fist', 'melee'].includes(weapon().base) && !weapon().season, firstPerson: () => S.view === 'first',
 	get rescue() { return rescue; }, ghosts: () => flow?.ghosts() || [], nearestNode, neighbors, nodeXZ, signalGreen, spawnTraffic, placeNPC, civFight, addWanted, npcGun, tracer, muzzleFlash, sfxShot, hurtPlayer, groundY, voice: AIVOICE,
