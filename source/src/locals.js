@@ -9,7 +9,7 @@ import { PADS } from './land2.js';
 import { showVest } from './armor.js';
 import { DEALERS, dealerSpot } from './america.js';
 
-export const HARD = { waves: [12, 12, 10], more: 8, hp: 260, boss: 3200, apart: .16, gun: { range: 62, gap: 1.1, hit: .42, dmg: 9 }, big: { range: 70, gap: .7, hit: .5, dmg: 15 } };
+export const HARD = { waves: [12, 12, 10], more: 8, hp: 260, boss: 3200, apart: .12, gun: { range: 62, gap: .9, hit: .45, dmg: 12 }, big: { range: 70, gap: .6, hit: .55, dmg: 18 } };
 const V3 = THREE.Vector3, TAU = Math.PI * 2;
 
 export function createLocals(c, mobs) {

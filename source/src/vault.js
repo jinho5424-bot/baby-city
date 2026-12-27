@@ -75,7 +75,7 @@ export function createVault(c) {
 	const tough = () => !!game.heist?.big && game.heist.bank === cur.b; // the central bank job: a far stronger door
 	const need = () => tough() ? c.suitOn?.() ? TOUGH / 3 : TOUGH : c.suitOn?.() ? SUIT : cur.K.drill;
 	function ring() { // the alarm goes off: stars, and whoever is in the bank puts his hands up
-		if (alarm) return; alarm = 1; beep = 0; c.addWanted(Math.max(0, cur.K.stars - game.wanted)); toast('🚨 경보가 울렸어요 · 경찰이 오고 있어요'); c.robbed?.(cur.b);
+		if (alarm) return; alarm = 1; beep = 0; c.addWanted(Math.max(0, (tough() ? 5 : cur.K.stars) - game.wanted)); toast('🚨 경보가 울렸어요 · 경찰이 오고 있어요'); c.robbed?.(cur.b);
 	}
 	function start() {
 		const why = c.robWhy?.(); if (why) { toast(why); return; }
