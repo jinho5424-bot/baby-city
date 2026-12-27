@@ -10,6 +10,7 @@ import { MILITARY, PAINTS as AIR_PAINTS, upgradesFor } from './military.js';
 import { FISH, RODS } from './fishing.js';
 import { FIGHTERS } from './fight.js';
 import { STOCKS, CLOTHES, TATTOOS } from './life.js';
+import { endless } from './purse.js';
 import { BUSINESSES } from './business.js';
 import { VESTS } from './armor.js';
 import { AMOUNT } from './riders.js';
@@ -116,9 +117,12 @@ export function createAdmin(c) {
 			btn('💪 능력치 최대', () => { c.maxSkills(); toast('모든 능력치 100'); });
 			btn('🏥 병원에서 다시 시작', () => { if (!me().dead) { onFoot(); c.die('재설정', '병원에서 다시 시작합니다'); } }, { close: true, sure: true });
 			sec('돈');
-			for (const n of [1e6, 1e7, 1e8]) btn(`💰 +${fmt(n)}`, () => addCash(n));
-			btn('💎 최대로', () => { S.cash = CASH_MAX; });
-			number('현금 ($)', () => S.cash, v => { S.cash = v; }); number('은행 예금 ($)', () => S.savings || 0, v => { S.savings = v; });
+			if (sup()) btn('♾️ 돈 무한', () => { S.endless = !S.endless; toast(S.endless ? '돈이 무한이에요' : `원래 돈으로 돌아왔어요 · ${fmt(S.cash)}`); }, { on: !!S.endless, sub: S.endless ? '끄면 원래 돈으로 돌아가요' : '무엇을 사도 안 줄어요' });
+			if (!endless(S)) {
+				for (const n of [1e6, 1e7, 1e8]) btn(`💰 +${fmt(n)}`, () => addCash(n));
+				btn('💎 최대로', () => { S.cash = CASH_MAX; }); number('현금 ($)', () => S.cash, v => { S.cash = v; });
+			}
+			number('은행 예금 ($)', () => S.savings || 0, v => { S.savings = v; });
 			sec('켜고 끄기');
 			if (sup()) tog('god', '무적', '체력·차가 안 닳음'); tog('noWanted', '수배 안 받기'); tog('infHunger', '배고픔 무한'); tog('infEnergy', '피로 무한'); tog('infArmor', '방탄복 무한', '입은 방탄복이 안 닳음'); tog('devRun', '초고속 달리기'); tog('devJump', '슈퍼 점프');
 			sec('🌊 개발자 능력', '관리자 모드를 끄면 사라져요.');
@@ -295,12 +299,12 @@ export function createAdmin(c) {
 		sys() {
 			sec('화면'); tog('devFps', 'FPS·정보 표시'); const q = $('qPause');
 			select('그래픽 품질', [...q.options].map(o => [o.value, o.textContent]), () => S.quality, v => { q.value = v; q.onchange({ target: q }); });
-			sec('저장'); btn('💾 저장 복사하기', () => navigator.clipboard?.writeText(JSON.stringify(S)).then(() => toast('저장 데이터를 복사했습니다'), () => toast('복사하지 못했습니다')));
+			sec('저장'); btn('💾 저장 복사하기', () => navigator.clipboard?.writeText(JSON.stringify(c.saved())).then(() => toast('저장 데이터를 복사했습니다'), () => toast('복사하지 못했습니다')));
 			const i = el('textarea'); i.placeholder = '복사해 둔 저장 데이터를 여기에 붙여넣기'; i.value = pick.save || ''; i.oninput = () => { pick.save = i.value; }; row('저장 데이터', i);
 			btn('📥 불러오기', () => {
 				let j = null; try { j = JSON.parse(pick.save); } catch { }
 				if (!j || typeof j.cash !== 'number' || !Array.isArray(j.weapons) || !Array.isArray(j.cars)) { toast('저장 데이터가 아니에요'); return; }
-				const { adminId } = S; for (const k of Object.keys(S)) delete S[k]; Object.assign(S, j, { admin: true, adminId }); save(); location.reload();
+				const { adminId } = S; for (const k of Object.keys(S)) if (k !== 'cash') delete S[k]; S.cash = j.cash; Object.assign(S, j, { admin: true, adminId }); save(); location.reload();
 			}, { sure: true, sub: '지금 진행 상황을 덮어써요' });
 			btn('📖 튜토리얼 다시', () => { onFoot(); c.startTutorial(); }, { close: true });
 			sec('관리자'); btn('🚪 관리자 끄기', () => { S.admin = false; S.superDev = false; save(); close(); c.onOff(); toast('관리자 모드를 껐어요'); }, { sure: true, sub: '코드를 넣으면 다시 켜져요' });

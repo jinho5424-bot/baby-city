@@ -1,6 +1,7 @@
 // 리더보드. There is no server: every browser keeps its own record as one retained, encrypted message on <room>/r/<browser id>,
 // so the table also lists people who are not playing now. Everyone keeps a copy and puts back entries the public broker forgot.
-// The numbers are what each player's own browser says; admins, who can give themselves anything, carry a crown.
+// The numbers are what each player's own browser says. Admins, who can give themselves anything, are on no board: nobody's table lists them,
+// and what they send carries no numbers, so an older version that is still open has nothing to rank either. Their own counts stay in their save.
 const KEY = 'eungaecity_rank', MAX = 200, KEEP = 90 * 864e5, EVERY = 15e3, PID = /^[a-z0-9]{8,32}$/;
 const num = v => Number.isFinite(+v) ? Math.min(1e13, Math.max(0, Math.floor(+v))) : 0;
 
@@ -27,11 +28,12 @@ export function createRank(c) {
 		if (all.size > MAX) for (const [u] of [...all].sort((a, b) => a[1].t - b[1].t).slice(0, all.size - MAX)) all.delete(u);
 		try { localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(all))); } catch { }
 	};
-	const mine = () => clean({ n: online.name || S.onlineName || '나', w: c.worth(), m: S.cash, pk: st.pvp, pd: st.pd, nk: st.npc, b: S.bountyWins, rc: st.race, ad: S.admin, t: Date.now() });
+	const mine = () => clean({ n: online.name || S.onlineName || '나', w: c.worth(), m: c.cash(), pk: st.pvp, pd: st.pd, nk: st.npc, b: S.bountyWins, rc: st.race, ad: S.admin, t: Date.now() });
 
 	function publish() {
 		if (!online.on) return;
-		const m = mine(), { t, ...rest } = m, now = JSON.stringify(rest);
+		const m = mine(); if (m.ad) for (const k of FIELDS) m[k] = 0;
+		const { t, ...rest } = m, now = JSON.stringify(rest);
 		if (now === lastSent || performance.now() - sentAt < EVERY) return;
 		lastSent = now; sentAt = performance.now();
 		m.t = Math.max(t, (all.get(online.pid)?.t || 0) + 1);
@@ -56,15 +58,16 @@ export function createRank(c) {
 	const $ = id => document.getElementById(id);
 	function table() {
 		const T = TABS.find(t => t.k === tab), here = new Set(online.on ? online.remotes().map(r => online.pidOf(r)) : []);
-		const rows = [...all].filter(([u]) => u !== online.pid && !online.isBanned(u)).map(([u, r]) => ({ ...r, on: here.has(u) }));
+		const boss = new Set(online.on ? online.remotes().filter(r => r.s?.ad).map(r => online.pidOf(r)) : []); // admin now, whatever his last record says
+		const rows = [...all].filter(([u, r]) => u !== online.pid && !r.ad && !boss.has(u) && !online.isBanned(u)).map(([u, r]) => ({ ...r, on: here.has(u) }));
 		const me = { ...mine(), me: true, on: online.on };
-		rows.push(me); rows.sort((a, b) => b[T.k] - a[T.k] || a.t - b.t);
+		if (!me.ad) rows.push(me); rows.sort((a, b) => b[T.k] - a[T.k] || a.t - b.t);
 		let place = 0; rows.forEach((r, i) => { if (!i || r[T.k] < rows[i - 1][T.k]) place = i + 1; r.p = place; }); // equal scores share a place
 		return { T, rows, me };
 	}
 	const row = (T, r) => {
 		const d = el('div', 'rkRow' + (r.me ? ' rkMine' : '') + (r.p < 4 && r[T.k] ? ' rkTop' : '')), who = el('span', 'rkWho'), val = el('span', 'rkVal');
-		who.append(el('i', r.on ? 'on' : ''), el('b', '', (r.ad ? '👑 ' : '') + r.n)); if (r.me) who.append(el('small', '', '나'));
+		who.append(el('i', r.on ? 'on' : ''), el('b', '', r.n)); if (r.me) who.append(el('small', '', '나'));
 		val.append(el('b', '', T.show(r))); const s = T.small?.(r); if (s) val.append(el('small', '', s));
 		d.append(el('span', 'rkNo', r[T.k] ? ['🥇', '🥈', '🥉'][r.p - 1] || r.p : '-'), who, val); return d;
 	};
@@ -75,7 +78,7 @@ export function createRank(c) {
 		$('rkTabs').replaceChildren(...TABS.map(t => { const b = el('button', t.k === tab ? 'on' : '', t.name); b.onclick = () => { tab = t.k; draw(true); $('rkList').scrollTop = 0; }; return b; }));
 		$('rkSub').textContent = T.sub + (online.on ? '' : ' 지금은 오프라인이라 마지막으로 받은 기록이에요.');
 		$('rkList').replaceChildren(...rows.slice(0, 100).map(r => row(T, r)));
-		$('rkMe').replaceChildren(row(T, me));
+		$('rkMe').replaceChildren(me.ad ? el('p', '', '관리자는 리더보드에 나오지 않아요.') : row(T, me));
 	}
 	setInterval(() => { publish(); draw(); }, 1000);
 

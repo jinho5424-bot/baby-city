@@ -741,6 +741,23 @@ function bladeShape(pts) {
 }
 
 const SIGHT = { pistol: .066, smg: .1, shotgun: .052, revolver: .07, heavy: .08, mp: .07, dbshotgun: .062, autoshotgun: .115, rifle: .105, ak: .097, lmg: .105, dmr: .135, sniper: .125 };
+// measured on the downloaded models (tools/guns): muzzle, the line of sight, what a sight stands on (rail), the underside for a foregrip [y, z], where a
+// magazine ends [y, z, tilt], and what the moving parts turn round. scope: this one always carries a telescope
+export const REAL = {
+	rifle: { muzzle: [0, .062, .63], sight: .13, rail: .096, under: [.034, .3], ext: [-.142, .14, -.26] },
+	ak: { muzzle: [0, .042, .615], sight: .091, rail: .087, under: [.02, .3], ext: [-.165, .205, -.6], pivot: { mag: [0, .01, .17] } },
+	smg: { muzzle: [0, .058, .352], sight: .117, rail: .102, under: [.03, .23], ext: [-.145, .15, -.42] },
+	mp: { muzzle: [0, .048, .205], sight: .088, rail: .088, under: [.03, .12], ext: [-.1, .085, -.6] },
+	heavy: { muzzle: [0, .031, .167], sight: .048, rail: .042, under: [-.01, .12], ext: [-.12, -.06, .27] },
+	revolver: { muzzle: [0, .051, .12], sight: .067, rail: .064, under: [0, .07] },
+	lmg: { muzzle: [0, .082, .752], sight: .143, rail: .115, under: [-.006, .32], ext: [-.13, .115, 0], pivot: { cover: [0, .1, .16] } },
+	dmr: { muzzle: [0, .058, .77], sight: .142, rail: .142, under: [.008, .33], ext: [-.128, .15, -.14], scope: [.02, .142, .3, .02] },
+	shotgun: { muzzle: [0, .025, .684], sight: .046, rail: .04, under: [-.03, .37] },
+	dbshotgun: { muzzle: [0, .03, .512], sight: .056, rail: .047, under: [-.03, .36], pivot: { barrels: [0, -.015, .21] } },
+	autoshotgun: { muzzle: [0, .051, .6], sight: .078, rail: .072, under: [-.016, .46], ext: [-.106, .19, -.3] },
+	rocket: { muzzle: [0, .068, .5], sight: .15 },
+};
+export function gunScope(type) { const a = REAL[type]?.scope; if (!a) return null; const q = new Parts(), m = mats(), G = new THREE.Group(); scope(q, ...a); const geos = q.build(); for (const k in geos) G.add(new THREE.Mesh(geos[k], m[k])); return G; }
 // moving: magazine, slide, bolt, pump, cylinder ... become groups of their own (userData.parts), which gunplay.js moves.
 // Guns nobody reloads on screen leave it out and stay one piece.
 export function makeGun(type, moving = false) {
@@ -959,6 +976,7 @@ export function makeGun(type, moving = false) {
 	} else {
 		return null;
 	}
+	const real = REAL[type]; if (real) muzzle = real.muzzle;
 	const geos = p.build();
 	const g = new THREE.Group();
 	for (const k in geos) { const mesh = new THREE.Mesh(geos[k], m[k]); mesh.castShadow = true; g.add(mesh); }
@@ -972,18 +990,18 @@ export function makeGun(type, moving = false) {
 			G.visible = !hidden; g.add(G);
 		}
 	}
-	g.userData.sight = SIGHT[type] ?? .07;
-	if (SIGHT[type] != null) g.userData.att = gunAttachments(g, muzzle, SIGHT[type], m);
+	g.userData.sight = real?.sight ?? SIGHT[type] ?? .07;
+	if (SIGHT[type] != null) g.userData.att = gunAttachments(g, muzzle, real?.rail ?? SIGHT[type], m, real);
 	const mag = g.userData.parts?.mag; if (mag && g.userData.att && !mag.userData.hidden) { const e = g.userData.att.ext; mag.add(e); e.position.copy(mag.position).negate(); } // the longer magazine comes out as well
 	return g;
 }
 // weapon parts (hidden until bought): suppressor, extended mag, foregrip, laser, 4x scope, red dot
-function gunAttachments(g, muzzle, sight, m) {
+function gunAttachments(g, muzzle, sight, m, real) {
 	const [, my, mzz] = muzzle, long = mzz > .3, out = {};
 	const grp = (k, build) => { const q = new Parts(); build(q); const geos = q.build(), G = new THREE.Group(); for (const key in geos) G.add(new THREE.Mesh(geos[key], m[key])); G.visible = false; g.add(G); out[k] = G; };
 	grp('sup', q => { const L = long ? .2 : .14, r = long ? .019 : .016; q.add('gunBlack', cyl(r, r, L, 18), [0, my, mzz + L / 2], [Math.PI / 2, 0, 0]); for (let i = 0; i < 3; i++) q.add('gunmetal', cyl(r + .001, r + .001, .004, 18), [0, my, mzz + .02 + i * L * .4], [Math.PI / 2, 0, 0]); });
-	grp('ext', q => { const z = long ? mzz * .18 : .0; q.add('gunBlack', rbox(.026, long ? .09 : .06, .05, .006), [0, long ? -.17 : -.13, z - .01], [long ? .25 : -.25, 0, 0]); q.add('polymer', rbox(.03, .014, .056, .004), [0, long ? -.215 : -.165, z - .02], [long ? .25 : -.25, 0, 0]); });
-	grp('grip', q => { const z = long ? mzz * .55 : mzz * .7; q.add('polymer', rbox(.026, .07, .03, .01), [0, my - .07, z]); q.add('gunBlack', box(.02, .01, .04), [0, my - .032, z]); });
+	grp('ext', q => { if (real) { if (!real.ext) return; const [y, z0, t] = real.ext, w = long ? .06 : .035; q.add('gunBlack', rbox(.025, w, .05, .006), [0, y - w * .3, z0], [t, 0, 0]); q.add('polymer', rbox(.029, .013, .056, .004), [0, y - w * .8 * Math.cos(t), z0 - w * .8 * Math.sin(t)], [t, 0, 0]); return; } const z = long ? mzz * .18 : .0; q.add('gunBlack', rbox(.026, long ? .09 : .06, .05, .006), [0, long ? -.17 : -.13, z - .01], [long ? .25 : -.25, 0, 0]); q.add('polymer', rbox(.03, .014, .056, .004), [0, long ? -.215 : -.165, z - .02], [long ? .25 : -.25, 0, 0]); });
+	grp('grip', q => { const [y, z] = real?.under || [my - .032, long ? mzz * .55 : mzz * .7]; q.add('polymer', rbox(.026, .07, .03, .01), [0, y - .038, z]); q.add('gunBlack', box(.02, .01, .04), [0, y, z]); });
 	grp('laser', q => { const z = long ? mzz * .62 : mzz * .72; q.add('polymer', rbox(.022, .024, .05, .006), [.026, my - .005, z]); q.add('redPaint', cyl(.005, .005, .004, 10), [.026, my - .005, z + .027], [Math.PI / 2, 0, 0]); });
 	grp('scope', q => { const z = long ? mzz * .3 : .02, y = sight + .028; q.add('gunBlack', cyl(.016, .016, .2, 20), [0, y, z], [Math.PI / 2, 0, 0]); q.add('gunBlack', cyl(.021, .017, .05, 20), [0, y, z + .11], [Math.PI / 2, 0, 0]); q.add('gunBlack', cyl(.019, .016, .04, 20), [0, y, z - .1], [Math.PI / 2, 0, 0]); q.add('lens', cyl(.019, .019, .002, 20), [0, y, z + .136], [Math.PI / 2, 0, 0]); q.add('gunmetal', box(.012, .024, .02), [0, y - .02, z + .05]); q.add('gunmetal', box(.012, .024, .02), [0, y - .02, z - .05]); });
 	grp('red', q => { const z = long ? mzz * .22 : -.02, y = sight + .016; q.add('gunBlack', rbox(.026, .03, .04, .006), [0, y, z]); q.add('lens', box(.02, .02, .002), [0, y + .004, z + .019]); });

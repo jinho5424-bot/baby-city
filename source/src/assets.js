@@ -1,11 +1,13 @@
 // Real 3D assets loaded at runtime from assets/ (glTF + meshopt + WebP), swapped in over the procedural stand-ins.
-// People: Microsoft Rocketbox avatars (MIT). Weapons and street props: Poly Haven (CC0). See assets/CREDITS.md.
+// People: Microsoft Rocketbox avatars (MIT). Weapons: Poly Haven and OpenGameArt; street props: Poly Haven. See assets/CREDITS.md.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as skClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import * as TX from './tex.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { letGo } from './blackbox.js';
+import { REAL, gunScope } from './models.js';
 import { showHuman, slim } from './perf.js';
 import * as MO from './motion.js';
 import * as RC from './realcars.js';
@@ -37,8 +39,8 @@ function release(root) { // see blackbox.js
 	root.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) for (const k in m) if (m[k]?.isTexture) { all.push(m[k]); if (m.name === 'head') keep.add(m[k].source); } });
 	letGo(all.filter(t => !keep.has(t.source)));
 }
-function prepMaterials(root, shadow = true) {
-	if (light) { shrinkAll(root, 512); release(root); }
+function prepMaterials(root, shadow = true, colour = 512) {
+	if (light) { if (colour > 512) root.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) { shrink(m.normalMap, 512); shrink(m.roughnessMap, 512); } }); shrinkAll(root, colour); release(root); }
 	root.traverse(o => {
 		if (!o.isMesh) return;
 		o.castShadow = shadow; o.receiveShadow = true;
@@ -369,15 +371,53 @@ const GUNS = {
 	axe: { file: 'wooden_axe', rotX: Math.PI / 2 },
 	katana: { file: 'antique_katana_01', rotX: Math.PI / 2 },
 };
-const gunGroups = {}, gunTpl = {};
+// made by tools/guns: already in gun space, one mesh per moving part. Their measures are REAL in models.js
+for (const t in REAL) GUNS[t] = { file: t, made: true };
+const gunGroups = {}, gunTpl = {}, asked = {};
 export function registerGun(g, type) {
 	if (!g || !GUNS[type]) return g;
+	if (gunTpl[type]) { swapGun(g, type); return g; }
 	(gunGroups[type] ||= []).push(g);
-	if (gunTpl[type]) swapGun(g, type);
+	if (light) g.traverse(o => { if (o.isMesh) o.onBeforeRender = () => { wantGun(type); }; }); // phones fetch a gun when one is first seen
 	return g;
 }
+// one float geometry per part, in gun space; `all` is every part in one, for guns nobody reloads on screen
+function bakeGun(gl) {
+	gl.scene.updateMatrixWorld(true); const parts = {}, v = new THREE.Vector3();
+	gl.scene.traverse(o => {
+		if (!o.isMesh) return; let n = o; while (n && !/^(body|mag|slide|bolt|pump|cyl|barrels|cover|head)$/.test(n.name)) n = n.parent;
+		const g = o.geometry, q = new THREE.BufferGeometry(), count = g.attributes.position.count, P = new Float32Array(count * 3), N = new Float32Array(count * 3), U = new Float32Array(count * 2), M = new THREE.Matrix3().getNormalMatrix(o.matrixWorld);
+		for (let i = 0; i < count; i++) { v.fromBufferAttribute(g.attributes.position, i).applyMatrix4(o.matrixWorld).toArray(P, i * 3); v.fromBufferAttribute(g.attributes.normal, i).applyMatrix3(M).normalize().toArray(N, i * 3); if (g.attributes.uv) { U[i * 2] = g.attributes.uv.getX(i); U[i * 2 + 1] = g.attributes.uv.getY(i); } }
+		q.setAttribute('position', new THREE.BufferAttribute(P, 3)); q.setAttribute('normal', new THREE.BufferAttribute(N, 3)); q.setAttribute('uv', new THREE.BufferAttribute(U, 2)); q.setIndex(Array.from(g.index.array)); g.dispose();
+		(parts[n?.name || 'body'] ||= []).push([q, o.material]);
+	});
+	for (const e of parts.mag || []) { e[1] = e[1].clone(); e[1].side = THREE.DoubleSide; } // open at the top, and seen from there in the hand
+	const by = new Map(); for (const k in parts) for (const [q, m] of parts[k]) by.has(m) ? by.get(m).push(q) : by.set(m, [q]);
+	return { parts, all: [...by].map(([m, l]) => [mergeGeometries(l), m]), pivots: {} };
+}
+function swapMade(g, type) {
+	const T = gunTpl[type], u = g.userData, R = REAL[type], keep = new Set(Object.values(u.att || {})), P = u.parts; let cast = false; u.real = true;
+	const drop = o => { if (o.isMesh) { cast ||= o.castShadow; o.geometry.dispose(); } o.removeFromParent(); };
+	for (const o of [...g.children]) if (o.isMesh) drop(o);
+	const put = (to, list, at) => { for (const [q, m] of list) { const o = new THREE.Mesh(q, m); o.castShadow = cast; o.receiveShadow = true; if (at) o.position.copy(at).negate(); to.add(o); } };
+	if (!P) put(g, T.all);
+	else {
+		for (const k in P) for (const o of [...P[k].children]) if (!keep.has(o)) drop(o);
+		put(g, T.parts.body);
+		for (const k in T.parts) {
+			if (k === 'body') continue;
+			const G = P[k] ||= new THREE.Group(), at = R.pivot?.[k] || G.userData.home?.toArray() || (T.pivots[k] ||= middle(T.parts[k]));
+			G.position.set(...at); G.userData = { home: G.position.clone(), hidden: false }; G.visible = true; if (!G.parent) g.add(G); put(G, T.parts[k], G.position);
+		}
+		for (const k in P) if (!T.parts[k]) { P[k].removeFromParent(); delete P[k]; }
+		const e = u.att?.ext; if (e && P.mag) { P.mag.add(e); e.position.copy(P.mag.position).negate(); }
+	}
+	const s = gunScope(type); if (s) { s.traverse(o => { o.castShadow = cast; }); g.add(s); }
+}
+const middle = list => { const b = new THREE.Box3(); for (const [q] of list) { q.computeBoundingBox(); b.union(q.boundingBox); } return b.getCenter(new THREE.Vector3()).toArray(); };
 function swapGun(g, type) {
 	if (g.userData.real) return;
+	if (GUNS[type].made) return swapMade(g, type);
 	const att = new Set(Object.values(g.userData.att || {}));
 	const proc = g.children.filter(o => o.isMesh && !att.has(o)), parts = g.userData.parts, own = [];
 	const box = new THREE.Box3();
@@ -428,17 +468,17 @@ function cutOut(mesh, type, k) {
 	const sub = list => { const q = new THREE.BufferGeometry(); for (const n in g.attributes) q.setAttribute(n, g.attributes[n]); q.setIndex(list); const s = new THREE.Box3(); for (const j of list) s.expandByPoint(pts[j]); q.boundingSphere = s.applyMatrix4(M.clone().invert()).getBoundingSphere(new THREE.Sphere()); return q; };
 	const out = a.length ? { part: sub(a), rest: sub(b) } : null; cuts.set(key, out); if (out) { const s = new THREE.Box3(); for (const j of a) s.expandByPoint(pts[j]); cuts.set(type + k, s); } return out;
 }
-async function loadGuns() {
-	for (const type in GUNS) {
-		try {
-			const gl = await load('weapons/' + GUNS[type].file + '.glb');
-			prepMaterials(gl.scene);
-			gunTpl[type] = gl;
-			for (const g of gunGroups[type] || []) swapGun(g, type);
-			status.weapons++;
-		} catch (e) { status.failed++; console.warn('gun asset', type, e); }
-	}
+async function wantGun(type) {
+	if (asked[type]) return; asked[type] = true;
+	try {
+		const gl = await load('weapons/' + GUNS[type].file + '.glb');
+		prepMaterials(gl.scene, true, GUNS[type].made ? 1024 : 512); // held right in front of the eye: the colours stay sharp on phones too
+		gunTpl[type] = GUNS[type].made ? bakeGun(gl) : gl;
+		for (const g of gunGroups[type] || []) { g.traverse(o => { if (o.isMesh) o.onBeforeRender = THREE.Object3D.prototype.onBeforeRender; }); swapGun(g, type); }
+		delete gunGroups[type]; status.weapons++;
+	} catch (e) { status.failed++; console.warn('gun asset', type, e); }
 }
+async function loadGuns() { if (!light) for (const type in GUNS) await wantGun(type); }
 
 // ================================================================ street props (instanced)
 // key in world.instanced -> file; fit = target height in metres
