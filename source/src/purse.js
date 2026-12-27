@@ -12,6 +12,6 @@ export function createPurse(S, on) {
 	return { own: () => own, save: () => ({ ...S, cash: own }) };
 }
 
-// What dying costs: a share of the cash in hand. Savings are safe, and endless cash loses nothing (or it would hand out money nobody had).
+// What dying costs: a share of the cash in hand. Savings are safe. Admins lose nothing, endless cash or not (endless cash would hand out money nobody had).
 export const DEATH_LOSS = { player: .1, other: .05, reset: 0 }; // killed by another player (who gets it), any other death, starting over from the menu
-export const deathLoss = (S, how) => endless(S) || !(S.cash > 0) ? 0 : Math.floor(S.cash * DEATH_LOSS[how]);
+export const deathLoss = (S, how) => S.admin || endless(S) || !(S.cash > 0) ? 0 : Math.floor(S.cash * DEATH_LOSS[how]);

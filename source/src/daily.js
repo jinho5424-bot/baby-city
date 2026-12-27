@@ -69,7 +69,7 @@ export function createDaily(c) {
 	const today = () => dayOf(c.now?.());
 	// the missions of today. A clock turned back a day (a flight west) keeps the ones there are
 	function D() {
-		const t = today(), d = S.daily; if (d && Array.isArray(d.m) && d.m.length === 3 && d.m.every(m => BY.has(m.id)) && (d.day === t || d.day === t + 1)) { for (const m of d.m) if (m.id === 'vault' && m.n >= 300000) { m.n /= 2; m.v /= 2; } return d; } // drawn before v2.91.0, when a brick was worth twice as much
+		const t = today(), d = S.daily; if (d && Array.isArray(d.m) && d.m.length === 3 && d.m.every(m => BY.has(m.id)) && (d.day === t || d.day === t + 1)) { for (const m of d.m) if (m.id === 'vault' && m.n >= 300000) { m.n /= 2; m.v /= 2; } return d; } // drawn before v2.92.0, when a brick was worth twice as much
 		const keep = d && d.last <= t ? d : {}, fresh = d?.day === t; // same day but a mission is gone from the game: what was paid stays paid
 		const m = draw(t), g = m.findIndex(q => q.id === 'gang'); if (g >= 0 && !c.spots('gang').length) m[g] = { id: 'deliver', n: 4, v: 0 }; // after the story every gang is a friend
 		if (fresh) m.forEach((q, k) => { const o = d.m?.[k]; if (o?.ok) Object.assign(q, { v: q.n, ok: 1, at: undefined }); });
