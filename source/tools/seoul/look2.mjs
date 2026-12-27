@@ -1,0 +1,8 @@
+import { load } from './read.mjs'; import { land } from './land.mjs'; import { png, Grid } from './geo.mjs'; import { net } from './net.mjs';
+const dir = process.argv[2], O = load(dir), { g } = land(dir, O), W = new Grid(10, Uint8Array); for (const a of O.areas) if (a.k === 'water') W.poly(a.rings, Math.max(...a.rings.map(r => r.length)) > 600 ? 2 : 1);
+let t = Date.now(); const { E, V } = net(O, g, (x, z) => W.get(x, z), (...a) => console.log(Date.now() - t, ...a));
+const n = {}; let up = 0, dn = 0, pts = 0; for (const e of E) { n[e.s.c] = (n[e.s.c] || 0) + 1; pts += e.p.length / 2; if (e.V.some(i => V[i].y > V[i].g + .4)) up++; if (e.V.some(i => V[i].y < V[i].g - .4)) dn++; } console.log(n, { up, dn, pts });
+for (const nm of ['한강대교', '반포대교', '잠실대교', '남산1호터널', '강변북로']) { const L = E.filter(e => e.s.name.replace(/\s/g, '') === nm); console.log(nm, L.length, L.slice(0, 4).map(e => e.V.map(i => (V[i].y - 0).toFixed(1) + '/' + V[i].g.toFixed(0)).filter((_, i) => i % 6 === 0).join(' '))); }
+const K = 20, G2 = new Grid(K, Uint8Array), rgb = new Uint8Array(G2.w * G2.h * 3).fill(235); for (const w of [0]) for (let j = 0; j < G2.h; j++) for (let i = 0; i < G2.w; i++) { const k = W.get(-33500 + i * K, W.s && (j * K + (-32507))); if (k) rgb.set(k === 2 ? [90, 140, 230] : [150, 190, 240], (j * G2.w + i) * 3); }
+for (const e of E) for (const i of e.V) { const v = V[i], d = v.y - v.g; rgb.set(d > .5 ? [230, 60, 30] : d < -.5 ? [30, 160, 60] : e.s.c === 8 ? [160, 40, 200] : e.s.c < 5 ? [60, 60, 60] : [190, 190, 190], (G2.j(v.z) * G2.w + G2.i(v.x)) * 3); }
+png(dir + '/look2.png', G2.w, G2.h, rgb);
