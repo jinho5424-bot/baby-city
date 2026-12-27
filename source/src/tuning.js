@@ -27,7 +27,7 @@ export const TUNE = [
 	{ id: 'cool', tab: 'stop', name: '브레이크 냉각', ...stages(['냉각 덕트', '방열 실드', '고온 오일', '수냉 캘리퍼', '레이스 냉각'], 3000), desc: '제동력 +8%씩' },
 	{ id: 'airbrake', tab: 'stop', name: '에어 브레이크', ...stages(['플랩', '액티브 리어윙 브레이크', '대형 에어 브레이크'], 30000), desc: '시속 90km 이상에서 공기로도 멈춰요' },
 	{ id: 'chute', tab: 'stop', name: '제동 낙하산', ...stages(['드래그 슈트'], 80000), desc: '시속 150km 이상에서 브레이크를 밟으면 펴져요' },
-	{ id: 'armor', tab: 'stop', name: '방탄·보강', ...stages(['보강 8%', '보강 16%', '방탄 24%', '방탄 32%', '방탄 40%', '방탄 48%', '방탄 56%', '방탄 64%', '방탄 72%', '군용 80%'], 8000), desc: '총격과 충돌 피해를 줄여요' },
+	{ id: 'armor', tab: 'stop', name: '방탄·보강', ...stages(['보강 8%', '보강 16%', '방탄 24%', '방탄 32%', '방탄 40%', '방탄 48%', '방탄 56%', '방탄 64%', '방탄 72%', '군용 80%'], 8000), desc: '차가 받는 피해를 줄이고, 타고 있는 나도 단계마다 5%씩 덜 다쳐요' },
 ];
 // free to turn at any time: [id, name, what the left end does, what the right end does]
 export const SETUP = [
@@ -47,7 +47,7 @@ export function tunedV(type, m) {
 		...B, speed: B.speed * (1 + g('engine') * .05) * (1 + kp.speed) * (1 - set.gear * .025), acc: B.acc * (1 + g('engine') * .08) * (1 + g('trans') * .06) * (1 + kp.acc) * light ** .8 * (1 + set.gear * .05),
 		brake: Math.min(95, (B.brake || 20) * (1 + g('brakes') * .12) * (1 + g('abs') * .1) * (1 + g('cool') * .08) * (1 + g('aero') * .05) * (1 + kp.brake) * light ** .5),
 		grip: B.grip * (1 + g('susp') * .07) * (1 + g('tires') * .06) * (1 + g('aero') * .05) * (1 + kp.grip) * (1 + w * .3),
-		armorK: (B.armorK || 1) * (1 - g('armor') * .08), nitro: g('nitro'), airbrake: g('airbrake'), chute: !!m.chute, abs: g('abs'), aero: g('aero'), susp: g('susp'),
+		armorK: (B.armorK || 1) * (1 - g('armor') * .08), cabin: B.cabin || g('armor') ? (B.cabin || 1) * (1 - g('armor') * .05) : undefined, nitro: g('nitro'), airbrake: g('airbrake'), chute: !!m.chute, abs: g('abs'), aero: g('aero'), susp: g('susp'),
 		turbo: TURBO[g('turbo')], tyre, launch: g('launch'), shift: g('trans'), set,
 	};
 	if (B.mass) V.mass = B.mass * (1 - w);
@@ -62,7 +62,7 @@ const seen = new Map(), HUNDRED = 100 / 3.6;
 export function bench(type, m) {
 	const key = type + JSON.stringify(m || 0); if (seen.has(key)) return seen.get(key);
 	const V = tunedV(type, m), tar = { mu: 1, soft: 0 }, c = { V, a: 0, vel: new THREE.Vector2(), steer: 0, steerA: 0, vf: 0, throttle: 1, brakeIn: 0, gear: 'D' }, dt = 1 / 30;
-	const o = { surface: tar, wet: 1, maxS: V.speed, boost: 1 }, r = { top: V.speed * 3.6, hp: 0, t100: null, t400: null, stop: 0, g: 0, armor: 1 - V.armorK };
+	const o = { surface: tar, wet: 1, maxS: V.speed, boost: 1 }, r = { top: V.speed * 3.6, hp: 0, t100: null, t400: null, stop: 0, g: 0, armor: 1 - V.armorK * (V.plate || 1) };
 	if (V.bike) { r.g = specOf(V).mu; r.hp = V.acc * (V.mass || 250) * V.speed * .277 / 745.7; }
 	else {
 		let t = 0, x = 0; while (t < 40 && r.t400 == null) { const was = c.vf; stepCar(c, dt, o); t += dt; if (r.t100 == null && c.vf >= HUNDRED) r.t100 = t - dt + dt * (HUNDRED - was) / (c.vf - was); x += c.vf * dt; if (x >= 400) r.t400 = t - (x - 400) / c.vf; }
