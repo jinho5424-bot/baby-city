@@ -10,7 +10,7 @@ const ROWS = {
 	bicycle: { pillion: 1 }, kick: { pillion: 1 }, bike: { pillion: 1 }, scooter: { pillion: 1 }, cruiser: { pillion: 1 }, superbike: { pillion: 1 },
 	sport: { rows: [] }, goldGT: { rows: [] }, hyper: { rows: [] }, hyperEV: { rows: [] }, hyperTrack: { rows: [] },
 	hatch: { rows: [[.82, 2]] }, rally: { rows: [[.82, 2]] }, police: { rows: [[.88, 2]] }, patrol: { rows: [[.88, 2]] },
-	sedan: { rows: [[.78, 3, .14]] }, taxi: { rows: [[.78, 3, .14]] }, luxury: { rows: [[.9, 3]] }, suv: { rows: [[.88, 3]] }, hyeonmu: { rows: [[1.02, 2]] },
+	sedan: { rows: [[.78, 3, .14]] }, taxi: { rows: [[.78, 3, .14]] }, luxury: { rows: [[.9, 3]] }, suv: { rows: [[.88, 3]] }, hyeonmu: { rows: [[1.02, 2]] }, bulgasari: { rows: [[.86, 2], [1.70, 2]] },
 	van: { rows: [[1, 3], [1.9, 3]] }, pickup: { rows: [], bed: 4 }, offroad: { rows: [[.95, 2]], bed: 2 },
 };
 const rowsOf = type => { const V = MD.VEHICLES[type]; return V?.dev ? null : ROWS[type] || ROWS[V?.model] || (V ? V.bike ? { pillion: 1 } : { rows: [] } : null); }; // a new kind of car has two seats until it is listed; the developer's car takes nobody along

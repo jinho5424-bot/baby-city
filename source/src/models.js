@@ -140,6 +140,7 @@ export const VEHICLES = {
 	mir: { name: '미르', price: 5000000, real: 'mir', low: true, wing: 'trunk', L: 4.88, W: 2.07, H: 1.22, wb: 2.82, wr: .365, speed: 121, acc: 27, grip: 10.4, color: '#4d1930', mass: 1990, drive: 'A', front: .46, down: 7e-5, brake: 24, snd: 'x16' },
 	// armoured cars of our own: slow and heavy for their price, but hardly anything gets through
 	hyeonmu: { name: '현무', price: 3000000, real: 'hyeonmu', wing: 'roof', plate: 1 / 80, cabin: 1 / 80, L: 5.36, W: 2.08, H: 1.94, wb: 3.24, wr: .425, speed: 66, acc: 13, grip: 7.6, brake: 19, color: '#1f3032', mass: 5200, drive: 'A', off: .15, snd: 'v8' },
+	bulgasari: { name: '불가사리', price: 8000000, real: 'bulgasari', wing: 'roof', plate: 1 / 300, cabin: 1 / 300, L: 6.2, W: 2.36, H: 2.6, wb: 3.56, wr: .56, speed: 46, acc: 9.5, grip: 6.6, brake: 16, color: '#5a5240', mass: 14000, drive: 'A', off: .22 },
 	// won, never sold: the rewards of the golden bottles and the achievements (trophies.js)
 	goldGT: { model: 'sedan', name: '황금 GT', price: 0, noSale: true, real: 'sport', wing: 'trunk', L: 4.64, W: 2.04, H: 1.29, wb: 2.56, wr: 0.34, speed: 76, acc: 18, grip: 9, nitro: 2, color: '#d9a520', mass: 1540, drive: 'A' },
 	goldBike: { model: 'bike', name: '황금 슈퍼바이크', price: 0, noSale: true, real: 'superbike', L: 2.2, W: .86, H: 1.25, wb: 1.55, wr: .33, speed: 88, acc: 20, grip: 9, color: '#d9a520', bike: true, mass: 270 },
