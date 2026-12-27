@@ -5,6 +5,8 @@ import { OLD } from './land.js';
 import { SEAM, coast, height, placeAt, BLOCKS, ROADS2, CITIES } from './land2.js';
 import { groundColour } from './continent.js';
 import SKY from './skyline.json';
+import * as SE from './seoul.js';
+import { tintOf } from './seoulmesh.js';
 
 const COL = { [SURF.WATER]: 0x1d5466, [SURF.LOW]: 0xd9c597, [SURF.ROAD]: 0x3a3d40, [SURF.LAND]: 0x5a7a48, [SURF.BRIDGE]: 0x6a6e72, [SURF.PIER]: 0x8a6a48, [SURF.WALK]: 0xb4b0a6, [SURF.PATCH]: 0x4a6b3e };
 const TINT = { palace: '#b8a878', hanok: '#a89c80', campus: '#7a9a62', lakepark: '#5d8a4a', army: '#6a7450', drill: '#7d6f4a', warbase: '#6a7450', theme: '#a8788a', cargo: '#8a8882', paddy: '#b8a048', farmland: '#7a9444', village: '#8a9a5a', newtown: '#a39d92', golf: '#7cb05a', circuit: '#6a8a4a', wind: '#86a05a', ranch: '#86b05a', airport: '#7a8a68', forest: '#355c34', rock: '#74705f', mountain: '#446a3a' };
@@ -41,16 +43,35 @@ export function createMaps(small = () => false) { // small: a phone, where the o
 		do { const z = SEAM + (row + .5) * FAR; for (let i = 0; i < fw; i++) { const x = MAP.x0 + (i + .5) * FAR, o = i * 4, k = coast(x, z), p = k > -10 && placeAt(x, z), y = k > 16 ? (p ? 1 : height(x, z)) : -1; if (y < -.4) { const s = k < -60 ? 0 : 14; d[o] = 29 + s; d[o + 1] = 84 + s; d[o + 2] = 102 + s; } else if (p && !p.deck && !p.bare) { d[o] = 163; d[o + 1] = 157; d[o + 2] = 146; } else { groundColour(x, z, y, 0, c); const s = 1 + (height(x - 8, z - 8) - y) * -.018, q = s < .72 ? .72 : s > 1.25 ? 1.25 : s; d[o] = c[0] * 235 * q; d[o + 1] = c[1] * 235 * q; d[o + 2] = c[2] * 235 * q; } d[o + 3] = 255; } fg.putImageData(im, 0, row++); } while (row < fh && performance.now() - t0 < ms);
 		return true;
 	}
-	const under = g => { if (row) g.drawImage(far, MAP.x0, SEAM, fw * FAR, fh * FAR); g.drawImage(over, OLD.x0, OLD.z0, over.width * F, over.height * F); };
+	// Seoul: one point per 40 m from the heights and the streets; close up the streets, houses and rivers themselves
+	const SM = 40, city = document.createElement('canvas'), S = SE.S; let seoulDone = false;
+	function seoulOver() {
+		if (seoulDone || !S.ready) return; seoulDone = true; const w = city.width = Math.ceil((S.x1 - S.x0) / SM), h = city.height = Math.ceil((S.z1 - S.z0) / SM), g = city.getContext('2d'), im = g.createImageData(w, h), d = im.data;
+		for (let j = 0, o = 0; j < h; j++) for (let i = 0; i < w; i++, o += 4) { const x = S.x0 + (i + .5) * SM, z = S.z0 + (j + .5) * SM, y = SE.terrain(x, z), wet = y < -.4, s = Math.max(.72, Math.min(1.25, 1 + (SE.terrain(x - 30, z - 30) - y) * -.014)), t = Math.min(1, y / 260), c = wet ? [36, 98, 120] : [(112 - 34 * t) * s, (136 - 28 * t) * s, (92 - 30 * t) * s]; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255; }
+		g.putImageData(im, 0, 0); g.scale(1 / SM, 1 / SM); g.translate(-S.x0, -S.z0); g.lineJoin = 'round'; const E = SE.E, P = SE.P;
+		for (const [lo, hi, c, wd] of [[5, 7, 'rgba(176,170,160,.62)', 58], [2, 4, '#6a6c70', 44], [0, 1, '#e0a23a', 56]]) { g.strokeStyle = c; g.lineWidth = wd; g.beginPath(); for (let e = 0; e < E.n; e++) if (E.c[e] >= lo && E.c[e] <= hi && !(E.f[e] & SE.F.TUNNEL)) for (let i = E.p0[e]; i < E.p0[e + 1]; i++) i === E.p0[e] ? g.moveTo(P.x[i], P.z[i]) : g.lineTo(P.x[i], P.z[i]); g.stroke(); }
+	}
+	function seoulSharp(g, x0, z0, x1, z1, k) {
+		if (!S.ready || z0 > S.z1 || x1 < S.x0 || x0 > S.x1) return; const E = SE.E, P = SE.P, near = k > .7;
+		if (near) for (let j = Math.floor((Math.max(z0, S.z0) - S.z0) / SE.CHUNK); j <= Math.floor((Math.min(z1, S.z1 - 1) - S.z0) / SE.CHUNK); j++) for (let i = Math.floor((Math.max(x0, S.x0) - S.x0) / SE.CHUNK); i <= Math.floor((Math.min(x1, S.x1 - 1) - S.x0) / SE.CHUNK); i++) { const c = SE.want(i, j); if (!c || c.then) { c?.then(redraw); continue; }
+			const a0 = Math.max(0, (x0 - c.x0) / 10 | 0), a1 = Math.min(199, (x1 - c.x0) / 10 | 0), b0 = Math.max(0, (z0 - c.z0) / 10 | 0), b1 = Math.min(199, (z1 - c.z0) / 10 | 0); for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1;) { const v = c.cov[b * 200 + a]; let n = a + 1; while (n <= a1 && c.cov[b * 200 + n] === v) n++; const t = v === 1 || v === 2 ? [36, 98, 120] : tintOf(v); g.fillStyle = `rgb(${t[0] * .82 | 0},${t[1] * .82 | 0},${t[2] * .82 | 0})`; g.fillRect(c.x0 + a * 10, c.z0 + b * 10, (n - a) * 10 + .4, 10.4); a = n; } }
+		const all = [...SE.edgesNear((x0 + x1) / 2, (z0 + z1) / 2, Math.max(x1 - x0, z1 - z0) / 2)], lim = k > .5 ? 8 : k > .2 ? 7 : k > .09 ? 6 : 5, wide = Math.max(1, .55 / k / 6), col = c => c < 2 ? '#e0a23a' : c < 5 ? '#44474b' : '#6a6c6e'; g.lineCap = g.lineJoin = 'round';
+		for (const pass of near ? [0, 1] : [1]) for (let c = lim; c >= 0; c--) { const by = new Map(); for (const e of all) if (E.c[e] === c && (c < 8 || k > .5)) { const w = Math.round((E.hw[e] + (pass ? 0 : E.walk[e] || .4)) * 2 * (pass ? wide : 1)); (by.get(w) || by.set(w, []).get(w)).push(e); } for (const [w, L] of by) { g.strokeStyle = pass ? c === 8 ? '#8a7a6a' : col(c) : '#c4c0b6'; g.lineWidth = w; g.beginPath(); for (const e of L) for (let i = E.p0[e]; i < E.p0[e + 1]; i++) i === E.p0[e] ? g.moveTo(P.x[i], P.z[i]) : g.lineTo(P.x[i], P.z[i]); g.stroke(); } }
+		if (near) for (const c of [SE.chunkAt(x0, z0), SE.chunkAt(x1, z0), SE.chunkAt(x0, z1), SE.chunkAt(x1, z1), SE.chunkAt((x0 + x1) / 2, (z0 + z1) / 2)].filter((c, i, L) => c && L.indexOf(c) === i)) { g.fillStyle = '#5e5a55'; g.beginPath(); for (const b of c.B) if (b.x1 > x0 && b.x0 < x1 && b.z1 > z0 && b.z0 < z1) { const p = b.p; g.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.closePath(); } g.fill(); }
+	}
+	let redraw = () => {};
+	const under = g => { if (S.ready) { seoulOver(); g.drawImage(city, S.x0, S.z0, city.width * SM, city.height * SM); } if (row) g.drawImage(far, MAP.x0, SEAM, fw * FAR, fh * FAR); g.drawImage(over, OLD.x0, OLD.z0, over.width * F, over.height * F); };
 	const boxes = (g, x0, z0, x1, z1) => { g.fillStyle = '#5e5a55'; for (const b of BLOCKS) if (b.x1 > x0 && b.x0 < x1 && b.z1 > z0 && b.z0 < z1) for (const q of SKY.blocks[b.id] || []) g.fillRect(b.x0 + q[0] / 2, b.z0 + q[1] / 2, q[2] / 2, q[3] / 2); };
 	const COL_ = k => '#' + COL[k].toString(16).padStart(6, '0');
 	// paints the piece of map x0..x1, z0..z1 (metres) with the overview underneath and sharp streets and houses on top
 	function sharp(g, x0, z0, x1, z1) {
-		build(); 		g.imageSmoothingEnabled = true; under(g); streets(g, x0, z0, x1, z1); boxes(g, x0, z0, x1, z1); solids(g, x0, z0, x1, z1);
+		build(); 		g.imageSmoothingEnabled = true; under(g); streets(g, x0, z0, x1, z1); boxes(g, x0, z0, x1, z1); seoulSharp(g, x0, z0, x1, z1, v.k > .8 / F && isBig ? v.k : 3); solids(g, x0, z0, x1, z1);
 	}
+	let isBig = false;
 	// g is already turned and moved so that (0, 0) is the player and one unit is one metre
+	let stale = false;
 	function mini(g, px, pz) {
-		build(); grow(3); if (!(Math.abs(px - tx) < 90 && Math.abs(pz - tz) < 90)) { tx = Math.round(px); tz = Math.round(pz); tile.width = tile.height = TILE * PX; const q = tile.getContext('2d'); q.fillStyle = COL_(SURF.WATER); q.fillRect(0, 0, TILE * PX, TILE * PX); q.scale(PX, PX); q.translate(TILE / 2 - tx, TILE / 2 - tz); sharp(q, tx - TILE / 2, tz - TILE / 2, tx + TILE / 2, tz + TILE / 2); }
+		build(); grow(3); if (!(Math.abs(px - tx) < 90 && Math.abs(pz - tz) < 90 && !stale)) { stale = false; tx = Math.round(px); tz = Math.round(pz); tile.width = tile.height = TILE * PX; const q = tile.getContext('2d'); q.fillStyle = COL_(SURF.WATER); q.fillRect(0, 0, TILE * PX, TILE * PX); q.scale(PX, PX); q.translate(TILE / 2 - tx, TILE / 2 - tz); sharp(q, tx - TILE / 2, tz - TILE / 2, tx + TILE / 2, tz + TILE / 2); }
 		g.drawImage(tile, tx - TILE / 2 - px, tz - TILE / 2 - pz, TILE, TILE);
 	}
 
@@ -64,10 +85,11 @@ export function createMaps(small = () => false) { // small: a phone, where the o
 	function focus(x, z, k) { v.k = Math.max(v.min, k); v.x = x; v.z = z; hold(); }
 	function big(g) {
 		build(); while (grow(200)); g.save(); g.fillStyle = COL_(SURF.WATER); g.fillRect(0, 0, v.w, v.h); g.beginPath(); g.rect(0, 0, v.w, v.h); g.clip(); g.translate(v.w / 2 - v.x * v.k, v.h / 2 - v.z * v.k); g.scale(v.k, v.k); g.imageSmoothingQuality = 'high';
-		const [x0, z0] = from(0, 0), [x1, z1] = from(v.w, v.h); if (v.k > .8 / F) sharp(g, x0, z0, x1, z1); else { under(g); if (z1 > SEAM) { g.save(); g.beginPath(); g.rect(MAP.x0, SEAM - 80, W, H); g.clip(); streets(g, x0, z0, x1, z1, Math.max(1, .16 / v.k)); if (v.k > .25) boxes(g, x0, z0, x1, z1); g.restore(); } }
+		const [x0, z0] = from(0, 0), [x1, z1] = from(v.w, v.h); isBig = true; if (v.k > .8 / F) sharp(g, x0, z0, x1, z1); else { under(g); if (v.k > .05) seoulSharp(g, x0, z0, x1, z1, v.k); if (z1 > SEAM) { g.save(); g.beginPath(); g.rect(MAP.x0, SEAM - 80, W, H); g.clip(); streets(g, x0, z0, x1, z1, Math.max(1, .16 / v.k)); if (v.k > .25) boxes(g, x0, z0, x1, z1); g.restore(); } }
+		isBig = false; for (const l of SE.PLACES.lines) { g.strokeStyle = l.color || '#888'; g.lineJoin = 'round'; g.lineWidth = Math.max(2.4 / v.k, 0); g.globalAlpha = v.k > .8 ? .45 : .85; g.beginPath(); for (const w of l.ways) { let on = false; for (const p of w) { if (p[1] > S.z1 || p[1] < S.z0 || p[0] < S.x0 || p[0] > S.x1) { on = false; continue; } on ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); on = true; } } g.stroke(); g.globalAlpha = 1; }
 		// subway line
 		g.lineWidth = Math.max(3.5, 2.6 / v.k); g.strokeStyle = '#ffffffb0'; g.lineJoin = 'round'; for (const c of ['#ffffff90', '#2f8f4e']) { g.strokeStyle = c; g.lineWidth = (c === '#2f8f4e' ? 2.4 : 4.4) / v.k; g.beginPath(); STATIONS.forEach((s, i) => (i ? g.lineTo(s.x, s.z) : g.moveTo(s.x, s.z))); g.stroke(); }
 		g.restore();
 	}
-	return { build, sharp, mini, big, size, zoom, pan, focus, toM, from, view: v };
+	return { set redraw(f) { redraw = f; }, stale: () => { stale = true; }, build, sharp, mini, big, size, zoom, pan, focus, toM, from, view: v };
 }

@@ -1,0 +1,169 @@
+// Seoul on screen. The plain data is in seoul.js, its shapes are made in seoulmesh.js; here they get their materials and come and go
+// with the player, because a million buildings can never all exist at once. Three rings: far away one rough piece of 2 km (a painted
+// ground and the higher buildings), nearer tiles of 400 m with everything that stands there, and round the player pieces of 200 m with
+// kerbs, paint, lamps, trees, shop fronts and all that one can bump into. A few milliseconds of building per frame.
+import * as THREE from 'three';
+import * as SE from './seoul.js';
+import { S, E, N, P, F, KIND, COVER, CHUNK, want, forgetChunks, chunkIJ, terrain, at, coverAt, edgesNear } from './seoul.js';
+import { Buf, TILE, area, hash, drape, ground, ponds, streets, paint, building, baseOf, lineOf, spot, tintOf, cornerOf } from './seoulmesh.js';
+import { facade, tiled, canvas } from './regions.js';
+import { prism } from './hitbox.js';
+import { SHOPS, TYPE } from './seoulnames.js';
+import * as T from './tex.js';
+
+const V3 = THREE.Vector3, PIECE = 200;
+const FONT = '"Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif';
+const fit = (g, t, x, y, w, h, c) => { let s = h; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = c; do g.font = `900 ${s}px ${FONT}`; while (g.measureText(t).width > w && --s > 6); g.fillText(t, x, y); };
+
+// ---------------------------------------------------------------- materials
+function materials(M, night, light) {
+	const std = o => new THREE.MeshStandardMaterial(o), K = {}, off = n => ({ polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -n * 2 }), rep = (t, n) => { const q = t.clone(); q.repeat.set(n, n); q.needsUpdate = true; return q; };
+	K.soft = std({ map: M.earth.map, normalMap: M.earth.normalMap, roughness: .96, vertexColors: true });
+	K.hard = std({ map: M.lot.map, normalMap: M.lot.normalMap, roughness: .92, vertexColors: true });
+	K.road = std({ map: M.road.map, normalMap: M.road.normalMap, roughnessMap: M.road.roughnessMap, roughness: .95, vertexColors: true, ...off(2) }); K.road.defines = { ...K.road.defines, SNOW_ROAD: '' };
+	K.walk = std({ map: M.walk.map, normalMap: M.walk.normalMap, roughness: .88, vertexColors: true, ...off(3) });
+	K.mark = std({ roughness: .6, vertexColors: true, ...off(5) }); K.mark.defines = { ...K.mark.defines, SNOW_ROAD: '' };
+	K.conc = std({ map: M.concrete.map, normalMap: M.concrete.normalMap, roughness: .88, vertexColors: true, color: 0xd8d6d0 }); K.plain = std({ map: M.plaster.map, normalMap: M.plaster.normalMap, roughness: .9, vertexColors: true, color: 0xf0eee8 });
+	K.gravel = std({ map: M.gravel.map, normalMap: M.gravel.normalMap, roughness: 1, vertexColors: true, ...off(2) }); K.steel = std({ roughness: .4, metalness: .7, vertexColors: true, ...off(4) });
+	K.light = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }); K.pond = M.pond; K.roof = std({ map: M.plaster.map, normalMap: M.plaster.normalMap, roughness: .9, vertexColors: true }); K.tiled = std({ map: M.roof.map, normalMap: M.roof.normalMap, roughness: .7, vertexColors: true, color: 0xffffff }); K.sheet = std({ map: M.sheet.map, normalMap: M.sheet.normalMap, roughness: .8, metalness: .2, vertexColors: true });
+	for (const k of ['office', 'apt', 'glassBlue', 'glassDark', 'glassGold']) K[k] = M[k];
+	// the brick house of three or four floors that most of Seoul lives in
+	K.villa = facade(night, (g, s, mask) => { if (!mask) { g.fillStyle = '#a5684c'; g.fillRect(0, 0, s * 4, s * 4); let n = 7; const r = () => (n = n * 16807 % 2147483647) / 2147483647; for (let y = 0; y < s * 4; y += 4) for (let x = (y / 4 % 2) * -6; x < s * 4; x += 12) { const v = r(); g.fillStyle = `rgb(${150 + v * 34 | 0},${92 + v * 26 | 0},${66 + v * 22 | 0})`; g.fillRect(x + .6, y + .6, 10.8, 2.9); } for (let j = 0; j < 4; j++) { g.fillStyle = '#cfc6b6'; g.fillRect(0, j * s, s * 4, s * .055); } }
+		for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const w = [.62, .4, .62, .5][i], x = (i + .5 - w / 2) * s, y = (j + .26) * s, h = (i === 1 ? .34 : .5) * s; if (!mask) { g.fillStyle = '#e6e0d4'; g.fillRect(x - 5, y - 5, w * s + 10, h + 13); } g.fillStyle = mask ? '#fff' : '#51636e'; g.fillRect(x, y, w * s, h); if (!mask) { g.fillStyle = '#f2f0ea'; g.fillRect(x + w * s / 2 - 1.5, y, 3, h); g.strokeStyle = '#d8d6d0'; g.lineWidth = 2; for (let k = 1; k < 7 && i !== 1; k++) { g.beginPath(); g.moveTo(x + w * s * k / 7, y + h * .5); g.lineTo(x + w * s * k / 7, y + h); g.stroke(); } if (i === 1) { g.fillStyle = '#dcdcd8'; g.fillRect(x + 4, y + h + 14, w * s * .8, s * .16); } } } }, { metalness: .5, roughness: .2, lit: .46, cool: '.35' });
+	// a building full of shops: a sign over every window, on every floor
+	K.sang = facade(night, (g, s, mask) => { if (!mask) { g.fillStyle = '#d9d4ca'; g.fillRect(0, 0, s * 4, s * 4); } const col = ['#c8281e', '#1d6ab0', '#f2f0ea', '#1c8a4a', '#f0b820', '#5a2a8a', '#e86a1e', '#16202a'];
+		for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const k = j * 4 + i, x = i * s, y = j * s; g.fillStyle = mask ? '#fff' : ['#4a5c66', '#40505a', '#566a74'][k % 3]; g.fillRect(x + 5, y + s * .42, s - 10, s * .46); if (mask) { g.fillStyle = '#888'; g.fillRect(x + 4, y + s * .07, s - 8, s * .28); continue; } const c = col[(k * 5 + j) % 8]; g.fillStyle = c; g.fillRect(x + 3, y + s * .06, s - 6, s * .3); fit(g, SHOPS[(k * 7 + 3) % SHOPS.length][0].replace('응애 ', ''), x + s / 2, y + s * .215, s - 14, s * .19, c === '#f2f0ea' || c === '#f0b820' ? '#1a1c20' : '#ffffff'); g.fillStyle = '#e4e2dc'; g.fillRect(x + s / 2 - 1.5, y + s * .42, 3, s * .46); } }, { metalness: .5, roughness: .18, lit: .6, cool: '.4' });
+	// shop fronts at street level, one picture for all of them: 8 across, 8 down, sign above and glass with a door below
+	const px = light ? 1024 : 2048, front = canvas(px, px, (g, w) => { const q = w / 8; SHOPS.slice(0, 64).forEach(([name, bg, fg], k) => shopFront(g, k % 8 * q, (k / 8 | 0) * q, q, name, bg, fg, k, false)); }), glow = canvas(px / 2, px / 2, (g, w) => { const q = w / 8; SHOPS.slice(0, 64).forEach(([name, bg, fg], k) => shopFront(g, k % 8 * q, (k / 8 | 0) * q, q, name, bg, fg, k, true)); });
+	const tex = c => { const t = T.canvasTexture(c); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; return t; };
+	K.front = std({ map: tex(front), emissiveMap: tex(glow), emissive: 0xffffff, emissiveIntensity: 0, roughness: .35, metalness: .1, vertexColors: true });
+	for (const k in K) K[k].name ||= k; return K;
+}
+function shopFront(g, x, y, q, name, bg, fg, k, glow) {
+	g.save(); g.beginPath(); g.rect(x, y, q, q); g.clip(); g.fillStyle = glow ? '#000' : '#c9c4ba'; g.fillRect(x, y, q, q);
+	g.fillStyle = bg; g.globalAlpha = glow ? .8 : 1; g.fillRect(x + q * .012, y + q * .03, q * .976, q * .23); g.globalAlpha = 1; fit(g, name, x + q / 2, y + q * .15, q * .9, q * .16, fg);
+	const W = [['#ffe9c0', '#e8b070'], ['#eaf4ff', '#a8c4d8'], ['#fff4dc', '#d8a878'], ['#f0ffe8', '#9cc49a']][k % 4], d = [.36, .1, .62, .42][k >> 2 & 3]; g.fillStyle = glow ? W[0] : '#3c464c'; if (glow) g.globalAlpha = .55; g.fillRect(x + q * .03, y + q * .3, q * .94, q * .66);
+	if (!glow) { const G = g.createLinearGradient(0, y + q * .3, 0, y + q * .96); G.addColorStop(0, W[1]); G.addColorStop(1, '#4a4a48'); g.globalAlpha = .5; g.fillStyle = G; g.fillRect(x + q * .05, y + q * .32, q * .9, q * .62); g.globalAlpha = 1; for (let i = 0; i < 9; i++) { g.fillStyle = ['#d86a4a', '#e8c860', '#6aa0c8', '#e8e4da', '#7ab07a'][(i + k) % 5]; g.fillRect(x + q * (.07 + i * .1), y + q * (.6 + (i * 7 + k) % 3 * .06), q * .06, q * .12); } g.fillStyle = '#2a2e30'; g.fillRect(x + q * d, y + q * .34, q * .24, q * .62); g.fillStyle = '#93aab4'; g.fillRect(x + q * (d + .015), y + q * .36, q * .1, q * .56); g.fillRect(x + q * (d + .125), y + q * .36, q * .1, q * .56); g.fillStyle = '#e8e6e0'; for (const v of [.05, .34, .66, .945]) if (v < d - .03 || v > d + .24) g.fillRect(x + q * v, y + q * .3, q * .012, q * .66); }
+	g.restore();
+}
+
+export function createSeoul({ scene, world, kit, isMobile, changed, addToGrid, removeFromGrid, viewR, night }) {
+	const K = materials(kit.M, night, isMobile), far = isMobile ? .72 : 1, R = { near: 330 * far, tile: 1300 * far, chunk: isMobile ? 2300 : 3100 }, minL = isMobile ? 5 : 3;
+	const { addInst, solid, kinds, chunkMats, propMats, bulbGeo } = kit;
+	const tri = p => { const n = p.length / 2; if (n === 4 || n === 3) return n === 3 ? [0, 2, 1] : [0, 2, 1, 0, 3, 2]; const c = []; for (let i = 0; i < p.length; i += 2) c.push(new THREE.Vector2(p[i], p[i + 1])); return THREE.ShapeUtils.triangulateShape(c, []).flatMap(([a, b, d]) => [a, d, b]); };
+	const heaps = (x, z) => { const m = new Map(), f = k => { let b = m.get(k); if (!b) m.set(k, b = new Buf(x, z)); return b; }; f.all = m; return f; };
+	const SHADE = new Set(['conc', 'plain', 'roof', 'tiled', 'sheet', 'office', 'apt', 'villa', 'sang', 'glassBlue', 'glassDark', 'glassGold', 'front']), FLAT = new Set(['soft', 'hard', 'road', 'walk', 'mark', 'gravel', 'steel', 'pond']);
+	function mesh(k, B, keep = false) {
+		const g = new THREE.BufferGeometry(), n = B.n; g.setAttribute('position', new THREE.BufferAttribute(B.p.slice(0, n * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(B.q.slice(0, n * 4), 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(B.u.slice(0, n * 2), 2)); g.setAttribute('color', new THREE.BufferAttribute(B.c.slice(0, n * 4), 4, true)); g.setIndex(new THREE.BufferAttribute(n < 65536 ? new Uint16Array(B.i.subarray(0, B.m)) : B.i.slice(0, B.m), 1)); g.computeBoundingSphere(); g.computeBoundingBox();
+		const m = new THREE.Mesh(g, K[k]); m.position.set(B.ox, 0, B.oz); m.updateMatrixWorld(); m.matrixAutoUpdate = false; m.castShadow = SHADE.has(k); m.receiveShadow = k !== 'light'; m.userData.seoul = k; m.userData.noTrace = !!keep; if (FLAT.has(k)) m.renderOrder = k === 'soft' || k === 'hard' ? .6 : .5; scene.add(m); return m;
+	}
+	const drop = m => { scene.remove(m); if (m.isInstancedMesh) m.dispose(); else m.geometry.dispose(); };
+
+	// ---------------------------------------------------------------- the distance: 2 km at a time
+	const chunks = new Map(), tiles = new Map(), pieces = new Map(), dx = (o, x, z, s) => Math.hypot(Math.max(o.x0 - x, 0, x - o.x0 - s), Math.max(o.z0 - z, 0, z - o.z0 - s));
+	const byTile = c => { if (c.T) return c.T; c.T = Array.from({ length: 25 }, () => []); for (const b of c.B) { const i = Math.max(0, Math.min(4, ((b.x0 + b.x1) / 2 - c.x0) / TILE | 0)), j = Math.max(0, Math.min(4, ((b.z0 + b.z1) / 2 - c.z0) / TILE | 0)); c.T[j * 5 + i].push(b); } return c.T; };
+	function picture(c) { // the ground as seen from an aeroplane
+		const n = isMobile ? 256 : 512, k = n / CHUNK, cv = canvas(n, n, g => { const im = g.createImageData(200, 200), d = im.data; for (let q = 0; q < 40000; q++) { const t = tintOf(c.cov[q]), v = .92 + .14 * hash(q, c.i); d[q * 4] = t[0] * v * .82; d[q * 4 + 1] = t[1] * v * .82; d[q * 4 + 2] = t[2] * v * .82; d[q * 4 + 3] = 255; } const s = canvas(200, 200, h => h.putImageData(im, 0, 0)); g.drawImage(s, 0, 0, n, n);
+			for (const cl of [7, 6, 5, 4, 3, 2, 1, 0]) { g.strokeStyle = cl > 5 ? 'rgba(120,120,118,.55)' : '#6a6c70'; for (const e of edgesNear(c.x0 + 1000, c.z0 + 1000, 1000)) { if (E.c[e] !== cl || E.f[e] & F.TUNNEL) continue; g.lineWidth = Math.max(.8, E.hw[e] * 2 * k); g.beginPath(); for (let i = E.p0[e]; i < E.p0[e + 1]; i++) g[i === E.p0[e] ? 'moveTo' : 'lineTo']((P.x[i] - c.x0) * k, (P.z[i] - c.z0) * k); g.stroke(); } } });
+		const t = T.canvasTexture(cv); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; return t;
+	}
+	function* chunk(q) {
+		const c = q.data, ox = c.x0 + 1000, oz = c.z0 + 1000, B = new Buf(ox, oz), H = heaps(ox, oz), parts = [], from = {}; const map = picture(c); yield;
+		for (let t = 0; t < 25; t++) { const a = B.m, X = c.x0 + t % 5 * TILE, Z = c.z0 + (t / 5 | 0) * TILE, n0 = B.n; for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) { const x = X + i * 100, z = Z + j * 100, gx = (terrain(x + 40, z) - terrain(x - 40, z)) / 80, gz = (terrain(x, z + 40) - terrain(x, z - 40)) / 80, l = 1 / Math.hypot(gx, 1, gz); B.v(x, terrain(x, z) - .4, z, -gx * l, l, -gz * l, (x - c.x0) / CHUNK, 1 - (z - c.z0) / CHUNK, 255, 255, 255); } for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const v = n0 + j * 5 + i; B.t(v, v + 5, v + 1); B.t(v + 1, v + 5, v + 6); } parts.push([a, B.m]); }
+		const list = byTile(c); for (let t = 0; t < 25; t++) { for (const b of list[t]) if (b.L >= minL || b.h > 14) building(k => H(k === 'plain' || k === 'conc' || k === 'tiled' ? 'roof' : k), b, tri, false); for (const [k, h] of H.all) (from[k] ??= [])[t] = h.m; if (t % 4 === 3) yield; }
+		if (!q.alive) { map.dispose(); return; } const m = mesh('soft', B, true); m.material = new THREE.MeshStandardMaterial({ map, roughness: .96 }); m.material.name = 'soft'; m.renderOrder = .65; m.castShadow = false; q.own = m.material; q.meshes = [m]; m.userData.parts = parts; m.userData.all = m.geometry.index.array.slice();
+		for (const [k, h] of H.all) { if (!h.m) continue; const o = mesh(k, h, true); o.castShadow = false; let a = 0; o.userData.parts = Array.from({ length: 25 }, (_, t) => { const b = from[k][t] ?? a, r = [a, b]; a = b; return r; }); o.userData.all = o.geometry.index.array.slice(); q.meshes.push(o); yield; }
+		mask(q);
+	}
+	function mask(q) { // leaves out the tiles that exist in full
+		for (const m of q.meshes || []) { const ix = m.geometry.index, A = m.userData.all; let n = 0; m.userData.parts.forEach(([a, b], t) => { if (b > a && !tiles.get(tkey(q.i * 5 + t % 5, q.j * 5 + (t / 5 | 0)))?.done) { ix.array.set(A.subarray(a, b), n); n += b - a; } }); ix.needsUpdate = true; m.geometry.setDrawRange(0, n); m.visible = n > 0; }
+	}
+	const tkey = (i, j) => i * 1000 + j;
+
+	// ---------------------------------------------------------------- 400 m with everything on it
+	function* tile(q) {
+		const c = q.data, x0 = q.x0, z0 = q.z0, H = heaps(x0 + TILE / 2, z0 + TILE / 2); q.meshes = []; const show = () => { for (const [k, h] of H.all) if (h.m) q.meshes.push(mesh(k, h)); H.all.clear(); for (const m of q.meshes) m.visible = !!q.done; };
+		ground(H('soft'), H('hard'), x0, z0); ponds(H('pond'), x0, z0); yield; areas(H, c, x0, z0); yield; show(); yield;
+		q.rails = streets({ road: H('road'), walk: H('walk'), conc: H('conc'), light: H('light'), gravel: H('gravel'), steel: H('steel') }, x0, z0, TILE, false); yield; show(); yield;
+		let n = 0; for (const b of byTile(c)[q.t]) { building(H, b, tri, true); if (++n % 40 === 0) yield; } show(); yield;
+		trees(q, x0, z0); if (!q.alive) return; q.done = true; for (const m of q.meshes) m.visible = true; const f = chunks.get(q.c); if (f) mask(f);
+	}
+	const AREA = { 1: [[120, 158, 92], 'soft'], 2: [[132, 134, 136], 'road'], 3: [[190, 190, 188], 'hard'], 4: [[150, 152, 156], 'road'], 5: [[170, 172, 174], 'road'], 6: [[214, 206, 194], 'walk'], 7: [[206, 150, 110], 'hard'], 8: [[90, 170, 196], 'hard'] };
+	function areas(H, c, x0, z0) { // playing fields, car parks, runways, squares
+		for (const a of c.A) { let ax = 1e9, bx = -1e9, az = 1e9, bz = -1e9; for (let i = 0; i < a.p.length; i += 2) { ax = Math.min(ax, a.p[i]); bx = Math.max(bx, a.p[i]); az = Math.min(az, a.p[i + 1]); bz = Math.max(bz, a.p[i + 1]); } if (bx < x0 || ax > x0 + TILE || bz < z0 || az > z0 + TILE) continue;
+			const [col, k] = AREA[a.k] || AREA[6], T3 = a.tri ??= tri(a.p), lift = a.k === 2 ? .008 : .012; for (let i = 0; i < T3.length; i += 3) { let p = [T3[i], T3[i + 1], T3[i + 2]].flatMap(v => [a.p[v * 2], a.p[v * 2 + 1]]); for (const f of [x => x - x0, x => x0 + TILE - x, (x, z) => z - z0, (x, z) => z0 + TILE - z]) p = clip(p, f); if (p.length >= 6) drape(H(k === 'soft' ? 'walk' : k), p, lift, col, k === 'road' ? 8 : 4); } }
+	}
+	const clip = (p, f) => { const o = [], n = p.length; for (let i = 0; i < n; i += 2) { const a = [p[(i + n - 2) % n], p[(i + n - 1) % n]], b = [p[i], p[i + 1]], u = f(...a), v = f(...b); if (u >= 0 !== v >= 0) { const t = u / (u - v); o.push(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t); } if (v >= 0) o.push(...b); } return o; };
+	const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new V3(0, 1, 0), S0 = new V3();
+	function trees(q, x0, z0) { // the woods on the hills and the trees in the parks: cards, as in the rest of the world
+		const L = { wfir: [], woak: [] }, step = isMobile ? 13 : 9.5; let n = 0;
+		for (let z = z0 + step / 2; z < z0 + TILE; z += step) for (let x = x0 + step / 2; x < x0 + TILE; x += step) { const a = hash(x * 3 | 0, z * 3 | 0), b = hash(z * 3 | 0, x * 3 | 0), X = x + (a - .5) * step, Z = z + (b - .5) * step, k = coverAt(X, Z); if (k !== 3 && !(k === 4 && a < .1) && !(k === 10 && a < .06)) continue; const u = at(X, Z, 1e4); if (u.road || u.walk || u.up) continue; L[hash(X * 7 | 0, 5) < .42 ? 'wfir' : 'woak'].push([X, terrain(X, Z) - .2, Z, .75 + b * .75, a * 6.28]); }
+		for (const k in L) { if (!L[k].length) continue; const m = new THREE.InstancedMesh(kinds[k][k], chunkMats[k], L[k].length); L[k].forEach(([x, y, z, s, r], i) => m.setMatrixAt(i, M4.compose(new V3(x, y, z), Q.setFromAxisAngle(UP, r), S0.setScalar(s)))); m.receiveShadow = true; m.castShadow = !isMobile; m.computeBoundingSphere(); m.userData.noTrace = true; m.visible = false; scene.add(m); q.meshes.push(m); }
+	}
+
+	// ---------------------------------------------------------------- 200 m to walk about in
+	const bulbs = [5.12, 4.8, 4.48], H2 = Math.PI / 2;
+	function* piece(q) {
+		const x0 = q.x0, z0 = q.z0, cx = x0 + PIECE / 2, cz = z0 + PIECE / 2, H = heaps(cx, cz), inside = (x, z) => x >= x0 && x < x0 + PIECE && z >= z0 && z < z0 + PIECE, c = q.data; q.meshes = [];
+		const near = [], sink = new Buf(cx, cz), none = { road: sink, walk: sink, light: sink, gravel: sink, steel: sink }; const rails = streets({ ...none, conc: { ...H('conc'), wall: (...a) => H('conc').wall(...a), flat() { }, box() { }, v: () => 0, t() { } } }, x0, z0, PIECE, true); yield; paint(H('mark'), x0, z0, PIECE); yield;
+		for (const [k, h] of H.all) if (h.m) q.meshes.push(mesh(k, h)); H.all.clear(); for (const m of q.meshes) if (m.userData.seoul === 'conc') m.castShadow = false; yield;
+		const tiles4 = byTile(c)[((q.j / 2 | 0) % 5) * 5 + (q.i / 2 | 0) % 5]; for (const b of tiles4) if (inside((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2) || (b.x0 + b.x1) / 2 < x0 + .001 && q.i % 2 === 0 && (b.z0 + b.z1) / 2 >= z0 && (b.z0 + b.z1) / 2 < z0 + PIECE) near.push(b); let n = 0;
+		for (const b of near) { shops(H, b); if (++n % 30 === 0) yield; } for (const [k, h] of H.all) if (h.m) q.meshes.push(mesh(k, h)); yield;
+		// from here on with the tools of the old town, so that lamps, trees and lights are the same things as there
+		const end = kit.begin({ c: new V3(cx, terrain(cx, cz), cz) }, (q.i * 977 + q.j * 131) % 60000 + 7); let e; const sig = { x: [[], [], []], z: [[], [], []] }; try { furniture(q, inside, sig); for (const b of near) bump(b); for (const r of rails) rail(r); } finally { e = end(); }
+		q.lists = e.added; const L = e.added.get(world.solids) || []; for (const s of L) if (s.parts === undefined) s.parts = null; addToGrid(L); yield;
+		for (const s of e.steps) { const l = s(); for (const m of l) q.meshes.push(m); changed(l, true); yield; }
+		for (const ax of ['x', 'z']) sig[ax].forEach((l, k) => { if (!l.length) return; const im = new THREE.InstancedMesh(bulbGeo, world.signals[ax][k], l.length); l.forEach(([p, ry], i) => im.setMatrixAt(i, M4.compose(p, Q.setFromAxisAngle(UP, ry), S0.setScalar(1)))); im.computeBoundingSphere(); im.userData.noTrace = true; scene.add(im); q.meshes.push(im); });
+		q.done = true; if (world.tileHooks) for (const f of world.tileHooks) f(q.hook = { x0, z0, x1: x0 + PIECE, z1: z0 + PIECE, on: { meshes: q.meshes } }, true);
+	}
+	function furniture(q, inside, sig) {
+		const pole = (x, z, y, h = 6, r = .15, kind = 'pole') => { solid(x - r, z - r, x + r, z + r, y + h, kind); };
+		for (const e of edgesNear(q.x0 + 100, q.z0 + 100, 145)) {
+			const cl = E.c[e]; if (cl > 6 || E.f[e] & F.TUNNEL || E.len[e] < 6) continue; const w = lineOf(e), a = cornerOf(E.a[e]).get(e * 2), b = cornerOf(E.b[e]).get(e * 2 + 1), s0 = Math.max(0, a.out[0], a.out[1]) + 3, s1 = w.len - Math.max(0, b.out[0], b.out[1]) - 3, off = w.walk > 1 ? w.hw + .55 : w.hw - .2;
+			if (cl > 1 || !w.up) for (const s of [-1, 1]) { const step = cl < 6 ? 32 : 40; let n = 0; if (cl === 6 && s > 0) continue; for (let t = s0 + 3 + (s > 0 ? step / 2 : 0); t < s1; t += step, n++) { const p = spot(w, t, s * off); if (!inside(p[0], p[1])) continue; const y = at(p[0], p[1], 1e4).y; addInst('lamp', p[0], y, p[1], Math.atan2(-s * -p[3], -s * p[2]) - H2 + H2); world.lamps.push(new V3(p[0] + s * p[3] * 1.45, y + 5.85, p[1] - s * p[2] * 1.45)); pole(p[0], p[1], y); }
+				if (w.walk > 1.8 && cl > 1) for (let t = s0 + 7, k = 0; t < s1; t += isMobile ? 16 : 10.5, k++) { const p = spot(w, t, s * (w.hw + 1.05)); if (!inside(p[0], p[1])) continue; const y = at(p[0], p[1], 1e4).y; addInst('tree', p[0], y, p[1], hash(e, k) * 6.28, .74 + hash(k, e) * .3); solid(p[0] - .2, p[1] - .2, p[0] + .2, p[1] + .2, y + 3, 'trunk'); if (k % 5 === 2) { const r = spot(w, t + 3.5, s * (w.hw + w.walk - .5)), o = at(r[0], r[1], 1e4).y; addInst(k % 2 ? 'bench' : 'bin', r[0], o, r[1], Math.atan2(-s * -p[3], -s * p[2])); solid(r[0] - .4, r[1] - .4, r[0] + .4, r[1] + .4, o + .7, 'prop'); } } }
+			for (const [k, s, o] of [[E.a[e], 0, a], [E.b[e], 1, b]]) { if (!N.sig[k] || w.hw < 2.4) continue; const one = E.f[e] & F.ONE; if (one && !s) continue; const t = Math.min(w.len * .45, Math.max(0, o.in[0], o.in[1]) + 6.8), p = spot(w, s ? w.len - t : t, (s ? 1 : -1) * (w.hw + .7)); if (!inside(p[0], p[1])) continue; const tx = s ? p[2] : -p[2], tz = s ? p[3] : -p[3], ry = Math.atan2(tz, -tx), y = at(p[0], p[1], 1e4).y; addInst('signal', p[0], y, p[1], ry); pole(p[0], p[1], y); const m = new THREE.Matrix4().makeRotationY(ry); bulbs.forEach((h, i) => sig[Math.abs(tx) > Math.abs(tz) ? 'x' : 'z'][i].push([new V3(.28, h, 3.9).applyMatrix4(m).add(new V3(p[0], y, p[1])), ry])); }
+		}
+	}
+	const CURB = .15;
+	function bump(b) { // what stops people, cars and bullets: the outline of the building itself
+		if (b.k === KIND.roof) return; baseOf(b); const p = b.p, parts = [], T3 = tri(p); if (p.length === 8 || p.length === 6) parts.push(prism([...p], b.y0 - 3, b.y1)); else for (let i = 0; i < T3.length; i += 3) { const q = [T3[i], T3[i + 2], T3[i + 1]].flatMap(v => [p[v * 2], p[v * 2 + 1]]); const a = area(q); if (Math.abs(a) > .05) parts.push(prism(a > 0 ? q : [q[0], q[1], q[4], q[5], q[2], q[3]], b.y0 - 3, b.y1)); }
+		const s = solid(b.x0, b.z0, b.x1, b.z1, b.y1 - CURB); s.parts = parts; s.seoul = b;
+	}
+	function rail([p, q, y0, y1, r]) { const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, w = r || .15, nx = (q[1] - p[1]) / l * w, nz = -(q[0] - p[0]) / l * w, o = [p[0] - nx, p[1] - nz, q[0] - nx, q[1] - nz, q[0] + nx, q[1] + nz, p[0] + nx, p[1] + nz], P1 = area(o) > 0 ? o : [o[6], o[7], o[4], o[5], o[2], o[3], o[0], o[1]], k = prism(P1, y0, y1), s = solid(k.x0, k.z0, k.x1, k.z1, y1 - CURB, 'wall'); s.parts = [k]; }
+	function shops(H, b) { // glass and signs on every side that looks onto a street
+		if (![KIND.shop, KIND.mall, KIND.office, KIND.hotel].includes(b.k) && !(b.k === KIND.villa && hash(b.id, 3) < .13)) return; baseOf(b); const p = b.p, n = p.length;
+		for (let i = 0, j = n - 2, k = 0; i < n; j = i, i += 2, k++) { const ax = p[j], az = p[j + 1], ex = p[i] - ax, ez = p[i + 1] - az, l = Math.hypot(ex, ez); if (l < 3.6) continue; const nx = ez / l, nz = -ex / l, mx = ax + ex / 2, mz = az + ez / 2; let open = 99; SE.stretches(mx + nx * 3, mz + nz * 3, (v, d) => { const e = P.e[v]; if (E.c[e] < 8 && !SE.lifted(v)) open = Math.min(open, d - E.hw[e] - E.walk[e]); }); if (open > 5) continue;
+			const m = Math.max(1, Math.round(l / 5.2)), h = Math.min(3.5, b.h - .1), o = .1; for (let u = 0; u < m; u++) { const A = u / m, D = (u + 1) / m, x1 = ax + ex * A + nx * o, z1 = az + ez * A + nz * o, x2 = ax + ex * D + nx * o, z2 = az + ez * D + nz * o, y = Math.max(terrain(x1, z1), terrain(x2, z2)) - .02, type = b.s && u === 0 ? TYPE[b.s] : null, s = type ? type[hash(b.id, u) * type.length | 0] : hash(b.id * 31 + u, k) * 64 | 0, U = s % 8 / 8 + .002, V = 1 - (s / 8 | 0) / 8 - .002, w = .125 - .004; H('front').wall(x1, z1, x2, z2, y - .4, y + h, y - .4, y + h, U + w, U, V - w, V, V - w, V, [255, 255, 255]); H('front').flat([x1, z1, x2, z2, x2 - nx * o, z2 - nz * o, x1 - nx * o, z1 - nz * o], y + h, [170, 168, 160], 1e6); } }
+	}
+
+	// ---------------------------------------------------------------- coming and going
+	const gone = q => { q.alive = false; if (q.hook) for (const f of world.tileHooks) f(q.hook, false); const ms = q.meshes || []; for (const m of ms) if (m.userData.propKey) prune(world.instanced[m.userData.propKey], new Set([m])); const kitMade = ms.filter(m => m.userData.chunk); if (kitMade.length) changed(kitMade, false); for (const m of ms) { if (m.material.userData.own) { m.material.map?.dispose(); m.material.dispose(); prune(world.signMats, new Set([m.material])); } drop(m); } q.own?.map.dispose(); q.own?.dispose(); if (q.lists) { removeFromGrid(q.lists.get(world.solids) || []); for (const [list, L] of q.lists) prune(list, new Set(L)); } q.meshes = []; };
+	const prune = (list, set) => { if (!list || !set.size) return; let n = 0; for (let i = 0; i < list.length; i++) if (!set.has(list[i])) list[n++] = list[i]; list.length = n; };
+	const LEVELS = [ // which pieces there are, how big, how far they reach, how they are made
+		{ map: chunks, size: CHUNK, make: chunk, r: () => R.chunk, key: (i, j) => i * 100 + j, data: (i, j) => [i, j] }, { map: tiles, size: TILE, make: tile, r: () => R.tile, key: tkey, data: (i, j) => [Math.floor(i / 5), Math.floor(j / 5)] }, { map: pieces, size: PIECE, make: piece, r: () => Math.min(420, R.near * viewR()), key: tkey, data: (i, j) => [Math.floor(i / 10), Math.floor(j / 10)] },
+	];
+	let work = [], tick = 0, lx = 1e9, lz = 1e9;
+	function plan(x, z) {
+		work = work.filter(w => w.q.alive); for (const [lv, L] of LEVELS.entries()) { const r = L.r(), s = L.size;
+			for (const [k, q] of L.map) if (dx(q, x, z, s) > r * 1.12 + 30) { L.map.delete(k); gone(q); if (lv === 1) { const f = chunks.get(q.c); if (f) mask(f); } }
+			for (let j = Math.floor((z - r - S.z0) / s); j <= Math.floor((z + r - S.z0) / s); j++) for (let i = Math.floor((x - r - S.x0) / s); i <= Math.floor((x + r - S.x0) / s); i++) { if (i < 0 || j < 0) continue; const k = L.key(i, j); if (L.map.has(k)) continue; const x0 = S.x0 + i * s, z0 = S.z0 + j * s; if (x0 >= S.x1 || z0 >= S.z1) continue; const o = { x0, z0 }, d = dx(o, x, z, s); if (d > r) continue; const [ci, cj] = L.data(i, j), c = want(ci, cj); if (!c || c.then) continue;
+				const q = { i, j, x0, z0, data: c, c: ci * 100 + cj, t: (j % 5) * 5 + i % 5, alive: true, meshes: [] }; L.map.set(k, q); work.push({ q, lv, run: L.make(q) }); } }
+		for (const w of work) w.d = dx(w.q, x, z, LEVELS[w.lv].size) / [6, 1.6, 1][w.lv] - (w.lv === 1 ? 120 : 0); work.sort((a, b) => a.d - b.d); forgetChunks(x, z, R.chunk + 900);
+	}
+	const go = w => { let r; try { r = w.run.next(); } catch (e) { console.error('seoul', e); r = { done: true }; } if (r.done || !w.q.alive) work.splice(work.indexOf(w), 1); };
+	const api = {
+		on: true, K, R, chunks, tiles, pieces, stats: () => ({ chunks: chunks.size, tiles: tiles.size, pieces: pieces.size, waiting: work.length }),
+		get busy() { return work.length > 0; },
+		update(p) {
+			K.front.emissiveIntensity = night.value * 1.1; K.light.color.setScalar(1.3); if (!api.on || p.x > 5000) return; const jump = Math.hypot(p.x - lx, p.z - lz) > 300;
+			if (++tick % 10 === 0 || jump) { lx = p.x; lz = p.z; plan(p.x, p.z); }
+			const t0 = performance.now(), w = work[0], limit = w && w.d < 40 ? 14 : 4; while (work.length && performance.now() - t0 < limit) go(work[0]);
+		},
+		redo() { for (const [k, q] of pieces) { pieces.delete(k); gone(q); } }, // the simple street furniture has been replaced by downloaded models
+		async ready(x, z, r = 260) { // everything close to a place, before somebody appears there
+			await Promise.all([-1, 0, 1].flatMap(j => [-1, 0, 1].map(i => want(Math.floor((x - S.x0) / CHUNK) + i, Math.floor((z - S.z0) / CHUNK) + j)))); lx = x; lz = z; plan(x, z); let n = 0; for (const w of [...work]) if (w.lv && dx(w.q, x, z, LEVELS[w.lv].size) < r) while (work.includes(w)) { go(w); if (++n % 6 === 0) await new Promise(f => setTimeout(f)); }
+		},
+	};
+	return api;
+}

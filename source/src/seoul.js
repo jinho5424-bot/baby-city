@@ -11,8 +11,9 @@ export function onLevel(y, f) { const o = level.y; level.y = y; try { return f()
 
 // ---------------------------------------------------------------- reading
 class Reader { constructor(b) { this.b = b; this.p = 0; } u() { const b = this.b; let v = 0, m = 1, c; do { c = b[this.p++]; v += (c & 127) * m; m *= 128; } while (c > 127); return v; } s() { const v = this.u(); return v % 2 ? -(v + 1) / 2 : v / 2; } b8() { return this.b[this.p++]; } t() { const n = this.u(), s = new TextDecoder().decode(this.b.subarray(this.p, this.p + n)); this.p += n; return s; } }
+export const io = { url: p => p }; // main.js: the address with the hash of the file
 async function get(f) {
-	const r = await fetch(BASE + f); if (!r.ok) throw new Error(f + ' ' + r.status); const b = new Uint8Array(await r.arrayBuffer());
+	const r = await fetch(io.url(BASE + f)); if (!r.ok) throw new Error(f + ' ' + r.status); const b = new Uint8Array(await r.arrayBuffer());
 	return new Reader(new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()));
 }
 
@@ -119,9 +120,10 @@ export const walkOff = e => E.walk[e] > 1 ? E.hw[e] + E.walk[e] * .55 : E.hw[e] 
 export const rightWay = e => ({ e, p: [], ...wayPoints(pair(E.a[e]), pair(E.b[e])) });
 
 // ---------------------------------------------------------------- names
-export const PLACES = { gu: [], stations: [], exits: [], lines: [] }; let gw = 0, gh = 0, guMap = null;
+export const PLACES = { gu: [], areas: [], stations: [], exits: [], lines: [] }; let gw = 0, gh = 0, guMap = null;
 function readNames(r) {
 	PLACES.gu = Array.from({ length: r.u() }, () => r.t()); gw = r.u(); gh = r.u(); guMap = new Uint8Array(gw * gh); for (let k = 0; k < gw * gh;) { const v = r.u(), n = r.u(); guMap.fill(v, k, k + n); k += n; }
+	{ const c = PLACES.gu.map(() => [0, 0, 0]); for (let k = 0; k < guMap.length; k++) if (guMap[k]) { const q = c[guMap[k] - 1]; q[0] += k % gw; q[1] += k / gw | 0; q[2]++; } PLACES.areas = PLACES.gu.map((name, i) => ({ name, x: S.x0 + c[i][0] / c[i][2] * 100, z: S.z0 + c[i][1] / c[i][2] * 100, n: c[i][2] })).filter(q => q.n > 60); }
 	PLACES.stations = Array.from({ length: r.u() }, () => ({ name: r.t(), x: r.s(), z: r.s() })); PLACES.exits = Array.from({ length: r.u() }, () => ({ x: r.s() / 5, z: r.s() / 5, n: r.u() }));
 	PLACES.lines = Array.from({ length: r.u() }, () => ({ ref: r.t(), color: r.t(), ways: Array.from({ length: r.u() }, () => { let x = 0, z = 0; return Array.from({ length: r.u() }, () => [x += r.s(), z += r.s()]); }) }));
 }
@@ -139,6 +141,9 @@ function readChunk(r, i, j) {
 	let x = 0, z = 0; for (let n = r.u(); n--;) { const k = r.u(), l = r.u(), h = l & 1 ? r.u() / 2 : 0, m = r.u(), p = new Float32Array(m * 2); for (let q = 0; q < m; q++) { x += r.s(); z += r.s(); p[q * 2] = x0 + x / 4; p[q * 2 + 1] = z0 + z / 4; } const kind = k & 15, L = l >> 1; done({ k: kind, s: k >> 4, L, h: h || L * FLOOR[kind] + .6, real: true }, p); }
 	x = z = 0; for (let n = r.u(); n--;) { x += r.s(); z += r.s(); const k = r.u(), L = r.u(), w = r.u() / 4, d = r.u() / 4, a = r.b8() / 128 * Math.PI, c = Math.cos(a), s = Math.sin(a), X = x0 + x / 2, Z = z0 + z / 2, p = new Float32Array(8); [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([u, v], q) => { p[q * 2] = X + c * u * w - s * v * d; p[q * 2 + 1] = Z + s * u * w + c * v * d; }); const kind = k & 15; done({ k: kind, s: k >> 4, L, h: L * FLOOR[kind] + .6, real: false }, p); }
 	const A = Array.from({ length: r.u() }, () => { const k = r.u(), m = r.u(), p = new Float32Array(m * 2); let u = 0, v = 0; for (let q = 0; q < m; q++) { u += r.s(); v += r.s(); p[q * 2] = x0 + u / 4; p[q * 2 + 1] = z0 + v / 4; } return { k: k & 15, sport: k >> 4, p }; });
+	// land that the map calls nothing in particular and where nothing stands near: grass
+	const near = new Uint8Array(cov.length), mark = (ax, bx, az, bz, m) => { const i0 = Math.max(0, (ax - x0 - m) / 10 | 0), i1 = Math.min(199, (bx - x0 + m) / 10 | 0), j0 = Math.max(0, (az - z0 - m) / 10 | 0), j1 = Math.min(199, (bz - z0 + m) / 10 | 0); for (let q = j0; q <= j1; q++) near.fill(1, q * 200 + i0, q * 200 + i1 + 1); }; for (const b of B) mark(b.x0, b.x1, b.z0, b.z1, 12);
+	for (let k = 0; k < cov.length; k++) if (!cov[k] && !near[k]) cov[k] = COVER.grass;
 	return { i, j, x0, z0, cov, B, A };
 }
 export const chunkAt = (x, z) => chunks.get(Math.floor((x - S.x0) / CHUNK) * 100 + Math.floor((z - S.z0) / CHUNK));
@@ -148,11 +153,7 @@ export function want(i, j) { const k = i * 100 + j; if (i < 0 || j < 0 || i >= C
 export function forgetChunks(x, z, r) { for (const [k, c] of chunks) if (Math.hypot(Math.max(c.x0 - x, 0, x - c.x0 - CHUNK), Math.max(c.z0 - z, 0, z - c.z0 - CHUNK)) > r) chunks.delete(k); }
 export const coverAt = (x, z) => { const c = chunkAt(x, z); return c ? c.cov[Math.min(199, (z - c.z0) / 10 | 0) * 200 + Math.min(199, (x - c.x0) / 10 | 0)] : 0; };
 
-// ---------------------------------------------------------------- everything tall, for the skyline
-export let TALL = null;
-function readFar(r) { const n = r.u(), f = new Float32Array(n * 7); let x = 0, z = 0; for (let i = 0; i < n; i++) { x += r.s(); z += r.s(); f.set([x / 2, z / 2, r.u(), r.u(), r.b8() / 128 * Math.PI, r.u(), r.u()], i * 7); } TALL = f; }
-
 export async function loadSeoul(progress = () => {}) {
-	let n = 0; const one = async (f, read) => { const r = await get(f); read(r); progress(++n / 4); };
-	await Promise.all([one('ground.bin', readGround), one('roads.bin', readRoads), one('names.bin', readNames), one('far.bin', readFar)]); S.ready = true;
+	let n = 0; const one = async (f, read) => { const r = await get(f); read(r); progress(++n / 3); };
+	await Promise.all([one('ground.bin', readGround), one('roads.bin', readRoads), one('names.bin', readNames)]); S.ready = true;
 }

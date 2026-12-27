@@ -67,7 +67,9 @@ import { createRank } from './rank.js';
 import * as HB from './hitbox.js';
 import * as HS from './shapes.js';
 import { rayWalls, rayGround, rayBox, world, buildWorld, buildGrid, addToGrid, removeFromGrid, solidsNear, groundY, floorY, collideRoof, raySolids, districtName, RX, RZ, ROAD, WALK, CURB, TOWN, NODES, EDGES, neighbors, nearestNode, nearestLine, walkable, shoreDist, surf, SURF, MAP, STATIONS, districtAt, laneFor, isHighway, streetsAt, cityNode, south } from './world.js';
-import { NODES0, CITYNODES } from './land.js';
+import { NODES0, CITYNODES, nodesNear, edgesNear, joinSeoul } from './land.js';
+import * as SE from './seoul.js';
+import { createSeoul } from './seoulview.js';
 import { HIGHWAYS, desert, coast, cityAt, BLOCKS } from './land2.js';
 import { createContinent } from './continent.js';
 import { createMaps } from './maps.js';
@@ -82,7 +84,7 @@ import { createPipes } from './pipes.js';
 import * as TU from './tuning.js';
 import * as CL from './carlooks.js';
 import { patchSky, updateSky as updateSkyFx, moonPhase } from './skyfx.js';
-import { initOffline } from './offline.js';
+import { initOffline, assetUrl } from './offline.js';
 import { fastAO, finalGrade, createFpsMeter, soundBloom } from './post.js';
 import { createImpact } from './impact.js';
 import * as GP from './gunplay.js';
@@ -462,7 +464,7 @@ const snd = createSound({
 	wall: (o, d, m) => game.inside || o.x > 5000 ? m : raySolids(o, d, m), // how far sound travels from o along d before a building stops it
 });
 function groundKind(x, z) {
-		if (SP.inSpace(x)) return 'grass';
+		if (SP.inSpace(x)) return 'grass'; if (SE.inSeoul(x, z) && !(disasters.water > -.3)) { if (weather.st.snow > .4) return 'gravel'; const q = SE.at(x, z); if (q.road || q.walk || q.up) return 'hard'; const c = SE.coverAt(x, z); return c === 5 || c === 8 ? 'gravel' : c >= 3 && c <= 6 || c === 10 ? 'grass' : 'hard'; }
 		if (disasters.water > -.3 && disasters.depth({ x, y: groundY(x, z), z }) > .06) return 'water';
 		if (weather.st.snow > .4) return 'gravel';
 		const s = surf(x, z); if (s === SURF.ROAD || s === SURF.WALK || s === SURF.BRIDGE || s === SURF.PIER) return 'hard';
@@ -478,7 +480,7 @@ const TARMAC = { mu: 1, soft: 0, rough: .004, y: (x, z) => groundY(x, z) + .03 }
 const GRASS = { mu: .66, soft: 1.3, rough: .022, y: groundY }, GRAVEL = { mu: .6, soft: 2, rough: .017, y: groundY };
 function carSurface(x, z) {
 	const s = surf(x, z); if (!SP.inSpace(x) && (s === SURF.ROAD || s === SURF.WALK || s === SURF.BRIDGE || s === SURF.PIER)) return TARMAC;
-	if (s === SURF.PATCH) { if (south(x, z)) return desert(x, z) > .5 ? GRAVEL : GRASS; const p = patchAt(x, z); return p?.path && p.near(x, z)[0] < 4.8 ? HILLROAD : GRASS; }
+	if (s === SURF.PATCH) { if (SE.inSeoul(x, z)) { const k = groundKind(x, z); return k === 'grass' ? GRASS : k === 'gravel' ? GRAVEL : TARMAC; } if (south(x, z)) return desert(x, z) > .5 ? GRAVEL : GRASS; const p = patchAt(x, z); return p?.path && p.near(x, z)[0] < 4.8 ? HILLROAD : GRASS; }
 	if (world.circuit && districtAt(x, z)?.[0] === 'circuit') { if (world.circuit.path.some(q => (q[0] - x) ** 2 + (q[1] - z) ** 2 < 49)) return TRACK; return GRASS; }
 	const k = groundKind(x, z); return k === 'grass' || k === 'water' ? GRASS : k === 'gravel' ? GRAVEL : TARMAC;
 }
@@ -686,6 +688,7 @@ let story = null; // story missions (story.js)
 let trophies = null; // achievements and golden bottles (trophies.js)
 let daily = null; // three missions a day (daily.js)
 let continent = null; // the land in the south (continent.js)
+let seoul = null; // the real Seoul in the north (seoulview.js)
 let yearly = null; // festivals (yearly.js)
 let trips = null; // things to do in the new districts (trips.js)
 let living = null; // home interiors, fight club, fishing (living.js)
@@ -700,17 +703,18 @@ let hangarAt = null; // aircraft opened in the hangar shop
 let craft = null; // boats, yacht, helicopter, plane (craft.js)
 async function buildEverything() {
 	const rest = isMobile ? () => new Promise(r => setTimeout(r, 25)) : undefined;
+	SE.io.url = assetUrl; try { await SE.loadSeoul(); joinSeoul(); } catch (e) { console.error('seoul', e); } // without it the old map still works
 	await buildWorld(scene, { night, light: isMobile || isLow(), rest }); await rest?.();
 	// real cars draw less than the old stand-ins, so every quality level gets them
 	RC.state.on = S.real !== 'off'; RC.state.light = isMobile || isLow();
 	if (useRealModels()) {
 		AS.start({ aniso: Math.min(isMobile ? 4 : 8, renderer.capabilities.getMaxAnisotropy()), player: S.avatar ?? 0, light: isMobile, people: isMobile ? 8 : S.quality === 'medium' ? 14 : 24 });
-		AS.swapProps(scene, world).then(() => { chunkObjs = null; continent?.redo(); HS.refresh(); });
+		AS.swapProps(scene, world).then(() => { chunkObjs = null; continent?.redo(); seoul?.redo(); HS.refresh(); });
 		AS.swapTextures(world);
 	}
 	HS.attach(world, scene);
 	marks = DV.createMarks(scene, isMobile ? 300 : 900);
-	buildGrid(); continent = startContinent();
+	buildGrid(); continent = startContinent(); seoul = startSeoul();
 	gfx = createGunFx({ scene, camera, night, groundY, floorY, mobile: isMobile, sound: (key, p, vol) => snd.gun(key, p, vol) });
 	const _bl = { dir: new V3(), col: new THREE.Color(), amb: new THREE.Color(), night: 0 };
 	const airLight = () => { const n = night.value; _bl.night = n; _bl.dir.copy(sun.position).sub(sun.target.position).normalize(); _bl.col.copy(sun.color).multiplyScalar(clamp(sun.intensity / 3.2, 0, 1.25) * (1 - n * .9)); _bl.amb.setRGB(.62 - .575 * n, .64 - .57 * n, .68 - .56 * n); return _bl; };
@@ -894,7 +898,7 @@ class Car {
 		if (d < 220 || this === player?.car) DV.suspend(this, dt, this.axS, this.latA, !this.air && (close || this === player?.car) ? groundY : null, Math.abs(vf) > .5 && close ? this.rough ?? .004 : 0);
 		fxi?.car(this, dt); // breakable things give way before the car is stopped
 		if (!(this === player?.car && ghost())) this.collideWorld();
-		const gy = groundY(this.pos.x, this.pos.z), off = gy > .01 ? -9 : SW.offshore(this.pos.x, this.pos.z, this.pos.y), s = surf(this.pos.x, this.pos.z), hill = off < -6 && (s === SURF.PATCH || s === SURF.BRIDGE || south(this.pos.x, this.pos.z) || relief.touches(this.pos.x - 3, this.pos.z - 3, this.pos.x + 3, this.pos.z + 3));
+		const gy = groundY(this.pos.x, this.pos.z), off = gy > .01 ? -9 : SW.offshore(this.pos.x, this.pos.z, this.pos.y), s = surf(this.pos.x, this.pos.z), hill = off < -6 && (SE.inSeoul(this.pos.x, this.pos.z) || s === SURF.PATCH || s === SURF.BRIDGE || south(this.pos.x, this.pos.z) || relief.touches(this.pos.x - 3, this.pos.z - 3, this.pos.x + 3, this.pos.z + 3));
 		if (V.dev && devCar.lift(this, Math.max(gy, off >= -6 ? SW.WATER_Y : gy), dt)) { this.tilt = lerp(this.tilt || 0, 0, 1 - Math.exp(-6 * dt)); this.sync(dt); return; }
 		if (off >= -6) { if (V.dev || seaWalk() && (this === player?.car ? this.dry = true : this.dry)) glideCar(this, dt); else sinkCar(this, dt); } else this.pos.y = lerp(this.pos.y, gy, 1 - Math.exp(-(V.dev ? 90 : hill ? 30 : 15) * dt));
 		if (hill || this.tilt) { // lean with the hill, roll down it
@@ -1045,7 +1049,22 @@ function updateSignals() {
 		m[0].emissiveIntensity = s === 'r' ? 8 : .05; m[1].emissiveIntensity = s === 'y' ? 8 : .05; m[2].emissiveIntensity = s === 'g' ? 8 : .05;
 	}
 }
+function spawnSeoul(car, far, P) { // on one of the streets round about, mostly the bigger ones
+	const all = edgesNear(P.x, P.z, RING).filter(e => e.k !== undefined && !(SE.E.f[e.k] & SE.F.TUNNEL)), big = all.filter(e => SE.E.c[e.k] < 6), L = big.length > 4 ? [...big, ...big, ...big, ...all.slice(0, big.length)] : all; if (!L.length) return false;
+	for (let tries = 0; tries < 60; tries++) {
+		const e = L[(rand() * L.length) | 0], flip = rand() < .5 && !(SE.E.f[e.k] & SE.F.ONE), a = flip ? e.b : e.a, b = flip ? e.a : e.b, w = SE.wayPoints(a, b); if (w.e !== e.k || w.len < 8) continue; const lane = laneFor(a, b, rand), q = SE.along(w, w.len * (.15 + rand() * .7)), x = q.x - q.dz * lane, z = q.z + q.dx * lane, dx = q.dx, dz = q.dz, y = q.y, away = Math.hypot(x - P.x, z - P.z);
+		if (away > RING + 60 && tries < 55 || far && away < 70 || cars.some(c => c !== car && Math.hypot(c.pos.x - x, c.pos.z - z) < 10)) continue;
+		car.pos.set(x, y, z); car.a = Math.atan2(dx, dz); car.vel.set(dx * 7, dz * 7); car.ai = { from: a, to: b, mode: 'traffic', lane, on: a }; car.health = 100; car.stuck = 0; fxi?.fix(car); return true;
+	}
+	return false;
+}
+// a place on the pavement near here, for somebody on foot
+function footNear(x, z, r = 40) {
+	const L = [...SE.edgesNear(x, z, r)].filter(e => SE.E.c[e] > 1 && SE.E.c[e] < 7 && !(SE.E.f[e] & (SE.F.TUNNEL | SE.F.RAISED))); if (!L.length) return r < 1500 ? footNear(x, z, r * 3) : new V3(x, groundY(x, z), z); let b = null, bd = 1e9; for (const e of L) { const w = SE.rightWay(e), q = SE.project(w, x, z); if (q.d < bd) { bd = q.d; b = [w, q.s, q.side < 0 ? -1 : 1, e]; } }
+	const q = SE.along(b[0], b[1]), o = SE.walkOff(b[3]) * b[2], X = q.x - q.dz * o, Z = q.z + q.dx * o; return new V3(X, SE.groundAt(X, Z, q.y), Z);
+}
 function spawnTraffic(car, far = true) {
+	if (player && SE.inSeoul(player.pos.x, player.pos.z)) return spawnSeoul(car, far, player.pos);
 	const P = player?.pos, reach = e => !P || Math.hypot(clamp(P.x, e.x0, e.x1) - P.x, clamp(P.z, e.z0, e.z1) - P.z) < RING, E = EDGES.filter(reach), pool = E.length ? E : EDGES;
 	for (let tries = 0; tries < 60; tries++) {
 		const e = pool[(rand() * pool.length) | 0], flip = rand() < .5, [i, j] = flip ? e.b : e.a, [ni, nj] = flip ? e.a : e.b;
@@ -1170,17 +1189,20 @@ const CIV_AMMO = 3;
 function placeNPC(n, near) {
 	if (SP.inSpace((near || player?.pos)?.x)) near = { x: 354, z: 226 }; // nobody lives out there: into the town
 	if (n.bike) riders.release(n);
+	const S0 = near || player?.pos, inS = !!S0 && SE.inSeoul(S0.x, S0.z); let q0 = null;
+	if (inS) for (let t = 0; t < 30 && !q0; t++) { const q = SE.pavement(S0.x + (rand() - .5) * 200, S0.z + (rand() - .5) * 200, 60, rand); if (!q) continue; const w = SE.rightWay(q.e), a = SE.along(w, q.t), o = SE.walkOff(q.e) * q.s, x = a.x - a.dz * o, z = a.z + a.dx * o, d = Math.hypot(x - S0.x, z - S0.z); if (t < 24 && (d > (near ? 150 : 210) || near && d < 35) || !walkable(x, z)) continue; q0 = { x, z, y: SE.groundAt(x, z, a.y), sw: { e: q.e, w, s: q.s, t: q.t, d: rand() < .5 ? 1 : -1 } }; }
+	if (inS && !q0) { const f = footNear(S0.x + 60, S0.z); q0 = { x: f.x, y: f.y, z: f.z, sw: null }; }
 	for (let t = 0; t < 30; t++) {
-		const horiz = rand() > .5;
+		const horiz = rand() > .5; if (q0) { n.pos.set(q0.x, q0.y, q0.z); n.horiz = true; n.line = q0.z; n.dir = 1; n.sw = null; } else {
 		const near0 = near || player?.pos || { x: 354, z: 226 }, { LX, LZ } = streetsAt(near0.x, near0.z), L = horiz ? LZ : LX, at = near || player?.pos || { x: 354, z: 226 }, v = horiz ? at.z : at.x; let line = L[(rand() * L.length) | 0];
 		for (let q = 0; q < 12 && Math.abs(line - v) > (near ? 130 : 190); q++) line = L[(rand() * L.length) | 0];
 		const c = (horiz ? at.x : at.z) + (rand() - .5) * (near ? 260 : 380), x = horiz ? c : line, z = horiz ? line : c;
 		if (t < 29 && (!walkable(x, z) || surf(x, z) !== SURF.WALK) || t === 29 && !walkable(x, z)) { if (t === 29) { const N = cityNode(at.x, at.z); n.pos.set(RX[N[0]] + ROAD + 1.6, CURB, RZ[N[1]] + ROAD + 1.6); n.horiz = true; n.line = RZ[N[1]] + ROAD + 1.6; n.dir = 1; } else continue; } else
-		{ if (near && t < 29 && Math.hypot(x - near.x, z - near.z) < 35) continue; n.pos.set(x, CURB, z); n.horiz = horiz; n.dir = rand() > .5 ? 1 : -1; n.line = line; }
+		{ if (near && t < 29 && Math.hypot(x - near.x, z - near.z) < 35) continue; n.pos.set(x, CURB, z); n.horiz = horiz; n.dir = rand() > .5 ? 1 : -1; n.line = line; } }
 		n.speed = .55 + rand() * .3; n.ammo = CIV_AMMO; n.dead = false; n.hp = 100; n.flee = 0; n.fall = 0; n.deadT = 0;
 		n.down = false; n.aid = 0; n.legHits = 0; n.armHurt = false; n.hostile = 0; n.armed = rand() < .22; if (n.gun) n.gun.visible = false;
 		if (gangAreas.length) gangify(n);
-		n.model.visible = true; n.model.rotation.x = 0; ai?.reset(n);
+		n.model.visible = true; n.model.rotation.x = 0; ai?.reset(n); if (q0) n.sw = q0.sw;
 		return;
 	}
 }
@@ -1752,7 +1774,7 @@ function phoneApp(id) {
 		phoneBtn(sc, S.waypoint ? `택시 부르기 · 타고 가기 (${free ? '무료' : `약 ${fmt(est)}`})` : '목적지를 먼저 지도에서 찍으세요', game.wanted ? '수배 중에는 택시가 오지 않습니다' : '택시가 와서 목적지까지 운전합니다 · 도중에 F로 하차', null, !!S.waypoint && !veh() && !game.wanted, () => { callTaxi(); closePhone(); });
 		phoneBtn(sc, S.waypoint ? '빠른 이동 (바로 도착)' : '빠른 이동', '시간을 건너뛰고 목적지에 내립니다', S.waypoint ? free ? 0 : est + 5 : null, !!S.waypoint && !veh() && !game.wanted && !story?.limited, () => {
 			const [i, j] = nearestNode(S.waypoint.x, S.waypoint.z), N = nodeXZ(i, j);
-			player.pos.set(N.x + ROAD + 2.2, CURB, N.y + ROAD + 2.2); camState.snap = true; setWaypoint(null); toast('택시로 도착했습니다'); closePhone();
+			if (SE.isK([i, j])) player.pos.copy(footNear(S.waypoint.x, S.waypoint.z)); else player.pos.set(N.x + ROAD + 2.2, CURB, N.y + ROAD + 2.2); camState.snap = true; setWaypoint(null); toast('택시로 도착했습니다'); closePhone();
 		});
 		phoneBtn(sc, '지도 열기', '', 0, true, () => { closePhone(); uiOpen = 'map'; $('bigmap').hidden = false; drawBigMap(); });
 		phoneBtn(sc, '택시 기사로 일하기', '폰 > 돈벌이 > 일자리', 0, true, () => phoneApp('jobs'));
@@ -2539,7 +2561,7 @@ function updatePolice(dt) {
 		game.lastCop = game.time;
 		// units drive in from far away
 		const cand = [];
-		for (const max of [220, 420]) if (!cand.length) for (const [i, j] of NODES) { const d = Math.hypot(RX[i] - player.pos.x, RZ[j] - player.pos.z); if (d > 120 && d < max) cand.push([i, j]); } // out in the country the streets lie farther apart
+		for (const max of [220, 420]) if (!cand.length) for (const [i, j] of nodesNear(player.pos.x, player.pos.z, max)) { const d = Math.hypot(RX[i] - player.pos.x, RZ[j] - player.pos.z); if (d > 120 && d < max) cand.push([i, j]); } // out in the country the streets lie farther apart
 		if (cand.length) {
 			const [i, j] = cand[(rand() * cand.length) | 0];
 			const c = new Car('police', MD.VEHICLES.police.color, RX[i], RZ[j], 0, { ai: { mode: 'chase', node: [i, j] }, driver: 'npc' });
@@ -3370,7 +3392,7 @@ const guard = createSpawnGuard({
 	enemies: () => online.remotes().filter(r => !r.s?.d && !friendly(r)).map(r => r.pos),
 	onDrop: () => toast('🛡 공격해서 부활 보호가 풀렸습니다'),
 });
-const streetCorners = () => player && south(player.pos.x, player.pos.z) ? BLOCKS.filter(b => b.city).map(b => [b.x0 - 1.5, b.z0 - 1.5]) : TOWN_CORNERS.map(([i, j]) => [RX[i] + ROAD + 2.2, RZ[j] + ROAD + 2.2]);
+const streetCorners = () => player && SE.inSeoul(player.pos.x, player.pos.z) ? nodesNear(player.pos.x, player.pos.z, 400).slice(0, 60).map(([i, j]) => { const f = footNear(RX[i], RZ[j]); return [f.x, f.z]; }) : player && south(player.pos.x, player.pos.z) ? BLOCKS.filter(b => b.city).map(b => [b.x0 - 1.5, b.z0 - 1.5]) : TOWN_CORNERS.map(([i, j]) => [RX[i] + ROAD + 2.2, RZ[j] + ROAD + 2.2]);
 const shielded = r => r.s?.sp === 1;
 // the shot is still sent (the other side decides), but it must not look like a hit
 function shieldHit(p) {
@@ -3404,9 +3426,9 @@ function die(title, sub, arrested = false) {
 		S.cash -= fee; S.health = 100; game.wanted = 0; game.heat = 0; game.bust = 0;
 		for (const c of [...cars]) if (c.police) c.remove();
 		living?.forceOut();
-		const h = south(player.pos.x, player.pos.z) ? streetCorners().map(([x, z]) => ({ x, z })).reduce((b, q) => Math.hypot(q.x - player.pos.x, q.z - player.pos.z) < Math.hypot(b.x - player.pos.x, b.z - player.pos.z) ? q : b) : arrested ? world.pois.garage : world.pois.hospital;
-		const first = [h.x, h.z + 1.5], at = online.on ? guard.pickSpot(first, streetCorners()) : first;
-		player.pos.set(at[0], at === first ? CURB : groundY(...at), at[1]); player.vel.set(0, 0, 0); player.dead = false; player.model.rotation.x = 0;
+		const sh = SE.inSeoul(player.pos.x, player.pos.z) ? footNear(player.pos.x + 90, player.pos.z + 60) : null, h = sh || (south(player.pos.x, player.pos.z) ? streetCorners().map(([x, z]) => ({ x, z })).reduce((b, q) => Math.hypot(q.x - player.pos.x, q.z - player.pos.z) < Math.hypot(b.x - player.pos.x, b.z - player.pos.z) ? q : b) : arrested ? world.pois.garage : world.pois.hospital);
+		const first = [h.x, h.z + (sh ? 0 : 1.5)], at = online.on ? guard.pickSpot(first, streetCorners()) : first;
+		player.pos.set(at[0], at === first ? sh ? sh.y : CURB : groundY(...at), at[1]); player.vel.set(0, 0, 0); player.dead = false; player.model.rotation.x = 0;
 		if (online.on) { guard.give(); if (at !== first) toast('🛡 근처에 다른 플레이어가 있어서 떨어진 곳에서 깨어났습니다'); }
 		player.camYaw = 0; camState.snap = true;
 		if (!shared.on) S.clock += 180; if (S.clock >= 1440) { S.clock -= 1440; newDay(); }
@@ -3518,6 +3540,7 @@ function updateLampLights() {
 
 // ================================================================ minimap
 const maps = createMaps(() => isMobile); // maps.js
+maps.redraw = () => { maps.stale(); if (uiOpen === 'map') drawBigMap(); };
 const drawStaticMap = () => maps.build();
 // every place worth finding, with map colour and label
 function mapPlaces() {
@@ -3814,9 +3837,9 @@ function callFuelDelivery(c) {
 	const price = deliveryPrice(c);
 	if (S.cash < price) { toast(`현금이 부족합니다 · 배달비 ${fmt(price)}`); return false; }
 	// start on a street 90-170 m away so it visibly drives in
-	let best = null;
-	for (let k = 0; k < 400 && !best; k++) {
-		const [i, j] = NODES[(rand() * NODES.length) | 0], N = nodeXZ(i, j), d = Math.hypot(N.x - c.pos.x, N.y - c.pos.z);
+	let best = null; const near = SE.inSeoul(c.pos.x, c.pos.z) ? nodesNear(c.pos.x, c.pos.z, 400) : NODES;
+	for (let k = 0; k < 400 && near.length && !best; k++) {
+		const [i, j] = near[(rand() * near.length) | 0], N = nodeXZ(i, j), d = Math.hypot(N.x - c.pos.x, N.y - c.pos.z);
 		if (d > 90 && d < 170 + k * 2 && !cars.some(o => Math.hypot(o.pos.x - N.x, o.pos.z - N.y) < 10)) best = [i, j, N];
 	}
 	if (!best) { const [i, j] = nearestNode(c.pos.x + 120, c.pos.z); best = [i, j, nodeXZ(i, j)]; }
@@ -4756,7 +4779,9 @@ function frame(now) {
 	drawFrame(now, raw);
 	fpsMeter.end($('qPause').querySelector(`[value=${S.quality}]`)?.textContent.split(' ')[0]);
 }
+const myLevel = () => { if (player) SE.level.y = (player.car || player).pos.y; }; // Seoul has streets above streets: whoever asks for the height of the ground means the one the player is on
 function drawFrame(now, raw) {
+	myLevel();
 	const dt = clamp(raw / 1000, 0, .05); last = now;
 	plock.frameMs = raw;
 	syncViewport(); applyOrient(); guarded('gamepad', () => gamepad.poll(dt));
@@ -4876,6 +4901,7 @@ function step(dt) {
 	} else { player.deadT += dt; player.k = 0; player.pose(); }
 	for (const c of cars) {
 		if (c.fly) continue; // devitems.js moves it
+		SE.level.y = c.pos.y; // each on its own level: over the bridge or under it
 		if (c.ai) {
 			guarded('carAI', () => { if (c.ai.mode === 'rider') riders.drive(c, dt); else if (c.ai.mode === 'racer') c.ai.drive(dt); else if (c.ai.mode === 'idle') { c.throttle = 0; c.hand = true; } else aiDrive(c, dt); });
 		} else if (c !== player.car) { c.throttle = 0; c.steer = 0; c.hand = true; }
@@ -4886,7 +4912,7 @@ function step(dt) {
 		if (c.wrecked) { updateWreck(c, dt); continue; }
 		if (c.health < 35 && rand() < dt * 6) smoke(c.pos.clone().add(new V3(0, 1, 0).addScaledVector(new V3(Math.sin(c.a), 0, Math.cos(c.a)), c.V.L * .35)), c.health < 10 ? 0x111111 : 0x777777, 1.2, 2.5);
 	}
-	carCollisions(); riders.update();
+	myLevel(); carCollisions(); riders.update();
 	if ((game.tidyT = (game.tidyT || 0) + 1) % 90 === 0) tidyCars();
 	if (player.car && !game.ride) boarding.drive(player.car, S.view !== 'first' && !player.car.wrecked && !player.car.taxi);
 	if (player.car) pool.seatMine(); // after the car has moved
@@ -4900,15 +4926,15 @@ function step(dt) {
 	}
 	camera.getWorldDirection(camFwd);
 	ai.frame(dt);
-	for (const n of [...npcs]) guarded('npc', () => updateNPC(n, dt));
-	guarded('flow', () => flow?.update(dt, night.value, !!game.inside || SP.inSpace(player.pos.x)));
+	for (const n of [...npcs]) { SE.level.y = n.pos.y; guarded('npc', () => updateNPC(n, dt)); } myLevel();
+	guarded('flow', () => flow?.update(dt, night.value, !!game.inside || SP.inSpace(player.pos.x))); myLevel();
 	guarded('crowd', () => { // everybody walking about who is not drawn one by one: the simple figures of crowd.js
 		if (!crowd) return; crowdList.length = 0; const cp = camera.position, far = (isMobile ? 200 : 300) ** 2, off = !!game.inside || SP.inSpace(player.pos.x);
 		crowd.mesh.visible = !off; if (off) return;
 		for (const n of npcs) if (!n.model.visible && !n.dead && !n.down && !n.fly && !n.bike && !n.held && !n.bed && n.model.parent === scene && (n.pos.x - cp.x) ** 2 + (n.pos.z - cp.z) ** 2 < far) crowdList.push(n);
 		crowd.update(crowdList, game.time);
 	});
-	living.update(dt); continent?.update(player.pos); world.regions.update(performance.timeOrigin / 1000 % 86400 + performance.now() / 1000, dt, camera.position);
+	living.update(dt); continent?.update(player.pos); guarded('seoul', () => seoul?.update(player.pos, dt)); world.regions.update(performance.timeOrigin / 1000 % 86400 + performance.now() / 1000, dt, camera.position);
 	updatePolice(dt); guarded('rescue', () => { rescue.update(dt); for (const n of npcs) if (n.bed) rescue.onBed(n); });
 	for (const tg of world.targets) if (tg.reset > 0) { tg.reset -= dt; if (tg.reset <= 0) { tg.hp = 3; setTarget(tg, true); } }
 	guarded('effects', () => updateEffects(dt));
@@ -4968,6 +4994,9 @@ const occlusion = createOcclusion(renderer, world.walls);
 // the country in the south comes and goes piece by piece
 const startContinent = () => createContinent({ scene, world, kit: world.kit, isMobile, addToGrid, removeFromGrid, viewR: () => clamp((VIEW_DIST[S.quality] || 400) / 430, .55, 1.25),
 	changed(list, added) { if (added) for (const o of list) LOD.freeze(o); if (!chunkObjs) return; if (added) { for (const o of list) if (o.userData.chunk) chunkObjs.push(o); } else { const gone = new Set(list); chunkObjs = chunkObjs.filter(o => !gone.has(o)); } } });
+
+const startSeoul = () => !SE.S.ready ? null : createSeoul({ scene, world, kit: world.kit, isMobile, addToGrid, removeFromGrid, viewR: () => clamp((VIEW_DIST[S.quality] || 400) / 430, .55, 1.25), night, signalGreen,
+	changed(list, added) { if (added) for (const o of list) if (o.userData.chunk) LOD.freeze(o); if (!chunkObjs) return; if (added) { for (const o of list) if (o.userData.chunk) chunkObjs.push(o); } else { const gone = new Set(list); chunkObjs = chunkObjs.filter(o => !gone.has(o)); } } });
 
 const VIEW_DIST = { min: 170, low: 260, medium: 380, high: 520, ultra: 700 };
 // closer than this nothing is drawn. As far out as the view allows, so distant ground and sea stay apart
@@ -5584,4 +5613,4 @@ MO.init({ step: (h, x, z, yaw, side, v) => { if (!treads) return; if (h === play
 window.__game = { get sky() { return [sky, stars]; }, puffs, seasons, get yearly() { return yearly; }, get army() { return army; }, get astra() { return astra; }, get shared() { return shared; }, headlights, headL, rescue, get gfx() { return gfx; }, get bullets() { return bullets; }, GP, weather, disasters, pool, DV, carSurface, setWeather, get biz() { return biz; }, HS, HB, occlusion, riders, boarding, bombs, dev, devCar, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, exitCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
 Object.defineProperty(window.__game, 'cullChunks', { get: () => cullChunks });
 window.__game.ultra = () => ultra;
-Object.defineProperty(window.__game, 'continent', { get: () => continent }); window.__craftSpots = craftSpots; window.__life = () => life; window.__living = () => living; window.__fun = () => fun; window.__trips = () => trips;
+Object.defineProperty(window.__game, 'continent', { get: () => continent }); Object.defineProperty(window.__game, 'seoul', { get: () => seoul }); window.__game.SE = SE; window.__craftSpots = craftSpots; window.__life = () => life; window.__living = () => living; window.__fun = () => fun; window.__trips = () => trips;

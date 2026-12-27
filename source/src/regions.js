@@ -13,11 +13,11 @@ const V3 = THREE.Vector3;
 const YEL = 0xe8b923, WHT = 0xeeeeea;
 
 // ---------------------------------------------------------------- materials
-function canvas(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); return c; }
-const tiled = (c, srgb = true) => { const t = T.canvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; if (!srgb) t.colorSpace = THREE.NoColorSpace; return t; };
+export function canvas(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); return c; }
+export const tiled = (c, srgb = true) => { const t = T.canvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; if (!srgb) t.colorSpace = THREE.NoColorSpace; return t; };
 const pictures = []; // never drawn on again: phones let go of the source (blackbox.js)
 // facades: one texture tile is 4 floors high and 4 windows wide. Which windows are lit at night is worked out per window in the shader
-function facade(night, draw, o) {
+export function facade(night, draw, o) {
 	const map = tiled(canvas(1024, 1024, g => { g.scale(2, 2); draw(g, 128, false); })), mask = tiled(canvas(256, 256, (g, w) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, w); draw(g, w / 4, true); }), false);
 	const deep = canvas(512, 512, (g, w) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, w); g.filter = 'blur(1.2px) invert(1)'; g.drawImage(mask.image, 0, 0, w, w); }), { lit = .4, cool = '.3', ...look } = o; // the glass lies deeper than what holds it
 	const m = new THREE.MeshStandardMaterial({ map, normalMap: T.normalFrom(deep, 2.2), emissiveMap: mask, emissive: 0xffffff, vertexColors: true, metalnessMap: mask, roughnessMap: null, ...look });
