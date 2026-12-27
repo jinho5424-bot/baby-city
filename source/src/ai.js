@@ -1,7 +1,7 @@
 // Everyday brains: what people notice, how they decide, how they get around. Fighters are in squad.js, drivers in traffic.js.
 // Full thinking happens only near the camera; people further away run the same walk in bigger, rarer steps.
 import * as THREE from 'three';
-import * as SE from './seoul.js';
+import * as SE from './seoulland.js';
 import { solidsNear, raySolids, groundY, streetsAt, ROAD, nearestLine, walkable, surf, SURF } from './world.js';
 import { settle } from './swim.js';
 import { createSquad } from './squad.js';

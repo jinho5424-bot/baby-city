@@ -1,6 +1,6 @@
 // Drivers. They keep their distance, stop for people, drive round whatever blocks the lane, make room for sirens,
 // flee from gunfire and get out of a car that is about to burn. Police drivers split up: some follow, some cut you off.
-import * as SE from './seoul.js';
+import * as SE from './seoulland.js';
 import { hasLights } from './land.js';
 import { RX, RZ, WALK, nextHop, neighbors, isHighway, isMid, laneFor, straightOn } from './world.js';
 const LANE = 2.5, NONE = [];

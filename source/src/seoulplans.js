@@ -1,7 +1,7 @@
 // What the big buildings of Seoul look like inside: one function per kind lays out floors, walls, escalators, furniture (engine: seoulhalls.js).
 // In a building x runs to the right, z towards the front door and y up from the ground floor. Names of shops are the game's own.
 import * as THREE from 'three';
-import * as SE from './seoul.js';
+import * as SE from './seoulland.js';
 import { slab, box, cyl, ball, turned, boxUV, curtain } from './roomkit.js';
 import { AISLES, row, rowFar, hang, folded, WEAR, books, show, SHOW, photo } from './goods.js';
 import { PIECES } from './pieces.js';

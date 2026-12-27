@@ -4,7 +4,7 @@
 //   plans.js style: each kind lays out floors, walls and furniture in its own place, x to the right, z towards the front door, y up
 //   Site: records it all; what it looks like is only made when somebody comes near, a little per frame
 import * as THREE from 'three';
-import * as SE from './seoul.js';
+import * as SE from './seoulland.js';
 import { kit, slab, box, cyl, ball, place, free, boxUV, addMat, need, have } from './roomkit.js';
 import { prism, area } from './hitbox.js';
 import { canvasTexture } from './tex.js';

@@ -69,7 +69,7 @@ import * as HS from './shapes.js';
 import { rayWalls, rayGround, rayBox, world, buildWorld, buildGrid, addToGrid, removeFromGrid, solidsNear, groundY, floorY, collideRoof, raySolids, districtName, RX, RZ, ROAD, WALK, CURB, TOWN, NODES, EDGES, neighbors, nearestNode, nearestLine, walkable, shoreDist, surf, SURF, MAP, STATIONS, districtAt, laneFor, isHighway, streetsAt, cityNode, south } from './world.js';
 import { NODES0, CITYNODES, nodesNear, edgesNear, joinSeoul } from './land.js';
 import { layOut, createHalls } from './seoulhalls.js';
-import * as SE from './seoul.js';
+import * as SE from './seoulland.js';
 import * as MN from './metronet.js';
 import { createSeoul } from './seoulview.js';
 import { HIGHWAYS, desert, coast, cityAt, BLOCKS } from './land2.js';

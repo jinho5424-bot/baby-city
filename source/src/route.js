@@ -2,7 +2,7 @@
 // player follows it; whoever leaves it gets a new one. Where no street leads (sea, islands, in the air) a dashed line points straight there.
 import { NODES, RX, RZ, EDGES, PATCHES, isLand } from './land.js';
 import { inSpace } from './space.js';
-import * as SE from './seoul.js';
+import * as SE from './seoulland.js';
 
 const P = [], next = [], E = [], id = new Map(); // points, links and stretches of the street net
 const add = (x, z) => { P.push([x, z]); next.push([]); return P.length - 1; };

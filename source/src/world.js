@@ -16,7 +16,7 @@ import { buildStations } from './stations.js';
 import * as SF from './surface.js';
 import { dress, WALLS, FRAME_COLOURS, windowGeo, barsGeo, windowGlass, shopInside, shopTag, shopSub, nameHash, doorParts } from './facade.js';
 import { nameAt } from './land2.js';
-import { inSeoul, guAt, streetName } from './seoul.js';
+import { inSeoul, guAt, streetName } from './seoulland.js';
 import { nodesNear, edgesNear } from './land.js';
 export { nodesNear, edgesNear, inSeoul };
 import { ROAD, WALK, CURB, WATER_Y, TOWN, BRIDGES, bridgeY, groundY, surf, SURF, setPier, uneven, districtAt } from './land.js';

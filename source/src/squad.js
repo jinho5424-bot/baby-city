@@ -1,6 +1,6 @@
 // Fighters: gang members, robbers and police officers. They look for cover, take turns shooting, go round the side,
 // fall back when hurt, call friends and search the last place they saw you. How hard they hit is unchanged from before.
-import * as SE from './seoul.js';
+import * as SE from './seoulland.js';
 import * as THREE from 'three';
 import { cops } from './cops.js';
 import { showVest } from './armor.js';

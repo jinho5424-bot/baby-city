@@ -3,7 +3,7 @@
 // cars (physics, drivers, crashes) and real cars that fall behind come back into the flow, so the streets fill up without the
 // cost of a few hundred cars with physics. Real cars brake for them too (traffic.js looks at ghosts() as well as cars).
 import * as THREE from 'three';
-import * as SE from './seoul.js';
+import * as SE from './seoulland.js';
 import { edgesNear, hasLights } from './land.js';
 import { RX, RZ, EDGES, neighbors, groundY, isHighway, isMid, laneFor, straightOn } from './world.js';
 

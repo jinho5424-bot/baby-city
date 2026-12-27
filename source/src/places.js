@@ -2,7 +2,7 @@
 // so the map cannot drift from the city. mapPlaces() in main.js adds what changes while playing (own houses, businesses, stations).
 import { world } from './world.js';
 import { DISTRICTS, BRIDGES, districtAt } from './land.js';
-import { S, PLACES, inSeoul, guAt, halls } from './seoul.js';
+import { S, PLACES, inSeoul, guAt, halls } from './seoulland.js';
 
 // name of the building -> [name on the map, picture, colour, tier, other words people use for it]
 // tier: 0 large areas, 1 landmarks and stations, 2 what people look for often, 3 shops, 4 homes. The further in, the more is shown

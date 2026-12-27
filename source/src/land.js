@@ -5,9 +5,9 @@
 // so never loop over RX x RZ: use NODES, neighbors() and nextNode().
 import { inSpace } from './space.js';
 import * as L2 from './land2.js';
-import * as SE from './seoul.js'; // the real Seoul in the north; its crossings are the pairs [SE.OFF + k, SE.OFF + k]
-import { inSeoul } from './seoul.js';
-export { inSeoul, onLevel, level } from './seoul.js';
+import * as SE from './seoulland.js'; // the real Seoul in the north; its crossings are the pairs [SE.OFF + k, SE.OFF + k]
+import { inSeoul } from './seoulland.js';
+export { inSeoul, onLevel, level } from './seoulland.js';
 export const ROAD = 5;      // asphalt half width
 export const WALK = 8;      // sidewalk outer edge from road centre
 export const CURB = .15;

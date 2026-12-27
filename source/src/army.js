@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { groundY, raySolids } from './world.js';
 import { NODES, RX, RZ, nodesNear, nearestNode } from './land.js';
-import { inSeoul } from './seoul.js';
+import { inSeoul } from './seoulland.js';
 import { nextHop } from './world.js';
 import { makeMilitary } from './military.js';
 import { Parts, box, cyl, materials, meshes, createRaidFx } from './bosskit.js';

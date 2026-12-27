@@ -1,6 +1,6 @@
 // The subway map: which station follows which. The old town's own line is a ring of nine; the lines of Seoul are worked out from
 // where the tracks run and where the stations are.
-import * as SE from './seoul.js';
+import * as SE from './seoulland.js';
 import { STATIONS } from './land.js';
 
 const near = (w, x, z) => { let b = 1e9; for (let i = 1; i < w.length; i++) { const [ax, az] = w[i - 1], dx = w[i][0] - ax, dz = w[i][1] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); b = Math.min(b, Math.hypot(ax + dx * t - x, az + dz * t - z)); } return b; };

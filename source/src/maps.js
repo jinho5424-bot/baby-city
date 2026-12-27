@@ -5,7 +5,7 @@ import { OLD } from './land.js';
 import { SEAM, coast, height, placeAt, BLOCKS, ROADS2, CITIES } from './land2.js';
 import { groundColour } from './continent.js';
 import SKY from './skyline.json';
-import * as SE from './seoul.js';
+import * as SE from './seoulland.js';
 import { tintOf } from './seoulmesh.js';
 
 const COL = { [SURF.WATER]: 0x1d5466, [SURF.LOW]: 0xd9c597, [SURF.ROAD]: 0x3a3d40, [SURF.LAND]: 0x5a7a48, [SURF.BRIDGE]: 0x6a6e72, [SURF.PIER]: 0x8a6a48, [SURF.WALK]: 0xb4b0a6, [SURF.PATCH]: 0x4a6b3e };

@@ -5,7 +5,7 @@
 // stops at red lights and leaves people more room.
 import { RX, RZ, ROAD, NODES as ALL, nextNode, neighbors, nearestNode, onStreet } from './world.js';
 import { nodesNear } from './land.js';
-import { inSeoul, N as CROSS, OFF } from './seoul.js';
+import { inSeoul, N as CROSS, OFF } from './seoulland.js';
 const STEP = 2;            // metres between two points of the driving line
 const TURN = 5;            // seconds a corner costs when choosing the route
 const CORNER = 40;         // sideways acceleration (m/s²) it dares in corners

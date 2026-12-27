@@ -3,8 +3,8 @@
 // ground and the higher buildings), nearer tiles of 400 m with everything that stands there, and round the player pieces of 200 m with
 // kerbs, paint, lamps, trees, shop fronts and all that one can bump into. A few milliseconds of building per frame.
 import * as THREE from 'three';
-import * as SE from './seoul.js';
-import { S, E, N, P, F, KIND, COVER, CHUNK, want, forgetChunks, chunkIJ, terrain, at, coverAt, edgesNear } from './seoul.js';
+import * as SE from './seoulland.js';
+import { S, E, N, P, F, KIND, COVER, CHUNK, want, forgetChunks, chunkIJ, terrain, at, coverAt, edgesNear } from './seoulland.js';
 import { Buf, TILE, area, hash, drape, ground, ponds, streets, paint, building, baseOf, lineOf, spot, tintOf, cornerOf } from './seoulmesh.js';
 import { facade, tiled, canvas } from './regions.js';
 import { prism } from './hitbox.js';

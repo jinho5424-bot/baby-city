@@ -1,6 +1,6 @@
 // Boats, yacht, helicopter and plane (v1.9). Procedural low-poly models + arcade physics.
 // Kept apart from models.js so the realistic-model work there is untouched.
-import * as SE from './seoul.js';
+import * as SE from './seoulland.js';
 import * as THREE from 'three';
 import { decompose, trianglesOf, placed, edgeDist } from './hitbox.js';
 import { partsOf } from './shapes.js';

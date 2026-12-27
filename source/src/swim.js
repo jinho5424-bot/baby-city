@@ -2,7 +2,7 @@
 // The body itself is posed in motion.js (s.swim). The land's outline is asked for in offshore() only.
 import * as THREE from 'three';
 import { world, floorY } from './world.js';
-import { inSeoul, S as SEOUL } from './seoul.js';
+import { inSeoul, S as SEOUL } from './seoulland.js';
 import { NORTH, SOUTH, BEACH, SURF, surf, groundY, south } from './land.js';
 import { coast } from './land2.js';
 

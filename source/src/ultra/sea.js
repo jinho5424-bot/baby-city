@@ -6,7 +6,7 @@ import { NORTH, SOUTH, BEACH, ISLE, LAKE } from '../land.js';
 import { SKY_LOOKUP } from './sky.js';
 import { traceGLSL } from './bvh.js';
 import { WET } from './wet.js';
-import { S as SEOUL, terrain } from '../seoul.js';
+import { S as SEOUL, terrain } from '../seoulland.js';
 
 const f1 = v => v.toFixed(1), rect = R => `box(p, vec4(${[R.x0 - BEACH, R.z0 - BEACH, R.x1 + BEACH, R.z1 + BEACH].map(f1).join()}))`;
 const WAVES = /* glsl */`
