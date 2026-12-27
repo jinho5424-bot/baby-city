@@ -27,6 +27,7 @@ import { createCarpool } from './carpool.js';
 import { createSound } from './sound.js';
 import * as AS from './assets.js';
 import { setPhone } from './realair.js';
+import * as SWAY from './sway.js';
 import { dressBase } from './warbase.js';
 import * as RC from './realcars.js';
 import * as AR from './armor.js';
@@ -3453,7 +3454,7 @@ function updateSky(dt) {
 	const ld = el > -.02 ? sunDir : moonDir;
 	const warm = clamp(el * 3, 0, 1);
 	sun.color.setRGB(1, lerp(.62, .96, warm), lerp(.38, .9, warm));
-	const wx = weather.update(dt);
+	const wx = weather.update(dt); SWAY.air.wind.set(.85, 0, .5).multiplyScalar(1.8 + 9 * (wx.wind || 0)); // hair and clothes (sway.js)
 	if (player) disasters.update(dt);
 	if ((moonT -= dt) < 0) { moonT = 60; moonNow = moonPhase(); } // the real moon of today: brighter nights at full moon
 	sun.intensity = (el > -.02 ? 3.6 * clamp(el * 6, 0, 1) : .35 * (.5 + .5 * moonNow.k)) * wx.sun ;
@@ -4851,7 +4852,7 @@ function slowMo(dt) {
 const failed = {};
 function guarded(name, f) { try { f(); } catch (e) { if ((failed[name] = (failed[name] || 0) + 1) <= 3) console.error(name, e); } }
 function step(dt) {
-	game.carBooms = 0; game.time += dt; guarded('motion', () => MO.tick(dt)); waterFx.update(dt); guarded('steps', () => playerSteps(dt)); guarded('blood', () => updateBlood(dt));
+	game.carBooms = 0; game.time += dt; guarded('motion', () => { MO.tick(dt); SWAY.air.indoors = !!game.inside; SWAY.tick(dt); }); waterFx.update(dt); guarded('steps', () => playerSteps(dt)); guarded('blood', () => updateBlood(dt));
 	if (S.admin) { if (S.infHunger) S.hunger = 100; if (S.infEnergy) S.energy = 100; const pc = player?.car; if (pc) { if (S.infFuel) { pc.fuel = tankSize(pc); pc.dryWarn = pc.lowWarn = false; } if (S.infNitro && pc.V.nitro) pc.nos = 1; } }
 	if (S.admin && S.infArmor && S.vest) AR.repair(S, S.vest);
 	if (S.admin && S.infCraft && game.ride) { const u = game.ride; u.boost = 1; if (u.D.shot) { u.ammo = u.D.shot[0]; u.plate = u.D.plate; u.flares = u.D.flares?.[0]; } }
