@@ -118,11 +118,13 @@ export function createOnline(ctx) {
 		let r = remotes.get(m.i);
 		if (!r) { if (remotes.size >= MAX_REMOTE) return; r = makeRemote(m); if (performance.now() - onSince > 6000) ctx.onChat?.(`🌐 ${r.name}님이 들어왔습니다`); /* whoever was here before us did not just come in */ ctx.onStatus?.(); }
 		const now = performance.now(), sent = m.tm - r.s?.tm, dts = sent > .02 && sent < 1 ? sent : Math.max(.05, (now - r.last) / 1000); // tm: the sender's own clock, so uneven delivery does not look like uneven speed
-		const np = new V3(...m.p), fast = !!MD.VEHICLES[m.c?.t]?.dev, flies = Array.isArray(m.as) && m.as[4] & 1;
-		r.vel.copy(np).sub(r.tgt).divideScalar(dts); if (r.vel.length() > (m.cr ? 700 : fast ? 1100 : flies ? 2400 : 120)) r.vel.set(0, 0, 0);
-		if (np.distanceTo(r.pos) > (m.cr ? 250 : fast ? 500 : flies ? 600 : 40)) r.pos.copy(np);
+		// indoors m.p is the street door (for the map and for older versions), m.rm says which room and where in it
+		if (!(Array.isArray(m.rm) && typeof m.rm[0] === 'string' && m.rm.slice(1).length === 3 && m.rm.slice(1).every(Number.isFinite) && m.rm[1] > 6000 && m.rm[1] < 9000)) m.rm = null;
+		const sameRoom = m.rm && r.s?.rm?.[0] === m.rm[0], op = sameRoom ? r.loc : r.tgt, np = m.rm ? new V3(...m.rm.slice(1)) : new V3(...m.p), fast = !!MD.VEHICLES[m.c?.t]?.dev, flies = Array.isArray(m.as) && m.as[4] & 1;
+		r.vel.copy(np).sub(op).divideScalar(dts); if (!!m.rm !== !!r.s?.rm || m.rm && !sameRoom) r.vel.set(0, 0, 0); if (r.vel.length() > (m.cr ? 700 : fast ? 1100 : flies ? 2400 : 120)) r.vel.set(0, 0, 0);
+		if (!m.rm && np.distanceTo(r.pos) > (m.cr ? 250 : fast ? 500 : flies ? 600 : 40)) r.pos.copy(np);
 		{ const a0 = r.s?.c?.a, a1 = m.c?.a; r.turn = a0 === undefined || a1 === undefined ? 0 : Math.max(-3, Math.min(3, Math.atan2(Math.sin(a1 - a0), Math.cos(a1 - a0)) / dts)); }
-		r.tgt.copy(np); r.last = now;
+		if (m.rm) { r.loc = np; r.tgt.set(...m.p); } else r.tgt.copy(np); r.last = now;
 		r.s = m; if (typeof m.lk === 'string') r.lk = m.lk; r.hp = m.h ?? 100;
 		setCar(r, m.c); setCraft(r, m.cr);
 	}
@@ -326,11 +328,12 @@ export function createOnline(ctx) {
 			pubFast(base + 's', m);
 		}
 		// animate remotes
-		const cam = ctx.camera.position, riding = [];
+		const cam = ctx.camera.position, riding = [], here = ctx.room?.() || '';
 		for (const r of [...remotes.values()]) {
 			if ((now - r.last) / 1000 > TIMEOUT) { ctx.onChat?.(`🌐 ${r.name}님의 연결이 끊겼습니다`); dropRemote(r); continue; }
 			const m = r.s || {}, age = Math.min(.35, (now - r.last) / 1000);
-			const want = r.tgt.clone().addScaledVector(r.vel, age);
+			const inn = m.rm && m.rm[0] === here ? r.loc : null, want = (inn || r.tgt).clone().addScaledVector(r.vel, m.rm && !inn ? 0 : age);
+			if (!!inn !== !!r.inn || inn && r.pos.distanceTo(inn) > 12) { r.pos.copy(inn || r.tgt); r.yaw = m.y ?? r.yaw; } r.inn = !!inn; r.hid = !!m.rm && !inn; // somebody in another room or on another floor is not to be seen
 			const before = r.pos.clone();
 			const near_ = r.car && ctx.aboard?.(r); if (near_) { const q = r.glide ||= { v: r.vel.clone(), w: 0 }, e = 1 - Math.exp(-7 * dt); q.v.lerp(r.vel, e); q.w += (r.turn - q.w) * e; r.pos.addScaledVector(q.v, dt); } else r.glide = null; // sitting in it, every jerk shows
 			r.pos.lerp(want, 1 - Math.exp(-(near_ ? 3.5 : 12) * dt));
@@ -357,7 +360,7 @@ export function createOnline(ctx) {
 				r.yaw = lerpA(r.yaw, m.y ?? r.yaw, 1 - Math.exp(-14 * dt));
 				r.walkT += dt * Math.min(moved, 9) * 2.9;
 				r.k += ((m.k ?? 0) - r.k) * Math.min(1, dt * 10); r.run += ((m.r ?? 0) - r.run) * Math.min(1, dt * 6); r.aim += ((m.a ?? 0) - r.aim) * Math.min(1, dt * 14);
-				const h = r.model, sp = ctx.suitPose?.(r, m); h.visible = cam.distanceTo(r.pos) < 260; if (!h.userData.rig) showHuman(h, cam.distanceTo(r.pos) < 25 ? 'near' : 'far');
+				const h = r.model, sp = ctx.suitPose?.(r, m); h.visible = !r.hid && cam.distanceTo(r.pos) < 260; if (!h.userData.rig) showHuman(h, cam.distanceTo(r.pos) < 25 ? 'near' : 'far');
 				const near = h.visible && cam.distanceTo(r.pos) < (ctx.avDist?.() || 0); if (near) { AS.wantAvatarIdx(h, m.bd ?? hash(m.n || '') % AS.CITIZENS.length, true); if (h.userData.rig) CU.put(h, r.lk, m.ad, now / 1000, AS); if (h.userData.rig) AS.avatarShadow(h, cam.distanceTo(r.pos) < 30); } else if (h.userData.rig) AS.releaseAvatar(h);
 				h.position.copy(r.pos); h.rotation.set(0, r.yaw, 0);
 				const wt = m.w && m.w !== 'fist' && !m.sw ? m.w : null;
@@ -371,7 +374,7 @@ export function createOnline(ctx) {
 				showVest(h, cam.distanceTo(r.pos) < 60 && !sp ? m.av : 0);
 				r.tagY = m.d ? .8 : 2;
 			}
-			ctx.suit?.(r, dt, cam.distanceTo(r.pos)); ctx.showName?.(r);
+			ctx.suit?.(r, dt, r.hid ? 1e5 : cam.distanceTo(r.pos)); if (!r.hid) ctx.showName?.(r);
 		}
 		for (const [r, cab] of riding) { // passengers, once every vehicle is in its place
 			const h = r.model, d = cam.distanceTo(cab.pos); r.pos.copy(cab.pos); h.visible = d < 90; r.tagY = (cab.V.H || 1.5) + .5 + r.s.rd[1] * .32;
@@ -389,7 +392,7 @@ export function createOnline(ctx) {
 	function rayHit(o, d, maxT, fat = .012) { // fat: wider limbs, for fists and touch screens
 		let best = { t: maxT };
 		for (const r of remotes.values()) {
-			if (r.s?.d || ctx.mate?.(r) || r.s?.rd && !r.car && ctx.cabOf?.(r.s.rd[0]) && !ctx.exposed?.(r)) continue; // people inside a car are behind its bodywork
+			if (r.s?.d || r.hid || ctx.mate?.(r) || r.s?.rd && !r.car && ctx.cabOf?.(r.s.rd[0]) && !ctx.exposed?.(r)) continue; // people inside a car are behind its bodywork
 			if (r.air) { const h = rayObject(r.air, o, d, best.t); if (h) best = { t: h.t, remote: r, air: true }; }
 			else if (r.car) { const t = rayCar(r.car.V, r.car.obj.userData, r.pos, r.car.a, o, d, best.t); if (t < best.t) best = { t, remote: r, car: true }; }
 			else { const h = rayHuman(r.model, r.pos, o, d, best.t, 1, fat); if (h) best = { t: h.t, remote: r, head: h.zone === 'head' }; }
