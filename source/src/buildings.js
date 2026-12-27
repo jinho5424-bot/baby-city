@@ -358,6 +358,6 @@ export function createBuildings(ctx, home) {
 		if (pressed.has('f')) { pressed.delete('f'); if (b.type === 'myhome') home.enter('base', '우리 집', new V3(world.pois.home.x, 0, world.pois.home.z + .6)); else enter(b, true); return ''; }
 		return '<kbd>F</kbd> 건물 안으로 내려가기';
 	}
-	function nearest(at, r) { const p = ctx.player().pos; let best = null; for (const b of world.buildings) { const q = at(b); if (!q) continue; const e = Math.hypot(q.x - p.x, q.z - p.z); if (e < r) { r = e; best = b; } } return best; }
+	function nearest(at, r) { const p = ctx.player().pos; let best = null; for (const b of world.buildings) { const q = at(b); if (!q || b.razed) continue; const e = Math.hypot(q.x - p.x, q.z - p.z); if (e < r) { r = e; best = b; } } return best; }
 	return { enter, goFloor, planOf: plan, interact, shop, dispose, enterPrompt, roofPrompt, get room() { return room; } };
 }

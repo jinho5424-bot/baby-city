@@ -156,7 +156,19 @@ export const shoreAt = (x, z) => surf(x, z) !== SURF.BRIDGE && isLand(x, z);
 export const groundUnder = (x, z, y) => { const g = groundY(x, z); return g > 1 && y < g - 1.6 && surf(x, z) === SURF.BRIDGE ? WATER_Y : g; };
 export const patchAt = (x, z) => PATCHES.find(p => x >= p.x0 && x < p.x1 && z >= p.z0 && z < p.z1);
 export const walkable = (x, z) => { const s = surf(x, z); return s === SURF.WALK || s === SURF.ROAD || s === SURF.BRIDGE; };
-export function groundY(x, z) {
+// what destruction does to the ground (ruin.js): craters lower it, heaps of rubble raise it. Entries: { x0, z0, x1, z1, f(x, z) -> metres }
+const R16 = 16, rKey = (i, j) => (i + 50000) * 100000 + j + 50000;
+export const relief = {
+	n: 0, cells: new Map(),
+	each(o, f) { for (let i = Math.floor(o.x0 / R16); i <= Math.floor(o.x1 / R16); i++) for (let j = Math.floor(o.z0 / R16); j <= Math.floor(o.z1 / R16); j++) f(rKey(i, j)); },
+	add(o) { this.n++; this.each(o, k => { if (!this.cells.has(k)) this.cells.set(k, []); this.cells.get(k).push(o); }); },
+	drop(o) { this.n--; this.each(o, k => { const l = this.cells.get(k), i = l ? l.indexOf(o) : -1; if (i >= 0) l.splice(i, 1); if (l && !l.length) this.cells.delete(k); }); },
+	at(x, z) { const l = this.cells.get(rKey(Math.floor(x / R16), Math.floor(z / R16))); if (!l) return 0; let up = 0, down = 0; for (const o of l) { if (x < o.x0 || x > o.x1 || z < o.z0 || z > o.z1) continue; const y = o.f(x, z); if (y > up) up = y; else if (y < down) down = y; } return up + down; },
+	touches(x0, z0, x1, z1) { if (!this.n) return false; for (const l of this.cells.values()) for (const o of l) if (x1 > o.x0 && x0 < o.x1 && z1 > o.z0 && z0 < o.z1) return true; return false; },
+};
+export const groundY = (x, z) => relief.n ? baseY(x, z) + relief.at(x, z) : baseY(x, z);
+// the ground as it was built
+export function baseY(x, z) {
 	switch (surf(x, z)) {
 		case SURF.LAND: case SURF.WALK: return CURB;
 		case SURF.BRIDGE: return bridgeY(z) + (Math.abs(x - BRIDGES[0].x) > ROAD && Math.abs(x - BRIDGES[1].x) > ROAD && Math.abs(x - BRIDGES[2].x) > ROAD && Math.abs(x - BRIDGES[3].x) > ROAD ? CURB : 0);
@@ -166,7 +178,7 @@ export function groundY(x, z) {
 	}
 }
 // is there anything but flat ground between two points? (for bullets and the camera)
-export const uneven = (x0, z0, x1, z1) => { const a = Math.min(x0, x1), b = Math.max(x0, x1), c = Math.min(z0, z1), d = Math.max(z0, z1); return PATCHES.some(p => b > p.x0 && a < p.x1 && d > p.z0 && c < p.z1) || BRIDGES.some(q => b > q.x - 8 && a < q.x + 8 && d > q.z0 && c < q.z1); };
+export const uneven = (x0, z0, x1, z1) => { const a = Math.min(x0, x1), b = Math.max(x0, x1), c = Math.min(z0, z1), d = Math.max(z0, z1); return relief.touches(a, c, b, d) || PATCHES.some(p => b > p.x0 && a < p.x1 && d > p.z0 && c < p.z1) || BRIDGES.some(q => b > q.x - 8 && a < q.x + 8 && d > q.z0 && c < q.z1); };
 
 // metres to the nearest water, in steps of 8 m: 0 on the water, negative values don't exist
 const S8 = 8, dw = Math.ceil(W / S8), dh = Math.ceil(H / S8), D = new Uint16Array(dw * dh).fill(9999);
