@@ -4,6 +4,7 @@
 //   plans.js style: each kind lays out floors, walls and furniture in its own place, x to the right, z towards the front door, y up
 //   Site: records it all; what it looks like is only made when somebody comes near, a little per frame
 import * as THREE from 'three';
+import { setDry } from './snowcover.js';
 import * as SE from './seoulland.js';
 import { kit, slab, box, cyl, ball, place, free, boxUV, addMat, need, have } from './roomkit.js';
 import { prism, area } from './hitbox.js';
@@ -144,6 +145,7 @@ export function createHalls({ scene, M, isMobile, addToGrid, removeFromGrid, pla
 	function update(dt, T) {
 		const p = player().pos; if (++tick % 12 === 1) for (const h of SE.halls) { const d = p.x > 5000 ? 1e9 : gap(h, p.x, p.z); const FA = h.far || FARR; if (d < FA) put(h, 'out'); else if (d > FA * 1.15 && live.has(h)) { drop(h, 'in'); drop(h, 'out'); } if (d < (h.near || NEAR)) { put(h, 'in'); if (!h.gridded) { addToGrid(solids(h)); h.gridded = true; } } else if (d > (h.near || NEAR) * 1.4 + 20 && live.get(h)?.in) drop(h, 'in'); if (d < 260 && !h.gridded) { addToGrid(solids(h)); h.gridded = true; } }
 		const t0 = performance.now(); for (const [h, q] of live) for (const z of ['in', 'out']) { const r = q[z + 'Run']; if (!r) continue; const lim = z === 'in' && gap(h, p.x, p.z) < 25 ? 12 : 4; while (performance.now() - t0 < lim) { const v = r.next(); if (v.value === 'wait') break; if (v.done) { q[z + 'Run'] = null; q[z] = v.value; scene.add(v.value); if (z === 'in') { ready(h); sort(h); h.staff = 0; } break; } } }
+		if (tick % 20 === 0) { let b = null, bd = 90; if (p.x < 5000) for (const h of SE.halls) if (!h.open) { const d = gap(h, p.x, p.z); if (d < bd) { bd = d; b = h; } } setDry(b, b ? b.top - .8 : 0); }
 		if (tick % 40 === 0) { const h = SE.hallAt(p.x, p.z), q = player(); q.hallDoor = h && !h.open ? nav.door(h, p.x, p.z) : null; if (h && (!h.open || h.army) && live.get(h)?.in && guard && (h.staff | 0) < (h.army ? isMobile ? 5 : 12 : isMobile ? 2 : 4)) { const at = nav.random(h); if (at && Math.hypot(at.x - p.x, at.z - p.z) > 22) { guard(h, at); h.staff = (h.staff | 0) + 1; } } }
 		now = p.x > 5000 ? null : SE.roofed(p.x, p.y, p.z); mix = Math.max(0, Math.min(1, mix + (now ? 1 : -1) * dt * 1.7));
 		for (const [h, q] of live) if (q.in) { const near = gap(h, p.x, p.z) < 60; if (!near) continue; if (tick % 6 === 0) sort(h); for (const e of h.escs) if (e.im) run(e, T); for (const [o, f] of h.moving) f(o, T, dt, h); carry(h, p, dt); for (const n of npcs) if (n.hall?.h === h) carry(h, n.pos, dt); }

@@ -438,9 +438,10 @@ body.touch #shop:has(.fit) .panel{padding:14px 18px}body.touch #shop:has(.fit) #
 		<div id="crashNote" role="status" hidden></div>
 		<div class="eyebrow">REALISTIC 3D · ONLINE</div>
 		<h1>응애마을</h1>
-		<p>바닷가에서 출발해 솔바람 숲과 별빛 상가를 탐험하세요. 물리 기반 재질, 실시간 그림자와 반사, 그리고 <b>P</b> 키로 켜는 패스 트레이싱(레이트레이싱) 포토 모드를 지원합니다.</p>
+		<p>실제 크기 그대로 만든 서울을 돌아다니세요. 한강을 건너고, 지하철을 타고, 가게와 쇼핑몰, 공항에 걸어 들어갈 수 있어요. 물리 기반 재질, 실시간 그림자와 반사, 그리고 <b>P</b> 키로 켜는 패스 트레이싱(레이트레이싱) 포토 모드를 지원합니다.</p>
 		<div class="row"><span>그래픽 품질</span><select id="qIntro"><option value="min">최저 (렉 심할 때)</option><option value="low">낮음</option><option value="medium">중간</option><option value="high" selected>높음</option><option value="ultra">울트라</option></select></div>
 		<div class="row"><span>실사 사람·무기 모델</span><select id="realIntro"><option value="auto">자동 (낮음이면 끔)</option><option value="on">켜기</option><option value="off">끄기 (가벼움)</option></select></div>
+		<div class="row"><span>📍 시작하는 곳</span><select id="whereIntro"><option value="강남">강남역</option><option value="광화문">광화문</option><option value="서울역">서울역</option><option value="여의도">여의도</option><option value="홍대입구">홍대입구</option><option value="잠실">잠실</option><option value="home">응애마을 (우리 집)</option></select></div>
 		<div class="row"><span>플레이 모드</span><select id="modeIntro"><option value="online">🌐 온라인</option><option value="offline">오프라인 (혼자)</option></select></div>
 		<div class="row" id="srvIntroRow"><span>🌐 서버</span><select id="srvIntro"></select></div>
 		<div class="row"><span>🌐 닉네임 (온라인)</span><input id="introName" type="text" maxlength="12" autocomplete="off" placeholder="비우면 자동" style="padding:6px 8px;border-radius:6px;border:1px solid #ffffff30;background:#0008;color:#fff;font-size:16px;width:140px"></div>
@@ -485,6 +486,7 @@ body.touch #shop:has(.fit) .panel{padding:14px 18px}body.touch #shop:has(.fit) #
 		<div class="row"><span>시간 흐름</span><select id="timeSpeed"><option value="0">멈춤</option><option value="1">보통</option><option value="4">빠르게</option></select></div>
 		<p class="dim" id="todNote" hidden></p>
 		<p class="dim">날씨와 재난은 실제 서울을 따라가요. 날씨 자료: Open-Meteo.com (CC BY 4.0), 지진 자료: USGS</p>
+		<p class="dim">서울 지도 자료: © OpenStreetMap 기여자 (ODbL, openstreetmap.org/copyright), 땅 높이: Copernicus DEM © DLR/Airbus, 유럽연합·ESA 제공</p>
 		<div class="ctrl-grid">
 			<span>이동 · 달리기 · 점프</span><span><kbd>WASD</kbd><kbd>SHIFT</kbd><kbd>SPACE</kbd></span>
 			<span>차 타기 / 내리기 · 상호작용</span><span><kbd>F</kbd></span>
@@ -561,7 +563,7 @@ body.touch #shop:has(.fit) .panel{padding:14px 18px}body.touch #shop:has(.fit) #
 	<div id="pLift"><button id="pUp" aria-label="상승">▲<br>상승</button><button id="pDn" aria-label="하강">▼<br>하강</button></div>
 	<button id="pFast">빠르게</button>
 </div>
-<div class="bigmap" id="bigmap" hidden><canvas id="bigmapCanvas" width="1000" height="560"></canvas><div id="mapFind"><form id="mapForm" autocomplete="off"><span>🔍</span><input id="mapQ" type="text" placeholder="어디 갈까요? 은행, ㅇㅎ, 밥…" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" maxlength="40" aria-label="지도에서 찾기"><button type="button" id="mapQx" aria-label="지우기" hidden>✕</button></form><div id="mapHits" hidden></div></div><div id="mapPick" hidden><span id="mapPickT"></span><button type="button" id="mapGo">길 안내</button><button type="button" id="mapPickX" aria-label="닫기">✕</button></div><div class="mapBtns"><button class="btn" id="mapOut" aria-label="지도 축소">－</button><button class="btn" id="mapIn" aria-label="지도 확대">＋</button><button class="btn" id="mapClose">✕ 닫기</button></div></div>
+<div class="bigmap" id="bigmap" hidden><canvas id="bigmapCanvas" width="1000" height="560"></canvas><small style="position:absolute;right:10px;bottom:8px;z-index:1;padding:1px 6px;border-radius:5px;background:#0009;color:#ddd;font-size:10px;pointer-events:none">© OpenStreetMap contributors</small><div id="mapFind"><form id="mapForm" autocomplete="off"><span>🔍</span><input id="mapQ" type="text" placeholder="어디 갈까요? 은행, ㅇㅎ, 밥…" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" maxlength="40" aria-label="지도에서 찾기"><button type="button" id="mapQx" aria-label="지우기" hidden>✕</button></form><div id="mapHits" hidden></div></div><div id="mapPick" hidden><span id="mapPickT"></span><button type="button" id="mapGo">길 안내</button><button type="button" id="mapPickX" aria-label="닫기">✕</button></div><div class="mapBtns"><button class="btn" id="mapOut" aria-label="지도 축소">－</button><button class="btn" id="mapIn" aria-label="지도 확대">＋</button><button class="btn" id="mapClose">✕ 닫기</button></div></div>
 <div class="fade" id="fade"><h2 id="fadeTitle"></h2><p id="fadeSub"></p></div>
 <script>/*BUNDLE*/</script>
 </body>

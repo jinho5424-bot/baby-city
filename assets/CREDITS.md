@@ -118,3 +118,7 @@ Everything was trimmed, levelled and converted to MP3; some effects are layered 
 **Other spoken English lines** (`v-*.mp3`) are synthetic speech, not recordings of people: generated with Kokoro-82M (hexgrad, Apache License 2.0) through kokoro-onnx (MIT), then processed.
 
 **Live data** (asked while playing, nothing is stored here): weather of Seoul from [Open-Meteo.com](https://open-meteo.com/), CC BY 4.0; earthquakes from the U.S. Geological Survey, public domain.
+
+**Map of Seoul** (`assets/seoul/*.bin`): streets, buildings, parks, water, railways, stations and place names from [OpenStreetMap](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors, Open Database License (ODbL) 1.0. The files here are a database derived from it (simplified and packed by `source/tools/seoul`) and are available under the same licence. Shop and brand names are invented.
+
+**Heights of the ground in Seoul**: Copernicus DEM GLO-30. Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved.

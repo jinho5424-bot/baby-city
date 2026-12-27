@@ -153,7 +153,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v3.6.0 「구름 위 전망대」';
+const GAME_VERSION = 'v4.0.0 「응애 서울」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -266,11 +266,19 @@ function updateWaterMode() {
 	const real = waterOn && shoreDist(c.x, c.z) < (water.visible ? 90 : 70);
 	water.visible = real; waterSimple.visible = !real;
 }
+// The sheet of water runs on below the land. Seoul's tunnels lie deeper than it, so there it is left out wherever no river is near
+const wetMap = { value: new THREE.DataTexture(new Uint8Array([255]), 1, 1, THREE.RedFormat) }, wetBox = { value: new THREE.Vector4(1e9, 1e9, 1e9 + 1, 1e9 + 1) }; wetMap.value.needsUpdate = true;
+const WET_HEAD = 'uniform sampler2D uWetMap; uniform vec4 uWetBox;\n', wetTest = p => `{ vec2 q = (${p} - uWetBox.xy) / (uWetBox.zw - uWetBox.xy); if (q.x > 0. && q.x < 1. && q.y > 0. && q.y < 1. && texture2D(uWetMap, q).r < .02) discard; }`;
+function mapRivers() {
+	if (!SE.S.ready) return; const n = 1024, a = new Uint8Array(n * n), dx = (SE.S.x1 - SE.S.x0) / n, dz = (SE.S.z1 - SE.S.z0) / n;
+	for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = SE.S.x0 + (i + .5) * dx, z = SE.S.z0 + (j + .5) * dz; if (Math.min(SE.terrain(x, z), SE.terrain(x + dx / 2, z), SE.terrain(x, z + dz / 2), SE.terrain(x - dx / 2, z), SE.terrain(x, z - dz / 2)) < -.13) a[j * n + i] = 255; }
+	const t = new THREE.DataTexture(a, n, n, THREE.RedFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; wetMap.value.dispose(); wetMap.value = t; wetBox.value.set(SE.S.x0, SE.S.z0, SE.S.x1, SE.S.z1);
+}
 function makeWater() {
 	const geo = new THREE.PlaneGeometry(9000, 9000, 60, 60); // in pieces: with two giant triangles its depth was off by a foot near the camera
 	water = new Water(geo, { textureWidth: 512, textureHeight: 512, waterNormals: T.waterNormals(), sunDirection: new V3(), sunColor: 0xffffff, waterColor: 0x0b3442, distortionScale: 2.2, fog: true, alpha: 1 });
 	water.rotation.x = -Math.PI / 2; water.position.set(1500, -.45, 900);
-	water.material.uniforms.size.value = 6;
+	water.material.uniforms.size.value = 6; Object.assign(water.material.uniforms, { uWetMap: wetMap, uWetBox: wetBox }); water.material.fragmentShader = WET_HEAD + water.material.fragmentShader.replace('void main() {', 'void main() {\n' + wetTest('worldPosition.xz'));
 	water.userData.water = true;
 	scene.add(water);
 	// the mirror image is a second drawing of the city: every other frame is enough, without people and distant cars
@@ -294,6 +302,7 @@ function makeWater() {
 	};
 	waterSimple = new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({ color: 0x0b3442, roughness: .06, metalness: 0, clearcoat: 1, normalMap: T.waterNormals(), normalScale: new THREE.Vector2(.3, .3) }));
 	waterSimple.material.normalMap.repeat.set(450, 450);
+	waterSimple.material.onBeforeCompile = s => { Object.assign(s.uniforms, { uWetMap: wetMap, uWetBox: wetBox }); s.vertexShader = 'varying vec2 vSeaXZ;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n	vSeaXZ = (modelMatrix * vec4(transformed, 1.)).xz;'); s.fragmentShader = 'varying vec2 vSeaXZ; ' + WET_HEAD + s.fragmentShader.replace('void main() {', 'void main() {\n' + wetTest('vSeaXZ')); };
 	waterSimple.rotation.x = -Math.PI / 2; waterSimple.position.copy(water.position); waterSimple.userData.water = true;
 	scene.add(waterSimple);
 	water.renderOrder = waterSimple.renderOrder = .7; // under everything: after the city and its ground
@@ -707,7 +716,7 @@ let hangarAt = null; // aircraft opened in the hangar shop
 let craft = null; // boats, yacht, helicopter, plane (craft.js)
 async function buildEverything() {
 	const rest = isMobile ? () => new Promise(r => setTimeout(r, 25)) : undefined;
-	SE.io.url = assetUrl; try { await SE.loadSeoul(); joinSeoul(); layOut(); } catch (e) { console.error('seoul', e); } // without it the old map still works
+	SE.io.url = assetUrl; try { await SE.loadSeoul(); joinSeoul(); layOut(); mapRivers(); } catch (e) { console.error('seoul', e); } // without it the old map still works
 	await buildWorld(scene, { night, light: isMobile || isLow(), rest }); await rest?.();
 	// real cars draw less than the old stand-ins, so every quality level gets them
 	RC.state.on = S.real !== 'off'; RC.state.light = isMobile || isLow();
@@ -1321,8 +1330,12 @@ function humanLod(m, d) {
 function scare(p, r = 30, kind = 'gun') { ai.noise(p, r, kind); if (kind !== 'horn') ai.traffic.scare(p, r * .8); } // everybody in earshot decides for himself (ai.js)
 
 // ================================================================ player
+function startPlace() { // where the game begins: at a station in Seoul, or at home in the old town, where the first lesson takes place too
+	const s = seoul && !$('tutOn').checked && S.startAt !== 'home' && SE.PLACES.stations.find(q => q.name === (S.startAt || '강남')), e = s && MN.exitsNear(s.x, s.z, 260)[0], p = e ? new V3(e.x + e.dx * 5, 0, e.z + e.dz * 5) : s && footNear(s.x, s.z);
+	return p ? new V3(p.x, groundY(p.x, p.z), p.z) : new V3(38, CURB, 65.2);
+}
 function makePlayer() {
-	const pos = new V3(38, CURB, 65.2);
+	const pos = startPlace();
 	player = new Human(playerLook(), pos.x, pos.z); addTattoos(THREE, player.model, S.tattoos);
 	player.yaw = Math.PI / 2; player.car = null; player.weapon = 0; player.fireT = 0; player.reload = 0; player.camYaw = Math.PI / 2; player.camPitch = -.12;
 	const gm = {}; for (const t of GUN_MODELS) { gm[t] = AS.registerGun(MD.makeGun(t, true), t); gm[t].visible = false; player.model.userData.handR.add(gm[t]); gm[t].position.set(0, -.08, .02); gm[t].rotation.set(Math.PI / 2, 0, 0); }
@@ -4317,7 +4330,7 @@ const steps = [
 	{ id: 'end', t: '튜토리얼 완료!', d: 'M 은 큰 지도, ESC 는 메뉴와 그래픽 설정입니다. 시장의 초록 표시에서 배달 일을 받아 돈을 벌어 보세요. 완료 보상이 지급됩니다.', k: ['M', 'ESC'], ok: () => tut.t > 7 },
 ];
 function startTutorial() {
-	story?.stop();
+	story?.stop(); if (SE.inSeoul(player.pos.x, player.pos.z)) devTeleport(38, 65.2, true); // it takes place in the old town
 	tut.on = true; tut.i = 0; Object.assign(tut, { look: 0, walk: 0, run: 0, jumps: 0, views: 0, hits: 0, photo: false, t: 0 });
 	if (!tutCar || !cars.includes(tutCar)) {
 		tutCar = new Car('hatch', '#3d7ea6', 0, 0, 0, { owned: true });
@@ -5291,7 +5304,7 @@ function startGame() {
 	audioInit();
 	if (isTouch && !matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches && !navigator.standalone) goFullscreen();
 	else if (isTouch) lockOrient();
-	S.quality = $('qIntro').value; S.real = $('realIntro').value;
+	S.quality = $('qIntro').value; S.real = $('realIntro').value; S.startAt = $('whereIntro').value;
 	S.onlineName = $('introName').value.trim().slice(0, 12) || S.onlineName;
 	S.onlineMode = $('modeIntro').value; $('modeSel').value = S.onlineMode;
 	$('loading').textContent = '마을을 짓는 중… (텍스처와 모델을 생성합니다)';
@@ -5303,7 +5316,7 @@ function startGame() {
 		await buildEverything();
 		if (isMobile) for (const m of world.bigPictures) letGo([m]); // sign pages, 16 MB each
 		setupPost(); if (isMobile) await new Promise(r => setTimeout(r, 25));
-		makePlayer(); refreshAtts();
+		makePlayer(); refreshAtts(); if (SE.inSeoul(player.pos.x, player.pos.z)) await Promise.race([seoul.ready(player.pos.x, player.pos.z, 300), new Promise(r => setTimeout(r, 15000))]);
 		// tutorial drive target on the road in front of the range
 		world.pois.tutDrive = new V3(world.pois.gunshop.x, 0, RZ[2] + 2.5);
 		// traffic + parked cars at the dealer
@@ -5359,7 +5372,7 @@ if (isTouch) document.body.classList.add('touch');
 if (isMobile && !localStorage.getItem(SAVE_KEY)) S.quality = 'low';
 // Retina Macs render a lot of pixels; start them one step lower (still changeable on the start screen / menu)
 else if (!localStorage.getItem(SAVE_KEY) && /Mac/.test(navigator.platform || navigator.userAgent) && devicePixelRatio > 1 && S.quality === 'high') S.quality = 'medium';
-$('qIntro').value = S.quality; $('realIntro').value = S.real || 'auto';
+$('qIntro').value = S.quality; $('realIntro').value = S.real || 'auto'; $('whereIntro').value = S.startAt || '강남';
 $('tutOn').checked = !S.tutorialDone;
 requestAnimationFrame(frame);
 

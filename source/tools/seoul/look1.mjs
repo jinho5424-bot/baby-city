@@ -1,5 +1,0 @@
-import { load } from './read.mjs'; import { land } from './land.mjs'; import { png, Grid } from './geo.mjs';
-const dir = process.argv[2]; let t = Date.now(); const O = load(dir); console.log('read', Date.now() - t, Object.fromEntries(Object.entries(O).map(([k, v]) => [k, v.length ?? v.size]))); t = Date.now();
-const { g } = land(dir, O); console.log('land', Date.now() - t, g.w, g.h); const W = new Grid(20, Uint8Array); for (const a of O.areas) if (a.k === 'water') W.poly(a.rings, 1); let m = [1e9, -1e9]; for (const v of g.d) { if (v < m[0]) m[0] = v; if (v > m[1]) m[1] = v; } console.log(m);
-const rgb = new Uint8Array(g.w * g.h * 3); for (let j = 1; j < g.h; j++) for (let i = 1; i < g.w; i++) { const k = j * g.w + i, s = 150 + (g.d[k] - g.d[k - 1] + g.d[k] - g.d[k - g.w]) * 9, v = Math.max(20, Math.min(255, s)); rgb.set(W.d[k] ? [40, 90, 190] : [v, v, v - 10], k * 3); } for (const r of O.roads) if (/motorway|trunk|primary/.test(r.T.highway)) for (let i = 0; i < r.p.length; i += 2) { const k = g.j(r.p[i + 1]) * g.w + g.i(r.p[i]); rgb.set([240, 90, 40], k * 3); }
-png(dir + '/look1.png', g.w, g.h, rgb);
