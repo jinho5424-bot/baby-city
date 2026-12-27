@@ -117,3 +117,5 @@ Everything was trimmed, levelled and converted to MP3; some effects are layered 
 | reload.mp3 — reload sounds | sound 773860, MrGungus | CC0 | https://freesound.org/s/773860/ |
 
 **Other spoken English lines** (`v-*.mp3`) are synthetic speech, not recordings of people: generated with Kokoro-82M (hexgrad, Apache License 2.0) through kokoro-onnx (MIT), then processed.
+
+**Live data** (asked while playing, nothing is stored here): weather of Seoul from [Open-Meteo.com](https://open-meteo.com/), CC BY 4.0; earthquakes from the U.S. Geological Survey, public domain.

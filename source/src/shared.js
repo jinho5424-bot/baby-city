@@ -41,14 +41,14 @@ export function createShared(c) {
 	return {
 		now, minutes, speed, get on() { return online.on; }, get quiet() { return !!w.nd; }, get season() { return w.se; }, get held() { return !!(w.wx?.hold && now() < w.wx.at + MAX_HOLD); },
 		// what the sky does now: { k, e: seconds since it began, id, x, z }; x is missing when nobody chose the place
-		weather(slotLength, draw) {
+		weather(slotLength, draw, rest = 'cloudy') { // rest: what follows a disaster
 			const t = now(), s = Math.floor(t / slotLength), x = w.wx; let until = 0;
 			if (x) {
 				const D = WX[x.k].dur, e = Math.max(0, t - x.at); until = x.at + (x.hold ? MAX_HOLD : D || 900);
-				if (t < until) return D && e > D && ['tornado', 'quake'].includes(x.k) ? { k: 'cloudy', e: e - D, id: x.id + .5 } : { ...x, e };
+				if (t < until) return D && e > D && ['tornado', 'quake'].includes(x.k) ? { k: rest, e: e - D, id: x.id + .5 } : { ...x, e };
 			}
 			const from = s * slotLength, k = draw(s), D = WX[k].dur, e = t - from;
-			return D && (e > D || until > from) ? { k: 'cloudy', e, id: s + .5 } : { k, e, id: s }; // a disaster that was hidden behind the admin's weather does not begin halfway
+			return D && (e > D || until > from) ? { k: rest, e, id: s + .5 } : { k, e, id: s }; // a disaster that was hidden behind the admin's weather does not begin halfway
 		},
 		setTime: clock => send({ m: Math.floor(minutes() / DAY) * DAY + clock, at: now(), sp: speed() }),
 		skipDay: clock => send({ m: (Math.floor(minutes() / DAY) + 1) * DAY + clock, at: now(), sp: speed() }),

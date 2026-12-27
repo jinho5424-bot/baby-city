@@ -95,6 +95,7 @@ import { makeArm, placeArm, showHeld, GRIP } from './viewarms.js';
 import * as FA from './fparms.js';
 import { createShared, serverTime } from './shared.js';
 import { createWeather, WX } from './weather.js';
+import { createSeoul } from './seoul.js';
 import { createSeasons } from './seasons.js';
 import { createYearly } from './yearly.js';
 import { today, dateText, dateShort } from './calendar.js';
@@ -148,7 +149,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v3.1.0 「우리 집도 문 열고 바로」';
+const GAME_VERSION = 'v3.5.0 「지금 서울은」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -783,7 +784,7 @@ async function buildEverything() {
 	biz.place(doorsteps);
 	trips = createTrips({
 		wet: () => wetGrip(),
-		scene, camera, S, game, player: () => player, keys, pressed, mouse, touchState, isTouch: () => isTouch, view: () => S.view, toast, fmt, save, setWaypoint, phonePage, phoneBtn, closePhone, openPhone, setUi: v => { uiOpen = v; if (v) { keys.clear(); mouse.left = mouse.right = false; document.exitPointerLock?.(); } else lockPointer(); }, blocked: blockedWhy, crime: n => addWanted(n), hideout: id => modes.locals.hideout(id), alarmHideout: id => modes.locals.alarmAt(id), dealerGone: id => modes.locals.dealerGone(id),
+		scene, camera, S, game, player: () => player, keys, pressed, mouse, touchState, isTouch: () => isTouch, view: () => S.view, toast, fmt, save, setWaypoint, phonePage, phoneBtn, closePhone, openPhone, setUi: v => { uiOpen = v; if (v) { keys.clear(); mouse.left = mouse.right = false; document.exitPointerLock?.(); } else lockPointer(); }, blocked: blockedWhy, crime: n => addWanted(n), hideout: id => modes.locals.hideout(id), raidHideout: (id, more) => modes.locals.raidAt(id, more), copsNear: r => copsNear(r), crimePoi: () => world.pois.crime, dealerGone: id => modes.locals.dealerGone(id),
 		cars, Car, board: c => boardCar(c), spawnTraffic, online, army: () => modes.locals.army, alarm: g => modes.locals.alarm(g), eject: () => craft.eject, raySolids, aimRay, tracer, night: () => night.value,
 		tone: sfxTone, thud: sfxThud, sfx: f => sfxTone(f, .16, 'sine', .1), shotSound: at => sfxShot('pistol', .35, 'pistol', true, at), snap: () => { camState.snap = true; }, shake: v => { game.shake = Math.max(game.shake || 0, v); },
 		marker: (x, y, z, col) => markers.push(makeMarker(new V3(x, y, z), col, 'trip')),
@@ -1521,7 +1522,7 @@ let phoneFrom = null; // the group the open page belongs to: its way back leads 
 const phoneTiles = createPhoneHome({
 	screen: () => { phoneChatOpen = null; chatQuick = false; const sc = $('phScreen'); sc.replaceChildren(); sc.scrollTop = 0; return sc; }, page: t => { phoneFrom = null; return phonePage(t); }, open: id => phoneApp(id), toast,
 	has: id => id === 'full' ? canFull() : id === 'xmas' ? !!(trips?.xmas.on || trips?.xmas.won) : true, name: () => '비행 슈트', busy: () => !!(game.ride || game.fishing),
-	unread: id => id === 'pal' ? unreadSum(['req']) : id === 'msg' ? unreadSum(Object.keys(unread).filter(k => k !== 'req')) : id === 'daily' ? daily?.unread || 0 : id === 'cal' ? yearly?.unread || 0 : 0, clock: phoneClock, date: () => `${seasons.info.icon} ${dateText()}`, line: () => fmt(S.cash) + (daily ? ' · ' + daily.line : ''),
+	unread: id => id === 'pal' ? unreadSum(['req']) : id === 'msg' ? unreadSum(Object.keys(unread).filter(k => k !== 'req')) : id === 'daily' ? daily?.unread || 0 : id === 'cal' ? yearly?.unread || 0 : 0, clock: phoneClock, date: () => `${seasons.info.icon} ${dateText()}${seoul.on ? ` · 서울 ${seoul.temp()}` : ''}`, line: () => fmt(S.cash) + (daily ? ' · ' + daily.line : ''),
 });
 function phoneHome() {
 	phoneFrom = null; $('phTime').textContent = `${phoneClock()} · ${dateShort()} ${seasons.info.icon}`; $('phNet').textContent = online.on ? `🌐 ${online.server}서버 · ${online.players().length + 1}명` : '응애폰';
@@ -1759,7 +1760,7 @@ function phoneApp(id) {
 	} else if (id === 'lawyer') {
 		const fee = game.wanted * 5000;
 		const sc = phonePage('김변호사', game.wanted ? `수배 ${'★'.repeat(game.wanted)} · 연줄을 써서 수배를 풀어 드립니다.` : '지금은 수배가 없습니다.');
-		phoneBtn(sc, '수배 해제', '경찰이 추격을 멈추고 돌아갑니다', fee || null, !!game.wanted && !game.heist, () => { game.wanted = 0; game.heat = 0; for (const c of [...cars]) if (c.police && c !== player.car) { c.ai && (c.ai.mode = 'idle'); c.siren = false; } toast('수배 해제 · 변호사 처리 완료'); phoneApp('lawyer'); });
+		phoneBtn(sc, '수배 해제', '경찰이 추격을 멈추고 돌아갑니다', fee || null, !!game.wanted && !game.heist && !trips?.hot, () => { game.wanted = 0; game.heat = 0; for (const c of [...cars]) if (c.police && c !== player.car) { c.ai && (c.ai.mode = 'idle'); c.siren = false; } toast('수배 해제 · 변호사 처리 완료'); phoneApp('lawyer'); });
 	} else if (id === 'ammo') {
 		const sc = phonePage('탄약 배달', '가진 총 탄약을 가득 채워 드립니다 (배달비 포함 2배 가격).');
 		MD.WEAPONS.forEach((w, i) => { if (!S.weapons[i] || !w.cap || w.dev || w.season) return; const pr = Math.round(w.price * .3); phoneBtn(sc, w.name, `${S.ammo[i].mag} / ${S.ammo[i].res}`, pr, true, () => { S.ammo[i] = { mag: weaponCap(i), res: w.reserve }; toast(`${w.name} 탄약 배달 완료`); phoneApp('ammo'); }); });
@@ -2524,13 +2525,14 @@ function addWanted(n, why) {
 	game.wanted = clamp(game.wanted + n, 0, Math.max(before, topStars()));
 	if (!why && game.wanted > before) game.heat = Math.max(game.heat, game.wanted * 3); // an alarm's stars: the next one is as far away as after any other
 	// someone has to call it in and a unit has to drive over: no instant police
-	if (!before && game.wanted) game.dispatchAt = game.time + (game.heist || game.story ? 30 + rand() * 20 : 12 + rand() * 8);
+	if (!before && game.wanted) game.dispatchAt = game.time + (bigJobOn() ? 4 + rand() * 4 : game.heist || game.story ? 30 + rand() * 20 : 12 + rand() * 8);
 	if (game.wanted > before) { game.crimeFlash = 1.5; game.escape = 0; toast('수배 ' + '★'.repeat(game.wanted)); }
 	game.lastSeen = game.time; game.unseen = 0;
 }
 // seconds out of sight until the whole search is called off: every star goes at once. Story missions wait on it, so there it is a quarter.
 const LOSE = 20, loseTime = () => (7 + game.wanted * 3) * LOSE * (game.story ? .25 : 1) * (game.hiding ? .35 : 1) / (1 + (craft?.stealth || 0) * .6);
-const force = () => cops(game.wanted, isMobile, !!game.story);
+const bigJobOn = () => !!(game.heist?.big || trips?.hot); // a big mission: the police come at once and hit harder
+const force = () => cops(game.wanted, isMobile, !!game.story, bigJobOn());
 function updatePolice(dt) {
 	const F = game.force = force(), want = game.wanted ? army?.level ? Math.min(2, F.cars) : F.cars : 0; // the army needs the room
 	for (let i = cars.length - 1; i >= 0; i--) { const c = cars[i]; if (c.crewless && c.ai && c.pos.distanceTo(player.pos) > 60 && c.pos.distanceTo(camera.position) > 60) c.remove(); else if (c.police && game.wanted && (c.block || c.ai?.mode === 'chase') && !c.parked && c !== player.car && c.pos.distanceTo(player.pos) > (c.block ? 220 : 480) && c.pos.distanceTo(camera.position) > 200) c.remove(); } // empty police cars left behind, and those that are out of the hunt
@@ -3207,7 +3209,12 @@ const CRIMES = [
 ];
 function crimeShop(list) {
 	$('shopTitle').textContent = '뒷골목 브로커'; $('shopSub').textContent = '한 번에 큰돈. 대신 경찰이 쫓아옵니다. 죽으면 의뢰는 실패합니다.';
-	{ const b = document.createElement('button'); b.className = 'item'; b.innerHTML = `<span class="sw" style="background:#ffd23a"></span><span class="d"><strong>💼 대형 강도 계획 · 응애 중앙은행</strong><small>준비 3단계 후 본 작전 · 수배 5성</small></span><em>${fmt(fun?.bigJob().pay || 0)}</em>`; b.onclick = () => openShop('plan'); list.append(b); }
+	const head = t => { const h = document.createElement('div'); h.className = 'shopHead'; h.textContent = t; list.append(h); };
+	const big = (title, desc, pay, go, off) => { const b = document.createElement('button'); b.className = 'item'; b.innerHTML = `<span class="sw" style="background:#ff4a3a"></span><span class="d"><strong>${title}</strong><small>${desc}</small></span><em>${pay ? fmt(pay) : ''}</em>`; b.disabled = !!off; b.onclick = go; list.append(b); };
+	head('💀 대형 미션 · 매우 어려움 · 준비 없이 바로 시작');
+	{ const j = fun.bigJob(); big('💼 ' + j.title, j.desc, j.pay, () => { closeShop(); startHeist(j); }); }
+	for (const j of trips.contracts()) big(j.title, j.desc, j.pay, () => { closeShop(); j.go(); }, j.off);
+	head('일반 의뢰');
 	for (const c of CRIMES) {
 		const b = document.createElement('button'); b.className = 'item';
 		b.innerHTML = `<span class="sw" style="background:#d23cff"></span><span class="d"><strong>${c.title}</strong><small>${c.desc}</small></span><em>${fmt(c.pay)}</em>`;
@@ -3240,16 +3247,22 @@ function startHeist(c) {
 function endHeist(ok, msg, alone) { // alone: this player is out, the crew mates go on
 	const h = game.heist; if (!h) return;
 	const pay = Math.round(h.pay * crewJob.pay(h)); crewJob.ended(h, ok, alone);
-	if (ok) { if (!h.guest) fun?.heistDone(h); S.cash += pay; did('heist'); toast(`${h.title} 성공! +${fmt(pay)}`); sfxTone(880, .15, 'sine', .12); sfxTone(1320, .25, 'sine', .1); save(); }
+	if (ok) { S.cash += pay; did('heist'); toast(`${h.title} 성공! +${fmt(pay)}`); sfxTone(880, .15, 'sine', .12); sfxTone(1320, .25, 'sine', .1); save(); }
 	else toast(msg || '의뢰 실패');
 	game.heist = null; jobMarker.group.visible = false;
+}
+// police, soldiers or tanks still on the player's heels: nobody hands anything over like that in a big mission
+const COP_FREE = 60;
+function copsNear(r) {
+	const q = player.car ? player.car.pos : player.pos, by = o => Math.hypot(o.pos.x - q.x, o.pos.z - q.z) < r;
+	return !!game.wanted && (cars.some(c => c.police && c !== player.car && !c.wrecked && !c.parked && c.occ.length && by(c)) || npcs.some(n => n.cop && !n.cop.ems && !n.dead && !n.down && by(n)) || !!army?.units.some(u => u.kind === 'tank' && u.st === 'live' && by(u)));
 }
 function updateHeist(dt) {
 	const h = game.heist, p = player; h.t += dt; if (h.follow) { jobMarker.group.position.set(h.target.x, CURB, h.target.z); return ''; } // a crew mate has the load
 	const dist = Math.hypot(h.target.x - p.pos.x, h.target.z - p.pos.z);
 	const goHome = () => { h.step = 9; h.target = new V3(world.pois.crime.x, 0, world.pois.crime.z); h.goal = '아지트(보라색 표시)로 돌아오세요'; };
-	if (h.step === 9) { if (dist < (p.car ? 6 : 3)) endHeist(true); }
-	else if (h.bank) { if (h.cracked) { addWanted(Math.max(0, h.stars - game.wanted)); toast(`${h.bank.title} 금고를 열었습니다 · 도망치세요!`); goHome(); } }
+	if (h.step === 9) { if (dist < (p.car ? 6 : 3)) { if (h.big && copsNear(COP_FREE)) return '🚨 추격이 바로 뒤에 있어요 · 따돌리거나 쓰러뜨린 뒤 들어오세요'; endHeist(true); } }
+	else if (h.bank) { if (h.cracked) { addWanted(Math.max(0, (h.big ? MAX_STARS : h.stars) - game.wanted)); toast(h.big ? `${h.bank.title} 금고를 열었습니다 · 군대가 와요!` : `${h.bank.title} 금고를 열었습니다 · 도망치세요!`); goHome(); if (h.big) h.goal = `${COP_FREE}m 안의 추격을 모두 떼어내고 아지트로 돌아오세요`; } }
 	else if (h.id === 'jewel') {
 		if (dist < 4 && !p.car) {
 			if (h.hold === 0) { addWanted(Math.max(0, h.stars - game.wanted)); scare(p.pos, 50); toast('경보가 울렸습니다!'); h.goal = '금고를 터는 중… 자리를 지키세요'; }
@@ -3295,7 +3308,6 @@ function openShop(kind) {
 	if (kind === 'homes') { homesShop(list); biz.section(list); return; }
 	if (kind.startsWith('biz:')) { biz.shop(kind.slice(4), list); return; }
 	if (kind === 'clothes') { life.clothesShop(list); return; }
-	if (kind === 'plan') { fun.planShop(list); return; }
 	if (kind === 'arcade') {
 		$('shopTitle').textContent = '오락실 · 볼링장 & 스크린 골프'; $('shopSub').textContent = '한 판에 $20. 잘하면 상금이 나와요.';
 		for (const [k, nm, d] of [['bowl', '🎳 볼링 (3프레임)', `최고 ${S.bowlBest || 0}점`], ['golf', '⛳ 스크린 골프 (3홀)', S.golfBest ? `최고 ${S.golfBest}타` : '기록 없음']]) {
@@ -3677,7 +3689,7 @@ function updateHUD(dt) {
 	$('hp').style.width = S.health + '%'; $('hpv').textContent = Math.round(S.health);
 	$('armorBox').hidden = !S.vest;
 	if (S.vest) { const v = AR.VESTS[S.vest]; $('armorName').textContent = `방탄복 Lv.${S.vest}`; $('armorV').textContent = S.armor > 0 ? `${Math.ceil(S.armor)} / ${v.max}` : '파손'; $('armorBar').style.width = S.armor / v.max * 100 + '%'; }
-	if ($('needs')) $('needs').textContent = `🍙 ${Math.round(S.hunger ?? 100)} · ⚡ ${Math.round(S.energy ?? 100)} · ${WX[S.weather || 'clear'].name}`;
+	if ($('needs')) $('needs').textContent = `🍙 ${Math.round(S.hunger ?? 100)} · ⚡ ${Math.round(S.energy ?? 100)} · ${WX[S.weather || 'clear'].name}${seoul.on ? ' ' + seoul.temp() : ''}`;
 	$('hp').style.background = S.health < 30 ? 'linear-gradient(90deg,#d0533f,#e88a5a)' : '';
 	game.crimeFlash = Math.max(0, game.crimeFlash - dt);
 	$('stars').textContent = '★'.repeat(game.wanted) + '☆'.repeat(Math.max(0, MAX_STARS - game.wanted));
@@ -3900,7 +3912,7 @@ function endEvent(ok, msg, pay = 0) {
 function updateEvents(dt) {
 	if (window.eungaeOnline?.on && false) return;
 	const e = events.cur;
-	if (!e) { if (!game.heist && !game.wanted && !game.story && !trips?.xmas.racing && (events.t -= dt) <= 0) startEvent(); return ''; }
+	if (!e) { if (!game.heist && !game.wanted && !game.story && !trips?.xmas.racing && (events.t -= dt * seoul.busy()) <= 0) startEvent(); return ''; }
 	e.t -= dt;
 	if (e.kind === 'snatch') {
 		if (e.n.dead || e.n.down || e.n.pos.distanceTo(player.pos) < 1.6) return endEvent(true, '가방을 되찾았습니다', 5000 + ((rand() * 30) | 0) * 100), '';
@@ -5442,9 +5454,10 @@ function blockedWhy() { // things that would clash with a mode that moves you an
 }
 shared = createShared({ S, WX, online, isAdmin: () => !!S.admin, at: () => here() });
 const seasons = createSeasons({ S, shared });
+const seoul = createSeoul({ now: shared.now });
 const weather = createWeather({
 	S, scene, camera, toast, snd, boom: v => sfxBoom(v), player: () => player, isMobile, low: isLow, ultra: () => !!ultra?.on, photo, night: () => night.value, alert: sosAlert,
-	shared, season: () => seasons.id(), calm: () => tut.on, inside: () => !!game.inside, away: () => SP.inSpace(camera.position.x),
+	shared, seoul, season: () => seasons.id(), calm: () => tut.on, inside: () => !!game.inside, away: () => SP.inSpace(camera.position.x),
 	spot: k => { const [i, j] = TOWN_NODES[Math.floor(k * TOWN_NODES.length)]; return { x: RX[i], z: RZ[j] }; }, // online disasters start where most people are
 });
 const TOWN_CORNERS = NODES0.concat(CITYNODES.filter(([i, j]) => !HIGHWAYS.some(([h, line]) => line === (h ? RZ[j] : RX[i]))));
@@ -5461,7 +5474,7 @@ const ai = createAI({
 	horn: v => { if (snd.horn(v)) return; sfxTone(330, .3, 'square', .05 * v); sfxTone(415, .3, 'square', .045 * v); },
 	newHuman: look => { const n = new Human(look, 0, 0); LOD.lazyModel(n.model); return n; },
 });
-const rescue = createRescue({ disaster: () => weather.st.ev?.k,
+const rescue = createRescue({ disaster: () => weather.st.ev?.k, seoul,
 	game, cars, npcs, scene, camera, S, MO, AS, MD, rand, clamp, wrapA, isMobile, Car, player: () => player, ai: () => ai, placeNPC, humanLod, smoke, fireBlob, toast, glow: () => smokeTex,
 	newHuman: look => { const n = new Human(look, 0, 0); LOD.lazyModel(n.model); return n; }, inSpace: x => SP.inSpace(x), offshore: (x, z) => SW.offshore(x, z), hospital: () => world.pois.hospital, busy: () => !!(game.heist || game.story || events.cur || tut.on || game.race || trips?.busy),
 });
@@ -5581,7 +5594,7 @@ hookPhoneOnline();
 if (isMobile) RD.setCap(3); // bodies falling at the same time
 // feet of someone whose body is on the surface (a developer, here or on another screen) stay up there too; motion.js asks from .3 above
 MO.init({ step: (h, x, z, yaw, side, v) => { if (!treads) return; if (h === player?.model) player.hookT = game.time; const y = SW.footY(x, z, h.position.y + .3); if (h.position.y - y < .4) guarded('treads', () => treads.step(x, y, z, yaw, side, v, h.userData)); }, ground: (x, z, y) => { const g = Math.max(SW.footY(x, z, y), y > .5 ? carFloor(x, z, y) : -9); return g < SW.WATER_Y && y > SW.WATER_Y + .25 && SW.offshore(x, z, y) > 0 ? SW.WATER_Y : g; }, rest: SW.restY, wet: SW.inWater, solids: (x, z, r) => solidsNear(x, z, r + 1).flatMap(s => HS.partsOf(s) || s), cars: (x, z) => { const l = []; for (const c of cars) if (!c.V.bike && Math.abs(c.pos.x - x) < 5 && Math.abs(c.pos.z - z) < 5) l.push({ x: c.pos.x, y: c.pos.y, z: c.pos.z, c: Math.cos(c.a), s: Math.sin(c.a), w: c.V.W / 2, l: c.V.L / 2, h: c.V.H * .62 }); return l; } });
-window.__game = { get sky() { return [sky, stars]; }, puffs, seasons, get yearly() { return yearly; }, get army() { return army; }, get astra() { return astra; }, get shared() { return shared; }, headlights, headL, rescue, get gfx() { return gfx; }, get bullets() { return bullets; }, GP, weather, disasters, pool, DV, carSurface, setWeather, get biz() { return biz; }, HS, HB, occlusion, riders, boarding, bombs, dev, devCar, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, exitCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
+window.__game = { get sky() { return [sky, stars]; }, puffs, seasons, get yearly() { return yearly; }, get army() { return army; }, get astra() { return astra; }, get shared() { return shared; }, seoul, headlights, headL, rescue, get gfx() { return gfx; }, get bullets() { return bullets; }, GP, weather, disasters, pool, DV, carSurface, setWeather, get biz() { return biz; }, HS, HB, occlusion, riders, boarding, bombs, dev, devCar, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, exitCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
 Object.defineProperty(window.__game, 'cullChunks', { get: () => cullChunks });
 window.__game.ultra = () => ultra;
 Object.defineProperty(window.__game, 'continent', { get: () => continent }); window.__craftSpots = craftSpots; window.__life = () => life; window.__living = () => living; window.__fun = () => fun; window.__trips = () => trips;

@@ -455,16 +455,16 @@ export function createRescue(c) {
 	}
 	function* strayed(n) { const a = rand() * 6.28; yield* walk(n, [n.pos.x + Math.sin(a) * 60, n.pos.z + Math.cos(a) * 60], 1.4, 2, null, 40); }
 
-	// ================================================================ accidents that simply happen
+	// ================================================================ accidents that simply happen: more or fewer with the real hour and weather of Seoul
 	let stormy = null; // a disaster soon brings an accident with it
 	function ambient(dt) {
 		const ev = c.disaster?.() || null; if (ev !== stormy) { stormy = ev; if (['quake', 'tornado', 'typhoon', 'blizzard'].includes(ev)) nextT = Math.min(nextT, 40); }
 		if (!want() || scenes.length || game.inside || game.ride || game.wanted || c.busy() || c.inSpace(P().pos.x)) return;
-		if ((nextT -= dt / HOW_OFTEN[S.accidents || 'normal'][1]) > 0) return; nextT = accident(stormy === 'quake' ? 'fire' : undefined) ? 230 + rand() * 170 : 15;
+		if ((nextT -= dt * c.seoul.busy() / HOW_OFTEN[S.accidents || 'normal'][1]) > 0) return; nextT = accident(stormy === 'quake' ? 'fire' : undefined) ? 230 + rand() * 170 : 15;
 	}
 	// kind: 'crash' | 'fire' | undefined (either); near: metres from the player
 	function accident(kind, near = [50, 125]) {
-		const p = P().pos, burn = kind ? kind === 'fire' : rand() < .4;
+		const p = P().pos, burn = kind ? kind === 'fire' : rand() < c.seoul.fire();
 		const free = cars.filter(k => k.ai?.mode === 'traffic' && !k.police && !k.oneOff && !k.modeCar && !k.owned && !k.scene && !k.V.light && !k.V.bike && !k.V.ems && !k.wrecked && k !== P().car && seenBy(k.pos) > 60 && !inView(k.pos)); if (free.length < 2) return null;
 		const E = EDGES.filter(e => Math.abs(e.x1 - e.x0) + Math.abs(e.z1 - e.z0) > 44 && Math.hypot(clamp(p.x, e.x0, e.x1) - p.x, clamp(p.z, e.z0, e.z1) - p.z) < near[1]); if (!E.length) return null;
 		for (let i = 0; i < 40; i++) {
