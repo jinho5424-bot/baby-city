@@ -2,6 +2,7 @@
 // fuel goes off in the hot pipes. A handful of sprites, reused; nothing at all while no such car is near.
 // ctx: { scene, camera, tex, snd, cars(), player() }
 import * as THREE from 'three';
+const WHITE = new THREE.Color(2.4, 2.4, 2.4);
 export function createPipes(ctx) {
 	const pool = [], state = new WeakMap(), p = new THREE.Vector3(), back = new THREE.Vector3(); let i = 0;
 	function sprite() {
@@ -9,12 +10,13 @@ export function createPipes(ctx) {
 		return pool[i++ % pool.length];
 	}
 	function spurt(c, k) { // one crack: a blue root and an orange tongue behind every other pipe
-		const u = c.obj.userData, at = u.cabI.pipes, body = u.real; body.updateWorldMatrix(true, false); back.set(0, .12, -1).transformDirection(body.matrixWorld);
+		const u = c.obj.userData, at = u.pipesAt || u.cabI.pipes, body = u.body, F = u.flame; // F: the driver's own flame colour (carlooks.js)
+		 body.updateWorldMatrix(true, false); back.set(0, .12, -1).transformDirection(body.matrixWorld);
 		for (let j = 0; j < at.length; j++) {
 			if (at.length > 2 && (j + c.popN) % 2) continue;
 			for (let n = 0; n < 3; n++) {
 				const s = sprite(); p.set(...at[j]).applyMatrix4(body.matrixWorld); s.position.copy(p).addScaledVector(back, .06 + n * .13 * k); s.scale.setScalar((.30 - n * .05) * (.8 + Math.random() * .5) * k);
-				s.material.color.setRGB(...(n ? [2.2, 1.0 - n * .2, .25] : [.7, .9, 2.4])); s.material.rotation = Math.random() * 6; s.userData.life = s.userData.max = .05 + n * .022; s.userData.car = c; s.visible = true;
+				F ? s.material.color.copy(F).lerp(WHITE, n ? 0 : .35) : s.material.color.setRGB(...(n ? [2.2, 1.0 - n * .2, .25] : [.7, .9, 2.4])); s.material.rotation = Math.random() * 6; s.userData.life = s.userData.max = .05 + n * .022; s.userData.car = c; s.visible = true;
 			}
 		}
 	}
@@ -23,7 +25,7 @@ export function createPipes(ctx) {
 			for (const s of pool) if (s.visible) { const u = s.userData; u.life -= dt; if (u.life <= 0) { s.visible = false; continue; } s.material.opacity = u.life / u.max; s.position.x += u.car.vel.x * dt; s.position.z += u.car.vel.y * dt; }
 			const me = ctx.player()?.car;
 			for (const c of ctx.cars()) {
-				if (!c.V.pops || c.wrecked || !c.obj.userData.cabI?.pipes || !c.driver && c !== me) continue;
+				if (!(c.V.pops && c.obj.userData.cabI?.pipes || c.obj.userData.pipesAt) || c.wrecked || !c.driver && c !== me) continue;
 				let q = state.get(c); if (!q) state.set(c, q = { th: 0, g: 0, left: 0, t: 0, rest: 0 });
 				const th = c === me ? Math.max(0, c.throttle || 0) : c.thr || 0, v = Math.abs(c.vf), g = c.gearN || 0, near = c === me || c.pos.distanceToSquared(ctx.camera.position) < 2500; q.rest -= dt;
 				const lift = q.th > .6 && th < .2 && v > 14, up = g > q.g && v > c.V.speed * .28 && th > .6; q.g = g;

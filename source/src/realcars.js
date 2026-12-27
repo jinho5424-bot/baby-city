@@ -10,6 +10,7 @@ import { load } from './assets.js';
 import { lazy, lazyModel } from './perf.js';
 import * as BIKES from './realbikes.js';
 import * as TRUCKS from './realtrucks.js';
+import { place } from './carlooks.js';
 import INDEX from './carindex.json';
 import PALETTE from './carpalette.json';
 
@@ -68,7 +69,8 @@ export function geometries(file) {
 				 M = o.matrixWorld, P = g.attributes.position, pos = new Float32Array(P.count * 3), v = new THREE.Vector3();
 			for (let i = 0; i < P.count; i++) v.fromBufferAttribute(P, i).applyMatrix4(M).toArray(pos, i * 3); // plain metres, so parts can be dented
 			g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.computeBoundingSphere(); g.computeBoundingBox();
-			out[(gl.parser.json.nodes[gl.parser.associations.get(o)?.nodes]?.name || o.name)] = g;
+			const name = gl.parser.json.nodes[gl.parser.associations.get(o)?.nodes]?.name || o.name, door = name === 'door.paint' && INDEX[file.replace('_hi', '')]?.door; out[name] = g;
+			if (door) place(g, new THREE.Matrix4().makeTranslation(...door)); // painted patterns run on over the door
 		});
 		return out;
 	}));
@@ -153,7 +155,7 @@ function swap(g, G) {
 	if (u.far) g.remove(u.far);
 	g.add(far); u.far = far; u.isFar = false; u.body.visible = true; for (const w of u.wheels) w.pivot.visible = true;
 	u.real = real; u.parts = parts; u.near = near; u.level = 'mid'; u.paintRef = parts.paint; u.lod = lod;
-	u.cabG = G; u.cabI = I; // cabin.js measures the windscreen and dashboard from these
+	u.plateMat = pm; u.cabG = G; u.cabI = I; // cabin.js measures the windscreen and dashboard from these
 	u.onReal?.();
 	if (u.show) lod(g, false); // showroom cars are always seen from close by
 }
@@ -245,6 +247,8 @@ function fitRoof(u, I, real) {
 // ---------------------------------------------------------------- body kits, fitted to the measured outline of each model (fit in carindex.json)
 const heightAt = (F, z) => { const t = (z - F.z0) / .05, i = Math.max(0, Math.min(F.top.length - 2, Math.floor(t))), a = F.top[i] ?? 0, b = F.top[i + 1] ?? a; return a + (b - a) * Math.min(1, Math.max(0, t - i)); };
 const minOf = a => Math.min(...a.filter(v => v != null)), maxOf = a => Math.max(...a.filter(v => v != null));
+// where the tailpipes of a tuned exhaust end, for its flames
+MD.kitFit.pipes = (V, kit) => { const F = usable(V) && INDEX[V.real]?.fit; if (!F) return null; const ry = Math.max(.2, F.bottom[1]), z = minOf(F.rear) - .02; return (kit.exhaust === 2 ? [-.42, -.31, .31, .42] : [-.36, .36]).map(x => [x * V.W / 1.86, ry + .035, z]); };
 export function kitParts(V, kit) {
 	const I = INDEX[V.real], F = I.fit, p = new Parts(), W = V.W, half = Math.max(F.width / 2, F.side);
 	const rearZ = minOf(F.rear), frontZ = maxOf(F.front), zf = I.wF[2], zr = I.wR[2], r = I.wF[1];

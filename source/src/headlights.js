@@ -48,7 +48,7 @@ export function createHeadlights({ light, target, night, camera }) {
 			}
 			dir.copy(camera.position).sub(c.pos).normalize(); at.set(Math.sin(c.a), 0, Math.cos(c.a));
 			const face = THREE.MathUtils.smoothstep(dir.dot(at), .1, .95), m = u.flares[0].material;
-			m.color.set(b.color).multiplyScalar(2.5 * b.shine); m.opacity = face * (.3 + .7 * night.value);
+			m.color.set(u.lampCol || b.color).multiplyScalar(2.5 * b.shine); m.opacity = face * (.3 + .7 * night.value);
 			for (const o of u.flares) { o.visible = face > .01; o.scale.setScalar(b.flare * (.5 + .5 * face) * (c.V.light ? .5 : 1)); }
 		},
 		next: c => c.lamp = (state(c, true) + 1) % LAMPS.length,
@@ -60,7 +60,7 @@ export function createHeadlights({ light, target, night, camera }) {
 			f.set(Math.sin(c.a) * Math.cos(tilt), Math.sin(tilt), Math.cos(c.a) * Math.cos(tilt));
 			light.position.copy(c.pos).addScaledVector(f, c.V.L / 2); light.position.y += b.lift + Math.sin(c.wh || 0) * c.V.wb / 2;
 			target.position.copy(light.position).addScaledVector(f, 30); target.position.y -= 30 * b.drop;
-			light.color.set(b.color); light.distance = b.reach; light.angle = b.angle; light.penumbra = b.soft; light.decay = b.fall;
+			light.color.set(c.obj.userData.lampCol || b.color); light.distance = b.reach; light.angle = b.angle; light.penumbra = b.soft; light.decay = b.fall;
 			light.intensity = b.power * (c.V.light ? .5 : 1); // the small lamp of a bicycle or e-scooter
 		},
 	};

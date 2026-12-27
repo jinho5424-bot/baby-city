@@ -77,6 +77,7 @@ import { createUltra } from './ultra/index.js';
 import { createCabin } from './cabin.js';
 import { createPipes } from './pipes.js';
 import * as TU from './tuning.js';
+import * as CL from './carlooks.js';
 import { patchSky, updateSky as updateSkyFx, moonPhase } from './skyfx.js';
 import { initOffline } from './offline.js';
 import { fastAO, finalGrade, createFpsMeter, soundBloom } from './post.js';
@@ -137,7 +138,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.75.0 「군대 총출동」';
+const GAME_VERSION = 'v2.76.0 「세상에 하나뿐인 내 차」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -974,7 +975,7 @@ class Car {
 	sync(dt = 0) {
 		const o = this.obj, u = o.userData;
 		o.position.copy(this.pos); o.rotation.set(-(this.tilt || 0), this.a, 0, 'YXZ'); if (this.wh) WH.raise(o, this.a, this.wh, this.tilt || 0);
-		u.body.rotation.set(this.pitch, 0, this.roll); if (!this.V.bike) u.body.position.y = this.sus?.y || 0;
+		u.body.rotation.set(this.pitch, 0, this.roll); if (!this.V.bike) u.body.position.y = (this.sus?.y || 0) - (u.low || 0);
 		if (this.V.bike) { u.body.rotation.z = this.roll; for (const w of u.wheels) w.pivot.parent === o && (w.pivot.rotation.z = this.roll); }
 		u.move?.(this, dt);
 		for (const w of u.wheels) {
@@ -1290,24 +1291,8 @@ function applyTune(c) {
 	if (c.ownIdx == null) return;
 	const mods = S.carMods?.[c.ownIdx];
 	c.V = TU.tunedV(c.type, mods);
-	if (mods?.color) { const from = c.paintMat || c.obj.userData.bodyMat, to = MD.paint(mods.color); c.obj.traverse(o => { if (o.isMesh && o.material === from) o.material = to; }); c.paintMat = to; c.obj.userData.bodyMat = to; }
-	applyKit(c);
-	c.obj.userData.onReal = () => applyKit(c);
-}
-// body kit parts, wide track and window tint from S.carMods[idx].kit
-function applyKit(c) {
-	const u = c.obj.userData, kit = S.carMods?.[c.ownIdx]?.kit || {};
-	if (u.kitG) { u.kitG.removeFromParent(); u.kitG = null; }
-	const g = MD.buildKit(c.type, kit, c.paintMat || u.bodyMat);
-	if (g) { u.body.add(g); u.kitG = g; }
-	u.kitKey = JSON.stringify(kit);
-	for (const w of u.wheels) { w.x0 ??= w.pivot.position.x; w.pivot.position.x = w.x0 + (kit.wide ? Math.sign(w.x0) * MD.WIDE_TRACK : 0); }
-	const glass = MD.mats().glass;
-	u.body.traverse(o => {
-		if (!o.isMesh) return;
-		o.userData.glass0 ??= (o.material === glass || (o.material.transparent && /glass|window/i.test(o.material.name || ''))) ? o.material : null;
-		if (o.userData.glass0) o.material = MD.tinted(o.userData.glass0, kit.tint | 0);
-	});
+	const put = () => { CL.dress(c.obj, c.V, mods); c.paintMat = c.obj.userData.bodyMat; }; put();
+	c.obj.userData.onReal = put; // the detailed model comes later than the stand-in
 }
 function tuneShop(list) {
 	const c = player.car;
@@ -1316,22 +1301,21 @@ function tuneShop(list) {
 		list, S, car: c, fmt, toast, save, title: (t, sub) => { $('shopTitle').textContent = t; $('shopSub').textContent = sub; }, click: f => sfxTone(f, .12, 'sawtooth', .06), apply: () => applyTune(c),
 		refresh: top => { const y = top ? 0 : $('shopList').scrollTop; openShop('tune'); $('shopList').scrollTop = y; },
 		repair: l => { if (c.health < 100 || fxi.isWorn(c)) { const b = document.createElement('button'); b.className = 'item'; b.innerHTML = `<span class="sw" style="background:#7fe0a0"></span><span class="d"><strong>수리</strong><small>차체 ${Math.round(c.health)}%</small></span><em>${fmt(150)}</em>`; b.disabled = S.cash < 150; b.onclick = () => { S.cash -= 150; c.health = 100; c.damage = 0; fxi.fix(c); toast('수리 완료'); save(); openShop('tune'); }; l.append(b); } },
-		looks: { kit: { name: '바디', draw: q => kitTab(c, q) }, paint: { name: '색', draw: q => paintTab(c, q) } },
+		paints: PAINTS, repainted: () => { if (game.wanted && game.wanted <= 3) { game.wanted = 0; game.heat = 0; return true; } }, side: v => { $('shop').classList.toggle('tnSide', v); orbit.idle = 0; },
 	});
 }
-function kitTab(c, { m, row, btn, pay }) {
-	m.kit ||= {}; const hyperBody = MD.VEHICLES[c.type].low || (MD.VEHICLES[c.type].model || c.type) === 'hyper';
-	if (c.V.bike) { row('오토바이', '', '오토바이에는 바디 파츠가 없어요. 색은 바꿀 수 있어요.'); return; }
-	for (const id in MD.KIT) {
-		const K = MD.KIT[id]; if (K.noHyper && (hyperBody || c.V.real === 'pickup') || id === 'spoiler' && c.V.ownWing) continue;
-		const cur = m.kit[id] | 0, r = row(K.name, K.opts[cur][0], '');
-		K.opts.forEach(([nm, price], i) => { const on = i === cur; btn(r, `<b>${nm}</b><small>${MD.perfText(K.opts[i][2])}</small><em>${on ? '장착 중' : price ? fmt(price) : '무료'}</em>`, on || S.cash >= price, () => { if (!on) pay(price, () => { if (i) m.kit[id] = i; else delete m.kit[id]; }, `${K.name}: ${nm}${i ? ' 장착' : '으로 되돌림'}`); }, on ? 'on' : ''); });
-	}
+// while the looks are chosen the car stands next to the list: the camera goes round it, a drag turns it
+const orbit = { yaw: Math.PI * .82, high: .28, drag: null, idle: 0 };
+function orbitCar(dt) {
+	const c = player.car; if (!c || !$('shop').classList.contains('tnSide')) return; if (orbit.drag == null && (orbit.idle += dt) > 1.5) orbit.yaw += dt * .22;
+	const a = c.a + orbit.yaw, piv = c.pos.clone().add(new V3(0, .75, 0)), dir = new V3(Math.sin(a) * Math.cos(orbit.high), Math.sin(orbit.high), Math.cos(a) * Math.cos(orbit.high)), far = c.V.L * 1.45, d = raySolids(piv, dir, far);
+	camera.position.copy(piv).addScaledVector(dir, Math.max(c.V.L * .62, Math.min(far, d - .25))); const w = innerWidth > innerHeight ? .5 : 0, h = Math.tan(camera.fov * Math.PI / 360) * camera.position.distanceTo(piv);
+	camera.lookAt(piv.add(new V3(Math.cos(a), 0, -Math.sin(a)).multiplyScalar(h * camera.aspect * w)).add(new V3(0, w ? 0 : -h * .5, 0))); player.vm.group.visible = false; camState.pos.copy(camera.position); camState.snap = true; // the car sits in the free half of the screen
 }
-function paintTab(c, { m, row, btn, pay }) {
-	const r = row('전체 도색', fmt(2000), '별 3개까지는 색을 바꾸면 수배가 풀려요');
-	for (const [col, nm] of PAINTS) btn(r, `<i class="tnSw" style="background:${col}"></i><b>${nm}</b>${m.color === col ? '<em>현재</em>' : ''}`, m.color === col || S.cash >= 2000, () => { if (m.color === col) return; const free = game.wanted && game.wanted <= 3; pay(2000, () => { m.color = col; }, `${nm} 도색 완료${free ? ' · 차가 달라져서 수배가 풀렸습니다' : ''}`); if (free) { game.wanted = 0; game.heat = 0; } }, m.color === col ? 'on' : '');
-}
+{ const el = $('shop'), on = e => e.target === el && el.classList.contains('tnSide');
+	el.addEventListener('pointerdown', e => { if (on(e)) orbit.drag = [e.clientX, e.clientY]; });
+	addEventListener('pointermove', e => { if (!orbit.drag) return; orbit.yaw -= (e.clientX - orbit.drag[0]) * .009; orbit.high = clamp(orbit.high + (e.clientY - orbit.drag[1]) * .005, .04, 1.1); orbit.drag = [e.clientX, e.clientY]; orbit.idle = 0; });
+	for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { orbit.drag = null; }); }
 
 
 // ---------------------------------------------------------------- legal jobs (phone 일자리 app)
@@ -2092,9 +2076,9 @@ function updatePlayerCar(dt) {
 	document.querySelectorAll('#gears button').forEach(b => b.classList.toggle('on', b.dataset.key === 'g_' + c.gear.toLowerCase()));
 	// drift smoke + score
 	if (c.drift && Math.abs(c.vf) > 6) {
-		if (rand() < dt * 30) { const back = c.pos.clone().add(new V3(-Math.sin(c.a) * c.V.L * .4, .3, -Math.cos(c.a) * c.V.L * .4)); smoke(back, 0xdddddd, 1.4, 1.6); }
+		if (rand() < dt * 30) { const back = c.pos.clone().add(new V3(-Math.sin(c.a) * c.V.L * .4, .3, -Math.cos(c.a) * c.V.L * .4)); smoke(back, CL.smokeOf(c), 1.4, 1.6); }
 		game.driftPts = (game.driftPts || 0) + Math.abs(c.slip || 0) * Math.min(60, Math.abs(c.vf)) * dt * 10;
-	} else if (c.slideNow > .55 && c.real && !c.V.bike) { if (rand() < dt * 14) smoke(c.pos.clone().add(new V3(-Math.sin(c.a) * c.V.L * .35, .25, -Math.cos(c.a) * c.V.L * .35)), 0xd4d4d4, .9, 1); }
+	} else if (c.slideNow > .55 && c.real && !c.V.bike) { if (rand() < dt * 14) smoke(c.pos.clone().add(new V3(-Math.sin(c.a) * c.V.L * .35, .25, -Math.cos(c.a) * c.V.L * .35)), CL.smokeOf(c), .9, 1); }
 	else if (c.real && c.rough > .01 && Math.abs(c.vf) > 9 && rand() < dt * 10) smoke(c.pos.clone().add(new V3(-Math.sin(c.a) * c.V.L * .45, .25, -Math.cos(c.a) * c.V.L * .45)), 0xa08a66, 1.3, 1.3); // dust
 	if (!c.drift && game.driftPts > 0) {
 		if (game.driftPts > 60) { const bonus = Math.round(game.driftPts); S.cash += bonus; did('drift', bonus); toast(`드리프트 ${Math.round(game.driftPts)}점 · 보너스 ${fmt(bonus)}`); }
@@ -3189,7 +3173,7 @@ function sleep() {
 function openShop(kind) {
 	uiOpen = 'shop'; document.exitPointerLock?.();
 	$('shop').hidden = false;
-	const list = $('shopList'); list.replaceChildren();
+	const list = $('shopList'); list.replaceChildren(); if (kind !== 'tune') $('shop').classList.remove('tnSide');
 	if (living?.shop(kind, list)) return;
 	if (kind === 'air') { hangarShop({ $, list, S, fmt, toast, save, craft, type: hangarAt, go: t => { hangarAt = t; openShop('air'); }, chime: () => sfxTone(620, .12, 'sawtooth', .05) }); return; }
 	if (kind === 'crime') { crimeShop(list); return; }
@@ -3252,7 +3236,7 @@ function openShop(kind) {
 		if (!any) { const p = document.createElement('div'); p.className = 'shopHead'; p.style.opacity = .7; p.textContent = '총을 먼저 사면 파츠를 달 수 있습니다'; list.append(p); }
 	}
 }
-function closeShop() { $('shop').hidden = true; uiOpen = null; lockPointer(); }
+function closeShop() { $('shop').hidden = true; $('shop').classList.remove('tnSide'); uiOpen = null; lockPointer(); }
 function spawnOwned(type, idx, announce) {
 	const gr = [...GARAGES].reverse().find(g => S.garages?.includes(g.id)), V = MD.VEHICLES[type], L = world.pois.dealerLot, spots = [];
 	if (gr) for (let k = 0; k < 6; k++) spots.push([gr.x + 2 + k * 5.6, gr.z + 1.6, Math.PI / 2]); // parallel-parked along the curb in front of the garage
@@ -4662,7 +4646,8 @@ function drawFrame(now, raw) {
 	pressed.clear(); mouse.clicked = false;
 	devOverlay();
 	showSelfName(); names.place(true);
-	CU.put(player.model, fitting.text(), superDev(), now / 1000, AS); if (uiOpen === 'shop') fitting.draw(now / 1000);
+	CU.put(player.model, fitting.text(), superDev(), now / 1000, AS); if (uiOpen === 'shop') { fitting.draw(now / 1000); orbitCar(dt); }
+	CL.time.value = uiOpen === 'shop' ? now / 1000 % 1000 : game.time % 1000; CL.dusk.value = night.value;
 	guarded('astrapeView', () => astra.frame(uiOpen && !live ? 0 : dt, !!uiOpen));
 	render(dt);
 }

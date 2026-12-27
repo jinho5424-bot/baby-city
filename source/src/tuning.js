@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import * as MD from './models.js';
 import { stepCar, specOf } from './drive.js';
+import * as CL from './carlooks.js';
 
 // prices climb ~1.6x per stage
 const stages = (names, p0, n = names.length, by = 1.6) => ({ lv: ['순정', ...names], price: [0, ...Array.from({ length: n }, (_, k) => Math.round(p0 * Math.pow(by, k) / 500) * 500)] });
@@ -71,8 +72,8 @@ export function bench(type, m) {
 	if (seen.size > 400) seen.clear(); seen.set(key, r); return r;
 }
 
-// ---------------------------------------------------------------- the screen. x: { list, title(t, sub), S, car, fmt, toast, save, refresh(), apply(), click(f), repair(list) , looks: { tab: draw(list) } }
-const TABS = [['power', '엔진'], ['grip', '주행'], ['stop', '제동·방탄'], ['set', '세팅']];
+// ---------------------------------------------------------------- the screen. x: { list, title(t, sub), S, car, fmt, toast, save, refresh(), apply(), click(f), repair(list), paints: [[colour, name]], repainted(): true when that shook off the police, side(on): the car next to the list }
+const TABS = [['power', '엔진'], ['grip', '주행'], ['stop', '제동·방탄'], ['set', '세팅'], ['paint', '색'], ['rims', '휠·자세'], ['kit', '바디'], ['glow', '불빛']], LOOKS = { paint: paintTab, rims: rimsTab, kit: kitTab, glow: glowTab };
 const n1 = v => v == null ? '–' : v.toFixed(1), FACTS = [['top', '최고속도', v => Math.round(v), 'km/h', 1], ['t100', '0→100', n1, '초', -1], ['t400', '400m', n1, '초', -1], ['stop', '100→0', n1, 'm', -1], ['g', '접지', v => v.toFixed(2), 'g', 1], ['hp', '힘', v => Math.round(v).toLocaleString(), '마력', 1], ['armor', '방탄', v => Math.round(v * 100), '%', 1]];
 let tab = 'power';
 const el = (tag, cls, html = '') => { const e = document.createElement(tag); if (cls) e.className = cls; e.innerHTML = html; return e; };
@@ -84,14 +85,14 @@ function gain(a, b) {
 export function tuneScreen(x) {
 	const { list, S, car, fmt } = x, m = (S.carMods ||= {})[car.ownIdx] ||= {}, now = bench(car.type, m), bike = car.V.bike, stock = bench(car.type, null);
 	x.title('정비소 · 튜닝', car.V.name);
-	const top = el('div', 'tnTop'); top.append(el('div', 'tnFacts', FACTS.map(([k, nm, f, unit, up]) => { const v = now[k], d = stock[k] == null || v == null ? 0 : (v - stock[k]) * up; return bike && ['t100', 't400', 'stop'].includes(k) ? '' : `<span><small>${nm}</small><b class="${d > 1e-3 ? 'up' : d < -1e-3 ? 'dn' : ''}">${v == null ? '–' : f(v)}<u>${unit}</u></b></span>`; }).join('')));
-	const T = [...TABS, ...Object.entries(x.looks || {}).map(([k, q]) => [k, q.name])]; if (!T.some(q => q[0] === tab)) tab = 'power';
-	const bar = el('div', 'tnTabs'); for (const [k, nm] of T) { const b = el('button', k === tab ? 'on' : '', nm); b.onclick = () => { tab = k; x.refresh(true); }; bar.append(b); } top.append(bar); list.append(top);
+	const top = el('div', 'tnTop'); if (!LOOKS[tab]) top.append(el('div', 'tnFacts', FACTS.map(([k, nm, f, unit, up]) => { const v = now[k], d = stock[k] == null || v == null ? 0 : (v - stock[k]) * up; return bike && ['t100', 't400', 'stop'].includes(k) ? '' : `<span><small>${nm}</small><b class="${d > 1e-3 ? 'up' : d < -1e-3 ? 'dn' : ''}">${v == null ? '–' : f(v)}<u>${unit}</u></b></span>`; }).join('')));
+	x.side(!!LOOKS[tab]);
+	const bar = el('div', 'tnTabs'); for (const [k, nm] of TABS) { const b = el('button', k === tab ? 'on' : '', nm); b.onclick = () => { tab = k; x.refresh(true); }; bar.append(b); } top.append(bar); list.append(top);
 	x.repair?.(list);
 	const pay = (p, act, msg) => { if (S.cash < p) return x.toast('현금이 부족해요'); S.cash -= p; act(); x.apply(); x.click(520); x.toast(msg); x.save(); x.refresh(); };
 	const row = (name, right, body, cls = '') => { const r = el('div', 'tnRow ' + cls, `<div class="tnHead"><strong>${name}</strong><span>${right}</span></div>`); if (body) r.append(el('small', '', body)); list.append(r); return r; };
 	const btn = (r, html, ok, act, cls = '') => { const b = el('button', cls, html); b.disabled = !ok; b.onclick = act; (r.querySelector('.tnBtns') || r.appendChild(el('div', 'tnBtns'))).append(b); return b; };
-	if (x.looks?.[tab]) { x.looks[tab].draw({ list, m, row, btn, pay, el }); return; }
+	if (LOOKS[tab]) { LOOKS[tab]({ ...x, m, L: m.look ||= {}, bike, row, btn, pay }); return; }
 	if (tab === 'set') {
 		list.append(el('p', 'tnNote', '공짜예요. 옮기면 바로 바뀌어요.'));
 		for (const [id, nm, a, b] of SETUP) {
@@ -113,5 +114,56 @@ export function tuneScreen(x) {
 		if (max) { r.classList.add('max'); continue; }
 		btn(r, `<b>${P.lv[nx]}</b><span class="tnGain">${gain(now, bench(car.type, { ...m, [P.id]: nx }))}</span><em>${fmt(P.price[nx])}</em>`, S.cash >= P.price[nx], () => pay(P.price[nx], () => { m[P.id] = nx; }, `${P.name}: ${P.lv[nx]} 장착`));
 		if (n - cur > 1) { const all = P.price.slice(nx).reduce((a, b) => a + b, 0); btn(r, `<b>끝까지</b><span class="tnGain">${gain(now, bench(car.type, { ...m, [P.id]: n }))}</span><em>${fmt(all)}</em>`, S.cash >= all, () => pay(all, () => { m[P.id] = n; }, `${P.name}: 끝까지 올렸어요`)); }
+	}
+}
+
+// ---------------------------------------------------------------- the four tabs for the looks (carlooks.js draws them)
+const DYES = [['#c4c8ce', '실버'], ['#101114', '블랙'], ['#f2f2f0', '화이트'], ['#c9a14a', '골드'], ['#b3121a', '레드'], ['#1f4fa8', '블루'], ['#2f9e55', '그린'], ['#ffb000', '옐로'], ['#e83e8c', '핑크'], ['#7a2fd0', '퍼플']], LIGHTS = [['#ffffff', '화이트'], ['#2aa8ff', '블루'], ['#22e0d0', '민트'], ['#3dff6e', '그린'], ['#ffd23a', '옐로'], ['#ff7a1e', '오렌지'], ['#ff2a2a', '레드'], ['#ff3ca0', '핑크'], ['#9b4dff', '퍼플']];
+// a choice out of a list, kept as its place in the list
+function kinds(q, name, list, id, note = '') {
+	const cur = q.L[id] | 0, r = q.row(name, list[cur]?.[0] || '', note);
+	list.forEach(([nm, price, about], i) => { const on = i === cur; q.btn(r, `<b>${nm}</b><em>${on ? '사용 중' : price ? q.fmt(price) : '무료'}</em>${about ? `<small>${about}</small>` : ''}`, on || q.S.cash >= price, () => { if (!on) q.pay(price, () => { if (i) q.L[id] = i; else delete q.L[id]; }, `${name}: ${nm}`); }, on ? 'on' : ''); });
+	return r;
+}
+// a colour: ready ones at a tap, or any other from the device's own picker, which costs nothing until it is put on
+function dye(q, name, list, price, now, put, note = '', none = null) {
+	const r = q.row(name, `${now ? `<i class="tnSw" style="background:${now}"></i>` : none || ''}${q.fmt(price)}`, note), w = el('div', 'tnDyes'), has = q.S.cash >= price, go = (c, nm) => q.pay(price, () => put(c), `${name}: ${nm}`);
+	for (const [c, nm] of list) { const b = el('button', c === now ? 'on' : ''); b.style.background = c; b.title = nm; b.setAttribute('aria-label', nm); b.disabled = !has; b.onclick = () => { if (c !== now) go(c, nm); }; w.append(b); }
+	const pick = el('input'); pick.type = 'color'; pick.value = now || '#ff5a1e'; pick.setAttribute('aria-label', name + ' 직접 고르기'); w.append(pick); r.append(w);
+	const own = q.btn(r, `<i class="tnSw" style="background:${pick.value}"></i><b>직접 고른 색으로</b><em>${q.fmt(price)}</em>`, has, () => go(pick.value.toLowerCase(), '직접 고른 색'), 'wide'); own.hidden = true;
+	pick.oninput = () => { own.hidden = false; own.querySelector('i').style.background = pick.value; };
+	if (none && now) q.btn(r, `<b>${none}</b><em>무료</em>`, true, () => q.pay(0, () => put(null), `${name}: ${none}`), 'wide');
+}
+const keep = (L, id) => c => { if (c) L[id] = c; else delete L[id]; };
+function paintTab(q) {
+	const { m, L, bike } = q;
+	dye(q, '차체 색', q.paints, 2000, m.color, c => { m.color = c; if (q.repainted()) setTimeout(() => q.toast('차가 달라져서 수배가 풀렸어요'), 900); }, '별 3개까지는 색을 바꾸면 수배가 풀려요');
+	kinds(q, '마감', CL.FINISH, 'fin'); if (!bike) kinds(q, '무늬', CL.PATTERN, 'pat');
+	if (L.pat || L.fin === 7) dye(q, '두 번째 색', [...DYES.slice(1), ['#ff6a00', '오렌지']], 1000, L.c2 || '#f2f2f0', keep(L, 'c2'), '무늬와 카멜레온에 쓰여요');
+}
+function rimsTab(q) {
+	const { L, bike } = q; if (bike) { q.row('오토바이', '', '휠과 자세는 자동차만 바꿀 수 있어요'); return; }
+	kinds(q, '휠', CL.RIMS, 'rim'); if (L.rim) dye(q, '휠 색', DYES, 1000, L.rc || '#c4c8ce', keep(L, 'rc'));
+	dye(q, '캘리퍼 색', [...DYES.slice(3), ['#ff6a00', '오렌지'], ['#101114', '블랙']], 1000, L.cc, keep(L, 'cc'), '휠 사이로 보이는 브레이크', '순정으로');
+	const v = L.low | 0, r = q.row('차 높이', v ? `${v}단계 낮춤` : '순정', '공짜예요. 낮출수록 바퀴도 살짝 누워요'), s = el('input'); Object.assign(s, { type: 'range', min: 0, max: 5, step: 1, value: v }); s.setAttribute('aria-label', '차 높이'); r.append(s, el('div', 'tnEnds', '<small>순정</small><small>바닥에 붙게</small>'));
+	s.oninput = () => { L.low = +s.value; q.apply(); r.querySelector('.tnHead span').textContent = L.low ? `${L.low}단계 낮춤` : '순정'; }; s.onchange = () => { if (!L.low) delete L.low; q.save(); };
+}
+function kitTab(q) {
+	const { m, car: c, bike } = q; if (bike) { q.row('오토바이', '', '오토바이에는 바디 파츠가 없어요'); return; }
+	m.kit ||= {}; const V = MD.VEHICLES[c.type], hyper = V.low || (V.model || c.type) === 'hyper';
+	for (const id in MD.KIT) {
+		const K = MD.KIT[id]; if (id === 'glow' || K.noHyper && (hyper || V.real === 'pickup') || id === 'spoiler' && V.ownWing) continue; // the light under the car has a tab of its own
+		const cur = m.kit[id] | 0, r = q.row(K.name, K.opts[cur][0], '');
+		K.opts.forEach(([nm, price], i) => { const on = i === cur; q.btn(r, `<b>${nm}</b><em>${on ? '장착 중' : price ? q.fmt(price) : '무료'}</em><small>${MD.perfText(K.opts[i][2])}</small>`, on || q.S.cash >= price, () => { if (!on) q.pay(price, () => { if (i) m.kit[id] = i; else delete m.kit[id]; }, `${K.name}: ${nm}${i ? ' 장착' : '으로 되돌림'}`); }, on ? 'on' : ''); });
+	}
+}
+function glowTab(q) {
+	const { m, L, bike, car: c } = q;
+	if (!bike) { const old = m.kit?.glow; kinds(q, '차 밑 네온', CL.NEON, 'nm', old && !L.nm ? '지금은 예전 네온이 켜져 있어요. 새로 고르면 바뀌어요' : ''); if (L.nm && L.nm !== 3) dye(q, '네온 색', LIGHTS, 1000, L.nc || '#2aa8ff', keep(L, 'nc')); }
+	dye(q, '전조등 색', LIGHTS, 1000, L.lamp, keep(L, 'lamp'), '길에 비치는 빛까지 바뀌어요', '순정으로');
+	if (!bike) { dye(q, '머플러 불꽃', LIGHTS, 3000, L.flame, keep(L, 'flame'), '가속하다 발을 떼면 머플러에서 이 색 불꽃이 튀어요', '끄기'); dye(q, '타이어 연기', [...LIGHTS.slice(1), ['#2b2b2b', '블랙']], 2000, L.smoke, keep(L, 'smoke'), '드리프트할 때 나는 연기', '순정으로'); }
+	if (c.obj.userData.plateMat) {
+		const r = q.row('번호판', L.plate || '순정', '8글자까지, 한글과 영어, 숫자'), i = el('input', 'tnText'); i.type = 'text'; i.maxLength = 8; i.value = L.plate || ''; i.placeholder = '예: 응애 1004'; i.setAttribute('aria-label', '번호판 글자'); for (const t of ['keydown', 'keyup']) i.addEventListener(t, e => e.stopPropagation()); r.append(i);
+		q.btn(r, `<b>이 번호판 달기</b><em>${q.fmt(5000)}</em>`, q.S.cash >= 5000, () => { const t = CL.cleanPlate(i.value); if (!t) return q.toast('글자를 먼저 적어 주세요'); q.pay(5000, () => { L.plate = t; }, `번호판: ${t}`); }); if (L.plate) q.btn(r, '<b>순정으로</b><em>무료</em>', true, () => q.pay(0, () => { delete L.plate; }, '번호판: 순정'));
 	}
 }
