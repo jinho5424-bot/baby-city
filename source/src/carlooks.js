@@ -188,3 +188,15 @@ export function dress(g, V, m = {}) {
 }
 function tailpipes(V, kit) { const f = MD.kitFit.pipes?.(V, kit); return f || (kit.exhaust === 2 ? [-.42, -.31, .31, .42] : [-.36, .36]).map(x => [x * V.W / 1.86, .3, -V.L / 2 - .02]); }
 export const smokeOf = c => c.obj.userData.smokeCol ?? 0xdddddd;
+
+// ---------------------------------------------------------------- how a car looks, in a few letters for other players: numbers in base 36, one digit for each part of the kit, colours, plate
+const NUM = [['fin', FINISH], ['pat', PATTERN], ['rim', RIMS], ['nm', NEON]], COL = ['c2', 'rc', 'cc', 'nc', 'lamp'], KITS = Object.keys(MD.KIT);
+export function pack(m) {
+	const L = m?.look || {}, k = m?.kit || {}; const a = NUM.map(([id, list]) => idx(L[id], list).toString(36)).join('') + clamp(L.low | 0, 0, 5) + KITS.map(id => clamp(k[id] | 0, 0, 9)).join('');
+	const c = COL.map(id => (hex(L[id]) || '').slice(1)).join('.'), p = cleanPlate(L.plate); return /[^0]/.test(a) || /[^.]/.test(c) || p ? [a, c, p].join('_') : undefined;
+}
+export function unpack(s, color) { // whatever arrives, only values that exist come out
+	const m = { color, look: {}, kit: {} }; if (typeof s !== 'string' || s.length > 90) return m; const [a = '', c = '', p = ''] = s.split('_');
+	NUM.forEach(([id, list], i) => { m.look[id] = idx(parseInt(a[i], 36), list); }); m.look.low = clamp(+a[4] || 0, 0, 5); KITS.forEach((id, i) => { const n = +a[5 + i] || 0; if (MD.KIT[id].opts[n]) m.kit[id] = n; });
+	c.split('.').forEach((v, i) => { if (COL[i] && hex('#' + v)) m.look[COL[i]] = '#' + v.toLowerCase(); }); m.look.plate = cleanPlate(p); return m;
+}

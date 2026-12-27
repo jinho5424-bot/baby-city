@@ -5,6 +5,7 @@ import { carLod, showHuman } from './perf.js';
 import { LAMPS } from './headlights.js';
 import { registerCar } from './assets.js';
 import * as THREE from 'three';
+import { dress, unpack } from './carlooks.js';
 import * as MD from './models.js';
 import { showVest } from './armor.js';
 import * as AS from './assets.js';
@@ -88,8 +89,10 @@ export function createOnline(ctx) {
 		ctx.onStatus?.();
 	}
 	function setCar(r, c) {
-		const key = c ? c.t + c.col : '';
+		const key = c ? c.t + c.col + (c.tu || '') : '';
 		if (key === r.carKey) return;
+		const fit = () => { const q = r.car, V = q.V; if (!V.light && !V.dev && (c.tu || q.obj.userData.tuned)) { q.obj.userData.tuned = true; const f = () => dress(q.obj, V, unpack(c.tu, /^#[0-9a-f]{6}$/i.test(c.col) ? c.col : V.color)); f(); q.obj.userData.onReal = f; } }; // the detailed model comes later than the stand-in
+		if (r.car && c && r.car.type === c.t && r.car.obj.userData.tuned) { r.carKey = key; fit(); return; } // changed in the workshop: the car stays
 		if (r.car) { ctx.scene.remove(r.car.obj); r.car = null; }
 		r.carKey = key;
 		if (!c || !MD.VEHICLES[c.t]) return;
@@ -99,7 +102,7 @@ export function createOnline(ctx) {
 		if (MD.VEHICLES[c.t].light) { ctx.scene.add(obj); r.car = { obj, a: c.a, vf: 0, throttle: 0, driver: 'npc', roll: 0, pos: r.pos, V: MD.VEHICLES[c.t] }; return; } // his own body rides it
 		const occ = MD.makeOccupant(r.look); if (u.seat) occ.position.set(...MD.riderAt(u, u.V)); (u.body || obj).add(occ);
 		ctx.scene.add(obj);
-		r.car = { obj, a: c.a, vf: 0, roll: 0, pos: r.pos, V: MD.VEHICLES[c.t] };
+		r.car = { obj, type: c.t, a: c.a, vf: 0, roll: 0, pos: r.pos, V: MD.VEHICLES[c.t] }; fit();
 	}
 
 	// aircraft: [type, pitch, roll, colour, throttle]
@@ -318,7 +321,7 @@ export function createOnline(ctx) {
 			const m = { i: id, u: pid, n: name, p: L.p.map(r2), y: r2(L.yaw), k: r2(L.k), r: r2(L.run), a: r2(L.aim), g: L.ground ? 1 : 0, w: L.weapon, wb: L.weaponBase, pc: r2(L.pitch), d: L.dead ? 1 : 0, h: Math.round(L.health), l: myLook() };
 			if (ctx.isAdmin?.()) m.ad = 1;
 			if (L.x) Object.assign(m, L.x);
-			if (L.car) m.c = { t: L.car.type, col: L.car.color, sr: L.car.siren ? 1 : 0, a: r2(L.car.a), vf: r2(L.car.vf), st: r2(L.car.steer || 0), lt: L.car.lamp, wh: L.car.wh > .01 ? r2(L.car.wh) : undefined }; if (L.car?.pedal) m.c.th = 1;
+			if (L.car) m.c = { t: L.car.type, col: L.car.color, sr: L.car.siren ? 1 : 0, a: r2(L.car.a), vf: r2(L.car.vf), st: r2(L.car.steer || 0), lt: L.car.lamp, wh: L.car.wh > .01 ? r2(L.car.wh) : undefined, tu: L.car.tu }; if (L.car?.pedal) m.c.th = 1;
 			if (ctx.carrying?.()) m.tm = Math.round(now) / 1000;
 			pubFast(base + 's', m);
 		}
