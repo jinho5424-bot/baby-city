@@ -156,7 +156,7 @@ def run(name):
         out[k] = q
     out['trim'] = cat([out['trim'], W])
     for k, m in out.items(): lo.put('far.' + k, m)
-    A = os.path.join(ROOT, '../assets/cars/'); n1, n2 = lo.save(A + name + '.glb'), hi.save(A + name + '_hi.glb'); fit, size = outline(MID, at); I = json.load(open(IDX)); r3 = lambda v: [round(float(x), 3) for x in v]
+    A = os.path.join(ROOT, '../assets/cars/'); n1, n2 = lo.save(A + name + '.glb'), hi.save(A + name + '_hi.glb'); fit, size = outline(MID, at); fit.update(at.get('fit', {})); I = json.load(open(IDX)); r3 = lambda v: [round(float(x), 3) for x in v]
     e = {'size': size, 'fit': fit, 'wF': r3(at['wF']), 'wR': r3(at['wR']), 'steer': r3(at['steer']), 'eye': r3(at['eye']), 'door': r3(at['door']), 'plateF': r3(at['plateF']), 'plateR': r3(at['plateR']), **{k: at[k] for k in ('sit', 'swing', 'pipes', 'screen') if k in at}}; I[name] = e
     open(IDX, 'w').write('{\n' + ',\n'.join(json.dumps(k) + ': ' + json.dumps(v, separators=(',', ':')) for k, v in I.items()) + '\n}\n')
     tot = lambda g: sum(v for k, v in g.tris.items() if not k.startswith('far')); print(name, f'{n1 // 1024}KB + {n2 // 1024}KB', 'mid', tot(lo), 'far', sum(v for k, v in lo.tris.items() if k.startswith('far')), 'hi', tot(hi), 'err', round(em, 4)); print('  ', lo.tris); print('  ', hi.tris); print('  ', {k: v for k, v in fit.items() if k != 'top'}, size)
