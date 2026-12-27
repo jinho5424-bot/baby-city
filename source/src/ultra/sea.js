@@ -6,6 +6,7 @@ import { NORTH, SOUTH, BEACH, ISLE, LAKE } from '../land.js';
 import { SKY_LOOKUP } from './sky.js';
 import { traceGLSL } from './bvh.js';
 import { WET } from './wet.js';
+import { S as SEOUL, terrain } from '../seoul.js';
 
 const f1 = v => v.toFixed(1), rect = R => `box(p, vec4(${[R.x0 - BEACH, R.z0 - BEACH, R.x1 + BEACH, R.z1 + BEACH].map(f1).join()}))`;
 const WAVES = /* glsl */`
@@ -15,7 +16,10 @@ const vec4 W0 = vec4(.80, .60, 31., .34), W1 = vec4(-.35, .94, 19., .20), W2 = v
 float box(vec2 p, vec4 r) { vec2 q = abs(p - (r.xy + r.zw) * .5) - (r.zw - r.xy) * .5; return length(max(q, 0.)) + min(max(q.x, q.y), 0.); }
 // metres from the sand of either bank and of the islet; the lake lies inside the northern one
 uniform sampler2D uCoast; // the same for the continent, measured from its real outline
+uniform sampler2D uHan; uniform float uSeoul; // and for the rivers of Seoul, from the depth of their beds
+const vec4 SB = vec4(${[SEOUL.x0, SEOUL.z0, SEOUL.x1, SEOUL.z1].map(f1).join()});
 float shoreAt(vec2 p) {
+	if (uSeoul > .5 && p.y < SB.w + 40.) { if (p.x > SB.x && p.x < SB.z && p.y > SB.y && p.y < SB.w) return texture2D(uHan, (p - SB.xy) / (SB.zw - SB.xy)).r; vec2 q = max(SB.xy - p, p - SB.zw); if (p.y < SB.w || p.x < -120. && p.x > SB.x) return 24. + max(q.x, max(-(p.y - SB.y), 0.)); }
 	if (p.y > ${f1(SEAM)}) { vec2 q = (p - vec2(${f1(BOX2.x0)}, ${f1(BOX2.z0)})) / vec2(${f1(BOX2.x1 - BOX2.x0)}, ${f1(BOX2.z1 - BOX2.z0)}); float far = length(max(abs(q - .5) - .498, 0.) * vec2(${f1(BOX2.x1 - BOX2.x0)}, ${f1(BOX2.z1 - BOX2.z0)})); return texture2D(uCoast, clamp(q, .002, .998)).r + far; }
 	float land = min(min(${rect(NORTH)}, ${rect(SOUTH)}), distance(p, vec2(${f1(ISLE.x)}, ${f1(ISLE.z)})) - 42.);
 	return max(land, (1.3 - length((p - vec2(${f1(LAKE.x)}, ${f1(LAKE.z)})) / vec2(${f1(LAKE.rx)}, ${f1(LAKE.rz)}))) * 40.);
@@ -32,12 +36,17 @@ function coastMap() {
 	for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = BOX2.x0 + (i + .5) / n * (BOX2.x1 - BOX2.x0), z = BOX2.z0 + (j + .5) / n * (BOX2.z1 - BOX2.z0); let v = 24 - coast(x, z); if (v < 0) for (const l of LAKES) v = Math.max(v, (1.12 - Math.hypot((x - l.x) / l.rx, (z - l.z) / l.rz)) * Math.min(l.rx, l.rz) * .8); a[j * n + i] = H(Math.max(-500, Math.min(900, v))); }
 	const t = new THREE.DataTexture(a, n, n, THREE.RedFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
 }
+function hanMap() {
+	const w = 1024, h = 1024, on = SEOUL.ready, a = new Uint16Array(on ? w * h : 1), H = THREE.DataUtils.toHalfFloat, dx = (SEOUL.x1 - SEOUL.x0) / w, dz = (SEOUL.z1 - SEOUL.z0) / h;
+	if (on) for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const x = SEOUL.x0 + (i + .5) * dx, z = SEOUL.z0 + (j + .5) * dz, g = Math.min(terrain(x, z), terrain(x + dx / 2, z), terrain(x, z + dz / 2), terrain(x - dx / 2, z), terrain(x, z - dz / 2)); a[j * w + i] = H(Math.max(-60, (-.13 - g) / .157 + 9)); } // the water reaches a little under the bank
+	const t = new THREE.DataTexture(a, on ? w : 1, on ? h : 1, THREE.RedFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+}
 export function createSea(U, SU, normals, light) {
 	const rings = light ? 90 : 170, seg = light ? 120 : 240, pos = [], idx = [];
 	for (let i = 0; i <= rings; i++) { const r = i ? .6 * Math.pow(4200 / .6, i / rings) : 0; for (let j = 0; j <= seg; j++) { const a = j / seg * Math.PI * 2; pos.push(Math.cos(a) * r, 0, Math.sin(a) * r); } }
 	for (let i = 0; i < rings; i++) for (let j = 0; j < seg; j++) { const a = i * (seg + 1) + j, b = a + seg + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
 	const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
-	const own = { uSeaT: { value: 0 }, uSwell: { value: 1 }, uWaveN: { value: normals }, uCalm: { value: new THREE.Vector4() }, uCoast: { value: coastMap() } };
+	const own = { uSeaT: { value: 0 }, uSwell: { value: 1 }, uWaveN: { value: normals }, uCalm: { value: new THREE.Vector4() }, uCoast: { value: coastMap() }, uHan: { value: hanMap() }, uSeoul: { value: SEOUL.ready ? 1 : 0 } };
 	const take = (from, k) => Object.fromEntries(k.split(' ').map(n => [n, from[n]]));
 	const mat = new THREE.ShaderMaterial({
 		uniforms: { ...own, ...take(SU, 'uSkyLut uCloudA uCloudB uCloudMix'), ...take(U, 'uWet uRainNow uWTime uNodes uTris uKeyDir uKeyCol uAmbUp uAmbLow uRtNight uRT') },

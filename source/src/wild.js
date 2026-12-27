@@ -3,7 +3,9 @@
 // and takes the fastest one that doesn't end in somebody's boot.
 // The ordinary autopilot at top speed is the same driver with manners (ap.law): it keeps to the right lane,
 // stops at red lights and leaves people more room.
-import { RX, RZ, ROAD, NODES, nextNode, neighbors, nearestNode, onStreet } from './world.js';
+import { RX, RZ, ROAD, NODES as ALL, nextNode, neighbors, nearestNode, onStreet } from './world.js';
+import { nodesNear } from './land.js';
+import { inSeoul, N as CROSS, OFF } from './seoul.js';
 const STEP = 2;            // metres between two points of the driving line
 const TURN = 5;            // seconds a corner costs when choosing the route
 const CORNER = 40;         // sideways acceleration (m/s²) it dares in corners
@@ -101,7 +103,7 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute, 
 		if (wp) goal = onStreet(wp.x, wp.z);
 		else { // nowhere to go: tear around town, always to a far corner
 			const far = q => Math.hypot(q.x - k.pos.x, q.z - k.pos.z), need = ahead(k) + 120;
-			if (!ai.roam || far(ai.roam) < need) { let b = null; for (let t = 0; t < 30 && !(b && far(b) > need); t++) { const [i, j] = NODES[(rand() * NODES.length) | 0], q = onStreet(RX[i], RZ[j]); if (!b || far(q) > far(b)) b = q; } ai.roam = b; }
+			if (!ai.roam || far(ai.roam) < need) { let b = null; const NODES = inSeoul(k.pos.x, k.pos.z) ? nodesNear(k.pos.x, k.pos.z, 1500).concat([nearestNode(k.pos.x, k.pos.z)]) : ALL; for (let t = 0; t < 30 && !(b && far(b) > need); t++) { const [i, j] = NODES[(rand() * NODES.length) | 0], q = onStreet(RX[i], RZ[j]); if (!b || far(q) > far(b)) b = q; } ai.roam = b; }
 			goal = ai.roam;
 		}
 		const pts = route(k, goal);
@@ -113,7 +115,7 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute, 
 	function stops(pts, P) {
 		const out = []; let from = 0;
 		for (let q = 1; q < pts.length - 1; q++) {
-			const [x, z] = pts[q], dx = x - pts[q - 1][0], dz = z - pts[q - 1][1], l = Math.hypot(dx, dz); if (l < STOP || neighbors(...nearestNode(x, z)).length < 3) continue; // a plain bend has no lights
+			const [x, z] = pts[q], dx = x - pts[q - 1][0], dz = z - pts[q - 1][1], l = Math.hypot(dx, dz); if (l < STOP || (inSeoul(x, z) ? !CROSS.sig[nearestNode(x, z)[0] - OFF] : neighbors(...nearestNode(x, z)).length < 3)) continue; // a plain bend has no lights
 			const sx = x - dx / l * STOP, sz = z - dz / l * STOP; let b = from, bd = Infinity;
 			for (let i = from; i < P.length; i++) { const d = (P[i].x - sx) ** 2 + (P[i].z - sz) ** 2; if (d < bd) { bd = d; b = i; } else if (bd < 400 && d > bd + 900) break; }
 			out.push({ i: b, axis: Math.abs(dx) > Math.abs(dz) ? 'x' : 'z' }); from = b;

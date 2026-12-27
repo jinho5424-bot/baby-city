@@ -1,5 +1,6 @@
 // Boats, yacht, helicopter and plane (v1.9). Procedural low-poly models + arcade physics.
 // Kept apart from models.js so the realistic-model work there is untouched.
+import * as SE from './seoul.js';
 import * as THREE from 'three';
 import { decompose, trianglesOf, placed, edgeDist } from './hitbox.js';
 import { partsOf } from './shapes.js';
@@ -89,7 +90,14 @@ const MAKERS = { speedboat: makeSpeedboat, yacht: makeYacht, heli: makeHeli, pla
 export const makeCraft = (t, color) => MAKERS[t] ? MAKERS[t]() : MILITARY[t] ? makeMilitary(t, color) : null;
 
 // ---------------------------------------------------------------- world spots
+// In Seoul the aircraft wait at the airfield one goes to (seoulplans.js); anywhere else at their old places
+let field = null; const FIELDS = { gimpo: [-1, 60, 24], seoulair: [-1, 0, 14] };
+function fieldNear(p) { for (const h of SE.halls) if (FIELDS[h.id] && Math.hypot(h.x - p.x, h.z - p.z) < 420) return h; return null; }
+function fieldSpots(h) { const out = {}, L = ['plane', 'heli', ...Object.keys(MILITARY).filter(t => t !== DEV_JET)], air = h.id === 'gimpo'; L.forEach((t, i) => { const u = air ? h.w / 2 + 70 + i * 48 : -h.w / 2 + 10 + i * 46, v = air ? -h.d / 2 - 60 : -h.d / 2 - 20, [x, z] = SE.fromHall(h, u, v), [bx, bz] = SE.fromHall(h, u, v + 14); out[t] = { x, z, a: Math.PI - h.a, board: { x: bx, z: bz } }; }); return out; }
 export function craftSpots() {
+	if (field) return { ...homeSpots(), ...fieldSpots(field) }; return homeSpots();
+}
+function homeSpots() {
 	const { X0, X1 } = world.bounds, I = world.island, px = (X0 + X1) / 2, pz = I.GZ1 + I.BEACH - 4;
 	return {
 		speedboat: { x: px + 9, z: pz + 34, a: 0, board: { x: px + 2, z: pz + 34 } },
@@ -101,11 +109,12 @@ export function craftSpots() {
 }
 const pierBox = () => { const { X0, X1 } = world.bounds, I = world.island, px = (X0 + X1) / 2, pz = I.GZ1 + I.BEACH - 4; return [px - .5, pz - 2, px + 4.5, pz + 62]; };
 function hitsSolid(p, r = 1) {
-	for (const s of solidsNear(p.x, p.z, r + 2)) if (s.parts || s.src) { for (const k of partsOf(s) || []) if (p.y < k.y1 + r * .5 && p.y > k.y0 - r && edgeDist(k.p, p.x, p.z).d < r) return true; } else if (p.x > s.x0 - r && p.x < s.x1 + r && p.z > s.z0 - r && p.z < s.z1 + r && p.y < s.h + CURB) return true;
+	for (const s of solidsNear(p.x, p.z, r + 2)) if (s.parts || s.src) { for (const k of partsOf(s) || []) if ((k.y1 - k.y0 > .7 || k.y1 > p.y + .1) && p.y < k.y1 + r * .5 && p.y > k.y0 - r && edgeDist(k.p, p.x, p.z).d < r) return true; } else if (p.x > s.x0 - r && p.x < s.x1 + r && p.z > s.z0 - r && p.z < s.z1 + r && p.y < s.h + CURB) return true;
 	return false;
 }
 
 // ---------------------------------------------------------------- controller
+const MOVES = { has: t => t === 'plane' || t === 'heli' || t in MILITARY && t !== DEV_JET };
 export function createCraft(ctx) {
 	const { scene, camera } = ctx;
 	const units = {}; // type -> { obj, pos, a, ... } (one of each in the world)
@@ -164,7 +173,7 @@ export function createCraft(ctx) {
 
 	// interaction prompt for the player on foot. returns html or ''
 	function prompt() {
-		const p = ctx.player(), sp = craftSpots();
+		const p = ctx.player(), F = fieldNear(p.pos); if (F !== field && (F || Math.hypot(p.pos.x - world.airbase.shop.x, p.pos.z - world.airbase.shop.z) < 900 || !SE.inSeoul(p.pos.x, p.pos.z))) { const was = field; field = F; for (const t in units) if (craftSpots()[t] && (F || was) && t !== ctx.game.ride?.type && MOVES.has(t)) respawn(t); } const sp = craftSpots();
 		let best = null, bd = Infinity;
 		for (const t of units[DEV_JET] ? [DEV_JET, ...Object.keys(CRAFT)] : Object.keys(CRAFT)) {
 			const u = unit(t); if (u.ghost) continue; const d = Math.hypot(u.pos.x - p.pos.x, u.pos.z - p.pos.z), home = !!sp[t] && Math.hypot(u.pos.x - sp[t].x, u.pos.z - sp[t].z) < 3;

@@ -253,7 +253,7 @@ export function createSquad(A) {
 	}
 	const camD = n => Math.hypot(n.pos.x - c.camera.position.x, n.pos.z - c.camera.position.z);
 	// an officer on duty in one of the big buildings (seoulhalls.js)
-	function guard(h, at) { const n = officer({ a: 0, pos: { x: at.x, y: at.y, z: at.z }, V: { W: 0 } }, 0); n.cop = { car: null, guard: h, mode: 'on' }; n.pos.set(at.x, at.y, at.z); return n; }
+	function guard(h, at) { const n = officer({ a: 0, pos: { x: at.x, y: at.y, z: at.z }, V: { W: 0 } }, 0); n.cop = { car: null, guard: h, mode: 'on', team: h.army ? c.AS.ARMY : undefined }; if (h.army) { n.hp = 240; n.vest = 3; } n.pos.set(at.x, at.y, at.z); return n; }
 	function frame() {
 		searches = 0; out = 0;
 		for (const b of boards.values()) { b.n = 0; for (const n of b.shooters) if (n.dead || n.down || !n.squad || !npcs.includes(n)) b.shooters.delete(n); }

@@ -57,7 +57,7 @@ export function createCrewJob(c) {
 	function step(m) {
 		const h = game.heist; if (!mine(h) || h.carry) return; const s = num(m.s, 0, 9), who = str(m.n, 16); if (s <= h.step && !m.own) return;
 		if (h.bank) return; // each player still wants to empty the vault: jobopen says what to do
-		h.step = s; h.target = h.target.clone().set(num(m.x, -7000, 5000), 0, num(m.z, -3000, 13000)); h.follow = m.own ? m.i : null;
+		h.step = s; h.target = h.target.clone().set(num(m.x, -34000, 5000), 0, num(m.z, -33000, 13000)); h.follow = m.own ? m.i : null;
 		h.goal = m.own ? `${who}님이 옮기고 있어요 · 경찰을 막고 표시된 곳까지 지켜 주세요` : s === 9 ? '아지트(보라색 표시)로 돌아오세요' : '흩어진 돈가방을 주우세요'; sig = h.step + '|' + Math.round(h.target.x) + '|' + Math.round(h.target.z);
 		c.toast(m.own ? `🤝 ${who}님이 확보했어요 · 같이 지켜 주세요` : `🤝 ${who}님이 해냈어요 · 아지트로!`);
 	}

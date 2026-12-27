@@ -409,7 +409,7 @@ export function createUltra(ctx) {
 			const strike = storm.update(camera.position, st.flash || 0, st.bolt || 0, !st.inside && !st.space);
 			if (strike > 0) { sun.color.lerp(BOLT, Math.min(1, strike * 1.5)); sun.intensity = sun.intensity * (1 - strike) + 9 * strike; sun.position.copy(sun.target.position).addScaledVector(storm.dir, 200); U.uKeyDir.value.copy(storm.dir); U.uKeyCol.value.copy(sun.color).multiplyScalar(sun.intensity); }
 			const up = api.skyColor(day, el, wx); U.uAmbUp.value.setRGB(...up); U.uAmbLow.value.setRGB(up[0] * .45 + .01, up[1] * .43 + .008, up[2] * .40 + .006);
-			U.uRT.value = bvh && S.uRT !== false ? 1 : 0; U.uFog.value = .00055 * Math.pow(wx.fog, 1.12); scene.userData.viewFog = U.uFog.value * 1.6; U.uShaft.value = S.uShaft === false ? 0 : (wx.fog < 5 ? .0011 + .0004 * wx.fog : .0045) * (el > -.02 ? lerp(1.5, 1, sstep(el, .05, .5)) : 1.5);
+			U.uRT.value = bvh && S.uRT !== false ? 1 : 0; U.uFog.value = .00055 * Math.pow(wx.fog, 1.12) * (wx.thin ?? 1); scene.userData.viewFog = U.uFog.value * 1.6; U.uShaft.value = S.uShaft === false ? 0 : (wx.fog < 5 ? .0011 + .0004 * wx.fog : .0045) * (el > -.02 ? lerp(1.5, 1, sstep(el, .05, .5)) : 1.5);
 			U.uOut.value = st.inside ? 0 : 1;
 			U.uFar.value = camera.far; U.uNear.value = camera.near;
 			const air = S.uShaft === false ? 0 : (.0055 + .003 * Math.min(4, wx.fog - 1) + .002 * wx.rain);

@@ -158,8 +158,9 @@ export function buildRegions(tools) {
 	}
 
 	// ---------------------------------------------------------------- street markings, lights and trees on the new streets
-	const isNew = s => !(s.h ? s.line <= 434 && s.b <= 690 : s.line <= 690 && s.b <= 434), onDeck = z => bridgeY(z);
+	const isNew = s => s.a < 0 || !(s.h ? s.line <= 434 && s.b <= 690 : s.line <= 690 && s.b <= 434), onDeck = z => bridgeY(z);
 	const mark = (h, line, a, b, off, w, c, y) => { for (let v = a; v < b; v += 24) { const e = Math.min(b, v + 24), g = h ? planeAt(v, line + off - w / 2, e, line + off + w / 2, .012) : planeAt(line + off - w / 2, v, line + off + w / 2, e, .012); B.add('mark', g, c); } };
+	for (const s of SEGS) if (s.a < 0 && s.line < 690) { flat('road', s.line - ROAD - .3, s.a - 1, s.line + ROAD + .3, -14, .004); for (const o of [-ROAD - 2.2, ROAD]) flat('walk', s.line + o, s.a - 1, s.line + o + 2.2, -14, CURB, 0xe0ddd6); } // through the green belt to Seoul
 	for (const s of SEGS) {
 		if (!isNew(s)) continue;
 		const cuts = NODES.filter(([i, j]) => s.h ? RZ[j] === s.line && RX[i] >= s.a && RX[i] <= s.b : RX[i] === s.line && RZ[j] >= s.a && RZ[j] <= s.b).map(([i, j]) => s.h ? RX[i] : RZ[j]).sort((p, q) => p - q);

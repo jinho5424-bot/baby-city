@@ -324,7 +324,7 @@ export function createBuildings(ctx, home) {
 
 	function look() { // the city, seen from the windows of this floor
 		const { b } = room, s = b.upper && room.n > b.upper.from ? b.upper.inset : 0, o = 1 + s; room.stale = false; room.seenAt = ctx.night(); const me = ctx.player().model, was = me.visible; me.visible = false; // whoever looks out does not see himself out there
-		ctx.cityView.shoot(b.door.x - Math.sin(b.yaw) * o, Math.min((room.n - 1) * (b.fh || 3.2), 400) + 1.75, b.door.z - Math.cos(b.yaw) * o, b.yaw); me.visible = was;
+		ctx.cityView.shoot(b.door.x - Math.sin(b.yaw) * o, (b.y || 0) + Math.min((room.n - 1) * (b.fh || 3.2), 400) + 1.75, b.door.z - Math.cos(b.yaw) * o, b.yaw); me.visible = was;
 	}
 	function pose() { for (const e of room.people) { e.pose(); if (ctx.real()) AS.wantAvatar(e.model, true, e.seed); } } // seen from the street
 	// ------------------------------------------------ prompts
@@ -389,6 +389,6 @@ export function createBuildings(ctx, home) {
 		if (pressed.has('f')) { pressed.delete('f'); if (b.type === 'myhome') home.enter('base', '우리 집', new V3(world.pois.home.x, 0, world.pois.home.z + .6)); else enter(b, true); return ''; }
 		return '<kbd>F</kbd> 건물 안으로 내려가기';
 	}
-	function nearest(at, r) { const p = ctx.player().pos; let best = null; for (const b of world.buildings) { const q = at(b); if (!q || b.razed) continue; const e = Math.hypot(q.x - p.x, q.z - p.z); if (e < r) { r = e; best = b; } } return best; }
+	function nearest(at, r) { const p = ctx.player().pos; let best = null; for (const b of ctx.moreDoors?.(p) || []) { const q = at(b); if (!q) continue; const e = Math.hypot(q.x - p.x, q.z - p.z); if (e < r) { r = e; best = b; } } for (const b of world.buildings) { const q = at(b); if (!q || b.razed) continue; const e = Math.hypot(q.x - p.x, q.z - p.z); if (e < r) { r = e; best = b; } } return best; }
 	return { enter, make, look, pose, goFloor, planOf: plan, interact, shop, dispose, enterPrompt, roofPrompt, get room() { return room; } };
 }
