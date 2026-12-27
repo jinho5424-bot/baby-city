@@ -199,6 +199,7 @@ export function createFun(ctx) {
 		const b = ctx.bank(); P.tx = b.door.x; P.tz = b.door.z; P.place = b.title; // the one bank with that name
 		return P;
 	}
+	const bigJob = () => ({ id: 'bank', title: '응애 중앙은행 대작전', pay: BIG_PAY, stars: 5, desc: '', bank: ctx.bank(), big: true });
 	const gearOk = () => S.weapons.filter(Boolean).length >= 4 && (S.armor || 0) > 0;
 	function planShop(list) {
 		const P = plan();
@@ -211,7 +212,7 @@ export function createFun(ctx) {
 		const go = document.createElement('button'); go.className = 'btn'; go.textContent = ready ? '🚨 작전 개시' : '준비가 끝나면 작전을 시작할 수 있어요'; go.disabled = !ready || !!G().heist || !!G().story;
 		go.onclick = () => {
 			ctx.closeShop();
-			ctx.startHeist({ id: 'bank', title: '응애 중앙은행 대작전', pay: BIG_PAY, stars: 5, desc: '', bank: ctx.bank(), big: true });
+			ctx.startHeist(bigJob());
 		};
 		list.append(go);
 	}
@@ -225,5 +226,5 @@ export function createFun(ctx) {
 	function heistDone(h) { if (h?.big) S.bigHeist = null; }
 
 	function update(dt) { updatePlan(); return updateRace(dt) || updateRange(dt); }
-	return { startRace, startRange, openMini, closeMini, planShop, update, heistDone, get miniOpen() { return !!mini; } };
+	return { bigJob, startRace, startRange, openMini, closeMini, planShop, update, heistDone, get miniOpen() { return !!mini; } };
 }

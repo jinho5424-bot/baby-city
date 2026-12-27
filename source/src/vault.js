@@ -72,7 +72,7 @@ export function createVault(c) {
 	}
 	const need = () => c.suitOn?.() ? SUIT : cur.K.drill;
 	function ring() { // the alarm goes off: stars, and whoever is in the bank puts his hands up
-		if (alarm) return; alarm = 1; beep = 0; c.addWanted(Math.max(0, cur.K.stars - game.wanted)); toast('🚨 경보가 울렸어요 · 경찰이 오고 있어요');
+		if (alarm) return; alarm = 1; beep = 0; c.addWanted(Math.max(0, cur.K.stars - game.wanted)); toast('🚨 경보가 울렸어요 · 경찰이 오고 있어요'); c.robbed?.(cur.b);
 	}
 	function start() {
 		const why = c.robWhy?.(); if (why) { toast(why); return; }
@@ -86,6 +86,10 @@ export function createVault(c) {
 		const i = cur.solids.indexOf(cur.plug); if (i >= 0) cur.solids.splice(i, 1); cur.plug = null;
 		cur.st = 'open'; cur.blown = blown; (S.vaults ||= {})[keyOf(cur.b)] = { t: Date.now(), c: cur.K.cash, g: cur.K.gold }; for (const k in S.vaults) if (!(Date.now() - S.vaults[k].t < REFILL)) delete S.vaults[k];
 		c.thud(1); c.tone(90, .5, 'sawtooth', .08); toast('💰 금고가 열렸어요 · 돈과 금괴 앞에 서면 저절로 담겨요'); c.save(); c.opened?.(cur.b);
+	}
+	function openFor(b) { // a crew mate opened it: it is open here as well, with a share of its own
+		if (cur && cur.b === b && game.inside) { if (cur.st !== 'open') open(true); return; } if (left(b)) return;
+		const K = KIND[b.floors > 9 ? 'big' : 'small']; (S.vaults ||= {})[keyOf(b)] = { t: Date.now(), c: K.cash, g: K.gold };
 	}
 	const refill = b => { if (S.vaults) delete S.vaults[keyOf(b)]; }; // for a job: there is always something in it
 	// an explosion anywhere: one close to the door blows it open
@@ -149,5 +153,5 @@ export function createVault(c) {
 		if (game.inside && cur && game.inside.of === cur.b) return cur.st === 'open' ? `<b>금고 털이</b>현금과 금괴를 담고 달아나세요 · 금괴 ${S.gold || 0}/${BAG}개` : `<b>${game.inside.name}</b>오른쪽 금고를 드릴이나 폭탄으로 열면 돈과 금괴를 훔칠 수 있어요.`;
 		return !game.inside && S.gold ? `<b>금괴 ${S.gold}개</b>아지트에 가져가면 ${fmt(S.gold * BAR)}에 팔려요. 쓰러지거나 체포되면 모두 잃어요.` : '';
 	}
-	return { build, interact, update, refill, blast, lose, hud, close() { cur = null; }, get now() { return cur; }, get alarm() { return alarm; } };
+	return { build, interact, update, refill, openFor, blast, lose, hud, close() { cur = null; }, get now() { return cur; }, get alarm() { return alarm; } };
 }
