@@ -3,6 +3,7 @@
 // weave in the cloth, pores and light under the skin, wet eyes, and the shine that runs across strands of hair.
 // The maps come from source/tools/people (roughnessMap: G roughness; body R upper / B lower clothes, both = shoes, alpha = skin; head R eyes / B skin).
 import * as THREE from 'three';
+import * as SW from './sway.js';
 import { NANO_GLSL, NANO_D, YEL_GLSL } from './nanoglsl.js';
 
 // how the clothes of a body may change. suit = jacket and trousers match, keep = never (uniforms), top / bottom = only that half
@@ -25,7 +26,7 @@ uniform vec4 uNano;
 #endif
  vec4 pMap; float pNear, pShoe, pFoldH = 0., pSeam = 0.;
 #ifdef PERSON_BODY
-varying vec3 vSuit, vBodyQ, vNano; uniform vec2 uNanoB;
+varying vec3 vSuit, vBodyQ, vNano; varying float vRip; uniform vec2 uNanoB;
 ${NANO_GLSL}${YEL_GLSL}${NANO_D}
 float pStripe(float d, float w) { float e = fwidth(d) + 1e-5; return 1. - smoothstep(w, w + e * 1.5, abs(d)); }
 // lines of light on the armoured suit; q = where this spot is on the body standing at rest: x from the middle, y in eye heights, z from the head
@@ -61,7 +62,7 @@ vec3 dye(vec3 c, vec4 d, float k) { if (d.a <= 0.) return c; float l = dot(c, ve
 `;
 const patch = U => s => {
 	Object.assign(s.uniforms, U);
-	s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n#ifdef PERSON_BODY\nuniform mat4 uSuitM, uNanoM; varying vec3 vSuit, vBodyQ, vNano;\n#endif').replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef PERSON_BODY\nvSuit = (uSuitM * vec4(position, 1.)).xyz; vNano = (uNanoM * vec4(position, 1.)).xyz; vBodyQ = vec3(position.x * .5, position.z * .5 + .5, position.y * .5);\n#endif');
+	s.vertexShader = s.vertexShader.replace('#include <skinning_vertex>', '#include <skinning_vertex>\n' + SW.VERT).replace('#include <skinning_pars_vertex>', '#include <skinning_pars_vertex>\n' + SW.VERT_PARS).replace('#include <common>', '#include <common>\n#ifdef PERSON_BODY\nuniform mat4 uSuitM, uNanoM; varying vec3 vSuit, vBodyQ, vNano;\n#endif').replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef PERSON_BODY\nvSuit = (uSuitM * vec4(position, 1.)).xyz; vNano = (uNanoM * vec4(position, 1.)).xyz; vBodyQ = vec3(position.x * .5, position.z * .5 + .5, position.y * .5);\n#endif');
 	s.fragmentShader = s.fragmentShader
 		.replace('#include <common>', '#include <common>\n' + HEAD)
 		.replace('#include <map_fragment>', /* glsl */`#include <map_fragment>
@@ -81,7 +82,7 @@ const patch = U => s => {
 						vec3 g = vNano * 520.; float weave = .6 + .4 * sin(g.x + g.y) * sin(g.y - g.x + g.z), v = max(0., nVein(vNano + .7)), run = pow(max(0., .5 + .5 * sin(d * 15. - uNano.z * (3. + 6. * uNano.y) + nN(vNano * 6.) * 4.)), 3.);
 						diffuseColor.rgb = vec3(.022, .021, .027) * mix(1., weave, pNear); pNanoE = vec3(1.35, .42, 3.2) * v * (.05 + run * (.2 + 1.4 * uNano.y)) + vec3(1., .85, 1.) * pow(v, 6.) * run * uNano.y; if (uNano.w < -1.) pNanoE = yel(pNanoE, -uNano.w); if (uNano.w > 0.) { float y_ = smoothstep(0., .08, uNano.w - d); pNanoE = yel(pNanoE, y_) * (1. + .5 * y_); } }
 				}
-				pFoldH = pFold(vBodyQ, pMap.r, pMap.b, pSeam) * pNear * (1. - uSuit) * (1. - pNano); diffuseColor.rgb *= 1. - .3 * pSeam * pNear * (1. - uSuit) * (1. - pNano) + .06 * clamp(pFoldH, -1., 1.); // seams sit in shadow, fold tops catch a little more
+				pFoldH = (pFold(vBodyQ, pMap.r, pMap.b, pSeam) + vRip * 2.2) * pNear * (1. - uSuit) * (1. - pNano); diffuseColor.rgb *= 1. - .3 * pSeam * pNear * (1. - uSuit) * (1. - pNano) + .06 * clamp(pFoldH, -1., 1.); // seams sit in shadow, fold tops catch a little more
 			#endif
 			#ifdef PERSON_HEAD
 				pMap = texture2D(roughnessMap, vRoughnessMapUv); diffuseColor.rgb *= mix(vec3(1.), uSkinF, pMap.b);
@@ -179,11 +180,12 @@ const softHair = (o, U) => {
 	const m = fit(o.material.clone(), U); m.transparent = true; m.depthWrite = false; m.alphaTest = .02; m.side = THREE.DoubleSide; m.forceSinglePass = true;
 	const s = new THREE.SkinnedMesh(o.geometry, m); s.bind(o.skeleton, o.bindMatrix); s.position.copy(o.position); s.quaternion.copy(o.quaternion); s.scale.copy(o.scale); s.name = 'softHair'; s.userData.soft = true; s.receiveShadow = true; s.renderOrder = 1; o.parent.add(s); return s;
 };
-export function own(av) {
-	const v3 = () => ({ value: new THREE.Vector3() }), U = { uGlowT: v3(), uGlowB: v3(), uGlowS: v3(), uGlowH: v3(), uGlow: { value: 0 }, uSuit: { value: 0 }, uSuitT: { value: 0 }, uSuitA: v3(), uSuitG: v3(), uSuitM: { value: new THREE.Matrix4() }, uNano: { value: new THREE.Vector4() }, uNanoH: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uNanoM: { value: new THREE.Matrix4() }, uNanoB: { value: new THREE.Vector2() }, uTop: { value: new THREE.Vector4() }, uBot: { value: new THREE.Vector4() }, uShoe: { value: new THREE.Vector4() }, uSkinB: { value: new THREE.Vector3(1, 1, 1) }, uSkinF: { value: new THREE.Vector3(1, 1, 1) }, uHairC: { value: new THREE.Vector4() }, uHairF: { value: new THREE.Vector4() } }, done = new Map();
-	av.traverse(o => { if (!o.isMesh) return; if (!done.has(o.material)) done.set(o.material, fit(o.material.clone(), U)); o.material = done.get(o.material); });
+const NOSWAY = () => ({ uSwI: { value: new THREE.Vector3() }, uSwH: { value: new THREE.Vector3() }, uSwS: { value: new THREE.Vector3() }, uSwP: { value: new THREE.Vector3() }, uSwM: { value: new THREE.Matrix4() }, uSwK: { value: 0 } });
+export function own(av, woman) {
+	const v3 = () => ({ value: new THREE.Vector3() }), U = { ...SW.uniforms(), uGlowT: v3(), uGlowB: v3(), uGlowS: v3(), uGlowH: v3(), uGlow: { value: 0 }, uSuit: { value: 0 }, uSuitT: { value: 0 }, uSuitA: v3(), uSuitG: v3(), uSuitM: { value: new THREE.Matrix4() }, uNano: { value: new THREE.Vector4() }, uNanoH: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uNanoM: { value: new THREE.Matrix4() }, uNanoB: { value: new THREE.Vector2() }, uTop: { value: new THREE.Vector4() }, uBot: { value: new THREE.Vector4() }, uShoe: { value: new THREE.Vector4() }, uSkinB: { value: new THREE.Vector3(1, 1, 1) }, uSkinF: { value: new THREE.Vector3(1, 1, 1) }, uHairC: { value: new THREE.Vector4() }, uHairF: { value: new THREE.Vector4() } }, done = new Map();
+	av.traverse(o => { if (!o.isMesh) return; if (!done.has(o.material)) done.set(o.material, fit(o.material.clone(), o.isSkinnedMesh ? { ...U, ...(SW.measure(o, woman) || NOSWAY()) } : { ...U, ...NOSWAY() })); o.material = done.get(o.material); });
 	let hair = null; av.traverse(o => { if (o.isSkinnedMesh && o.material.name === 'hair') hair = o; });
-	return { U, hair, soft: hair && softHair(hair, U) };
+	return { U, hair, soft: hair && softHair(hair, hair.material.look) };
 }
 const c = new THREE.Color();
 const set = (u, hex, mean) => { if (!hex || !mean) return u.value.set(0, 0, 0, 0); c.set(hex); u.value.set(c.r * .8, c.g * .8, c.b * .8, 1 / Math.max(.008, mean[0] * .2126 + mean[1] * .7152 + mean[2] * .0722)); };

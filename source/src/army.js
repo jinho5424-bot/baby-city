@@ -8,6 +8,7 @@ import { NODES, RX, RZ, nodesNear, nearestNode } from './land.js';
 import { inSeoul } from './seoulland.js';
 import { nextHop } from './world.js';
 import { makeMilitary } from './military.js';
+import { ready, want } from './realair.js';
 import { Parts, box, cyl, materials, meshes, createRaidFx } from './bosskit.js';
 import { shapes } from './models.js';
 
@@ -51,11 +52,14 @@ export function tankModel(M) { // 7.4 m long, front towards +z, stands on y = 0
 // many of one aircraft in a few draw calls. Every one keeps an empty stand-in (u.m) that the flying code turns as if it were the model
 const O = new THREE.Object3D(), M4 = new THREE.Matrix4();
 export function createSwarm(scene, proto, cap) {
-	const D = proto.userData, turning = [D.rotor, D.tail].filter(Boolean), list = []; proto.updateMatrixWorld(true);
+	const list = []; let D;
 	const inst = (o, from) => { const m = new THREE.InstancedMesh(o.geometry.clone().applyMatrix4(M4.copy(from.matrixWorld).invert().multiply(o.matrixWorld)), o.material, cap); m.count = 0; m.frustumCulled = false; m.castShadow = m.receiveShadow = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); return m; };
-	proto.traverse(o => { if (!o.isMesh || D.parts?.legs.includes(o)) return; let part = null; for (let q = o; q; q = q.parent) if (turning.includes(q)) { part = q; break; } list.push({ m: inst(o, part || proto), part: part === D.rotor && part ? 'rotor' : part ? 'tail' : '' }); });
+	const build = () => { // again when the detailed model has arrived
+		for (const L of list) { scene.remove(L.m); L.m.geometry.dispose(); L.m.dispose(); } list.length = 0; D = proto.userData; proto.updateMatrixWorld(true); const turning = [D.rotor, D.tail].filter(Boolean), off = new Set([...(D.parts?.legs || []), ...(D.parts?.down || [])]);
+		proto.traverse(o => { if (!o.isMesh || off.has(o)) return; let part = null; for (let q = o; q; q = q.parent) if (turning.includes(q)) { part = q; break; } list.push({ m: inst(o, part || proto), part: part === D.rotor && part ? 'rotor' : part ? 'tail' : '' }); });
+	}; build();
 	const stand = () => { const g = new THREE.Object3D(); g.userData = {}; for (const k of ['rotor', 'tail']) if (D[k]) { const q = g.userData[k] = new THREE.Object3D(); q.position.copy(D[k].position); q.quaternion.copy(D[k].quaternion); g.add(q); } return g; };
-	return { stand, draw(us) { const n = Math.min(cap, us.length); for (let i = 0; i < n; i++) { const g = us[i].m; g.updateMatrixWorld(true); for (const L of list) L.m.setMatrixAt(i, L.part ? g.userData[L.part].matrixWorld : g.matrixWorld); } for (const L of list) { L.m.count = n; L.m.visible = n > 0; if (n) L.m.instanceMatrix.needsUpdate = true; } } };
+	return { stand, build, draw(us) { const n = Math.min(cap, us.length); for (let i = 0; i < n; i++) { const g = us[i].m; for (const k of ['rotor', 'tail']) if (g.userData[k]) g.userData[k].position.copy(D[k].position); g.updateMatrixWorld(true); for (const L of list) L.m.setMatrixAt(i, L.part ? g.userData[L.part].matrixWorld : g.matrixWorld); } for (const L of list) { L.m.count = n; L.m.visible = n > 0; if (n) L.m.instanceMatrix.needsUpdate = true; } } };
 }
 
 // c: { scene, game, cars, player(), camera, phone, tracer, shot(kind, vol, pos), boom(p, r), hurt(d, shot, from), knock(t), suit(), toast, noise, smoke, flame, crime, blocked() }
@@ -71,7 +75,8 @@ export function createArmy(c) {
 	const near = p => clamp(1 - p.distanceTo(c.camera.position) / 420, 0, 1);
 
 	// ---------------------------------------------------------------- coming and going
-	const model = kind => makeMilitary(kind === 'jet' ? 'fa50' : 'ah64', kind === 'jet' ? '#5d6668' : '#4b5339');
+	const TYPE = { jet: 'fa50', heli: 'ah64' }, model = (kind, plain) => makeMilitary(TYPE[kind], kind === 'jet' ? '#5d6668' : '#4b5339', plain);
+	const swarm = kind => { const S = swarms[kind] = createSwarm(scene, model(kind, true), LEVELS.at(-1)[kind][side]); if (!ready(TYPE[kind])) want(TYPE[kind], S.build); return S; };
 	function add(kind) {
 		const K = ARMY[kind], p = at(), extra = kind !== 'tank' && units.filter(q => q.kind === kind && !q.swarm).length >= LEVELS[0][kind][side], hp = K.hp * (extra ? SWARM : 1), u = { kind, K, hp, swarm: extra, st: 'live', t: 0, cd: 2 + R() * 2, mg: 1, yaw: 0, v: 0, look: R() * .3, sees: false, vel: new V3() };
 		if (kind === 'tank') {
@@ -81,8 +86,8 @@ export function createArmy(c) {
 			if (!extra || waveN++ % 4 === 0) wave = R() * 6.28; const a = wave, w = extra ? (waveN % 4 - 1.5) * (kind === 'jet' ? 34 : 24) : 0, d = (kind === 'jet' ? 950 : 380) + (extra ? R() * 120 : 0); u.pos = new V3(p.x + Math.sin(a) * d + Math.cos(a) * w, Math.max(p.y, 0) + (kind === 'jet' ? 150 : 60) + (extra ? R() * 40 : 0), p.z + Math.cos(a) * d - Math.sin(a) * w); u.yaw = a + Math.PI; u.ang = a + (extra ? R() * 2 - 1 : 0); u.mode = 'in';
 			u.up0 = extra ? R() * (kind === 'jet' ? 90 : 42) - (kind === 'jet' ? 0 : 8) : 0; u.far0 = extra ? 50 + R() * 75 : 62;
 		}
-		if (extra) { const S = swarms[kind] ||= createSwarm(scene, model(kind), LEVELS.at(-1)[kind][side]); u.m = S.stand(); } else u.m = pool[kind].pop() || (kind === 'tank' ? tankModel(M ||= materials({ iron: 0x59613f, rust: 0x464c33, fire: [2.4, 2.1, 1.5] })) : model(kind));
-		const q = u.m.userData.parts; if (q) { for (const l of q.legs) l.visible = false; if (q.flame) q.flame.visible = true; } if (u.m.userData.T) { u.m.userData.T.position.set(0, 1.5, 0); u.m.userData.T.rotation.set(0, 0, 0); }
+		if (extra) { const S = swarms[kind] || swarm(kind); u.m = S.stand(); } else u.m = pool[kind].pop() || (kind === 'tank' ? tankModel(M ||= materials({ iron: 0x59613f, rust: 0x464c33, fire: [2.4, 2.1, 1.5] })) : model(kind));
+		const q = u.m.userData.parts; if (q) { for (const l of [...q.legs, ...(q.down || [])]) l.visible = false; for (const l of q.up || []) l.visible = true; if (q.flame) q.flame.visible = true; } if (u.m.userData.T) { u.m.userData.T.position.set(0, 1.5, 0); u.m.userData.T.rotation.set(0, 0, 0); }
 		u.m.rotation.set(0, 0, 0); u.m.rotation.order = 'YXZ'; if (!extra) scene.add(u.m);
 		u.f = { foe: true, pos: new V3(), vel: u.vel, r: K.r, name: K.name, hp, maxHp: hp, dead: false, mob: true, hostile: 99, threat: 3, fall: 0, unit: u, model: { visible: true, userData: {} } };
 		units.push(u); place(u); return true;

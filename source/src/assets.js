@@ -12,6 +12,7 @@ import { showHuman, slim } from './perf.js';
 import * as MO from './motion.js';
 import * as RC from './realcars.js';
 import * as LK from './looks.js';
+import * as SW from './sway.js';
 import * as FB from './finebody.js';
 import { makeFace, face } from './face.js';
 
@@ -92,9 +93,9 @@ function bindTemplate(gltf) {
 function makeRig(t) {
 	const av = skClone(t.gltf.scene);
 	av.traverse(o => { if (o.isSkinnedMesh) o.updateMorphTargets?.(); });
-	const wear = LK.own(av);
 	av.rotation.y = t.yRot;
 	av.updateMatrixWorld(true);
+	const wear = LK.own(av, t.sex === 'f');
 	const bones = {};
 	av.traverse(o => {
 		if (/^Bip01/.test(o.name)) bones[o.name.replace(/^Bip01[ _]?/, '').replace(/_/g, ' ')] = o;
@@ -143,7 +144,7 @@ function makeRig(t) {
 	const R = { src: t.gltf.scene, av, items, pelvis, fingers, hi, fi, grip: -1, sex: t.sex, variant: (Math.random() * 97) | 0, handBone: bones[rs + ' Hand'], preHand: map.get(bones[rs + ' Hand'])?.pre.clone(), p0: pelvis.position.clone(), headBone: bones.Head, armBones: [bones['L UpperArm'], bones['R UpperArm']].filter(Boolean), rr: items.map(() => new THREE.Quaternion()), inv };
 	R.wear = wear.U; R.soft = wear.soft; R.hair = wear.hair; R.info = t.info; R.face = makeFace(bones);
 	// recorded motion writes straight to these 22 bones; the face and the fingers stay as they are, so their matrices are made once
-	R.bones = BONES.map(n => bones[n]);
+	R.bones = BONES.map(n => bones[n]); R.headRest = rq(bones.Head);
 	R.K = MO.measure(R.bones, R.sex, rp(bones['L Foot']).y);
 	R.K.handC = R.preHand.clone().invert().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, -1, 0), -HAND_ROLL)); R.K.handInv = R.K.handC.clone().invert().toArray(); R.K.handC = R.K.handC.toArray();
 	{ // the supporting hand, described by where its fingers point and where its palm faces (read off the knuckles and the thumb)
@@ -169,8 +170,8 @@ export function motion(h, s, owner) {
 }
 function finite(a, n) { for (let i = 0; i < n; i++) if (!Number.isFinite(a[i])) return false; return true; }
 // the driver of the player's car
-export function seated(h, s) { const R = h.userData.rig; if (!MO.ready() || !(R || stand.K)) return; MO.seat(h, s, R ? R.K : stand.K); show(h, R); if (R) avatarShadow(h, false); }
-function show(h, R) {
+export function seated(h, s) { const R = h.userData.rig; if (!MO.ready() || !(R || stand.K)) return; MO.seat(h, s, R ? R.K : stand.K); show(h, R, !s.bike); if (R) avatarShadow(h, false); }
+function show(h, R, shelter) {
 	const W = MO.out.W, P = MO.out.P;
 	if (!R) { standIn(h, W, P); return; }
 	for (let i = 0; i < MO.NB; i++) {
@@ -179,7 +180,7 @@ function show(h, R) {
 		else q.multiplyQuaternions(_q2.fromArray(W, a * 4).conjugate(), _q);
 	}
 	R.headBone.scale.setScalar(h.userData.head.visible ? 1 : .001); for (const b of R.armBones) b.scale.setScalar(h.userData.armsOff ? .001 : 1);
-	fingers(R, h.userData.mo); alive(h, R); carry(h, R);
+	fingers(R, h.userData.mo); alive(h, R); carry(h, R); SW.move(h, R.wear, P, W, MO.B.head, MO.B.pelvis, R.headRest, !!h.userData.lodD, shelter);
 }
 // what only shows close up: the face and the finest hair
 function alive(h, R) {

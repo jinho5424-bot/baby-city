@@ -26,6 +26,9 @@ import { createBoarding } from './boarding.js';
 import { createCarpool } from './carpool.js';
 import { createSound } from './sound.js';
 import * as AS from './assets.js';
+import { setPhone } from './realair.js';
+import * as SWAY from './sway.js';
+import { dressBase } from './warbase.js';
 import * as RC from './realcars.js';
 import * as AR from './armor.js';
 import { createCraft, makeCraft, CRAFT, craftSpots } from './craft.js';
@@ -719,7 +722,7 @@ async function buildEverything() {
 	SE.io.url = assetUrl; try { await SE.loadSeoul(); joinSeoul(); layOut(); mapRivers(); } catch (e) { console.error('seoul', e); } // without it the old map still works
 	await buildWorld(scene, { night, light: isMobile || isLow(), rest }); await rest?.();
 	// real cars draw less than the old stand-ins, so every quality level gets them
-	RC.state.on = S.real !== 'off'; RC.state.light = isMobile || isLow();
+	RC.state.on = S.real !== 'off'; RC.state.light = isMobile || isLow(); setPhone(RC.state.light);
 	if (useRealModels()) {
 		AS.start({ aniso: Math.min(isMobile ? 4 : 8, renderer.capabilities.getMaxAnisotropy()), player: S.avatar ?? 0, light: isMobile, people: isMobile ? 8 : S.quality === 'medium' ? 14 : 24 });
 		AS.swapProps(scene, world).then(() => { chunkObjs = null; continent?.redo(); seoul?.redo(); HS.refresh(); });
@@ -3501,7 +3504,7 @@ function updateSky(dt) {
 	const ld = el > -.02 ? sunDir : moonDir;
 	const warm = clamp(el * 3, 0, 1);
 	sun.color.setRGB(1, lerp(.62, .96, warm), lerp(.38, .9, warm));
-	const wx = weather.update(dt);
+	const wx = weather.update(dt); SWAY.air.wind.set(.85, 0, .5).multiplyScalar(1.8 + 9 * (wx.wind || 0)); // hair and clothes (sway.js)
 	if (player) disasters.update(dt);
 	if ((moonT -= dt) < 0) { moonT = 60; moonNow = moonPhase(); } // the real moon of today: brighter nights at full moon
 	sun.intensity = (el > -.02 ? 3.6 * clamp(el * 6, 0, 1) : .35 * (.5 + .5 * moonNow.k)) * wx.sun ;
@@ -4903,7 +4906,7 @@ function slowMo(dt) {
 const failed = {};
 function guarded(name, f) { try { f(); } catch (e) { if ((failed[name] = (failed[name] || 0) + 1) <= 3) console.error(name, e); } }
 function step(dt) {
-	game.carBooms = 0; game.time += dt; guarded('motion', () => MO.tick(dt)); waterFx.update(dt); guarded('steps', () => playerSteps(dt)); guarded('blood', () => updateBlood(dt));
+	game.carBooms = 0; game.time += dt; guarded('motion', () => { MO.tick(dt); SWAY.air.indoors = !!game.inside; SWAY.tick(dt); }); waterFx.update(dt); guarded('steps', () => playerSteps(dt)); guarded('blood', () => updateBlood(dt));
 	if (S.admin) { if (S.infHunger) S.hunger = 100; if (S.infEnergy) S.energy = 100; const pc = player?.car; if (pc) { if (S.infFuel) { pc.fuel = tankSize(pc); pc.dryWarn = pc.lowWarn = false; } if (S.infNitro && pc.V.nitro) pc.nos = 1; } }
 	if (S.admin && S.infArmor && S.vest) AR.repair(S, S.vest);
 	if (S.admin && S.infCraft && game.ride) { const u = game.ride; u.boost = 1; if (u.D.shot) { u.ammo = u.D.shot[0]; u.plate = u.D.plate; u.flares = u.D.flares?.[0]; } }
@@ -4927,6 +4930,7 @@ function step(dt) {
 	if (game.ride && player.dead) craft.leave(true);
 	if (player.dead && craft?.eject.on) craft.eject.end();
 	if (craft && !game.ride) craft.update(dt);
+	dressBase(game.ride ? game.ride.pos : player.pos);
 	if (game.inside) { stepInside(dt); return; }
 	if (gangAreas.length) updateGangs();
 	if (!player.dead) {

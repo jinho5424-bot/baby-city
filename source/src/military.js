@@ -1,6 +1,7 @@
-// Military aircraft for sale at the air base: data, upgrades and models (all procedural, no downloaded assets).
+// Military aircraft for sale at the air base: data, upgrades and models. The simple shapes here stand in until the detailed ones (realair.js) have arrived.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import * as AIR from './realair.js';
 
 // weapon 'jet' = gun + missiles, 'bomb' = bombs. gun = damage and seconds per shot, shot = count, seconds to reload one, blast radius and power
 // plate = damage the airframe takes before it goes down
@@ -248,4 +249,38 @@ const SHAPES = {
 		const rotor = arms(4, .42, 6.6); rotor.position.set(0, y + 1.85, .1); const tail = new THREE.Group(), tb = arms(4, .2, 1.25); tb.rotation.z = Math.PI / 2; tail.add(tb); tail.position.set(.22, y + 2, -6.8); g.add(rotor, tail); g.userData.rotor = rotor; g.userData.tail = tail; return g;
 	},
 };
-export const makeMilitary = (t, color) => { const g = SHAPES[t](color || null); g.traverse(o => { if (o.isMesh) o.frustumCulled = true; }); return g; };
+// ---- the detailed ones: what the downloaded bodies do not have by themselves. y0 = belly over the bomb bay
+const WELL = (x, y, z, w, l, yo = y) => [x, y, z, w, l, yo]; // a lid over a wheel well: middle, half width, half length, height of the outer edge
+const REAL = {
+	jet: { color: '#87909a', fit(k) { for (const s of [-1, 1]) k.flame(s * .6, 1.84, -7.6, .46).add(at(new THREE.PlaneGeometry(.86, .3).rotateY(Math.PI), s * .6, 1.84, -5.6), 'white', 'glow'); k.tips(6.9, 1.85, -4); }, lids: [WELL(0, .98, 3.85, .3, .7), WELL(1.88, .98, -2.35, .8, .6, 1.95), WELL(-1.88, .98, -2.35, .8, .6, 1.95)] },
+	fa50: { fit(k) { k.flame(0, 1.95, -6.3, .42).add(at(new THREE.CircleGeometry(.36, 18).rotateY(Math.PI), 0, 1.95, -5.72), 'white', 'glow'); k.tips(4.6, 2.05, -2.2); } },
+	kf21: { fit(k) { for (const s of [-1, 1]) k.flame(s * .53, 2, -7.6, .4).add(at(new THREE.CircleGeometry(.34, 18).rotateY(Math.PI), s * .53, 2, -7), 'white', 'glow'); k.tips(5.6, 2.05, -3); } },
+	a10: { color: '#5b685c', fit(k) { for (const s of [-1, 1]) k.add(at(new THREE.CircleGeometry(.3, 16).rotateY(Math.PI), s * 1.45, 3.05, -3.6), 'white', 'glow'); k.tips(8.7, 2.5, -.8); } },
+	b52: { fit(k) { k.tips(19, 3.6, -8).bay(.75, 1.75, -1.5, 6.5); } },
+	b1b: { fit(k) { for (const s of [-1, 1]) for (const x of [2.1, 3.25]) k.flame(s * x, 2.3, -8.3, .5).add(at(new THREE.CircleGeometry(.36, 16).rotateY(Math.PI), s * x, 2.3, -7.7), 'white', 'glow'); k.tips(14.2, 2.6, -5).bay(.8, 2.4, 1, 7.5); } },
+	bomber: { color: '#30343a', fit(k) { k.tips(26, 3, -6).bay(1.1, 1.75, -1.6, 2.6); } },
+	ah64: { color: '#4d5540', fit(k) { k.tip = null; } },
+};
+const CLEAR = new THREE.MeshStandardMaterial({ color: 0x20241f, roughness: .05, metalness: .6, transparent: true, opacity: .42, envMapIntensity: 1.2 });
+function detailed(t, color, plain) {
+	const R = REAL[t], M = AIR.ready(t), I = AIR.info(t), paint = color || R.color || null, k = new Kit(); R.fit(k); const g = k.build(paint || new THREE.Color(...I.base)), P = g.userData.parts, skin = PAINT.clone(); skin.side = THREE.DoubleSide;
+	const mesh = (geo, m = skin, to = g) => { const o = new THREE.Mesh(geo, m); o.castShadow = m !== CLEAR; o.receiveShadow = true; to.add(o); return o; }, far = new THREE.Mesh(AIR.inColour(t, 'far', paint), skin); far.castShadow = far.receiveShadow = true;
+	if (plain) g.add(far); else g.add(AIR.body(t, paint, far, MILITARY[t].L)); if (M.glass) mesh(M.glass, CLEAR);
+	I.legs.forEach((p, i) => { const l = mesh(M['leg' + i]); l.position.set(...p); P.legs.push(l); });
+	if (M.hatch) (P.down = []).push(mesh(AIR.inColour(t, 'hatch', paint)));
+	if (R.lids) { const q = new Kit(); for (const [x, y, z, w, l, yo] of R.lids) { const s = Math.sign(x) || 1, a = [x - s * w, y, z + l], b = [x + s * w, yo, z + l], c = [x + s * w, yo, z - l], d = [x - s * w, y, z - l], f = new THREE.BufferGeometry(); f.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c, ...a, ...c, ...d], 3)); f.computeVertexNormals(); q.add(f); } const o = q.build(paint || new THREE.Color(...I.base)).children[0]; o.material = skin; o.visible = false; g.add(o); P.up = [o]; }
+	if (M.rotor) { const o = g.userData.rotor = mesh(M.rotor); o.position.set(...I.rotor); } if (M.tail) { const o = g.userData.tail = mesh(M.tail); o.position.set(...I.tail); }
+	g.userData.dressed = true; return g;
+}
+// the detailed body moves into the group that somebody already holds
+function dress(g, t, color, plain) {
+	const n = detailed(t, color, plain), U = g.userData, P = U.parts, Q = n.userData.parts, fold = P.legs[0], keep = new Set([U.fx?.cone, ...(U.fx?.puffs || [])]), burning = P.flame?.visible;
+	for (const o of g.children.slice()) if (!keep.has(o)) { g.remove(o); if (o.isMesh) o.geometry.dispose(); } g.add(...n.children);
+	for (const l of Q.legs) if (fold) { l.rotation.copy(fold.rotation); l.visible = fold.visible; } for (const o of Q.down || []) o.visible = !fold || fold.visible; for (const o of Q.up || []) o.visible = !!fold && !fold.visible; if (Q.flame) Q.flame.visible = !!burning;
+	Object.assign(P, Q); for (const k of ['rotor', 'tail', 'glow']) if (n.userData[k]) { if (U[k]?.isObject3D) n.userData[k].rotation.copy(U[k].rotation); U[k] = n.userData[k]; } U.dressed = true;
+}
+// plain: the far body only, for crowds of them. simple: do not fetch anything
+export const makeMilitary = (t, color, plain, simple) => {
+	if (simple) return SHAPES[t](color || null); if (AIR.ready(t)) return detailed(t, color, plain); const g = SHAPES[t](color || null);
+	AIR.want(t, () => dress(g, t, color, plain)); return g;
+};
