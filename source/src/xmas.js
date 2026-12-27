@@ -3,6 +3,7 @@
 // (models.js: WEAPONS 'gift') for good; both stay in the save after the season is over. trips.js holds it, S.xmas is its place in the save.
 import * as THREE from 'three';
 import { VEHICLES, WEAPONS } from './models.js';
+import { today } from './calendar.js';
 import { createXmasCity } from './xmascity.js';
 import { season, mats, cane, gift, join, tint, at, curve, hang, bulb, fluffy, createConfetti } from './xmaskit.js';
 
@@ -43,6 +44,8 @@ export function createXmas(c) {
 	const g = i => P[clamp(i, 0, N - 1)], dir = i => { const a = g(Math.min(i, N - 2)), b = g(Math.min(i, N - 2) + 1); return Math.atan2(b[0] - a[0], b[1] - a[1]); };
 	const paper = createConfetti(c.scene, c.camera), v3 = new THREE.Vector3(), q4 = new THREE.Quaternion(), m4 = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
 
+	// a new Christmas hides the presents again; what was won stays
+	if (on) { const X = save(), n = today(), y = n.m === 1 ? n.y - 1 : n.y; if (X.y !== undefined && X.y !== y) X.gifts = []; X.y = y; }
 	let city = null; if (on) try { city = createXmasCity(c, paper); } catch (e) { console.error('xmas city:', e); } // without it the race still runs
 	else { const i = WEAPONS.findIndex(w => w.type === 'snowball'); S.weapons[i] = false; } // snow melts
 

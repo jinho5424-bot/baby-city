@@ -1,9 +1,10 @@
 // Shapes and light that everything for Christmas shares: striped candy canes, gift boxes, strings of bulbs, fir garlands,
-// white fur, and the confetti that comes out of gifts. Season: December and the first week of January, by the player's own clock.
+// white fur, and the confetti that comes out of gifts. When Christmas is on is in calendar.js.
 import * as THREE from 'three';
+import { isOn } from './calendar.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-export const season = (d = new Date()) => d.getMonth() === 11 || d.getMonth() === 0 && d.getDate() <= 6;
+export const season = () => isOn('xmas');
 export const BULBS = [0xff3a2a, 0xffc23a, 0x3aff6a, 0x3a9cff, 0xff5ad0];
 const V3 = THREE.Vector3, col = new THREE.Color();
 export const at = (g, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, s = 1) => g.applyMatrix4(new THREE.Matrix4().compose(new V3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), Array.isArray(s) ? new V3(...s) : new V3(s, s, s)));

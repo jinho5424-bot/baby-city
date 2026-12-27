@@ -6,6 +6,7 @@ import * as T from './tex.js';
 import * as MD from './models.js';
 import { farProp } from './perf.js';
 import { LOOK, dressCity } from './streets.js';
+import { takesPart, leafDepth } from './seasons.js';
 import { inSpace } from './space.js';
 import { topOf, rayParts } from './hitbox.js';
 import { partsOf, softNear } from './shapes.js';
@@ -172,6 +173,7 @@ function makeMaterials(light) {
 	};
 	SF.paint(M.mark, a.map);
 	for (const [k, set, o, streak, dirt] of [['cladding', T.cladding(), { roughness: 1 }, .3, .5], ['stone', T.stone(), { roughness: 1 }, .35, .5], ['tile', T.tile(), { roughness: 1, envMapIntensity: .8 }, .45, .6], ['panel', T.panel(), { roughness: 1 }, .7, .7], ['sheet', T.sheet(), { roughness: 1, metalness: .25 }, .6, .8]]) M[k] = SF.wall(std({ ...set, vertexColors: true, ...o }), streak, dirt);
+	takesPart(M.grass, 'GRASS', 1);
 	M.road.defines.SNOW_ROAD = M.mark.defines.SNOW_ROAD = ''; // cars keep it half clear (snowcover.js)
 	return M;
 }
@@ -936,6 +938,7 @@ export async function buildWorld(scene, env) {
 		umbrella: new THREE.MeshStandardMaterial({ color: 0xe87a4a, roughness: .8, side: THREE.DoubleSide }),
 		target: new THREE.MeshStandardMaterial({ map: targetTexture(), roughness: .9 }),
 	};
+	takesPart(propMats.leaves, 'LEAF', 1); takesPart(propMats.leafBlob, 'LEAF', 2); if (world.regions.mats.oak) takesPart(world.regions.mats.oak, 'LEAF', 3);
 	const kinds = {
 		tree: MD.treeGeo(0), pine: MD.pineGeo(), lamp: MD.lampGeo(), signal: MD.trafficLightGeo(), bench: MD.benchGeo(),
 		hydrant: MD.hydrantGeo(), bin: MD.binGeo(), crate: MD.crateGeo(), umbrella: MD.umbrellaGeo(), target: MD.targetGeo(),
@@ -956,7 +959,7 @@ export async function buildWorld(scene, env) {
 			let mat = propMats[part] || m[part];
 			if (key === 'pine' && part === 'leaves') mat = propMats.pineLeaves;
 			const list = chunks[ck];
-			const im = new THREE.InstancedMesh(geos[part], mat, list.length); im.userData.part = part; // ultra grows other trees in their place (ultra/trees.js)
+			const im = new THREE.InstancedMesh(geos[part], mat, list.length); im.userData.part = part; im.customDepthMaterial = im.userData.depth = leafDepth(mat); // ultra grows other trees in their place (ultra/trees.js)
 			list.forEach((mm, i) => im.setMatrixAt(i, mm));
 			im.castShadow = true; im.receiveShadow = true;
 			im.computeBoundingSphere();

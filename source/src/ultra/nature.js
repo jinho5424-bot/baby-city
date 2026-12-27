@@ -1,5 +1,6 @@
 // Wind for ultra: crowns of trees bend and their leaves tremble, and lawns near the camera grow real blades of grass.
 import * as THREE from 'three';
+import { LOOK, FRESH } from '../seasons.js';
 import { plant } from './trees.js';
 
 export const WIND = /* glsl */`
@@ -26,7 +27,7 @@ export const lawn = (U, uWind) => s => {
 };
 export function createNature(U, light) {
 	const uWind = { value: new THREE.Vector3(.8, .6, .35) };
-	const sway = leaf => s => { s.uniforms.uWTime = U.uWTime; s.uniforms.uWind = uWind; bend(s, leaf); }, crown = sway(true), wood = sway(false);
+	const sway = leaf => s => { s.uniforms.uWTime = U.uWTime; s.uniforms.uWind = uWind; bend(s, leaf); if (leaf) s.fragmentShader = '#define FEW_TWIGS\n' + s.fragmentShader; }, crown = sway(true), wood = sway(false);
 	// leaves: deep in the crown darker (aShade from trees.js), each tree a slightly different green, and light shining through when the sun is behind
 	const look = s => {
 		s.vertexShader = 'attribute float aShade; varying float vShade, vTint;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -49,7 +50,7 @@ export function createNature(U, light) {
 		for (const k of ['tree', 'pine', 'bush']) for (const im of world.instanced[k] || []) {
 			const m = im.material, leaf = !m.normalMap, how = leaf ? crown : wood, key = leaf ? 'sway' : 'swaywood'; // only bark has a relief
 			patch(m, leaf ? 'foliage' : key, leaf ? foliage : how);
-			if (!depths.has(m)) { const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: m.map, alphaTest: m.alphaTest, side: m.side }); d.onBeforeCompile = how; d.customProgramCacheKey = () => 'ultra-' + key; depths.set(m, d); }
+			if (!depths.has(m)) { const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: m.map, alphaTest: m.alphaTest, side: m.side }); if (m.defines?.SEASON_LEAF) d.defines = { SEASON_LEAF: m.defines.SEASON_LEAF }; d.onBeforeCompile = how; d.customProgramCacheKey = () => 'ultra-' + key; depths.set(m, d); }
 			im.customDepthMaterial = depths.get(m); given.push(im);
 		}
 	}
@@ -74,9 +75,9 @@ export function createNature(U, light) {
 	for (const [box, count, tall] of light ? [[34, 7000, 1]] : [[34, 24000, 1], [84, 26000, 1.25]]) {
 		const P = new THREE.Float32BufferAttribute(pos, 3), I = new THREE.Uint16BufferAttribute(idx, 1);
 		const m = new THREE.ShaderMaterial({
-			side: THREE.DoubleSide, uniforms: { uWTime: U.uWTime, uWind, uMap, tLawn, uLampG, uKeyDir: U.uKeyDir, uKeyCol: U.uKeyCol, uAmbUp: U.uAmbUp, uAmbLow: U.uAmbLow, uShadowMap: U.uShadowMap, uShadowM: U.uShadowM, uShadowOn: U.uShadowOn, uLampP: U.uLampP, uLampC: U.uLampC, uWet: U.uWet, uSnow: U.uSnow },
+			side: THREE.DoubleSide, uniforms: { uWTime: U.uWTime, uWind, uMap, tLawn, uLampG, uKeyDir: U.uKeyDir, uKeyCol: U.uKeyCol, uAmbUp: U.uAmbUp, uAmbLow: U.uAmbLow, uShadowMap: U.uShadowMap, uShadowM: U.uShadowM, uShadowOn: U.uShadowOn, uLampP: U.uLampP, uLampC: U.uLampC, uWet: U.uWet, uSnow: U.uSnow, uSeason: { value: LOOK }, uFresh: { value: FRESH } },
 			vertexShader: '#include <common>\n#include <packing>\n' + /* glsl */`
-				attribute vec4 seed; uniform vec4 uSnow; uniform float uWTime, uShadowOn, uLampG, uWet; uniform vec3 uWind, uKeyDir, uKeyCol, uAmbUp, uAmbLow, uLampC[${nl}]; uniform vec4 uMap, uLampP[${nl}]; uniform sampler2D tLawn; uniform highp sampler2D uShadowMap; uniform mat4 uShadowM; varying vec3 vC;
+				attribute vec4 seed; uniform vec4 uSnow, uSeason; uniform vec2 uFresh; uniform float uWTime, uShadowOn, uLampG, uWet; uniform vec3 uWind, uKeyDir, uKeyCol, uAmbUp, uAmbLow, uLampC[${nl}]; uniform vec4 uMap, uLampP[${nl}]; uniform sampler2D tLawn; uniform highp sampler2D uShadowMap; uniform mat4 uShadowM; varying vec3 vC;
 				void main() {
 					const float B = ${box.toFixed(1)}; gl_Position = vec4(0., 0., 2., 1.); vC = vec3(0.);
 					vec2 p = mod(seed.xy * B - cameraPosition.xz + B * .5, B) - B * .5 + cameraPosition.xz; float d = distance(p, cameraPosition.xz), grow = smoothstep(B * .5, B * .36, d);
@@ -88,7 +89,7 @@ export function createNature(U, light) {
 					vec2 lean = o * (.35 + .5 * seed.w) * y * y * h + uWind.xy * uWind.z * gust * y * y * h * .9;
 					q.xz += o * (.02 + .09 * fract(seed.w * 5.1 + position.z * .61)) + side * position.x * max(.0045, d * .0009) + lean; q.y += y * h * (1. - .3 * dot(lean, lean) / (h * h + 1e-4));
 					float lit = 1.; vec3 c = (uShadowM * vec4(p.x, q.y + .05, p.y, 1.)).xyz; if (uShadowOn > .5 && all(greaterThan(c.xy, vec2(0.))) && all(lessThan(c.xy, vec2(1.)))) lit = step(c.z - .003, unpackRGBAToDepth(texture2D(uShadowMap, c.xy)));
-					vec3 alb = l.rgb * mix(vec3(.050, .085, .020), vec3(.13, .19, .050), y) * (.75 + .5 * fract(seed.w * 3.7)); alb = mix(alb, alb.ggg * vec3(1.35, 1.05, .5), step(.93, fract(seed.z * 11.))) * mix(1., .75, uWet); alb = mix(alb, vec3(.72, .77, .84), uSnow.x * .85); // bent down and white under snow
+					vec3 alb = l.rgb * mix(vec3(.050, .085, .020), vec3(.13, .19, .050), y) * (.75 + .5 * fract(seed.w * 3.7)); alb = mix(alb, alb.ggg * vec3(1.35, 1.05, .5), step(.93, fract(seed.z * 11.))) * mix(1., .75, uWet); { float gl = dot(alb, vec3(.2126, .7152, .0722)); alb = mix(alb, gl * vec3(.95, 1.09, .30), uFresh.x * .45); alb = mix(alb, gl * vec3(1.95, 1.42, .80), uSeason.w * .85); } alb = mix(alb, vec3(.72, .77, .84), uSnow.x * .85); // bent down and white under snow
 					q.y -= y * h * .55 * uSnow.x;
 					vec3 V = normalize(cameraPosition - q); float through = pow(max(0., dot(-V, uKeyDir)), 4.) * y; // blades glow when the sun is behind them
 					vec3 e = uKeyCol * .3183 * lit * (max(.15, uKeyDir.y) + through * 1.6) + mix(uAmbLow, uAmbUp, .6 + .4 * y);
@@ -127,6 +128,6 @@ export function createNature(U, light) {
 			plan.position.set(x, 200, z); plan.lookAt(x, 0, z); plan.updateMatrixWorld(); uMap.value.x = x; uMap.value.y = z;
 			const old = r.getRenderTarget(), a = r.getClearAlpha(), ac = r.autoClear; r.getClearColor(clearC); r.setClearColor(0, 0); r.autoClear = true; r.setRenderTarget(rt); r.render(ground, plan); r.setRenderTarget(old); r.setClearColor(clearC, a); r.autoClear = ac;
 		},
-		dispose() { unplant?.(); unplant = null; for (const im of given) im.customDepthMaterial = undefined; for (const d of depths.values()) d.dispose(); rt.dispose(); lawn.dispose(); meadow.dispose(); block.dispose(); for (const m of meshes) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); } shown = false; ground.clear(); },
+		dispose() { unplant?.(); unplant = null; for (const im of given) im.customDepthMaterial = im.userData.depth; for (const d of depths.values()) d.dispose(); rt.dispose(); lawn.dispose(); meadow.dispose(); block.dispose(); for (const m of meshes) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); } shown = false; ground.clear(); },
 	};
 }
