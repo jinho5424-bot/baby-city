@@ -44,7 +44,7 @@ const METAL = (U, solid) => s => {
 			nYel = smoothstep(0., .05, uKil - vS.x + .04 * nN(vP * 40.)); float pl = step(.2, fract(pid * 5.17)), crackle = smoothstep(.55, .9, nVein(vP * .55 + pid));
 			vec3 ye = mix(vec3(.80, .53, .012), vec3(.98, .72, .035), .35 * br + .65 * cl); ye = mix(ye, vec3(1., .88, .45), wear * .6); ye = mix(ye, vec3(.03, .026, .01), crackle * .85 + sc * .25);
 			base = mix(base, ye, nYel * pl); nLight += crackle * nYel * .5 * (.6 + .4 * sin(uNano.z * 6. - vS.x * 9.)); nLight += (1. - smoothstep(0., .07, abs(uKil - vS.x))) * 2.4; }
-		if (uTier > 1.5) { // the two plainer suits: 정전기 in bare light steel, 뇌운 in dark sea-blue metal
+		if (uTier > 1.5 && uTier < 3.5) { // the two plainer suits: 정전기 in bare light steel, 뇌운 in dark sea-blue metal
 			float t_ = step(.6, fract(pid * 7.31)), g_ = (.8 + .4 * cl) * (.88 + .24 * br); base = uTier < 2.5 ? mix(vec3(.30, .325, .355), vec3(.46, .49, .53), t_) * g_ : mix(vec3(.012, .052, .070), vec3(.045, .155, .175), t_) * g_;
 			base = mix(base, uTier < 2.5 ? vec3(.68, .72, .76) : vec3(.30, .47, .50), clamp(wear * .6 + sc * .4, 0., 1.)); }
 		nDark = 1. - smoothstep(-.6, .05, vS.y); base *= 1. - .85 * nDark;

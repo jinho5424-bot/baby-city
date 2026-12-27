@@ -142,7 +142,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.85.0 「공정한 리더보드」';
+const GAME_VERSION = 'v2.86.0 「천둥이 겹칠 때」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -1605,6 +1605,7 @@ function suitApp() {
 	if (superDev() && !top.lite) { const sw = (k, t, n, f) => phoneBtn(sc, `${t}: ${S[k] !== false ? '켜짐' : '꺼짐'}`, n, null, true, () => { S[k] = S[k] === false; f?.(); suitApp(); }); sw('aide', astra.aide.name, '슈트를 벗어도 옆에서 알려 주는 인공지능 비서예요', () => astra.aide.hush()); if (S.aide !== false) { sw('aideVoice', '음성', astra.aide.speaks ? '끄면 자막만 나와요' : '이 기기에는 한국어 음성이 없어 자막만 나와요', () => astra.aide.hush()); sw('aideAim', '자동 조준', '위험한 적을 스스로 골라 겨눠요'); sw('aideSlow', '자동 시간 감속', '위험한 순간에 시간을 늦춰요'); sw('aideDodge', '자동 회피', '총알과 달려드는 차를 대신 피해요'); } }
 	const row = (k, t, n) => { const b = phoneBtn(sc, t, n, null, true, () => { }); b.querySelector('em').textContent = k; b.style.pointerEvents = 'none'; }; if (!isTouch) { row('SPACE', '날기 · 상승', '땅에서 누르면 떠올라요'); row('C', '하강 · 착륙', ''); row('SHIFT', '가속', '누르고 있으면 계속 빨라져요'); row('S', '급정지', ''); }
 	for (const id in astra.SKILLS) { if (off.has(id)) continue; const [, k, t, m, e, g, cd] = astra.SKILLS[id], cs = v => Math.round(v * top.cost * 10) / 10, cl = Math.round(cd * top.cool * 10) / 10; row(isTouch ? m : k, t, [e && `에너지 ${cs(e)}`, g && `입자 ${Math.round(g * Math.min(1.4, top.cost) * 10) / 10}`, cl >= 1 && `${cl}초마다`].filter(Boolean).join(' · ')); }
+	if (superDev() && !top.lite) { row('⚡', `만뢰 개방 · 궁극기 ${astra.OPEN}%`, `쿨타임과 소모가 사라지고 스킬이 바뀌어요. ${astra.SHUT}% 아래로 내려가면 닫혀요`); for (const id in astra.NAMES) row(isTouch ? astra.SKILLS[id][3] : astra.SKILLS[id][1], astra.NAMES[id][0], `${astra.SKILLS[id][2]} 대신`); }
 }
 function phoneApp(id) {
 	phoneFrom = phoneTiles.groupOf(id) || null;
@@ -5093,9 +5094,9 @@ $('padEditBtn').onclick = () => { closePause(); keys.clear(); uiOpen = 'padedit'
 // the suit's own buttons (.sk in the template): shown while it can fight, the round ones fill up again as a skill comes back
 let skBtns = null, suitMore = false;
 function suitPad(pad) {
-	const on = astra.active(); if (pad.classList.contains('suited') !== on) { pad.classList.toggle('suited', on); $('aimBtn').textContent = on ? astra.SKILLS.ray[3] : '조준'; $('runBtn').textContent = on ? '가속' : '달리기'; if (!on) { suitMore = false; pad.classList.remove('more'); if (mouse.right) { mouse.right = false; unAim(); } } }
+	const on = astra.active(); if (pad.classList.contains('suited') !== on) { pad.classList.toggle('suited', on); suitPad.o = null; $('aimBtn').textContent = on ? astra.SKILLS.ray[3] : '조준'; $('runBtn').textContent = on ? '가속' : '달리기'; if (!on) { suitMore = false; pad.classList.remove('more'); if (mouse.right) { mouse.right = false; unAim(); } } }
 	if (!on) return; pad.classList.toggle('lite', astra.tier.lite); if (pressed.has('sk_more')) { suitMore = !suitMore; pad.classList.toggle('more', suitMore); $('skMore').textContent = suitMore ? '닫기' : '스킬'; } if (pressed.has('sk_voice')) { S.aideVoice = S.aideVoice === false; if (!S.aideVoice) astra.aide.hush(); toast(`${astra.aide.name} 음성 ${S.aideVoice ? '켜짐' : '꺼짐 · 자막만 나와요'}`); save(); }
-	{ const h = astra.holding, k = astra.killing; if (suitPad.h !== h) { suitPad.h = h; $('skChain').textContent = h ? '던지기' : '사슬'; } if (suitPad.k !== k) { suitPad.k = k; pad.classList.toggle('killing', k); } const m = ['호위', '원격', '호위'][astra.mode]; if (suitPad.m !== m) { suitPad.m = m; $('skMode').innerHTML = `드론<br>${m}`; } $('skVoice').classList.toggle('lit', S.aideVoice !== false); }
+	{ const h = astra.holding, k = astra.killing, o = astra.over; if (suitPad.o !== o) { suitPad.o = o; suitPad.h = null; pad.classList.toggle('surge', o); $('aimBtn').textContent = astra.label('ray'); for (const b of pad.querySelectorAll('[data-sk]')) { const id = b.dataset.sk; if (!astra.NAMES[id]) continue; b.base ??= b.innerHTML; b.innerHTML = o ? astra.label(id).replace(' ', '<br>') : b.base; } } if (suitPad.h !== h) { suitPad.h = h; $('skChain').textContent = h ? '던지기' : astra.label('chain'); } if (suitPad.k !== k) { suitPad.k = k; pad.classList.toggle('killing', k); } const m = ['호위', '원격', '호위'][astra.mode]; if (suitPad.m !== m) { suitPad.m = m; $('skMode').innerHTML = `드론<br>${m}`; } $('skVoice').classList.toggle('lit', S.aideVoice !== false); }
 	for (const [b, id] of skBtns ||= [...pad.querySelectorAll('[data-sk]')].map(b => [b, b.dataset.sk])) {
 		const p = Math.round(astra.cd(id) * 50) * 2, t = p ? astra.badge(id) : ''; if (b.cdP !== p) { b.cdP = p; b.style.setProperty('--cd', p + '%'); } if (b.cdT !== t) { b.cdT = t; b.dataset.left = t; } b.classList.toggle('poor', !astra.can(id)); b.classList.toggle('lit', astra.lit(id));
 	}
@@ -5114,7 +5115,7 @@ function updateTouchUI() {
 		$('flyFlare').hidden = !CRAFT[ty].plate; $('flySight').hidden = CRAFT[ty].weapon !== 'bomb'; $('flyCarpet').hidden = CRAFT[ty].weapon !== 'bomb' && !CRAFT[ty].nuke; $('flyCarpet').textContent = CRAFT[ty].nuke ? '☢ 핵폭탄' : '융단폭격'; $('flyFire').hidden = CRAFT[ty].weapon !== 'jet'; $('flyFire').textContent = rk === 'heli' ? '🚀 로켓' : '🚀 미사일';
 	}
 	if (flying) $('nosBtn').hidden = false; else if (!player?.car) $('nosBtn').hidden = true;
-	const fireTxt = astra.active() ? astra.SKILLS.shot[3] : rk && CRAFT[game.ride.type].weapon === 'bomb' ? '폭탄' : { hoop: '던지기', tower: '내리치기' }[game.fair?.id] || '사격'; if ($('fireBtn').textContent !== fireTxt) $('fireBtn').textContent = fireTxt;
+	const fireTxt = astra.active() ? astra.label('shot') : rk && CRAFT[game.ride.type].weapon === 'bomb' ? '폭탄' : { hoop: '던지기', tower: '내리치기' }[game.fair?.id] || '사격'; if ($('fireBtn').textContent !== fireTxt) $('fireBtn').textContent = fireTxt;
 	{ const t = flying ? '부스트' : player?.car?.V.light ? '전력 질주' : '니트로'; if ($('nosBtn').textContent !== t) $('nosBtn').textContent = t; }
 	if (!rk && pad.dataset.rk) { pad.dataset.rk = ''; if ($('flySight').classList.contains('lit')) { $('flySight').classList.remove('lit'); mouse.right = false; } }
 	$('wheelieBtn').hidden = !!rk || !player?.car?.V.bike; $('wheelieBtn').classList.toggle('lit', !!player?.car?.pull);
