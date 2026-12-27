@@ -150,20 +150,28 @@ function litRGB(g, f) {
 	g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g;
 }
 
-export function shell(g, { cx, w, d, h, R, wall, floor, floorColor, solids, lamps, extra = [], frontLow = .8, holes = null, glow = [], bounce = false }) {
+// the same a few hundred corners at a time
+function* litSlowly(a, g, f) {
+	const P = g.attributes.position, N = g.attributes.normal, memo = new Map();
+	for (let i = 0; i < P.count; i++) { const v = [P.getX(i), P.getY(i), P.getZ(i), N.getX(i), N.getY(i), N.getZ(i)], key = v.map(q => Math.round(q * 50)).join(); let e = memo.get(key); if (e === undefined) memo.set(key, e = f(...v)); if (e.length) a.set(e, i * 3); else a.fill(e, i * 3, i * 3 + 3); if (i % 250 === 249) yield; }
+}
+
+// slowly: the light is left to steps(), which the caller runs bit by bit before the room is shown
+export function shell(g, { cx, w, d, h, R, wall, floor, floorColor, solids, lamps, extra = [], frontLow = .8, holes = null, glow = [], bounce = false, door = null, slowly = false }) {
+	const jobs = [];
 	const base = R.neon || R.dim ? .3 : .42, own = [], made = [], lampL = lamps.map(l => l.slice(0, 4)), direct = q => lightOf([...lampL, ...glow], q, base), cL = ceilLight(lampL, w, d, h);
 	// with bounce: part of the flat fill light is replaced by what the room's own surfaces send back, in their colours
 	const albedo = { floor: new THREE.Color(FLOOR_MEAN[R.floor2 || floor] || '#999999').multiply(new THREE.Color(floorColor ?? 0xffffff)), wall: new THREE.Color(wall), ceil: new THREE.Color(R.ceilColor || '#f1efe9') };
 	const shine = q => { const L = direct(q); if (!bounce) return L; const B = bounceOf(w, d, h, L, cL, albedo), cut = base * .7; return (x, y, z, nx, ny, nz) => { const e = L(x, y, z, nx, ny, nz) - cut, c = B(x, y, z, nx, ny, nz), l = (c[0] + c[1] + c[2]) / 3, k = q => Math.max(.04, e + (l + (q - l) * 1.8) * .8); return [k(c[0]), k(c[1]), k(c[2])]; }; }; // colour of the bounce a little stronger than its share, as the eye sees it
-	const light = shine(solids), paint = (geo, L) => bounce ? litRGB(geo, L) : lit(geo, L);
+	const light = shine(solids), paint = (geo, L) => { if (!slowly) return bounce ? litRGB(geo, L) : lit(geo, L); const a = new Float32Array(geo.attributes.position.count * 3); geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); jobs.push(() => litSlowly(a, geo, L)); return geo; };
 	const ceilOf = L => { if (!bounce) return cL; return (x, y, z) => { const c = L(x, y - .02, z, 0, -1, 0), m = (c[0] + c[1] + c[2]) / 3 || 1, e = cL(x, y, z); return [e * (.55 + .45 * c[0] / m), e * (.55 + .45 * c[1] / m), e * (.55 + .45 * c[2] / m)]; }; }; // the ceiling takes the colour of what lies below
 	const mesh = (geo, m) => { own.push(m); const o = new THREE.Mesh(geo, m); o.position.x = cx; o.receiveShadow = true; g.add(o); return o; };
 	const fl = mesh(paint(floorGeo(R.floor2 || floor, w, d), light), floorMat(R.floor2 || floor, floorColor, { cx, w, h, d })); made.push(fl);
 	const sides = [[w, 0, d / 2, PI], [w, 0, -d / 2, 0], [d, -w / 2, 0, H], [d, w / 2, 0, -H]];
-	made.push(mesh(paint(MD.merge([...holes ? sides.map(([l, x, z, ry], i) => MD.xf(wallFace(l, h, holes[i]), [x, 0, z], [0, ry + PI, 0])) : sides.map(([l, x, z, ry]) => wallGeo(l, h, x, z, ry)), ...extra]), light), wallMat(wall)));
-	if (R.dado) { const [kind, dh, c] = R.dado; made.push(mesh(paint(MD.merge(sides.map(([l, x, z, ry], i) => { const q = Math.min(dh, i === 1 ? frontLow : 9), n = [Math.sin(ry), Math.cos(ry)], G = wallGeo(l, q, x + n[0] * .009, z + n[1] * .009, ry), s = kind === 'paint' ? 1 : 1.2 / (kind === 'tile' ? 1.6 : 1.8), uv = G.attributes.uv; for (let j = 0; j < uv.count; j++) uv.setXY(j, uv.getX(j) * s, uv.getY(j) * s); return G; })), light), dadoMat(kind, c))); }
+	made.push(mesh(paint(MD.merge([...holes ? sides.map(([l, x, z, ry], i) => MD.xf(wallFace(l, h, holes[i]), [x, 0, z], [0, ry + PI, 0])) : sides.map(([l, x, z, ry], i) => door && i === 1 ? MD.xf(wallFace(l, h, [[0, 0, ...door]]), [x, 0, z], [0, ry + PI, 0]) : wallGeo(l, h, x, z, ry)), ...extra]), light), wallMat(wall)));
+	if (R.dado) { const [kind, dh, c] = R.dado; const parts = door ? sides.flatMap((q, i) => i === 1 ? [-1, 1].map(s => [(q[0] - door[0]) / 2, s * (q[0] + door[0]) / 4, q[2], q[3], 1]) : [[...q, i]]) : sides.map((q, i) => [...q, i]); made.push(mesh(paint(MD.merge(parts.map(([l, x, z, ry, i]) => { const q = Math.min(dh, i === 1 ? frontLow : 9), n = [Math.sin(ry), Math.cos(ry)], G = wallGeo(l, q, x + n[0] * .009, z + n[1] * .009, ry), s = kind === 'paint' ? 1 : 1.2 / (kind === 'tile' ? 1.6 : 1.8), uv = G.attributes.uv; for (let j = 0; j < uv.count; j++) uv.setXY(j, uv.getX(j) * s, uv.getY(j) * s); return G; })), light), dadoMat(kind, c))); }
 	const ce = mesh(paint(ceilGeo(R.ceil || 'plain', w, d, h), ceilOf(light)), ceilMat(R.ceil || 'plain', new THREE.Color(R.ceilColor || '#f1efe9').multiplyScalar(R.neon ? 3.5 : R.dim ? 3.5 : 1)));
-	return { own, relight(q) { const L = shine(q); for (const o of made) { paint(o.geometry, L); o.geometry.attributes.color.needsUpdate = true; } if (bounce) { paint(ce.geometry, ceilOf(L)); ce.geometry.attributes.color.needsUpdate = true; } } }; // after furniture was moved
+	return { own, *steps() { for (const j of jobs) { yield* j(); yield; } }, relight(q) { slowly = false; const L = shine(q); for (const o of made) { paint(o.geometry, L); o.geometry.attributes.color.needsUpdate = true; } if (bounce) { paint(ce.geometry, ceilOf(L)); ce.geometry.attributes.color.needsUpdate = true; } } }; // after furniture was moved
 }
 // rails, slats and skirting that go with it
 export function trim(k, R, w, d, h, { door = 0, frontLow = .8 } = {}) {

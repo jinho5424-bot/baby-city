@@ -106,7 +106,7 @@ import { createDevCar } from './devcar.js';
 import { whichCode, DEV_ID, SUPER_ID } from './codes.js';
 import * as DV from './drive.js';
 import * as WH from './wheelie.js';
-import { patchAt } from './land.js';
+import { patchAt, relief } from './land.js';
 import { createPurse, ENDLESS } from './purse.js';
 
 const $ = id => document.getElementById(id);
@@ -145,7 +145,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.86.0 「천둥이 겹칠 때」';
+const GAME_VERSION = 'v2.89.0 「와르르」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -712,13 +712,17 @@ async function buildEverything() {
 	const airLight = () => { const n = night.value; _bl.night = n; _bl.dir.copy(sun.position).sub(sun.target.position).normalize(); _bl.col.copy(sun.color).multiplyScalar(clamp(sun.intensity / 3.2, 0, 1.25) * (1 - n * .9)); _bl.amb.setRGB(.62 - .575 * n, .64 - .57 * n, .68 - .56 * n); return _bl; };
 	plainPuffs = createBoom({ ...boomKit, light: isMobile, fxLight, sky: { sun, fog: () => scene.fog } }); scene.add(plainPuffs.mesh);
 	if (!isMobile) loadFilm(renderer, false);
-	boomfx = createBoomFx({ scene, camera, mobile: isMobile, groundY: (x, z) => x > 5000 ? -1e3 : SW.offshore(x, z) > 0 ? SW.WATER_Y : groundY(x, z), smoke: (p, col, s, l) => smoke(p, col, s, l), flame: (p, s, l, v) => fireBlob(p, s, l, v), wind: () => { try { return weather.st.wind; } catch { return null; } },
+	boomfx = createBoomFx({ dug: (x, z) => relief.at(x, z) < -.08, scene, camera, mobile: isMobile, groundY: (x, z) => x > 5000 ? -1e3 : SW.offshore(x, z) > 0 ? SW.WATER_Y : groundY(x, z), smoke: (p, col, s, l) => smoke(p, col, s, l), flame: (p, s, l, v) => fireBlob(p, s, l, v), wind: () => { try { return weather.st.wind; } catch { return null; } },
 		light: airLight, wet: (x, z) => x < 5000 && SW.offshore(x, z) > 0, sink: (x, y, z) => { if (x > 5000 || !(SW.offshore(x, z) > 0)) return false; treads.step(x, SW.WATER_Y - .2, z, 0, 1, 4, null); return true; } });
 	treads = createTreads({ scene, mobile: isMobile, light: airLight, water: waterAt, puddle: puddleHere, ground: softGround,
 		street: (x, z) => { const s = surf(x, z); return (s === SURF.ROAD || s === SURF.WALK) && surf(x + .75, z + .75) === s && surf(x - .75, z - .75) === s && surf(x + .75, z - .75) === s && surf(x - .75, z + .75) === s ? groundY(x, z) + .015 : null; } });
 	waterFx.use(treads);
 	bullets = createBullets({ ray: shootRay, streak: (a, b) => gfx.streak(a, b), hit: bulletHit });
-	fxi = createImpact({ scene, camera, mobile: isMobile, cars, player: () => player, remotes: () => online.on ? online.remotes() : [], smoke, $, sfx: { at: snd.at, thud: sfxThud, glass: sfxGlass, metal: sfxMetal, tick: k => sfxTone(k === 'kill' ? 520 : k === 'head' ? 1500 : 1050, k === 'kill' ? .09 : .03, 'triangle', k === 'kill' ? .12 : .07), shake: v => { game.shake = Math.max(game.shake || 0, v); } } });
+	const forTiles = () => world.tileHooks.push((q, on) => { if (!on) { fxi.ruin.forget(q); fxi.br.leave(q); } else for (const m of q.on.meshes) if (m.userData.propKey) fxi.br.adopt(m, q); });
+	fxi = createImpact({ scene, camera, mobile: isMobile, cars, player: () => player, remotes: () => online.on ? online.remotes() : [], smoke, $, sfx: { at: snd.at, thud: sfxThud, glass: sfxGlass, metal: sfxMetal, tick: k => sfxTone(k === 'kill' ? 520 : k === 'head' ? 1500 : 1050, k === 'kill' ? .09 : .03, 'triangle', k === 'kill' ? .12 : .07), shake: v => { game.shake = Math.max(game.shake || 0, v); } }, ruin: {
+		inside: () => game.inside?.back || null, crush: b => crush(b),
+		rumble: (p, v) => { if (!audio.ctx) return; v *= clamp(1.1 - camera.position.distanceTo(p) / 420, 0, 1); if (v < .03) return; sfxNoise(.5 * v, 'lowpass', 190, .7, 3.4); sfxNoise(.32 * v, 'bandpass', 620, .8, 2.2); sfxThud(v); setTimeout(() => sfxNoise(.4 * v, 'lowpass', 420, .6, 2.6), 700); },
+	} }); forTiles();
 	craft = createCraft({
 		scene, camera, get S() { return S; }, game, player: () => player, keys, pressed, touchState, get isTouch() { return isTouch; }, wheelSteer, toast, fmt, save, camState,
 		shake: v => { game.shake = Math.max(game.shake || 0, v); },
@@ -759,6 +763,7 @@ async function buildEverything() {
 		showAvatar: () => { AS.wantAvatarIdx(player.model, S.avatar ?? 0); player.model.visible = true; },
 		houses: () => HOUSES.filter(h => S.houses?.includes(h.id)),
 		addMarker: (pos, col, k) => markers.push(makeMarker(pos, col, k)),
+		recull: () => { cullChunks.n = -1; }, camPos: () => camState.pos, remotes: () => online.on ? online.remotes() : [],
 		setFar: f => { camera.far = f; camera.updateProjectionMatrix(); },
 		hideCity: () => { for (const n of npcs) { n.model.visible = false; AS.wantAvatar(n.model, false); } for (const c of cars) c.obj.visible = false; },
 		touchLabels: l => { $('fireBtn').textContent = l?.fire || '사격'; $('aimBtn').textContent = l?.aim || '조준'; if (!l) $('aimBtn').classList.remove('lit'); },
@@ -774,7 +779,7 @@ async function buildEverything() {
 	biz.place(doorsteps);
 	trips = createTrips({
 		wet: () => wetGrip(),
-		scene, camera, S, game, player: () => player, keys, pressed, mouse, touchState, isTouch: () => isTouch, view: () => S.view, toast, fmt, save, setWaypoint, phonePage, phoneBtn, closePhone, blocked: blockedWhy,
+		scene, camera, S, game, player: () => player, keys, pressed, mouse, touchState, isTouch: () => isTouch, view: () => S.view, toast, fmt, save, setWaypoint, phonePage, phoneBtn, closePhone, openPhone, lock: lockPointer, blocked: blockedWhy, crime: n => addWanted(n), hideout: id => modes.locals.hideout(id), alarmHideout: id => modes.locals.alarmAt(id), dealerGone: id => modes.locals.dealerGone(id),
 		cars, Car, board: c => boardCar(c), spawnTraffic, online, army: () => modes.locals.army, alarm: g => modes.locals.alarm(g), eject: () => craft.eject, raySolids, aimRay, tracer, night: () => night.value,
 		tone: sfxTone, thud: sfxThud, sfx: f => sfxTone(f, .16, 'sine', .1), shotSound: at => sfxShot('pistol', .35, 'pistol', true, at), snap: () => { camState.snap = true; }, shake: v => { game.shake = Math.max(game.shake || 0, v); },
 		marker: (x, y, z, col) => markers.push(makeMarker(new V3(x, y, z), col, 'trip')),
@@ -881,7 +886,7 @@ class Car {
 		if (d < 220 || this === player?.car) DV.suspend(this, dt, this.axS, this.latA, !this.air && (close || this === player?.car) ? groundY : null, Math.abs(vf) > .5 && close ? this.rough ?? .004 : 0);
 		fxi?.car(this, dt); // breakable things give way before the car is stopped
 		if (!(this === player?.car && ghost())) this.collideWorld();
-		const gy = groundY(this.pos.x, this.pos.z), off = gy > .01 ? -9 : SW.offshore(this.pos.x, this.pos.z, this.pos.y), s = surf(this.pos.x, this.pos.z), hill = off < -6 && (s === SURF.PATCH || s === SURF.BRIDGE || south(this.pos.x, this.pos.z));
+		const gy = groundY(this.pos.x, this.pos.z), off = gy > .01 ? -9 : SW.offshore(this.pos.x, this.pos.z, this.pos.y), s = surf(this.pos.x, this.pos.z), hill = off < -6 && (s === SURF.PATCH || s === SURF.BRIDGE || south(this.pos.x, this.pos.z) || relief.touches(this.pos.x - 3, this.pos.z - 3, this.pos.x + 3, this.pos.z + 3));
 		if (V.dev && devCar.lift(this, Math.max(gy, off >= -6 ? SW.WATER_Y : gy), dt)) { this.tilt = lerp(this.tilt || 0, 0, 1 - Math.exp(-6 * dt)); this.sync(dt); return; }
 		if (off >= -6) { if (V.dev || seaWalk() && (this === player?.car ? this.dry = true : this.dry)) glideCar(this, dt); else sinkCar(this, dt); } else this.pos.y = lerp(this.pos.y, gy, 1 - Math.exp(-(V.dev ? 90 : hill ? 30 : 15) * dt));
 		if (hill || this.tilt) { // lean with the hill, roll down it
@@ -965,7 +970,9 @@ class Car {
 			const x = this.pos.x, z = this.pos.z; if (x < (s.bx0 ?? s.x0) - R || x > (s.bx1 ?? s.x1) + R || z < (s.bz0 ?? s.z0) - R || z > (s.bz1 ?? s.z1) + R) continue;
 			A ||= HS.carPoly(this); const P = HS.partsOf(s, mine);
 			if (this.air && !P && this.pos.y > s.h + CURB - .35) continue; // flying over it, or parked on its roof
-			if (P) { for (const k of P) if (k.y1 > low + .1 && k.y0 < high) push(k.p, at); } else push(HB.boxPoly(s.x0, s.z0, s.x1, s.z1), at);
+			const B = P ? P.filter(k => k.y1 > low + .1 && k.y0 < high).map(k => k.p) : [HB.boxPoly(s.x0, s.z0, s.x1, s.z1)];
+			if (fxi && B.some(b => HB.overlap(A, b, this.vel.x, this.vel.y)) && fxi.ram(this, s)) continue; // it broke
+			for (const b of B) push(b, at);
 		}
 		if (hit > 4) {
 			const at = { x: hx / hn, z: hz / hn }; this.crash(hit, at, { x: nx, z: nz }, Math.min(1.6, .8 + hn * .25));
@@ -1612,6 +1619,42 @@ function suitApp() {
 	for (const id in astra.SKILLS) { if (off.has(id)) continue; const [, k, t, m, e, g, cd] = astra.SKILLS[id], cs = v => Math.round(v * top.cost * 10) / 10, cl = Math.round(cd * top.cool * 10) / 10; row(isTouch ? m : k, t, [e && `에너지 ${cs(e)}`, g && `입자 ${Math.round(g * Math.min(1.4, top.cost) * 10) / 10}`, cl >= 1 && `${cl}초마다`].filter(Boolean).join(' · ')); }
 	if (superDev() && !top.lite) { row('⚡', `만뢰 개방 · 궁극기 ${astra.OPEN}%`, `쿨타임과 소모가 사라지고 스킬이 바뀌어요. ${astra.SHUT}% 아래로 내려가면 닫혀요`); for (const id in astra.NAMES) row(isTouch ? astra.SKILLS[id][3] : astra.SKILLS[id][1], astra.NAMES[id][0], `${astra.SKILLS[id][2]} 대신`); }
 }
+// sending money: pick who, type the amount
+let sendTo = ''; // who was picked last
+const inWords = n => n < 10000 ? '' : [[1e8, '억'], [1e4, '만'], [1, '']].map(([u, nm], i) => { const v = Math.floor(n / u) % (i ? 1e4 : 1e9); return v ? v.toLocaleString('en-US') + nm : ''; }).filter(Boolean).join(' ') + ' 달러';
+function bankSend(sc) {
+	const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; return e; };
+	const N = net(), who = [...(N?.players() || []).map(n => ['p:' + n, n]), ['mom', '엄마']];
+	if (!who.some(w => w[0] === sendTo)) sendTo = who[0][0];
+	sc.append(el('h3', '', '송금'));
+	if (who.length === 1) sc.append(el('p', '', N ? '같은 방에 다른 플레이어가 없습니다.' : '폰 > 온라인에서 접속하면 다른 플레이어에게 송금할 수 있어요.'));
+	const row = el('div', 'phWho'), f = el('form', 'phInput'), inp = el('input'), go = el('button', '', '송금'), hint = el('p', 'phHint');
+	const amount = () => Number(inp.value.replace(/\D/g, '')), name = () => who.find(w => w[0] === sendTo)[1], dear = () => name() + (sendTo === 'mom' ? '' : '님');
+	const draw = () => {
+		for (const b of row.children) { const on = b.dataset.id === sendTo; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
+		const n = amount(), over = n > S.cash;
+		go.disabled = !n || over; hint.classList.toggle('bad', over);
+		hint.textContent = over ? `현금이 부족해요 · 가진 현금 ${fmt(S.cash)}` : n ? `${dear()}에게 ${fmt(n)}${inWords(n) && ` (${inWords(n)})`} 보내기` : `${dear()}에게 보낼 금액을 써 주세요`;
+	};
+	for (const [id, nm] of who) { const b = el('button', '', nm); b.type = 'button'; b.dataset.id = id; b.onclick = () => { sendTo = id; draw(); }; row.append(b); }
+	inp.inputMode = 'numeric'; inp.enterKeyHint = 'send'; inp.autocomplete = 'off'; inp.placeholder = '보낼 금액 ($)'; inp.setAttribute('aria-label', '보낼 금액');
+	inp.oninput = () => {
+		const after = inp.value.slice(inp.selectionStart).replace(/\D/g, '').length; // digits right of the caret, which stays put while commas come and go
+		const d = inp.value.replace(/\D/g, '').slice(0, 12); inp.value = d ? Number(d).toLocaleString('en-US') : '';
+		let at = inp.value.length; for (let k = after; k > 0 && at > 0; at--) if (inp.value[at - 1] !== ',') k--;
+		inp.setSelectionRange(at, at); draw();
+	};
+	inp.onfocus = () => { if (isTouch) sc.scrollTop += row.getBoundingClientRect().top - sc.getBoundingClientRect().top - 10; }; // clear of the on-screen keyboard
+	inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape' && !e.isComposing) closePhone(); }); inp.addEventListener('keyup', e => e.stopPropagation());
+	f.onsubmit = e => {
+		e.preventDefault(); const n = amount(), to = name(); if (!n || n > S.cash) return draw();
+		if (sendTo === 'mom') { S.cash -= n; chatPush('mom', 'me', `[송금] ${fmt(n)}`); chatPush('mom', '엄마', '고맙다 우리 아들~ 아껴 써!'); }
+		else if (net()?.send(to, n, '응애은행 송금')) chatPush(sendTo, 'me', `[송금] ${fmt(n)}`);
+		else { toast(`송금 실패 · ${dear()}이 나갔거나 연결이 끊겼어요`); return; }
+		save(); toast(`${dear()}에게 ${fmt(n)} 송금 완료`); phoneApp('bank');
+	};
+	f.append(inp, go); sc.append(row, f, hint); draw();
+}
 function phoneApp(id) {
 	phoneFrom = phoneTiles.groupOf(id) || null;
 	if (modes.app(id)) return;
@@ -1702,11 +1745,7 @@ function phoneApp(id) {
 		const sv = document.createElement('p'); sv.textContent = `저축 계좌 ${fmt(S.savings)} · 연 4.5% (매일 아침 이자)`; sc.append(sv);
 		for (const amt of [1000, 10000, 100000]) phoneBtn(sc, `저축에 ${fmt(amt)} 넣기`, '', null, S.cash >= amt, () => { S.cash -= amt; S.savings += amt; phoneApp('bank'); });
 		phoneBtn(sc, '저축 전액 찾기', '', null, S.savings > 0, () => { S.cash += S.savings; S.savings = 0; phoneApp('bank'); });
-		const h = document.createElement('h3'); h.textContent = '송금'; sc.append(h);
-		const N = net(), players = N?.players() || [];
-		if (!players.length) { const q = document.createElement('p'); q.textContent = N ? '같은 방에 다른 플레이어가 없습니다.' : '폰 > 온라인에서 접속하면 다른 플레이어에게 송금할 수 있어요.'; sc.append(q); }
-		for (const nm of players) for (const amt of [100, 1000, 10000, 100000]) phoneBtn(sc, `${nm}님에게 ${fmt(amt)} 보내기`, '', null, S.cash >= amt, () => { if (N.send(nm, amt, '응애은행 송금')) { chatPush('p:' + nm, 'me', `[송금] ${fmt(amt)}`); toast(`${nm}님에게 ${fmt(amt)} 송금 완료`); } else toast('송금 실패'); phoneApp('bank'); });
-		phoneBtn(sc, '엄마에게 용돈 보내기 $500', '', null, S.cash >= 500, () => { S.cash -= 500; chatPush('mom', 'me', '[송금] $500'); chatPush('mom', '엄마', '고맙다 우리 아들~ 아껴 써!'); toast('엄마에게 $500 송금'); phoneApp('bank'); });
+		bankSend(sc);
 	} else if (id === 'skills') {
 		const sc = phonePage('능력치', '하면 할수록 늘어요. 달리기 → 체력, 운전 → 운전, 명중 → 사격, 근접 공격 → 근력');
 		const p = document.createElement('div'); p.className = 'phBank';
@@ -1807,6 +1846,7 @@ function updatePlayerFoot(dt) {
 	const fy = p.camYaw;
 	const f = new V3(Math.sin(fy), 0, Math.cos(fy)), r = new V3(-Math.cos(fy), 0, Math.sin(fy));
 	const wish = f.multiplyScalar(fwdIn).add(r.multiplyScalar(strafe));
+	if (living && !wish.lengthSq()) { const a = living.doors.step(p); if (a) wish.copy(a); } p.wx = wish.x; p.wz = wish.z;
 	const aiming = (mouse.right || S.view === 'first' && !isMelee(weapon())) && !p.dead && !p.swim;
 	game.legHurtT = Math.max(0, (game.legHurtT || 0) - dt); game.armHurtT = Math.max(0, (game.armHurtT || 0) - dt);
 	const speed = (running && !aiming && !game.legHurtT ? 6.2 : aiming ? 2.2 : 2.6) * buffM('spd') * (game.legHurtT ? .55 : 1) * (S.admin && S.devRun ? 3 : 1) * needSpeed() * (running ? 1 + skill('stamina') * .15 : 1) * (running && astra.active() ? 1.5 : 1);
@@ -2269,7 +2309,7 @@ function bulletHit(h, dir, b) { impact(h, dir, b.dmg, true); if (h.npc || h.car 
 function shootRay(o, d, maxD) {
 	const room = game.inside || o.x > 5000, walls = room ? raySolids(o, d, maxD) : rayGround(o, d, rayWalls(o, d, maxD)); let best = { t: walls, kind: 'world' };
 	if (!room) {
-		const s = HS.rayDrawn(o, d, best.t + .02); if (s && s.t < best.t + .02) { const q = s.key && fxi?.br.at(s.key, s.x, s.z); best = q ? { t: s.t, kind: 'prop', prop: q, normal: s.n } : { t: s.t, kind: 'world', normal: s.n }; }
+		const s = HS.rayDrawn(o, d, best.t + .02); if (s && s.t < best.t + .02) { const q = s.key && fxi?.br.place(s.key, s.m, s.o || 0, s.i); best = q ? { t: s.t, kind: 'prop', prop: q, normal: s.n } : { t: s.t, kind: 'world', normal: s.n }; }
 		for (const m of world.regions?.movers || []) if (m.obj?.visible && Math.hypot(m.x - o.x, m.z - o.z) < 160) { const h = HS.rayObject(m.obj, o, d, best.t); if (h) best = { t: h.t, kind: 'world', normal: h.n }; } // rides, turbines
 		for (const u of craft?.standing() || []) if (u.pos.distanceToSquared(o) < 4e4) { const h = HS.rayObject(u.obj, o, d, best.t); if (h) best = { t: h.t, kind: 'world', normal: h.n, unit: u }; }
 	}
@@ -2407,7 +2447,7 @@ const boomCtx = {
 	S, scene, camera, cars, npcs, game, keys, mouse, player: () => player, weapon: () => weapon(), get online() { return online; }, shootRay, normalAt: estimateNormal, groundY, floorY, blast, blastFx, hurtPlayer, killNPC, crime, aimRay, muzzle: muzzleWorld, toast, spark,
 	foes: () => foesNow(), hitFoe: (f, d) => hitFoe(f, d), // the raid boss, its weak points and guards, and the army
 	wall: (o, d, max) => raySolids(o, d, max), friendly: r => friendly(r), attack: () => guard.drop(), touch: () => isTouch, blood: bloodPuff,
-	flame: fireBlob, smoke, tone: sfxTone, thud: sfxThud, boom: sfxBoom, glass: p => sfxGlass(clamp(1 - p.distanceTo(camera.position) / 60, 0, .8)), shot: k => bombSfx[k]?.(), nuke: (p, w) => dev.nuke(p, w), hole: (p, w) => dev.hole(p, w), paper: (...a) => trips?.xmas.paper.burst(...a), snow: (p, ghost) => trips?.xmas.snow(p, ghost), wreck: (o, quiet) => { if (o.wrecked) return; guarded('explodeCar', () => explodeCar(o, quiet)); o.wrecked = true; }, breakAt: (p, r) => fxi.blast(p, r),
+	flame: fireBlob, smoke, tone: sfxTone, thud: sfxThud, boom: sfxBoom, glass: p => sfxGlass(clamp(1 - p.distanceTo(camera.position) / 60, 0, .8)), shot: k => bombSfx[k]?.(), nuke: (p, w) => dev.nuke(p, w), hole: (p, w) => dev.hole(p, w), paper: (...a) => trips?.xmas.paper.burst(...a), snow: (p, ghost) => trips?.xmas.snow(p, ghost), wreck: (o, quiet) => { if (o.wrecked) return; guarded('explodeCar', () => explodeCar(o, quiet)); o.wrecked = true; }, breakAt: (p, r) => { fxi.blast(p, r); if (r >= 60) fxi.ruin.wave(p, r * 3.6); }, wave: (p, r) => fxi.ruin.wave(p, r),
 	shake: v => { game.shake = Math.max(game.shake || 0, v); },
 	hold: (p, v) => puffs().puff(p, v, { size: 1, from: 1, life: Infinity, drag: 0, rise: 0, col: 0x4a4038 }), // a puff that devitems.js moves itself
 	knock: (n, dir, power, t = 2.6) => { MO.bodyHit(n, null, dir, power); if (n.hp > 0) n.fall = Math.max(n.fall, t); }, knockMe: (dir, power) => { MO.bodyHit(player, null, dir, power); knockPlayer(2.6); },
@@ -2666,6 +2706,13 @@ function waterShot(p, d) {
 	return true;
 }
 const _wp = new V3();
+// a house comes down on whoever is in it, on it or right beside it
+function crush(b) {
+	const under = (p, m = 0) => p.x > b.x0 - m && p.x < b.x1 + m && p.z > b.z0 - m && p.z < b.z1 + m && p.y < b.h + 3;
+	for (const n of npcs) if (!n.dead && !n.boss && under(n.pos)) { n.hp = 0; n.fallDir = 1; killNPC(n, false); }
+	for (const o of cars) if (!o.wrecked && !o.V.dev && !o.fly && under(o.pos, -.5)) { o.health = Math.max(0, o.health - (o.V.plate ? 5 : 70)); if (o !== player.car) o.shotByPlayer = false; }
+	if (!game.inside && !game.ride && under(player.pos)) { hurtPlayer(player.pos.y > 2.4 ? 25 : 55); if (!player.car) knockPlayer(2.6); }
+}
 // what an explosion looks and sounds like, also for the ones other players cause
 function blastFx(p, r) {
 	fxi.blast(p, r);
@@ -3321,7 +3368,7 @@ function die(title, sub, arrested = false) {
 		S.cash -= fee; S.health = 100; game.wanted = 0; game.heat = 0; game.bust = 0;
 		for (const c of [...cars]) if (c.police) c.remove();
 		living?.forceOut();
-		const h = arrested ? world.pois.garage : world.pois.hospital;
+		const h = south(player.pos.x, player.pos.z) ? streetCorners().map(([x, z]) => ({ x, z })).reduce((b, q) => Math.hypot(q.x - player.pos.x, q.z - player.pos.z) < Math.hypot(b.x - player.pos.x, b.z - player.pos.z) ? q : b) : arrested ? world.pois.garage : world.pois.hospital;
 		const first = [h.x, h.z + 1.5], at = online.on ? guard.pickSpot(first, streetCorners()) : first;
 		player.pos.set(at[0], at === first ? CURB : groundY(...at), at[1]); player.vel.set(0, 0, 0); player.dead = false; player.model.rotation.x = 0;
 		if (online.on) { guard.give(); if (at !== first) toast('🛡 근처에 다른 플레이어가 있어서 떨어진 곳에서 깨어났습니다'); }
@@ -4763,6 +4810,7 @@ function step(dt) {
 	if (pressed.has('l')) { rank.open(); return; }
 	if (pressed.has('j') && !game.fight && !player.dead && !game.ride && !game.drone) { openPhone(); phoneApp('story'); return; }
 	if (pressed.has('m')) { uiOpen = 'map'; $('bigmap').hidden = false; drawBigMap(); document.exitPointerLock?.(); return; }
+	guarded('doors', () => living?.doors.frameStart()); // into a room or out of it, before anything looks at where the player is
 	if (!game.inside) spaceTick(); // before the sky, which follows the camera
 	updateSky(dt);
 	updateSignals();
@@ -5255,8 +5303,8 @@ const online = createOnline({
 	cabOf: id => pool.cabOf(id), sit: (r, cab) => cab !== player.car && pool.sit(r.model, cab, pool.typeOf(r.s.rd[0], cab), r.s.rd[1]), aboard: r => !!pool.cab && pool.host === r, mate: r => pool.mate(r), carrying: () => pool.carrying(), exposed: r => pool.exposed(r),
 	moved: dt => { if (pool.cab && pool.follow()) { updateCamera(dt); disasters.camera(); } },
 	scene, camera, makeCraft, ride: (k, h) => boarding.ride(k, h), avDist: () => useRealModels() ? avDist() : 0, makeChute, airTick: (r, dt) => craft?.remote(r, dt), airGone: o => craft?.dropFx(o),
-	room: () => game.inside && !player?.car ? living?.roomKey() : '',
-	getLocal: () => { const p = player, c = p?.car, rk = !c && game.inside && living?.roomKey(); const q = c ? c.pos : game.inside ? game.inside.back : game.seat?.on && game.seat.r.air ? new V3(game.seat.r.x, CURB, game.seat.r.z) : p?.pos; return p ? { p: [q.x, q.y, q.z], yaw: p.yaw, k: p.k, run: p.run, aim: Math.max(p.aim, p.raise || 0), ground: p.onGround && !p.climb, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, x: { rm: rk ? [rk, ...p.pos.toArray().map(v => Math.round(v * 100) / 100)] : undefined, av: S.armor > 0 ? S.vest : 0, bd: S.avatar ?? 0, lk: fitting?.net(), as: astra?.net(), iv: [Math.round(purse.own()), Math.round(S.vest ? S.armor : 0), S.vest ? AR.VESTS[S.vest].max : 0, game.wanted | 0], pn: p.punch > .05 ? r1(p.punch) : undefined, rl: p.reload > 0 ? 1 : undefined, fl: p.fall > 0 ? r1(p.fall) : undefined, ...netplay.stateExtra(), ...modes.stateExtra(), rd: pool.state(), sp: guard.on && !p.dead ? 1 : undefined, sw: p.swim && !p.dead ? 1 : undefined, cr: airState(), ch: craft?.eject.open ? 1 : undefined }, car: c ? { lamp: c.lightsOut ? 0 : c.lamp, pedal: c.V.light && c.throttle > 0, type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, tu: c.ownIdx != null ? CL.pack(S.carMods?.[c.ownIdx]) : undefined, a: c.a, vf: c.vf, steer: c.steerA, siren: c.siren, wh: c.wh } : null } : { p: [0, 0, 0] }; },
+	seen: (key, v) => living?.seen(key, v) || null,
+	getLocal: () => { const p = player, c = p?.car, rk = !c && p && living?.inRoom(); const q = c ? c.pos : game.inside ? game.inside.back : game.seat?.on && game.seat.r.air ? new V3(game.seat.r.x, CURB, game.seat.r.z) : p?.pos; return p ? { p: [q.x, q.y, q.z], yaw: p.yaw, k: p.k, run: p.run, aim: Math.max(p.aim, p.raise || 0), ground: p.onGround && !p.climb, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, x: { rm: rk ? [rk[0], ...rk.slice(1).map(v => Math.round(v * 100) / 100)] : undefined, ry: rk && !game.inside ? Math.round((p.yaw - living.doors.cur.F.a) * 100) / 100 : undefined, av: S.armor > 0 ? S.vest : 0, bd: S.avatar ?? 0, lk: fitting?.net(), as: astra?.net(), iv: [Math.round(purse.own()), Math.round(S.vest ? S.armor : 0), S.vest ? AR.VESTS[S.vest].max : 0, game.wanted | 0], pn: p.punch > .05 ? r1(p.punch) : undefined, rl: p.reload > 0 ? 1 : undefined, fl: p.fall > 0 ? r1(p.fall) : undefined, ...netplay.stateExtra(), ...modes.stateExtra(), rd: pool.state(), sp: guard.on && !p.dead ? 1 : undefined, sw: p.swim && !p.dead ? 1 : undefined, cr: airState(), ch: craft?.eject.open ? 1 : undefined }, car: c ? { lamp: c.lightsOut ? 0 : c.lamp, pedal: c.V.light && c.throttle > 0, type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, tu: c.ownIdx != null ? CL.pack(S.carMods?.[c.ownIdx]) : undefined, a: c.a, vf: c.vf, steer: c.steerA, siren: c.siren, wh: c.wh } : null } : { p: [0, 0, 0] }; },
 	onHit: (dmg, from, inCar, fromId, push) => {
 		if (player.dead || game.inside || guard.on) return;
 		if (push) { // run over by another player's car; the driver may not have seen us get into a car or hide yet

@@ -431,13 +431,13 @@ export async function buildWorld(scene, env) {
 			g.rotateY(fr[2]); g.translate(fr[0] + nx * .05, y0 + 1.6, fr[1] + nz * .05); B.add('shopIn', g.ni(), shopTag(shop, x0, z0, len - 2));
 			(world.panes ||= []).push({ x: sx, z: sz, y: y0 + 1.6, nx, nz, w: len - 2, door: true }); // for breaking
 			for (let k = 0; k <= Math.floor((len - 2) / 2.2); k++) {
-				const o = -((len - 2) / 2) + k * 2.2;
+				const o = -((len - 2) / 2) + k * 2.2; if (Math.abs(o) < 1.05) continue; // the door has its own frame there, and one walks through it
 				const mg = new THREE.BoxGeometry(.1, 2.5, .12); mg.rotateY(fr[2]); mg.translate(sx + along[0] * o, y0 + 1.6, sz + along[1] * o);
 				B.add('metal', mg.ni(), 0x2a2c2e);
 			}
 			const tb = new THREE.BoxGeometry(len - 1.8, .12, .14); tb.rotateY(fr[2]);
 			B.add('metal', tb.clone().translate(sx, y0 + 2.85, sz).ni(), 0x2a2c2e);
-			B.add('metal', tb.clone().translate(sx, y0 + .38, sz).ni(), 0x2a2c2e);
+			{ const side = (len - 1.8) / 2 - 1, lb = new THREE.BoxGeometry(side, .12, .14); lb.rotateY(fr[2]); if (side > 0) for (const s of [-1, 1]) B.add('metal', lb.clone().translate(sx + along[0] * s * (1 + side / 2), y0 + .38, sz + along[1] * s * (1 + side / 2)).ni(), 0x2a2c2e); }
 			if (awning) {
 				const aw = new THREE.PlaneGeometry(len - 1, 1.8, 1, 1);
 				aw.rotateX(-Math.PI / 2 + .45); aw.translate(0, 0, .8); aw.rotateY(fr[2]); aw.translate(fr[0] + nx * .05, y0 + 2.9, fr[1] + nz * .05);
@@ -968,7 +968,7 @@ export async function buildWorld(scene, env) {
 		const chunks = {}; const _q = new THREE.Vector3();
 		for (const mm of inst[key]) { _q.setFromMatrixPosition(mm); const k = key === 'target' ? 'all' : chunkKey(_q); (chunks[k] ||= []).push(mm); }
 		if (B.tile && world.swapped?.[key]?.length) { // the downloaded model, as everywhere else in town
-			for (const a of world.swapped[key]) { const im = new THREE.InstancedMesh(a.geometry, a.material, inst[key].length); inst[key].forEach((mm, i) => im.setMatrixAt(i, mm)); im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); im.userData.chunk = B.tile.c; im.userData.lod = { ...a.userData.lod }; scene.add(im); out.push(im); }
+			for (const a of world.swapped[key]) { const im = new THREE.InstancedMesh(a.geometry, a.material, inst[key].length); inst[key].forEach((mm, i) => im.setMatrixAt(i, mm)); im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); im.userData.chunk = B.tile.c; im.userData.lod = { ...a.userData.lod }; im.userData.propKey = key; im.userData.first = a === world.swapped[key][0]; scene.add(im); out.push(im); }
 			continue;
 		}
 		for (const ck in chunks) for (const part in geos) {
@@ -982,7 +982,7 @@ export async function buildWorld(scene, env) {
 			if (ck !== 'all') { const [ix, iz] = ck.split(',').map(Number); im.userData.chunk = chunkAt(ix, iz); }
 			if (farGeo[key + part] || SMALL[key]) im.userData.lod = { near: geos[part], far: farGeo[key + part] || geos[part], at: 10, hide: SMALL[key] };
 			scene.add(im); out.push(im);
-			if (!B.tile) world.instanced[key].push(im);
+			if (B.tile) { im.userData.propKey = key; im.userData.first = part === Object.keys(geos)[0]; } else world.instanced[key].push(im);
 		}
 	}
 	for (const key in inst) delete inst[key]; return out; }
@@ -1062,26 +1062,22 @@ export function districtName(x, z) {
 // grid for fast collision queries
 let grid = null;
 const CELL = 16;
-export function buildGrid() { grid = new Map(); addToGrid(world.solids); }
-export function removeFromGrid(list) {
-	const cells = new Set(), gone = new Set(list);
-	for (const s of list) for (let gx = Math.floor((s.bx0 ?? s.x0) / CELL); gx <= Math.floor((s.bx1 ?? s.x1) / CELL); gx++) for (let gz = Math.floor((s.bz0 ?? s.z0) / CELL); gz <= Math.floor((s.bz1 ?? s.z1) / CELL); gz++) cells.add(gx * 10000 + gz);
-	for (const k of cells) { const l = grid.get(k); if (!l) continue; const q = l.filter(s => !gone.has(s)); if (q.length) grid.set(k, q); else grid.delete(k); }
+export const addToGrid = list => { for (const s of list) gridAdd(s); }, removeFromGrid = list => { for (const s of list) gridDrop(s); };
+export function buildGrid() {
+	grid = new Map();
+	for (const s of world.solids) gridAdd(s);
 }
-export function addToGrid(list) {
-	for (const s of list) {
-		for (let gx = Math.floor((s.bx0 ?? s.x0) / CELL); gx <= Math.floor((s.bx1 ?? s.x1) / CELL); gx++) // bx0..: with what sticks out of the box
-			for (let gz = Math.floor((s.bz0 ?? s.z0) / CELL); gz <= Math.floor((s.bz1 ?? s.z1) / CELL); gz++) {
-				const k = gx * 10000 + gz;
-				if (!grid.has(k)) grid.set(k, []);
-				grid.get(k).push(s);
-			}
-	}
-}
+const cellsOf = (s, f) => {
+	for (let gx = Math.floor((s.bx0 ?? s.x0) / CELL); gx <= Math.floor((s.bx1 ?? s.x1) / CELL); gx++) // bx0..: with what sticks out of the box
+		for (let gz = Math.floor((s.bz0 ?? s.z0) / CELL); gz <= Math.floor((s.bz1 ?? s.z1) / CELL); gz++) f(gx * 10000 + gz);
+};
+// one solid more or less while the game runs
+export const gridAdd = s => cellsOf(s, k => { if (!grid.has(k)) grid.set(k, []); grid.get(k).push(s); });
+export const gridDrop = s => cellsOf(s, k => { const l = grid.get(k), i = l ? l.indexOf(s) : -1; if (i >= 0) l.splice(i, 1); });
 const seen = new Set();
 export function solidsNear(x, z, r = 2) {
 	if (inSpace(x)) return [];
-	if (x > ZONE_X) return world.zone ? world.zone.solids : [];
+	if (x > ZONE_X) return world.zone ? world.zone.solids.filter(s => !s.off) : [];
 	const out = [];
 	seen.clear();
 	for (let gx = Math.floor((x - r) / CELL); gx <= Math.floor((x + r) / CELL); gx++)
@@ -1089,6 +1085,7 @@ export function solidsNear(x, z, r = 2) {
 			const l = grid.get(gx * 10000 + gz);
 			if (l) for (const s of l) if (!s.off && !seen.has(s)) { seen.add(s); out.push(s); }
 		}
+	const D = world.doorway; if (D && x > D.x0 - r && x < D.x1 + r && z > D.z0 - r && z < D.z1 + r) for (const s of D.solids) if (!s.off) out.push(s); // a building with its door open: its walls and furniture instead of the closed box
 	return out;
 }
 
@@ -1157,6 +1154,7 @@ export function raySolids(o, d, maxD) {
 // ceiling of a room, flat ground, hills and bridge decks
 export function rayGround(o, d, best) {
 	if (world.zone && o.x > ZONE_X && !inSpace(o.x) && d.y > 0) { const tc = (world.zone.h - .1 - o.y) / d.y; if (tc < best) best = Math.max(0, tc); } // ceiling
+	{ const D = world.doorway; if (D && d.y > 0 && o.x > D.x0 && o.x < D.x1 && o.z > D.z0 && o.z < D.z1) { const tc = (D.top - .1 - o.y) / d.y; if (tc >= 0 && tc < best) best = tc; } }
 	// ground plane
 	if (d.y < 0) { const tg = (o.y - 0) / -d.y; if (tg < best) best = tg; }
 	if (o.x < ZONE_X && uneven(o.x, o.z, o.x + d.x * best, o.z + d.z * best)) { // hills and bridge decks: walk along the ray until it dips under the surface

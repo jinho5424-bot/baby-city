@@ -31,10 +31,14 @@ export function groundColour(x, z, y, steep, out = [0, 0, 0]) {
 
 export function createContinent({ scene, world, kit, isMobile, changed, viewR, addToGrid, removeFromGrid }) {
 	const { B, M, kinds, chunkMats, propMats, put, box, sign, solid, flat, at, addInst, pave, disc, board, BX, CY, SP } = kit;
+	for (const k of ['fir', 'oak']) { // cards that are lit alike from both sides
+		const g = kinds[k][k].clone().toNonIndexed(), n = g.attributes.position.count, back = g.clone(), turn = a => { const w = a.itemSize; for (let i = 0; i < n; i += 3) for (let c = 0; c < w; c++) { const t = a.array[(i + 1) * w + c]; a.array[(i + 1) * w + c] = a.array[(i + 2) * w + c]; a.array[(i + 2) * w + c] = t; } }; for (const a in back.attributes) turn(back.attributes[a]);
+		const both = mergeGeometries([g, back], false), N = both.attributes.normal; for (let i = 0; i < N.count; i++) N.setXYZ(i, N.getX(i) * .35, .94, N.getZ(i) * .35); kinds['w' + k] = { ['w' + k]: both }; (chunkMats['w' + k] = chunkMats[k].clone()).side = THREE.FrontSide;
+	}
 	const far = isMobile ? .62 : 1, items = [], tint = new THREE.Color();
 	const item = (kind, x0, z0, x1, z1, r, build, o = {}) => { const q = { kind, x0, z0, x1, z1, r: r * far, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, build, on: null, ...o }; items.push(q); return q; };
 	const hex = c => tint.setRGB(...c.map(v => Math.min(1, v)), THREE.SRGBColorSpace).getHex(), lin = v => Math.pow(v, 2.2);
-	world.tileHooks = []; // (rect { x0, z0, x1, z1 }, loaded) => void: a piece with solids or scenery has just been put there, or is about to go
+	world.tileHooks = []; // (piece { x0, z0, x1, z1, on: { meshes } }, there) => void: a piece with scenery has just been built, or is about to go
 
 	// a piece made with the tools of the old town: everything it adds, to the scene and to the lists of the world, is remembered
 	function piece(q, seed, make) {
@@ -72,7 +76,7 @@ export function createContinent({ scene, world, kit, isMobile, changed, viewR, a
 		if (trees.size > 120) trees.delete(trees.keys().next().value); trees.set(k, L); return L;
 	}
 	const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new V3(0, 1, 0), P0 = new V3(), S0 = new V3();
-	function many(name, list, shadow = true) { const out = []; if (!list.length) return out; const geos = kinds[name]; for (const part in geos) { const im = new THREE.InstancedMesh(geos[part], chunkMats[part] || propMats[part], list.length); list.forEach(([x, y, z, a, s], i) => im.setMatrixAt(i, M4.compose(P0.set(x, y - .1, z), Q.setFromAxisAngle(UP, a), S0.setScalar(s)))); im.castShadow = shadow; im.receiveShadow = true; im.computeBoundingSphere(); im.userData.noTrace = true; out.push(im); } return out; }
+	function many(name, list, shadow = true) { const out = []; if (!list.length) return out; const geos = kinds[name]; for (const part in geos) { const im = new THREE.InstancedMesh(geos[part], chunkMats[part] || propMats[part], list.length); list.forEach(([x, y, z, a, s], i) => im.setMatrixAt(i, M4.compose(P0.set(x, y - .1, z), Q.setFromAxisAngle(UP, a), S0.setScalar(s)))); im.castShadow = shadow; im.receiveShadow = true; im.computeBoundingSphere(); im.userData.noTrace = true; im.userData.propKey = name; im.userData.part = part; out.push(im); } return out; }
 	for (let Z = Math.floor(BOX2.z0 / TILE) * TILE; Z < BOX2.z1; Z += TILE) for (let X = Math.floor(BOX2.x0 / TILE) * TILE; X < BOX2.x1; X += TILE) {
 		let land = false; for (let a = 0; a <= 4 && !land; a++) for (let b = 0; b <= 4 && !land; b++) land = coast(X + a * 120, Z + b * 120) > -35; if (!land) continue;
 		const rect = [X, Z, X + TILE, Z + TILE], seam = Z < SEAM ? (x, z) => z < SEAM || cut(x, z) : cut;
@@ -83,7 +87,7 @@ export function createContinent({ scene, world, kit, isMobile, changed, viewR, a
 			for (const s of solids) world.solids.push(s); addToGrid(solids);
 			const L = [...(m ? [m] : []), ...many('cactus', g.cactus), ...many('boulder', g.boulder), ...many('redrock', g.redrock)]; if (L.length) scene.add(...L); show(q, L); for (const r of rough.on?.meshes || []) r.visible = false;
 		}, { off: () => { for (const r of rough.on?.meshes || []) r.visible = true; }, touch: true });
-		item('trees', ...rect, 950, q => { const g = growth(X, Z), L = [...many('fir', g.fir), ...many('oak', g.oak), ...many('palm', g.palm)]; q.on = { meshes: [] }; if (L.length) scene.add(...L); show(q, L); });
+		item('trees', ...rect, 950, q => { const g = growth(X, Z), L = [...many('wfir', g.fir), ...many('woak', g.oak), ...many('palm', g.palm)]; q.on = { meshes: [] }; if (L.length) scene.add(...L); show(q, L); });
 	}
 
 	// ---------------------------------------------------------------- roads through the open country
@@ -185,10 +189,10 @@ export function createContinent({ scene, world, kit, isMobile, changed, viewR, a
 		for (const [k, [x, n, c]] of [[-6020, '핫도그', '#c8301e'], [-5995, '솜사탕', '#e86aa8'], [-5970, '기념품', '#1d6ab0']].entries()) { box('woodProp', x - 4, CURB, 7184, x + 4, 3.6, 7189, [0xe8b0a0, 0xf0c8dc, 0xa8c8e8][k], 3); solid(x - 4, 7184, x + 4, 7189, 3.4); sign(n, x, 4.1, 7189.3, 0, 6, c, '#ffffff'); } sign('응애우드 부두', -5903, 6.4, 7200, H, 16, '#1d6ab0', '#ffe89a'); for (const z of [7191, 7209]) { box('metal', -5903.2, 0, z - .2, -5902.8, 8, z + .2, 0xf2f0ea); solid(-5903.2, z - .2, -5902.8, z + .2, 8, 'pole'); }
 	}); });
 	// the white letters on the hill
-	{ const lx = -5130, lz = 6330, W = 26, S = 24; item('letters', lx - 70, lz - 6, lx + 70, lz + 6, 2600, q => { q.on = piece(q, 9, () => {
+	{ const lx = -5130, lz = 6440, W = 40, S = 36; item('letters', lx - 100, lz - 6, lx + 100, lz + 6, 2600, q => { q.on = piece(q, 9, () => {
 		const bar = (n, x0, y0, x1, y1) => { const ox = lx + (n - 1.5) * (W + 7), y = groundY(ox, lz) - 1; box('neon', ox + x0 * S - S / 2, y + y0 * S + 3, lz - .7, ox + x1 * S - S / 2, y + y1 * S + 3, lz + .7, 0xf4f2ec); }, ring = (n, x, y, r) => { const ox = lx + (n - 1.5) * (W + 7); at(new THREE.TorusGeometry(r * S, .075 * S, 6, 28), 'neon', 0xf4f2ec, ox + x * S - S / 2, groundY(ox, lz) + 2 + y * S, lz); };
 		ring(0, .5, .8, .15); bar(0, .02, .43, .98, .55); ring(0, .5, .17, .15); ring(1, .24, .52, .2); bar(1, .56, .02, .68, .98); bar(1, .68, .45, .84, .57); bar(1, .84, 0, .96, 1); ring(2, .5, .78, .18); bar(2, .02, .36, .98, .48); bar(2, .44, 0, .56, .38); bar(3, .14, .86, .86, .98); bar(3, .14, .4, .26, .98); bar(3, .14, .4, .86, .52); bar(3, .02, .08, .98, .2);
-		for (let n = 0; n < 4; n++) for (const s of [-8, 8]) { const ox = lx + (n - 1.5) * (W + 7) + s, y = groundY(ox, lz); box('metal', ox - .3, y - 2, lz - 1.6, ox + .3, y + 14, lz - 1, 0x8a8e90); solid(ox - .4, lz - 1.7, ox + .4, lz - .5, y + 14, 'pole'); }
+		for (let n = 0; n < 4; n++) for (const s of [-10, 10]) { const ox = lx + (n - 1.5) * (W + 7) + s, y = groundY(ox, lz); box('metal', ox - .3, y - 2, lz - 1.6, ox + .3, y + 14, lz - 1, 0x8a8e90); solid(ox - .4, lz - 1.7, ox + .4, lz - .5, y + 14, 'pole'); }
 	}); }); }
 
 	// ---------------------------------------------------------------- skylines: plain boxes for the blocks that are too far away to exist (skyline.json is made by tools/skyline.mjs)
@@ -208,7 +212,7 @@ export function createContinent({ scene, world, kit, isMobile, changed, viewR, a
 
 	// ---------------------------------------------------------------- coming and going
 	function remove(q) {
-		const on = q.on; if (!on) return; if (q.touch) for (const f of world.tileHooks) f(q, false); q.off?.(); changed(on.meshes, false); q.on = null;
+		const on = q.on; if (!on) return; for (const f of world.tileHooks) f(q, false); for (const m of on.meshes) if (m.userData.propKey) drop(world.instanced[m.userData.propKey], new Set([m])); q.off?.(); changed(on.meshes, false); q.on = null;
 		for (const m of on.meshes) { scene.remove(m); if (m.isInstancedMesh) m.dispose(); else m.geometry.dispose(); if (m.material.userData.own) { m.material.map?.dispose(); m.material.dispose(); drop(world.signMats, new Set([m.material])); } }
 		const gone = new Set(on.meshes); drop(world.winGlass, gone);
 		if (on.lists) { removeFromGrid(on.lists.get(world.solids) || []); for (const [list, L] of on.lists) drop(list, new Set(L)); }
@@ -216,9 +220,9 @@ export function createContinent({ scene, world, kit, isMobile, changed, viewR, a
 	const drop = (list, set) => { if (!list || !set.size) return; let n = 0; for (let i = 0; i < list.length; i++) if (!set.has(list[i])) list[n++] = list[i]; list.length = n; };
 	const gap = (q, x, z) => Math.hypot(Math.max(q.x0 - x, 0, x - q.x1), Math.max(q.z0 - z, 0, z - q.z1));
 	const work = [], todo = []; let turn = 0, lx = 1e9, lz = 1e9;
-	const finish = q => { while (q.on.steps?.length) show(q, q.on.steps.shift()()); q.on.steps = null; if (q.touch) for (const f of world.tileHooks) f(q, true); };
+	const finish = q => { while (q.on.steps?.length) show(q, q.on.steps.shift()()); q.on.steps = null; for (const f of world.tileHooks) f(q, true); };
 	function step() { // one small piece of building; true if there was any
-		const w = work[0]; if (w) { if (w.on?.steps?.length) { show(w, w.on.steps.shift()()); if (w.on.steps.length) return true; } work.shift(); if (w.on) { w.on.steps = null; if (w.touch) for (const f of world.tileHooks) f(w, true); } return true; }
+		const w = work[0]; if (w) { if (w.on?.steps?.length) { show(w, w.on.steps.shift()()); if (w.on.steps.length) return true; } work.shift(); if (w.on) { w.on.steps = null; for (const f of world.tileHooks) f(w, true); } return true; }
 		const q = todo.shift(); if (!q) return false; if (!q.on) { q.build(q); work.push(q); } return true;
 	}
 	const api = {

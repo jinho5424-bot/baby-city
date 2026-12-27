@@ -22,7 +22,7 @@ export function createOutings({ S, game, player, pressed, toast, fmt, save, snap
 	function prompt() {
 		const s = game.seat, p = player().pos;
 		if (s) { if (pressed.has('f')) { if (!s.r.exit?.(s)) off(false); return ''; } if (s.on && s.r.hint) return s.r.hint(s); return s.on ? `${s.r.name} · ${Math.ceil(s.left)}초 · <kbd>F</kbd> 내리기` : `${s.r.name} · ${Math.ceil(s.left)}초 뒤에 타요 · <kbd>F</kbd> 그만두기`; }
-		for (const r of world.rides) if (Math.hypot(r.x - p.x, r.z - p.z) < 2.6 && Math.abs(p.y - groundY(p.x, p.z)) < 2) {
+		for (const r of world.rides) if (!r.razed && Math.hypot(r.x - p.x, r.z - p.z) < 2.6 && Math.abs(p.y - groundY(p.x, p.z)) < 2) {
 			if (pressed.has('f')) { if (game.wanted) toast('수배 중에는 탈 수 없어요'); else if (S.cash < r.price) toast(`표가 ${fmt(r.price)}예요`); else { S.cash -= r.price; did('ride'); save(); game.seat = { r, t: 0, on: false }; pressed.delete('f'); } return ''; }
 			return `<kbd>F</kbd> ${r.name} 타기 ${fmt(r.price)}`;
 		}
