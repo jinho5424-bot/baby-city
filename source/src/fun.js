@@ -5,7 +5,7 @@ import { passed } from './devcar.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-const BIG_PAY = 3000000; // the central bank heist
+const BIG_PAY = 1500000; // the central bank heist
 export function createFun(ctx) {
 	const { S, $, fmt, toast, save } = ctx;
 	const G = () => ctx.game;
