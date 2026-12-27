@@ -148,7 +148,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v3.3.0 「등대지기의 집」';
+const GAME_VERSION = 'v3.4.0 「준비 없이 바로」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -783,7 +783,7 @@ async function buildEverything() {
 	biz.place(doorsteps);
 	trips = createTrips({
 		wet: () => wetGrip(),
-		scene, camera, S, game, player: () => player, keys, pressed, mouse, touchState, isTouch: () => isTouch, view: () => S.view, toast, fmt, save, setWaypoint, phonePage, phoneBtn, closePhone, openPhone, setUi: v => { uiOpen = v; if (v) { keys.clear(); mouse.left = mouse.right = false; document.exitPointerLock?.(); } else lockPointer(); }, blocked: blockedWhy, crime: n => addWanted(n), hideout: id => modes.locals.hideout(id), alarmHideout: id => modes.locals.alarmAt(id), dealerGone: id => modes.locals.dealerGone(id),
+		scene, camera, S, game, player: () => player, keys, pressed, mouse, touchState, isTouch: () => isTouch, view: () => S.view, toast, fmt, save, setWaypoint, phonePage, phoneBtn, closePhone, openPhone, setUi: v => { uiOpen = v; if (v) { keys.clear(); mouse.left = mouse.right = false; document.exitPointerLock?.(); } else lockPointer(); }, blocked: blockedWhy, crime: n => addWanted(n), hideout: id => modes.locals.hideout(id), raidHideout: (id, more) => modes.locals.raidAt(id, more), copsNear: r => copsNear(r), crimePoi: () => world.pois.crime, dealerGone: id => modes.locals.dealerGone(id),
 		cars, Car, board: c => boardCar(c), spawnTraffic, online, army: () => modes.locals.army, alarm: g => modes.locals.alarm(g), eject: () => craft.eject, raySolids, aimRay, tracer, night: () => night.value,
 		tone: sfxTone, thud: sfxThud, sfx: f => sfxTone(f, .16, 'sine', .1), shotSound: at => sfxShot('pistol', .35, 'pistol', true, at), snap: () => { camState.snap = true; }, shake: v => { game.shake = Math.max(game.shake || 0, v); },
 		marker: (x, y, z, col) => markers.push(makeMarker(new V3(x, y, z), col, 'trip')),
@@ -1759,7 +1759,7 @@ function phoneApp(id) {
 	} else if (id === 'lawyer') {
 		const fee = game.wanted * 5000;
 		const sc = phonePage('김변호사', game.wanted ? `수배 ${'★'.repeat(game.wanted)} · 연줄을 써서 수배를 풀어 드립니다.` : '지금은 수배가 없습니다.');
-		phoneBtn(sc, '수배 해제', '경찰이 추격을 멈추고 돌아갑니다', fee || null, !!game.wanted && !game.heist, () => { game.wanted = 0; game.heat = 0; for (const c of [...cars]) if (c.police && c !== player.car) { c.ai && (c.ai.mode = 'idle'); c.siren = false; } toast('수배 해제 · 변호사 처리 완료'); phoneApp('lawyer'); });
+		phoneBtn(sc, '수배 해제', '경찰이 추격을 멈추고 돌아갑니다', fee || null, !!game.wanted && !game.heist && !trips?.hot, () => { game.wanted = 0; game.heat = 0; for (const c of [...cars]) if (c.police && c !== player.car) { c.ai && (c.ai.mode = 'idle'); c.siren = false; } toast('수배 해제 · 변호사 처리 완료'); phoneApp('lawyer'); });
 	} else if (id === 'ammo') {
 		const sc = phonePage('탄약 배달', '가진 총 탄약을 가득 채워 드립니다 (배달비 포함 2배 가격).');
 		MD.WEAPONS.forEach((w, i) => { if (!S.weapons[i] || !w.cap || w.dev || w.season) return; const pr = Math.round(w.price * .3); phoneBtn(sc, w.name, `${S.ammo[i].mag} / ${S.ammo[i].res}`, pr, true, () => { S.ammo[i] = { mag: weaponCap(i), res: w.reserve }; toast(`${w.name} 탄약 배달 완료`); phoneApp('ammo'); }); });
@@ -2524,13 +2524,14 @@ function addWanted(n, why) {
 	game.wanted = clamp(game.wanted + n, 0, Math.max(before, topStars()));
 	if (!why && game.wanted > before) game.heat = Math.max(game.heat, game.wanted * 3); // an alarm's stars: the next one is as far away as after any other
 	// someone has to call it in and a unit has to drive over: no instant police
-	if (!before && game.wanted) game.dispatchAt = game.time + (game.heist || game.story ? 30 + rand() * 20 : 12 + rand() * 8);
+	if (!before && game.wanted) game.dispatchAt = game.time + (bigJobOn() ? 4 + rand() * 4 : game.heist || game.story ? 30 + rand() * 20 : 12 + rand() * 8);
 	if (game.wanted > before) { game.crimeFlash = 1.5; game.escape = 0; toast('수배 ' + '★'.repeat(game.wanted)); }
 	game.lastSeen = game.time; game.unseen = 0;
 }
 // seconds out of sight until the whole search is called off: every star goes at once. Story missions wait on it, so there it is a quarter.
 const LOSE = 20, loseTime = () => (7 + game.wanted * 3) * LOSE * (game.story ? .25 : 1) * (game.hiding ? .35 : 1) / (1 + (craft?.stealth || 0) * .6);
-const force = () => cops(game.wanted, isMobile, !!game.story);
+const bigJobOn = () => !!(game.heist?.big || trips?.hot); // a big mission: the police come at once and hit harder
+const force = () => cops(game.wanted, isMobile, !!game.story, bigJobOn());
 function updatePolice(dt) {
 	const F = game.force = force(), want = game.wanted ? army?.level ? Math.min(2, F.cars) : F.cars : 0; // the army needs the room
 	for (let i = cars.length - 1; i >= 0; i--) { const c = cars[i]; if (c.crewless && c.ai && c.pos.distanceTo(player.pos) > 60 && c.pos.distanceTo(camera.position) > 60) c.remove(); else if (c.police && game.wanted && (c.block || c.ai?.mode === 'chase') && !c.parked && c !== player.car && c.pos.distanceTo(player.pos) > (c.block ? 220 : 480) && c.pos.distanceTo(camera.position) > 200) c.remove(); } // empty police cars left behind, and those that are out of the hunt
@@ -3207,7 +3208,12 @@ const CRIMES = [
 ];
 function crimeShop(list) {
 	$('shopTitle').textContent = '뒷골목 브로커'; $('shopSub').textContent = '한 번에 큰돈. 대신 경찰이 쫓아옵니다. 죽으면 의뢰는 실패합니다.';
-	{ const b = document.createElement('button'); b.className = 'item'; b.innerHTML = `<span class="sw" style="background:#ffd23a"></span><span class="d"><strong>💼 대형 강도 계획 · 응애 중앙은행</strong><small>준비 3단계 후 본 작전 · 수배 5성</small></span><em>${fmt(fun?.bigJob().pay || 0)}</em>`; b.onclick = () => openShop('plan'); list.append(b); }
+	const head = t => { const h = document.createElement('div'); h.className = 'shopHead'; h.textContent = t; list.append(h); };
+	const big = (title, desc, pay, go, off) => { const b = document.createElement('button'); b.className = 'item'; b.innerHTML = `<span class="sw" style="background:#ff4a3a"></span><span class="d"><strong>${title}</strong><small>${desc}</small></span><em>${pay ? fmt(pay) : ''}</em>`; b.disabled = !!off; b.onclick = go; list.append(b); };
+	head('💀 대형 미션 · 매우 어려움 · 준비 없이 바로 시작');
+	{ const j = fun.bigJob(); big('💼 ' + j.title, j.desc, j.pay, () => { closeShop(); startHeist(j); }); }
+	for (const j of trips.contracts()) big(j.title, j.desc, j.pay, () => { closeShop(); j.go(); }, j.off);
+	head('일반 의뢰');
 	for (const c of CRIMES) {
 		const b = document.createElement('button'); b.className = 'item';
 		b.innerHTML = `<span class="sw" style="background:#d23cff"></span><span class="d"><strong>${c.title}</strong><small>${c.desc}</small></span><em>${fmt(c.pay)}</em>`;
@@ -3240,16 +3246,22 @@ function startHeist(c) {
 function endHeist(ok, msg, alone) { // alone: this player is out, the crew mates go on
 	const h = game.heist; if (!h) return;
 	const pay = Math.round(h.pay * crewJob.pay(h)); crewJob.ended(h, ok, alone);
-	if (ok) { if (!h.guest) fun?.heistDone(h); S.cash += pay; did('heist'); toast(`${h.title} 성공! +${fmt(pay)}`); sfxTone(880, .15, 'sine', .12); sfxTone(1320, .25, 'sine', .1); save(); }
+	if (ok) { S.cash += pay; did('heist'); toast(`${h.title} 성공! +${fmt(pay)}`); sfxTone(880, .15, 'sine', .12); sfxTone(1320, .25, 'sine', .1); save(); }
 	else toast(msg || '의뢰 실패');
 	game.heist = null; jobMarker.group.visible = false;
+}
+// police, soldiers or tanks still on the player's heels: nobody hands anything over like that in a big mission
+const COP_FREE = 60;
+function copsNear(r) {
+	const q = player.car ? player.car.pos : player.pos, by = o => Math.hypot(o.pos.x - q.x, o.pos.z - q.z) < r;
+	return !!game.wanted && (cars.some(c => c.police && c !== player.car && !c.wrecked && !c.parked && c.occ.length && by(c)) || npcs.some(n => n.cop && !n.cop.ems && !n.dead && !n.down && by(n)) || !!army?.units.some(u => u.kind === 'tank' && u.st === 'live' && by(u)));
 }
 function updateHeist(dt) {
 	const h = game.heist, p = player; h.t += dt; if (h.follow) { jobMarker.group.position.set(h.target.x, CURB, h.target.z); return ''; } // a crew mate has the load
 	const dist = Math.hypot(h.target.x - p.pos.x, h.target.z - p.pos.z);
 	const goHome = () => { h.step = 9; h.target = new V3(world.pois.crime.x, 0, world.pois.crime.z); h.goal = '아지트(보라색 표시)로 돌아오세요'; };
-	if (h.step === 9) { if (dist < (p.car ? 6 : 3)) endHeist(true); }
-	else if (h.bank) { if (h.cracked) { addWanted(Math.max(0, h.stars - game.wanted)); toast(`${h.bank.title} 금고를 열었습니다 · 도망치세요!`); goHome(); } }
+	if (h.step === 9) { if (dist < (p.car ? 6 : 3)) { if (h.big && copsNear(COP_FREE)) return '🚨 추격이 바로 뒤에 있어요 · 따돌리거나 쓰러뜨린 뒤 들어오세요'; endHeist(true); } }
+	else if (h.bank) { if (h.cracked) { addWanted(Math.max(0, (h.big ? MAX_STARS : h.stars) - game.wanted)); toast(h.big ? `${h.bank.title} 금고를 열었습니다 · 군대가 와요!` : `${h.bank.title} 금고를 열었습니다 · 도망치세요!`); goHome(); if (h.big) h.goal = `${COP_FREE}m 안의 추격을 모두 떼어내고 아지트로 돌아오세요`; } }
 	else if (h.id === 'jewel') {
 		if (dist < 4 && !p.car) {
 			if (h.hold === 0) { addWanted(Math.max(0, h.stars - game.wanted)); scare(p.pos, 50); toast('경보가 울렸습니다!'); h.goal = '금고를 터는 중… 자리를 지키세요'; }
@@ -3295,7 +3307,6 @@ function openShop(kind) {
 	if (kind === 'homes') { homesShop(list); biz.section(list); return; }
 	if (kind.startsWith('biz:')) { biz.shop(kind.slice(4), list); return; }
 	if (kind === 'clothes') { life.clothesShop(list); return; }
-	if (kind === 'plan') { fun.planShop(list); return; }
 	if (kind === 'arcade') {
 		$('shopTitle').textContent = '오락실 · 볼링장 & 스크린 골프'; $('shopSub').textContent = '한 판에 $20. 잘하면 상금이 나와요.';
 		for (const [k, nm, d] of [['bowl', '🎳 볼링 (3프레임)', `최고 ${S.bowlBest || 0}점`], ['golf', '⛳ 스크린 골프 (3홀)', S.golfBest ? `최고 ${S.golfBest}타` : '기록 없음']]) {

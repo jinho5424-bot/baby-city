@@ -13,7 +13,9 @@ const T = {
 	vest: [1, 1, 2, 3, 3, 3],             // the vest one can see (armor.js)
 	heli: [0, 0, 1000, 1300, 1600, 1900], // the helicopter's health
 };
-export function cops(stars, phone = false, soft = false) { // soft: story missions, which have to stay winnable
+// soft: story missions, which have to stay winnable; hard: the big missions from the broker (central bank, hideouts, army files)
+export function cops(stars, phone = false, soft = false, hard = false) {
 	const i = Math.min(MAX_STARS, Math.max(1, stars | 0)) - 1, k = soft ? .6 : 1;
+	if (hard && !soft) return { cars: (phone ? T.carsPhone : T.cars)[i] + (phone ? 1 : 2), gap: T.gap[i] * .6, drive: T.drive[i], health: Math.round(T.health[i] * 1.4), vest: 3, hit: T.hit[i] + .08, dmg: T.dmg[i] * 1.35, wait: T.wait[i] * .75, guns: T.guns[i] + (phone ? 0 : 2), heli: Math.round(T.heli[i] * 1.4) };
 	return { cars: (phone ? T.carsPhone : T.cars)[i], gap: T.gap[i], drive: T.drive[i], health: T.health[i], vest: T.vest[i], hit: T.hit[i], dmg: T.dmg[i] * k, wait: T.wait[i], guns: phone ? Math.min(4, T.guns[i]) : T.guns[i], heli: T.heli[i] };
 }
