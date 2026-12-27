@@ -20,7 +20,7 @@ export const seatCount = type => { const R = rowsOf(type); return !R ? 1 : R.pil
 export function seatsOf(type, cab) {
 	const R = rowsOf(type), [x, y, z] = cab.obj.userData.seat, out = [{ at: [x, y, z], name: '운전석' }]; if (!R) return out;
 	if (R.pillion) { out.push({ at: type === 'bicycle' ? [0, y - .12, z - .42] : [0, y - .11, z - .36], name: '뒷자리', open: true, pillion: true }); return out; }
-	out.push({ at: [-x, y - (type.startsWith('hyper') ? LOW : 0), z], name: '조수석' });
+	out.push({ at: [-x, y - (!cab.V.real && cab.V.model === 'hyper' ? LOW : 0), z], name: '조수석' });
 	for (const [back, n, low = 0] of R.rows) for (const k of n === 3 ? [-1, 1, 0] : [-1, 1]) out.push({ at: [k * (n === 3 ? .44 : Math.abs(x)), y + .02 - low, z - back], name: '뒷좌석' });
 	if (R.bed) {
 		const u = cab.obj.userData, L = cab.V.L, W = cab.V.W; let floor = u.bedY;

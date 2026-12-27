@@ -129,9 +129,9 @@ export const VEHICLES = {
 	scooter: { model: 'bike', name: '스쿠터', price: 450, retired: true, real: 'scooter', L: 1.8, W: .86, H: 1.24, wb: 1.31, wr: .215, speed: 28, acc: 8, grip: 7, color: '#7fb8a8', bike: true, mass: 190 },
 	cruiser: { model: 'bike', name: '클래식 크루저', price: 2600, retired: true, real: 'cruiser', L: 2.36, W: .78, H: 1.28, wb: 1.62, wr: .36, speed: 48, acc: 11, grip: 6.6, color: '#7a1420', bike: true, mass: 380 },
 	superbike: { model: 'bike', name: '슈퍼바이크', price: 90000, real: 'superbike', L: 2.2, W: .86, H: 1.25, wb: 1.55, wr: .33, speed: 80, acc: 18, grip: 8.5, color: '#e8e8e8', bike: true, mass: 270 },
-	hyper: { name: '하이퍼카 X1', price: 1200000, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 95, acc: 24, grip: 10, color: '#ff6a00', mass: 1420, drive: 'R' },
-	hyperEV: { model: 'hyper', name: '전기 하이퍼카 볼트', price: 2000000, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 100, acc: 32, grip: 10.5, color: '#d8dde4', mass: 1950, drive: 'A' },
-	hyperTrack: { model: 'hyper', name: '센추리온 트랙 에디션', price: 3500000, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 112, acc: 29, grip: 12, color: '#101114', mass: 1250, drive: 'R' },
+	hyper: { name: '하이퍼카 X1', real: 'zudlic', low: true, wing: 'trunk', price: 1200000, L: 4.80, W: 2.03, H: 1.05, wb: 2.65, wr: .357, speed: 95, acc: 24, grip: 10, color: '#ff6a00', mass: 1420, drive: 'R' },
+	hyperEV: { model: 'hyper', name: '전기 하이퍼카 볼트', real: 'afsona', low: true, wing: 'trunk', price: 2000000, L: 4.90, W: 2.06, H: 1.16, wb: 2.93, wr: .37, speed: 100, acc: 32, grip: 10.5, color: '#d8dde4', mass: 1950, drive: 'A' },
+	hyperTrack: { model: 'hyper', name: '센추리온 트랙 에디션', real: 'elec', low: true, ownWing: true, wing: 'trunk', price: 3500000, L: 4.67, W: 2.12, H: 1.24, wb: 2.88, wr: .352, speed: 112, acc: 29, grip: 12, color: '#101114', mass: 1250, drive: 'R' },
 	// our own supercars (tools/cars/super). low: sits as low as the hypercars; front: share of the weight on the front axle; down: downforce; snd: engine recording; pops: flames when the gas closes
 	haetae: { name: '해태', price: 1250000, real: 'haetae', low: true, wing: 'trunk', L: 4.72, W: 1.96, H: 1.27, wb: 2.84, wr: .36, speed: 91, acc: 21, grip: 9.2, color: '#73a295', mass: 1690, drive: 'R', front: .52, down: 4e-5, snd: 'v8' },
 	yunseul: { name: '윤슬', price: 1700000, real: 'yunseul', low: true, wing: 'trunk', L: 4.45, W: 1.96, H: 1.17, wb: 2.62, wr: .35, speed: 97, acc: 25, grip: 10.8, color: '#1d6786', mass: 1290, drive: 'R', front: .43, down: 6e-5, snd: 'v8r' },
@@ -144,7 +144,7 @@ export const VEHICLES = {
 	// won, never sold: the rewards of the golden bottles and the achievements (trophies.js)
 	goldGT: { model: 'sedan', name: '황금 GT', price: 0, noSale: true, real: 'sport', wing: 'trunk', L: 4.64, W: 2.04, H: 1.29, wb: 2.56, wr: 0.34, speed: 76, acc: 18, grip: 9, nitro: 2, color: '#d9a520', mass: 1540, drive: 'A' },
 	goldBike: { model: 'bike', name: '황금 슈퍼바이크', price: 0, noSale: true, real: 'superbike', L: 2.2, W: .86, H: 1.25, wb: 1.55, wr: .33, speed: 88, acc: 20, grip: 9, color: '#d9a520', bike: true, mass: 270 },
-	mintHyper: { model: 'hyper', name: '민트 하이퍼카', price: 0, noSale: true, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 108, acc: 32, grip: 12, color: '#3de0c0', mass: 1350, drive: 'A' },
+	mintHyper: { model: 'hyper', name: '민트 하이퍼카', real: 'imag', low: true, wing: 'trunk', price: 0, noSale: true, L: 4.70, W: 2.09, H: 1.12, wb: 2.67, wr: .352, speed: 108, acc: 32, grip: 12, color: '#3de0c0', mass: 1350, drive: 'A' },
 	// developer only (devcar.js): never for sale, gone without the developer code
 	devcar: { model: 'hyper', name: '응애카 제로', price: 0, noSale: true, dev: true, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 416.8, acc: 240, brake: 400, grip: 40, nitro: 5, armorK: 0, color: '#1a0f3a', mass: 60000 },
 	luxury: { model: 'sedan', name: '최고급 리무진 세단', price: 180000, real: 'luxury', wing: 'trunk', L: 4.69, W: 1.89, H: 1.43, wb: 2.95, wr: 0.37, speed: 62, acc: 12.5, grip: 7.5, color: '#0e0f12', mass: 2050, drive: 'R' },
