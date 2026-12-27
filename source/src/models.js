@@ -105,6 +105,7 @@ export function paint(hex) {
 // ---------------------------------------------------------------- vehicles
 // retired: no longer sold, driven by anybody or parked anywhere; one that a player already owns stays in the garage and drives as before
 // mass in kg; drive: driven wheels (F, R, A = all); off: how much better than others on grass and gravel (drive.js)
+// plate: armoured cars. The share of any damage that gets through to the car, whatever caused it (plated() below); cabin: the share that reaches the people inside
 export const VEHICLES = {
 	// light: two small wheels without an engine or a number plate (light.js, riders.js)
 	bicycle: { name: '자전거', price: 200, light: 'bicycle', L: 1.75, W: .6, H: 1.1, wb: 1.06, wr: .34, speed: 8.6, acc: 4.2, brake: 9, grip: 9, color: '#1f9d55', bike: true, mass: 90 },
@@ -137,6 +138,8 @@ export const VEHICLES = {
 	kalsae: { name: '칼새', price: 2800000, real: 'kalsae', low: true, wing: 'trunk', L: 4.50, W: 2.00, H: 1.14, wb: 2.72, wr: .345, speed: 107, acc: 29, grip: 10.6, color: '#ad6535', mass: 1580, drive: 'A', front: .43, down: 8e-5, snd: 'v12', pops: 1 },
 	solgae: { name: '솔개', price: 3400000, real: 'solgae', low: true, ownWing: true, wing: 'trunk', L: 4.94, W: 1.98, H: 1.11, wb: 2.90, wr: .35, speed: 103, acc: 28, grip: 13, color: '#dddedf', mass: 1080, drive: 'R', front: .45, down: 1.5e-4, brake: 27, snd: 'v6t', pops: 1 },
 	mir: { name: '미르', price: 5000000, real: 'mir', low: true, wing: 'trunk', L: 4.88, W: 2.07, H: 1.22, wb: 2.82, wr: .365, speed: 121, acc: 27, grip: 10.4, color: '#4d1930', mass: 1990, drive: 'A', front: .46, down: 7e-5, brake: 24, snd: 'x16' },
+	// armoured cars of our own: slow and heavy for their price, but hardly anything gets through
+	hyeonmu: { name: '현무', price: 3000000, real: 'hyeonmu', wing: 'roof', plate: 1 / 80, cabin: 1 / 80, L: 5.36, W: 2.08, H: 1.94, wb: 3.24, wr: .425, speed: 66, acc: 13, grip: 7.6, brake: 19, color: '#1f3032', mass: 5200, drive: 'A', off: .15, snd: 'v8' },
 	// won, never sold: the rewards of the golden bottles and the achievements (trophies.js)
 	goldGT: { model: 'sedan', name: '황금 GT', price: 0, noSale: true, real: 'sport', wing: 'trunk', L: 4.64, W: 2.04, H: 1.29, wb: 2.56, wr: 0.34, speed: 76, acc: 18, grip: 9, nitro: 2, color: '#d9a520', mass: 1540, drive: 'A' },
 	goldBike: { model: 'bike', name: '황금 슈퍼바이크', price: 0, noSale: true, real: 'superbike', L: 2.2, W: .86, H: 1.25, wb: 1.55, wr: .33, speed: 88, acc: 20, grip: 9, color: '#d9a520', bike: true, mass: 270 },
@@ -145,6 +148,10 @@ export const VEHICLES = {
 	devcar: { model: 'hyper', name: '응애카 제로', price: 0, noSale: true, dev: true, L: 4.6, W: 2.02, H: 1.13, wb: 2.75, wr: .35, speed: 416.8, acc: 240, brake: 400, grip: 40, nitro: 5, armorK: 0, color: '#1a0f3a', mass: 60000 },
 	luxury: { model: 'sedan', name: '최고급 리무진 세단', price: 180000, real: 'luxury', wing: 'trunk', L: 4.69, W: 1.89, H: 1.43, wb: 2.95, wr: 0.37, speed: 62, acc: 12.5, grip: 7.5, color: '#0e0f12', mass: 2050, drive: 'R' },
 };
+
+// what is left of a car's health when something wants to set it from was to now
+// (the callers stop at 0, so how hard a last hit really was is not known: it counts as 40 at least)
+export const plated = (V, was, now) => V?.plate && now < was ? Math.max(0, was - (now > 0 ? was - now : Math.max(40, was)) * V.plate) : now;
 
 function wheelGeo(r, w) {
 	const p = new Parts();

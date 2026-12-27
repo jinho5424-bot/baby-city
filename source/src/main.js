@@ -135,7 +135,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.71.1 「천천히 오르는 별」';
+const GAME_VERSION = 'v2.72.0 「총알도 못 뚫는 차, 현무」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -839,6 +839,9 @@ class Car {
 			u.body.add(o); this.occ.push(o);
 		}
 	}
+	// every way to hurt a car goes through here, so armour holds against all of them; a wreck is set to 0 as it is
+	get health() { return this.hp_; }
+	set health(v) { this.hp_ = this.wrecked ? v : MD.plated(this.V, this.hp_, v); }
 	clearOcc() { for (const o of this.occ) o.parent?.remove(o); this.occ = []; }
 	get fwd() { return new THREE.Vector2(Math.sin(this.a), Math.cos(this.a)); }
 	circles() {
@@ -1908,6 +1911,7 @@ function hurtPlayer(d, shot = false, from = null) {
 	if (player.dead || guard.on || S.admin && player.car?.V.dev) return;
 	if (astra.active()) { d = astra.absorb(d, from); if (!(d > 0)) return; shot = false; } // shields, plates; a shot no longer reaches a limb
 	if (isGod()) return;
+	{ const V = veh()?.V; if (V?.cabin && !pool.open) { d *= V.cabin; shot = false; } } // behind armour and thick glass
 	if (game.ride && craft.damage(d)) { game.hurt = Math.min(1, game.hurt + d / 200); return; }
 	if (from) fxi?.feedback.from(from);
 	if (shot && !veh()) { const a = rand() * 6.28, dir = from ? player.pos.clone().sub(from) : new V3(Math.sin(a), 0, Math.cos(a)), l = dir.length() || 1, y = player.pos.y + .7 + rand() * .75; MO.bodyHit(player, new V3(player.pos.x + dir.z / l * (rand() - .5) * .4, y, player.pos.z - dir.x / l * (rand() - .5) * .4), dir, 2.2); }
@@ -2581,7 +2585,7 @@ function explodeCar(c, quiet = false) { // quiet: one of very many at once, with
 	for (const o of cars) {
 		if (o === c || o.wrecked) continue;
 		const d = Math.hypot(o.pos.x - c.pos.x, o.pos.z - c.pos.z);
-		if (d < 7) { o.health = Math.max(0, o.health - 75 * (1 - d / 7)); const k = (7 - d) * 1.5 / Math.max(d, .5); o.vel.x += (o.pos.x - c.pos.x) * k; o.vel.y += (o.pos.z - c.pos.z) * k; if (mine && o.health <= 0) o.shotByPlayer = true; }
+		if (d < 7) { o.health = Math.max(0, o.health - 75 * (1 - d / 7)); const k = (7 - d) * 1.5 / Math.max(d, .5) * (o.V.plate ? .2 : 1); o.vel.x += (o.pos.x - c.pos.x) * k; o.vel.y += (o.pos.z - c.pos.z) * k; if (mine && o.health <= 0) o.shotByPlayer = true; }
 	}
 	game.shake = Math.max(game.shake || 0, clamp(1.3 - dP / 35, 0, 1));
 	sfxBoom(clamp(1 - dP / 150, .12, 1), p);
@@ -2670,7 +2674,7 @@ function blast(p, r = 10, power = 150, mine = false) {
 	for (const o of cars) {
 		if (o.wrecked || o === player.car) continue;
 		const d = o.pos.distanceTo(p);
-		if (d < r) { o.health = Math.max(0, o.health - power * (1 - d / r)); o.shotByPlayer = true; hit = true; const k = (r - d) * 1.2 / Math.max(d, .5); o.vel.x += (o.pos.x - p.x) * k; o.vel.y += (o.pos.z - p.z) * k; }
+		if (d < r) { o.health = Math.max(0, o.health - power * (1 - d / r)); o.shotByPlayer = true; hit = true; const k = (r - d) * 1.2 / Math.max(d, .5) * (o.V.plate ? .2 : 1); o.vel.x += (o.pos.x - p.x) * k; o.vel.y += (o.pos.z - p.z) * k; }
 	}
 	for (const f of foesNow()) { const d = Math.max(0, f.pos.distanceTo(p) - f.r); if (d < r) hitFoe(f, power * (1 - d / r)); }
 	const dP = player.pos.distanceTo(p);
@@ -3205,7 +3209,7 @@ function openShop(kind) {
 		for (const type of Object.keys(MD.VEHICLES).filter(t => t !== 'police' && !MD.VEHICLES[t].noSale && !MD.VEHICLES[t].retired).sort((a, b) => MD.VEHICLES[a].price - MD.VEHICLES[b].price)) {
 			const V = MD.VEHICLES[type];
 			const b = document.createElement('button'); b.className = 'item';
-			b.innerHTML = `<span class="sw" style="background:${V.color}"></span><span class="d"><strong>${V.name}</strong><small>최고 ${Math.round(V.speed * 3.6)} km/h · 가속 ${V.acc}</small></span><em>${fmt(V.price)}</em>`;
+			b.innerHTML = `<span class="sw" style="background:${V.color}"></span><span class="d"><strong>${V.name}</strong><small>최고 ${Math.round(V.speed * 3.6)} km/h · 가속 ${V.acc}${V.plate ? ` · 🛡️ 총·폭발에 ${Math.round(1 / V.plate)}배 버팀` : ''}</small></span><em>${fmt(V.price)}</em>`;
 			b.disabled = S.cash < V.price;
 			b.onclick = () => { if (S.cash < V.price) return; S.cash -= V.price; S.cars.push(type); spawnOwned(type, S.cars.length - 1, true); toast(`${V.name} 구매! ${GARAGES.some(g => S.garages?.includes(g.id)) ? '내 차고 앞' : '매장 주차장'}에서 F로 탑승`); save(); closeShop(); };
 			list.append(b);
@@ -3669,7 +3673,7 @@ function setWeather(k) { weather.set(k); } // weather and disasters are made fur
 const wetGrip = () => weather.grip(); // how well tyres hold on the road right now
 
 // ================================================================ fuel & gas stations
-const TANK_BASE = { bike: 15, superbike: 18, goldBike: 18, mintHyper: 80, scooter: 7, cruiser: 19, hyper: 80, hyperEV: 90, hyperTrack: 75, haetae: 90, yunseul: 70, kalsae: 85, solgae: 75, mir: 100, devcar: 80, pickup: 90, offroad: 110, police: 70 };
+const TANK_BASE = { bike: 15, superbike: 18, goldBike: 18, mintHyper: 80, scooter: 7, cruiser: 19, hyper: 80, hyperEV: 90, hyperTrack: 75, haetae: 90, yunseul: 70, kalsae: 85, solgae: 75, mir: 100, hyeonmu: 140, devcar: 80, pickup: 90, offroad: 110, police: 70 };
 function tankSize(c) { if (c.V.light) return 1; const lv = S.carMods?.[c.ownIdx]?.tank || 0; return (TANK_BASE[c.type] || 55) * (1 + lv); }
 function carFuel(c) { if (c.V.light) return c.fuel = 1; if (c.fuel == null) c.fuel = c.ownIdx != null && S.carFuel?.[c.ownIdx] != null ? S.carFuel[c.ownIdx] : tankSize(c) * (.5 + rand() * .5); return c.fuel; }
 function burnFuel(c, dt) {

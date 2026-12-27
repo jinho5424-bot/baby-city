@@ -24,6 +24,7 @@ export function createImpact({ scene, camera, mobile, cars, player, remotes = ()
 	}
 	function fix(c) { DN.repair(c); worn.delete(c); c.lightsOut = false; fx.holes.drop(t => t.car === c); fx.cracks.drop(t => t.car === c); }
 	function shatter(c, zone, v = new V3()) {
+		if (c.V?.plate && !c.wrecked) return false; // armoured glass cracks, but it stays in its frame
 		const g = DN.breakGlass(c, zone); keep(c); if (!g) return false;
 		fx.cracks.drop(t => t.car === c && t.zone === zone);
 		const p = toWorld(c, g.p), a = c.a + ({ front: 0, rear: Math.PI, left: Math.PI / 2, right: -Math.PI / 2 })[zone] || 0, w = Math.sqrt(g.area);
@@ -36,7 +37,7 @@ export function createImpact({ scene, camera, mobile, cars, player, remotes = ()
 		if (!c.obj.visible || c.crashT > 0 || c.V.bike) return; c.crashT = .12;
 		const M = bodyInv(c), p = new V3(at.x, c.pos.y + .55, at.z).applyMatrix4(M), d = new V3(dir.x, 0, dir.z).transformDirection(M);
 		p.x = clamp(p.x, -c.V.W / 2, c.V.W / 2); p.z = clamp(p.z, -c.V.L / 2, c.V.L / 2);
-		const depth = clamp((v - 3.5) * .013, .025, .3) * Math.sqrt(c.V.armorK || 1); d.y = -.12; d.normalize();
+		const depth = clamp((v - 3.5) * .013, .025, .3) * Math.sqrt(c.V.armorK || 1) * (c.V.plate ? .3 : 1); d.y = -.12; d.normalize();
 		const fine = mobile ? .2 : .14, r = (.45 + depth * 1.5) * wide;
 		DN.dent(c, p, d, depth, r, fine); keep(c);
 		if (v > 7) for (let k = 0; k < (v > 15 ? 3 : 2); k++) { // sharper creases around the main dent, one of them buckling upwards
@@ -44,9 +45,9 @@ export function createImpact({ scene, camera, mobile, cars, player, remotes = ()
 			const q = p.clone().add(new V3((rand() - .5) * r * 1.5 * Math.abs(d.z), k === 1 ? .28 : (rand() - .3) * .35, (rand() - .5) * r * 1.5 * Math.abs(d.x))).addScaledVector(d, k === 1 ? .3 : 0); DN.dent(c, q, e, depth * .55, r * .5, fine * .7);
 		}
 		const W = toWorld(c, p), back = new V3(-dir.x, 0, -dir.z).multiplyScalar(Math.min(6, v * .25));
-		if (v > 6) { const n = Math.min(12, v * .6 | 0); for (let k = 0; k < n; k++) { const s = .03 + rand() * rand() * .2; fx.board(W, back, 4.5, k % 2 ? paintOf(c) : 0x141518, s, .006, s * (.3 + rand() * .6)); } fx.chip(W, back, 4, 0x141518, n, .025); }
+		if (v > (c.V.plate ? 18 : 6)) { const n = Math.min(12, v * .6 | 0); for (let k = 0; k < n; k++) { const s = .03 + rand() * rand() * .2; fx.board(W, back, 4.5, k % 2 ? paintOf(c) : 0x141518, s, .006, s * (.3 + rand() * .6)); } fx.chip(W, back, 4, 0x141518, n, .025); }
 		const end = Math.abs(p.z) > c.V.L * .32, zone = end ? (p.z > 0 ? 'front' : 'rear') : p.x > 0 ? 'left' : 'right';
-		if (end && p.z > 0 && v > 9 && !c.lightsOut) { c.lightsOut = true; fx.shards(W, -dir.x, -dir.z, c.V.W * .8, .2, back, 14, 0xffffff); sound('glass', .5, W); }
+		if (end && p.z > 0 && v > (c.V.plate ? 30 : 9) && !c.lightsOut) { c.lightsOut = true; fx.shards(W, -dir.x, -dir.z, c.V.W * .8, .2, back, 14, 0xffffff); sound('glass', .5, W); }
 		if (v > (end ? 15 : 9)) shatter(c, zone, new V3(c.vel?.x || 0, 1, c.vel?.y || 0).multiplyScalar(.5));
 		if (v > 24) { shatter(c, 'left'); shatter(c, 'right'); }
 	}
@@ -105,12 +106,12 @@ export function createImpact({ scene, camera, mobile, cars, player, remotes = ()
 				const z = g.zone; if (!c.wear) c.wear = null; keep(c);
 				const n = (c.glassHits ||= {})[z] = (c.glassHits[z] || 0) + dmg / 25;
 				if (n >= (z === 'front' || z === 'rear' ? 5 : 1.6)) { c.glassHits[z] = 0; shatter(c, z, dir.clone().multiplyScalar(2)); }
-				else { const it = fx.cracks.add(g.p.clone().addScaledVector(g.n, .006), g.n, .42, c); it.zone = z; fx.shards(toWorld(c, g.p), -dir.x, -dir.z, .06, .06, new V3(), 4); sound('glass', .3, toWorld(c, g.p)); }
+				else { const it = fx.cracks.add(g.p.clone().addScaledVector(g.n, .006), g.n, c.V?.plate ? .15 : .42, c); it.zone = z; if (!c.V?.plate) fx.shards(toWorld(c, g.p), -dir.x, -dir.z, .06, .06, new V3(), 4); sound('glass', .3, toWorld(c, g.p)); }
 				return toWorld(c, g.p);
 			}
 			if (!q) return null;
-			keep(c); fx.holes.add(q.p.clone().addScaledVector(q.n, .005), q.n, .065, c);
-			if (dmg >= 25) DN.dent(c, q.p, ld, .012 + Math.min(.03, dmg * .0002), .13, .07);
+			keep(c); fx.holes.add(q.p.clone().addScaledVector(q.n, .005), q.n, c.V?.plate ? .032 : .065, c); // on armour only a scratch
+			if (dmg >= 25 && !c.V?.plate) DN.dent(c, q.p, ld, .012 + Math.min(.03, dmg * .0002), .13, .07);
 			const W = toWorld(c, q.p); fx.chip(W, dir.clone().multiplyScalar(-1), 2, paintOf(c), 2, .025, 2); sound('metal', .3, W);
 			return W;
 		},
