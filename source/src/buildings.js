@@ -46,6 +46,7 @@ for (const n of ['loungeset', 'classicset', 'lounge', 'classic', 'classicchair']
 const S_ = (floor, wall, items, serve = null, o = {}) => ({ floor, wall, items, serve, ...o });
 const TRADES = {
 	retail: S_('tile', '#e9e7e0', ['goods', 'goods', 'goods', 'fridge'], 'store'),
+	lookout: S_('tile', '#e9ebea', ['plant', 'cafeset', 'plant'], null, { h: 4, own: 'lookout', mid: 8.25, up: '전망대 엘리베이터' }),
 	shop: S_('tile', '#e4dfd2', ['goods', 'shelf', 'goods', 'plant']),
 	food: S_('wood', '#d8c09a', ['table', 'table', 'plant', 'table'], 'food'),
 	cafe: S_('wood', '#cdb9a0', ['table', 'coffee', 'table', 'plant'], 'food'),
@@ -324,7 +325,8 @@ export function createBuildings(ctx, home) {
 
 	function look() { // the city, seen from the windows of this floor
 		const { b } = room, s = b.upper && room.n > b.upper.from ? b.upper.inset : 0, o = 1 + s; room.stale = false; room.seenAt = ctx.night(); const me = ctx.player().model, was = me.visible; me.visible = false; // whoever looks out does not see himself out there
-		ctx.cityView.shoot(b.door.x - Math.sin(b.yaw) * o, Math.min((room.n - 1) * (b.fh || 3.2), 400) + 1.75, b.door.z - Math.cos(b.yaw) * o, b.yaw); me.visible = was;
+		const gy = groundY(b.door.x, b.door.z), up = gy > 1 ? gy : 0; // on a hill
+		ctx.cityView.shoot(b.door.x - Math.sin(b.yaw) * o, up + Math.min((room.n - 1) * (b.fh || 3.2), 400) + 1.75, b.door.z - Math.cos(b.yaw) * o, b.yaw); me.visible = was;
 	}
 	function pose() { for (const e of room.people) { e.pose(); if (ctx.real()) AS.wantAvatar(e.model, true, e.seed); } } // seen from the street
 	// ------------------------------------------------ prompts
@@ -343,7 +345,7 @@ export function createBuildings(ctx, home) {
 			if (F && (!top || b.roof)) { if (top) ctx.leave(b.roof); else goFloor(room.n + 1, 'stair'); return ''; }
 			if (up && pressed.has('r')) { goFloor(room.n - 1, 'stair'); return ''; }
 			const down = up ? `<kbd>R</kbd> ${room.n - 1}층으로` : '';
-			return [top && !b.roof ? '' : `<kbd>F</kbd> ${top ? '옥상으로' : `${room.n + 1}층으로`} 올라가기`, down].filter(Boolean).join(' · ');
+			return [top && !b.roof ? '' : `<kbd>F</kbd> ${top ? (R.mid ? '전망대로' : '옥상으로') : `${room.n + 1}층으로`} 올라가기`, down].filter(Boolean).join(' · ');
 		}
 		if (counter && Math.abs(p.pos.x - counter.x) < counter.w / 2 + .7 && Math.abs(p.pos.z - counter.z) < 1.5) {
 			const own = up ? '' : ctx.biz?.counter(b) || ''; // buying or running this shop (business.js)
