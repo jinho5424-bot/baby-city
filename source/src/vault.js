@@ -1,4 +1,4 @@
-// The vault on the ground floor of every bank: anybody can drill it or blow it open, without a job from the broker, and walk off with
+// The vault on the ground floor of every bank, of the jeweller and of the brokerages: anybody can drill it or blow it open, without a job from the broker, and walk off with
 // what is inside. Cash is the player's at once; gold bars go into a bag (S.gold) and are sold at the hide-out (world.pois.crime).
 // buildings.js calls build() while it makes the room and interact() every frame in it; living.js calls update(), main.js blast() and lose().
 // What was taken is kept in S.vaults, by the place of the bank's door: { t: when it was opened (real time), c: bricks of cash left, g: bars left }.
@@ -8,7 +8,9 @@ import * as THREE from 'three';
 import { kit, mat, slab, cyl } from './roomkit.js';
 
 export const CASH = 5000, BAR = 30000, BAG = 40, REFILL = 20 * 60e3; // dollars in a brick of notes and for a bar, bars one can carry, ms
-const KIND = { small: { cash: 100, gold: 40, drill: 9, stars: 4 }, big: { cash: 200, gold: 80, drill: 14, stars: 5 } };
+const KIND = { small: { cash: 100, gold: 40, drill: 9, stars: 4 }, big: { cash: 200, gold: 80, drill: 14, stars: 5 }, gem: { cash: 30, gold: 32, drill: 7, stars: 3 }, broker: { cash: 100, gold: 14, drill: 7, stars: 3 } };
+// which vault a building has, if any: banks, the jeweller and the brokerages that are wide enough for one
+export const vaultOf = b => b.name === '은행' ? b.floors > 9 ? 'big' : 'small' : b.name === '보석상' ? 'gem' : b.name === '증권사' && (b.front < 2 ? b.x1 - b.x0 : b.z1 - b.z0) > 10.4 ? 'broker' : null;
 const PER_PILE = { cash: 100, gold: 40 }, TAKE = { cash: .035, gold: .1 }, SUIT = 3, SC = 1.4; // seconds for one brick or bar; seconds the flying suit needs for the door
 const R1 = 1.08, R0 = R1 * SC, HY = 1.56, WALL = .5, TOP = 3.7, PI = Math.PI; // the leaf is drawn with radius R1 and enlarged by SC; TOP: ceiling of the vault
 
@@ -29,7 +31,7 @@ export function createVault(c) {
 
 	// room: x and z around its middle; k: the kit of the room; g: its group; cx: where the middle is in the world
 	function build(b, { k, g, w, d, h, cx, solids, taken }) {
-		const big = b.floors > 9, K = KIND[big ? 'big' : 'small'], x1 = w / 2, x0 = x1 - Math.min(big ? 9 : 7, w / 2 - 1.15), z1 = d / 2 - 2.5, z0 = z1 - (big ? 6.4 : Math.min(4.6, d - 6.3)), dx = (x0 + x1) / 2, vw = x1 - x0;
+		const kind = vaultOf(b), big = kind === 'big', K = KIND[kind], x1 = w / 2, x0 = x1 - Math.min(big ? 9 : 7, w / 2 - 1.15), z1 = d / 2 - 2.5, z0 = z1 - (big ? 6.4 : Math.min(4.6, d - 6.3)), dx = (x0 + x1) / 2, vw = x1 - x0;
 		// ---- steel front with a round hole, side and back wall
 		const s = new THREE.Shape([[-vw / 2, 0], [vw / 2, 0], [vw / 2, h], [-vw / 2, h]].map(p => new THREE.Vector2(...p))), hole = new THREE.Path(); hole.absarc(0, HY, R0, 0, PI * 2, true); s.holes.push(hole);
 		k.add('gloss:#7d868d', new THREE.ExtrudeGeometry(s, { depth: WALL, bevelEnabled: false, curveSegments: 40 }), dx, 0, z0);
@@ -89,7 +91,7 @@ export function createVault(c) {
 	}
 	function openFor(b) { // a crew mate opened it: it is open here as well, with a share of its own
 		if (cur && cur.b === b && game.inside) { if (cur.st !== 'open') open(true); return; } if (left(b)) return;
-		const K = KIND[b.floors > 9 ? 'big' : 'small']; (S.vaults ||= {})[keyOf(b)] = { t: Date.now(), c: K.cash, g: K.gold };
+		const K = KIND[vaultOf(b)]; if (!K) return; (S.vaults ||= {})[keyOf(b)] = { t: Date.now(), c: K.cash, g: K.gold };
 	}
 	const refill = b => { if (S.vaults) delete S.vaults[keyOf(b)]; }; // for a job: there is always something in it
 	// an explosion anywhere: one close to the door blows it open

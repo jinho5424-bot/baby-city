@@ -42,6 +42,7 @@ import { createFun } from './fun.js';
 import { createTrips } from './trips.js';
 import { createStory } from './story.js';
 import { createTrophies } from './trophies.js';
+import { vaultOf } from './vault.js';
 import { createDaily, did } from './daily.js';
 import { createGamepad } from './gamepad.js';
 import { createAdmin } from './admin.js';
@@ -136,7 +137,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.73.0 「크루와 함께 한탕」';
+const GAME_VERSION = 'v2.74.0 「보석상도 털어요」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -5275,7 +5276,7 @@ const netplay = createNetPlay({
 });
 var crewJob = createCrewJob({ // jobs and stars shared with the crew
 	online, S, game, toast, chat: chatLine, sfx: f => sfxTone(f, .12, 'sine', .08), crew: r => netplay.sameCrew(r), addWanted: n => addWanted(n), goTo: (x, z) => { setWaypoint(null); setWaypoint(x, z); }, render: () => netplay.render(),
-	bankOf: t => banks().find(b => b.title === t), titleOf: k => k === 'big' ? '응애 중앙은행 대작전' : CRIMES.find(q => q.id === k)?.title, openVault: b => living.vault.openFor(b), refill: b => living.vault.refill(b),
+	bankOf: t => world.buildings.find(b => b.title === t && vaultOf(b)), titleOf: k => k === 'big' ? '응애 중앙은행 대작전' : CRIMES.find(q => q.id === k)?.title, openVault: b => living.vault.openFor(b), refill: b => living.vault.refill(b),
 	begin: (k, bank) => startHeist(k === 'big' ? { ...fun.bigJob(), bank, guest: true } : { ...CRIMES.find(q => q.id === k), bank, guest: true }), finish: () => endHeist(true), fail: t => endHeist(false, t),
 	why: () => player.dead ? '지금은 할 수 없어요' : game.story ? '스토리 미션을 먼저 끝내세요' : game.heist || game.job || game.gig || game.race ? '하던 일을 먼저 끝내세요' : modes.live || trips?.busy ? '하던 모드를 먼저 끝내세요' : '',
 	again: h => { if (h.id === 'smuggle') { const s = world.pois.crime; h.target = new V3(s.x - 12, 0, s.z - 6); h.goal = '항구 창고에서 밀수품을 실으세요 (차를 타고 가세요)'; return true; } if (h.id === 'carjack') { h.goal = '차를 한 대 훔치세요'; return true; } },
