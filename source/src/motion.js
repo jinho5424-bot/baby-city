@@ -425,7 +425,7 @@ function hold(m, s, K, e) {
 	// real place of the grip after the arm did its best
 	const RX_ = P[B.handR * 3] + ox, RY = P[B.handR * 3 + 1] + oy, RZ = P[B.handR * 3 + 2] + oz;
 	// other hand: under the fore-end, or wrapped round the fingers on a pistol; goes to the belt and back for a fresh magazine
-	const L = two ? LH.fore : LH.cup, px = two ? 0 : .012, pY = two ? H.fore[1] : -.05, pz = two ? H.fore[2] : .0;
+	const L = two ? LH.fore : LH.cup, px = two ? 0 : .012, pY = two ? s.fore ? s.fore[1] + .025 : H.fore[1] : -.05, pz = two ? s.fore ? s.fore[2] - .04 : H.fore[2] : .0; // s.fore: where this very gun wants it (gunplay.js)
 	rot(v3b, 0, GF, 0, px - L.f[0] * .085 - L.p[0] * .035, pY - L.f[1] * .085 - L.p[1] * .035, pz - L.f[2] * .085 - L.p[2] * .035);
 	let lx = RX_ + v3b[0], ly = RY + v3b[1], lz = RZ + v3b[2];
 	if (R && (R.busy > .01 || R.pump > .01)) { // on the pump, at the magazine, or down at the belt
