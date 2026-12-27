@@ -2,8 +2,10 @@
 // tools as the old town: building() for anything with a door, box()/flat() for static parts, addInst() for things that repeat.
 import * as THREE from 'three';
 import * as MD from './models.js';
-import { CURB, DISTRICTS, PATCHES, patchY, TOWER, LAKE, ISLE, WATER_Y, landNoise } from './land.js';
+import { CURB, DISTRICTS, WARBASE, PATCHES, patchY, TOWER, LAKE, ISLE, WATER_Y, landNoise } from './land.js';
 import { buildSights } from './sights.js';
+import { buildWarbase } from './warbase.js';
+import { rndAt } from './tex.js';
 
 const BX = (w, h, d) => new THREE.BoxGeometry(w, h, d), CY = (a, b, h, s = 12, open = false) => new THREE.CylinderGeometry(a, b, h, s, 1, open), SP = (r, s = 10, t = 7) => new THREE.SphereGeometry(r, s, t), CO = (r, h, s = 12) => new THREE.ConeGeometry(r, h, s);
 const H = Math.PI / 2;
@@ -186,7 +188,7 @@ export function buildDistricts(t) {
 		// ------------------------------------------------------------ the army base
 		army([, , x0, z0, x1, z1]) {
 			const A = 0x6d775c, G = '#8c9478', name = (n, o) => building({ mat: 'plaster', color: G, front: 0, lit: .3, ...o, name: n }), gz = 226, hx = x0 + 269; // hx: somebody cut a hole in the fence there
-			fence(x0 + 3, z0 + 3, x1 + 336, z0 + 3, 'milfence', [], 3.2); fence(x0 + 3, z1 - 3, x1 + 336, z1 - 3, 'milfence', [[hx - 2, hx + 2]], 3.2); fence(x0 + 3, z0 + 3, x0 + 3, z1 - 3, 'milfence', [[gz - 7, gz + 7]], 3.2); fence(x1 + 336, z0 + 3, x1 + 336, z1 - 3, 'milfence', [], 3.2);
+			fence(x0 + 3, z0 + 3, x1 + 336, z0 + 3, 'milfence', [], 3.2); fence(x0 + 3, z1 - 3, x1 + 336, z1 - 3, 'milfence', [[hx - 2, hx + 2]], 3.2); fence(x0 + 3, z0 + 3, x0 + 3, z1 - 3, 'milfence', [[gz - 7, gz + 7]], 3.2); fence(x1 + 336, z0 + 3, x1 + 336, z1 - 3, 'milfence', [[gz - 7, gz + 7]], 3.2);
 			// main gate: arch, guard posts, barrier, zigzag
 			for (const s of [-1, 1]) { box('concrete', x0 + 1, 0, gz + s * 8 - 1.2, x0 + 5, 7.2, gz + s * 8 + 1.2, A, 3); solid(x0 + 1, gz + s * 8 - 1.2, x0 + 5, gz + s * 8 + 1.2, 7, 'wall'); box('concrete', x0 + 7, 0, gz + s * 9 - 1.6, x0 + 10.4, 2.8, gz + s * 9 + 1.6, 0x7d876a, 3); box('glassFront', x0 + 6.9, 1.3, gz + s * 9 - 1.3, x0 + 10.5, 2.3, gz + s * 9 + 1.3, 0xffffff); box('dark', x0 + 6.6, 2.8, gz + s * 9 - 2, x0 + 10.8, 3, gz + s * 9 + 2, 0x39442b); solid(x0 + 7, gz + s * 9 - 1.6, x0 + 10.4, gz + s * 9 + 1.6, 2.8, 'wall'); put('sandbags', x0 - 1.5, gz + s * 7, H); }
 			box('concrete', x0 + 1.4, 6, gz - 9.2, x0 + 4.6, 7.6, gz + 9.2, A, 3); sign('육군 응애부대', x0 + .9, 6.8, gz, -H, 12, '#2e3a22', '#f2e8b0'); sign('조국과 가족을 위하여', x0 + 5.1, 6.8, gz, H, 12, '#2e3a22', '#f2e8b0');
@@ -214,12 +216,14 @@ export function buildDistricts(t) {
 			for (const [x, z] of [[x0 + 9, z0 + 9], [x0 + 9, gz - 24], [x0 + 9, gz + 20], [x0 + 9, z1 - 9], [x0 + 230, z0 + 9], [x0 + 230, z1 - 9], [x1 - 8, z0 + 9], [x1 - 8, z1 - 9], [x1 + 326, z0 + 9], [x1 + 326, z1 - 9]]) { put('tower4', x, z); solid(x - 1.4, z - 1.4, x + 1.4, z + 1.4, 6.4, 'prop'); }
 			for (let k = 0; k < 26; k++) { const x = x0 + 130 + rnd() * 380, z = pick([z0 + 14, z1 - 16, gz - 9, gz + 10]); if (Math.abs(x - x0 - 334) > 9 && Math.abs(x - x0 - 230) > 7) tree(x, z, .8 + rnd() * .4, 'pine'); }
 			for (let k = 0; k < 8; k++) crate(x0 + 340 + k % 4 * 1.5 + 6, gz - 20 + (k / 4 | 0) * 1.6, rnd()); for (let k = 0; k < 14; k++) clut('drum', x0 + 116 - k % 2 * .7, CURB, mz + 8 + k * .75, 0, 1, 0x5a6844);
-			world.army = { x0, z0, x1: x1 + 342, z1, gate: [x0, gz], hole: hx }; stop(x0 - 4, gz, '군부대 정문'); t.landmark('육군 응애부대', x0 - 6, gz + 3);
+			world.army = { x0, z0, x1: WARBASE[2], z1, gate: [x0, gz], hole: hx }; stop(x0 - 4, gz, '군부대 정문'); t.landmark('육군 응애부대', x0 - 6, gz + 3);
 		},
 		drill([, , x0, z0, x1, z1]) {
-			const p = P('drill'), y = (x, z) => Y(p, x, z); for (let k = 0; k < 9; k++) { const x = p.x0 + 40 + rnd() * 240, z = p.z0 + 40 + rnd() * 400; put('wreck', x, z, rnd() * 6, 1, y(x, z) - .1); solid(x - 2.6, z - 2.6, x + 2.6, z + 2.6, y(x, z) + 1.6, 'prop'); }
-			for (let k = 0; k < 40; k++) { const x = p.x0 + 20 + rnd() * 280, z = p.z0 + 20 + rnd() * 440; put(pick(['hedgehog', 'sandbags', 'sandbags']), x, z, rnd() * 6, 1, y(x, z)); } grid(p.x0 + 10, p.z0 + 10, p.x1 - 10, p.z1 - 10, 26, (x, z) => { if (rnd() < .4) wood('oak', x, z, .5 + rnd() * .3, y(x, z) - .2); });
+			const p = P('drill'), y = (x, z) => Y(p, x, z), road = z => Math.abs(z - 226) < 11; // nothing stands on the road to the space command
+			 for (let k = 0; k < 9; k++) { const x = p.x0 + 40 + rnd() * 240, z = p.z0 + 40 + rnd() * 400, a = rnd() * 6; if (road(z)) continue; put('wreck', x, z, a, 1, y(x, z) - .1); solid(x - 2.6, z - 2.6, x + 2.6, z + 2.6, y(x, z) + 1.6, 'prop'); }
+			for (let k = 0; k < 40; k++) { const x = p.x0 + 20 + rnd() * 280, z = p.z0 + 20 + rnd() * 440; const k2 = pick(['hedgehog', 'sandbags', 'sandbags']), a = rnd() * 6; if (!road(z)) put(k2, x, z, a, 1, y(x, z)); } grid(p.x0 + 10, p.z0 + 10, p.x1 - 10, p.z1 - 10, 26, (x, z) => { if (rnd() < .4) { const s = .5 + rnd() * .3; road(z) ? rnd() : wood('oak', x, z, s, y(x, z) - .2); } });
 		},
+		warbase() { }, // built after all the others, see below
 		// ------------------------------------------------------------ the amusement park (the rides move: sights.js)
 		theme([, , x0, z0, x1, z1]) {
 			pave(x0, z0, x1, z1, 0x8cb850, 'field'); const cx = (x0 + x1) / 2, gz = 912, P0 = 0xe8c0a4;
@@ -376,4 +380,5 @@ export function buildDistricts(t) {
 
 	for (const L of DISTRICTS) { setKind(L[0] === 'gas2' ? 'gas' : 'new_' + L[0]); D[L[0]](L); }
 	buildSights(t);
+	{ const dice = rndAt(); setKind('new_army'); buildWarbase({ ...t, kind, put, pave, line, fence, at, disc, ring, clut, stop, BX, CY, SP, wheels }); rndAt(dice); } // with its own throw of the dice: the rest of the country stays as it was
 }

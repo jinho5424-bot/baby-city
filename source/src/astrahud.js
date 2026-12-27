@@ -6,14 +6,14 @@ import * as THREE from 'three';
 const V3 = THREE.Vector3, TAU = Math.PI * 2;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 let VIO = '#b79cff', PALE = '#efe9ff', DIM = 'rgba(183,156,255,.32)'; const AMBER = '#ffc861', RED = '#ff5a6e';
-const hue = k => { VIO = k ? '#ffd54a' : '#b79cff'; PALE = k ? '#fff6d2' : '#efe9ff'; DIM = k ? 'rgba(255,205,60,.34)' : 'rgba(183,156,255,.32)'; }; // the killing mode is yellow here too
+const HUES = [['#b79cff', '#efe9ff', 'rgba(183,156,255,.32)'], ['#ffd54a', '#fff6d2', 'rgba(255,205,60,.34)'], ['#a9dcff', '#f0f8ff', 'rgba(150,205,240,.32)'], ['#4fe6bd', '#e4fff6', 'rgba(70,220,180,.32)']], hue = k => { [VIO, PALE, DIM] = HUES[k || 0]; }; // the killing mode is yellow here too
 const FONT = 'system-ui, -apple-system, sans-serif';
 
 export function createHelmet(c) { // c: { info(player): what he sends of himself, el (the #hud layer), camera, touch(), mobile, NAME, CORE, GRAIN, SKILLS }
 	const cv = document.createElement('canvas'), g = cv.getContext('2d'), v = new V3(), fwd = new V3(), S = c.SKILLS; cv.id = 'suitView'; cv.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none'; cv.hidden = true; c.el.prepend(cv);
 	// the keys, for computers
 	const list = document.createElement('div'), cells = {}; list.id = 'suitKeys'; list.className = 'controls glass'; list.hidden = true; c.el.append(list);
-	{ const h = document.createElement('b'); h.textContent = `${c.NAME} · 베타`; list.append(h); const row = (k, t, id) => { const d = document.createElement('div'), a = document.createElement('kbd'), n = document.createElement('span'); a.textContent = k; n.textContent = t; d.append(a, n); list.append(d); if (id) cells[id] = { d, on: null, p: -1 }; };
+	const head = document.createElement('b'); { const h = head; list.append(h); const row = (k, t, id) => { const d = document.createElement('div'), a = document.createElement('kbd'), n = document.createElement('span'); a.textContent = k; n.textContent = t; d.append(a, n); list.append(d); if (id) cells[id] = { d, on: null, p: -1 }; };
 		row('SPACE', '날기 · 상승'); row('C', '하강'); row('SHIFT', '누르는 동안 계속 가속'); row('S', '급정지'); for (const id in S) row(S[id][1], S[id][2], id); row('U', '입기 · 벗기'); }
 	let W = 0, H = 0, D = 1, shown = false, geo = null, geoT = 0;
 	function size() { const w = c.el.clientWidth, h = c.el.clientHeight, d = Math.min(devicePixelRatio || 1, c.mobile ? 1.75 : 2); if (w !== W || h !== H || d !== D) { W = w; H = h; D = d; cv.width = Math.round(w * d); cv.height = Math.round(h * d); geo = null; } }
@@ -84,12 +84,13 @@ export function createHelmet(c) { // c: { info(player): what he sends of himself
 	}
 	function keysShow(s) {
 		const on = s.on && s.live && !c.touch() && !document.body.classList.contains('mode'); if (list.hidden === on) list.hidden = !on; document.body.classList.toggle('suitkeys', on); if (!on) return;
+		if (list.dataset.n !== s.name) { list.dataset.n = s.name; head.textContent = `${s.name} · 베타`; for (const id in cells) cells[id].d.hidden = s.off.has(id); }
 		for (const id in cells) { const q = cells[id], p = Math.round(100 * (id === 'ult' ? s.ult / 100 : S[id][6] > .5 ? clamp(1 - (s.cool[id] || 0) / S[id][6], 0, 1) : 1)), a = s.sh.type === id || id === 'ult' && s.ult >= 100 || id === 'kill' && s.kill || id === 'auto' && s.auto || id === 'hunt' && s.droneMode === 2 || id === 'chain' && s.grab; if (p !== q.p) { q.p = p; q.d.style.setProperty('--p', p + '%'); } if (a !== q.on) { q.on = a; q.d.classList.toggle('on', a); } }
 	}
 	return {
 		canvas: cv, draw(s, dt = .016) {
 			keysShow(s); const on = s.on && s.live; if (!on) { if (shown) { shown = false; cv.hidden = true; } return; } if (!shown) { shown = true; cv.hidden = false; } size(); g.setTransform(D, 0, 0, D, 0, 0); g.clearRect(0, 0, W, H); g.lineJoin = 'miter'; g.lineCap = 'butt';
-hue(s.kill); shade(s, dt); streaks(s, dt); c.camera.updateMatrixWorld(); const t = c.touch(), wide = W > H, y = modes(s, t ? (wide ? 62 : 136) : 34); // on foot, in the air, in first or third person: everyone about is shown
+hue(s.hue); shade(s, dt); streaks(s, dt); c.camera.updateMatrixWorld(); const t = c.touch(), wide = W > H, y = modes(s, t ? (wide ? 62 : 136) : 34); // on foot, in the air, in first or third person: everyone about is shown
 			if (s.fp) { const q = suit(s); marks(s, q, y); warn(s, q); } else { const q = { a: W * .3, u: H * .22 }; small(s); marks(s, q, y); warn(s, q); }
 		},
 	};

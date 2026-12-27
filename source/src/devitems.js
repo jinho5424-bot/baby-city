@@ -291,7 +291,7 @@ export function createDevItems(c) {
 	return {
 		// left button with one of the beam weapons
 		use(w) { if (!on()) return; if (w.beam === 'zap') { c.attack(); zap(w); } else if (w.beam === 'orbital') laser(w); else hold(w); },
-		smash, nuke, hole, jet, letGo,
+		smash, nuke, hole, jet, letGo, cloud: mushroom, // cloud: only the picture of it (cannon.js)
 		toss(o, car, v) { if (canLift(o, car)) lift(o, car, v); }, // devcar.js: the horn
 		// the suit's particle chain (astrape.js): carries something at a place of its choosing, then throws it. free() gives what flies: { o, v }
 		carry(o, car, at) { if (!canLift(o, car)) return false; const e = lift(o, car); if (e === held) return false; e.held = true; e.t = 0; e.v.set(0, 0, 0); o.pos.copy(at); return true; },

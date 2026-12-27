@@ -69,6 +69,8 @@ export function createLiving(base) {
 		p.pos.copy(z.spawn); p.vel.set(0, 0, 0); p.onGround = true; p.yaw = p.camYaw = z.yaw; p.camPitch = -.08; base.snap(); base.mouse.right = false;
 		toast(z.name);
 	}
+	// the same for everybody who stands in this room, so that they see each other (online.js). The ring is each player's own fight
+	function roomKey() { const z = game.inside; return z && z.kind !== 'fight' ? `${z.kind}${Math.round(z.back.x)},${Math.round(z.back.z)}:${z.kind === 'bldg' ? bldg.room?.n || 1 : 0}` : ''; }
 	function leave(roof = null) { // back to the street, or up to a roof exit { x, y, z, yaw }
 		const z = game.inside; if (!z) return; const p = base.player();
 		room().dispose(); outdoors(); scene.remove(z.group); game.inside = null; world.zone = null; base.setFar(4000);
@@ -131,7 +133,7 @@ export function createLiving(base) {
 		if (!game.inside && (tick = (tick + 1) % 30) === 0) for (const k in spots) spots[k].group.visible = Math.hypot(spots[k].x - camera.position.x, spots[k].z - camera.position.z) < 160;
 	}
 	return {
-		placeSpots, spots, homePrompt, prompt, enterPrompt: bldg.enterPrompt, roofPrompt: bldg.roofPrompt, interact, shop, update, leave, light, home, fight, fishing, bldg, metro, vault,
+		placeSpots, spots, homePrompt, prompt, enterPrompt: bldg.enterPrompt, roofPrompt: bldg.roofPrompt, interact, shop, update, leave, roomKey, light, home, fight, fishing, bldg, metro, vault,
 		forceOut() { fishing.stop(); if (game.inside) leave(); },
 		places: () => Object.values(spots).map((s, i) => ({ x: s.x, z: s.z, col: s.col, label: s.name, k: ['fight', 'fish'][i] })),
 	};

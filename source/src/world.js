@@ -1015,7 +1015,7 @@ export function districtName(x, z) {
 	const D = districtAt(x, z); if (D) return D[1];
 	if (s === SURF.WATER) return z > 500 && z < 740 && x > -130 && x < 2640 ? '응애강' : '바다';
 	if (world.island && (z > world.island.GZ1 && z < 740)) return '강변';
-	if (z > 1900 || x < world.island.GX0 || x > 2590 || z < world.island.GZ0) return '바닷가';
+	if (z > 1900 || x < world.island.GX0 || x > 3410 || z < world.island.GZ0) return '바닷가';
 	return '응애마을 외곽';
 }
 

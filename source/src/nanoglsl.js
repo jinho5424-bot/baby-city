@@ -25,4 +25,4 @@ export const NANO_D = /* glsl */`float nDist(vec3 p, vec2 B) { return abs(p.x) *
 
 
 // the killing mode: everything that was violet turns to yellow lightning. White stays nearly white
-export const YEL_GLSL = /* glsl */`vec3 yel(vec3 c, float k) { float w = min(c.r, min(c.g, c.b)); vec3 d = c - w; return mix(c, w * vec3(1., .95, .70) + d.b * vec3(1., .66, .05) + d.r * vec3(.30, .20, 0.), k); }`;
+export const YEL_GLSL = /* glsl */`vec3 yel(vec3 c, float k) { float w = min(c.r, min(c.g, c.b)); vec3 d = c - w; if (k > 2.5) return w * vec3(.80, 1., .95) + d.b * vec3(.02, .72, .50) + d.r * vec3(0., .16, .14); if (k > 1.95) return (w * vec3(.88, .96, 1.) + d.b * vec3(.16, .50, .95) + d.r * vec3(.05, .12, .16)) * .7; return mix(c, w * vec3(1., .95, .70) + d.b * vec3(1., .66, .05) + d.r * vec3(.30, .20, 0.), k); }`;

@@ -3,7 +3,7 @@
 import { world, RX, RZ, ROAD, SEGS, MAP, SURF, surf, DISTRICTS, STATIONS } from './world.js';
 
 const COL = { [SURF.WATER]: 0x1d5466, [SURF.LOW]: 0xd9c597, [SURF.ROAD]: 0x3a3d40, [SURF.LAND]: 0x5a7a48, [SURF.BRIDGE]: 0x6a6e72, [SURF.PIER]: 0x8a6a48, [SURF.WALK]: 0xb4b0a6, [SURF.PATCH]: 0x4a6b3e };
-const TINT = { palace: '#b8a878', hanok: '#a89c80', campus: '#7a9a62', lakepark: '#5d8a4a', army: '#6a7450', drill: '#7d6f4a', theme: '#a8788a', cargo: '#8a8882', paddy: '#b8a048', farmland: '#7a9444', village: '#8a9a5a', newtown: '#a39d92', golf: '#7cb05a', circuit: '#6a8a4a', wind: '#86a05a', ranch: '#86b05a', airport: '#7a8a68', forest: '#355c34', rock: '#74705f', mountain: '#446a3a' };
+const TINT = { palace: '#b8a878', hanok: '#a89c80', campus: '#7a9a62', lakepark: '#5d8a4a', army: '#6a7450', drill: '#7d6f4a', warbase: '#6a7450', theme: '#a8788a', cargo: '#8a8882', paddy: '#b8a048', farmland: '#7a9444', village: '#8a9a5a', newtown: '#a39d92', golf: '#7cb05a', circuit: '#6a8a4a', wind: '#86a05a', ranch: '#86b05a', airport: '#7a8a68', forest: '#355c34', rock: '#74705f', mountain: '#446a3a' };
 const LOT = { park: '#5d8a4a', woods: '#3e6e3e', homes: '#7a9a62', home: '#7a9a62', beach: '#e2cf9a', farm: '#a8a85a', pitch: '#4f8c5a' };
 const PX = 3, TILE = 420; // metres on a side
 

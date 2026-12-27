@@ -91,7 +91,7 @@ export function createArmy(c) {
 
 	// ---------------------------------------------------------------- what they fire
 	const suited = () => c.suit().on; // somebody that fast is met with faster shots that home in
-	const strength = shot => { const s = c.suit(); return s.on ? SUIT[shot ? 1 : 0] * (s.kill ? KILLING : 1) : 1; };
+	const strength = shot => { const s = c.suit(); return s.on ? 1 + (SUIT[shot ? 1 : 0] * (s.kill ? KILLING : 1) - 1) * (s.take ?? 1) : 1; };
 	function hit(d, from, shot) { const p = c.player(); if (p.dead || game.hiding || game.inside) return; d *= strength(shot) * L().hard; if (p.car && !game.ride) { p.car.health = Math.max(0, p.car.health - d * .5 * (p.car.V.armorK || 1)); d *= .35; } c.hurt(d, shot && !p.car, from); }
 	function fire(kind, p, dir, o) { const m = fx.thing('shell'); if (kind !== 'shell') m.scale.setScalar(.5); shots.push({ kind, m, p: p.clone(), v: dir.clone().multiplyScalar(o.sp), t: 0, last: 5, ...o, v0: o.sp, from: p.clone() }); fx.point(m, p, dir); }
 	// how much may blow up and fly at once: a phone has to keep up with it
@@ -180,7 +180,7 @@ export function createArmy(c) {
 	const ball = (o, d, p, r, max) => { v1.copy(p).sub(o); const b = v1.dot(d), k = v1.lengthSq() - b * b; if (k > r * r) return max; const h = Math.sqrt(r * r - k), t = b - h; return t > 0 ? t : b + h > 0 ? 0 : max; };
 	function ray(o, d, max) { let t = max, f = null; for (const q of foes) { const k = ball(o, d, q.pos, q.r, t); if (k < t) { t = k; f = q; } } return f ? { t, foe: f } : null; }
 	function hurt(f, dmg) {
-		const u = f.unit; if (!u || f.dead || !(dmg > 0)) return; const s = c.suit(); if (s.on) dmg /= (s.kill ? TOUGHER : TOUGH) * (u.swarm ? .6 : 1); else if (u.kind === 'tank' && dmg < 90) dmg *= ARMOUR;
+		const u = f.unit; if (!u || f.dead || !(dmg > 0)) return; const s = c.suit(); if (s.on) dmg /= 1 + ((s.kill ? TOUGHER : TOUGH) * (u.swarm ? .6 : 1) - 1) * (s.give ?? 1); else if (u.kind === 'tank' && dmg < 90) dmg *= ARMOUR;
 		f.hp = u.hp -= dmg; game.hitMark = .15; if (R() < .15) c.crime(.2);
 		if (u.hp > 0) return; f.hp = 0; f.dead = true; u.st = 'dead'; u.t = 0; if (!level) back[u.kind] = game.time + u.K.back * (s.on ? .5 : 1); if (u.line) { fx.off(u.line); u.line = null; } u.spin = (R() - .5) * 5; if (u.kind === 'tank') u.pop = 9; bang(f.pos.clone(), u.kind === 'tank' ? 9 : 7); if (!level || u.kind === 'tank') c.toast(`💥 ${u.K.name} 격파!`);
 		if (u.kind === 'jet') { downs++; if (LEVELS[level + 1] && downs >= LEVELS[level + 1].at) grow(); }

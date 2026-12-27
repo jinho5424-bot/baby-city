@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { ST } from './mobs.js';
 import { world } from './world.js';
+import { WARBASE } from './land.js';
 import { painted } from './regions.js';
 
 const V3 = THREE.Vector3, TAU = Math.PI * 2;
@@ -38,6 +39,7 @@ export function createLocals(c, mobs) {
 	const lap = t => { const [a, b, x, z] = box(), W = x - a, H = z - b, L = 2 * (W + H), q = ((t % L) + L) % L; return q < W ? [a + q, b, Math.PI / 2] : q < W + H ? [x, b + q - W, 0] : q < 2 * W + H ? [x - (q - W - H), z, -Math.PI / 2] : [a, z - (q - 2 * W - H), Math.PI]; };
 	// guards who walk up and down between two points and look round at each end: [x, z, x, z]
 	const beats = () => { const { x0, z0, z1, gate } = world.army, gz = gate[1]; return [[x0 + 150, gz + 20, x0 + 300, gz + 20], [x0 + 160, z1 - 27, x0 + 296, z1 - 27], [x0 + 350, z0 + 58, x0 + 468, z0 + 58], [x0 + 26, gz - 38, x0 + 104, gz - 38], [x0 + 20, z1 - 66, x0 + 104, z1 - 66], [x0 + 330, gz + 30, x0 + 330, z1 - 24]]; };
+	const beats2 = () => [[2650, 32, 2980, 32], [3036, 292, 3104, 292], [2616, 218, 2800, 218], [2600, 214, 2600, 90], [3100, 32, 3380, 32], [3086, 146, 3240, 146], [2620, 240, 2790, 240], [2850, 346, 2980, 346]]; // in the extension (warbase.js)
 	const army = {
 		types: [0, 1, 2, 3].map(() => ({ hp: 130, corpse: 9000, bodies: c.AS.ARMY, twoHand: true, key: s => 'soldier' + s % 5, look })),
 		start(g) {
@@ -61,7 +63,7 @@ export function createLocals(c, mobs) {
 			if (m.type === 1) { const A = world.army, x = A.gate[0] - .8, z = A.gate[1] + (m.id - 30) * 5.6; if (Math.hypot(x - n.pos.x, z - n.pos.z) > .3) mobs.walk(n, x, z, 1.5, dt); else { n.k = 0; turn(n, -Math.PI / 2, dt); } return; }
 			if (m.type === 2) { const A = world.army, z = A.z0 + 24 + (Math.sin(g.meta.t * .012 + m.id * 2.1) * .5 + .5) * (A.z1 - A.z0 - 48); mobs.walk(n, A.x0 + 122 + (m.id - 41) * .9, z, 1.4, dt); if (Math.abs(z - n.pos.z) < .3) n.k = .6; return; }
 			if (m.type === 3) {
-				const b = beats()[m.id - 50]; if (m.rest > 0) { m.rest -= dt; n.k = 0; n.yaw += Math.sin(m.rest * 1.4) * dt * .9; return; }
+				const b = m.id < 70 ? beats()[m.id - 50] : beats2()[m.id - 70]; if (m.rest > 0) { m.rest -= dt; n.k = 0; n.yaw += Math.sin(m.rest * 1.4) * dt * .9; return; }
 				const e = m.back ? 0 : 2; if (mobs.walk(n, b[e], b[e + 1], 1.4, dt) < .4) { m.back = !m.back; m.rest = 3 + Math.random() * 2; } else if ((m.goT = (m.goT || 0) + dt) > 130) { m.goT = 0; m.back = !m.back; } return;
 			}
 			const k = m.id - 1, row = (k / COLS) | 0, col = k % COLS - (COLS - 1) / 2, [x, z, a] = lap(g.meta.t * 1.35 - row * 1.5), tx = x + Math.cos(a) * col * 1.15, tz = z - Math.sin(a) * col * 1.15, d = Math.hypot(tx - n.pos.x, tz - n.pos.z);
@@ -77,6 +79,9 @@ export function createLocals(c, mobs) {
 			if (Math.random() < (d < 12 ? .35 : .2)) { if (p.car) p.car.health = Math.max(5, p.car.health - 3); else c.hurtPlayer(5, true, from); }
 		},
 	};
+
+	// guards of the extension: the same soldiers, only walking up and down
+	const yard = { ...army, start(g) { g.meta = { t: 0, foe: 0 }; beats2().slice(0, c.isMobile || c.lite() ? 4 : 8).forEach((b, k) => { mobs.spawn(g, 3, b[0], b[1], { id: 70 + k }); }); } };
 
 	// ---------------------------------------------------------------- the islanders: dance round the pot until somebody lands
 	const CREW = 6, HOME = 37;
@@ -96,7 +101,7 @@ export function createLocals(c, mobs) {
 	};
 
 	// ---------------------------------------------------------------- open while somebody is near, closed when they leave
-	const places = [{ gid: 'army', kind: army, in: 90, out: 150, d: p => { const A = world.army; return Math.hypot(Math.max(A.x0 - p.x, 0, p.x - A.x1), Math.max(A.z0 - p.z, 0, p.z - A.z1)); } }, { gid: 'isle', kind: isle, in: 150, out: 210, d: p => Math.hypot(p.x - world.isle.x, p.z - world.isle.z) }];
+	const places = [{ gid: 'army', kind: army, in: 90, out: 150, d: p => { const A = world.army; return Math.hypot(Math.max(A.x0 - p.x, 0, p.x - WARBASE[0]), Math.max(A.z0 - p.z, 0, p.z - A.z1)); } }, { gid: 'isle', kind: isle, in: 150, out: 210, d: p => Math.hypot(p.x - world.isle.x, p.z - world.isle.z) }, { gid: 'yard', kind: yard, in: 90, out: 150, d: p => { const [a, b, x, z] = WARBASE; return Math.hypot(Math.max(a - p.x, 0, p.x - x), Math.max(b - p.z, 0, p.z - z)); } }];
 	let tick = 0, drum = 0, beat = 0, chest = null;
 	function update(dt) {
 		const p = at();

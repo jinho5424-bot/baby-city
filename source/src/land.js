@@ -69,9 +69,10 @@ export function nextHop(from, x, z, opts = neighbors(...from)) { // opts: the cr
 export const nearestLine = (L, v) => { let b = 0; for (let i = 1; i < L.length; i++) if (Math.abs(L[i] - v) < Math.abs(L[b] - v)) b = i; return b; };
 
 // ---------------------------------------------------------------- land
-export const MAP = { x0: -520, z0: -140, x1: 2660, z1: 2010 }; // everything, with some sea round it
-export const NORTH = { x0: -87, z0: -87, x1: 2600, z1: 487 }, SOUTH = { x0: -87, z0: 726, x1: 2600, z1: 1940 };
+export const MAP = { x0: -520, z0: -140, x1: 3480, z1: 2010 }; // everything, with some sea round it
+export const NORTH = { x0: -87, z0: -87, x1: 3420, z1: 487 }, SOUTH = { x0: -87, z0: 726, x1: 2600, z1: 1940 };
 export const BEACH = 26;
+export const WARBASE = [2592, -72, 3412, 426]; // the great extension of the army base (warbase.js), beyond the training hills: x0, z0, x1, z1
 // uneven ground: a grid of heights that is both drawn and walked on. type 'hill' stands on the land, 'lake' is dug into it, 'isle' rises out of the sea
 export const PATCHES = [];
 const noise = (() => { // smooth value noise, the same on every machine
@@ -121,7 +122,7 @@ export const TOWER = { x: 1030, z: 214, y: 0 };
 	const p = { id: 'rock', type: 'hill', name: '큰바위산', x0: 1724, z0: 1092, x1: 2588, z1: 1916, step: 9 };
 	patch(p, (x, z) => { const e = edge(p, x, z, 120), n = noise(x / 150 + 3, z / 150), ridge = 1 - Math.abs(noise(x / 210 + 20, z / 210) * 2 - 1); return CURB + e * (150 * Math.pow(ridge, 3) * (.35 + n) + 34 * n + 9 * noise(x / 26, z / 26)); });
 	const q = { id: 'drill', type: 'hill', name: '훈련장', x0: 2260, z0: -68, x1: 2584, z1: 424, step: 6 };
-	patch(q, (x, z) => { const e = edge(q, x, z, 46), n = noise(x / 60 + 40, z / 60); let y = 30 * Math.max(0, n - .32) + 3 * noise(x / 17, z / 17); for (const [cx, cz, r] of [[2350, 60, 13], [2420, 150, 17], [2330, 250, 12], [2480, 310, 15], [2400, 350, 10]]) { const d = Math.hypot(x - cx, z - cz) / r; if (d < 1.5) y += d < 1 ? -4.5 * (1 - d * d) : 1.6 * (1.5 - d); } return CURB + e * Math.max(0, y); });
+	patch(q, (x, z) => { const e = edge(q, x, z, 46), n = noise(x / 60 + 40, z / 60); let y = 30 * Math.max(0, n - .32) + 3 * noise(x / 17, z / 17); for (const [cx, cz, r] of [[2350, 60, 13], [2420, 150, 17], [2330, 250, 12], [2480, 310, 15], [2400, 350, 10]]) { const d = Math.hypot(x - cx, z - cz) / r; if (d < 1.5) y += d < 1 ? -4.5 * (1 - d * d) : 1.6 * (1.5 - d); } return CURB + e * Math.max(0, y) * smooth((Math.abs(z - 226) - 9) / 17); }); // level where the road to the space command runs through
 }
 // 호수공원
 export const LAKE = { x: 1620, z: 330, rx: 58, rz: 72 };
@@ -184,7 +185,7 @@ export const DISTRICTS = [
 	['mountain', '응애산', 733, 26, 1322, 426],
 	['palace', '응애궁', 1338, 26, 1522, 218], ['hanok', '한옥마을', 1338, 234, 1522, 426],
 	['campus', '응애대학교', 1538, 26, 1702, 218], ['lakepark', '호수공원', 1538, 234, 1702, 426],
-	['army', '육군 응애부대', 1718, -72, 2250, 426], ['drill', '훈련장', 2250, -72, 2592, 426],
+	['army', '육군 응애부대', 1718, -72, 2250, 426], ['drill', '훈련장', 2250, -72, 2592, 426], ['warbase', '우주사령부', ...WARBASE],
 	['theme', '응애랜드', 698, 768, 1002, 1064], ['cargo', '컨테이너 터미널', 1018, 768, 1322, 1064],
 	['paddy', '황금 들녘', 1338, 768, 1522, 1064], ['farmland', '푸른 과수원', 1538, 768, 1702, 1064], ['village', '시골 마을', 1718, 768, 2242, 1064],
 	['newtown', '신도시 1단지', 26, 1080, 234, 1228], ['newtown', '신도시 2단지', 250, 1080, 458, 1228], ['golf', '응애 골프장', 26, 1244, 458, 1392],
