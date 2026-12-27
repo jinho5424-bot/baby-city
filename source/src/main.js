@@ -92,6 +92,9 @@ import { makeArm, placeArm, showHeld, GRIP } from './viewarms.js';
 import * as FA from './fparms.js';
 import { createShared, serverTime } from './shared.js';
 import { createWeather, WX } from './weather.js';
+import { createSeasons } from './seasons.js';
+import { createYearly } from './yearly.js';
+import { today, dateText, dateShort } from './calendar.js';
 import { createDisasters } from './disasters.js';
 import { createExplosives } from './explosives.js';
 import { createDevItems } from './devitems.js';
@@ -142,7 +145,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.90.0 「목숨값」';
+const GAME_VERSION = 'v2.91.0 「돌고 도는 사계절」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -677,6 +680,7 @@ let fun = null; // minigames + big heist (fun.js)
 let story = null; // story missions (story.js)
 let trophies = null; // achievements and golden bottles (trophies.js)
 let daily = null; // three missions a day (daily.js)
+let yearly = null; // festivals (yearly.js)
 let trips = null; // things to do in the new districts (trips.js)
 let living = null; // home interiors, fight club, fishing (living.js)
 let fitting = null; // the clothing shop's preview and character looks (fitting.js)
@@ -787,6 +791,10 @@ async function buildEverything() {
 	daily = createDaily({ S, game, fmt, toast, save, player: () => player, setWaypoint, closePhone, phonePage, phoneBtn, open: id => phoneApp(id), places: () => places.all(), tell: (...a) => trophies.tell(...a),
 		spots: k => k === 'gang' ? gangAreas.filter(t => !story?.beat(t.id)).map(t => ({ x: (t.x0 + t.x1) / 2, z: (t.z0 + t.z1) / 2, label: t.name + ' 동네' })) : k === 'bank' ? banks().map(b => ({ x: b.door.x, z: b.door.z, label: b.title })) : [k === 'arcade' ? { ...world.pois.arcade, label: '오락실' } : { ...world.pois.rangeLine, label: '사격장' }].filter(q => q.x != null),
 		busy: () => !!(uiOpen || tut.on || game.story || game.wanted || game.heist || game.ride || game.inside || player?.dead || modes.live || trips?.busy), hello: t => isTouch ? askBar(t, '보기', () => { openPhone(); phoneApp('daily'); }) : trophies.tell('📅', '오늘의 임무 3개', `${t.split(' · ')[1]} · 폰 > 돈벌이 > 매일 임무`),
+	});
+	yearly = createYearly({
+		S, scene, camera, game, seasons, light: isMobile || isLow(), night: () => night.value, toast, tell: (...a) => trophies.tell(...a), tone: sfxTone, boom: v => sfxBoom(v), fmt, save, phonePage, phoneBtn, open: id => phoneApp(id),
+		busy: () => !!(uiOpen || tut.on || game.story || game.wanted || game.heist || game.ride || player?.dead || modes.live || trips?.busy),
 	});
 	story = createStory({
 		S, $, game, fmt, toast, save, V3, player: () => player, npcs, cars, Car, npcGun, reset: n => ai.reset(n), groundY, walkable, solidsNear, ROAD, setWaypoint, addWanted, nearestNode, neighbors, nodeXZ, blast,
@@ -1507,10 +1515,10 @@ let phoneFrom = null; // the group the open page belongs to: its way back leads 
 const phoneTiles = createPhoneHome({
 	screen: () => { phoneChatOpen = null; chatQuick = false; const sc = $('phScreen'); sc.replaceChildren(); sc.scrollTop = 0; return sc; }, page: t => { phoneFrom = null; return phonePage(t); }, open: id => phoneApp(id), toast,
 	has: id => id === 'full' ? canFull() : id === 'xmas' ? !!(trips?.xmas.on || trips?.xmas.won) : true, name: () => '비행 슈트', busy: () => !!(game.ride || game.fishing),
-	unread: id => id === 'pal' ? unreadSum(['req']) : id === 'msg' ? unreadSum(Object.keys(unread).filter(k => k !== 'req')) : id === 'daily' ? daily?.unread || 0 : 0, clock: phoneClock, line: () => fmt(S.cash) + (daily ? ' · ' + daily.line : ''),
+	unread: id => id === 'pal' ? unreadSum(['req']) : id === 'msg' ? unreadSum(Object.keys(unread).filter(k => k !== 'req')) : id === 'daily' ? daily?.unread || 0 : id === 'cal' ? yearly?.unread || 0 : 0, clock: phoneClock, date: () => `${seasons.info.icon} ${dateText()}`, line: () => fmt(S.cash) + (daily ? ' · ' + daily.line : ''),
 });
 function phoneHome() {
-	phoneFrom = null; $('phTime').textContent = phoneClock(); $('phNet').textContent = online.on ? `🌐 ${online.server}서버 · ${online.players().length + 1}명` : '응애폰';
+	phoneFrom = null; $('phTime').textContent = `${phoneClock()} · ${dateShort()} ${seasons.info.icon}`; $('phNet').textContent = online.on ? `🌐 ${online.server}서버 · ${online.players().length + 1}명` : '응애폰';
 	phoneTiles.home();
 }
 function phonePage(title, sub) {
@@ -1662,6 +1670,7 @@ function phoneApp(id) {
 	if (id === 'story') { story?.app(); return; }
 	if (id === 'trophy') { trophies?.app(); return; }
 	if (id === 'daily') { daily?.app(); return; }
+	if (id === 'cal') { yearly?.app(); return; }
 	if (id === 'pad') { gamepad.app(); return; }
 	if (id === 'suit') { suitApp(); return; }
 	if (life?.app(id) || trips?.app(id)) return;
@@ -3389,7 +3398,8 @@ function updateSky(dt) {
 	else { S.clock += min; if (S.clock >= 1440) { S.clock %= 1440; newDay(); } }
 	if (game.gig) game.gig.min += min;
 	const t = S.clock / 1440, ang = (t - .25) * Math.PI * 2;
-	sunDir.set(Math.cos(ang) * .75, Math.sin(ang), .55).normalize();
+	seasons.update(dt);
+	sunDir.set(Math.cos(ang) * .75, Math.sin(ang) + seasons.tilt, .55).normalize(); // long days in summer, short ones in winter
 	skyU.sunPosition.value.copy(sunDir);
 	const el = sunDir.y;
 	night.value = 1 - THREE.MathUtils.smoothstep(el, -.08, .12);
@@ -3628,7 +3638,7 @@ function toast(msg) { msgLog.unshift([S.clock, msg]); msgLog.length = Math.min(m
 function updateHUD(dt) {
 	toastT -= dt; if (toastT <= 0) $('toast').classList.remove('show');
 	const h = Math.floor(S.clock / 60), m = Math.floor(S.clock % 60);
-	$('clock').textContent = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} · ${['일', '월', '화', '수', '목', '금', '토'][S.day]}요일`;
+	$('clock').textContent = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} · ${['일', '월', '화', '수', '목', '금', '토'][today().w]}요일`;
 	$('cash').textContent = fmt(S.cash);
 	const w = weapon(), am = S.ammo[player.weapon];
 	$('wname').textContent = player.car ? player.car.V.name : w.name;
@@ -4074,7 +4084,7 @@ function devOverlay() {
 	}
 }
 const admin = createAdmin({
-	riders: () => riders, devCar, rescue: () => rescue, boss: () => trips?.boss,
+	riders: () => riders, devCar, rescue: () => rescue, boss: () => trips?.boss, seasons: () => seasons, fireworks: () => { if (yearly) yearly.party = 60; },
 	get shared() { return shared; }, setClock, holdWeather,
 	S, $, game, toast, save, fmt, AR, cars, npcs, CURB, WX, HOUSES, GARAGES, CRIMES, GIG_TYPES, TUNE: TU.TUNE, PAINTS, ATTS, SKILLS, WEAPONS: MD.WEAPONS, VEHICLES: MD.VEHICLES, KIT: MD.KIT, Car,
 	get craft() { return craft; }, get living() { return living; }, get life() { return life; }, get biz() { return biz; }, get modes() { return modes; }, get online() { return online; },
@@ -4092,10 +4102,11 @@ $('uGISel').onchange = e => { S.uGI = e.target.value === 'on'; save(); };
 $('uLensSel').onchange = e => { S.uLens = e.target.value === 'on'; save(); };
 $('uShaftSel').onchange = e => { S.uShaft = e.target.value === 'on'; save(); };
 $('disSel').onchange = e => { if (!shared.on) S.disasters = e.target.value; else shared.setQuiet(e.target.value === 'off'); save(); };
+$('seasonSel').onchange = e => { seasons.pick(e.target.value); save(); };
 // time and disasters in the pause menu: online they are everybody's, so only an admin can touch them
 function showTimeRows() {
-	const on = !!shared?.on; for (const k of ['tod', 'timeSpeed', 'disSel']) $(k).disabled = on && !S.admin;
-	$('tod').value = Math.floor(S.clock); $('timeSpeed').value = gameSpeed(); $('disSel').value = on ? shared.quiet ? 'off' : 'on' : S.disasters || 'on'; $('todNote').hidden = !on;
+	const on = !!shared?.on; for (const k of ['tod', 'timeSpeed', 'disSel', 'seasonSel']) $(k).disabled = on && !S.admin;
+	$('tod').value = Math.floor(S.clock); $('timeSpeed').value = gameSpeed(); $('disSel').value = on ? shared.quiet ? 'off' : 'on' : S.disasters || 'on'; $('todNote').hidden = !on; $('seasonSel').value = seasons.picked() || '';
 	$('todNote').textContent = S.admin ? '온라인에서는 바꾸면 모두에게 바뀌어요.' : '온라인에서는 모두 같은 시간과 날씨예요. 관리자만 바꿀 수 있어요.';
 }
 $('ridersSel').onchange = e => { S.riders = e.target.value; save(); };
@@ -4813,6 +4824,7 @@ function step(dt) {
 	updateSignals();
 	updateNeeds(dt);
 	updateFuelRun(dt);
+	guarded('yearly', () => yearly?.update(dt));
 	guarded('cannon', () => trips?.cannon.update(dt));
 	game.funTxt = fun?.update(dt) || trips?.update(dt) || '';
 	life?.update(dt * gameSpeed()); biz?.update(dt, dt * gameSpeed()); game.storyTxt = ''; guarded('story', () => { game.storyTxt = story?.update(dt, dt * gameSpeed()) || ''; }); guarded('trophies', () => trophies?.update(dt, game.time)); guarded('daily', () => daily?.update(dt));
@@ -5394,9 +5406,10 @@ function blockedWhy() { // things that would clash with a mode that moves you an
 	return '';
 }
 shared = createShared({ S, WX, online, isAdmin: () => !!S.admin, at: () => here() });
+const seasons = createSeasons({ S, shared });
 const weather = createWeather({
 	S, scene, camera, toast, snd, boom: v => sfxBoom(v), player: () => player, isMobile, low: isLow, ultra: () => !!ultra?.on, photo, night: () => night.value, alert: sosAlert,
-	shared, calm: () => tut.on, inside: () => !!game.inside, away: () => SP.inSpace(camera.position.x),
+	shared, season: () => seasons.id(), calm: () => tut.on, inside: () => !!game.inside, away: () => SP.inSpace(camera.position.x),
 	spot: k => { const [i, j] = TOWN_NODES[Math.floor(k * TOWN_NODES.length)]; return { x: RX[i], z: RZ[j] }; }, // online disasters start where most people are
 });
 const TOWN_NODES = NODES.filter(([i, j]) => RX[i] < 700 && RZ[j] > 60 && RZ[j] < 1000);
@@ -5532,7 +5545,7 @@ hookPhoneOnline();
 if (isMobile) RD.setCap(3); // bodies falling at the same time
 // feet of someone whose body is on the surface (a developer, here or on another screen) stay up there too; motion.js asks from .3 above
 MO.init({ step: (h, x, z, yaw, side, v) => { if (!treads) return; if (h === player?.model) player.hookT = game.time; const y = SW.footY(x, z, h.position.y + .3); if (h.position.y - y < .4) guarded('treads', () => treads.step(x, y, z, yaw, side, v, h.userData)); }, ground: (x, z, y) => { const g = Math.max(SW.footY(x, z, y), y > .5 ? carFloor(x, z, y) : -9); return g < SW.WATER_Y && y > SW.WATER_Y + .25 && SW.offshore(x, z, y) > 0 ? SW.WATER_Y : g; }, rest: SW.restY, wet: SW.inWater, solids: (x, z, r) => solidsNear(x, z, r + 1).flatMap(s => HS.partsOf(s) || s), cars: (x, z) => { const l = []; for (const c of cars) if (!c.V.bike && Math.abs(c.pos.x - x) < 5 && Math.abs(c.pos.z - z) < 5) l.push({ x: c.pos.x, y: c.pos.y, z: c.pos.z, c: Math.cos(c.a), s: Math.sin(c.a), w: c.V.W / 2, l: c.V.L / 2, h: c.V.H * .62 }); return l; } });
-window.__game = { puffs, get army() { return army; }, get astra() { return astra; }, get shared() { return shared; }, headlights, headL, rescue, get gfx() { return gfx; }, get bullets() { return bullets; }, GP, weather, disasters, pool, DV, carSurface, setWeather, get biz() { return biz; }, HS, HB, occlusion, riders, boarding, bombs, dev, devCar, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, exitCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
+window.__game = { puffs, seasons, get yearly() { return yearly; }, get army() { return army; }, get astra() { return astra; }, get shared() { return shared; }, headlights, headL, rescue, get gfx() { return gfx; }, get bullets() { return bullets; }, GP, weather, disasters, pool, DV, carSurface, setWeather, get biz() { return biz; }, HS, HB, occlusion, riders, boarding, bombs, dev, devCar, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, exitCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
 Object.defineProperty(window.__game, 'cullChunks', { get: () => cullChunks });
 window.__game.ultra = () => ultra;
 window.__craftSpots = craftSpots; window.__life = () => life; window.__living = () => living; window.__fun = () => fun; window.__trips = () => trips;
