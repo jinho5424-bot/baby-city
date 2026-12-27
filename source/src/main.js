@@ -757,6 +757,7 @@ async function buildEverything() {
 		showAvatar: () => { AS.wantAvatarIdx(player.model, S.avatar ?? 0); player.model.visible = true; },
 		houses: () => HOUSES.filter(h => S.houses?.includes(h.id)),
 		addMarker: (pos, col, k) => markers.push(makeMarker(pos, col, k)),
+		recull: () => { cullChunks.n = -1; }, camPos: () => camState.pos, remotes: () => online.on ? online.remotes() : [],
 		setFar: f => { camera.far = f; camera.updateProjectionMatrix(); },
 		hideCity: () => { for (const n of npcs) { n.model.visible = false; AS.wantAvatar(n.model, false); } for (const c of cars) c.obj.visible = false; },
 		touchLabels: l => { $('fireBtn').textContent = l?.fire || '사격'; $('aimBtn').textContent = l?.aim || '조준'; if (!l) $('aimBtn').classList.remove('lit'); },
@@ -1615,6 +1616,42 @@ function suitApp() {
 	for (const id in astra.SKILLS) { if (off.has(id)) continue; const [, k, t, m, e, g, cd] = astra.SKILLS[id], cs = v => Math.round(v * top.cost * 10) / 10, cl = Math.round(cd * top.cool * 10) / 10; row(isTouch ? m : k, t, [e && `에너지 ${cs(e)}`, g && `입자 ${Math.round(g * Math.min(1.4, top.cost) * 10) / 10}`, cl >= 1 && `${cl}초마다`].filter(Boolean).join(' · ')); }
 	if (superDev() && !top.lite) { row('⚡', `만뢰 개방 · 궁극기 ${astra.OPEN}%`, `쿨타임과 소모가 사라지고 스킬이 바뀌어요. ${astra.SHUT}% 아래로 내려가면 닫혀요`); for (const id in astra.NAMES) row(isTouch ? astra.SKILLS[id][3] : astra.SKILLS[id][1], astra.NAMES[id][0], `${astra.SKILLS[id][2]} 대신`); }
 }
+// sending money: pick who, type the amount
+let sendTo = ''; // who was picked last
+const inWords = n => n < 10000 ? '' : [[1e8, '억'], [1e4, '만'], [1, '']].map(([u, nm], i) => { const v = Math.floor(n / u) % (i ? 1e4 : 1e9); return v ? v.toLocaleString('en-US') + nm : ''; }).filter(Boolean).join(' ') + ' 달러';
+function bankSend(sc) {
+	const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; return e; };
+	const N = net(), who = [...(N?.players() || []).map(n => ['p:' + n, n]), ['mom', '엄마']];
+	if (!who.some(w => w[0] === sendTo)) sendTo = who[0][0];
+	sc.append(el('h3', '', '송금'));
+	if (who.length === 1) sc.append(el('p', '', N ? '같은 방에 다른 플레이어가 없습니다.' : '폰 > 온라인에서 접속하면 다른 플레이어에게 송금할 수 있어요.'));
+	const row = el('div', 'phWho'), f = el('form', 'phInput'), inp = el('input'), go = el('button', '', '송금'), hint = el('p', 'phHint');
+	const amount = () => Number(inp.value.replace(/\D/g, '')), name = () => who.find(w => w[0] === sendTo)[1], dear = () => name() + (sendTo === 'mom' ? '' : '님');
+	const draw = () => {
+		for (const b of row.children) { const on = b.dataset.id === sendTo; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
+		const n = amount(), over = n > S.cash;
+		go.disabled = !n || over; hint.classList.toggle('bad', over);
+		hint.textContent = over ? `현금이 부족해요 · 가진 현금 ${fmt(S.cash)}` : n ? `${dear()}에게 ${fmt(n)}${inWords(n) && ` (${inWords(n)})`} 보내기` : `${dear()}에게 보낼 금액을 써 주세요`;
+	};
+	for (const [id, nm] of who) { const b = el('button', '', nm); b.type = 'button'; b.dataset.id = id; b.onclick = () => { sendTo = id; draw(); }; row.append(b); }
+	inp.inputMode = 'numeric'; inp.enterKeyHint = 'send'; inp.autocomplete = 'off'; inp.placeholder = '보낼 금액 ($)'; inp.setAttribute('aria-label', '보낼 금액');
+	inp.oninput = () => {
+		const after = inp.value.slice(inp.selectionStart).replace(/\D/g, '').length; // digits right of the caret, which stays put while commas come and go
+		const d = inp.value.replace(/\D/g, '').slice(0, 12); inp.value = d ? Number(d).toLocaleString('en-US') : '';
+		let at = inp.value.length; for (let k = after; k > 0 && at > 0; at--) if (inp.value[at - 1] !== ',') k--;
+		inp.setSelectionRange(at, at); draw();
+	};
+	inp.onfocus = () => { if (isTouch) sc.scrollTop += row.getBoundingClientRect().top - sc.getBoundingClientRect().top - 10; }; // clear of the on-screen keyboard
+	inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape' && !e.isComposing) closePhone(); }); inp.addEventListener('keyup', e => e.stopPropagation());
+	f.onsubmit = e => {
+		e.preventDefault(); const n = amount(), to = name(); if (!n || n > S.cash) return draw();
+		if (sendTo === 'mom') { S.cash -= n; chatPush('mom', 'me', `[송금] ${fmt(n)}`); chatPush('mom', '엄마', '고맙다 우리 아들~ 아껴 써!'); }
+		else if (net()?.send(to, n, '응애은행 송금')) chatPush(sendTo, 'me', `[송금] ${fmt(n)}`);
+		else { toast(`송금 실패 · ${dear()}이 나갔거나 연결이 끊겼어요`); return; }
+		save(); toast(`${dear()}에게 ${fmt(n)} 송금 완료`); phoneApp('bank');
+	};
+	f.append(inp, go); sc.append(row, f, hint); draw();
+}
 function phoneApp(id) {
 	phoneFrom = phoneTiles.groupOf(id) || null;
 	if (modes.app(id)) return;
@@ -1706,11 +1743,7 @@ function phoneApp(id) {
 		const sv = document.createElement('p'); sv.textContent = `저축 계좌 ${fmt(S.savings)} · 연 4.5% (매일 아침 이자)`; sc.append(sv);
 		for (const amt of [1000, 10000, 100000]) phoneBtn(sc, `저축에 ${fmt(amt)} 넣기`, '', null, S.cash >= amt, () => { S.cash -= amt; S.savings += amt; phoneApp('bank'); });
 		phoneBtn(sc, '저축 전액 찾기', '', null, S.savings > 0, () => { S.cash += S.savings; S.savings = 0; phoneApp('bank'); });
-		const h = document.createElement('h3'); h.textContent = '송금'; sc.append(h);
-		const N = net(), players = N?.players() || [];
-		if (!players.length) { const q = document.createElement('p'); q.textContent = N ? '같은 방에 다른 플레이어가 없습니다.' : '폰 > 온라인에서 접속하면 다른 플레이어에게 송금할 수 있어요.'; sc.append(q); }
-		for (const nm of players) for (const amt of [100, 1000, 10000, 100000]) phoneBtn(sc, `${nm}님에게 ${fmt(amt)} 보내기`, '', null, S.cash >= amt, () => { if (N.send(nm, amt, '응애은행 송금')) { chatPush('p:' + nm, 'me', `[송금] ${fmt(amt)}`); toast(`${nm}님에게 ${fmt(amt)} 송금 완료`); } else toast('송금 실패'); phoneApp('bank'); });
-		phoneBtn(sc, '엄마에게 용돈 보내기 $500', '', null, S.cash >= 500, () => { S.cash -= 500; chatPush('mom', 'me', '[송금] $500'); chatPush('mom', '엄마', '고맙다 우리 아들~ 아껴 써!'); toast('엄마에게 $500 송금'); phoneApp('bank'); });
+		bankSend(sc);
 	} else if (id === 'skills') {
 		const sc = phonePage('능력치', '하면 할수록 늘어요. 달리기 → 체력, 운전 → 운전, 명중 → 사격, 근접 공격 → 근력');
 		const p = document.createElement('div'); p.className = 'phBank';
@@ -1811,6 +1844,7 @@ function updatePlayerFoot(dt) {
 	const fy = p.camYaw;
 	const f = new V3(Math.sin(fy), 0, Math.cos(fy)), r = new V3(-Math.cos(fy), 0, Math.sin(fy));
 	const wish = f.multiplyScalar(fwdIn).add(r.multiplyScalar(strafe));
+	if (living && !wish.lengthSq()) { const a = living.doors.step(p); if (a) wish.copy(a); } p.wx = wish.x; p.wz = wish.z;
 	const aiming = (mouse.right || S.view === 'first' && !isMelee(weapon())) && !p.dead && !p.swim;
 	game.legHurtT = Math.max(0, (game.legHurtT || 0) - dt); game.armHurtT = Math.max(0, (game.armHurtT || 0) - dt);
 	const speed = (running && !aiming && !game.legHurtT ? 6.2 : aiming ? 2.2 : 2.6) * buffM('spd') * (game.legHurtT ? .55 : 1) * (S.admin && S.devRun ? 3 : 1) * needSpeed() * (running ? 1 + skill('stamina') * .15 : 1) * (running && astra.active() ? 1.5 : 1);
@@ -4769,6 +4803,7 @@ function step(dt) {
 	if (pressed.has('l')) { rank.open(); return; }
 	if (pressed.has('j') && !game.fight && !player.dead && !game.ride && !game.drone) { openPhone(); phoneApp('story'); return; }
 	if (pressed.has('m')) { uiOpen = 'map'; $('bigmap').hidden = false; drawBigMap(); document.exitPointerLock?.(); return; }
+	guarded('doors', () => living?.doors.frameStart()); // into a room or out of it, before anything looks at where the player is
 	if (!game.inside) spaceTick(); // before the sky, which follows the camera
 	updateSky(dt);
 	updateSignals();
@@ -5259,8 +5294,8 @@ const online = createOnline({
 	cabOf: id => pool.cabOf(id), sit: (r, cab) => cab !== player.car && pool.sit(r.model, cab, pool.typeOf(r.s.rd[0], cab), r.s.rd[1]), aboard: r => !!pool.cab && pool.host === r, mate: r => pool.mate(r), carrying: () => pool.carrying(), exposed: r => pool.exposed(r),
 	moved: dt => { if (pool.cab && pool.follow()) { updateCamera(dt); disasters.camera(); } },
 	scene, camera, makeCraft, ride: (k, h) => boarding.ride(k, h), avDist: () => useRealModels() ? avDist() : 0, makeChute, airTick: (r, dt) => craft?.remote(r, dt), airGone: o => craft?.dropFx(o),
-	room: () => game.inside && !player?.car ? living?.roomKey() : '',
-	getLocal: () => { const p = player, c = p?.car, rk = !c && game.inside && living?.roomKey(); const q = c ? c.pos : game.inside ? game.inside.back : game.seat?.on && game.seat.r.air ? new V3(game.seat.r.x, CURB, game.seat.r.z) : p?.pos; return p ? { p: [q.x, q.y, q.z], yaw: p.yaw, k: p.k, run: p.run, aim: Math.max(p.aim, p.raise || 0), ground: p.onGround && !p.climb, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, x: { rm: rk ? [rk, ...p.pos.toArray().map(v => Math.round(v * 100) / 100)] : undefined, av: S.armor > 0 ? S.vest : 0, bd: S.avatar ?? 0, lk: fitting?.net(), as: astra?.net(), iv: [Math.round(purse.own()), Math.round(S.vest ? S.armor : 0), S.vest ? AR.VESTS[S.vest].max : 0, game.wanted | 0], pn: p.punch > .05 ? r1(p.punch) : undefined, rl: p.reload > 0 ? 1 : undefined, fl: p.fall > 0 ? r1(p.fall) : undefined, ...netplay.stateExtra(), ...modes.stateExtra(), rd: pool.state(), sp: guard.on && !p.dead ? 1 : undefined, sw: p.swim && !p.dead ? 1 : undefined, cr: airState(), ch: craft?.eject.open ? 1 : undefined }, car: c ? { lamp: c.lightsOut ? 0 : c.lamp, pedal: c.V.light && c.throttle > 0, type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, tu: c.ownIdx != null ? CL.pack(S.carMods?.[c.ownIdx]) : undefined, a: c.a, vf: c.vf, steer: c.steerA, siren: c.siren, wh: c.wh } : null } : { p: [0, 0, 0] }; },
+	seen: (key, v) => living?.seen(key, v) || null,
+	getLocal: () => { const p = player, c = p?.car, rk = !c && p && living?.inRoom(); const q = c ? c.pos : game.inside ? game.inside.back : game.seat?.on && game.seat.r.air ? new V3(game.seat.r.x, CURB, game.seat.r.z) : p?.pos; return p ? { p: [q.x, q.y, q.z], yaw: p.yaw, k: p.k, run: p.run, aim: Math.max(p.aim, p.raise || 0), ground: p.onGround && !p.climb, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, x: { rm: rk ? [rk[0], ...rk.slice(1).map(v => Math.round(v * 100) / 100)] : undefined, ry: rk && !game.inside ? Math.round((p.yaw - living.doors.cur.F.a) * 100) / 100 : undefined, av: S.armor > 0 ? S.vest : 0, bd: S.avatar ?? 0, lk: fitting?.net(), as: astra?.net(), iv: [Math.round(purse.own()), Math.round(S.vest ? S.armor : 0), S.vest ? AR.VESTS[S.vest].max : 0, game.wanted | 0], pn: p.punch > .05 ? r1(p.punch) : undefined, rl: p.reload > 0 ? 1 : undefined, fl: p.fall > 0 ? r1(p.fall) : undefined, ...netplay.stateExtra(), ...modes.stateExtra(), rd: pool.state(), sp: guard.on && !p.dead ? 1 : undefined, sw: p.swim && !p.dead ? 1 : undefined, cr: airState(), ch: craft?.eject.open ? 1 : undefined }, car: c ? { lamp: c.lightsOut ? 0 : c.lamp, pedal: c.V.light && c.throttle > 0, type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, tu: c.ownIdx != null ? CL.pack(S.carMods?.[c.ownIdx]) : undefined, a: c.a, vf: c.vf, steer: c.steerA, siren: c.siren, wh: c.wh } : null } : { p: [0, 0, 0] }; },
 	onHit: (dmg, from, inCar, fromId, push) => {
 		if (player.dead || game.inside || guard.on) return;
 		if (push) { // run over by another player's car; the driver may not have seen us get into a car or hide yet

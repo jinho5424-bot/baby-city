@@ -7,11 +7,11 @@ const TAN_V = .8, ASPECT = 1.8;
 export function createCityView({ scene, renderer, sun, lamps, night, cars, light }) {
 	const cam = new THREE.PerspectiveCamera(Math.atan(TAN_V) * 2 * 180 / Math.PI, ASPECT, .3, 5000);
 	let rt = null;
-	const uniforms = { map: { value: null }, gain: { value: 0 } }, make = back => new THREE.ShaderMaterial({ // back: for windows in the wall opposite
+	const uniforms = { map: { value: null }, gain: { value: 0 }, turn: { value: new THREE.Vector2(1, 0) } }, make = back => new THREE.ShaderMaterial({ // back: for windows in the wall opposite
 		uniforms, defines: back ? { BACK: 1 } : {},
 		vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-		fragmentShader: `uniform sampler2D map; uniform float gain; varying vec3 vW;
-			void main(){ vec3 d = vW - cameraPosition;
+		fragmentShader: `uniform sampler2D map; uniform float gain; uniform vec2 turn; varying vec3 vW;
+			void main(){ vec3 d = vW - cameraPosition; d.xz = vec2(d.x * turn.x - d.z * turn.y, d.x * turn.y + d.z * turn.x); // turn: the room stands turned, in its building
 				#ifdef BACK
 				d.xz = -d.xz;
 				#endif
@@ -52,5 +52,5 @@ export function createCityView({ scene, renderer, sun, lamps, night, cars, light
 		sh.needsUpdate = true;
 		mat.uniforms.gain.value = renderer.toneMappingExposure / 1.05;
 	}
-	return { mat, back, shoot };
+	return { mat, back, shoot, turn: uniforms.turn.value };
 }
