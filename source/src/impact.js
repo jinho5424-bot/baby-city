@@ -4,16 +4,19 @@ import * as THREE from 'three';
 import * as DN from './dents.js';
 import { createDebris } from './debris.js';
 import { createBreakables } from './breakables.js';
+import { createRuin } from './ruin.js';
+import { massOf } from './drive.js';
 import { groundY } from './world.js';
 
 const V3 = THREE.Vector3, rand = Math.random, clamp = THREE.MathUtils.clamp;
 const _inv = new THREE.Matrix4();
 
-export function createImpact({ scene, camera, mobile, cars, player, remotes = () => [], smoke, sfx, $ }) {
+export function createImpact({ scene, camera, mobile, cars, player, remotes = () => [], smoke, sfx, $, ruin: rc = {} }) {
 	const hear = p => clamp(1 - p.distanceTo(camera.position) / 70, 0, 1);
 	const sound = (kind, vol, p) => { const v = vol * hear(p); if (v < .02 || sfx.at?.(kind, p, vol)) return; if (kind === 'glass') sfx.glass(v); else if (kind === 'metal') sfx.metal(v); else sfx.thud(v * .7); };
 	const fx = createDebris({ scene, groundY, mobile });
 	const br = createBreakables({ scene, fx, mobile, smoke, sound, player });
+	const ruin = createRuin({ scene, camera, mobile, fx, br, player, smoke, shake: v => sfx.shake(v), ...rc });
 	let exact = 4;
 	const worn = new Set(), MAXWORN = mobile ? 10 : 26;
 	const bodyInv = c => { const b = c.obj.userData.body; b.updateWorldMatrix(true, false); return _inv.copy(b.matrixWorld).invert(); };
@@ -94,7 +97,7 @@ export function createImpact({ scene, camera, mobile, cars, player, remotes = ()
 	};
 
 	return {
-		fx, br, worn, recoil, feedback, crash, fix, shatter,
+		fx, br, ruin, worn, recoil, feedback, crash, fix, shatter,
 		isWorn: c => worn.has(c),
 		// a bullet on a car. c needs only obj, so other players' cars work too
 		shotCar(c, o, dir, dmg) {
@@ -128,10 +131,10 @@ export function createImpact({ scene, camera, mobile, cars, player, remotes = ()
 			for (const [x, y, z, dx, dy, dz] of [[W, H * .5, L * .2, 1, .3, 0], [-W, H * .5, -L * .2, -1, .3, 0], [0, H * .62, L * .65, 0, 1, .2], [.2, H, -L * .1, 0, -1, 0], [-W * .6, H * .5, -L, .3, 0, 1]]) DN.dent(c, new V3(x, y, z), new V3(dx, dy, dz), .13 + rand() * .1, .75, mobile ? .24 : .17);
 			c.lightsOut = true; keep(c);
 			for (let i = 0; i < 12; i++) fx.board(c.pos.clone().add(new V3(0, 1, 0)), new V3(0, 5, 0), 13, i % 3 ? 0x17181a : paintOf(c), .12 + rand() * .4, .02, .1 + rand() * .25, 14);
-			br.blast(c.pos.clone().setY(c.pos.y + 1), 7);
+			br.blast(c.pos.clone().setY(c.pos.y + 1), 7); ruin.blast(c.pos.clone().setY(c.pos.y + .8), 5);
 		},
 		blast(p, r) {
-			br.blast(p, r);
+			br.blast(p, r); ruin.blast(p, r);
 			for (const c of cars) { if (c.wrecked || c.V.bike || !c.obj.visible) continue; const d = c.pos.distanceTo(p); if (d > r) continue; const dir = c.pos.clone().sub(p).setY(0).normalize(); c.crashT = 0; crash(c, 26 * (1 - d / r) + 6, c.pos.clone().addScaledVector(dir, -c.V.W / 2), dir, 1.3); }
 		},
 		// bullet on the world. Returns true when it needs no ordinary wall hole
@@ -153,13 +156,22 @@ export function createImpact({ scene, camera, mobile, cars, player, remotes = ()
 				const v = l; c.pos.x -= c.vel.x * dt * 1.5; c.pos.z -= c.vel.y * dt * 1.5; c.vel.multiplyScalar(-.2); if (v > 4) c.crash(v, at, dir, .6);
 			});
 		},
+		// a car against something that stands: true when that gave way and the car goes on
+		ram(c, s) {
+			const v = c.vel.length(); if (v < 4 || c.ai?.mode === 'traffic' && !(c.hitT > 0) || c.V.light || c.V.bike && v < 25) return false;
+			const q = br.ofSolid(s); if (!q) return ruin.ram(s, c, v);
+			if (q.K.solid) return false; const heavy = Math.sqrt(massOf(c.V) / 1500); if (v * heavy < q.K.snap) return false;
+			const l = v || 1, dir = { x: -c.vel.x / l, z: -c.vel.y / l }; br.snap(q, new V3(c.vel.x, 0, c.vel.y), v, clamp(.5, .1, q.K.h * .7));
+			c.vel.multiplyScalar(1 - Math.min(.6, q.K.slow / heavy)); if (q.K.m > 60) { c.crash(v * .3 * Math.min(1, q.K.m / 300), { x: q.x, z: q.z }, dir, .6); if (c === player().car) sfx.shake(clamp(v / 40, .1, .7)); }
+			return true;
+		},
 		update(dt) {
-			br.update(dt); DN.work(); exact = 4;
+			br.update(dt); ruin.update(dt); DN.work(); exact = 4;
 			for (const r of remotes()) if (r.car && r.pos.y < 2 && r.vel.length() > 3) { // other players' cars knock things over on this screen too
 				const a = r.car.a; br.car({ pos: r.pos, vel: new THREE.Vector2(r.vel.x, r.vel.z), V: r.car.V, fwd: new THREE.Vector2(Math.sin(a), Math.cos(a)), vf: r.vel.x * Math.sin(a) + r.vel.z * Math.cos(a) }, dt, () => { });
 			}
 			for (const c of worn) { if (!c.obj.parent) { fix(c); continue; } if (c.wear) DN.syncWear(c); }
 		},
-		late(dt) { fx.update(dt); }, // after everything has moved, so marks sit still on moving cars
+		late(dt) { fx.update(dt); ruin.late(dt); }, // after everything has moved, so marks sit still on moving cars
 	};
 }

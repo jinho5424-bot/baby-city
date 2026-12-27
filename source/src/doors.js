@@ -30,6 +30,7 @@ export function createDoors(ctx, bldg, { openZone, letGo, mirror }) {
 
 	// ------------------------------------------------ where a room would stand
 	function frame(b) { // null: this building's room does not fit into it
+		if (world.damaged?.(b)) return null; // holes or rubble: it is mended first (ruin.js)
 		if (frames.has(b)) return frames.get(b); let F = null;
 		const along = b.front < 2, W = along ? b.x1 - b.x0 : b.z1 - b.z0, D = along ? b.z1 - b.z0 : b.x1 - b.x0, n = [Math.sin(b.yaw), Math.cos(b.yaw)];
 		const x = b.front === 2 ? b.x1 : b.front === 3 ? b.x0 : (b.x0 + b.x1) / 2, z = b.front === 0 ? b.z1 : b.front === 1 ? b.z0 : (b.z0 + b.z1) / 2;
@@ -64,7 +65,7 @@ export function createDoors(ctx, bldg, { openZone, letGo, mirror }) {
 	}
 	function swap(list, away) { // folds the triangles to nothing, or puts them back
 		for (const { o, L, was } of list) {
-			const A = o.geometry.attributes.position, P = A.array; let from = -1, to = -1; A.clearUpdateRanges();
+			const A = o.geometry.attributes.position, P = A.array; let from = -1, to = -1; // ranges already waiting are kept: ruin.js may have changed the same mesh
 			for (let k = 0; k < L.length; k += 2) { const i = L[k]; for (let q = 0; q < 9; q++) P[i + q] = away ? was[k / 2 * 9 + q % 3] : was[k / 2 * 9 + q]; if (i !== to) { if (from >= 0) A.addUpdateRange(from, to - from); from = i; } to = i + 9; }
 			if (from >= 0) A.addUpdateRange(from, to - from); A.needsUpdate = true;
 		}
@@ -119,10 +120,10 @@ export function createDoors(ctx, bldg, { openZone, letGo, mirror }) {
 		if (bldg.room?.shut) bldg.room.shut.visible = false; glow(c); trim(c); if (!g.parent) scene.add(g); if (!c.front.g.parent) scene.add(c.front.g);
 	}
 	function solids(c) { // walls and furniture where the closed box of the building was
-		const { F, z, b } = c, { w, d, h } = z.look, L = [], put = (x0, z0, x1, z1, H, kind) => { const p = place(F, x0, z0), q = place(F, x1, z1); L.push({ x0: Math.min(p[0], q[0]), x1: Math.max(p[0], q[0]), z0: Math.min(p[1], q[1]), z1: Math.max(p[1], q[1]), h: H, kind, box: true }); };
+		const { F, z, b } = c, { w, d, h } = z.look, L = [], put = (x0, z0, x1, z1, H, kind) => { const p = place(F, x0, z0), q = place(F, x1, z1); L.push({ x0: Math.min(p[0], q[0]), x1: Math.max(p[0], q[0]), z0: Math.min(p[1], q[1]), z1: Math.max(p[1], q[1]), h: H, kind, box: true, room: true }); };
 		const X = (b.front < 2 ? b.x1 - b.x0 : b.z1 - b.z0) / 2, D = b.front < 2 ? b.z1 - b.z0 : b.x1 - b.x0, H = F.sol.h, k = GAP + d / 2;
 		put(-X, 0, -.83, GAP, H, 'building'); put(.83, 0, X, GAP, H, 'building'); put(-X, 0, -w / 2, D, H, 'building'); put(w / 2, 0, X, D, H, 'building'); put(-X, GAP + d, X, D, H, 'building');
-		for (const s of z.solids) if (Math.abs((s.x0 + s.x1) / 2 - CX) < w / 2 && Math.abs((s.z0 + s.z1) / 2) < d / 2) put(s.x0 - CX, s.z0 + k, s.x1 - CX, s.z1 + k, s.h, s.kind);
+		for (const s of z.solids) if (Math.abs((s.x0 + s.x1) / 2 - CX) < w / 2 && Math.abs((s.z0 + s.z1) / 2) < d / 2) { put(s.x0 - CX, s.z0 + k, s.x1 - CX, s.z1 + k, s.h, s.kind); L.at(-1).of = s; L.at(-1).off = s.off; }
 		put(-.83, 0, .83, .12, H, 'building'); const gate = L.at(-1); // the closed door
 		put(-.83, 0, .83, GAP + .35, H, 'building'); const stop = L.at(-1); stop.off = true; // brings the camera in after a player who has walked on
 		return { gate, stop, solids: L, x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1, top: F.y + h };
@@ -201,6 +202,14 @@ export function createDoors(ctx, bldg, { openZone, letGo, mirror }) {
 		if (c.open > 0 || inRoom) { layer(); bldg.pose(); if (tick % 30 === 0) first(z.group); } else if (layered.size) layer(true);
 		if (inRoom && !c.open && deep) go = true;
 	}
+	// something wants to break the building of the room that is up: the city model gets its door back first. false while somebody is in the doorway or in the room
+	world.giveWay = (x0, z0, x1, z1) => { const c = cur; if (!c || x1 < c.b.x0 - 1.5 || x0 > c.b.x1 + 1.5 || z1 < c.b.z0 - 1.5 || z0 > c.b.z1 + 1.5) return true; if (!game.inside && (c.open > 0 || c.way)) return false; drop(); return true; };
+	// an explosion in the room while it stands in its building: f gets the room and the place as they are in the room's own place
+	world.inOpenRoom = (p, f) => {
+		const c = cur; if (!c?.way || !c.z || game.inside) return false; const [x, zz] = local(c.F, p.x, p.z), { w, d, h } = c.z.look; if (zz < 0 || zz > GAP + d || Math.abs(x) > w / 2 || p.y > c.F.y + h) return false;
+		const g = c.z.group, at = g.position.clone(), a = g.rotation.y; g.position.set(0, 0, 0); g.rotation.y = 0; f({ group: g, solids: c.z.solids, h: c.z.h }, new V3(x + CX, Math.max(0, p.y - c.F.y), zz - GAP - d / 2));
+		g.position.copy(at); g.rotation.y = a; g.updateMatrixWorld(true); for (const s of c.doorway?.solids || []) if (s.of) s.off = s.of.off; return true;
+	};
 	let go = false; // at the start of the next frame, before anything has looked at where the player is
 	function frameStart() {
 		if (!go) return; go = false; const p = ctx.player();

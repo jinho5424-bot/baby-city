@@ -95,7 +95,7 @@ export function createOcclusion(renderer, boxes) {
 			const e = M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements, c = camera.position;
 			pick.length = 0;
 			for (const b of boxes) {
-				if (b.open) continue; // one looks into it through its door (doors.js)
+				if (b.off || b.open) continue; // in ruins it hides nothing; through an open door one looks into it (doors.js)
 				b.cx ??= Math.floor((b.x0 + b.x1) / 240) * 120 + 60; b.cz ??= Math.floor((b.z0 + b.z1) / 240) * 120 + 60;
 				if (Math.hypot(b.cx - c.x, b.cz - c.z) > reach) continue;
 				const dx = Math.max(b.x0 - c.x, 0, c.x - b.x1), dz = Math.max(b.z0 - c.z, 0, c.z - b.z1), d = dx * dx + dz * dz;
