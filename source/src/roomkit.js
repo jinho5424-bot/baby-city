@@ -197,13 +197,13 @@ export function reflections(renderer, { w, d, h, floor, wall, ceil = 0xe4e0d8, l
 }
 // floors mirror the lamps where they really hang: the reflected ray is followed to the walls of the room (cx = middle of the room, w x h x d)
 export function boxed(m, cx, w, h, d) {
-	const U = { uRoom: { value: new V3(w / 2, h, d / 2) }, uMid: { value: cx } };
+	const U = { uRoom: { value: new V3(w / 2, h, d / 2) }, uRoomAt: { value: new THREE.Matrix4().makeTranslation(-cx, 0, 0) } }; m.userData.at = U.uRoomAt.value;
 	m.onBeforeCompile = s => {
 		Object.assign(s.uniforms, U);
 		s.vertexShader = 'varying vec3 vRoomP;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vRoomP = (modelMatrix * vec4(transformed, 1.)).xyz;');
 		s.fragmentShader = s.fragmentShader.replace('#include <envmap_physical_pars_fragment>', THREE.ShaderChunk.envmap_physical_pars_fragment.replace('reflectVec = inverseTransformDirection( reflectVec, viewMatrix );', `reflectVec = inverseTransformDirection( reflectVec, viewMatrix );
-			{ vec3 p = vRoomP - vec3(uMid, 0., 0.), a = (vec3(uRoom.x, uRoom.y, uRoom.z) - p) / reflectVec, b = (vec3(-uRoom.x, 0., -uRoom.z) - p) / reflectVec, f = max(a, b); reflectVec = p + reflectVec * max(.01, min(f.x, min(f.y, f.z))) - vec3(0., 1.45, 0.); }`));
-		s.fragmentShader = 'varying vec3 vRoomP; uniform vec3 uRoom; uniform float uMid;\n' + s.fragmentShader;
+			reflectVec = mat3(uRoomAt) * reflectVec; { vec3 p = (uRoomAt * vec4(vRoomP, 1.)).xyz, a = (vec3(uRoom.x, uRoom.y, uRoom.z) - p) / reflectVec, b = (vec3(-uRoom.x, 0., -uRoom.z) - p) / reflectVec, f = max(a, b); reflectVec = p + reflectVec * max(.01, min(f.x, min(f.y, f.z))) - vec3(0., 1.45, 0.); }`));
+		s.fragmentShader = 'varying vec3 vRoomP; uniform vec3 uRoom; uniform mat4 uRoomAt;\n' + s.fragmentShader;
 	};
 	m.customProgramCacheKey = () => 'roomfloor'; return m;
 }
