@@ -1,5 +1,6 @@
 // Fighters: gang members, robbers and police officers. They look for cover, take turns shooting, go round the side,
 // fall back when hurt, call friends and search the last place they saw you. How hard they hit is unchanged from before.
+import * as SE from './seoul.js';
 import * as THREE from 'three';
 import { cops } from './cops.js';
 import { showVest } from './armor.js';
@@ -30,7 +31,7 @@ export function createSquad(A) {
 	// want: { min, max } distance to the threat, side: bearing to prefer (flanking)
 	function findCover(n, tx, tz, want = {}) {
 		if (searches >= 2) return null; searches++; // at most two searches per frame in the whole city
-		const boxes = [], R = want.reach || 17, all = A.solidsNear(n.pos.x, n.pos.z, R);
+		const boxes = [], R = want.reach || 17, all = A.solidsNear(n.pos.x, n.pos.z, R).filter(s => !s.hall || !s.slab && s.parts[0].y0 < n.pos.y + .7 && s.parts[0].y1 > n.pos.y + .75).map(s => s.hall ? { x0: s.x0, x1: s.x1, z0: s.z0, z1: s.z1, h: s.parts[0].y1 - n.pos.y } : s); // indoors: only what stands on this floor
 		for (const s of all) {
 			const w = s.x1 - s.x0, d = s.z1 - s.z0;
 			if (s.h < .75 || Math.max(w, d) < .7) continue;
@@ -185,7 +186,7 @@ export function createSquad(A) {
 		const s = i ? -1 : 1, fx = Math.sin(car.a), fz = Math.cos(car.a);
 		Object.assign(n, { dead: false, deadT: 0, fall: 0, fallDir: 1, down: false, legHits: 0, armHurt: false, armed: true, hostile: 0, flee: 0, gang: null, coopGang: null, off: false, k: 0, run: 0, hp: 100, horiz: false, dir: 1, line: 0, speed: 1.1, avSeed: (rand() * 997) | 0, near: true });
 		n.hp = F().health; n.vest = F().vest; A.reset(n); n.cop = { car, seat: i, mode: 'on' }; n.yaw = car.a;
-		n.pos.set(car.pos.x + fz * s * (car.V.W / 2 + .5), 0, car.pos.z - fx * s * (car.V.W / 2 + .5)); n.collide(.34); n.pos.y = c.groundY(n.pos.x, n.pos.z);
+		n.pos.set(car.pos.x + fz * s * (car.V.W / 2 + .5), 0, car.pos.z - fx * s * (car.V.W / 2 + .5)); n.collide(.34); SE.level.y = car.pos.y + 1; n.pos.y = c.groundY(n.pos.x, n.pos.z);
 		if (!npcs.includes(n)) { npcs.push(n); c.scene.add(n.model); }
 		n.model.visible = true; n.model.rotation.x = 0; return n;
 	};
@@ -228,18 +229,20 @@ export function createSquad(A) {
 	}
 	function cop(n, dt) {
 		if (n.cop.army) { soldier(n, dt); return; }
-		const o = n.cop, car = o.car, gone = car.wrecked || !cars.includes(car) || car === c.player().car || !!car.owned;
+		const o = n.cop, car = o.car, V = c.halls?.nav, gone = !car || car.wrecked || !cars.includes(car) || car === c.player().car || !!car.owned;
 		const t = A.target(), dP = Math.hypot(t.x - n.pos.x, t.z - n.pos.z), p = c.player();
 		showVest(n.model, Math.hypot(n.pos.x - c.camera.position.x, n.pos.z - c.camera.position.z) < 45 ? n.vest : 0);
-		const back = !game.wanted || p.dead || game.ride || dP > 62 || p.car && dP > 30 && Math.abs(p.car.vf) > 6;
+		const back = !game.wanted || p.dead || game.ride || dP > (V?.inside(t) ? 190 : 62) || p.car && dP > 30 && Math.abs(p.car.vf) > 6;
 		if (!back) {
 			n.hostile = 1;
 			if (n.armHurt) { // disarmed: stay down behind the car
 				n.aim = 0; n.crouch = 1; n.k = 0; if (n.gun) n.gun.visible = false; return;
 			}
+			if ((dP > 45 || Math.abs(n.pos.y - t.y) > 2.6) && !n.squad?.sees && V?.inside(t)) { n.run = 1; n.aim = 0; n.crouch = 0; A.go(n, t.x, t.z, 5, dt); if (n.squad) drop(n); return; }
 			brawl(n, dt, COP, game.wanted >= 2); return;
 		}
 		n.hostile = 0; if (n.squad) drop(n); A.relax(n);
+		if (o.guard) { n.run = 0; n.crouch = 0; if ((o.look = (o.look || 0) - dt) > 0) { n.k = 0; return; } const w = V?.stroll(o.guard, n, null); if (!w) { n.k = 0; o.look = 3 + rand() * 6; return; } A.step(n, w.x, w.z, 1.05, dt); return; } // on duty in one of the big buildings
 		const dc = Math.hypot(n.pos.x - c.camera.position.x, n.pos.z - c.camera.position.z);
 		if (gone || n.armHurt && !game.wanted) { // no car to go back to: walk off
 			if (dc > 60) { n.cop.leave = true; return; }
@@ -248,6 +251,9 @@ export function createSquad(A) {
 		n.run = 1;
 		if (A.go(n, car.pos.x, car.pos.z, 4.6, dt) < car.V.W / 2 + 1.5 || dc > 95) o.leave = true;
 	}
+	const camD = n => Math.hypot(n.pos.x - c.camera.position.x, n.pos.z - c.camera.position.z);
+	// an officer on duty in one of the big buildings (seoulhalls.js)
+	function guard(h, at) { const n = officer({ a: 0, pos: { x: at.x, y: at.y, z: at.z }, V: { W: 0 } }, 0); n.cop = { car: null, guard: h, mode: 'on' }; n.pos.set(at.x, at.y, at.z); return n; }
 	function frame() {
 		searches = 0; out = 0;
 		for (const b of boards.values()) { b.n = 0; for (const n of b.shooters) if (n.dead || n.down || !n.squad || !npcs.includes(n)) b.shooters.delete(n); }
@@ -256,9 +262,10 @@ export function createSquad(A) {
 			const n = npcs[i];
 			if (n.squad && !n.dead) { const b = board(n.squad.g); b.n++; if (b !== sb) { sb = b; sx = sz = 0; } sx += n.pos.x - t.x; sz += n.pos.z - t.z; b.bear = Math.atan2(sx, sz); }
 			if (!n.cop || n.cop.ems) continue;
-			if (!n.cop.army) out++; else if (n.dead || n.down) { if (n.cop.chute) { n.cop.chute.removeFromParent(); n.cop.chute = null; n.pos.y = c.groundY(n.pos.x, n.pos.z); } if (n.down) n.deadT = (n.deadT || 0) + .016; if (n.dead && n.deadT > 9 || n.down && !n.dead && (n.cop.lie = (n.cop.lie || 0) + .016) > 9) { recycle(n); continue; } }
+			if (n.cop.guard && camD(n) > 260) { recycle(n); continue; }
+			if (!n.cop.army) { if (!n.cop.guard) out++; } else if (n.dead || n.down) { if (n.cop.chute) { n.cop.chute.removeFromParent(); n.cop.chute = null; n.pos.y = c.groundY(n.pos.x, n.pos.z); } if (n.down) n.deadT = (n.deadT || 0) + .016; if (n.dead && n.deadT > 9 || n.down && !n.dead && (n.cop.lie = (n.cop.lie || 0) + .016) > 9) { recycle(n); continue; } }
 			const o = n.cop, far = Math.hypot(n.pos.x - c.camera.position.x, n.pos.z - c.camera.position.z);
-			if ((n.dead || n.down) && (n.dead ? n.deadT > 30 : !game.wanted) && far > 45 && !n.held && !n.bed || far > 230) { if (!n.cop.army) out--; recycle(n); continue; }
+			if ((n.dead || n.down) && (n.dead ? n.deadT > 30 : !game.wanted) && far > 45 && !n.held && !n.bed || far > 230) { if (!n.cop.army && !n.cop.guard) out--; recycle(n); continue; }
 			if (o.leave) { // back in the seat
 				const car = o.car; if (!o.army) out--; recycle(n); if (!car) continue;
 				if (cars.includes(car) && !car.wrecked && car !== c.player().car && !car.crew?.some(q => !q.dead && !q.down)) { car.crew = null; car.parked = false; if (car.driver === 'npc' && !car.occ.length) car.addOccupants(); }
@@ -270,9 +277,10 @@ export function createSquad(A) {
 	function patrol(car, d, clear) {
 		if (car.parked) return true;
 		const p = c.player();
+		const h = !p.car && c.halls?.nav.inside(p.pos), q = h && SE.toHall(h, car.pos.x, car.pos.z); if (h && !p.dead && !game.hiding && Math.abs(car.vf) < 3.5 && Math.max(Math.abs(q[0]) - h.w / 2, Math.abs(q[1]) - h.d / 2) < 48) return getOut(car); // the player is indoors: in they go
 		if (p.car || p.dead || game.ride || game.hiding || game.inside || d > 27 || Math.abs(car.vf) > 2.5 || !clear) return false;
 		return getOut(car);
 	}
 	const seesPlayer = () => npcs.some(n => n.cop && !n.cop.ems && !n.dead && n.squad?.sees);
-	return { troops, fight, drop, cop, frame, patrol, seesPlayer, recycle, getOut, findCover, boards };
+	return { guard, troops, fight, drop, cop, frame, patrol, seesPlayer, recycle, getOut, findCover, boards };
 }

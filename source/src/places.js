@@ -2,7 +2,7 @@
 // so the map cannot drift from the city. mapPlaces() in main.js adds what changes while playing (own houses, businesses, stations).
 import { world } from './world.js';
 import { DISTRICTS, BRIDGES, districtAt } from './land.js';
-import { S, PLACES, inSeoul, guAt } from './seoul.js';
+import { S, PLACES, inSeoul, guAt, halls } from './seoul.js';
 
 // name of the building -> [name on the map, picture, colour, tier, other words people use for it]
 // tier: 0 large areas, 1 landmarks and stations, 2 what people look for often, 3 shops, 4 homes. The further in, the more is shown
@@ -44,7 +44,7 @@ export function createPlaces(dynamic) { // dynamic(): mapPlaces() of main.js
 		for (const [kind, name, x0, z0, x1, z1] of DISTRICTS) zone((x0 + x1) / 2, (z0 + z1) / 2, name, kind, x1 - x0 > 150);
 		for (const l of world.lots) if (l.special !== 'gas' && (l.name || SPOT[l.special])) zone((l.x0 + l.x1) / 2, (l.z0 + l.z1) / 2, l.name || SPOT[l.special], l.special, false, !l.name || l.special === 'commercial' || l.special === 'beach');
 		for (const l of world.labels) if (l.name && !L.some(q => q.zone && q.label === l.name && Math.hypot(q.x - l.x, q.z - l.z) < 60)) zone(l.x, l.z, l.name, '', l.big);
-		if (S.ready) { for (const q of PLACES.areas) zone(q.x, q.z, q.name, '', true); for (const q of PLACES.stations) L.push({ x: q.x, z: q.z, label: q.name + '역', e: '🚇', col: '#4ac07a', tier: 1, words: '전철 지하철역 전철역 메트로 서울', area: guAt(q.x, q.z) }); }
+		if (S.ready) { for (const h of halls) if (h.name) L.push({ x: h.x - Math.sin(h.a) * (h.d / 2 + 5), z: h.z + Math.cos(h.a) * (h.d / 2 + 5), label: h.name, e: h.e || ({ mart: '🛒', mall: '🛍', world: '🎡', airport: '✈️', base: '🪖', stadium: '🏟' })[h.kind] || '⭐', col: '#ffe08a', tier: 1, words: h.words || '', area: guAt(h.x, h.z) }); for (const q of PLACES.areas) zone(q.x, q.z, q.name, '', true); for (const q of PLACES.stations) L.push({ x: q.x, z: q.z, label: q.name + '역', e: '🚇', col: '#4ac07a', tier: 1, words: '전철 지하철역 전철역 메트로 서울', area: guAt(q.x, q.z) }); }
 		for (const q of L) q.id = key(q.x, q.z);
 		return L;
 	}

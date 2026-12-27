@@ -336,7 +336,7 @@ export function createRuin(c) {
 		if (world.inOpenRoom?.(p, (z, at) => indoors(at, r, z))) return;
 		if (p.x > 5000) { indoors(p, r); return; } moversNear(p, r); const base = baseY(p.x, p.z);
 		if (p.y - base < r * .45 && p.y > base - 2) crater(p.x, p.z, clamp(r * .3, .5, 9));
-		let made = 0; const near = solidsNear(p.x, p.z, Math.min(r, 70)).map(s => [distTo(s, p), s]).filter(([d, s]) => d < r * .75 && !s.off && !s.room && s.h > .3).sort((a, b) => a[0] - b[0]);
+		let made = 0; const near = solidsNear(p.x, p.z, Math.min(r, 70)).map(s => [distTo(s, p), s]).filter(([d, s]) => d < r * .75 && !s.off && !s.room && !s.hall && s.h > .3).sort((a, b) => a[0] - b[0]);
 		for (const [d, s] of near) {
 			if (s.src && s.kind !== 'building') continue; // a prop: breakables.js
 			if (s.off || hurt(s, r * r * 1.1 * (1 - d / r), p) || s.kind !== 'building' || made >= (mobile ? 1 : 2)) continue;
@@ -353,7 +353,7 @@ export function createRuin(c) {
 	}
 	let ramT = 0;
 	function ram(s, car, v) {
-		if (s.room || s.src || !free(s)) return false; const E = v * Math.sqrt(massOf(car.V) / 1500), n = { x: 0, z: 0 }, p = _s.set(clamp(car.pos.x, s.x0, s.x1), car.pos.y + .9, clamp(car.pos.z, s.z0, s.z1)).clone(), root = s.root || s;
+		if (s.room || s.hall || s.src || !free(s)) return false; const E = v * Math.sqrt(massOf(car.V) / 1500), n = { x: 0, z: 0 }, p = _s.set(clamp(car.pos.x, s.x0, s.x1), car.pos.y + .9, clamp(car.pos.z, s.z0, s.z1)).clone(), root = s.root || s;
 		if (s.kind !== 'building' && s.h < 9) { const thick = Math.min(root.x1 - root.x0, root.z1 - root.z0) * Math.min(s.h, 3); if (E < 9 + thick * 9) return false; if (isLong(root)) breach(s, p, car.V.W * .75 + .3); else if ((s.x1 - s.x0) * (s.z1 - s.z0) * s.h < E * 1.6) raze(s, boxFor(s), p); else return false; return true; }
 		if (E < 20 || clock < ramT || s.kind !== 'building') return false; ramT = clock + .6; if (hurt(s, E * E * .07, p)) return false;
 		if (Math.min(Math.abs(p.x - s.x0), Math.abs(p.x - s.x1)) < Math.min(Math.abs(p.z - s.z0), Math.abs(p.z - s.z1))) n.x = Math.abs(p.x - s.x0) < Math.abs(p.x - s.x1) ? -1 : 1; else n.z = Math.abs(p.z - s.z0) < Math.abs(p.z - s.z1) ? -1 : 1;

@@ -47,8 +47,8 @@ export function createTraffic(A) {
 		let tx, tz, v = ai.cruise ||= 9.8 + rand() * 3.4; // everybody has their own pace
 		const chase = mode === 'chase', deliver = mode === 'deliver', flee = mode === 'flee', auto = mode === 'auto', calm = mode === 'traffic' || auto;
 		if (chase || deliver) {
-			const goal = deliver ? ai.dest.pos : game.trail || A.target(), dist = Math.hypot(goal.x - px, goal.z - pz), foot = !deliver && !p.car && !game.trail;
-			if ((ai.lookT = (ai.lookT || 0) - dt) <= 0) { ai.lookT = .18; ai.clear = dist < 70 && A.sees(px, 1, pz, goal.x, 1, goal.z); }
+			let goal = deliver ? ai.dest.pos : game.trail || A.target(); if (chase && !p.car && c.halls?.nav.inside(p.pos)) goal = p.hallDoor || goal; const dist = Math.hypot(goal.x - px, goal.z - pz), foot = !deliver && !p.car && !game.trail;
+			if ((ai.lookT = (ai.lookT || 0) - dt) <= 0) { ai.lookT = .18; ai.clear = dist < 70 && A.sees(px, k.pos.y + 1, pz, goal.x, goal.y + 1, goal.z); }
 			if (ai.clear) {
 				tx = goal.x; tz = goal.z;
 				if (game.trail && chase) v = 14; else if (deliver) v = dist < 11 ? 0 : Math.min(16, (dist - 9) * .8);

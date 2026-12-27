@@ -39,11 +39,12 @@ export function createAI(c) {
 		const d = _d.length(); if (d < .5) return true;
 		return raySolids(_o, _d.multiplyScalar(1 / d), d) >= d - .5;
 	}
+	const eyeAt = (x, z, n) => { const t = target(); return (t && Math.hypot(t.x - x, t.z - z) < 4 ? t.y : n.pos.y) + 1; };
 	const mind = n => n.mind ||= { t: rand() * .5, act: 'walk', actT: 0, off: (rand() - .5) * .5, brave: rand(), tx: 0, tz: 0 };
 	const setAct = (n, act, sec) => { const m = mind(n); m.act = act; m.actT = sec; };
 	const isGang = n => !!(n.gang || n.coopGang || n.robber);
 	function relax(n) { n.crouch = 0; n.handsUp = 0; n.cower = 0; n.phone = 0; n.aim = 0; n.talk = 0; }
-	function reset(n) { relax(n); n.mind = null; n.squad = null; n.hpSeen = undefined; }
+	function reset(n) { relax(n); n.mind = null; n.squad = null; n.hw = null; n.hpSeen = undefined; }
 
 	// ---------------------------------------------------------------- voices (sound.js plays them): never a choir
 	let talk = 0;
@@ -126,7 +127,7 @@ export function createAI(c) {
 		if (Math.hypot(x - (m.gx ?? 1e9), z - (m.gz ?? 1e9)) > 3) { m.gx = x; m.gz = z; m.t = 0; }
 		if ((m.t -= dt) <= 0) {
 			m.t = .5 + rand() * .25;
-			m.clear = d < 1.5 || d < 70 && sees(n.pos.x, 1, n.pos.z, x, 1, z);
+			m.clear = d < 1.5 || d < 70 && sees(n.pos.x, n.pos.y + 1, n.pos.z, x, eyeAt(x, z, n), z);
 			if (Math.hypot(n.pos.x - (m.lx ?? 1e9), n.pos.z - (m.lz ?? 1e9)) < sp * .15 && d > .6) {
 				m.stuck = (m.stuck || 0) + 1; if (m.stuck % 3 === 1) m.way = rand() < .5 ? -1 : 1;
 				m.side = m.way * (1.1 + rand() * .7); m.sideT = .4 + rand() * .3 + m.stuck * .1;
@@ -136,6 +137,11 @@ export function createAI(c) {
 		}
 		if (m.sideT > 0) { m.sideT -= dt; const a = Math.atan2(x - n.pos.x, z - n.pos.z) + m.side; step(n, n.pos.x + Math.sin(a) * 3, n.pos.z + Math.cos(a) * 3, sp, dt, face); return d; }
 		if (m.clear) { m.node = null; step(n, x, z, sp, dt, face); return d; }
+		const V = c.halls?.nav; if (V && SE.inSeoul(n.pos.x, n.pos.z)) { // into, through and out of the big buildings
+			const A = SE.hallAt(n.pos.x, n.pos.z, 5), B = SE.hallAt(x, z), A1 = A && !A.open ? A : null, B1 = B && !B.open ? B : null;
+			if (A1 && A1 === B1) { const w = V.step(A1, n, x, z, eyeAt(x, z, n) - 1); if (w) { step(n, w.x, w.z, sp, dt); return d; } } else if (A1 && V.inside(n.pos)) { const o = V.door(A1, x, z), w = o && V.step(A1, n, o.x, o.z, o.y); if (w) { step(n, w.x, w.z, sp, dt); return d; } }
+			else if (B1) { const o = V.door(B1, n.pos.x, n.pos.z), e = o && Math.hypot(o.x - n.pos.x, o.z - n.pos.z); if (o && e < 45) { step(n, o.x, o.z, sp, dt); return d; } }
+		}
 		if (!m.node) m.node = c.nearestNode(n.pos.x, n.pos.z);
 		let N = c.nodeXZ(...m.node);
 		if (Math.hypot(N.x - n.pos.x, N.y - n.pos.z) < 4) {
@@ -158,7 +164,16 @@ export function createAI(c) {
 	// Seoul: along the pavement of whatever street it is, in its own direction. n.sw: { e: street, w: its points, s: side, t: metres along it, d: which way }
 	const strollable = e => SE.E.c[e] > 1 && SE.E.c[e] < 7 && !(SE.E.f[e] & SE.F.TUNNEL);
 	function onto(n) { let b = null, bd = 1e9; SE.level.y = n.pos.y; for (const e of SE.edgesNear(n.pos.x, n.pos.z, 60)) { if (!strollable(e)) continue; const w = SE.rightWay(e), q = SE.project(w, n.pos.x, n.pos.z); if (q.d < bd) { bd = q.d; b = { e, w, s: q.side < 0 ? -1 : 1, t: q.s, d: rand() < .5 ? 1 : -1 }; } } return b; }
+	// somebody shopping: from one place in the building to the next, with a look at things in between
+	function walkHall(n, m, dt) {
+		const h = n.hall.h, V = c.halls?.nav, fleeing = n.flee > 0; if (!V || !SE.hallAt(n.pos.x, n.pos.z, 8)) { n.hall = null; return; } let sp = n.speed * (n.legHits ? .45 : 1) * 1.15; n.run = 0;
+		if (fleeing) { n.flee -= dt; sp = n.legHits ? 1.2 : 4.4; n.run = n.legHits ? 0 : 1; if (n.flee <= 0) calmDown(n, m); m.look = 0; }
+		if (m.look > 0) { m.look -= dt; n.k = 0; twist(n, m.lookYaw, dt, 5); return; }
+		const w = V.stroll(h, n, fleeing ? { x: m.tx, z: m.tz, y: n.pos.y } : null); if (!w) { n.k = 0; if (!fleeing) { m.look = 2 + rand() * 7; m.lookYaw = n.yaw + (rand() < .5 ? 1.57 : -1.57); } return; }
+		const bx = n.pos.x, bz = n.pos.z; step(n, w.x + m.off, w.z + m.off, sp, dt); if (Math.hypot(n.pos.x - bx, n.pos.z - bz) < sp * dt * .25) { if ((m.jam = (m.jam || 0) + dt) > 1.6) { m.jam = 0; n.hw.at = -1; n.hw.goal = undefined; } } else m.jam = 0;
+	}
 	function walkSeoul(n, m, dt) {
+		if (n.hall) return walkHall(n, m, dt);
 		let k = n.sw; if (!k || !k.w) { k = n.sw = onto(n); if (!k) { n.k = 0; return; } }
 		const fleeing = n.flee > 0; let sp = n.speed * (n.legHits ? .45 : 1) * (game.time < (m.hurry || 0) ? 2.4 : 1);
 		const q = SE.along(k.w, k.t), qx = q.x, qz = q.z, dx = q.dx * k.d, dz = q.dz * k.d;
@@ -259,7 +274,7 @@ export function createAI(c) {
 		const p = c.player(), t = target(), dx = t.x - n.pos.x, dz = t.z - n.pos.z, d = Math.hypot(dx, dz);
 		if (!p.dead && !p.car && d < 13 && !game.inside && Math.abs(p.pos.y - n.pos.y) < 2.4 && c.gunOut() && p.aim > .5 && n.flee <= 0) {
 			const off = Math.abs(wrapA(Math.atan2(-dx, -dz) - (c.firstPerson() ? p.camYaw : p.yaw)));
-			if (off < .16 && sees(n.pos.x, 1.4, n.pos.z, t.x, 1.4, t.z)) { // a gun pointed right at you
+			if (off < .16 && sees(n.pos.x, n.pos.y + 1.4, n.pos.z, t.x, t.y + 1.4, t.z)) { // a gun pointed right at you
 				if (m.act !== 'hands') say(n, 'surrender');
 				m.tx = t.x; m.tz = t.z; setAct(n, 'hands', 1.6 + rand()); return;
 			}

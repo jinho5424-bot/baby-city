@@ -101,6 +101,12 @@ export function row(k, list, width, y, z, seed = 0, deep = 1, ry = 0) {
 	}
 	return k;
 }
+// the same row seen from far away: only the fronts
+export function rowFar(k, list, width, y, z, seed = 0, ry = 0) {
+	let x = -width / 2, n = seed; const c = Math.cos(ry), s = Math.sin(ry);
+	while (true) { const i = list[n++ % list.length], [w, h, d] = SIZE[PACKS[i][0]], step = (d ? w : w * 2) + .012, many = Math.min(Math.max(2, Math.round(.34 / step)), Math.floor((width / 2 - x) / step)); if (many < 1) break; for (let q = 0; q < many; q++, x += step) { const lx = x + step / 2; k.add('pack', faces(new THREE.PlaneGeometry(step - .012, h), i), lx * c + z * s, y + h / 2, -lx * s + z * c, 0, ry); } x += .015; }
+	return k;
+}
 export const strip = (w, i = 0) => { const [u, v, a, b] = cellUV(30), g = slab(w, .045, .012); const uv = g.attributes.uv, N = g.attributes.normal, n = Math.min(4, w / .3) / 4; for (let q = 0; q < uv.count; q++) { const f = Math.abs(N.getZ(q)) > .5; uv.setXY(q, u + a * (f ? uv.getX(q) * n : .01), v + b * (f ? (i % 4 + .08 + uv.getY(q) * .84) / 4 : .01)); } return g; };
 
 // ---------------------------------------------------------------- books

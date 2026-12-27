@@ -1,5 +1,6 @@
 // The shapes of Seoul: turns the plain data of seoul.js into triangles. No textures and no scene here (seoulview.js has those).
 // Everything is measured from the middle of its own piece (ox, oz), so that far from the middle of the map nothing trembles.
+import * as SE from './seoul.js';
 import { S, STEP, E, N, P, F, KIND, FLOOR, cornerY, terrain, pointY, lifted, stretches, edgesNear, at, coverAt } from './seoul.js';
 
 // ---------------------------------------------------------------- a growing heap of triangles
@@ -56,16 +57,18 @@ const hole = (L, x, z, g, m = .3) => { for (const i of L) { const e = P.e[i], ax
 export function ground(soft, hard, x0, z0) {
 	const I = Math.round((x0 - S.x0) / STEP), J = Math.round((z0 - S.z0) / STEP), n = CELLS, L = cuts(x0, z0), cut = new Set();
 	for (const i of L) { const w = E.hw[P.e[i]] + 4, a = Math.min(P.x[i], P.x[i + 1]) - w, b = Math.max(P.x[i], P.x[i + 1]) + w, c = Math.min(P.z[i], P.z[i + 1]) - w, d = Math.max(P.z[i], P.z[i + 1]) + w; for (let j = Math.max(0, Math.floor((c - z0) / STEP)); j <= Math.min(n - 1, Math.floor((d - z0) / STEP)); j++) for (let k = Math.max(0, Math.floor((a - x0) / STEP)); k <= Math.min(n - 1, Math.floor((b - x0) / STEP)); k++) cut.add(j * n + k); }
+	const H = SE.halls.filter(h => Math.abs(h.x - x0 - TILE / 2) < TILE / 2 + h.r && Math.abs(h.z - z0 - TILE / 2) < TILE / 2 + h.r && !h.open), under = (x, z) => H.some(h => { const [u, v] = SE.toHall(h, x, z); return Math.abs(u) < h.w / 2 - 1 && Math.abs(v) < h.d / 2 - 1; });
+	if (H.length) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let c = 0; for (let v = 0; v < 5; v++) for (let u = 0; u < 5; u++) if (under(x0 + (i + u / 4) * STEP, z0 + (j + v / 4) * STEP)) c++; if (c) cut.add(j * n + i); }
 	const col = [], kind = [], ids = [new Map(), new Map()], nor = (i, j) => { const gx = (cornerY(i + 1, j) - cornerY(i - 1, j)) / 40, gz = (cornerY(i, j + 1) - cornerY(i, j - 1)) / 40, l = 1 / Math.hypot(gx, 1, gz); return [-gx * l, l, -gz * l]; };
 	for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { let r = 0, g = 0, b = 0, h = 0; const x = x0 + i * STEP, z = z0 + j * STEP, X = q => Math.max(x0 + .5, Math.min(x0 + TILE - .5, x + q)), Z = q => Math.max(z0 + .5, Math.min(z0 + TILE - .5, z + q)); for (const [u, v] of [[-5, -5], [5, -5], [-5, 5], [5, 5]]) { const k = coverAt(X(u), Z(v)), c = TINT[k] || TINT[0]; r += c[0]; g += c[1]; b += c[2]; } const k = .9 + .2 * hash(I + i, J + j); col.push([Math.min(255, r / 4 * k), Math.min(255, g / 4 * k), Math.min(255, b / 4 * k)]); }
 	for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
 		let h = 0; for (const [u, v] of [[5, 5], [15, 5], [5, 15], [15, 15]]) if (HARD.has(coverAt(x0 + i * STEP + u, z0 + j * STEP + v))) h++; const b = h > 1 ? 1 : 0, B = b ? hard : soft, s = b ? 4 : 5;
 		const vert = (u, v) => { const k = v * (n + 1) + u, m = ids[b]; let q = m.get(k); if (q === undefined) { const c = col[k]; m.set(k, q = B.v(x0 + u * STEP, cornerY(I + u, J + v), z0 + v * STEP, ...nor(I + u, J + v), (u * STEP - TILE / 2) / s, (v * STEP - TILE / 2) / s, ...c)); } return q; };
 		if (!cut.has(j * n + i)) { const a = vert(i, j), q = vert(i + 1, j), c = vert(i, j + 1), d = vert(i + 1, j + 1); B.t(a, c, q); B.t(q, c, d); continue; }
-		const M = 8, w = STEP / M, c = col[j * (n + 1) + i], N0 = nor(I + i, J + j); for (let v = 0; v < M; v++) for (let u = 0; u < M; u++) { const x = x0 + i * STEP + u * w, z = z0 + j * STEP + v * w; if (hole(L, x + w / 2, z + w / 2, terrain(x + w / 2, z + w / 2), 1)) continue; const p = [[x, z], [x + w, z], [x, z + w], [x + w, z + w]].map(([X, Z]) => B.v(X, terrain(X, Z), Z, ...N0, (X - B.ox) / s, (Z - B.oz) / s, ...c)); B.t(p[0], p[2], p[1]); B.t(p[1], p[2], p[3]); }
+		const M = 8, w = STEP / M, c = col[j * (n + 1) + i], N0 = nor(I + i, J + j); for (let v = 0; v < M; v++) for (let u = 0; u < M; u++) { const x = x0 + i * STEP + u * w, z = z0 + j * STEP + v * w; if (H.length && under(x + w / 2, z + w / 2) || hole(L, x + w / 2, z + w / 2, terrain(x + w / 2, z + w / 2), 1)) continue; const p = [[x, z], [x + w, z], [x, z + w], [x + w, z + w]].map(([X, Z]) => B.v(X, terrain(X, Z), Z, ...N0, (X - B.ox) / s, (Z - B.oz) / s, ...c)); B.t(p[0], p[2], p[1]); B.t(p[1], p[2], p[3]); }
 	}
 	// a hem hangs down all round, so that no gap shows towards the coarse ground of the distance
-	for (let k = 0; k < n; k++) for (const [a, b, c, d] of [[k + 1, 0, k, 0], [k, n, k + 1, n], [0, k, 0, k + 1], [n, k + 1, n, k]]) { const xa = x0 + a * STEP, za = z0 + b * STEP, xb = x0 + c * STEP, zb = z0 + d * STEP, ya = cornerY(I + a, J + b), yb = cornerY(I + c, J + d), q = col[b * (n + 1) + a]; soft.wall(xb, zb, xa, za, yb - 9, yb, ya - 9, ya, 0, 4, 0, 2, 0, 2, q); }
+	for (let k = 0; k < n; k++) for (const [a, b, c, d] of [[k + 1, 0, k, 0], [k, n, k + 1, n], [0, k, 0, k + 1], [n, k + 1, n, k]]) { const xa = x0 + a * STEP, za = z0 + b * STEP, xb = x0 + c * STEP, zb = z0 + d * STEP, ya = cornerY(I + a, J + b), yb = cornerY(I + c, J + d), q = col[b * (n + 1) + a]; if (H.length) { let some = false; for (let i = 0; i <= 8; i++) some ||= under(xa + (xb - xa) * i / 8, za + (zb - za) * i / 8); if (some) { for (let i = 0; i < 8; i++) { const f = (u, v, t) => u + (v - u) * t, A = i / 8, C = (i + 1) / 8, m = (A + C) / 2; if (!under(f(xa, xb, m), f(za, zb, m))) soft.wall(f(xa, xb, C), f(za, zb, C), f(xa, xb, A), f(za, zb, A), f(ya, yb, C) - 9, f(ya, yb, C), f(ya, yb, A) - 9, f(ya, yb, A), 0, 1, 0, 2, 0, 2, q); } continue; } } soft.wall(xb, zb, xa, za, yb - 9, yb, ya - 9, ya, 0, 4, 0, 2, 0, 2, q); }
 }
 export function ponds(B, x0, z0) { // small water: a sheet over the ground where the map has a pond or a stream
 	for (let j = 0; j < CELLS * 2; j++) for (let i = 0; i < CELLS * 2; i++) { const x = x0 + i * 10, z = z0 + j * 10; if (coverAt(x + 5, z + 5) !== 2) continue; const m = Math.min(terrain(x, z), terrain(x + 10, z), terrain(x, z + 10), terrain(x + 10, z + 10)); B.flat([x, z, x + 10, z, x + 10, z + 10, x, z + 10], (X, Z) => Math.min(terrain(X, Z) + .35, m + 1.2), [255, 255, 255], 6); }
@@ -103,7 +106,7 @@ export const roadTint = e => E.c[e] === 7 ? ALLEY : ASPH;
 export function streets(B, x0, z0, size, near) {
 	const inside = (x, z) => x >= x0 && x < x0 + size && z >= z0 && z < z0 + size, seen = new Set(), rails = [];
 	for (const e of edgesNear(x0 + size / 2, z0 + size / 2, size / 2 + 45)) {
-		if (E.len[e] < .3) continue; const w = lineOf(e), c = E.c[e];
+		if (E.len[e] < .3) continue; const w = lineOf(e), c = E.c[e]; if (c > 8) continue;
 		if (c === 8) { if (E.f[e] & F.TUNNEL) continue; band(B.gravel, w, -2.4, 2.4, 0, 0, w.len, w.len, .05, [150, 144, 136], 3, inside); for (const o of [-.75, .75]) band(B.steel, w, o - .06, o + .06, 0, 0, w.len, w.len, .16, [150, 128, 110], 3, inside); if (w.up) deck(B, w, inside, rails, near); continue; }
 		band(B.road, w, -w.hw, w.hw, 0, 0, w.len, w.len, .02, roadTint(e), 8, inside);
 		if (w.walk > .5) { const a = corner(E.a[e]).get(e * 2), b = corner(E.b[e]).get(e * 2 + 1), m = w.len * .49;

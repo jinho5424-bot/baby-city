@@ -68,6 +68,7 @@ import * as HB from './hitbox.js';
 import * as HS from './shapes.js';
 import { rayWalls, rayGround, rayBox, world, buildWorld, buildGrid, addToGrid, removeFromGrid, solidsNear, groundY, floorY, collideRoof, raySolids, districtName, RX, RZ, ROAD, WALK, CURB, TOWN, NODES, EDGES, neighbors, nearestNode, nearestLine, walkable, shoreDist, surf, SURF, MAP, STATIONS, districtAt, laneFor, isHighway, streetsAt, cityNode, south } from './world.js';
 import { NODES0, CITYNODES, nodesNear, edgesNear, joinSeoul } from './land.js';
+import { layOut, createHalls } from './seoulhalls.js';
 import * as SE from './seoul.js';
 import { createSeoul } from './seoulview.js';
 import { HIGHWAYS, desert, coast, cityAt, BLOCKS } from './land2.js';
@@ -688,6 +689,7 @@ let story = null; // story missions (story.js)
 let trophies = null; // achievements and golden bottles (trophies.js)
 let daily = null; // three missions a day (daily.js)
 let continent = null; // the land in the south (continent.js)
+let halls = null; // the big buildings in it that one can walk into (seoulhalls.js)
 let seoul = null; // the real Seoul in the north (seoulview.js)
 let yearly = null; // festivals (yearly.js)
 let trips = null; // things to do in the new districts (trips.js)
@@ -703,7 +705,7 @@ let hangarAt = null; // aircraft opened in the hangar shop
 let craft = null; // boats, yacht, helicopter, plane (craft.js)
 async function buildEverything() {
 	const rest = isMobile ? () => new Promise(r => setTimeout(r, 25)) : undefined;
-	SE.io.url = assetUrl; try { await SE.loadSeoul(); joinSeoul(); } catch (e) { console.error('seoul', e); } // without it the old map still works
+	SE.io.url = assetUrl; try { await SE.loadSeoul(); joinSeoul(); layOut(); } catch (e) { console.error('seoul', e); } // without it the old map still works
 	await buildWorld(scene, { night, light: isMobile || isLow(), rest }); await rest?.();
 	// real cars draw less than the old stand-ins, so every quality level gets them
 	RC.state.on = S.real !== 'off'; RC.state.light = isMobile || isLow();
@@ -714,7 +716,7 @@ async function buildEverything() {
 	}
 	HS.attach(world, scene);
 	marks = DV.createMarks(scene, isMobile ? 300 : 900);
-	buildGrid(); continent = startContinent(); seoul = startSeoul();
+	buildGrid(); continent = startContinent(); seoul = startSeoul(); if (seoul) halls = createHalls({ scene, world, M: world.materials, isMobile, addToGrid, removeFromGrid, player: () => player || { pos: new V3(9e3, 0, 0) }, night, npcs, camera, spawnCar: hallCar, guard: (h, at) => ai?.squad.guard(h, at) });
 	gfx = createGunFx({ scene, camera, night, groundY, floorY, mobile: isMobile, sound: (key, p, vol) => snd.gun(key, p, vol) });
 	const _bl = { dir: new V3(), col: new THREE.Color(), amb: new THREE.Color(), night: 0 };
 	const airLight = () => { const n = night.value; _bl.night = n; _bl.dir.copy(sun.position).sub(sun.target.position).normalize(); _bl.col.copy(sun.color).multiplyScalar(clamp(sun.intensity / 3.2, 0, 1.25) * (1 - n * .9)); _bl.amb.setRGB(.62 - .575 * n, .64 - .57 * n, .68 - .56 * n); return _bl; };
@@ -1189,8 +1191,9 @@ const CIV_AMMO = 3;
 function placeNPC(n, near) {
 	if (SP.inSpace((near || player?.pos)?.x)) near = { x: 354, z: 226 }; // nobody lives out there: into the town
 	if (n.bike) riders.release(n);
-	const S0 = near || player?.pos, inS = !!S0 && SE.inSeoul(S0.x, S0.z); let q0 = null;
-	if (inS) for (let t = 0; t < 30 && !q0; t++) { const q = SE.pavement(S0.x + (rand() - .5) * 200, S0.z + (rand() - .5) * 200, 60, rand); if (!q) continue; const w = SE.rightWay(q.e), a = SE.along(w, q.t), o = SE.walkOff(q.e) * q.s, x = a.x - a.dz * o, z = a.z + a.dx * o, d = Math.hypot(x - S0.x, z - S0.z); if (t < 24 && (d > (near ? 150 : 210) || near && d < 35) || !walkable(x, z)) continue; q0 = { x, z, y: SE.groundAt(x, z, a.y), sw: { e: q.e, w, s: q.s, t: q.t, d: rand() < .5 ? 1 : -1 } }; }
+	const S0 = near || player?.pos, inS = !!S0 && SE.inSeoul(S0.x, S0.z); let q0 = null; n.hall = null; n.hw = null;
+	if (inS && halls) { const h = SE.hallAt(S0.x, S0.z, 45), full = h && npcs.reduce((a, o) => a + (o.hall?.h === h && !o.dead ? 1 : 0), 0), cap = isMobile ? 16 : 46; if (h && !h.open && full < cap && rand() < (halls.now === h ? .8 : .4)) for (let t = 0; t < 12; t++) { const q = halls.nav.random(h); if (!q) break; if (player && halls.now && Math.hypot(q.x - player.pos.x, q.z - player.pos.z) < 26 && Math.abs(q.y - player.pos.y) < 3 && t < 10) continue; q0 = { ...q, sw: null, h }; break; } }
+	if (inS && !q0) for (let t = 0; t < 30 && !q0; t++) { const q = SE.pavement(S0.x + (rand() - .5) * 200, S0.z + (rand() - .5) * 200, 60, rand); if (!q) continue; const w = SE.rightWay(q.e), a = SE.along(w, q.t), o = SE.walkOff(q.e) * q.s, x = a.x - a.dz * o, z = a.z + a.dx * o, d = Math.hypot(x - S0.x, z - S0.z); if (t < 24 && (d > (near ? 150 : 210) || near && d < 35) || !walkable(x, z)) continue; q0 = { x, z, y: SE.groundAt(x, z, a.y), sw: { e: q.e, w, s: q.s, t: q.t, d: rand() < .5 ? 1 : -1 } }; }
 	if (inS && !q0) { const f = footNear(S0.x + 60, S0.z); q0 = { x: f.x, y: f.y, z: f.z, sw: null }; }
 	for (let t = 0; t < 30; t++) {
 		const horiz = rand() > .5; if (q0) { n.pos.set(q0.x, q0.y, q0.z); n.horiz = true; n.line = q0.z; n.dir = 1; n.sw = null; } else {
@@ -1202,7 +1205,7 @@ function placeNPC(n, near) {
 		n.speed = .55 + rand() * .3; n.ammo = CIV_AMMO; n.dead = false; n.hp = 100; n.flee = 0; n.fall = 0; n.deadT = 0;
 		n.down = false; n.aid = 0; n.legHits = 0; n.armHurt = false; n.hostile = 0; n.armed = rand() < .22; if (n.gun) n.gun.visible = false;
 		if (gangAreas.length) gangify(n);
-		n.model.visible = true; n.model.rotation.x = 0; ai?.reset(n); if (q0) n.sw = q0.sw;
+		n.model.visible = true; n.model.rotation.x = 0; ai?.reset(n); if (q0) { n.sw = q0.sw; if (q0.h) n.hall = { h: q0.h }; }
 		return;
 	}
 }
@@ -2360,7 +2363,7 @@ function fire(w, aiming) {
 function bulletHit(h, dir, b) { impact(h, dir, b.dmg, true); if (h.npc || h.car || h.target) game.hitMark = .15; }
 // what a bullet meets first. Everything is hit where it is drawn: limbs, bodywork, railings, signs, branches
 function shootRay(o, d, maxD) {
-	const room = game.inside || o.x > 5000, walls = room ? raySolids(o, d, maxD) : rayGround(o, d, rayWalls(o, d, maxD)); let best = { t: walls, kind: 'world' };
+	const room = game.inside || o.x > 5000, walls = room || SE.inSeoul(o.x, o.z) ? raySolids(o, d, maxD) : rayGround(o, d, rayWalls(o, d, maxD)); let best = { t: walls, kind: 'world' };
 	if (!room) {
 		const s = HS.rayDrawn(o, d, best.t + .02); if (s && s.t < best.t + .02) { const q = s.key && fxi?.br.place(s.key, s.m, s.o || 0, s.i); best = q ? { t: s.t, kind: 'prop', prop: q, normal: s.n } : { t: s.t, kind: 'world', normal: s.n }; }
 		for (const m of world.regions?.movers || []) if (m.obj?.visible && Math.hypot(m.x - o.x, m.z - o.z) < 160) { const h = HS.rayObject(m.obj, o, d, best.t); if (h) best = { t: h.t, kind: 'world', normal: h.n }; } // rides, turbines
@@ -2585,7 +2588,7 @@ function updatePolice(dt) {
 	for (const c of police) {
 		const d = c.pos.distanceTo(player.pos); nearest = Math.min(nearest, d);
 		if (d < 55 && !c.parked) {
-			if ((c.eyeT = (c.eyeT || 0) - dt) <= 0) { c.eyeT = .2; c.eye = ai.sees(c.pos.x, 1.3, c.pos.z, player.pos.x, 1.3, player.pos.z); }
+			if ((c.eyeT = (c.eyeT || 0) - dt) <= 0) { c.eyeT = .2; c.eye = ai.sees(c.pos.x, c.pos.y + 1.3, c.pos.z, player.pos.x, player.pos.y + 1.3, player.pos.z); }
 			if (c.eye) seen = true;
 		}
 		if (ai.squad.patrol(c, d, c.eye && d < 55)) continue; // the officers are out of the car (squad.js)
@@ -2702,7 +2705,7 @@ function explodeCar(c, quiet = false) { // quiet: one of very many at once, with
 	if (c.shotByPlayer || c === player.car) { if (c.police) addWanted(1, 'shoot-police'); else if (!c.owned) crime(2); }
 }
 // ---------------------------------------------------------------- water and soft ground (treads.js)
-const rainNow = () => (WX[S.weather]?.rain || 0) > 0 && !game.inside;
+const rainNow = () => (WX[S.weather]?.rain || 0) > 0 && !game.inside && !halls?.now;
 // below ultra the streets get wet and dry the same way ultra's do (ultra/index.js), so puddles stand in the same places
 let streetWet = 0;
 function updateStreetWet(dt) {
@@ -2725,7 +2728,7 @@ function puddleHere(x, z) {
 }
 // what a foot sinks into
 function softGround(x, z) {
-	if (game.inside || SP.inSpace(x) || x > 5000) return 'hard';
+	if (game.inside || SP.inSpace(x) || x > 5000 || halls?.now) return 'hard';
 	const s = surf(x, z); if (s === SURF.PIER || s === SURF.BRIDGE) return 'hard';
 	if (SNOW[0] > .35 && (s !== SURF.ROAD || SNOW[0] > .65)) return 'snow';
 	const k = groundKind(x, z); if (k === 'gravel') return 'sand';
@@ -3071,6 +3074,7 @@ function interactions(dt) {
 		else if (trips && !modes.live && (cp = trips.prompt())) prompt = cp;
 		else if (craft && (cp = craft.prompt())) prompt = cp;
 		else if (living && !modes.live && (cp = outings.prompt() || living.prompt(near))) prompt = cp;
+		else if (halls && !modes.live && !c && (cp = halls.prompt(p))) { prompt = `<kbd>F</kbd> ${cp.label}`; if (pressed.has('f')) openShop(cp.kind === 'clothes' ? 'clothes' : 'hall:' + cp.kind); }
 		else if (cp = pool.prompt()) prompt = cp;
 		else if (c && c.wrecked) prompt = `${c.V.name} · 완전히 부서졌습니다`;
 		else if (c) {
@@ -3306,12 +3310,22 @@ function sleep() {
 	if (h >= 19 || h < 5 || (S.energy ?? 100) < 40) { const together = shared.on; if (!together) { if (h >= 5) newDay(); S.clock = 7 * 60; } S.energy = 100; S.hunger = Math.max(30, (S.hunger ?? 100) - 20); toast(together ? '푹 쉬었습니다 · 피로 회복' : '푹 잤습니다 · 아침 7시 · 피로 회복'); } else toast('저장했습니다');
 	S.health = 100; save();
 }
+// the food counters and tills of the big buildings
+const HALL_MENU = {
+	food: ['🍽️ 푸드코트', '주문하면 바로 먹어요.', [['돈가스 정식', '배고픔 가득', 11, () => { S.hunger = 100; }], ['매운 떡볶이와 튀김', '배고픔 +60', 7, () => { S.hunger = Math.min(100, (S.hunger ?? 100) + 60); }], ['피자 한 조각과 콜라', '배고픔 +45', 5, () => { S.hunger = Math.min(100, (S.hunger ?? 100) + 45); }], ['시원한 커피', '피로 회복 +40', 4, () => { S.energy = Math.min(100, (S.energy ?? 100) + 40); }]]],
+	pay: ['🛒 계산대', '담은 물건을 계산해요.', [['대용량 과자 상자', '배고픔 가득', 14, () => { S.hunger = 100; }], ['에너지 음료 한 박스', '피로 회복 가득', 16, () => { S.energy = 100; }], ['구급상자', '체력 +60', 30, () => { S.health = Math.min(100, S.health + 60); }], ['통닭 한 마리', '배고픔 +70 · 피로 +10', 9, () => { S.hunger = Math.min(100, (S.hunger ?? 100) + 70); S.energy = Math.min(100, (S.energy ?? 100) + 10); }]]],
+};
+function hallShop(kind, list) {
+	const M = HALL_MENU[kind] || HALL_MENU.food; $('shopTitle').textContent = M[0]; $('shopSub').textContent = M[1];
+	for (const [t, d, price, fn] of M[2]) { const b = document.createElement('button'); b.className = 'item'; b.innerHTML = `<span class="sw" style="background:#e7ca79"></span><span class="d"><strong>${t}</strong><small>${d}</small></span><em>${fmt(price)}</em>`; b.disabled = S.cash < price; b.onclick = () => { if (S.cash < price) return; S.cash -= price; fn(); toast(`${t} · ${d}`); save(); openShop('hall:' + kind); }; list.append(b); }
+}
 function openShop(kind) {
 	uiOpen = 'shop'; document.exitPointerLock?.();
 	$('shop').hidden = false;
 	const list = $('shopList'); list.replaceChildren(); if (kind !== 'tune') $('shop').classList.remove('tnSide');
 	if (living?.shop(kind, list)) return;
 	if (kind === 'air') { hangarShop({ $, list, S, fmt, toast, save, craft, type: hangarAt, go: t => { hangarAt = t; openShop('air'); }, chime: () => sfxTone(620, .12, 'sawtooth', .05) }); return; }
+	if (kind.startsWith('hall:')) { hallShop(kind.slice(5), list); return; }
 	if (kind === 'crime') { crimeShop(list); return; }
 	if (kind === 'store') { storeShop(list); return; }
 	if (kind === 'homes') { homesShop(list); biz.section(list); return; }
@@ -3484,7 +3498,7 @@ function updateSky(dt) {
 	scene.fog.color.copy(fc);
 	scene.fog.density = .0009 * wx.fog;
 	skyU.turbidity.value = 5 + wx.grey * 12; skyU.rayleigh.value = 1.4 * (1 - wx.grey * .6);
-	hemi.intensity += weather.st.flash * 6;
+	hemi.intensity += weather.st.flash * 6 * (1 - (halls?.mix || 0)); halls?.light({ sun, hemi, scene, renderer });
 	stars.material.opacity = clamp(night.value * 1.2 - .2, 0, 1);
 	stars.position.copy(camera.position);
 	if (skyFx) updateSkyFx(skyFx, { sun: sunDir, moon: moonDir, night: night.value, cover: wx.cover ?? .3, grey: wx.grey, wind: wx.wind || 0, dt, fog: scene.fog.color, quality: isLow() ? 3 : S.quality === 'medium' ? 4 : 5, phase: moonNow });
@@ -3495,9 +3509,9 @@ function updateSky(dt) {
 		water.material.uniforms.time.value += dt * .5;
 		water.material.uniforms.waterColor.value.setRGB(lerp(.04, .01, night.value), lerp(.2, .04, night.value), lerp(.26, .07, night.value));
 	}
-	ultra?.update(dt, { S, sunDir, moonDir, moon: moonNow, ld, night: night.value, wx, flash: weather.st.flash, bolt: weather.st.bolt || 0, drops: weather.st.drops, wind: weather.st.wind, snow: weather.st.snow, power: disasters.power, inside: !!game.inside, aim: mouse.right && !player?.car && !uiOpen, space: SP.inSpace(camera.position.x) });
+	ultra?.update(dt, { S, sunDir, moonDir, moon: moonNow, ld, night: night.value, wx, flash: weather.st.flash, bolt: weather.st.bolt || 0, drops: weather.st.drops, wind: weather.st.wind, snow: weather.st.snow, power: disasters.power, inside: !!game.inside || !!halls?.now, aim: mouse.right && !player?.car && !uiOpen, space: SP.inSpace(camera.position.x) });
 	guarded('pipes', () => pipes.update(dt));
-	guarded('cabin', () => cabin.update(dt, { cars, player, camera, rain: game.inside ? 0 : weather.kind.rain || 0, night: night.value, fog: scene.fog.color, time: game.time, rpm: snd.rpm(), gear: snd.gear(), station: snd.station(), clock: phoneClock(), fuel: player?.car && !player.car.V.light ? carFuel(player.car) / tankSize(player.car) : 1 }));
+	guarded('cabin', () => cabin.update(dt, { cars, player, camera, rain: game.inside || halls?.now ? 0 : weather.kind.rain || 0, night: night.value, fog: scene.fog.color, time: game.time, rpm: snd.rpm(), gear: snd.gear(), station: snd.station(), clock: phoneClock(), fuel: player?.car && !player.car.V.light ? carFuel(player.car) / tankSize(player.car) : 1 }));
 	if (gtao && ultra?.on) gtao.blendIntensity = ultra.bounce ? .55 : .9;
 	// environment map regeneration when the sun moved noticeably
 	envTimer -= dt;
@@ -4934,7 +4948,7 @@ function step(dt) {
 		for (const n of npcs) if (!n.model.visible && !n.dead && !n.down && !n.fly && !n.bike && !n.held && !n.bed && n.model.parent === scene && (n.pos.x - cp.x) ** 2 + (n.pos.z - cp.z) ** 2 < far) crowdList.push(n);
 		crowd.update(crowdList, game.time);
 	});
-	living.update(dt); continent?.update(player.pos); guarded('seoul', () => seoul?.update(player.pos, dt)); world.regions.update(performance.timeOrigin / 1000 % 86400 + performance.now() / 1000, dt, camera.position);
+	living.update(dt); continent?.update(player.pos); guarded('seoul', () => seoul?.update(player.pos, dt)); guarded('halls', () => { if (!halls) return; halls.update(dt, performance.timeOrigin / 1000 % 86400 + performance.now() / 1000); if (halls.now) weather.hideAir(); }); world.regions.update(performance.timeOrigin / 1000 % 86400 + performance.now() / 1000, dt, camera.position);
 	updatePolice(dt); guarded('rescue', () => { rescue.update(dt); for (const n of npcs) if (n.bed) rescue.onBed(n); });
 	for (const tg of world.targets) if (tg.reset > 0) { tg.reset -= dt; if (tg.reset <= 0) { tg.hp = 3; setTarget(tg, true); } }
 	guarded('effects', () => updateEffects(dt));
@@ -4995,6 +5009,10 @@ const occlusion = createOcclusion(renderer, world.walls);
 const startContinent = () => createContinent({ scene, world, kit: world.kit, isMobile, addToGrid, removeFromGrid, viewR: () => clamp((VIEW_DIST[S.quality] || 400) / 430, .55, 1.25),
 	changed(list, added) { if (added) for (const o of list) LOD.freeze(o); if (!chunkObjs) return; if (added) { for (const o of list) if (o.userData.chunk) chunkObjs.push(o); } else { const gone = new Set(list); chunkObjs = chunkObjs.filter(o => !gone.has(o)); } } });
 
+// cars in the car parks below ground: real ones, to be driven away. They go when nobody is near, unless somebody took them
+const HALL_CARS = ['sedan', 'suv', 'hatch', 'van', 'sedan', 'suv', 'sports', 'taxi'];
+const hallCar = (x, y, z, a, i) => { if (i >= (isMobile ? 3 : 8)) return null; const t = MD.VEHICLES[HALL_CARS[i % 8]] ? HALL_CARS[i % 8] : 'sedan', c = new Car(t, MD.SHIRTS[(i * 3 + 1) % MD.SHIRTS.length], x, z, a, {}); c.pos.y = y + .05; c.parked = true; c.block = true; return c; };
+hallCar.drop = c => { if (c !== player?.car && !c.owned && !c.stolen && cars.includes(c)) c.remove(); };
 const startSeoul = () => !SE.S.ready ? null : createSeoul({ scene, world, kit: world.kit, isMobile, addToGrid, removeFromGrid, viewR: () => clamp((VIEW_DIST[S.quality] || 400) / 430, .55, 1.25), night, signalGreen,
 	changed(list, added) { if (added) for (const o of list) if (o.userData.chunk) LOD.freeze(o); if (!chunkObjs) return; if (added) { for (const o of list) if (o.userData.chunk) chunkObjs.push(o); } else { const gone = new Set(list); chunkObjs = chunkObjs.filter(o => !gone.has(o)); } } });
 
@@ -5473,7 +5491,7 @@ shared = createShared({ S, WX, online, isAdmin: () => !!S.admin, at: () => here(
 const seasons = createSeasons({ S, shared });
 const weather = createWeather({
 	S, scene, camera, toast, snd, boom: v => sfxBoom(v), player: () => player, isMobile, low: isLow, ultra: () => !!ultra?.on, photo, night: () => night.value, alert: sosAlert,
-	shared, season: () => seasons.id(), calm: () => tut.on, inside: () => !!game.inside, away: () => SP.inSpace(camera.position.x),
+	shared, season: () => seasons.id(), calm: () => tut.on, inside: () => !!game.inside || !!halls?.now, away: () => SP.inSpace(camera.position.x),
 	spot: k => { const [i, j] = TOWN_NODES[Math.floor(k * TOWN_NODES.length)]; return { x: RX[i], z: RZ[j] }; }, // online disasters start where most people are
 });
 const TOWN_CORNERS = NODES0.concat(CITYNODES.filter(([i, j]) => !HIGHWAYS.some(([h, line]) => line === (h ? RZ[j] : RX[i]))));
@@ -5483,6 +5501,7 @@ const disasters = createDisasters({
 	waterFx, splash: sfxSplash, toast, inside: () => !!game.inside, away: () => SP.inSpace(camera.position.x), isMobile, night: () => night.value,
 });
 const ai = createAI({
+	get halls() { return halls; },
 	AS, makeChute, armyForce: () => army ? army.strength(true) : 1, walkable,
 	rain: () => weather.kind.rain || 0,
 	game, npcs, cars, camera, scene, S, MD, isMobile, player: () => player, gunOut: () => !['fist', 'melee'].includes(weapon().base) && !weapon().season, firstPerson: () => S.view === 'first',
@@ -5613,4 +5632,4 @@ MO.init({ step: (h, x, z, yaw, side, v) => { if (!treads) return; if (h === play
 window.__game = { get sky() { return [sky, stars]; }, puffs, seasons, get yearly() { return yearly; }, get army() { return army; }, get astra() { return astra; }, get shared() { return shared; }, headlights, headL, rescue, get gfx() { return gfx; }, get bullets() { return bullets; }, GP, weather, disasters, pool, DV, carSurface, setWeather, get biz() { return biz; }, HS, HB, occlusion, riders, boarding, bombs, dev, devCar, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, exitCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
 Object.defineProperty(window.__game, 'cullChunks', { get: () => cullChunks });
 window.__game.ultra = () => ultra;
-Object.defineProperty(window.__game, 'continent', { get: () => continent }); Object.defineProperty(window.__game, 'seoul', { get: () => seoul }); window.__game.SE = SE; window.__craftSpots = craftSpots; window.__life = () => life; window.__living = () => living; window.__fun = () => fun; window.__trips = () => trips;
+Object.defineProperty(window.__game, 'halls', { get: () => halls }); Object.defineProperty(window.__game, 'continent', { get: () => continent }); Object.defineProperty(window.__game, 'seoul', { get: () => seoul }); window.__game.SE = SE; window.__craftSpots = craftSpots; window.__life = () => life; window.__living = () => living; window.__fun = () => fun; window.__trips = () => trips;

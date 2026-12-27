@@ -27,6 +27,23 @@ export function terrain(x, z) {
 	return (a + b <= 1 ? q + (r - q) * a + (s - q) * b : t + (s - t) * (1 - a) + (r - t) * (1 - b)) / 10;
 }
 
+// ---------------------------------------------------------------- the big buildings one can walk and drive about in (seoulhalls.js)
+// { x, z, a: angle, c, s: its cosine and sine, w, d: size, y: height of the ground floor, r: reach, top, floors: [[x0, z0, x1, z1, y0, y1, axis]] in its own place, pit: [x0, z0, x1, z1] with rooms below ground }
+export const halls = [];
+export const toHall = (h, x, z) => { const u = x - h.x, v = z - h.z; return [u * h.c + v * h.s, -u * h.s + v * h.c]; };
+export const fromHall = (h, x, z) => [h.x + x * h.c - z * h.s, h.z + x * h.s + z * h.c];
+let hx = 1e9, hz = 1e9, hallNear = [];
+const hallsAt = (x, z) => { if (Math.abs(x - hx) > 200 || Math.abs(z - hz) > 200) { hx = x; hz = z; hallNear = halls.filter(h => Math.hypot(h.x - x, h.z - z) < h.r + 290); } return hallNear; };
+export const hallAt = (x, z, m = 0) => { for (const h of hallsAt(x, z)) { const [u, v] = toHall(h, x, z); if (Math.abs(u) < h.w / 2 + m && Math.abs(v) < h.d / 2 + m) return h; } return null; };
+// is there a roof (or an upper floor) over this place?
+export function roofed(x, y, z) { const h = hallAt(x, z); if (!h || h.open) return null; const [u, v] = toHall(h, x, z); for (const f of h.floors) if (u > f[0] && u < f[2] && v > f[1] && v < f[3] && Math.min(f[4], f[5]) > y + 1.9) return h; return null; }
+// takes the place it needs: level ground, no houses, no streets through it
+export function clearSite(h) {
+	const m = 8, i0 = Math.floor((h.x - h.r - m - S.x0) / STEP), i1 = Math.ceil((h.x + h.r + m - S.x0) / STEP), j0 = Math.floor((h.z - h.r - m - S.z0) / STEP), j1 = Math.ceil((h.z + h.r + m - S.z0) / STEP);
+	for (let j = Math.max(0, j0); j <= Math.min(H - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(W - 1, i1); i++) { const [u, v] = toHall(h, S.x0 + i * STEP, S.z0 + j * STEP), o = Math.max(Math.abs(u) - h.w / 2, Math.abs(v) - h.d / 2), k = j * W + i; if (G[k] < -5) continue; const t = Math.max(0, Math.min(1, 1 - (o - 16) / 40)); if (t > 0) G[k] = Math.round(G[k] + ((h.y - .12) * 10 - G[k]) * t); }
+	for (const e of edgesNear(h.x, h.z, h.r)) { if (E.c[e] > 8 || E.f[e] & F.TUNNEL) continue; for (let i = E.p0[e]; i < E.p0[e + 1] - 1; i++) { const l = Math.hypot(P.x[i + 1] - P.x[i], P.z[i + 1] - P.z[i]); let hit = false; for (let t = 0; t <= l && !hit; t += 4) { const [u, v] = toHall(h, P.x[i] + (P.x[i + 1] - P.x[i]) * t / (l || 1), P.z[i] + (P.z[i + 1] - P.z[i]) * t / (l || 1)); hit = Math.abs(u) < h.w / 2 + 1 && Math.abs(v) < h.d / 2 + 1; } if (hit) { E.c[e] = 9; break; } } }
+}
+
 // ---------------------------------------------------------------- streets
 export const CLS = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'service', 'rail'];
 export const N = { n: 0, x: null, z: null, d: null, sig: null, first: null, list: null }; // crossings: place, height above the ground, lights?, and the streets there
@@ -69,13 +86,17 @@ export function at(x, z, y = level.y) {
 	const g = res.g = terrain(x, z); let road = false, walk = false, e0 = -1, i0 = -1, best = -1e9, bi = -1, be = -1, br = false, open = false, low = 1e9, li = -1, le = -1, lr = false;
 	const k = cell(z - S.z0, CH_) * CW + cell(x - S.x0, CW);
 	for (let q = cFirst[k]; q < cFirst[k + 1]; q++) {
-		const i = cList[q], e = P.e[i]; if (E.c[e] === 8 && !lifted(i)) continue; const w = E.hw[e] + E.walk[e] + .3, ax = P.x[i], az = P.z[i], dx = P.x[i + 1] - ax, dz = P.z[i + 1] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))), ex = x - ax - dx * t, ez = z - az - dz * t, d2 = ex * ex + ez * ez; if (d2 > w * w) continue;
+		const i = cList[q], e = P.e[i]; if (E.c[e] > 7 && (E.c[e] > 8 || !lifted(i))) continue; const w = E.hw[e] + E.walk[e] + .3, ax = P.x[i], az = P.z[i], dx = P.x[i + 1] - ax, dz = P.z[i + 1] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))), ex = x - ax - dx * t, ez = z - az - dz * t, d2 = ex * ex + ez * ez; if (d2 > w * w) continue;
 		const on = d2 < E.hw[e] * E.hw[e];
 		if (lifted(i)) { const Y = absY(i) * (1 - t) + absY(i + 1) * t; if (Y < g - .3 && !(covered(e) && g > Y + 5.6)) open = true; if (Y <= y + 1.3 && (Y > best + .01 || on && !br && Y > best - .4)) { best = Y; bi = i; be = e; br = on; } if (Y < low) { low = Y; li = i; le = e; lr = on; } }
 		else if (on) { road = true; e0 = e; i0 = i; } else if (!road && d2 < (E.hw[e] + E.walk[e]) ** 2) { walk = true; e0 = e; i0 = i; }
 	}
 	const G1 = g + (road ? 0 : walk ? .15 : 0), under = open ? -1e9 : G1; // where the street lies in a cutting there is no ground above it
 	if (bi >= 0 && (best > under || under > y + 1.3) || open && li >= 0) { const low1 = bi < 0; res.y = low1 ? low : best; res.road = low1 ? lr : br; res.walk = !res.road; res.e = low1 ? le : be; res.i = low1 ? li : bi; res.up = true; if (res.walk && E.walk[res.e] > .5) res.y += .15; } else { res.y = G1; res.road = road; res.walk = walk && !road; res.e = e0; res.i = i0; res.up = false; }
+	for (const h of hallsAt(x, z)) { const u = (x - h.x) * h.c + (z - h.z) * h.s, v = -(x - h.x) * h.s + (z - h.z) * h.c; if (Math.abs(u) > h.w / 2 + 12 || Math.abs(v) > h.d / 2 + 12) continue;
+		const pit = h.pit && u > h.pit[0] && u < h.pit[2] && v > h.pit[1] && v < h.pit[3]; let b = pit && !res.up ? -1e9 : res.y > y + 1.3 ? -1e9 : res.y, l = 1e9, f0 = null, found = b > -1e8;
+		for (const f of h.floors) { if (u < f[0] || u > f[2] || v < f[1] || v > f[3]) continue; const Y = f[6] ? f[4] + (f[5] - f[4]) * (f[6] === 'x' ? (u - f[0]) / (f[2] - f[0]) : (v - f[1]) / (f[3] - f[1])) : f[4]; if (Y <= y + 1.3) { if (Y > b) { b = Y; f0 = f; } } else if (Y < l) { l = Y; } }
+		if (f0 || pit && !found && l < 1e8) { res.y = f0 ? b : l; res.road = res.walk = false; res.e = res.i = -1; res.up = true; } }
 	return res;
 }
 export const forget = () => { mx = NaN; };
@@ -140,6 +161,9 @@ function readChunk(r, i, j) {
 	const B = [], done = (b, p) => { let ax = 1e9, bx = -1e9, az = 1e9, bz = -1e9, lo = 1e9, hi = -1e9; for (let q = 0; q < p.length; q += 2) { ax = Math.min(ax, p[q]); bx = Math.max(bx, p[q]); az = Math.min(az, p[q + 1]); bz = Math.max(bz, p[q + 1]); } b.p = p; b.x0 = ax; b.x1 = bx; b.z0 = az; b.z1 = bz; b.id = B.length; b.c = i * 100 + j; B.push(b); };
 	let x = 0, z = 0; for (let n = r.u(); n--;) { const k = r.u(), l = r.u(), h = l & 1 ? r.u() / 2 : 0, m = r.u(), p = new Float32Array(m * 2); for (let q = 0; q < m; q++) { x += r.s(); z += r.s(); p[q * 2] = x0 + x / 4; p[q * 2 + 1] = z0 + z / 4; } const kind = k & 15, L = l >> 1; done({ k: kind, s: k >> 4, L, h: h || L * FLOOR[kind] + .6, real: true }, p); }
 	x = z = 0; for (let n = r.u(); n--;) { x += r.s(); z += r.s(); const k = r.u(), L = r.u(), w = r.u() / 4, d = r.u() / 4, a = r.b8() / 128 * Math.PI, c = Math.cos(a), s = Math.sin(a), X = x0 + x / 2, Z = z0 + z / 2, p = new Float32Array(8); [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([u, v], q) => { p[q * 2] = X + c * u * w - s * v * d; p[q * 2 + 1] = Z + s * u * w + c * v * d; }); const kind = k & 15; done({ k: kind, s: k >> 4, L, h: L * FLOOR[kind] + .6, real: false }, p); }
+	for (const h of halls) { const R = h.r + (h.yard ? 45 : 0); if (h.x + R < x0 || h.x - R > x0 + CHUNK || h.z + R < z0 || h.z - R > z0 + CHUNK) continue; // where one of the big buildings stands
+		for (let q = B.length - 1; q >= 0; q--) { const b = B[q]; if (b.x1 < h.x - R || b.x0 > h.x + R || b.z1 < h.z - R || b.z0 > h.z + R) continue; let hit = false; const n = b.p.length, t = (x, z) => { const [u, v] = toHall(h, x, z); return Math.abs(u) < h.w / 2 + (h.gap ?? 3) && Math.abs(v) < h.d / 2 + (h.gap ?? 3) || v > 0 && !!h.yard?.some(y => u > y[0] && u < y[1] && v < h.d / 2 + Math.min(y[2], h.road ?? 45)); }; for (let i = 0; i < n && !hit; i += 2) { const j = (i + 2) % n, l = Math.ceil(Math.hypot(b.p[j] - b.p[i], b.p[j + 1] - b.p[i + 1]) / 6); for (let s = 0; s < l && !hit; s++) hit = t(b.p[i] + (b.p[j] - b.p[i]) * s / l, b.p[i + 1] + (b.p[j + 1] - b.p[i + 1]) * s / l); } if (hit) B.splice(q, 1); }
+		for (let q = 0; q < cov.length; q++) { const [u, v] = toHall(h, x0 + q % 200 * 10 + 5, z0 + (q / 200 | 0) * 10 + 5); if (Math.abs(u) < h.w / 2 + 8 && Math.abs(v) < h.d / 2 + 8 || v > 0 && h.yard?.some(y => u > y[0] - 6 && u < y[1] + 6 && v < h.d / 2 + Math.min(y[2], h.road ?? 45))) cov[q] = h.cover ?? COVER.paved; } }
 	const A = Array.from({ length: r.u() }, () => { const k = r.u(), m = r.u(), p = new Float32Array(m * 2); let u = 0, v = 0; for (let q = 0; q < m; q++) { u += r.s(); v += r.s(); p[q * 2] = x0 + u / 4; p[q * 2 + 1] = z0 + v / 4; } return { k: k & 15, sport: k >> 4, p }; });
 	// land that the map calls nothing in particular and where nothing stands near: grass
 	const near = new Uint8Array(cov.length), mark = (ax, bx, az, bz, m) => { const i0 = Math.max(0, (ax - x0 - m) / 10 | 0), i1 = Math.min(199, (bx - x0 + m) / 10 | 0), j0 = Math.max(0, (az - z0 - m) / 10 | 0), j1 = Math.min(199, (bz - z0 + m) / 10 | 0); for (let q = j0; q <= j1; q++) near.fill(1, q * 200 + i0, q * 200 + i1 + 1); }; for (const b of B) mark(b.x0, b.x1, b.z0, b.z1, 12);
