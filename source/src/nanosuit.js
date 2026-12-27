@@ -24,7 +24,7 @@ const METAL = (U, solid) => s => {
 		.replace('#include <begin_vertex>', `#include <begin_vertex>
 		vS = aS; vP = position; ${solid ? '' : 'float up_ = smoothstep(.02, .2, uNano.x - aS.x); transformed -= objectNormal * .02 * (1. - up_);'}`);
 	s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-		varying vec4 vS; varying vec3 vP; uniform vec2 uSlit[6], uVis[6]; uniform vec3 uHeadC, uVio; uniform float uThr, uKil;
+		varying vec4 vS; varying vec3 vP; uniform vec2 uSlit[6], uVis[6]; uniform vec3 uHeadC, uVio; uniform float uThr, uKil, uTier;
 		${YEL_GLSL}
 		${NANO_GLSL}
 		float segD(vec2 p, vec2 a, vec2 b) { vec2 q = p - a, e = b - a; return length(q - e * clamp(dot(q, e) / dot(e, e), 0., 1.)); }
@@ -44,6 +44,9 @@ const METAL = (U, solid) => s => {
 			nYel = smoothstep(0., .05, uKil - vS.x + .04 * nN(vP * 40.)); float pl = step(.2, fract(pid * 5.17)), crackle = smoothstep(.55, .9, nVein(vP * .55 + pid));
 			vec3 ye = mix(vec3(.80, .53, .012), vec3(.98, .72, .035), .35 * br + .65 * cl); ye = mix(ye, vec3(1., .88, .45), wear * .6); ye = mix(ye, vec3(.03, .026, .01), crackle * .85 + sc * .25);
 			base = mix(base, ye, nYel * pl); nLight += crackle * nYel * .5 * (.6 + .4 * sin(uNano.z * 6. - vS.x * 9.)); nLight += (1. - smoothstep(0., .07, abs(uKil - vS.x))) * 2.4; }
+		if (uTier > 1.5) { // the two plainer suits: 정전기 in bare light steel, 뇌운 in dark sea-blue metal
+			float t_ = step(.6, fract(pid * 7.31)), g_ = (.8 + .4 * cl) * (.88 + .24 * br); base = uTier < 2.5 ? mix(vec3(.30, .325, .355), vec3(.46, .49, .53), t_) * g_ : mix(vec3(.012, .052, .070), vec3(.045, .155, .175), t_) * g_;
+			base = mix(base, uTier < 2.5 ? vec3(.68, .72, .76) : vec3(.30, .47, .50), clamp(wear * .6 + sc * .4, 0., 1.)); }
 		nDark = 1. - smoothstep(-.6, .05, vS.y); base *= 1. - .85 * nDark;
 		float rough = mix(.36, .24, wear) + (br - .5) * .16 + (cl - .5) * .12 - sc * .08;
 		// ---- light out of the gaps under a plate, running outwards from the spine
@@ -75,12 +78,12 @@ const METAL = (U, solid) => s => {
 		{ // rain: beads that stand on the metal and some that run
 		float dr_ = uNano.w > .01 ? smoothstep(.60, .72, nN(vP * vec3(150., 95., 150.) + vec3(0., uNano.z * 1.6 * step(.55, cl), 0.))) * uNano.w : 0.; if (dr_ > 0.) normal = normalize(normal + (vec3(nN(vP * 210.), nN(vP * 210. + 5.1), nN(vP * 210. + 9.7)) - .5) * .7 * dr_); }
 		if (near_ > 0.) normal = normalize(normal + (vec3(nN(vP * 55. + pid), nN(vP * 55. + 7.3), nN(vP * 55. + 13.1)) - .5) * .035 * near_);`)
-		.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += yel(uVio * (nLight + pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 3.) * (.030 + .055 * uNano.y) * (1. - nDark)) + nEm, nYel); // the seams light the edges of their neighbours');
+		.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += yel(uVio * (nLight + pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 3.) * (.030 + .055 * uNano.y) * (1. - nDark)) + nEm, uTier > 1.5 ? uTier : nYel); // the seams light the edges of their neighbours');
 };
 const metal = (U, solid) => { const m = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: .35, envMapIntensity: 1.25, side: THREE.DoubleSide }); m.name = 'nano'; m.userData.noMatFx = true; m.onBeforeCompile = METAL(U, solid); m.customProgramCacheKey = () => 'nano' + (solid ? 1 : 0); return m; };
 
 // the same metal for things that are not worn: the spear, the darts, the shield (nanofx.js). Always closed, its light always on
-export const gear = (kill = false) => metal({ uNano: { value: new THREE.Vector4(9, .5, 0, 0) }, uNanoH: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uSlit: { value: VISOR }, uVis: { value: VISOR }, uHeadC: { value: new V3() }, uVio: { value: VIOLET.clone().multiplyScalar(3.2) }, uThr: { value: .8 }, uKil: { value: kill ? 9 : 0 } }, true);
+export const gear = (k = 0) => metal({ uNano: { value: new THREE.Vector4(9, .5, 0, 0) }, uNanoH: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uSlit: { value: VISOR }, uVis: { value: VISOR }, uHeadC: { value: new V3() }, uVio: { value: VIOLET.clone().multiplyScalar(3.2) }, uThr: { value: .8 }, uKil: { value: k === 1 ? 9 : 0 }, uTier: { value: k > 1 ? k : 0 } }, true);
 
 // ================================================================ measuring a body
 const LIMBS = { UpperArm: 'Forearm', Forearm: 'Hand', Thigh: 'Calf', Calf: 'Foot' };
@@ -271,7 +274,7 @@ function simple(h) {
 			hip: slabs([[box4(.12, .16, -.36, -.06, .03), .098, .045, .42], [box4(.12, .16, -.36, -.06, .03), -.100, -.045, .44]]), knee: slabs([[box4(.10, .11, -.06, .06), .096, .05, .72], [box4(.085, .12, -.38, -.08, .025), .080, .04, .86], [box4(.085, .12, -.36, -.04, .025), -.088, -.04, .86]]), foot: slabs([[box4(.085, .095, -.055, .02), .175, .10, 1.05]]),
 		} };
 	}
-	const U = { uNano: { value: new THREE.Vector4() }, uNanoH: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uSlit: { value: SIMPLE.slit }, uVis: { value: VISOR }, uHeadC: { value: SIMPLE.C }, uVio: { value: VIOLET.clone().multiplyScalar(3.2) }, uThr: { value: .8 }, uKil: { value: 0 } }, mat = metal(U, true), list = [];
+	const U = { uNano: { value: new THREE.Vector4() }, uNanoH: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uSlit: { value: SIMPLE.slit }, uVis: { value: VISOR }, uHeadC: { value: SIMPLE.C }, uVio: { value: VIOLET.clone().multiplyScalar(3.2) }, uThr: { value: .8 }, uKil: { value: 0 }, uTier: { value: 0 } }, mat = metal(U, true), list = [];
 	for (const [k, j] of [['head', 'head'], ['spine', 'spine'], ['hips', 'hips'], ['sh', 'shL'], ['sh', 'shR'], ['el', 'elL'], ['el', 'elR'], ['hip', 'hipL'], ['hip', 'hipR'], ['knee', 'kneeL'], ['knee', 'kneeR'], ['foot', 'footL'], ['foot', 'footR']]) { const m = new THREE.Mesh(SIMPLE.parts[k], mat); m.castShadow = k === 'spine' || k === 'head'; m.userData.skip = true; m.frustumCulled = false; if (k === 'sh') m.rotation.y = (j === 'shL' ? 1 : -1) * -.9; u[j].add(m); list.push(m); }
 	const skull = u.head.children.filter(m => m.isMesh && !list.includes(m)); // ears and hair would show through the helmet
 	return { U, shut(on) { for (const m of skull) m.layers.mask = on ? 0 : 1; }, free() { this.shut(false); for (const m of list) m.removeFromParent(); mat.dispose(); } };
@@ -279,7 +282,7 @@ function simple(h) {
 
 // ================================================================ putting it together on a body (player or somebody online)
 export function createSuit(h, AS) {
-	const U = { uNano: { value: new THREE.Vector4(0, 0, 0, 0) }, uNanoH: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uSlit: { value: Array.from({ length: 6 }, () => new THREE.Vector2()) }, uVis: { value: VISOR }, uHeadC: { value: new V3() }, uVio: { value: VIOLET.clone().multiplyScalar(3.2) }, uThr: { value: 0 }, uKil: { value: 0 } };
+	const U = { uNano: { value: new THREE.Vector4(0, 0, 0, 0) }, uNanoH: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uSlit: { value: Array.from({ length: 6 }, () => new THREE.Vector2()) }, uVis: { value: VISOR }, uHeadC: { value: new V3() }, uVio: { value: VIOLET.clone().multiplyScalar(3.2) }, uThr: { value: 0 }, uKil: { value: 0 }, uTier: { value: 0 } };
 	const mat = metal(U, false), fins = makeFins(U); let R = null, A = null, mesh = null, plain = null, low = null, gone = false, thr = 0, wet = 0; const holes = U.uNanoH.value;
 	function off() {
 		if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.skeleton.dispose(); mesh = null; }
@@ -300,15 +303,15 @@ export function createSuit(h, AS) {
 		// call after the body has been posed. s: { R front 0..FULL, charge 0-1, thrust 0-1, open 0-1 blades spread, sweep 0-1 folded back for speed, time, dt, bank }
 		update(s) {
 			if (gone) return; if ((h.userData.rig || null) !== R || !A && !plain) on();
-			U.uNano.value.set(s.R, s.charge, s.time, wet += ((s.wet || 0) - wet) * Math.min(1, s.dt * .4)); thr += ((s.thrust || 0) - thr) * (1 - Math.exp(-9 * s.dt)); U.uThr.value = thr; suit.thrust = thr; const kl = s.kill || 0, yl = kl > .6 ? 1 : 0; U.uKil.value = kl; flameMat(yl).uniforms.uT.value = s.time;
+			U.uNano.value.set(s.R, s.charge, s.time, wet += ((s.wet || 0) - wet) * Math.min(1, s.dt * .4)); thr += ((s.thrust || 0) - thr) * (1 - Math.exp(-9 * s.dt)); U.uThr.value = thr; suit.thrust = thr; const kl = s.kill || 0, tr = s.tier || 0, yl = kl > .6 ? 1 : tr; U.uKil.value = kl; U.uTier.value = tr; flameMat(yl).uniforms.uT.value = s.time;
 			for (const q of holes) if (q.w > 0) q.w = Math.max(0, q.w - s.dt * .055);
-			if (R) { R.wear.uNano.value.copy(U.uNano.value).w = kl; const dark = s.R > .55; AS.hideHair(h, dark); if (R.worn) R.worn.visible = !dark; mesh.visible = s.R > .1; }
-			else { low.U.uNano.value.copy(U.uNano.value); low.U.uKil.value = kl; low.shut(s.R > .75); for (const [o, m] of plain) { const k = nanoD(o.position.x, .9, .1, [0, 2]) + (o.id % 7) * .12; const on_ = s.R > .3 + k, mine = o.material === plainM; if (on_ && !mine) { if (o.material !== m) for (const q of plain) if (q[0] === o) q[1] = o.material; o.material = plainMat(); } else if (!on_ && mine) o.material = m; } }
+			if (R) { R.wear.uNano.value.copy(U.uNano.value).w = tr ? -tr : kl; const dark = s.R > .55; AS.hideHair(h, dark); if (R.worn) R.worn.visible = !dark; mesh.visible = s.R > .1; }
+			else { low.U.uNano.value.copy(U.uNano.value); low.U.uKil.value = kl; low.U.uTier.value = tr; low.shut(s.R > .75); for (const [o, m] of plain) { const k = nanoD(o.position.x, .9, .1, [0, 2]) + (o.id % 7) * .12; const on_ = s.R > .3 + k, mine = o.material === plainM; if (on_ && !mine) { if (o.material !== m) for (const q of plain) if (q[0] === o) q[1] = o.material; o.material = plainMat(); } else if (!on_ && mine) o.material = m; } }
 			wearOnBack(h, fins.root); const grow = smooth(.12, .95, s.R), op = s.open * grow;
 			for (const f of fins.list) { // folded they lie along the back; spread they stand out like four knives; at speed they sweep down behind
 				const up = f.k === 0, fold = up ? 2.72 : 2.95, open = lerp(f.a, up ? 1.75 : 2.45, s.sweep), a = lerp(fold, open, op) + Math.sin(s.time * 2.1 + f.k * 2 + f.s) * .018 * op + (s.bank || 0) * f.s * .22 * op, tw = lerp(.0, up ? .42 : .30, op) + s.sweep * .5 * op;
-				f.arm.rotation.set(0, -f.s * tw, 0); f.turn.rotation.set(lerp(.04, up ? -.10 : .14, op), 0, -a); f.turn.scale.set(1, lerp(.42, 1, op) * Math.max(.01, grow), 1); f.m.visible = grow > .01;
-				f.fl.visible = thr > .02 && op > .2; f.fl.material = flameMat(yl); f.fl.scale.set(-(.25 + thr * 1.1), 1, Math.max(.01, thr * op));
+				f.arm.rotation.set(0, -f.s * tw, 0); f.turn.rotation.set(lerp(.04, up ? -.10 : .14, op), 0, -a); f.turn.scale.set(1, lerp(.42, 1, op) * Math.max(.01, grow) * (tr === 2 ? .72 : tr === 3 ? .88 : 1), 1); f.m.visible = grow > .01 && !(tr === 2 && f.k); // 정전기 has only two
+				f.fl.visible = thr > .02 && op > .2 && f.m.visible; f.fl.material = flameMat(yl); f.fl.scale.set(-(.25 + thr * 1.1), 1, Math.max(.01, thr * op));
 			}
 		},
 		// a hole where it was hit: p in the world, or nothing for a random place on the front

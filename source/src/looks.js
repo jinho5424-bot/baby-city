@@ -79,7 +79,7 @@ const patch = U => s => {
 					if (k > -.02) pHot = (1. - smoothstep(0., .05, abs(k))) * (.25 + 3. * step(.78, nH(floor(vNano * 330.) + floor(uNano.z * 18.))));
 					if (k > 0.) { pNano = 1.;
 						vec3 g = vNano * 520.; float weave = .6 + .4 * sin(g.x + g.y) * sin(g.y - g.x + g.z), v = max(0., nVein(vNano + .7)), run = pow(max(0., .5 + .5 * sin(d * 15. - uNano.z * (3. + 6. * uNano.y) + nN(vNano * 6.) * 4.)), 3.);
-						diffuseColor.rgb = vec3(.022, .021, .027) * mix(1., weave, pNear); pNanoE = vec3(1.35, .42, 3.2) * v * (.05 + run * (.2 + 1.4 * uNano.y)) + vec3(1., .85, 1.) * pow(v, 6.) * run * uNano.y; if (uNano.w > 0.) { float y_ = smoothstep(0., .08, uNano.w - d); pNanoE = yel(pNanoE, y_) * (1. + .5 * y_); } }
+						diffuseColor.rgb = vec3(.022, .021, .027) * mix(1., weave, pNear); pNanoE = vec3(1.35, .42, 3.2) * v * (.05 + run * (.2 + 1.4 * uNano.y)) + vec3(1., .85, 1.) * pow(v, 6.) * run * uNano.y; if (uNano.w < -1.) pNanoE = yel(pNanoE, -uNano.w); if (uNano.w > 0.) { float y_ = smoothstep(0., .08, uNano.w - d); pNanoE = yel(pNanoE, y_) * (1. + .5 * y_); } }
 				}
 				pFoldH = pFold(vBodyQ, pMap.r, pMap.b, pSeam) * pNear * (1. - uSuit) * (1. - pNano); diffuseColor.rgb *= 1. - .3 * pSeam * pNear * (1. - uSuit) * (1. - pNano) + .06 * clamp(pFoldH, -1., 1.); // seams sit in shadow, fold tops catch a little more
 			#endif

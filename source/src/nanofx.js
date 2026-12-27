@@ -10,7 +10,7 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b
 const LIGHT = { transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
 
 // the colour of what is made next: 0 violet, 1 the yellow of the killing mode. Every effect keeps the colour it was made with
-let TINT = 0; export const paint = v => { TINT = v ? 1 : 0; };
+let TINT = 0; export const paint = v => { TINT = +v || 0; };
 const yelU = () => ({ value: TINT }), Y = f => { const i = f.lastIndexOf('}'); return `uniform float uYel; ${YEL_GLSL} ${f.slice(0, i)} gl_FragColor.rgb = yel(gl_FragColor.rgb, uYel); }`; };
 
 // ================================================================ lightning: ribbons that always face the camera, one draw call
@@ -20,7 +20,7 @@ export function createArcs(scene, N) {
 	const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ ...LIGHT, uniforms: { uT },
 		vertexShader: `attribute vec4 aA, aB; attribute vec3 aC; uniform float uT; varying vec2 vQ; varying float vK, vY;
 			float h(float n) { return fract(sin(n * 91.7) * 43758.5); }
-			void main() { vY = step(99., aB.w); float t = (uT - aC.x) / aC.y; if (t < 0. || t >= 1.) { gl_Position = vec4(0., 0., 2., 1.); return; }
+			void main() { vY = floor(aB.w / 100. + .001); float t = (uT - aC.x) / aC.y; if (t < 0. || t >= 1.) { gl_Position = vec4(0., 0., 2., 1.); return; }
 				vec3 a = (viewMatrix * vec4(aA.xyz, 1.)).xyz, b = (viewMatrix * vec4(aB.xyz, 1.)).xyz, d = b - a; vec3 s = cross(d, mix(a, b, .5)); s = length(s) > 1e-6 ? normalize(s) : vec3(1., 0., 0.);
 				vec3 p = mix(a, b, position.y); float w = max(aA.w * 6., -p.z * .0042); p += s * position.x * w + normalize(d + 1e-5) * (position.y - .5) * w * .25;
 				vQ = position.xy; vK = aC.z * (1. - t) * (.45 + .55 * step(.35, h(aB.w + floor(uT * 34.)))) * min(1., aA.w * 6. / w + .25); gl_Position = projectionMatrix * vec4(p, 1.); }`,
@@ -135,7 +135,7 @@ function droneGeo() { // z ahead: a flat splinter with a slit of light and two b
 }
 const CELLS = []; for (let q = -2; q <= 2; q++) for (let r = -2; r <= 2; r++) if (Math.abs(q + r) <= 2) { const x = .268 * (q + r / 2), y = .232 * r; CELLS.push([x, y, Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r))]); }
 export function createKit(scene, arcs, mobile) {
-	const mat = gear(), gold = { m: null }, mats = v => v ? gold.m ||= gear(true) : mat, once = {}, geo = (k, f) => once[k] ||= f(), M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new V3(), p = new V3();
+	const mat = gear(), metals = [mat], mats = v => metals[+v || 0] ||= gear(+v || 0), once = {}, geo = (k, f) => once[k] ||= f(), M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new V3(), p = new V3();
 	const mesh = (k, f) => { const o = new THREE.Mesh(geo(k, f), mats(TINT)); o.castShadow = true; o.frustumCulled = false; o.userData.skip = true; o.visible = false; scene.add(o); return o; };
 	const veil = new THREE.ShaderMaterial({ ...LIGHT, uniforms: { uYel: yelU(), uT: { value: 0 } }, vertexShader: 'varying vec2 vQ; varying float vI; void main() { vQ = position.xy / .106; vI = instanceMatrix[0].x; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.); }', fragmentShader: Y('uniform float uT; varying vec2 vQ; varying float vI; void main() { float r = length(vQ), k = .05 + .32 * pow(r, 5.) + .05 * sin(vQ.y * 40. - uT * 9.); gl_FragColor = vec4(vec3(.36, .12, 1.) * k * vI, 0.); }') });
 	const ringG = new THREE.PlaneGeometry(2, 2), rings = Array.from({ length: 6 }, () => { const o = new THREE.Mesh(ringG, new THREE.ShaderMaterial({ ...LIGHT, uniforms: { uYel: yelU(), uK: { value: 1 }, uB: { value: 1 } }, vertexShader: 'varying vec2 vQ; void main() { vQ = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: Y('uniform float uK, uB; varying vec2 vQ; void main() { float r = length(vQ), a = atan(vQ.y, vQ.x), j = sin(a * 9. + uK * 8.) * sin(a * 23. - uK * 14.) * .03, w = .03 + .09 * uK, x = (r - .84 + j) / w, k = exp(-x * x) + exp(-x * x * 16.) * 1.6 + .13 * smoothstep(.2, .84, r) * step(r, .84); gl_FragColor = vec4(vec3(.40, .15, 1.) * k * (1. - uK) * uB * 2.2 * step(r, 1.), 0.); }') })); o.frustumCulled = false; o.visible = false; o.renderOrder = 6; o.userData.skip = true; scene.add(o); return { o, t: 9, life: 1, r: 1 }; });

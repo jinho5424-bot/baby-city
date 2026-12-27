@@ -97,7 +97,7 @@ export function createBoss(c) {
 	}
 	// from every weapon of this player
 	function hurt(f, dmg) {
-		if (!R || f.dead || !(dmg > 0)) return; const s = c.suit(); if (!s.on) dmg *= D().help; game.hitMark = .15; if (f === body && !(R.open > 0)) shutHint(); R.dealt = (R.dealt || 0) + dmg;
+		if (!R || f.dead || !(dmg > 0)) return; const s = c.suit(); dmg *= 1 + (D().help - 1) * (s.on ? s.help ?? 0 : 1); game.hitMark = .15; if (f === body && !(R.open > 0)) shutHint(); R.dealt = (R.dealt || 0) + dmg;
 		if (mine()) apply(f.part, dmg, myId()); else hits.set(f.part, (hits.get(f.part) || 0) + dmg);
 	}
 	function shutHint() { if (time - (R.clang || 0) > .18) { R.clang = time; c.tone(520 + R0() * 200, .06, 'triangle', .05); } if (time - said > 14) { said = time; c.toast(`장갑이 막아요 · ${K().hint}`); c.tell('raidshut', [`장갑이 너무 두꺼워요. 빛나는 ${josa(K().node, '을', '를')} 노리세요.`]); } }
@@ -153,7 +153,7 @@ export function createBoss(c) {
 
 	// ---------------------------------------------------------------- hurting the player here. Every game looks only after its own
 	function sting(d, from = null, knock = 0) {
-		const p = P(); if (!R || p.dead || game.inside) return; const s = c.suit(); c.hurt(d * D().hit * (s.on ? D().suit * (s.kill ? KILLING : 1) : 1), false, from); if (knock && !s.on) c.knock(knock);
+		const p = P(); if (!R || p.dead || game.inside) return; const s = c.suit(); c.hurt(d * D().hit * (s.on ? 1 + (D().suit * (s.kill ? KILLING : 1) - 1) * (s.take ?? 1) : 1), false, from); if (knock && !s.on) c.knock(knock);
 	}
 	const chest = () => { const p = at(); return new V3(p.x, p.y + 1, p.z); };
 	function bang(p, r, big) { // the full fireball only so often: many at once would stop a phone, and flicker

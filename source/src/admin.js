@@ -4,6 +4,7 @@
 import { CRAFT } from './craft.js';
 import { SUITS } from './custom.js';
 import { AIDE } from './bronte.js';
+import { TIERS, CLOUD } from './suits.js';
 import { NAME as NANO_NAME, ID as NANO, GRAIN } from './nanosuit.js';
 import { MILITARY, PAINTS as AIR_PAINTS, upgradesFor } from './military.js';
 import { FISH, RODS } from './fishing.js';
@@ -144,6 +145,7 @@ export function createAdmin(c) {
 			if (sup()) c.WEAPONS.forEach((w, i) => { if (w.dev) btn(w.name, () => { S.weapons[i] = true; gunFull(i); c.selectWeapon(i); toast(`${w.name} 장착`); }, { close: true, on: me().weapon === i, sub: w.desc }); });
 			if (sup()) tog('devJet', '제트팩', '점프 키를 누르고 있으면 날아요');
 			if (sup()) { sec('🦸 코스튬', '어떤 캐릭터에도 입을 수 있어요. 옷가게에서도 갈아입을 수 있어요.'); for (const [k, n, , , ev] of SUITS) if (!ev) btn(n, () => { S.devSuit = S.devSuit === k ? null : k; save(); }, { on: S.devSuit === k }); }
+			sec(`⚡ ${TIERS[CLOUD].name} (베타)`, '관리자 전용 비행 슈트예요. 차에서 내려 밖에 있을 때 쓸 수 있어요. 조작은 폰의 ⚡ 앱에 있어요.'); btn(S.devSuit === CLOUD ? '벗기' : '입기', () => { S.devSuit = S.devSuit === CLOUD ? null : CLOUD; S.suitPick = CLOUD; save(); }, { on: S.devSuit === CLOUD });
 			if (sup()) {
 				sec(`⚡ ${NANO_NAME} (베타)`, '날아다니는 슈트예요. 차에서 내려 밖에 있을 때 쓸 수 있어요. 조작은 폰 > 도구에 있어요.');
 				btn(S.devSuit === NANO ? '벗기' : '입기', () => { S.devSuit = S.devSuit === NANO ? null : NANO; save(); }, { on: S.devSuit === NANO });

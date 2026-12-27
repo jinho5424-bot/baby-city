@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import * as AS from './assets.js';
 import * as MD from './models.js';
 import * as CU from './custom.js';
+import { isSuit } from './suits.js';
 import { ID as NANO, NAME as NANO_NAME } from './nanosuit.js';
 import { assetUrl } from './offline.js';
 import { season } from './xmaskit.js';
@@ -12,7 +13,7 @@ const SW = {
 	top: ['#e9e6df', '#1f2328', '#b8393a', '#2f6fa8', '#3f8a5a', '#e3b23c', '#644c82', '#e07aa8'], bottom: ['#252c39', '#414e60', '#c8b48a', '#1b1b1b', '#5a6b4a', '#7a3030', '#e9e6df'], shoes: ['#f2f2f2', '#1b1715', '#b83030', '#2f6fa8', '#5a2e1a', '#e3b23c'],
 	hair: ['#1c1a1e', '#55352c', '#92513a', '#d8b25c', '#c6c5c3', '#e07aa8', '#3a6fd8', '#4aa86a'], skin: ['#dcae90', '#c89270', '#b07a55', '#8a5a3a', '#65402a', '#45291a'], glow: ['#00e5ff', '#ff2bd6', '#39ff5a', '#ffd000', '#ff3b2f', '#7a5cff', '#ffffff'],
 };
-const TABS = [['who', '캐릭터'], ['color', '색'], ['body', '체형'], ['face', '얼굴'], ['worn', '액세서리'], ['glow', '✨ 관리자']];
+const TABS = [['who', '캐릭터'], ['color', '색'], ['body', '체형'], ['face', '얼굴'], ['worn', '액세서리'], ['suit', '⚡ 비행 슈트'], ['glow', '✨ 관리자']];
 
 const RAID = { fort: '철옹을', tide: '너울을', wyrm: '이무쇠를', bell: '종지기를', midnight: '자정을' }; // the costumes of the raid bosses (boss.js)
 const OWN_COL = { crown: '#e8c050', aviator: '#e8c050', studs: '#e8c050', bonnet: '#f2b9cf', horns: '#b3121a', halo: '#ffe08a', bottle: '#e8b22a', heart: '#d83a60', star: '#e8b22a', santa: '#b3121a', antler: '#7a4e2c', tree: '#e8c050' }; // what a thing looks best in at first
@@ -20,14 +21,14 @@ export function createFitting(c) { // c: { S, $, save, toast, renderer, scene, p
 	const { S } = c;
 	let tab = 'who', view = null, box = null, wanted = -1, turn = .3, close = false, stopSave = 0;
 	const body = () => S.avatar ?? 0, look = () => { const L = (S.looks ||= {})[body()] ||= {}; L.c ||= {}; L.s ||= {}; L.w ||= {}; return L; };
-	const sup = () => !!(S.admin && S.superDev), own_ = k => k === 'santa' ? !!S.xmas?.won : RAID[k] ? k === 'fort' && !!S.boss?.suit || !!S.boss?.suits?.[k] : c.has(k), free = k => k === 'tree' ? !!S.xmas?.all : c.has(k), worn1 = () => sup() && S.devSuit === NANO ? null /* metal of its own, not a costume */ : sup() && S.devSuit || S.eventSuit && own_(S.eventSuit) && S.eventSuit || null, code = () => CU.encode(S.looks?.[body()], sup() ? S.glow : null, worn1());
+	const sup = () => !!(S.admin && S.superDev), own_ = k => k === 'santa' ? !!S.xmas?.won : RAID[k] ? k === 'fort' && !!S.boss?.suit || !!S.boss?.suits?.[k] : c.has(k), free = k => k === 'tree' ? !!S.xmas?.all : c.has(k), worn1 = () => c.suits?.().some(q => q.on) ? null /* metal of its own, not a costume */ : sup() && !isSuit(S.devSuit) && S.devSuit || S.eventSuit && own_(S.eventSuit) && S.eventSuit || null, code = () => CU.encode(S.looks?.[body()], sup() ? S.glow : null, worn1());
 	let sent = '', dirty = true, worn_ = null; const text = () => { if (dirty || worn_ !== worn1()) { sent = code(); dirty = false; worn_ = worn1(); } return sent; };
 	const changed = () => { dirty = true; clearTimeout(stopSave); stopSave = setTimeout(c.save, 300); };
 	const el = (t, cls, html, up) => { const e = document.createElement(t); if (cls) e.className = cls; if (html != null) e.innerHTML = html; up?.append(e); return e; };
 
 	function open(list) {
 		dirty = true;
-		c.$('shopTitle').textContent = '옷가게 · 내 마음대로 꾸미기'; c.$('shopSub').textContent = '캐릭터마다 따로 꾸밀 수 있고, 저절로 저장돼요. 모두 무료예요.';
+		c.$('shopTitle').textContent = '옷가게 · 내 마음대로 꾸미기'; c.$('shopSub').textContent = '캐릭터마다 따로 꾸밀 수 있고, 저절로 저장돼요. 꾸미기는 모두 무료예요.';
 		const root = el('div', 'fit', null, list), left = el('div', 'fitL', null, root); box = el('div', 'fitR', null, root);
 		view = el('canvas', '', null, left); const row = el('div', 'fitB', null, left);
 		const zoom = el('button', '', '', row), z = () => { zoom.textContent = close ? '🧍 전신' : '🔍 얼굴'; }; z(); zoom.onclick = () => { close = !close; z(); };
@@ -41,7 +42,7 @@ export function createFitting(c) { // c: { S, $, save, toast, renderer, scene, p
 		const top = box.scrollTop, same = box.dataset.tab === tab; box.replaceChildren(); box.dataset.tab = tab;
 		const bar = el('div', 'fitT', null, box); if (tab === 'glow' && !sup()) tab = 'who';
 		for (const [k, t] of TABS) if (k !== 'glow' || sup()) { const b = el('button', k === tab ? 'on' : '', t, bar); b.onclick = () => { tab = k; if (k === 'face' && !close) c.$('shopList').querySelector('.fitB button').click(); draw_(); }; }
-		({ who, color, body: () => sliders(CU.SHAPES.slice(0, CU.SHAPE_BODY)), face: () => sliders(CU.SHAPES.slice(CU.SHAPE_BODY)), worn, glow })[tab]();
+		({ who, color, body: () => sliders(CU.SHAPES.slice(0, CU.SHAPE_BODY)), face: () => sliders(CU.SHAPES.slice(CU.SHAPE_BODY)), worn, suit: suits, glow })[tab]();
 		if (same) box.scrollTop = top;
 	}
 	// a row of colours: "original", swatches, and any colour from the picker
@@ -90,6 +91,10 @@ export function createFitting(c) { // c: { S, $, save, toast, renderer, scene, p
 			for (const [id, name] of T) { const got = free(id); el('button', now?.[0] === id ? 'on' : '', got ? name : `🔒 ${name}`, r).onclick = () => { if (!got) { c.toast(`🔒 ${name} · ${id === 'tree' ? '크리스마스 선물 상자 30개를 모두 찾으면' : c.how(id)} 받아요`); return; } look().w[k] = [id, OWN_COL[id] || (OWN_COL[now?.[0]] ? d : now?.[1] || d)]; changed(); draw_(); }; }
 			if (now) colours('', now[1], ['#16171a', '#e9e6df', '#b03030', '#24324a', '#3f8a5a', '#e8c050', '#e07aa8'], v => { look().w[k] = [now[0], v]; }, false);
 		}
+	}
+	function suits() {
+		el('p', 'fitN', '입으면 하늘을 날고 번개를 쏠 수 있어요. 차에서 내려 밖에 있을 때 써요.', box);
+		for (const q of c.suits()) { el('div', 'shopHead', `⚡ ${q.name}`, box); el('p', 'fitN', q.have ? '가지고 있어요. 폰의 ⚡ 앱이나 U 키로도 입고 벗어요.' : q.note, box); const r = el('div', 'fitP', null, box); el('button', q.on ? 'on' : '', q.have ? q.on ? '벗기' : '입기' : `${c.money(q.price)}에 사기`, r).onclick = () => { if (q.have) c.wearSuit(q.id); else c.buySuit(q.id); dirty = true; draw_(); }; }
 	}
 	function glow() {
 		const G = (S.glow ||= { on: false, mode: 'steady', color: '#00e5ff' });
