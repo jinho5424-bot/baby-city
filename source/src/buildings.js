@@ -12,6 +12,7 @@ import { PIECES_UP, TRADES_UP } from './upstairs.js';
 import { CX, FURN } from './home.js';
 import { kit, mat, box, slab, cyl, turned, place, have, need, tidy, free, openSurfaces, wallMat, wallGeo, boxUV, curtain } from './roomkit.js';
 import { PIECES as REAL, pieceKit, ready, modelsOf } from './pieces.js';
+import { vaultOf } from './vault.js';
 import { STYLE, EDGE, ITEMS, FEW, BACK, BESIDE, styleModels, lampsOf, fittings, shell, trim, decorate, fixtures, dressWindow } from './interior.js';
 import { columnsIn, hall, lampsAt } from './bankhall.js';
 import { SHOW, AISLES, show, row, photo, books, lying } from './goods.js';
@@ -56,6 +57,7 @@ const TRADES = {
 	gym: S_('rug', '#5a5f66', ['bench', 'bench', 'plant', 'bench']),
 	bank: S_('tile', '#efe5d0', ['sofa', 'plant', 'desk', 'plant'], 'bank', { h: 6.6, grand: 1, floorColor: 0xf6ecda }),
 	broker: S_('tile', '#dfe3e8', ['desk', 'plant', 'desk'], 'stock'),
+	gem: S_('tile', '#e9dfd0', ['gemcase', 'plant', 'gemcase']),
 	medical: S_('tile', '#e8f0f0', ['hospitalbed', 'plant', 'hospitalbed', 'chair'], 'medical'),
 	hotel: S_('tile', '#d9c6a0', ['sofa', 'plant', 'coffee', 'chair'], 'hotel'),
 	guns: S_('wood', '#5b5a54', ['shelf', 'crates', 'goods'], 'guns'),
@@ -79,7 +81,7 @@ for (const n in TRADES) Object.assign(TRADES[n], STYLE[n], ITEMS[n] && !TRADES[n
 const modelsFor = R => [...modelsOf([...R.items || [], ...R.edge || [], ...R.cells || [], R.hall, R.back, R.beside].filter(Boolean)), ...styleModels(R)];
 const BY_NAME = {
 	retail: ['PX', '구멍가게', '기념품', '치즈 가게', '편의점', '마트', 'MARKET', '백화점'], cafe: ['전통 찻집', '한옥 카페', '궁궐 찻집', '카페', '빵집'], food: ['병영식당', '한정식', '레스토랑', '스시', '핫도그', '치킨집', '피자', '버거', '국밥집', '중국집', '분식', '횟집', '고깃집', '수산시장'],
-	clothes: ['옷가게', '의류'], barber: ['BARBER', '미용실'], play: ['오락실', '볼링장'], pool: ['당구장'], club: ['노래방', '클럽', '카지노'], pc: ['PC방'], gym: ['헬스장'], bank: ['은행'], broker: ['증권사'],
+	clothes: ['옷가게', '의류'], barber: ['BARBER', '미용실'], play: ['오락실', '볼링장'], pool: ['당구장'], club: ['노래방', '클럽', '카지노'], pc: ['PC방'], gym: ['헬스장'], bank: ['은행'], broker: ['증권사'], gem: ['보석상'],
 	medical: ['의무대', '피부과', 'HARBOR HOSPITAL', 'CLINIC', '약국'], hotel: ['모텔', '그랜드 호텔', '하버 호텔', '오션 호텔', '호텔 로비'], guns: ['HARBOR RANGE'], dealer: ['HARBOR MOTORS'], workshop: ['레이싱 센터', 'AUTO SERVICE', '정비창', '선박 정비소', 'PARTS', '제철소'],
 	depot: ['WAREHOUSE', 'DEPOT', '공장', '물류센터'], office: ['사령부', '마을회관', '관제소', '항만 사무소', '산림 관리소', '응애대학교 본관', '경찰서', '소방서', '우체국', '구청'], library: ['도서관', '서점'], gallery: ['응애궁 정전', '응애궁 침전', '미술관'], cinema: ['극장', '영화관'], school: ['응애 고등학교'],
 };
@@ -101,7 +103,7 @@ export function createBuildings(ctx, home) {
 		const floors = plan(b), N = floors.length; n0 = clamp(n0, 1, N);
 		const seed = seedOf(b, n0), up = n0 > 1, spec = floors[n0 - 1];
 		const kind = up ? (spec.piano ? 'music' : spec.kind) : trade(b), R = TRADES[kind], along = b.front < 2, slim = b.upper && n0 > b.upper.from ? b.upper.inset * 2 : 0;
-		const w = clamp((along ? b.x1 - b.x0 : b.z1 - b.z0) - .8 - slim, 7, R.grand ? 28 : 20), d = clamp((along ? b.z1 - b.z0 : b.x1 - b.x0) - .8 - slim, 7, R.grand ? 20 : 14), h = R.h || 3.2;
+		const w = clamp((along ? b.x1 - b.x0 : b.z1 - b.z0) - .8 - slim, 7, R.grand ? 28 : 20), d = clamp((along ? b.z1 - b.z0 : b.x1 - b.x0) - .8 - slim, 7, R.grand ? 20 : 14), h = !up && vaultOf(b) ? Math.max(R.h || 0, 4.4) : R.h || 3.2;
 		const g = new THREE.Group(), k = kit(), solids = [], objs = [], own = [];
 		room = { b, kind, R, w, d, h, group: g, objs, own, cars: [], people: [], staff: null, n: n0, N, stair: { x: CX + w / 2 - 1.2, z: d / 2 }, lift: N > 3 ? { x: CX + w / 2 - 2.75, z: d / 2 } : null, counter: null, stale: true };
 		openSurfaces();
@@ -150,7 +152,7 @@ export function createBuildings(ctx, home) {
 			room.staff = person(cxx, cz + .75, Math.PI, seed); if (R.grand) for (const s of ctx.isMobile ? [1] : [-1, 1]) person(cxx + s * cw / tills, cz + .75, Math.PI, seed + s * 7 + 50);
 			later.push(() => { if (R.back && DEF[R.back].w <= cw + .5) { const f = DEF[R.back]; put(R.back, -w / 2 + .06 + Math.max(f.w, cw) / 2, d / 2 - f.d / 2 - .02, 2, seed); } if (R.beside) { const f = DEF[R.beside], x = cxx + cw / 2 + f.w / 2 + .04; if (x + f.w / 2 < (up ? sx - (room.lift ? 2.5 : .8) : -.85)) { put(R.beside, x, cz, 2); taken.push([x - f.w / 2, cz - 1.2, x + f.w / 2, d / 2]); } } });
 		}
-		if (kind === 'bank' && !up && ctx.vault) room.vault = ctx.vault.build(b, { k, g, w, d, h, cx: CX, solids, taken });
+		if (!up && ctx.vault && vaultOf(b)) room.vault = ctx.vault.build(b, { k, g, w, d, h, cx: CX, solids, taken });
 		if (R.grand) columnsIn(room, { k, w, d, h, cx: CX, solids, taken });
 		// furniture is collected here and built at the end: single pieces melt into one mesh per material, more copies are instanced
 		const used = {}, full = t => (used[t] || 0) >= (R.nobody && !['shelf', 'plant', 'chair', 'hay'].includes(t) ? 1 : FEW[t] ?? 99); // a home has one of most things

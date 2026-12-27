@@ -118,7 +118,7 @@ def run(name):
                 best[k] = q
         return best, e
     rng = np.random.default_rng(1); D = unit(rng.normal(size=(24, 3)))
-    HI, eh = level(30000, 2600, .001); MID, em = level(10500, 900, .003)
+    HI, eh = level(getattr(c, 'hi', 30000), 2600, .001); MID, em = level(getattr(c, 'mid', 10500), 900, .003)
     T = np.vstack([m[0][m[3]].reshape(-1, 3) for k, m in MID.items() if k[0] in ('body', 'door') and k[1] in ('trim', 'paint')]); bvh = BVHTree.FromPolygons(T.tolist(), np.arange(len(T)).reshape(-1, 3).tolist())
     def write(L, g, glb):
         for (nd, k), (P, N, S, F) in L.items():

@@ -45,7 +45,7 @@ export function createNetPlay(c) {
 		c.toast(`${r.name}님에게 크루 초대를 보냈습니다`);
 	}
 	function showInvite(m) {
-		st.invite = m;
+		st.invite = m; delete $('netInvite').dataset.job;
 		$('netInvite').hidden = false;
 		$('netInviteText').textContent = `${m.n}님이 크루 [${m.cname}]에 초대했습니다 (K)`; render();
 		c.sfx?.(990);
@@ -266,6 +266,9 @@ export function createNetPlay(c) {
 			h += '<h3>👑 접속자 관리 (관리자)</h3><div class="list">' + (rem.length ? rem.map(r => `<div class="row"><span>${esc(r.name)} <small class="dim">#${esc(r.id.slice(0, 4))}</small></span>${r.s?.ad ? '<small class="dim">관리자</small>' : !online.canBan(r) ? '<small class="dim">구버전 접속</small>' : st.banAsk === r.id ? `<span><button class="btn sm" style="background:#d33;color:#fff" data-a="banyes" data-id="${esc(r.id)}">정말 밴</button> <button class="btn ghost sm" data-a="banno">취소</button></span>` : `<button class="btn ghost sm" data-a="ban" data-id="${esc(r.id)}">🚫 밴</button>`}</div>`).join('') : '<p class="dim">다른 접속자가 없어요</p>') + '</div>';
 			if (bn.length) h += '<p class="dim">밴 목록</p><div class="list">' + bn.map(b => `<div class="row"><span>🚫 ${esc(b.name)}</span><button class="btn ghost sm" data-a="unban" data-id="${esc(b.pid)}">해제</button></div>`).join('') + '</div>';
 		}
+		const jobs = c.jobs(); h += '<h3>🕵️ 의뢰 같이 하기 (크루)</h3>';
+		if (jobs?.line()) h += `<div class="row"><span>${esc(jobs.line())}</span><button class="btn ghost sm" data-a="jobout">나가기</button></div>`;
+		else { const L = jobs?.asks() || []; h += L.length ? L.map(a => `<div class="row"><span>${esc(a.text)}</span><button class="btn sm" data-a="jobin" data-id="${esc(a.jid)}">참가</button></div>`).join('') : '<p class="dim">뒷골목 브로커에게 의뢰를 받거나 은행 금고를 뚫으면 같은 서버의 크루원에게 알림이 가요. 같이 하면 한 명마다 보수가 25%씩 늘고, 별도 함께 받아요.</p>'; }
 		h += '<h3>🤝 협동 미션 (크루)</h3>';
 		if (st.coop) { const d = COOP[st.coop.kind]; h += `<p>${d.name} 진행 중 · ${Math.min(st.coop.n, d.count)} / ${d.count} <button class="btn ghost sm" data-a="endcoop">포기</button></p>`; }
 		else for (const [k, d] of Object.entries(COOP)) h += `<div class="row"><span>${d.name} <small class="dim">${d.desc}</small></span><button class="btn ghost sm" data-a="coop" data-id="${k}" ${S.crew ? '' : 'disabled'}>${c.fmt(d.reward)}</button></div>`;
@@ -296,6 +299,8 @@ export function createNetPlay(c) {
 		else if (a === 'leavecrew') leaveCrew();
 		else if (a === 'inv') invite(id);
 		else if (a === 'invyes' || a === 'invno') answerInvite(a === 'invyes');
+		else if (a === 'jobin') { c.jobs().answer(id, true); c.close(); }
+		else if (a === 'jobout') c.jobs().leave();
 		else if (a === 'coop') { startCoop(id); c.close(); }
 		else if (a === 'endcoop') endCoop(false, '포기했습니다');
 		else if (a === 'ropen') { openRace(); c.close(); }
@@ -307,8 +312,8 @@ export function createNetPlay(c) {
 		else if (a === 'unban') { if (online.unban(id)) c.toast('밴을 해제했습니다'); }
 		render();
 	});
-	$('netInviteYes').onclick = () => answerInvite(true);
-	$('netInviteNo').onclick = () => answerInvite(false);
+	$('netInviteYes').onclick = () => c.jobAnswer(true) || answerInvite(true);
+	$('netInviteNo').onclick = () => c.jobAnswer(false) || answerInvite(false);
 
 	return {
 		onEvent, update, render, onGangKill, sameCrew,

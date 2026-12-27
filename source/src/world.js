@@ -386,6 +386,7 @@ export async function buildWorld(scene, env) {
 		const cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2, [x, z, nx, nz] = [[cx, r.z1, 0, 1], [cx, r.z0, 0, -1], [r.x1, cz, 1, 0], [r.x0, cz, -1, 0]][r.front];
 		r.door = new THREE.Vector3(x + nx * 1.3, 0, z + nz * 1.3); r.yaw = Math.atan2(nx, nz);
 		if (r.name === '은행') { const at = districtName(cx, cz); r.title = at === '금융 타운' && r.front === 1 ? '응애 중앙은행' : `응애은행 ${at.replace(/ /g, '')}점`; } // no two banks have the same name
+		if (r.name === '보석상') r.title = '응애 보석상'; else if (r.name === '증권사') { const at = '응애증권 ' + districtName(cx, cz).replace(/ /g, ''), n = world.buildings.filter(b => b.name === '증권사' && b.title.startsWith(at)).length; r.title = at + (n ? ` ${n + 1}호점` : '점'); }
 		world.buildings.push(r); if (CLOTHES_SHOPS.includes(r.name)) world.clothesShops.push(r.door); return r;
 	}
 	const signs = [];
