@@ -145,7 +145,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.92.0 「내 맘대로 저축」';
+const GAME_VERSION = 'v2.94.0 「내 맘대로 저축」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -3151,7 +3151,7 @@ function vestShelf(list) {
 }
 
 // ================================================================ underworld jobs & real estate
-// Illegal side jobs pay $320,000 to $440,000 but bring the police. Houses can be bought at the realtor.
+// Illegal side jobs pay $160,000 to $220,000 but bring the police. Houses can be bought at the realtor.
 const HOUSES = [], GARAGES = [];
 function setupUnderworld() {
 	const harbor = world.lots.find(L => L.special === 'harbor');
@@ -3191,15 +3191,15 @@ function homesShop(list) {
 	}
 }
 const CRIMES = [
-	{ id: 'bank', title: '은행 금고 털기', pay: 400000, desc: '브로커가 고른 은행에 들어가 금고를 뚫고 아지트로 돌아오세요. 금고에서 챙긴 돈과 금괴도 모두 내 것. 수배 4성.', stars: 4 },
-	{ id: 'jewel', title: '보석상 털기', pay: 360000, desc: '보석상에서 10초 동안 진열장을 털고 아지트로 돌아오세요. 수배 3성.', stars: 3 },
-	{ id: 'smuggle', title: '밀수품 운반', pay: 400000, desc: '항구 창고의 밀수품을 차에 싣고 제한 시간 안에 접선 장소로 옮기세요. 도중에 수배 2성.', stars: 2 },
-	{ id: 'carjack', title: '고급차 탈취 납품', pay: 320000, desc: '아무 차나 훔쳐서 부서지지 않게 지정된 창고까지 몰고 가세요. 수배 1성.', stars: 1 },
-	{ id: 'armored', title: '현금 수송차 습격', pay: 440000, desc: '현금 수송차를 박살내고(폭파) 흩어진 돈가방을 주워 아지트로 돌아오세요. 수배 4성.', stars: 4 },
+	{ id: 'bank', title: '은행 금고 털기', pay: 200000, desc: '브로커가 고른 은행에 들어가 금고를 뚫고 아지트로 돌아오세요. 금고에서 챙긴 돈과 금괴도 모두 내 것. 수배 4성.', stars: 4 },
+	{ id: 'jewel', title: '보석상 털기', pay: 180000, desc: '보석상에서 10초 동안 진열장을 털고 아지트로 돌아오세요. 수배 3성.', stars: 3 },
+	{ id: 'smuggle', title: '밀수품 운반', pay: 200000, desc: '항구 창고의 밀수품을 차에 싣고 제한 시간 안에 접선 장소로 옮기세요. 도중에 수배 2성.', stars: 2 },
+	{ id: 'carjack', title: '고급차 탈취 납품', pay: 160000, desc: '아무 차나 훔쳐서 부서지지 않게 지정된 창고까지 몰고 가세요. 수배 1성.', stars: 1 },
+	{ id: 'armored', title: '현금 수송차 습격', pay: 220000, desc: '현금 수송차를 박살내고(폭파) 흩어진 돈가방을 주워 아지트로 돌아오세요. 수배 4성.', stars: 4 },
 ];
 function crimeShop(list) {
 	$('shopTitle').textContent = '뒷골목 브로커'; $('shopSub').textContent = '한 번에 큰돈. 대신 경찰이 쫓아옵니다. 죽으면 의뢰는 실패합니다.';
-	{ const b = document.createElement('button'); b.className = 'item'; b.innerHTML = `<span class="sw" style="background:#ffd23a"></span><span class="d"><strong>💼 대형 강도 계획 · 응애 중앙은행</strong><small>준비 3단계 후 본 작전 · 수배 5성</small></span><em>${fmt(3000000)}</em>`; b.onclick = () => openShop('plan'); list.append(b); }
+	{ const b = document.createElement('button'); b.className = 'item'; b.innerHTML = `<span class="sw" style="background:#ffd23a"></span><span class="d"><strong>💼 대형 강도 계획 · 응애 중앙은행</strong><small>준비 3단계 후 본 작전 · 수배 5성</small></span><em>${fmt(fun?.bigJob().pay || 0)}</em>`; b.onclick = () => openShop('plan'); list.append(b); }
 	for (const c of CRIMES) {
 		const b = document.createElement('button'); b.className = 'item';
 		b.innerHTML = `<span class="sw" style="background:#d23cff"></span><span class="d"><strong>${c.title}</strong><small>${c.desc}</small></span><em>${fmt(c.pay)}</em>`;

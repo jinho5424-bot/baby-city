@@ -95,7 +95,6 @@ const HALL = 1.08, GAP = 1.1; // corridor floors: half the width of the corridor
 export function createBuildings(ctx, home) {
 	const { game, S, pressed, toast, scene } = ctx;
 	let room = null, soon = null;
-	const SHUT = 1.66, TOP = 2.32; // the opening of the street door in the front wall
 
 	const enter = (b, fromRoof = false) => { ctx.doors?.drop(); build(b, fromRoof ? plan(b).length : 1, fromRoof ? 'stair' : 'door'); };
 	function goFloor(n, at) { const b = room.b; ctx.scene.remove(room.group); dispose(); build(b, n, at); }
@@ -121,18 +120,19 @@ export function createBuildings(ctx, home) {
 			for (const [a, c, W, H] of [[0, ph / 2, pw + .12, .06], [0, -ph / 2, pw + .12, .06], [-pw / 2, 0, .06, ph], [pw / 2, 0, .06, ph], [0, 0, .035, ph]]) k.add(FR, box(W, H, .08, .006), x + a, y + c, zf + .035);
 			k.add(R.dado?.[0] === 'wood' ? 'dark' : 'marble', box(pw + .2, .035, .13, .006), x, y - ph / 2 - .035, zf + .065); dressWindow(k, R, x, y, pw, ph, zf, n);
 		};
+		const big = R.grand && !up, SHUT = big ? 2.4 : 1.66, TOP = big ? 3.1 : 2.32, hw = big ? 1.18 : .8, lift = TOP - 2.32, BAR = big ? 'gold' : 'metal', POST = big ? 'gold' : 'black'; // the opening of the street door in the front wall; its leaves
 		if (R.grand) { for (const s of [-1, 1]) for (let x = 3, n = 0; x + 1 < w / 2; x += 3.2, n++) pane(s * x, 2.9, 1.8, 3.9, n); }
 		else for (const s of [-1, 1]) for (let x = 1.9, n = 0; x + .8 < w / 2; x += 1.9, n++) if (tallGlass) pane(s * x, 1.65, 1.78, 2.5, n); else pane(s * x, 1.65, 1.5, 1.6, n);
 		if (up) pane(0, 1.65, tallGlass ? 1.9 : 1.5, tallGlass ? 2.5 : 1.6, 1);
 		else { // glass double door with long handles, a mat inside
 			for (const s of [-1, 1]) {
-				dpanes.push(MD.xf(new THREE.PlaneGeometry(.7, 2), [s * .4, 1.12, zf + .03], [0, 0, 0])); k.add('black', box(.07, 2.3, .12, .008), s * .82, 1.15, zf + .06);
-				for (const [a, c, W, H] of [[0, 1.02, .76, .07], [0, -1.02, .76, .13], [-.36, 0, .055, 2.1], [.36, 0, .055, 2.1]]) kd.add('metal', box(W, H, .045, .006), s * .4 + a, 1.12 + c, zf + .05);
+				dpanes.push(MD.xf(new THREE.PlaneGeometry(hw - .1, 2 + lift), [s * hw / 2, 1.12 + lift / 2, zf + .03], [0, 0, 0])); k.add(POST, box(.07, 2.3 + lift, .12, .008), s * (hw + .02), 1.15 + lift / 2, zf + .06);
+				for (const [a, c, W, H] of [[0, 1.02 + lift / 2, hw - .04, .07], [0, -1.02 - lift / 2, hw - .04, .13], [.04 - hw / 2, 0, .055, 2.1 + lift], [hw / 2 - .04, 0, .055, 2.1 + lift]]) kd.add(BAR, box(W, H, .045, .006), s * hw / 2 + a, 1.12 + lift / 2 + c, zf + .05);
 				kd.add('chrome', cyl(.014, .014, .62, 12), s * .1, 1.1, zf + .13); for (const c of [-.24, .24]) kd.add('chrome', cyl(.008, .008, .06, 8), s * .1, 1.1 + c, zf + .1, Math.PI / 2);
-				kd.add('metal', box(.2, .07, .06, .01), s * .5, 2.12, zf + .1);
+				kd.add(BAR, box(.2, .07, .06, .01), s * .5, 2.12 + lift, zf + .1);
 			}
 			kd.add('black', slab(SHUT, TOP, .02), 0, TOP / 2, zf - .02);
-			k.add('black', box(1.71, .1, .12, .008), 0, 2.3, zf + .06).add('rubber', box(1.7, .014, 1.05, .006), 0, .008, zf + .72); for (let i = 0; i < 20; i++) k.add('leather', slab(1.6, .004, .022), 0, .016, zf + .24 + i * .05);
+			k.add(POST, box(hw * 2 + .11, .1, .12, .008), 0, 2.3 + lift, zf + .06).add('rubber', box(1.7, .014, 1.05, .006), 0, .008, zf + .72); for (let i = 0; i < 20; i++) k.add('leather', slab(1.6, .004, .022), 0, .016, zf + .24 + i * .05);
 		}
 		room.views = [...panes, ...dpanes].map(q => { q.computeBoundingBox(); const b = q.boundingBox; return [(b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, -d / 2 + .05, b.max.x - b.min.x, b.max.y - b.min.y]; }); const view = L => { const o = new THREE.Mesh(MD.merge(L), gm); o.position.x = CX; return o; }; if (panes.length) g.add(view(panes));
 		if (!up) { const q = room.shut = kd.build(); q.position.x = CX; q.children.forEach(o => { o.castShadow = false; }); const v = view(dpanes); v.position.x = 0; q.add(v); g.add(q); }
@@ -145,7 +145,7 @@ export function createBuildings(ctx, home) {
 			k.add('metal', box(.1, .26, .016, .004), lx - .77, 1.15, zb - .01); for (const y of [1.2, 1.1]) k.add('chrome', cyl(.022, .022, .008, 16), lx - .77, y, zb - .022, Math.PI / 2).add('lamp', cyl(.012, .012, .004, 12), lx - .77, y, zb - .027, Math.PI / 2);
 		}
 		const sign = (t, x, y, z, sw, bg, fg2, ry = Math.PI) => { const tx = T.signTexture(t, bg, fg2), m = new THREE.MeshStandardMaterial({ map: tx, emissiveMap: tx, emissive: 0xffffff, emissiveIntensity: .8, roughness: .5 }), o = new THREE.Mesh(new THREE.PlaneGeometry(sw, sw / 4), m); own.push(m); m.userData.tex = tx; o.position.set(CX + x, y, z); o.rotation.y = ry; g.add(o); };
-		sign(N === 1 ? '계단 · 옥상' : `계단 · ${n0}층`, sx, 2.45, d / 2 - .02, 1.4, '#0b3a1c', '#d8ffe4'); if (!up) sign('출구', 0, 2.55, -d / 2 + .02, .9, '#0b3a1c', '#d8ffe4', 0);
+		sign(N === 1 ? '계단 · 옥상' : `계단 · ${n0}층`, sx, 2.45, d / 2 - .02, 1.4, '#0b3a1c', '#d8ffe4'); if (!up) sign('출구', 0, 2.55 + lift, -d / 2 + .02, .9, '#0b3a1c', '#d8ffe4', 0);
 		yield; // counter with a member of staff behind it, back left
 		const later = [];
 		const taken = [[-.8, -d / 2, .8, d / 2 - 2.4], [0, d / 2 - 2.4, w / 2, d / 2], [-1.2, -d / 2, 1.2, -d / 2 + 1.8]]; if (R.noLane) taken.shift(); if (up) taken.pop();
@@ -235,7 +235,7 @@ export function createBuildings(ctx, home) {
 		const back = b.door.clone(); g.userData.indoor = true;
 		const spawn = at === 'stair' ? new V3(room.stair.x, 0, d / 2 - 1.1) : at === 'lift' && room.lift ? new V3(room.lift.x, 0, d / 2 - 1.1) : new V3(CX, 0, -d / 2 + 1.2);
 		return { kind: 'bldg', of: b, name: N > 1 ? `${b.title || b.name} ${n0}층${up ? ' · ' + spec.label : ''}` : b.name, back, backYaw: b.yaw, cx: CX, group: g, solids, h, spawn, yaw: at === 'door' ? 0 : Math.PI, light: { y: h - 1.3, z: 0, i: R.neon ? 7 + w * d * .05 : .01, color: R.neon ? 0xc79aff : R.cool ? 0xcfe6ff : R.dim ? 0xffc890 : 0xfff0dc, dist: 34 }, env: R.neon ? 1.5 : R.dim ? .7 : 1, hemi: R.neon ? 1.3 : R.dim ? .5 : 1.1, sun: false,
-			look: { w, d, h, floor: R.floor === 'rug' ? 0x5a6068 : R.floor === 'wood' ? 0x8a6848 : 0xb8b6b0, wall: wallC, ceil: R.ceilColor || 0xeae7e0, lamps, lampSize: R.ceil === 'raw' ? [.3, .3] : R.ceil === 'grid' ? [1.2, .6] : [.45, .45], glow: R.neon || R.dim ? 5 : 9, warm: R.cool ? 0xe4f0ff : R.ceil === 'grid' ? 0xfff6e8 : 0xffe6c4, windows: room.views, boxes: flat, key: R.neon ? .5 : R.dim ? .7 : 1 } };
+			look: { w, d, h, door: [SHUT / 2, TOP], floor: R.floor === 'rug' ? 0x5a6068 : R.floor === 'wood' ? 0x8a6848 : 0xb8b6b0, wall: wallC, ceil: R.ceilColor || 0xeae7e0, lamps, lampSize: R.ceil === 'raw' ? [.3, .3] : R.ceil === 'grid' ? [1.2, .6] : [.45, .45], glow: R.neon || R.dim ? 5 : 9, warm: R.cool ? 0xe4f0ff : R.ceil === 'grid' ? 0xfff6e8 : 0xffe6c4, windows: room.views, boxes: flat, key: R.neon ? .5 : R.dim ? .7 : 1 } };
 	}
 	// the counter: panelled front, a stone or wooden top, a till, a card reader and what this trade keeps by it
 	function counter(k, R, kind, x, z, w) {

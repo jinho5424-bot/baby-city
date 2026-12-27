@@ -4,8 +4,9 @@
 // Money and the mark that it was paid are saved together, so loading again cannot pay twice.
 import { BOTTLES } from './trophies.js';
 
-export const PAY = [300000, 600000, 1100000]; // easy, middle, hard
-export const STREAK = [1e6, 2e6, 3e6, 4e6, 5e6, 7e6, 10e6]; // for all three: first day, second day in a row ... seventh and every one after it
+export const PAY = [60000, 120000, 220000]; // easy, middle, hard
+export const STREAK = [2e5, 4e5, 6e5, 8e5, 1e6, 1e6, 1e6]; // for all three: first day, second day in a row ... seventh and every one after it
+const TOP = STREAK.indexOf(Math.max(...STREAK)) + 1; // the day from which the bonus grows no more
 const LEVEL = ['쉬움', '보통', '어려움'], TOWN = 19; // the first bottles lie in the old town, near the start
 
 const news = [];
@@ -38,7 +39,7 @@ export const POOL = [[
 	def('ems', '🚑', '구급대원', 'gig:ems', [2], n => `환자 이송 근무 ${n}번 끝내기`, '차를 타고 폰 > 돈벌이 > 일자리에서 시작해요', ['jobs']),
 	def('rally', '🏆', '랠리 도전', 'rally', [1, 2], n => `랠리 ${n}번 완주하기`, '차가 없으면 빌려줘요', ['todo']),
 ], [
-	def('vault', '🏦', '은행 금고', 'vault', [300000, 400000, 500000], n => `금고에서 현금 ${cash(n)} 담기`, '아무 은행이나 1층 금고를 뚫어요', 'bank', cash),
+	def('vault', '🏦', '은행 금고', 'vault', [150000, 200000, 250000], n => `금고에서 현금 ${cash(n)} 담기`, '아무 은행이나 1층 금고를 뚫어요', 'bank', cash),
 	def('bounty', '🎯', '현상금 사냥', 'bounty', [1, 2], n => `수배범 ${n}명 잡기`, '폰 > 놀이 > 현상금에서 고르세요', ['bounty'], times('명')),
 	def('escape', '🚨', '잡을 테면 잡아 봐', 'escape', [3, 4], n => `별 ${n}개 이상에서 달아나기`, '은행 금고를 털면 별이 바로 붙어요 · 돈으로 푼 수배는 안 쳐요', null, v => v ? '성공' : '아직'),
 	def('gold', '🟨', '금괴 장사', 'gold', [10, 15, 20], n => `금괴 ${n}개 팔기`, '은행 금고에서 챙겨 아지트에 가져가요', 'bank', times('개')),
@@ -68,7 +69,7 @@ export function createDaily(c) {
 	const today = () => dayOf(c.now?.());
 	// the missions of today. A clock turned back a day (a flight west) keeps the ones there are
 	function D() {
-		const t = today(), d = S.daily; if (d && Array.isArray(d.m) && d.m.length === 3 && d.m.every(m => BY.has(m.id)) && (d.day === t || d.day === t + 1)) return d;
+		const t = today(), d = S.daily; if (d && Array.isArray(d.m) && d.m.length === 3 && d.m.every(m => BY.has(m.id)) && (d.day === t || d.day === t + 1)) { for (const m of d.m) if (m.id === 'vault' && m.n >= 300000) { m.n /= 2; m.v /= 2; } return d; } // drawn before v2.92.0, when a brick was worth twice as much
 		const keep = d && d.last <= t ? d : {}, fresh = d?.day === t; // same day but a mission is gone from the game: what was paid stays paid
 		const m = draw(t), g = m.findIndex(q => q.id === 'gang'); if (g >= 0 && !c.spots('gang').length) m[g] = { id: 'deliver', n: 4, v: 0 }; // after the story every gang is a friend
 		if (fresh) m.forEach((q, k) => { const o = d.m?.[k]; if (o?.ok) Object.assign(q, { v: q.n, ok: 1, at: undefined }); });
@@ -130,7 +131,7 @@ export function createDaily(c) {
 		const h = el('div', '', all ? `🔥 연속 ${d.streak}일째 성공` : `🔥 셋 다 깨면 +${fmt(prize(next))}`); h.className = 'shopHead'; sc.append(h);
 		const row = el('div', 'display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:4px 0 8px');
 		STREAK.forEach((v, i) => { const on = i < r, now = !all && i === Math.min(next, 7) - 1; const e = el('div', `text-align:center;padding:6px 0;border-radius:9px;font:700 11px/1.45 system-ui;background:${on && !now ? '#12805c' : '#ffffff14'};outline:${now ? '2px solid #ffd23a' : 'none'}`); e.append(el('div', 'opacity:.75', i === 6 ? '7일+' : `${i + 1}일`), el('div', '', on && !now ? '✓' : man(v))); row.append(e); });
-		sc.append(row, el('p', '', `날마다 셋 다 깨면 보너스가 커지고, 7일째부터는 매일 ${fmt(STREAK[6])}이에요. 하루라도 거르면 첫날부터 다시 시작해요.`));
+		sc.append(row, el('p', '', `날마다 셋 다 깨면 보너스가 커지고, ${TOP}일째부터는 매일 ${fmt(STREAK[6])}이에요. 하루라도 거르면 첫날부터 다시 시작해요.`));
 	}
 	return {
 		app, update, get line() { const n = done(D()); return n === 3 ? '📅 임무 완료' : `📅 임무 ${n}/3`; }, get unread() { const d = D(); return d.seen === d.day ? 0 : 3 - done(d); },

@@ -1,7 +1,7 @@
 // The three flying suits. All of them run on astrape.js; what sets them apart is this table. 아스트라페 is the super developer's and the only one
 // with the assistant, auto mode, free hunt and the killing mode. y: its colour (nanoglsl.js yel(): 0 violet, 1 the killing mode, 2 ice blue, 3 sea green)
 import { ID, NAME, CORE } from './nanosuit.js';
-export const STATIC = 'static', CLOUD = 'cloud', PRICE = 5e8;
+export const STATIC = 'static', CLOUD = 'cloud', PRICE = 2e9;
 const OFF = new Set(['auto', 'kill', 'hunt', 'mode']), UPPER = { off: OFF, lite: true };
 // dmg damage, area how far it reaches, cost and cool: dearer and slower, acc and top (m/s) for flight, soak what of a hit still comes through, pvp against other players (and at most cap a hit)
 // war, for the army and the raid bosses, which are balanced for 아스트라페 (1): take, how much of the extra they hit a suit with; give, how much of the army's armour against suits counts; help, how much of the boss help for people without one
