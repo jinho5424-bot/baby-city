@@ -139,7 +139,7 @@ export function createDisasters(c) {
 		cracks.im.count = n; cracks.im.instanceMatrix.needsUpdate = true; cracks.t = 260; cracks.in = 0;
 	}
 	function quake(dt) {
-		const ev = st.ev?.k === 'quake' ? st.ev : null, e = ev?.e ?? 0, k = ev && !c.away() ? strength(e) : 0; Q.k = k;
+		const ev = st.ev?.k === 'quake' ? st.ev : null, e = ev?.e ?? 0, k = ev && !c.away() ? strength(e) * (ev.k1 ?? 1) : 0; Q.k = k;
 		if (cracks) { cracks.in = Math.min(1, cracks.in + dt / 5); cracks.t -= dt; cracks.im.visible = cracks.t > 0 && !c.inside(); cracks.im.material.opacity = cracks.in * clamp(cracks.t / 20, 0, 1); }
 		for (let i = rubble.length - 1; i >= 0; i--) { const r = rubble[i]; if ((r.t -= dt) > 0) continue; rubble.splice(i, 1); c.smoke(new V3(r.x, .4, r.z), 0xb0a898, 2.6, 1.6); c.snd.at('stone', new V3(r.x, .3, r.z), .9); const p = c.player(); if (outside() && !p.car && !game.ride && Math.hypot(p.pos.x - r.x, p.pos.z - r.z) < 1.7 && p.pos.y < 2) { c.hurt(14); c.bodyHit(p, null, new V3(0, -1, 0), 5); c.thud(.8); } }
 		Q.dark = Math.max(0, Q.dark - dt); const flick = Q.dark > 0 ? (Q.dark > 62 || Q.dark < 3) && rand() < .4 ? .6 : 0 : st.base > .8 && rand() < .03 ? .2 : 1; out.power = flick;
