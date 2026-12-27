@@ -16,6 +16,9 @@ import { buildStations } from './stations.js';
 import * as SF from './surface.js';
 import { dress, WALLS, FRAME_COLOURS, windowGeo, barsGeo, windowGlass, shopInside, shopTag, shopSub, nameHash, doorParts } from './facade.js';
 import { nameAt } from './land2.js';
+import { inSeoul, guAt, streetName } from './seoul.js';
+import { nodesNear, edgesNear } from './land.js';
+export { nodesNear, edgesNear, inSeoul };
 import { ROAD, WALK, CURB, WATER_Y, TOWN, BRIDGES, bridgeY, groundY, surf, SURF, setPier, uneven, districtAt } from './land.js';
 export { NODES0, isHighway, isMid, laneFor, straightOn, streetsAt, cityNode, south, RX, RZ, ROAD, WALK, CURB, WATER_Y, TOWN, NODES, isNode, neighbors, nextNode, nearestNode, onStreet, nearestLine, groundY, isLand, shoreDist, toLand, surf, SURF, walkable, shoreAt, groundUnder, nextHop, EDGES, SEGS, DISTRICTS, STATIONS, districtAt, MAP } from './land.js';
 
@@ -1056,7 +1059,7 @@ function targetTexture() {
 
 // ---------------------------------------------------------------- helpers for gameplay
 export function districtName(x, z) {
-	if (inSpace(x)) return '개발자 공간';
+	if (inSpace(x)) return '개발자 공간'; if (inSeoul(x, z)) { const s = streetName(x, z), g = guAt(x, z); return s ? `${g} ${s}` : g; }
 	for (const L of world.lots) if (x >= L.x0 - 8 && x <= L.x1 + 8 && z >= L.z0 - 8 && z <= L.z1 + 8) {
 		if (L.name) return L.name;
 		return ({ dealer: '항구 모터스', market: '중앙 시장', park: '꽃길 공원', garage: '정비 골목', hospital: '하버 병원', range: '하버 사격장', harbor: '항구 창고', home: '우리 집', homes: '주택가' })[L.special] || '응애마을';

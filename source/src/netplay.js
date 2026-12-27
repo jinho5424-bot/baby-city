@@ -1,5 +1,6 @@
 // 온라인 플레이: 크루(팀), 크루 협동 미션, 플레이어 간 레이스. Built on online.js events.
 // Every client runs its own city, so missions are synced as shared counters/checkpoints, not as shared NPCs.
+import { nodesNear } from './land.js';
 import { passed } from './devcar.js';
 
 const $ = id => document.getElementById(id);
@@ -230,7 +231,7 @@ export function createNetPlay(c) {
 	// ---------------------------------------------------------------- route helpers (road grid intersections)
 	const nodeNear = p => c.nearestNode(p.x, p.z);
 	function farNode(p, min, max) {
-		const all = c.NODES.map(([i, j]) => [c.RX[i], c.RZ[j]]).filter(([x, z]) => { const d = Math.hypot(x - p.x, z - p.z); return d > min && d < max; });
+		const all = nodesNear(p.x, p.z, max).map(([i, j]) => [c.RX[i], c.RZ[j]]).filter(([x, z]) => { const d = Math.hypot(x - p.x, z - p.z); return d > min && d < max; });
 		return all.length ? all[(Math.random() * all.length) | 0] : [c.RX[1], c.RZ[1]];
 	}
 	function routeNodes(p, n, minLeg) {

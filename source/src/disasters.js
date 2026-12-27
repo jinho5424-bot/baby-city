@@ -3,6 +3,7 @@
 // that, so two players online see the same flood and the same tornado at the same time. Damage stays on each player's own screen.
 import * as THREE from 'three';
 import { WX } from './weather.js';
+import { nodesNear } from './land.js';
 import { surf, SURF, groundY, raySolids, NODES, RX, RZ, ROAD } from './world.js';
 import { NORTH, SOUTH } from './land.js';
 
@@ -134,7 +135,7 @@ export function createDisasters(c) {
 	}
 	function crackRoads(seed) { // on the streets nearest to the player
 		if (!cracks) { const m = new THREE.MeshStandardMaterial({ map: crackTex(), transparent: true, roughness: 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }); cracks = { im: new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), m, 26), t: 0 }; cracks.im.frustumCulled = false; cracks.im.receiveShadow = true; cracks.im.renderOrder = 1; scene.add(cracks.im); }
-		const p = me(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new V3(0, 1, 0), near = [...NODES].sort((a, b) => Math.hypot(RX[a[0]] - p.x, RZ[a[1]] - p.z) - Math.hypot(RX[b[0]] - p.x, RZ[b[1]] - p.z)).slice(0, 9); let n = 0;
+		const p = me(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new V3(0, 1, 0), near = nodesNear(p.x, p.z, 400).sort((a, b) => Math.hypot(RX[a[0]] - p.x, RZ[a[1]] - p.z) - Math.hypot(RX[b[0]] - p.x, RZ[b[1]] - p.z)).slice(0, 9); let n = 0;
 		for (let i = 0; i < 200 && n < 26; i++) { const [a, b] = near[Math.floor(rand() * near.length)], along = (rand() - .5) * 54, off = (rand() - .5) * ROAD, h = rand() < .5, x = RX[a] + (h ? along : off), z = RZ[b] + (h ? off : along); if (surf(x, z) !== SURF.ROAD) continue; const s = 5 + rand() * 7; cracks.im.setMatrixAt(n++, m4.compose(new V3(x, .012 + n * .0004, z), q.setFromAxisAngle(up, rand() * 6.28), new V3(s, 1, s * .8))); }
 		cracks.im.count = n; cracks.im.instanceMatrix.needsUpdate = true; cracks.t = 260; cracks.in = 0;
 	}

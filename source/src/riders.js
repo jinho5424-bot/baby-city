@@ -3,6 +3,7 @@
 // take, and what happens when somebody on two small wheels is hit.
 // A rider is an ordinary pedestrian (npcs) with n.bike set: he can be shot, hit and heard like everyone else, and once he is
 // off the bike he is a pedestrian again. The bike is an ordinary Car with V.light, car.riders and ai.mode 'rider'.
+import { edgesNear } from './land.js';
 import { RX, RZ, TOWN, ROAD, EDGES, onStreet, surf, SURF } from './world.js';
 
 const EDGE = 4.25, PAVE = 7.1; // distance from the middle of the road: along the kerb, on the pavement
@@ -76,7 +77,7 @@ export function createRiders(c) {
 	// ------------------------------------------------------------ where they ride
 	const nodeOf = (i, j) => [RX[i], RZ[j]];
 	function place(k, near) { // onto a street 95 to 170 m away, sooner in front of a driver than behind
-		const p = here(), P = c.player(), f = P.car && Math.abs(P.car.vf) > 5 ? P.car.fwd : null; let best = null, bs = -1e9; const E = EDGES.filter(e => Math.hypot(Math.max(e.x0 - p.x, 0, p.x - e.x1), Math.max(e.z0 - p.z, 0, p.z - e.z1)) < 260);
+		const p = here(), P = c.player(), f = P.car && Math.abs(P.car.vf) > 5 ? P.car.fwd : null; let best = null, bs = -1e9; const E = edgesNear(p.x, p.z, 260).filter(e => e.k === undefined);
 		for (let t = 0; t < 40 && E.length; t++) {
 			const e = E[(rand() * E.length) | 0], [[i, j], o] = rand() < .5 ? [e.a, e.b] : [e.b, e.a];
 			const [ax, az] = nodeOf(i, j), [bx, bz] = nodeOf(...o), q = .25 + rand() * .5, x = ax + (bx - ax) * q, z = az + (bz - az) * q, dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz);

@@ -4,7 +4,8 @@
 // The units stand beside the raid boss's parts in the lists of the weapons: { foe: true, pos, r, hp, maxHp, dead, threat } (see boss.js).
 import * as THREE from 'three';
 import { groundY, raySolids } from './world.js';
-import { NODES, RX, RZ } from './land.js';
+import { NODES, RX, RZ, nodesNear, nearestNode } from './land.js';
+import { inSeoul } from './seoul.js';
 import { nextHop } from './world.js';
 import { makeMilitary } from './military.js';
 import { Parts, box, cyl, materials, meshes, createRaidFx } from './bosskit.js';
@@ -74,7 +75,7 @@ export function createArmy(c) {
 	function add(kind) {
 		const K = ARMY[kind], p = at(), extra = kind !== 'tank' && units.filter(q => q.kind === kind && !q.swarm).length >= LEVELS[0][kind][side], hp = K.hp * (extra ? SWARM : 1), u = { kind, K, hp, swarm: extra, st: 'live', t: 0, cd: 2 + R() * 2, mg: 1, yaw: 0, v: 0, look: R() * .3, sees: false, vel: new V3() };
 		if (kind === 'tank') {
-			const L = []; for (const far of [230, 420]) if (!L.length) for (const [i, j] of NODES) { const d = Math.hypot(RX[i] - p.x, RZ[j] - p.z); if (d > 110 && d < far && Math.abs(groundY(RX[i], RZ[j])) < 1.5 && !units.some(q => q.kind === 'tank' && Math.hypot(q.pos.x - RX[i], q.pos.z - RZ[j]) < 25)) L.push([i, j]); }
+			const L = []; for (const far of [230, 420]) if (!L.length) for (const [i, j] of nodesNear(p.x, p.z, far)) { const d = Math.hypot(RX[i] - p.x, RZ[j] - p.z); if (d > 110 && d < far && (inSeoul(p.x, p.z) || Math.abs(groundY(RX[i], RZ[j])) < 1.5) && !units.some(q => q.kind === 'tank' && Math.hypot(q.pos.x - RX[i], q.pos.z - RZ[j]) < 25)) L.push([i, j]); }
 			if (!L.length) return false; const n = L[R() * L.length | 0]; u.node = n; u.pos = new V3(RX[n[0]], 0, RZ[n[1]]); u.yaw = Math.atan2(p.x - u.pos.x, p.z - u.pos.z);
 		} else { // a swarm comes in groups of four, side by side
 			if (!extra || waveN++ % 4 === 0) wave = R() * 6.28; const a = wave, w = extra ? (waveN % 4 - 1.5) * (kind === 'jet' ? 34 : 24) : 0, d = (kind === 'jet' ? 950 : 380) + (extra ? R() * 120 : 0); u.pos = new V3(p.x + Math.sin(a) * d + Math.cos(a) * w, Math.max(p.y, 0) + (kind === 'jet' ? 150 : 60) + (extra ? R() * 40 : 0), p.z + Math.cos(a) * d - Math.sin(a) * w); u.yaw = a + Math.PI; u.ang = a + (extra ? R() * 2 - 1 : 0); u.mode = 'in';
@@ -122,7 +123,7 @@ export function createArmy(c) {
 		else { let N = u.node; if (Math.hypot(RX[N[0]] - u.pos.x, RZ[N[1]] - u.pos.z) < 5) N = u.node = on ? nextHop(N, T.x, T.z) : nextHop(N, u.pos.x * 2 - T.x, u.pos.z * 2 - T.z); if (!(on && u.sees && d < 75)) { gx = RX[N[0]]; gz = RZ[N[1]]; } }
 		const dir = Math.atan2(gx - u.pos.x, gz - u.pos.z), off = Math.abs(wrap(dir - u.yaw)); u.yaw = turn(u.yaw, dir, 1.3 * dt); if (off > .5 && want > 0) want = 2.5; u.v += clamp(want - u.v, -9 * dt, 6 * dt);
 		const s = Math.sin(u.yaw), k = Math.cos(u.yaw); v1.set(s * Math.sign(u.v || 1), 0, k * Math.sign(u.v || 1)); v2.set(u.pos.x, u.pos.y + 1.6, u.pos.z);
-		if (Math.abs(u.v) > .3 && raySolids(v2, v1, 5) < 4) { u.v = 0; if ((u.stuck = (u.stuck || 0) + dt) > 1.5) { u.stuck = 0; let b = 1e9; for (const n of NODES) { const q = Math.hypot(RX[n[0]] - u.pos.x, RZ[n[1]] - u.pos.z); if (q < b) { b = q; u.node = n; } } u.pos.set(u.pos.x + (RX[u.node[0]] - u.pos.x) * .2, u.pos.y, u.pos.z + (RZ[u.node[1]] - u.pos.z) * .2); } }
+		if (Math.abs(u.v) > .3 && raySolids(v2, v1, 5) < 4) { u.v = 0; if ((u.stuck = (u.stuck || 0) + dt) > 1.5) { u.stuck = 0; u.node = nearestNode(u.pos.x, u.pos.z); u.pos.set(u.pos.x + (RX[u.node[0]] - u.pos.x) * .2, u.pos.y, u.pos.z + (RZ[u.node[1]] - u.pos.z) * .2); } }
 		for (const q of units) if (q !== u && q.kind === 'tank' && q.st === 'live') { const x = u.pos.x - q.pos.x, z = u.pos.z - q.pos.z, l = Math.hypot(x, z); if (l < 8 && l > .01) { u.pos.x += x / l * dt * 3; u.pos.z += z / l * dt * 3; } }
 		u.pos.x += s * u.v * dt; u.pos.z += k * u.v * dt; const y0 = groundY(u.pos.x + s * 2.6, u.pos.z + k * 2.6), y1 = groundY(u.pos.x - s * 2.6, u.pos.z - k * 2.6); u.pos.y += ((y0 + y1) / 2 - u.pos.y) * Math.min(1, dt * 9); u.vel.set(s * u.v, 0, k * u.v);
 		u.pitch = (u.pitch || 0) + (Math.atan2(y1 - y0, 5.2) - (u.kick || 0) * .05 - (u.pitch || 0)) * Math.min(1, dt * 8); u.kick = Math.max(0, (u.kick || 0) - dt * 3); place(u); u.m.rotation.x = u.pitch;

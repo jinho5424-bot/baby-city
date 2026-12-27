@@ -1,6 +1,7 @@
 // Everyday brains: what people notice, how they decide, how they get around. Fighters are in squad.js, drivers in traffic.js.
 // Full thinking happens only near the camera; people further away run the same walk in bigger, rarer steps.
 import * as THREE from 'three';
+import * as SE from './seoul.js';
 import { solidsNear, raySolids, groundY, streetsAt, ROAD, nearestLine, walkable, surf, SURF } from './world.js';
 import { settle } from './swim.js';
 import { createSquad } from './squad.js';
@@ -102,7 +103,7 @@ export function createAI(c) {
 	}
 
 	// ---------------------------------------------------------------- walking anywhere (off the pavement lines)
-	function stand(n) { n.pos.y = groundY(n.pos.x, n.pos.z); n.swim = settle(n.pos) === 1; }
+	function stand(n) { SE.level.y = n.pos.y; n.pos.y = groundY(n.pos.x, n.pos.z); n.swim = settle(n.pos) === 1; }
 	// nobody reaches full speed, or stops, within one frame, and turning costs speed
 	function pace(n, sp, dt, yaw) {
 		if (game.time - (n.spT ?? -9) > .45) n.sp = 0; n.spT = game.time;
@@ -145,6 +146,7 @@ export function createAI(c) {
 	}
 	// back onto the pavement network after moving freely
 	function rejoin(n) {
+		if (SE.inSeoul(n.pos.x, n.pos.z)) { n.sw = null; return 0; }
 		let best = 1e9; const { LX: LINES_X, LZ: LINES_Z } = streetsAt(n.pos.x, n.pos.z);
 		for (const l of LINES_X) { const d = Math.abs(n.pos.x - l); if (d < best) { best = d; n.horiz = false; n.line = l; } }
 		for (const l of LINES_Z) { const d = Math.abs(n.pos.z - l); if (d < best) { best = d; n.horiz = true; n.line = l; } }
@@ -153,7 +155,31 @@ export function createAI(c) {
 	// may a pedestrian step onto this road now? cars on an x-road travel along z and the other way round
 	const mayCross = n => c.signalGreen(n.horiz ? 'z' : 'x') === 'r' && c.signalGreen(n.horiz ? 'z' : 'x', 5) === 'r'; // and still will be in the time it takes to get across
 
+	// Seoul: along the pavement of whatever street it is, in its own direction. n.sw: { e: street, w: its points, s: side, t: metres along it, d: which way }
+	const strollable = e => SE.E.c[e] > 1 && SE.E.c[e] < 7 && !(SE.E.f[e] & SE.F.TUNNEL);
+	function onto(n) { let b = null, bd = 1e9; SE.level.y = n.pos.y; for (const e of SE.edgesNear(n.pos.x, n.pos.z, 60)) { if (!strollable(e)) continue; const w = SE.rightWay(e), q = SE.project(w, n.pos.x, n.pos.z); if (q.d < bd) { bd = q.d; b = { e, w, s: q.side < 0 ? -1 : 1, t: q.s, d: rand() < .5 ? 1 : -1 }; } } return b; }
+	function walkSeoul(n, m, dt) {
+		let k = n.sw; if (!k || !k.w) { k = n.sw = onto(n); if (!k) { n.k = 0; return; } }
+		const fleeing = n.flee > 0; let sp = n.speed * (n.legHits ? .45 : 1) * (game.time < (m.hurry || 0) ? 2.4 : 1);
+		const q = SE.along(k.w, k.t), qx = q.x, qz = q.z, dx = q.dx * k.d, dz = q.dz * k.d;
+		if (fleeing) { n.flee -= dt; sp = n.legHits ? 1.2 : 4.6; n.run = n.legHits ? 0 : 1; if (n.thief) { const t = target(); m.tx = t.x; m.tz = t.z; } const ahead = (m.tx - n.pos.x) * dx + (m.tz - n.pos.z) * dz, off = Math.abs((m.tx - n.pos.x) * dz - (m.tz - n.pos.z) * dx); if (ahead > 0 && ahead < 28 && off < 14 && game.time > (m.turnT || 0)) { k.d *= -1; m.turnT = game.time + 2; } if (n.flee <= 0) calmDown(n, m); } else n.run = 0;
+		const o = SE.walkOff(k.e) + clamp(m.off + (k.d > 0 ? .25 : -.25), -.6, .6), tx = qx - q.dz * k.s * o, tz = qz + q.dx * k.s * o, gap = Math.hypot(tx - n.pos.x, tz - n.pos.z);
+		if (gap > 14) { n.sw = null; if (gap > 60) return; }
+		if (gap < 3.2) k.t += k.d * sp * dt * (gap > 1.8 ? .5 : 1.15);
+		const end = Math.min(k.w.len * .4, 4); if (k.d > 0 ? k.t > k.w.len - end : k.t < end) { // the corner: on into one of the streets here
+			const K = k.d > 0 ? SE.E.b[k.e] : SE.E.a[k.e], L = []; for (let i = SE.N.first[K]; i < SE.N.first[K + 1]; i++) { const e = SE.N.list[i]; if (e !== k.e && strollable(e)) L.push(e); }
+			if (!L.length) { k.d *= -1; k.s *= -1; k.t = k.d > 0 ? end : k.w.len - end; } else {
+				let e = L[rand() * L.length | 0]; if (fleeing) { let bs = -1e9; for (const c0 of L) { const o2 = SE.E.a[c0] === K ? SE.E.b[c0] : SE.E.a[c0], d = Math.hypot(SE.N.x[o2] - m.tx, SE.N.z[o2] - m.tz); if (d > bs) { bs = d; e = c0; } } }
+				const w = SE.rightWay(e), d = SE.E.a[e] === K ? 1 : -1, t = d > 0 ? Math.min(w.len * .4, 4) : w.len - Math.min(w.len * .4, 4), a = SE.along(w, t), f = SE.walkOff(e), P1 = Math.hypot(a.x - a.dz * f - n.pos.x, a.z + a.dx * f - n.pos.z), P2 = Math.hypot(a.x + a.dz * f - n.pos.x, a.z - a.dx * f - n.pos.z); n.sw = { e, w, d, t, s: (P1 < P2) === (rand() < .85) ? 1 : -1 }; }
+			return;
+		}
+		n.dir = k.d; n.horiz = Math.abs(dx) > Math.abs(dz); n.line = n.horiz ? n.pos.z : n.pos.x; // for whoever still asks about lines
+		let gx = tx + dx * 1.2, gz = tz + dz * 1.2; const p = c.player();
+		if (!p.car && !fleeing) { const ax = (p.pos.x - n.pos.x) * dx + (p.pos.z - n.pos.z) * dz, s2 = -(p.pos.x - n.pos.x) * dz + (p.pos.z - n.pos.z) * dx; if (ax > -.3 && ax < 2.2 && Math.abs(s2) < .8 && Math.abs(p.pos.y - n.pos.y) < 1.5) { const r = s2 >= 0 ? -.9 : .9; gx += -dz * r; gz += dx * r; } }
+		const bx = n.pos.x, bz = n.pos.z; step(n, gx, gz, sp, dt); if (Math.hypot(n.pos.x - bx, n.pos.z - bz) < sp * dt * .25) { if ((m.jam = (m.jam || 0) + dt) > 1.5) { m.jam = 0; k.d *= -1; } } else m.jam = 0;
+	}
 	function walk(n, m, dt) {
+		if (SE.inSeoul(n.pos.x, n.pos.z)) return walkSeoul(n, m, dt);
 		const fleeing = n.flee > 0, side = n.horiz ? n.pos.z : n.pos.x;
 		const { RX, RZ, LX: LINES_X, LZ: LINES_Z } = streetsAt(n.pos.x, n.pos.z);
 		const lane = n.line + (n.robber || n.thief ? 0 : m.off + (n.dir > 0 ? .25 : -.25));
@@ -255,7 +281,7 @@ export function createAI(c) {
 		if (r <= .12 || n.brolly || !calm || n.flee > 0) return;
 		if (m.act === 'walk' && !(m.dry > game.time)) {
 			m.dry = game.time + 20 + rand() * 25;
-			if (rand() < .4) { const { RX, RZ } = streetsAt(n.pos.x, n.pos.z), roads = n.horiz ? RZ : RX, R = roads[nearestLine(roads, n.line)], s = Math.sign(n.line - R) || 1, tx = n.horiz ? n.pos.x : n.line + s * 1.9, tz = n.horiz ? n.line + s * 1.9 : n.pos.z;
+			if (rand() < .4 && !SE.inSeoul(n.pos.x, n.pos.z)) { const { RX, RZ } = streetsAt(n.pos.x, n.pos.z), roads = n.horiz ? RZ : RX, R = roads[nearestLine(roads, n.line)], s = Math.sign(n.line - R) || 1, tx = n.horiz ? n.pos.x : n.line + s * 1.9, tz = n.horiz ? n.line + s * 1.9 : n.pos.z;
 				if (walkable(tx, tz)) { m.sx = tx; m.sz = tz; m.fx = n.horiz ? n.pos.x : R; m.fz = n.horiz ? R : n.pos.z; setAct(n, 'shelter', 40 + rand() * 50); return; } }
 			m.hurry = game.time + 18; // no umbrella: walk fast
 		}

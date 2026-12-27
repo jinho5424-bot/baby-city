@@ -5,6 +5,9 @@
 // so never loop over RX x RZ: use NODES, neighbors() and nextNode().
 import { inSpace } from './space.js';
 import * as L2 from './land2.js';
+import * as SE from './seoul.js'; // the real Seoul in the north; its crossings are the pairs [SE.OFF + k, SE.OFF + k]
+import { inSeoul } from './seoul.js';
+export { inSeoul, onLevel, level } from './seoul.js';
 export const ROAD = 5;      // asphalt half width
 export const WALK = 8;      // sidewalk outer edge from road centre
 export const CURB = .15;
@@ -26,6 +29,7 @@ const X_ROADS = [ // running along x at z = line
 const Z_ROADS = [ // running along z at x = line
 	...TOWN.RX.map(x => [x, 18, 434]),
 	[1330, 18, 434], [1530, 18, 434], [1710, 18, 434],
+	[354, -87, 18], [1530, -87, 18], // to Seoul
 	[130, 434, 760], [690, 434, 760], [1330, 434, 760], [1710, 434, 760], // the bridges
 	[18, 760, 1400], [130, 760, 1072], [242, 760, 1236], [354, 760, 1072], [466, 760, 1400], [578, 760, 1072], [690, 760, 1072],
 	[1010, 760, 1400], [1330, 760, 1400], [1530, 760, 1072], [1710, 760, L2.SEAM], [2250, 760, 1072],
@@ -71,19 +75,26 @@ for (const s of SEGS) {
 }
 export const isNode = (i, j) => links.has(key(i, j));
 export const nextNode = (i, j, d) => links.get(key(i, j))?.[d] || null; // d: 0 = +x, 1 = -x, 2 = +z, 3 = -z
-export const neighbors = (i, j) => (links.get(key(i, j)) || []).filter(Boolean);
-export function nearestNode(x, z) { let b = NODES[0], bd = Infinity; for (const n of NODES) { const d = (RX[n[0]] - x) ** 2 + (RZ[n[1]] - z) ** 2; if (d < bd) { bd = d; b = n; } } return [b[0], b[1]]; }
+const gates = new Map(); // crossings of the old town with a street to Seoul
+export const neighbors = (i, j) => { if (i >= SE.OFF) return SE.around([i, j]); const l = (links.get(key(i, j)) || []).filter(Boolean), g = gates.size && gates.get(key(i, j)); if (g) l.push(g); return l; };
+export function nearestNode(x, z) { if (inSeoul(x, z)) return SE.nearest(x, z); let b = NODES[0], bd = Infinity; for (const n of NODES) { const d = (RX[n[0]] - x) ** 2 + (RZ[n[1]] - z) ** 2; if (d < bd) { bd = d; b = n; } } return [b[0], b[1]]; }
 // closest point on a street and the crossings at both ends: { x, z, d, ends: [[i, j, dir towards it], ...] }
 export const EDGES = [];
 for (const [i, j] of NODES) for (const d of [0, 2]) { const n = nextNode(i, j, d); if (n) EDGES.push({ a: [i, j], b: n, h: d === 0, x0: RX[i], z0: RZ[j], x1: RX[n[0]], z1: RZ[n[1]] }); }
 for (const e of EDGES) { e.big = e.z0 >= L2.SEAM && SEGS.some(s => s.big && s.h === e.h && s.line === (e.h ? e.z0 : e.x0) && (e.h ? e.x0 : e.z0) >= s.a); e.len = e.x1 - e.x0 + e.z1 - e.z0; }
 const bigEdges = new Set(EDGES.filter(e => e.big).flatMap(e => [key(...e.a) * 1e6 + key(...e.b), key(...e.b) * 1e6 + key(...e.a)]));
-export const isHighway = (a, b) => bigEdges.has(key(...a) * 1e6 + key(...b)); // between two neighbouring nodes
+export const isHighway = (a, b) => a[0] >= SE.OFF ? b[0] >= SE.OFF && SE.wayPoints(a, b).c <= 1 : b[0] < SE.OFF && bigEdges.has(key(...a) * 1e6 + key(...b)); // between two neighbouring nodes
 // how far right of the middle to drive between two nodes; hold: somebody turning in keeps to the outer lane
-export const laneFor = (a, b, rand, hold = false) => isHighway(a, b) ? hold || rand() < .5 ? 6.3 : 2.7 : 2.5;
+export const laneFor = (a, b, rand, hold = false) => a[0] >= SE.OFF && b[0] >= SE.OFF ? laneIn(SE.wayPoints(a, b), rand, hold) : isHighway(a, b) ? hold || rand() < .5 ? 6.3 : 2.7 : 2.5;
+function laneIn(w, rand, hold) { // Seoul: any of the lanes in this direction
+	const n = Math.max(1, w.one ? w.lanes || 1 : Math.floor((w.lanes || 2) / 2)), k = hold ? n - 1 : Math.min(n - 1, rand() * n | 0); return w.one ? n === 1 ? 0 : -w.hw + (k + .5) * w.hw * 2 / n : w.hw < 2.5 ? w.hw * .3 : (k + .5) * w.hw / n;
+}
 export const straightOn = (a, b, opts) => opts.find(o => Math.sign(RX[o[0]] - RX[b[0]]) === Math.sign(RX[b[0]] - RX[a[0]]) && Math.sign(RZ[o[1]] - RZ[b[1]]) === Math.sign(RZ[b[1]] - RZ[a[1]]));
-export const isMid = n => MID.has(key(...n)); // nothing crosses here: no lights, no slowing down
+export const isMid = n => n[0] >= SE.OFF ? !SE.N.sig[n[0] - SE.OFF] && neighbors(...n).length < 3 : MID.has(key(...n)); // nothing crosses here: no lights, no slowing down
+export const hasLights = n => n[0] < SE.OFF || SE.N.sig[n[0] - SE.OFF] > 0; // traffic lights at this crossing? (a crossing where nothing crosses has none either: isMid)
 export function onStreet(x, z) {
+	if (inSeoul(x, z)) { let bd = 1e9, bi = -1, bt = 0; for (const e of SE.edgesNear(x, z, 120)) if (SE.E.c[e] < 7 && !(SE.E.f[e] & SE.F.TUNNEL)) for (let i = SE.E.p0[e]; i < SE.E.p0[e + 1] - 1; i++) { const ax = SE.P.x[i], az = SE.P.z[i], dx = SE.P.x[i + 1] - ax, dz = SE.P.z[i + 1] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))), d = (ax + dx * t - x) ** 2 + (az + dz * t - z) ** 2; if (d < bd) { bd = d; bi = i; bt = t; } }
+		if (bi >= 0) { const e = SE.P.e[bi], dx = SE.P.x[bi + 1] - SE.P.x[bi], dz = SE.P.z[bi + 1] - SE.P.z[bi], h = Math.abs(dx) > Math.abs(dz); return { x: SE.P.x[bi] + dx * bt, z: SE.P.z[bi] + dz * bt, d: Math.sqrt(bd), ends: [[...SE.pair(SE.E.a[e]), h ? dx > 0 ? 1 : 0 : dz > 0 ? 3 : 2], [...SE.pair(SE.E.b[e]), h ? dx > 0 ? 0 : 1 : dz > 0 ? 2 : 3]], e: edgeObj(e) }; } }
 	let best = null, bd = Infinity;
 	for (const e of EDGES) { const cx = Math.max(e.x0, Math.min(e.x1, x)), cz = Math.max(e.z0, Math.min(e.z1, z)), d = (cx - x) ** 2 + (cz - z) ** 2; if (d < bd) { bd = d; best = { x: cx, z: cz, ends: [[...e.a, e.h ? 1 : 3], [...e.b, e.h ? 0 : 2]], e }; } }
 	return best;
@@ -96,14 +107,30 @@ export function wayTo(x, z) {
 	while (open.length) { const n = open.shift(), d = D.get(key(...n)); for (const o of neighbors(...n)) { const e = d + Math.abs(RX[o[0]] - RX[n[0]]) + Math.abs(RZ[o[1]] - RZ[n[1]]), k = key(...o); if (!(D.get(k) <= e)) { D.set(k, e); open.push(o); } } }
 	if (fields.size > 40) fields.clear(); fields.set(id, D); return D;
 }
+const byMetres = (from, x, z, opts) => opts.reduce((b, o) => Math.hypot(RX[o[0]] - x, RZ[o[1]] - z) < Math.hypot(RX[b[0]] - x, RZ[b[1]] - z) ? o : b, opts[0]);
 export function nextHop(from, x, z, opts = neighbors(...from)) { // opts: the crossings one may drive to from here
+	if (!opts.length) return from; const there = inSeoul(x, z), here = from[0] >= SE.OFF;
+	if (here || there) { // between the two countries there are only the gates
+		if (here && !there) { const g = opts.find(o => o[0] < SE.OFF); if (g) return g; const G = [...SE.GATES.keys()].reduce((b, k) => Math.abs(SE.N.x[k] - x) < Math.abs(SE.N.x[b] - x) ? k : b, [...SE.GATES.keys()][0]); return G === undefined ? byMetres(from, x, z, opts) : SE.hop(from, SE.N.x[G], SE.N.z[G], opts); }
+		if (!here) { const g = opts.find(o => o[0] >= SE.OFF); if (g) return g; const G = [...SE.GATES.values()].reduce((b, n) => !b || Math.abs(RX[n[0]] - x) < Math.abs(RX[b[0]] - x) ? n : b, null); if (!G) return byMetres(from, x, z, opts); x = RX[G[0]]; z = RZ[G[1]]; }
+		else return SE.hop(from, x, z, opts);
+	}
 	const D = wayTo(x, z), w = o => D.get(key(...o)) + Math.abs(RX[o[0]] - RX[from[0]]) + Math.abs(RZ[o[1]] - RZ[from[1]]); return opts.reduce((b, o) => w(o) < w(b) ? o : b);
 }
-export const nearestLine = (L, v) => { let b = 0; for (let i = 1; i < L.length; i++) if (Math.abs(L[i] - v) < Math.abs(L[b] - v)) b = i; return b; };
+// crossings and stretches of street round a place, in either country
+export const edgeObj = e => { const E = SE.E, a = E.a[e], b = E.b[e]; return { a: SE.pair(a), b: SE.pair(b), h: Math.abs(RX[SE.OFF + a] - RX[SE.OFF + b]) > Math.abs(RZ[SE.OFF + a] - RZ[SE.OFF + b]), x0: Math.min(RX[SE.OFF + a], RX[SE.OFF + b]), x1: Math.max(RX[SE.OFF + a], RX[SE.OFF + b]), z0: Math.min(RZ[SE.OFF + a], RZ[SE.OFF + b]), z1: Math.max(RZ[SE.OFF + a], RZ[SE.OFF + b]), len: E.len[e], big: E.c[e] <= 1, k: e }; };
+export function nodesNear(x, z, r) { const out = []; if (z - r < SE.S.z1 && SE.S.ready) { const seen = new Set(); for (const e of SE.edgesNear(x, z, r)) if (SE.E.c[e] < 7 && !(SE.E.f[e] & SE.F.TUNNEL)) for (const k of [SE.E.a[e], SE.E.b[e]]) if (!seen.has(k)) { seen.add(k); if ((SE.N.x[k] - x) ** 2 + (SE.N.z[k] - z) ** 2 < r * r) out.push(SE.pair(k)); } } if (z + r > SE.S.z1 && x > -8000) for (const n of NODES) if ((RX[n[0]] - x) ** 2 + (RZ[n[1]] - z) ** 2 < r * r) out.push(n); return out; }
+export function edgesNear(x, z, r, cls = 6) { const out = []; if (z - r < SE.S.z1 && SE.S.ready) for (const e of SE.edgesNear(x, z, r)) if (SE.E.c[e] <= cls) { const o = edgeObj(e); if (Math.hypot(Math.max(o.x0 - x, 0, x - o.x1), Math.max(o.z0 - z, 0, z - o.z1)) < r) out.push(o); } if (z + r > SE.S.z1 && x > -8000) for (const e of EDGES) if (Math.hypot(Math.max(e.x0 - x, 0, x - e.x1), Math.max(e.z0 - z, 0, z - e.z1)) < r) out.push(e); return out; }
+export function joinSeoul() { // after seoul.js has read its files
+	if (!SE.S.ready || RX.n0) return; RX.n0 = RX.length; RZ.n0 = RZ.length; for (let i = RX.length; i < SE.OFF; i++) RX.push(NaN); for (let i = RZ.length; i < SE.OFF; i++) RZ.push(NaN); for (let k = 0; k < SE.N.n; k++) { RX.push(SE.N.x[k]); RZ.push(SE.N.z[k]); }
+	for (let k = 0; k < SE.N.n; k++) if (SE.N.z[k] > SE.S.z1 - 1) { const n = nearestOld(SE.N.x[k], 18); if (n) { SE.GATES.set(k, n); gates.set(key(...n), SE.pair(k)); } }
+}
+const nearestOld = (x, z) => NODES.find(([i, j]) => Math.abs(RX[i] - x) < 1 && Math.abs(RZ[j] - z) < 1);
+export const nearestLine = (L, v) => { let b = 0; for (let i = 1, n = L.n0 || L.length; i < n; i++) if (Math.abs(L[i] - v) < Math.abs(L[b] - v)) b = i; return b; };
 
 // ---------------------------------------------------------------- land
 export const OLD = { x0: -520, z0: -140, x1: 3480, z1: L2.SEAM }; // the old country with some sea round it
-export const MAP = { x0: L2.BOX2.x0, z0: OLD.z0, x1: L2.BOX2.x1, z1: L2.BOX2.z1 }; // everything
+export const MAP = { x0: Math.min(L2.BOX2.x0, SE.S.x0), z0: SE.S.z0, x1: Math.max(L2.BOX2.x1, SE.S.x1), z1: L2.BOX2.z1 }; // everything
 export const south = (x, z) => z >= L2.SEAM && x < 5000; // where land2.js answers
 export const NORTH = { x0: -87, z0: -87, x1: 3420, z1: 487 }, SOUTH = { x0: -87, z0: 726, x1: 2600, z1: 1940 };
 export const BEACH = 26;
@@ -196,13 +223,13 @@ function ground2(x, z) {
 	return patchY(L2.tileAt(x, z), x, z);
 }
 export const road2 = (r, x, z) => { const o = Math.abs(r.h ? z - r.line : x - r.line), y = L2.roadY(r, r.h ? x : z); return o < r.hw ? y : y + CURB * Math.min(1, (o - r.hw) / 2); }; // a highway in the open country, with its shoulder
-export const surf = (x, z) => { if (inSpace(x)) return SURF.ROAD; if (south(x, z)) return surf2(x, z); const i = Math.floor(x - OLD.x0), j = Math.floor(z - OLD.z0); return i < 0 || j < 0 || i >= W || j >= H ? 0 : G[j * W + i]; };
+export const surf = (x, z) => { if (inSpace(x)) return SURF.ROAD; if (inSeoul(x, z)) { const q = SE.at(x, z); return q.road ? SURF.ROAD : q.walk ? SURF.WALK : SURF.PATCH; } if (south(x, z)) return surf2(x, z); const i = Math.floor(x - OLD.x0), j = Math.floor(z - OLD.z0); return i < 0 || j < 0 || i >= W || j >= H ? 0 : G[j * W + i]; };
 // true on land, bridges and piers; false over water. Lake and island shores follow their real outline
 export function isLand(x, z) { const s = surf(x, z); return s === SURF.PATCH ? groundY(x, z) > WATER_Y : s !== SURF.WATER; }
 // for boats and low flying: open water also runs under the bridges
 export const shoreAt = (x, z) => surf(x, z) !== SURF.BRIDGE && isLand(x, z);
-export const groundUnder = (x, z, y) => { const g = groundY(x, z); return g > 1 && y < g - 1.6 && surf(x, z) === SURF.BRIDGE ? WATER_Y : g; };
-export const patchAt = (x, z) => south(x, z) ? L2.tileAt(x, z) : PATCHES.find(p => x >= p.x0 && x < p.x1 && z >= p.z0 && z < p.z1);
+export const groundUnder = (x, z, y) => { if (inSeoul(x, z)) return SE.groundAt(x, z, y); const g = groundY(x, z); return g > 1 && y < g - 1.6 && surf(x, z) === SURF.BRIDGE ? WATER_Y : g; };
+export const patchAt = (x, z) => inSeoul(x, z) ? null : south(x, z) ? L2.tileAt(x, z) : PATCHES.find(p => x >= p.x0 && x < p.x1 && z >= p.z0 && z < p.z1);
 export const walkable = (x, z) => { const s = surf(x, z); return s === SURF.WALK || s === SURF.ROAD || s === SURF.BRIDGE; };
 // what destruction does to the ground (ruin.js): craters lower it, heaps of rubble raise it. Entries: { x0, z0, x1, z1, f(x, z) -> metres }
 const R16 = 16, rKey = (i, j) => (i + 50000) * 100000 + j + 50000;
@@ -217,6 +244,7 @@ export const relief = {
 export const groundY = (x, z) => relief.n ? baseY(x, z) + relief.at(x, z) : baseY(x, z);
 // the ground as it was built
 export function baseY(x, z) {
+	if (inSeoul(x, z)) return SE.at(x, z).y;
 	if (south(x, z) && !inSpace(x)) return ground2(x, z);
 	switch (surf(x, z)) {
 		case SURF.LAND: case SURF.WALK: return CURB;
@@ -227,7 +255,7 @@ export function baseY(x, z) {
 	}
 }
 // is there anything but flat ground between two points? (for bullets and the camera)
-export const uneven = (x0, z0, x1, z1) => { if (Math.max(z0, z1) >= L2.SEAM) { const p = L2.placeAt(x0, z0); if (!(p?.city && p === L2.placeAt(x1, z1))) return true; } const a = Math.min(x0, x1), b = Math.max(x0, x1), c = Math.min(z0, z1), d = Math.max(z0, z1); return relief.touches(a, c, b, d) || PATCHES.some(p => b > p.x0 && a < p.x1 && d > p.z0 && c < p.z1) || BRIDGES.some(q => b > q.x - 8 && a < q.x + 8 && d > q.z0 && c < q.z1); };
+export const uneven = (x0, z0, x1, z1) => { if (inSeoul(x0, z0) || inSeoul(x1, z1)) return true; if (Math.max(z0, z1) >= L2.SEAM) { const p = L2.placeAt(x0, z0); if (!(p?.city && p === L2.placeAt(x1, z1))) return true; } const a = Math.min(x0, x1), b = Math.max(x0, x1), c = Math.min(z0, z1), d = Math.max(z0, z1); return relief.touches(a, c, b, d) || PATCHES.some(p => b > p.x0 && a < p.x1 && d > p.z0 && c < p.z1) || BRIDGES.some(q => b > q.x - 8 && a < q.x + 8 && d > q.z0 && c < q.z1); };
 
 // metres to the nearest water, in steps of 8 m: 0 on the water, negative values don't exist
 const S8 = 8, dw = Math.ceil(W / S8), dh = Math.ceil(H / S8), D = new Uint16Array(dw * dh).fill(9999);
@@ -237,7 +265,7 @@ const S8 = 8, dw = Math.ceil(W / S8), dh = Math.ceil(H / S8), D = new Uint16Arra
 	for (let j = 0; j < dh; j++) for (let i = 0; i < dw; i++) D[j * dw + i] = Math.min(D[j * dw + i], at(i - 1, j) + 8, at(i, j - 1) + 8, at(i - 1, j - 1) + 11, at(i + 1, j - 1) + 11);
 	for (let j = dh - 1; j >= 0; j--) for (let i = dw - 1; i >= 0; i--) D[j * dw + i] = Math.min(D[j * dw + i], at(i + 1, j) + 8, at(i, j + 1) + 8, at(i + 1, j + 1) + 11, at(i - 1, j + 1) + 11);
 }
-export const shoreDist = (x, z) => { if (south(x, z)) { const p = L2.coast(x, z); return p > 0 && surf2(x, z) !== SURF.PIER ? p : 0; } const i = Math.floor((x - OLD.x0) / S8), j = Math.floor((z - OLD.z0) / S8); return i < 0 || j < 0 || i >= dw || j >= dh ? 0 : D[j * dw + i]; };
+export const shoreDist = (x, z) => { if (inSeoul(x, z)) { const y = SE.terrain(x, z); return y < WATER_Y ? 0 : SE.S.ready ? Math.min(400, 4 + y * 9) : 0; } if (south(x, z)) { const p = L2.coast(x, z); return p > 0 && surf2(x, z) !== SURF.PIER ? p : 0; } const i = Math.floor((x - OLD.x0) / S8), j = Math.floor((z - OLD.z0) / S8); return i < 0 || j < 0 || i >= dw || j >= dh ? 0 : D[j * dw + i]; };
 // the closest dry spot, for someone who ended up in the water
 export function toLand(x, z) { if (isLand(x, z)) return [x, z]; for (let r = 4; r < 3000; r += r < 80 ? 4 : 16) for (let k = 0; k < 24; k++) { const a = k / 24 * 6.283, q = x + Math.cos(a) * r, w = z + Math.sin(a) * r; if (isLand(q, w)) return [q + Math.cos(a) * 3, w + Math.sin(a) * 3]; } return [38, 65]; }
 
@@ -258,7 +286,7 @@ const GN = [['tower', '강남대로'], ['plaza2', '강남 광장'], ['tower', '�
 	['newtown', '한강 아파트'], ['tower', '강남대로'], ['central', '도심 숲 공원'], ['tower', '테헤란 거리'], ['gas2', '주유소 거리'], ['newtown', '강변 아파트'],
 	['villas', '빌라촌'], ['tower', '벤처 타운'], ['tower', '강남대로'], ['villas', '카페 골목'], ['newtown', '그린 아파트'], ['tower', '금융 타운']];
 for (let j = 0; j < 3; j++) for (let i = 0; i < 6; i++) DISTRICTS.push([...GN[j * 6 + i], 26 + 112 * i, 768 + 104 * j, 122 + 112 * i, 856 + 104 * j]);
-export const districtAt = (x, z) => south(x, z) ? null : DISTRICTS.find(q => x >= q[2] - 8 && x < q[4] + 8 && z >= q[3] - 8 && z < q[5] + 8);
+export const districtAt = (x, z) => south(x, z) || inSeoul(x, z) ? null : DISTRICTS.find(q => x >= q[2] - 8 && x < q[4] + 8 && z >= q[3] - 8 && z < q[5] + 8);
 
 // 지하철 1호선: street entrance of every station, in order
 export const STATIONS = [
@@ -273,5 +301,5 @@ export function streetsAt(x, z) {
 	if (z < L2.SEAM || inSpace(x) || x > 5000) return HOME; if (lastAt && x > lastAt.x0 && x < lastAt.x1 && z > lastAt.z0 && z < lastAt.z1) return lastAt;
 	let b = null, bd = 1e9; for (const c of L2.CITIES) if (!c.bare) { const d = Math.max(c.x0 - x, x - c.x1, c.z0 - z, z - c.z1); if (d < bd) { bd = d; b = c; } } return lastAt = b;
 }
-export const cityNode = (x, z) => { let b = null, bd = 1e12; for (const n of (z < L2.SEAM ? NODES0 : CITYNODES)) { const d = (RX[n[0]] - x) ** 2 + (RZ[n[1]] - z) ** 2; if (d < bd && !(z >= L2.SEAM && (isBig(n)))) { bd = d; b = n; } } return [...b]; };
+export const cityNode = (x, z) => { if (inSeoul(x, z)) return SE.nearest(x, z, 6); let b = null, bd = 1e12; for (const n of (z < L2.SEAM ? NODES0 : CITYNODES)) { const d = (RX[n[0]] - x) ** 2 + (RZ[n[1]] - z) ** 2; if (d < bd && !(z >= L2.SEAM && (isBig(n)))) { bd = d; b = n; } } return [...b]; };
 const isBig = n => L2.HIGHWAYS.some(([h, line]) => line === (h ? RZ[n[1]] : RX[n[0]]));

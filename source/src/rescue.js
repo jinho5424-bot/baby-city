@@ -7,6 +7,7 @@ import * as K from './rescuekit.js';
 import * as TRUCKS from './realtrucks.js';
 import * as HS from './shapes.js';
 import * as HB from './hitbox.js';
+import { nodesNear, edgesNear } from './land.js';
 import { RX, RZ, EDGES, NODES, neighbors, nextHop, onStreet, groundY, solidsNear } from './world.js';
 
 const V3 = THREE.Vector3, same = (a, b) => a[0] === b[0] && a[1] === b[1];
@@ -97,7 +98,7 @@ export function createRescue(c) {
 	}
 	function send(s, role) {
 		const type = TYPE[role], V = c.MD.VEHICLES[type], at = { x: s.x, z: s.z }, cand = [];
-		for (const max of [210, 420]) if (!cand.length) for (const N of NODES) { const q = { x: RX[N[0]], z: RZ[N[1]] }, d = flat(q, at); if (d > 80 && d < max && seenBy(q) > 65 && !inView(q)) cand.push([d + rand() * 40, N]); }
+		for (const max of [210, 420]) if (!cand.length) for (const N of nodesNear(at.x, at.z, max)) { const q = { x: RX[N[0]], z: RZ[N[1]] }, d = flat(q, at); if (d > 80 && d < max && seenBy(q) > 65 && !inView(q)) cand.push([d + rand() * 40, N]); }
 		cand.sort((a, b) => a[0] - b[0]);
 		for (const [, N] of cand.slice(0, 12)) {
 			const R = { s, role, t: 0, st: 'way', line: null, crew: [], home: N }, to = hop(N, R), x0 = RX[N[0]], z0 = RZ[N[1]], dx = Math.sign(RX[to[0]] - x0), dz = Math.sign(RZ[to[1]] - z0), x = x0 + dx * 10 - dz * 2, z = z0 + dz * 10 + dx * 2;
@@ -466,7 +467,7 @@ export function createRescue(c) {
 	function accident(kind, near = [50, 125]) {
 		const p = P().pos, burn = kind ? kind === 'fire' : rand() < .4;
 		const free = cars.filter(k => k.ai?.mode === 'traffic' && !k.police && !k.oneOff && !k.modeCar && !k.owned && !k.scene && !k.V.light && !k.V.bike && !k.V.ems && !k.wrecked && k !== P().car && seenBy(k.pos) > 60 && !inView(k.pos)); if (free.length < 2) return null;
-		const E = EDGES.filter(e => Math.abs(e.x1 - e.x0) + Math.abs(e.z1 - e.z0) > 44 && Math.hypot(clamp(p.x, e.x0, e.x1) - p.x, clamp(p.z, e.z0, e.z1) - p.z) < near[1]); if (!E.length) return null;
+		const E = edgesNear(p.x, p.z, near[1], 4).filter(e => Math.abs(e.x1 - e.x0) + Math.abs(e.z1 - e.z0) > 44 && Math.hypot(clamp(p.x, e.x0, e.x1) - p.x, clamp(p.z, e.z0, e.z1) - p.z) < near[1]); if (!E.length) return null;
 		for (let i = 0; i < 40; i++) {
 			const e = E[(rand() * E.length) | 0], h = !!e.h, L = h ? e.x1 - e.x0 : e.z1 - e.z0, t = 20 + rand() * (L - 40), x = h ? e.x0 + t : e.x0, z = h ? e.z0 : e.z0 + t, d = Math.hypot(x - p.x, z - p.z);
 			if (d < near[0] || d > near[1] || i < 32 && inView({ x, z }, 110) || cars.some(k => k !== free[0] && k !== free[1] && Math.hypot(k.pos.x - x, k.pos.z - z) < 12) || solidsNear(x, z, 3).some(s => s.h > .5 && x > s.x0 - 2 && x < s.x1 + 2 && z > s.z0 - 2 && z < s.z1 + 2)) continue;

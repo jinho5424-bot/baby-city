@@ -9,7 +9,7 @@ export function net(O, G, waterAt, log = () => {}) {
 		const T = r.T, sv = T.service; if (T.highway === 'service' && /parking_aisle|driveway|drive-through|emergency_access/.test(sv || '') || T.indoor === 'yes') continue;
 		const link = /_link$/.test(T.highway), base = T.highway.replace('_link', ''), c = base === 'living_street' ? 6 : CLS.indexOf(base), one = T.oneway === 'yes' || T.oneway === '1' || T.junction === 'roundabout' || base === 'motorway' && T.oneway !== 'no' ? 1 : T.oneway === '-1' ? -1 : 0;
 		let lanes = parseInt(T.lanes) || 0; if (!lanes) lanes = link ? 1 : c >= 5 ? (one ? 1 : 2) : one ? LANES[c] : LANES[c] * 2; lanes = clamp(lanes, 1, 12); if (c >= 5 && !T.lanes && !one) lanes = c === 7 ? 1 : 2;
-		src.push({ refs: one < 0 ? [...r.refs].reverse() : r.refs, p: one < 0 ? r.p.reduceRight((o, _, i, a) => (i % 2 ? o : (o.push(a[i], a[i + 1]), o)), []) : r.p, c, link, one: one !== 0, lanes, br: !!T.bridge && T.bridge !== 'no', tu: !!T.tunnel && T.tunnel !== 'no', la: parseInt(T.layer) || 0, name: (T.bridge && T['bridge:name']) || (T.tunnel && T['tunnel:name']) || T.name || '', ref: T.ref || '' });
+		src.push({ refs: one < 0 ? [...r.refs].reverse() : r.refs, p: one < 0 ? r.p.reduceRight((o, _, i, a) => (i % 2 ? o : (o.push(a[i], a[i + 1]), o)), []) : r.p, c, link, one: one !== 0, lanes, keep: r.keep, br: !!T.bridge && T.bridge !== 'no', tu: !!T.tunnel && T.tunnel !== 'no', la: parseInt(T.layer) || 0, name: (T.bridge && T['bridge:name']) || (T.tunnel && T['tunnel:name']) || T.name || '', ref: T.ref || '' });
 	}
 	for (const r of O.rails) { const T = r.T; if (r.k === 'platform' || T.tunnel === 'yes' || T.service === 'yard' || T.service === 'siding' || parseInt(T.layer) < 0) continue; src.push({ refs: r.refs, p: r.p, c: 8, link: false, one: false, lanes: 1, br: !!T.bridge && T.bridge !== 'no', tu: false, la: parseInt(T.layer) || 0, name: T.name || '', ref: T.ref || '' }); }
 	for (const s of src) { if (s.br && s.la <= 0) s.la = 1; if (s.tu && s.la >= 0) s.la = -1; if (s.refs.length * 2 !== s.p.length) s.bad = true; s.key = [s.c, s.link, s.one, s.lanes, s.br, s.tu, s.la, s.name].join('|'); }
@@ -19,7 +19,7 @@ export function net(O, G, waterAt, log = () => {}) {
 	for (const s of S) { let a = 0; for (let i = 1; i < s.refs.length; i++) if (i === s.refs.length - 1 || use.get(kindOf(s, s.refs[i])) > 1) { const A = node(kindOf(s, s.refs[a]), s.p[a * 2], s.p[a * 2 + 1], O.signals.has(s.refs[a])), B = node(kindOf(s, s.refs[i]), s.p[i * 2], s.p[i * 2 + 1], O.signals.has(s.refs[i])); for (let q = a + 1; q < i; q++) if (O.signals.has(s.refs[q])) (Math.hypot(s.p[q * 2] - A.x, s.p[q * 2 + 1] - A.z) < Math.hypot(s.p[q * 2] - B.x, s.p[q * 2 + 1] - B.z) ? A : B).sig = true;
 		const e = { s, a: A, b: B, p: s.p.slice(a * 2, i * 2 + 2) }; if (A !== B || e.p.length > 6) { E.push(e); A.e.push(e); B.e.push(e); } a = i; } }
 	// keep what is inside the map
-	for (const e of E) { let inn = true; for (let i = 0; i < e.p.length; i += 2) if (!inBox(e.p[i], e.p[i + 1], -60)) inn = false; if (!inn) e.dead = true; }
+	for (const e of E) { if (e.s.keep) continue; let inn = true; for (let i = 0; i < e.p.length; i += 2) if (!inBox(e.p[i], e.p[i + 1], -60)) inn = false; if (!inn) e.dead = true; }
 	const prune = () => { E = E.filter(e => !e.dead); for (const n of N.values()) n.e = []; for (const e of E) { e.a.e.push(e); e.b.e.push(e); } };
 	prune(); log('edges', E.length);
 	// islands of a few streets that lead nowhere
