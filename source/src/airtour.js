@@ -1,6 +1,7 @@
 // Sightseeing flights from the airport: three airliners that board, taxi, fly round the whole city and land again. Where they are
 // depends only on the clock, so everybody online sees the same planes and friends can sit in the same one.
 // Passengers can jump out over the city and aim for a landing target (createJump).
+import { did } from './daily.js';
 import * as THREE from 'three';
 import * as MD from './models.js';
 import { CURB } from './land.js';
@@ -96,7 +97,7 @@ export function createJump(c) {
 			if (p.dead) { run = null; show(false); return ''; }
 			if (c.eject().on) return `🪂 ${q.name} 표적까지 ${Math.round(d)}m · 가까이 내릴수록 상금이 커요`;
 			run = null; show(false); const pay = d < 3 ? 30000 : d < 9 ? 20000 : d < 16 ? 12000 : d < 24 ? 8000 : 0;
-			if (pay) { S.cash += pay; if (S.dropBest == null || d < S.dropBest) S.dropBest = Math.round(d * 10) / 10; c.toast(`🎯 표적에서 ${d.toFixed(1)}m · 상금 ${c.fmt(pay)}`); c.sfx(1320); c.save(); } else c.toast(`표적에서 ${Math.round(d)}m 떨어졌어요 · 24m 안에 내리면 상금이 있어요`);
+			if (pay) { S.cash += pay; did('drop'); if (S.dropBest == null || d < S.dropBest) S.dropBest = Math.round(d * 10) / 10; c.toast(`🎯 표적에서 ${d.toFixed(1)}m · 상금 ${c.fmt(pay)}`); c.sfx(1320); c.save(); } else c.toast(`표적에서 ${Math.round(d)}m 떨어졌어요 · 24m 안에 내리면 상금이 있어요`);
 			return '';
 		},
 		stop() { run = null; show(false); }, icons: () => run ? DROP.map(q => ({ x: q.x, z: q.z, col: '#ff5a3a', label: '착지 표적', r: 8 })) : [], get on() { return !!run; },

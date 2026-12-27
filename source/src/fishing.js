@@ -1,4 +1,5 @@
 // Fishing: from the beach, the pier, or a stopped boat (deep sea, bigger fish). Catch is sold at the tackle shop.
+import { did } from './daily.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as MD from './models.js';
@@ -115,7 +116,7 @@ export function createFishing(ctx) {
 	function land() {
 		const c = st.fish, f = fishById(c.id), dex = S.fishDex[c.id] ||= { n: 0, best: 0 }, first = !dex.n, best = c.kg > dex.best;
 		dex.n++; dex.best = Math.max(dex.best, c.kg);
-		if (!f.junk) { if (S.fishBag.length < BAG_MAX) S.fishBag.push(c); else { S.cash += Math.round(value(c) * .7); toast('아이스박스가 가득 차서 바로 팔았어요'); } }
+		if (!f.junk) { did('fish'); if (S.fishBag.length < BAG_MAX) S.fishBag.push(c); else { S.cash += Math.round(value(c) * .7); toast('아이스박스가 가득 차서 바로 팔았어요'); } }
 		st.msg = f.junk ? `${f.name}… 꽝!` : `${f.name} ${c.kg}kg · ${fmt(value(c))}${first ? ' · 새 물고기!' : best ? ' · 최고 기록!' : ''}`;
 		ctx.tone(f.junk ? 200 : 880, .18, 'sine', .1); if (!f.junk) ctx.tone(1320, .25, 'sine', .08);
 		st.fishM = fishMesh(c.id); st.fishM.scale.setScalar(clamp(.38 * Math.cbrt(Math.max(.4, c.kg)), .35, 1.7)); scene.add(st.fishM);

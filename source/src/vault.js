@@ -3,6 +3,7 @@
 // buildings.js calls build() while it makes the room and interact() every frame in it; living.js calls update(), main.js blast() and lose().
 // What was taken is kept in S.vaults, by the place of the bank's door: { t: when it was opened (real time), c: bricks of cash left, g: bars left }.
 // Until REFILL has passed the door stays open with what is left behind it.
+import { did } from './daily.js';
 import * as THREE from 'three';
 import { kit, mat, slab, cyl } from './roomkit.js';
 
@@ -99,7 +100,7 @@ export function createVault(c) {
 		const rec = (S.vaults ||= {})[keyOf(cur.b)] ||= { t: Date.now(), c: cur.K.cash, g: cur.K.gold }; cur.acc += dt; let n = 0;
 		while (cur.acc > TAKE[near.kind] && near.n > 0) {
 			cur.acc -= TAKE[near.kind]; if (near.kind === 'gold' && (S.gold || 0) >= BAG) break; near.n--; n++;
-			if (near.kind === 'cash') { S.cash += CASH; cur.got += CASH; rec.c = Math.max(0, rec.c - 1); } else { S.gold = (S.gold || 0) + 1; rec.g = Math.max(0, rec.g - 1); }
+			if (near.kind === 'cash') { S.cash += CASH; did('vault', CASH); cur.got += CASH; rec.c = Math.max(0, rec.c - 1); } else { S.gold = (S.gold || 0) + 1; rec.g = Math.max(0, rec.g - 1); }
 		}
 		near.mesh.count = near.n; if (n && (cur.tick = (cur.tick || 0) + 1) % (near.kind === 'gold' ? 1 : 3) === 0) near.kind === 'gold' ? c.tone(1500 + Math.random() * 500, .07, 'triangle', .05) : c.tone(320 + Math.random() * 120, .03, 'triangle', .04);
 		return near.kind === 'cash' ? `💵 현금 담는 중 · +${fmt(cur.got)}` : `🟨 금괴 담는 중 · ${S.gold}/${BAG}개`;
@@ -126,7 +127,7 @@ export function createVault(c) {
 		return '';
 	}
 	function sell() {
-		const n = S.gold, pay = n * BAR; S.gold = 0; S.cash += pay; toast(`🟨 금괴 ${n}개를 팔았어요 · +${fmt(pay)}`); c.tone(880, .15, 'sine', .12); c.tone(1320, .25, 'sine', .1);
+		const n = S.gold, pay = n * BAR; S.gold = 0; S.cash += pay; did('gold', n); toast(`🟨 금괴 ${n}개를 팔았어요 · +${fmt(pay)}`); c.tone(880, .15, 'sine', .12); c.tone(1320, .25, 'sine', .1);
 		const q = c.hideout(); if (S.waypoint && Math.hypot(S.waypoint.x - q.x, S.waypoint.z - q.z) < 3) c.setWaypoint(null); c.save();
 	}
 	// every frame, indoors and out

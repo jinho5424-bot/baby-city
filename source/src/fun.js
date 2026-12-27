@@ -1,5 +1,6 @@
 // v1.12 minigames (street race, shooting challenge, bowling, screen golf) and the big heist plan.
 // main.js passes in what it needs through ctx.
+import { did } from './daily.js';
 import { passed } from './devcar.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -31,7 +32,7 @@ export function createFun(ctx) {
 	function updateRace(dt) {
 		const r = G().race; if (!r) return '';
 		const p = ctx.player(); r.t += dt;
-		const end = (ok, msg) => { G().race = null; ctx.setWaypoint(null); if (ok) { const best = S.raceBest; const prize = 15000 + Math.round(Math.max(0, r.limit - r.t) * 500); S.cash += prize; if (!best || r.t < best) S.raceBest = Math.round(r.t * 10) / 10; toast(`🏁 완주! ${r.t.toFixed(1)}초 · 상금 ${fmt(prize)}${!best || r.t < best ? ' · 최고 기록!' : ''}`); save(); } else toast(msg); };
+		const end = (ok, msg) => { G().race = null; ctx.setWaypoint(null); if (ok) { const best = S.raceBest; const prize = 15000 + Math.round(Math.max(0, r.limit - r.t) * 500); S.cash += prize; did('race'); if (!best || r.t < best) S.raceBest = Math.round(r.t * 10) / 10; toast(`🏁 완주! ${r.t.toFixed(1)}초 · 상금 ${fmt(prize)}${!best || r.t < best ? ' · 최고 기록!' : ''}`); save(); } else toast(msg); };
 		if (p.car !== r.car) { end(false, '차에서 내려서 레이스 실패'); return ''; }
 		if (r.t > r.limit) { end(false, '시간 초과 · 레이스 실패'); return ''; }
 		const cp = r.cps[r.i];
@@ -53,7 +54,7 @@ export function createFun(ctx) {
 	function updateRange(dt) {
 		const r = G().rangeCh; if (!r) return '';
 		r.t -= dt; const n = ctx.hits() - r.base;
-		if (r.t <= 0) { G().rangeCh = null; const prize = n * 500; S.cash += prize; const best = S.rangeBest || 0; if (n > best) S.rangeBest = n; toast(`🎯 ${n}발 명중 · 상금 ${fmt(prize)}${n > best ? ' · 최고 기록!' : ''}`); save(); return ''; }
+		if (r.t <= 0) { G().rangeCh = null; const prize = n * 500; S.cash += prize; did('range', n); const best = S.rangeBest || 0; if (n > best) S.rangeBest = n; toast(`🎯 ${n}발 명중 · 상금 ${fmt(prize)}${n > best ? ' · 최고 기록!' : ''}`); save(); return ''; }
 		return `🎯 사격 챌린지 · 명중 ${n} · ${Math.ceil(r.t)}초`;
 	}
 
@@ -81,7 +82,7 @@ export function createFun(ctx) {
 		requestAnimationFrame(loop);
 	}
 	function closeMini() { mini = null; const b = $('mini'); if (b) b.hidden = true; ctx.setUi(null); }
-	function finish(title, prize, text) { S.cash += prize; save(); toast(`${title} · ${text} · 상금 ${fmt(prize)}`); }
+	function finish(title, prize, text) { S.cash += prize; did('arcade'); save(); toast(`${title} · ${text} · 상금 ${fmt(prize)}`); }
 
 	function bowling(cv, g) {
 		const W = cv.width, H = cv.height, L = { x0: 110, x1: 310 }, R = 9, PR = 8;

@@ -1,5 +1,6 @@
 // The games at the amusement park: bumper cars, a shooting gallery, basketball and the strongman's hammer. buildFair() puts them on the
 // lawn behind the castle, createFair() plays them. They move only while somebody is near.
+import { did } from './daily.js';
 import * as THREE from 'three';
 import { CURB, DISTRICTS } from './land.js';
 
@@ -52,7 +53,7 @@ export function createFair(c) {
 		else { const q = F[id]; p.pos.set(q.x, CURB, q.z); p.yaw = p.camYaw = Math.PI; p.camPitch = id === 'range' ? 0 : id === 'hoop' ? .05 : .15; c.toast({ range: '오리를 쏘세요 · 위에 있을수록 점수가 커요', hoop: '사격 버튼(왼쪽 클릭)을 눌러 힘을 모으고 놓으면 던져요', tower: '막대가 가득 찼을 때 눌러 내리치세요 · 3번' }[id]); if (id === 'tower') { G.left = 3; G.wait = .5; } if (id === 'hoop') { G.row = 0; F.hoop.cx = F.hoop.x; } }
 	}
 	function leave() { const p = c.player(), q = F[G.id]; if (G.id === 'bump') { F.live = false; F.drawCars(); p.pos.set(q.x, CURB, q.z + .6); p.yaw = p.camYaw = 0; } if (hammer) hammer.visible = false; for (const b of F.balls) b.m.visible = false; F.puck.position.y = F.tower.y0; F.hoop.cx = F.hoop.x; G = game.fair = null; p.vel.set(0, 0, 0); p.aim = 0; c.snap(); }
-	function done(pay, text, key) { const best = (S.fair ||= {})[key], rec = G.n > (best || 0); if (rec) S.fair[key] = G.n; S.cash += pay; c.toast(`${G.name} · ${text} · 상금 ${c.fmt(pay)}${rec ? ' · 최고 기록!' : ''}`); c.tone(990, .2, 'sine', .1); c.save(); leave(); }
+	function done(pay, text, key) { const best = (S.fair ||= {})[key], rec = G.n > (best || 0); if (rec) S.fair[key] = G.n; S.cash += pay; did('fair'); c.toast(`${G.name} · ${text} · 상금 ${c.fmt(pay)}${rec ? ' · 최고 기록!' : ''}`); c.tone(990, .2, 'sine', .1); c.save(); leave(); }
 
 	function bump(dt) {
 		const p = c.player(), a = F.arena, L = F.cars, me = L[0]; G.t -= dt; G.shot = Math.max(0, G.shot - dt);

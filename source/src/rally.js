@@ -1,6 +1,7 @@
 // Races against three other drivers: up the mountain road, down it again, and two laps of the circuit.
 // The others are real cars; drive() below only works their pedals and wheel. Their V is set so that they pull and brake
 // about as hard as the player's rental car does on its tyres (drive.js).
+import { did } from './daily.js';
 import * as THREE from 'three';
 import { world } from './world.js';
 import { VEHICLES } from './models.js';
@@ -57,7 +58,7 @@ export function createRally(c) {
 	const place = () => 1 + R.foes.filter(o => o.end != null || o.i > R.me.i).length;
 	function finish() {
 		const C = R.C, t = Math.round(R.t * 100) / 100, n = 1 + R.foes.filter(o => o.end != null).length, best = (S.rally ||= {})[C.id], rec = best == null || t < best, pay = PRIZE[n - 1] + (rec && best != null ? RECORD : 0); if (rec) S.rally[C.id] = t; if (n === 1) S.rallyWins = (S.rallyWins || 0) + 1;
-		S.cash += pay; c.toast(`${['🥇', '🥈', '🥉', '🏁'][n - 1]} ${n}등 · ${clock(t)} · 상금 ${c.fmt(pay)}${rec ? ' · 최고 기록!' : ''}`); c.sfx(n === 1 ? 1320 : 880); c.save(); clean();
+		S.cash += pay; did('rally'); if (n === 1) did('podium'); c.toast(`${['🥇', '🥈', '🥉', '🏁'][n - 1]} ${n}등 · ${clock(t)} · 상금 ${c.fmt(pay)}${rec ? ' · 최고 기록!' : ''}`); c.sfx(n === 1 ? 1320 : 880); c.save(); clean();
 	}
 	const clock = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
 	function mark(C) { // an arch of light over the road ahead

@@ -1,6 +1,7 @@
 // 현상금 사냥: a wanted board every player shares (the list comes from the clock, so no server is needed), a tracker on the phone,
 // and criminals who hide behind guards, run, or drive off. Alive pays in full, dead pays 40%.
 // Players can also put a price on each other.
+import { did } from './daily.js';
 import { assetUrl } from './offline.js';
 import { ST } from './mobs.js';
 
@@ -208,7 +209,7 @@ export function createBounty(c, mobs) {
 		c.chatLine(`🎯 ${m.byn}님이 수배범 ${String(m.x).slice(0, 12)} ${how}!`);
 		if (!t) return;
 		const r = online.remotes().find(q => q.id === m.by), pay = Math.round(t.reward * (m.how === 'live' ? 1 : DEAD_PAY));
-		if (m.by === online.id || (r && c.sameCrew(r))) { S.cash += pay; S.bountyWins = (S.bountyWins || 0) + 1; c.save(); c.toast(`🎯 ${t.name} ${how} · 현상금 +${c.fmt(pay)}`); c.sfx(1320); }
+		if (m.by === online.id || (r && c.sameCrew(r))) { S.cash += pay; S.bountyWins = (S.bountyWins || 0) + 1; did('bounty'); c.save(); c.toast(`🎯 ${t.name} ${how} · 현상금 +${c.fmt(pay)}`); c.sfx(1320); }
 		else c.toast(`${m.byn}님이 먼저 잡았습니다`);
 		mine = null; c.setWaypoint(null);
 		const g = grp; grp = null; if (g) setTimeout(() => { dropCar(g); mobs.close(g); }, 5000);

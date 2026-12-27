@@ -118,5 +118,5 @@ export function createTrophies(c) {
 		head('🏅 업적');
 		for (const a of [...LIST].sort((x, y) => (t.a[x.id] ? 1 : 0) - (t.a[y.id] ? 1 : 0))) { const ok = !!t.a[a.id], v = Math.min(a.n, a.v()); row(`${ok ? '✅' : a.ic} ${a.name}`, `${a.d} · ${fmt(a.pay)}${ok || a.n === 1 ? '' : ` · ${bar(v, a.n)} ${a.money ? fmt(v) : Math.floor(v * 10) / 10}/${a.money ? fmt(a.n) : a.n}`}`, ok ? '달성' : '', ok); }
 	}
-	return { app, update, has, how, LIST, icons: () => { const h = S.trophy?.hint; return h ? [{ x: h.x, z: h.z, col: '#ffd23a', r: 7, area: HINT_R, label: '황금 젖병 근처' }] : []; }, get counts() { return [got(), LIST.length, found(), BOTTLES.length]; } };
+	return { app, update, has, how, LIST, tell, icons: () => { const h = S.trophy?.hint; return h ? [{ x: h.x, z: h.z, col: '#ffd23a', r: 7, area: HINT_R, label: '황금 젖병 근처' }] : []; }, get counts() { return [got(), LIST.length, found(), BOTTLES.length]; } };
 }

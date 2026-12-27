@@ -1,5 +1,6 @@
 // Sneaking into the army base: get through the hole in the fence, copy three secret files without being seen, and get out again.
 // The soldiers are the ones who are always there (locals.js); here is only what they notice.
+import { did } from './daily.js';
 import * as THREE from 'three';
 import { world } from './world.js';
 
@@ -30,7 +31,7 @@ export function createRaid(c) {
 	}
 	function end(ok, msg) {
 		const r = R; R = null; for (const g of cases) g.visible = false; if (!ok) { c.toast(msg); return; }
-		const pay = r.loud ? LOUD : QUIET; S.cash += pay; S.raids = (S.raids || 0) + 1; if (!r.loud) S.raidGhost = (S.raidGhost || 0) + 1; c.toast(r.loud ? `🪖 탈출 성공 · 보수 ${c.fmt(pay)}` : `🥷 아무도 모르게 탈출! 보수 ${c.fmt(pay)}`); c.sfx(1320); c.save();
+		const pay = r.loud ? LOUD : QUIET; S.cash += pay; did('camp'); S.raids = (S.raids || 0) + 1; if (!r.loud) S.raidGhost = (S.raidGhost || 0) + 1; c.toast(r.loud ? `🪖 탈출 성공 · 보수 ${c.fmt(pay)}` : `🥷 아무도 모르게 탈출! 보수 ${c.fmt(pay)}`); c.sfx(1320); c.save();
 	}
 	// how much the soldier who sees best sees, 0 to 1
 	function seen(g) {

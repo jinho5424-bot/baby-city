@@ -42,6 +42,7 @@ import { createFun } from './fun.js';
 import { createTrips } from './trips.js';
 import { createStory } from './story.js';
 import { createTrophies } from './trophies.js';
+import { createDaily, did } from './daily.js';
 import { createGamepad } from './gamepad.js';
 import { createAdmin } from './admin.js';
 import { LAMPS, createHeadlights } from './headlights.js';
@@ -134,7 +135,7 @@ load();
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.70.0 「보스도 쉬어 가요」';
+const GAME_VERSION = 'v2.71.0 「날마다 큰돈」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -668,6 +669,7 @@ const useRealModels = () => (S.real || 'auto') === 'on' || ((S.real || 'auto') =
 let fun = null; // minigames + big heist (fun.js)
 let story = null; // story missions (story.js)
 let trophies = null; // achievements and golden bottles (trophies.js)
+let daily = null; // three missions a day (daily.js)
 let trips = null; // things to do in the new districts (trips.js)
 let living = null; // home interiors, fight club, fishing (living.js)
 let fitting = null; // the clothing shop's preview and character looks (fitting.js)
@@ -768,6 +770,10 @@ async function buildEverything() {
 	setupGangs();
 	const giveCar = t => { S.cars.push(t); spawnOwned(t, S.cars.length - 1, true); setTimeout(() => toast(`🚗 ${MD.VEHICLES[t].name} 도착 · 폰 > 내 차에서 부르세요`), 5200); return MD.VEHICLES[t].name; };
 	trophies = createTrophies({ S, $, game, fmt, toast, save, scene, player: () => player, groundY, tone: sfxTone, setWaypoint, closePhone, phonePage, phoneBtn, giveCar, worth: worthNow, unlocked: () => fitting?.refresh(), sparkle: p => { for (let i = 0; i < 26; i++) { const a = Math.random() * 6.283, v = 1 + Math.random() * 3; spark(p.clone(), new V3(Math.cos(a) * v, 2 + Math.random() * 3.5, Math.sin(a) * v), 0xffc83a); } } });
+	daily = createDaily({ S, game, fmt, toast, save, player: () => player, setWaypoint, closePhone, phonePage, phoneBtn, open: id => phoneApp(id), places: () => places.all(), tell: (...a) => trophies.tell(...a),
+		spots: k => k === 'gang' ? gangAreas.filter(t => !story?.beat(t.id)).map(t => ({ x: (t.x0 + t.x1) / 2, z: (t.z0 + t.z1) / 2, label: t.name + ' 동네' })) : k === 'bank' ? banks().map(b => ({ x: b.door.x, z: b.door.z, label: b.title })) : [k === 'arcade' ? { ...world.pois.arcade, label: '오락실' } : { ...world.pois.rangeLine, label: '사격장' }].filter(q => q.x != null),
+		busy: () => !!(uiOpen || tut.on || game.story || game.wanted || game.heist || game.ride || game.inside || player?.dead || modes.live || trips?.busy), hello: t => isTouch ? askBar(t, '보기', () => { openPhone(); phoneApp('daily'); }) : trophies.tell('📅', '오늘의 임무 3개', `${t.split(' · ')[1]} · 폰 > 돈벌이 > 매일 임무`),
+	});
 	story = createStory({
 		S, $, game, fmt, toast, save, V3, player: () => player, npcs, cars, Car, npcGun, reset: n => ai.reset(n), groundY, walkable, solidsNear, ROAD, setWaypoint, addWanted, nearestNode, neighbors, nodeXZ, blast,
 		addMarker: col => { const m = makeMarker(new V3(), col, 'story'); m.group.visible = false; markers.push(m); return m; }, tag: (k, q) => names.show(k, q),
@@ -1363,7 +1369,7 @@ function endGig(ok) {
 	if (g.wreck) { g.wreck.remove(); g.wreck = null; }
 	if (ok) {
 		const wage = Math.round(g.T.rate * Math.min(SHIFT_MAX, gigMinutes(g)) / 60) + g.earned;
-		S.cash += wage; S.jobEarned = (S.jobEarned || 0) + wage; g.T.done?.();
+		S.cash += wage; S.jobEarned = (S.jobEarned || 0) + wage; did('gig:' + g.T.id); g.T.done?.();
 		toast(`${g.T.title} 완료 · ${fmt(wage)} 입금 (근무 ${Math.round(gigMinutes(g))}분)`); sfxTone(880, .15, 'sine', .1);
 	} else toast(`${g.T.title} 근무 취소`);
 	game.gig = null; save();
@@ -1499,7 +1505,7 @@ let phoneFrom = null; // the group the open page belongs to: its way back leads 
 const phoneTiles = createPhoneHome({
 	screen: () => { phoneChatOpen = null; chatQuick = false; const sc = $('phScreen'); sc.replaceChildren(); sc.scrollTop = 0; return sc; }, page: t => { phoneFrom = null; return phonePage(t); }, open: id => phoneApp(id), toast,
 	has: id => id === 'full' ? canFull() : id === 'suit' ? superDev() : id === 'xmas' ? !!(trips?.xmas.on || trips?.xmas.won) : true, name: () => SUIT, busy: () => !!(game.ride || game.fishing),
-	unread: id => id === 'pal' ? unreadSum(['req']) : id === 'msg' ? unreadSum(Object.keys(unread).filter(k => k !== 'req')) : 0, clock: phoneClock, line: () => fmt(S.cash),
+	unread: id => id === 'pal' ? unreadSum(['req']) : id === 'msg' ? unreadSum(Object.keys(unread).filter(k => k !== 'req')) : id === 'daily' ? daily?.unread || 0 : 0, clock: phoneClock, line: () => fmt(S.cash) + (daily ? ' · ' + daily.line : ''),
 });
 function phoneHome() {
 	phoneFrom = null; $('phTime').textContent = phoneClock(); $('phNet').textContent = online.on ? `🌐 ${online.server}서버 · ${online.players().length + 1}명` : '응애폰';
@@ -1612,6 +1618,7 @@ function phoneApp(id) {
 	if (id === 'biz') { biz?.app(); return; }
 	if (id === 'story') { story?.app(); return; }
 	if (id === 'trophy') { trophies?.app(); return; }
+	if (id === 'daily') { daily?.app(); return; }
 	if (id === 'pad') { gamepad.app(); return; }
 	if (id === 'suit') { suitApp(); return; }
 	if (life?.app(id) || trips?.app(id)) return;
@@ -2084,7 +2091,7 @@ function updatePlayerCar(dt) {
 	} else if (c.slideNow > .55 && c.real && !c.V.bike) { if (rand() < dt * 14) smoke(c.pos.clone().add(new V3(-Math.sin(c.a) * c.V.L * .35, .25, -Math.cos(c.a) * c.V.L * .35)), 0xd4d4d4, .9, 1); }
 	else if (c.real && c.rough > .01 && Math.abs(c.vf) > 9 && rand() < dt * 10) smoke(c.pos.clone().add(new V3(-Math.sin(c.a) * c.V.L * .45, .25, -Math.cos(c.a) * c.V.L * .45)), 0xa08a66, 1.3, 1.3); // dust
 	if (!c.drift && game.driftPts > 0) {
-		if (game.driftPts > 60) { const bonus = Math.round(game.driftPts); S.cash += bonus; toast(`드리프트 ${Math.round(game.driftPts)}점 · 보너스 ${fmt(bonus)}`); }
+		if (game.driftPts > 60) { const bonus = Math.round(game.driftPts); S.cash += bonus; did('drift', bonus); toast(`드리프트 ${Math.round(game.driftPts)}점 · 보너스 ${fmt(bonus)}`); }
 		game.driftPts = 0;
 	}
 	if (isTouch) wheelUpdate(dt);
@@ -2500,7 +2507,7 @@ function updatePolice(dt) {
 	// out of sight for a while: they comb the streets round the last place anyone saw the player, wider and wider, instead of knowing where the player is
 	if (seen || coming || !game.lastAt) { game.lastAt = { x: player.pos.x, z: player.pos.z }; game.trail = null; }
 	else if (game.time - game.lastSeen > 12 && (!game.trail || game.time > game.trail.t)) { const a = rand() * 6.28, R = (30 + Math.min(150, game.unseen * .9)) * (.5 + rand() * .5); game.trail = { x: game.lastAt.x + Math.cos(a) * R, z: game.lastAt.z + Math.sin(a) * R, t: game.time + 11 }; }
-	if (game.escape >= 1) { game.wanted = game.heat = game.unseen = game.escape = 0; game.lastSeen = game.time; toast('수배가 전부 해제되었습니다'); }
+	if (game.escape >= 1) { did('escape', game.wanted); game.wanted = game.heat = game.unseen = game.escape = 0; game.lastSeen = game.time; toast('수배가 전부 해제되었습니다'); }
 	game.heat = Math.max(0, game.heat - dt * .02);
 }
 
@@ -2949,7 +2956,7 @@ function interactions(dt) {
 		const d = Math.hypot(t.x - p.pos.x, t.z - p.pos.z);
 		if (d < (p.car ? 6 : 3)) {
 			const pay = game.job.pay;
-			S.cash += pay; toast(`배달 완료! +${fmt(pay)}`); sfxTone(880, .15, 'sine', .12); sfxTone(1320, .2, 'sine', .1);
+			S.cash += pay; did('deliver'); toast(`배달 완료! +${fmt(pay)}`); sfxTone(880, .15, 'sine', .12); sfxTone(1320, .2, 'sine', .1);
 			game.job = null; jobMarker.group.visible = false; save();
 		}
 	}
@@ -3123,7 +3130,7 @@ function startHeist(c) {
 }
 function endHeist(ok, msg) {
 	const h = game.heist; if (!h) return;
-	if (ok) { fun?.heistDone(h); S.cash += h.pay; toast(`${h.title} 성공! +${fmt(h.pay)}`); sfxTone(880, .15, 'sine', .12); sfxTone(1320, .25, 'sine', .1); save(); }
+	if (ok) { fun?.heistDone(h); S.cash += h.pay; did('heist'); toast(`${h.title} 성공! +${fmt(h.pay)}`); sfxTone(880, .15, 'sine', .12); sfxTone(1320, .25, 'sine', .1); save(); }
 	else toast(msg || '의뢰 실패');
 	game.heist = null; jobMarker.group.visible = false;
 }
@@ -3471,7 +3478,7 @@ function drawMinimap() {
 	if (game.job) icon(game.job.target.x, game.job.target.z, '#ff9a3a', 9);
 	if (game.heist) icon(game.heist.target.x, game.heist.target.z, '#d23cff', 9);
 	if (tutMarker?.group.visible) icon(tutMarker.pos.x, tutMarker.pos.z, '#4ad0ff', 9);
-	for (const q of [...modes.icons(), ...trips.icons(), ...story.icons(), ...trophies.icons(), ...disasters.icons()]) { if (q.area) { const [ax, ay] = toMap(q.x, q.z); mg.fillStyle = q.col + '40'; mg.strokeStyle = q.col; mg.lineWidth = 3; mg.beginPath(); mg.arc(ax, ay, q.area * s, 0, 7); mg.fill(); mg.stroke(); } icon(q.x, q.z, q.col, q.r, !q.near); }
+	for (const q of [...modes.icons(), ...trips.icons(), ...story.icons(), ...trophies.icons(), ...(daily?.icons() || []), ...disasters.icons()]) { if (q.area) { const [ax, ay] = toMap(q.x, q.z); mg.fillStyle = q.col + '40'; mg.strokeStyle = q.col; mg.lineWidth = 3; mg.beginPath(); mg.arc(ax, ay, q.area * s, 0, 7); mg.fill(); mg.stroke(); } icon(q.x, q.z, q.col, q.r, !q.near); }
 	if (online.on) for (const r of online.remotes()) icon(r.pos.x, r.pos.z, netplay.sameCrew(r) ? '#5dff9a' : '#38e8ff', 6);
 	// player arrow
 	mg.save(); mg.translate(W / 2, Hh / 2);
@@ -3514,7 +3521,7 @@ function drawBigMap() {
 	if (mapPick) { items.push({ x: mapPick.x, z: mapPick.z, col: '#ffffff', label: mapPick.label, e: mapPick.e, r: 13, top: true }); }
 	if (S.waypoint) icon(S.waypoint.x, S.waypoint.z, '#ff4fd8', '목적지', 8);
 	if (game.gig) { const st = game.gig.stops[game.gig.i]; icon(st.x, st.z, '#4adfff', game.gig.T.title, 8); }
-	for (const q of [...modes.icons(), ...trips.icons(), ...story.icons(), ...trophies.icons(), ...disasters.icons()]) { if (q.area) { const [ax, ay] = toM(q.x, q.z); g.fillStyle = q.col + '40'; g.beginPath(); g.arc(ax, ay, q.area * k, 0, 7); g.fill(); } icon(q.x, q.z, q.col, q.label, q.r); }
+	for (const q of [...modes.icons(), ...trips.icons(), ...story.icons(), ...trophies.icons(), ...(daily?.icons() || []), ...disasters.icons()]) { if (q.area) { const [ax, ay] = toM(q.x, q.z); g.fillStyle = q.col + '40'; g.beginPath(); g.arc(ax, ay, q.area * k, 0, 7); g.fill(); } icon(q.x, q.z, q.col, q.label, q.r); }
 	if (game.heist) icon(game.heist.target.x, game.heist.target.z, '#d23cff', '의뢰 목표');
 	{ const q = biz.alarm(); if (q) icon(q.x, q.z, q.col, '🚨 강도', 8); }
 	if (game.job) icon(game.job.target.x, game.job.target.z, '#ff9a3a', '배달지');
@@ -3911,7 +3918,7 @@ function updateGangs() {
 function gangKill(n) {
 	const t = n.gang && gangAreas.find(q => q.id === n.gang); if (!t) return;
 	for (const m of npcs) if (m.gang === t.id && !m.dead && m.pos.distanceTo(n.pos) < 40) m.hostile = 30;
-	S.cash += GANG_CASH; toast(`${t.name} 조직원 처치 +${fmt(GANG_CASH)}`);
+	S.cash += GANG_CASH; did('gang'); toast(`${t.name} 조직원 처치 +${fmt(GANG_CASH)}`);
 	save();
 }
 
@@ -4721,7 +4728,7 @@ function step(dt) {
 	updateNeeds(dt);
 	updateFuelRun(dt);
 	game.funTxt = fun?.update(dt) || trips?.update(dt) || '';
-	life?.update(dt * gameSpeed()); biz?.update(dt, dt * gameSpeed()); game.storyTxt = ''; guarded('story', () => { game.storyTxt = story?.update(dt, dt * gameSpeed()) || ''; }); guarded('trophies', () => trophies?.update(dt, game.time));
+	life?.update(dt * gameSpeed()); biz?.update(dt, dt * gameSpeed()); game.storyTxt = ''; guarded('story', () => { game.storyTxt = story?.update(dt, dt * gameSpeed()) || ''; }); guarded('trophies', () => trophies?.update(dt, game.time)); guarded('daily', () => daily?.update(dt));
 	if (game.ride && player.dead) craft.leave(true);
 	if (player.dead && craft?.eject.on) craft.eject.end();
 	if (craft && !game.ride) craft.update(dt);

@@ -1,4 +1,5 @@
 // Underground fight club: a caged ring, a betting desk and six opponents that unlock one after another.
+import { did } from './daily.js';
 import * as THREE from 'three';
 import * as T from './tex.js';
 import * as MD from './models.js';
@@ -155,7 +156,7 @@ export function createFight(ctx) {
 		// result
 		if (live && (f.hp <= 0 || f.ehp <= 0)) {
 			const won = f.ehp <= 0; f.phase = 'over'; f.t = 3.4; f.won = won; room.excite = 1; const l = won ? e : p; l.dead = true; l.deadT = 0; l.fallDir = 1; p.vel.set(0, 0, 0); game.shake = .6; ctx.thud(1);
-			if (won) { const pay = Math.round(f.stake * F.odds), first = f.i + 1 > S.fight.best; S.cash += pay; S.fight.w++; S.fight.best = Math.max(S.fight.best, f.i + 1); ctx.skillUp('strength', 1); say(`KO 승리! +${fmt(pay)}`, 9); [523, 659, 784, 1047].forEach((q, i) => setTimeout(() => ctx.tone(q, .22, 'triangle', .12), i * 120)); if (first) toast(FIGHTERS[f.i + 1] ? `🥊 다음 상대 등장: ${FIGHTERS[f.i + 1].name}` : '🏆 격투장 챔피언이 됐어요!'); }
+			if (won) { const pay = Math.round(f.stake * F.odds), first = f.i + 1 > S.fight.best; S.cash += pay; did('fight'); S.fight.w++; S.fight.best = Math.max(S.fight.best, f.i + 1); ctx.skillUp('strength', 1); say(`KO 승리! +${fmt(pay)}`, 9); [523, 659, 784, 1047].forEach((q, i) => setTimeout(() => ctx.tone(q, .22, 'triangle', .12), i * 120)); if (first) toast(FIGHTERS[f.i + 1] ? `🥊 다음 상대 등장: ${FIGHTERS[f.i + 1].name}` : '🏆 격투장 챔피언이 됐어요!'); }
 			else { S.fight.l++; say(`KO 패배 · -${fmt(f.stake)}`, 9); ctx.tone(160, .7, 'sawtooth', .1); }
 			save();
 		}

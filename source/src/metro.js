@@ -1,6 +1,7 @@
 // 응애 지하철 1호선: the platform with its trains, a room like the inside of a house (the street entrances are in stations.js).
 // One platform between two tracks. Trains run on a clock; when the player is on board, the train stands still and the platform
 // slides away instead, tunnel lamps rush past, and the next station slides in.
+import { did } from './daily.js';
 import * as THREE from 'three';
 import * as T from './tex.js';
 import { painted } from './regions.js';
@@ -21,7 +22,7 @@ export function createMetro(ctx) {
 
 	function enter(i) {
 		if (S.cash < FARE) { toast(`지하철 요금 ${fmt(FARE)}가 필요해요`); return; }
-		S.cash -= FARE; S.metroRides = (S.metroRides || 0) + 1; save(); open(i);
+		S.cash -= FARE; S.metroRides = (S.metroRides || 0) + 1; did('metro'); save(); open(i);
 	}
 	function open(i) {
 		const g = new THREE.Group(); g.userData.indoor = true; const plat = new THREE.Group(), own = [], solids = [], mat = o => { const m = new THREE.MeshStandardMaterial(o); own.push(m); return m; }; g.add(plat);
