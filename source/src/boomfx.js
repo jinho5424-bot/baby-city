@@ -82,7 +82,7 @@ export function createBoomFx(c) {
 	scorch.frustumCulled = false; scorch.userData.skip = true; scorch.renderOrder = 2; scene.add(scorch);
 	let si = 0;
 	function mark(p, r) {
-		const y = c.groundY(p.x, p.z); if (p.y - y > r * .6 || c.wet?.(p.x, p.z)) return; // in the air or over water: nothing to blacken
+		const y = c.groundY(p.x, p.z); if (p.y - y > r * .6 || c.wet?.(p.x, p.z) || c.dug?.(p.x, p.z)) return; // in the air, over water or in a fresh crater: nothing to blacken
 		SA.setXYZW(si, p.x, y + .03, p.z, r * (.55 + R() * .2)); SB.setXY(si, T.value, R()); SA.needsUpdate = SB.needsUpdate = true;
 		si = (si + 1) % SN; scGeo.instanceCount = Math.min(SN, scGeo.instanceCount + 1);
 	}

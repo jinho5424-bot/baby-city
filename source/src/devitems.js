@@ -164,7 +164,7 @@ export function createDevItems(c) {
 	}
 	function mushroom(p) {
 		const live = waves.filter(W => W.cloud); if (live.length >= (c.touch() ? 1 : 3)) { live[0].cloud.free(); live[0].cloud = null; } // the oldest cloud makes room, its wave runs on
-		const d = p.distanceTo(c.camera.position); waves.push({ p, t: 0, r: 0, puff: 0, cloud: makeCloud(p), far: d }); if (waves.filter(W => W.t < 1).length <= (c.touch() ? 1 : 2)) c.blastFx(p, 40); c.shake(1); flash(Math.max(.12, Math.min(.95, 1.1 - d / 1800)));
+		const d = p.distanceTo(c.camera.position); waves.push({ p, t: 0, r: 0, puff: 0, cloud: makeCloud(p), far: d }); if (waves.filter(W => W.t < 1).length <= (c.touch() ? 1 : 2)) { c.blastFx(p, 40); c.wave?.(p, 300); } c.shake(1); flash(Math.max(.12, Math.min(.95, 1.1 - d / 1800)));
 	}
 	function nuke(p, w) {
 		mushroom(p); Object.assign(waves[waves.length - 1], { w, hit: new Set(), n: 0 });

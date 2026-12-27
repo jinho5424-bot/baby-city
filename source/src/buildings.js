@@ -223,7 +223,7 @@ export function createBuildings(ctx, home) {
 			const f = kit(); fittings(f, R, w, d, h, R.grand ? [] : lamps, R.cells && room.cells); decorate(f, R, walls, flat, h, seed); fixtures(f, R, w, d, h, { shop: !!R.serve, up });
 			const fx = f.build(); fx.position.x = CX; fx.children.forEach(o => { o.castShadow = false; }); all.add(one.build(), fx); place(all, many); g.add(all); world.zone?.group === g && solids.forEach(q => { if (q.geos) delete q.parts; });
 		};
-		const lack = modelsFor(R), mine = room; if (ahead) { need(lack); for (const t = performance.now(); !have(lack) && performance.now() - t < 2500;) yield 'wait'; } fill(); yield; if (!have(lack)) need(lack).then(() => { if (room === mine) fill(); });
+		const lack = modelsFor(R), mine = room; if (ahead) { need(lack); for (const t = performance.now(); !have(lack) && performance.now() - t < 2500;) yield 'wait'; } fill(); yield; if (!have(lack)) need(lack).then(() => { if (room === mine && !solids.some(s => s.off)) fill(); });
 		// a few people about the place, standing where there is room
 		const crowd = up ? R.people || 0 : ctx.biz?.guests(b) || 0; // downstairs: customers of the player's own shop
 		for (let i = 0, a = 0; i < (ctx.isMobile ? Math.min(up ? 1 : 2, crowd) : crowd) && a < 24; a++) {
@@ -368,6 +368,6 @@ export function createBuildings(ctx, home) {
 		if (pressed.has('f')) { pressed.delete('f'); if (b.type === 'myhome') home.enter('base', '우리 집', new V3(world.pois.home.x, 0, world.pois.home.z + .6)); else enter(b, true); return ''; }
 		return '<kbd>F</kbd> 건물 안으로 내려가기';
 	}
-	function nearest(at, r) { const p = ctx.player().pos; let best = null; for (const b of world.buildings) { const q = at(b); if (!q) continue; const e = Math.hypot(q.x - p.x, q.z - p.z); if (e < r) { r = e; best = b; } } return best; }
+	function nearest(at, r) { const p = ctx.player().pos; let best = null; for (const b of world.buildings) { const q = at(b); if (!q || b.razed) continue; const e = Math.hypot(q.x - p.x, q.z - p.z); if (e < r) { r = e; best = b; } } return best; }
 	return { enter, make, look, pose, goFloor, planOf: plan, interact, shop, dispose, enterPrompt, roofPrompt, get room() { return room; } };
 }
