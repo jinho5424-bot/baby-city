@@ -142,7 +142,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v2.86.0 「천둥이 겹칠 때」';
+const GAME_VERSION = 'v2.87.0 「내 맘대로 송금」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -1607,6 +1607,42 @@ function suitApp() {
 	for (const id in astra.SKILLS) { if (off.has(id)) continue; const [, k, t, m, e, g, cd] = astra.SKILLS[id], cs = v => Math.round(v * top.cost * 10) / 10, cl = Math.round(cd * top.cool * 10) / 10; row(isTouch ? m : k, t, [e && `에너지 ${cs(e)}`, g && `입자 ${Math.round(g * Math.min(1.4, top.cost) * 10) / 10}`, cl >= 1 && `${cl}초마다`].filter(Boolean).join(' · ')); }
 	if (superDev() && !top.lite) { row('⚡', `만뢰 개방 · 궁극기 ${astra.OPEN}%`, `쿨타임과 소모가 사라지고 스킬이 바뀌어요. ${astra.SHUT}% 아래로 내려가면 닫혀요`); for (const id in astra.NAMES) row(isTouch ? astra.SKILLS[id][3] : astra.SKILLS[id][1], astra.NAMES[id][0], `${astra.SKILLS[id][2]} 대신`); }
 }
+// sending money: pick who, type the amount
+let sendTo = ''; // who was picked last
+const inWords = n => n < 10000 ? '' : [[1e8, '억'], [1e4, '만'], [1, '']].map(([u, nm], i) => { const v = Math.floor(n / u) % (i ? 1e4 : 1e9); return v ? v.toLocaleString('en-US') + nm : ''; }).filter(Boolean).join(' ') + ' 달러';
+function bankSend(sc) {
+	const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; return e; };
+	const N = net(), who = [...(N?.players() || []).map(n => ['p:' + n, n]), ['mom', '엄마']];
+	if (!who.some(w => w[0] === sendTo)) sendTo = who[0][0];
+	sc.append(el('h3', '', '송금'));
+	if (who.length === 1) sc.append(el('p', '', N ? '같은 방에 다른 플레이어가 없습니다.' : '폰 > 온라인에서 접속하면 다른 플레이어에게 송금할 수 있어요.'));
+	const row = el('div', 'phWho'), f = el('form', 'phInput'), inp = el('input'), go = el('button', '', '송금'), hint = el('p', 'phHint');
+	const amount = () => Number(inp.value.replace(/\D/g, '')), name = () => who.find(w => w[0] === sendTo)[1], dear = () => name() + (sendTo === 'mom' ? '' : '님');
+	const draw = () => {
+		for (const b of row.children) { const on = b.dataset.id === sendTo; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
+		const n = amount(), over = n > S.cash;
+		go.disabled = !n || over; hint.classList.toggle('bad', over);
+		hint.textContent = over ? `현금이 부족해요 · 가진 현금 ${fmt(S.cash)}` : n ? `${dear()}에게 ${fmt(n)}${inWords(n) && ` (${inWords(n)})`} 보내기` : `${dear()}에게 보낼 금액을 써 주세요`;
+	};
+	for (const [id, nm] of who) { const b = el('button', '', nm); b.type = 'button'; b.dataset.id = id; b.onclick = () => { sendTo = id; draw(); }; row.append(b); }
+	inp.inputMode = 'numeric'; inp.enterKeyHint = 'send'; inp.autocomplete = 'off'; inp.placeholder = '보낼 금액 ($)'; inp.setAttribute('aria-label', '보낼 금액');
+	inp.oninput = () => {
+		const after = inp.value.slice(inp.selectionStart).replace(/\D/g, '').length; // digits right of the caret, which stays put while commas come and go
+		const d = inp.value.replace(/\D/g, '').slice(0, 12); inp.value = d ? Number(d).toLocaleString('en-US') : '';
+		let at = inp.value.length; for (let k = after; k > 0 && at > 0; at--) if (inp.value[at - 1] !== ',') k--;
+		inp.setSelectionRange(at, at); draw();
+	};
+	inp.onfocus = () => { if (isTouch) sc.scrollTop += row.getBoundingClientRect().top - sc.getBoundingClientRect().top - 10; }; // clear of the on-screen keyboard
+	inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape' && !e.isComposing) closePhone(); }); inp.addEventListener('keyup', e => e.stopPropagation());
+	f.onsubmit = e => {
+		e.preventDefault(); const n = amount(), to = name(); if (!n || n > S.cash) return draw();
+		if (sendTo === 'mom') { S.cash -= n; chatPush('mom', 'me', `[송금] ${fmt(n)}`); chatPush('mom', '엄마', '고맙다 우리 아들~ 아껴 써!'); }
+		else if (net()?.send(to, n, '응애은행 송금')) chatPush(sendTo, 'me', `[송금] ${fmt(n)}`);
+		else { toast(`송금 실패 · ${dear()}이 나갔거나 연결이 끊겼어요`); return; }
+		save(); toast(`${dear()}에게 ${fmt(n)} 송금 완료`); phoneApp('bank');
+	};
+	f.append(inp, go); sc.append(row, f, hint); draw();
+}
 function phoneApp(id) {
 	phoneFrom = phoneTiles.groupOf(id) || null;
 	if (modes.app(id)) return;
@@ -1697,11 +1733,7 @@ function phoneApp(id) {
 		const sv = document.createElement('p'); sv.textContent = `저축 계좌 ${fmt(S.savings)} · 연 4.5% (매일 아침 이자)`; sc.append(sv);
 		for (const amt of [1000, 10000, 100000]) phoneBtn(sc, `저축에 ${fmt(amt)} 넣기`, '', null, S.cash >= amt, () => { S.cash -= amt; S.savings += amt; phoneApp('bank'); });
 		phoneBtn(sc, '저축 전액 찾기', '', null, S.savings > 0, () => { S.cash += S.savings; S.savings = 0; phoneApp('bank'); });
-		const h = document.createElement('h3'); h.textContent = '송금'; sc.append(h);
-		const N = net(), players = N?.players() || [];
-		if (!players.length) { const q = document.createElement('p'); q.textContent = N ? '같은 방에 다른 플레이어가 없습니다.' : '폰 > 온라인에서 접속하면 다른 플레이어에게 송금할 수 있어요.'; sc.append(q); }
-		for (const nm of players) for (const amt of [100, 1000, 10000, 100000]) phoneBtn(sc, `${nm}님에게 ${fmt(amt)} 보내기`, '', null, S.cash >= amt, () => { if (N.send(nm, amt, '응애은행 송금')) { chatPush('p:' + nm, 'me', `[송금] ${fmt(amt)}`); toast(`${nm}님에게 ${fmt(amt)} 송금 완료`); } else toast('송금 실패'); phoneApp('bank'); });
-		phoneBtn(sc, '엄마에게 용돈 보내기 $500', '', null, S.cash >= 500, () => { S.cash -= 500; chatPush('mom', 'me', '[송금] $500'); chatPush('mom', '엄마', '고맙다 우리 아들~ 아껴 써!'); toast('엄마에게 $500 송금'); phoneApp('bank'); });
+		bankSend(sc);
 	} else if (id === 'skills') {
 		const sc = phonePage('능력치', '하면 할수록 늘어요. 달리기 → 체력, 운전 → 운전, 명중 → 사격, 근접 공격 → 근력');
 		const p = document.createElement('div'); p.className = 'phBank';
