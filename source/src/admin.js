@@ -18,7 +18,7 @@ import { AMOUNT } from './riders.js';
 import { HOW_OFTEN } from './rescue.js';
 import { STAGES as BOSS } from './boss.js';
 
-const CASH_MAX = 999999999;
+const CASH_MAX = 9999999999; // above the dearest thing there is, the flying suit
 const TABS = [['me', '👤 플레이어'], ['gun', '🔫 무기'], ['car', '🚗 자동차'], ['air', '✈️ 비행기·배'], ['own', '🏠 재산'], ['world', '🌍 세계'], ['go', '📍 이동'], ['job', '🎮 모드·일'], ['net', '🌐 접속자'], ['sys', '⚙️ 시스템']];
 
 export function createAdmin(c) {

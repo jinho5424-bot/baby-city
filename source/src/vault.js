@@ -7,7 +7,7 @@ import { did } from './daily.js';
 import * as THREE from 'three';
 import { kit, mat, slab, cyl } from './roomkit.js';
 
-export const CASH = 5000, BAR = 30000, BAG = 40, REFILL = 20 * 60e3; // dollars in a brick of notes and for a bar, bars one can carry, ms
+export const CASH = 2500, BAR = 15000, BAG = 40, REFILL = 20 * 60e3; // dollars in a brick of notes and for a bar, bars one can carry, ms
 const KIND = { small: { cash: 100, gold: 40, drill: 9, stars: 4 }, big: { cash: 200, gold: 80, drill: 14, stars: 5 }, gem: { cash: 30, gold: 32, drill: 7, stars: 3 }, broker: { cash: 100, gold: 14, drill: 7, stars: 3 } };
 // which vault a building has, if any: banks, the jeweller and the brokerages that are wide enough for one
 export const vaultOf = b => b.name === '은행' ? b.floors > 9 ? 'big' : 'small' : b.name === '보석상' ? 'gem' : b.name === '증권사' && (b.front < 2 ? b.x1 - b.x0 : b.z1 - b.z0) > 10.4 ? 'broker' : null;
