@@ -161,7 +161,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.6.0 「지금 서울」';
+const GAME_VERSION = 'v4.6.1 「변신 버튼」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -1575,7 +1575,7 @@ let phoneFrom = null; // the group the open page belongs to: its way back leads 
 const phoneTiles = createPhoneHome({
 	screen: () => { phoneChatOpen = null; chatQuick = false; const sc = $('phScreen'); sc.replaceChildren(); sc.scrollTop = 0; return sc; }, page: t => { phoneFrom = null; return phonePage(t); }, open: id => phoneApp(id), toast,
 	has: id => id === 'full' ? canFull() : id === 'xmas' ? !!(trips?.xmas.on || trips?.xmas.won) : true, name: () => '비행 슈트', busy: () => !!(game.ride || game.fishing),
-	unread: id => id === 'pal' ? unreadSum(['req']) : id === 'msg' ? unreadSum(Object.keys(unread).filter(k => k !== 'req')) : id === 'daily' ? daily?.unread || 0 : id === 'cal' ? yearly?.unread || 0 : 0, clock: phoneClock, date: () => `${seasons.info.icon} ${dateText()}${seoul.on ? ` · 서울 ${seoul.temp()}` : ''}`, line: () => fmt(S.cash) + (daily ? ' · ' + daily.line : ''),
+	unread: id => id === 'pal' ? unreadSum(['req']) : id === 'msg' ? unreadSum(Object.keys(unread).filter(k => k !== 'req')) : id === 'daily' ? daily?.unread || 0 : id === 'cal' ? yearly?.unread || 0 : 0, clock: phoneClock, date: () => `${seasons.info.icon} ${dateText()}${seoulNow.on ? ` · 서울 ${seoulNow.temp()}` : ''}`, line: () => fmt(S.cash) + (daily ? ' · ' + daily.line : ''),
 });
 function phoneHome() {
 	phoneFrom = null; $('phTime').textContent = `${phoneClock()} · ${dateShort()} ${seasons.info.icon}`; $('phNet').textContent = online.on ? `🌐 ${online.server}서버 · ${online.players().length + 1}명` : '응애폰';
@@ -1671,10 +1671,10 @@ function bringCar(c) {
 }
 // the flying suits this player may know of: the one that is for sale, an admin's own, the super developer's
 const suitList = () => [SUIT_BUY, S.admin && SUIT_ADM, superDev() && SUIT_ID].filter(Boolean).map(k => ({ ...SUIT_T[k], have: astra.has(k), on: S.devSuit === k && astra.has(k) }));
-function suitBuy(k) { const T = SUIT_T[k]; if (k !== SUIT_BUY || S.suitStatic) return false; if (S.cash < T.price) { toast(`돈이 모자라요 · ${fmt(T.price - S.cash)} 더 필요해요`); return false; } S.cash -= T.price; S.suitStatic = true; S.suitPick = k; save(); toast(`⚡ ${T.name}을 샀어요 · ${isTouch ? '폰의 ⚡ 앱' : 'U 키'}으로 입어요`.replace('키으로', '키로')); return true; }
+function suitBuy(k) { const T = SUIT_T[k]; if (k !== SUIT_BUY || S.suitStatic) return false; if (S.cash < T.price) { toast(`돈이 모자라요 · ${fmt(T.price - S.cash)} 더 필요해요`); return false; } S.cash -= T.price; S.suitStatic = true; S.suitPick = k; save(); toast(`⚡ ${T.name}을 샀어요 · ${isTouch ? '오른쪽 위 ⚡ 변신 버튼' : 'U 키'}으로 입어요`.replace('키으로', '키로')); return true; }
 function suitApp() {
 	const L = suitList(), T = L.find(q => q.on), sc = phonePage(T ? `⚡ ${T.name} (베타)` : '⚡ 비행 슈트 (베타)', `에너지는 비행과 번개에, ${GRAIN}는 방패·드론·칼날·수리에 써요. 둘 다 저절로 차요.`);
-	for (const q of L) phoneBtn(sc, q.have ? `${q.name} ${q.on ? '벗기' : '입기'}` : `${q.name} 사기 · ${fmt(q.price)}`, q.have ? (isTouch ? '차에서 내려 밖에 있을 때 날 수 있어요' : 'U 키로도 입고 벗어요') : q.note, null, q.have || S.cash >= q.price, () => { if (q.have) { astra.toggle(q.id); closePhone(); } else if (suitBuy(q.id)) suitApp(); });
+	for (const q of L) phoneBtn(sc, q.have ? `${q.name} ${q.on ? '벗기' : '입기'}` : `${q.name} 사기 · ${fmt(q.price)}`, q.have ? (isTouch ? '오른쪽 위 ⚡ 변신 버튼으로도 입고 벗어요' : 'U 키로도 입고 벗어요') : q.note, null, q.have || S.cash >= q.price, () => { if (q.have) { astra.toggle(q.id); closePhone(); } else if (suitBuy(q.id)) suitApp(); });
 	if (!L.some(q => q.have)) return; const top = T || L.find(q => q.have), off = top.off;
 	if (superDev() && !top.lite) { const sw = (k, t, n, f) => phoneBtn(sc, `${t}: ${S[k] !== false ? '켜짐' : '꺼짐'}`, n, null, true, () => { S[k] = S[k] === false; f?.(); suitApp(); }); sw('aide', astra.aide.name, '슈트를 벗어도 옆에서 알려 주는 인공지능 비서예요', () => astra.aide.hush()); if (S.aide !== false) { sw('aideVoice', '음성', astra.aide.speaks ? '끄면 자막만 나와요' : '이 기기에는 한국어 음성이 없어 자막만 나와요', () => astra.aide.hush()); sw('aideAim', '자동 조준', '위험한 적을 스스로 골라 겨눠요'); sw('aideSlow', '자동 시간 감속', '위험한 순간에 시간을 늦춰요'); sw('aideDodge', '자동 회피', '총알과 달려드는 차를 대신 피해요'); } }
 	const row = (k, t, n) => { const b = phoneBtn(sc, t, n, null, true, () => { }); b.querySelector('em').textContent = k; b.style.pointerEvents = 'none'; }; if (!isTouch) { row('SPACE', '날기 · 상승', '땅에서 누르면 떠올라요'); row('C', '하강 · 착륙', ''); row('SHIFT', '가속', '누르고 있으면 계속 빨라져요'); row('S', '급정지', ''); }
@@ -5296,6 +5296,13 @@ const padEditor = createPadEditor({
 $('padEditBtn').onclick = () => { closePause(); keys.clear(); uiOpen = 'padedit'; padEditor.open(); };
 // the suit's own buttons (.sk in the template): shown while it can fight, the round ones fill up again as a skill comes back
 let skBtns = null, suitMore = false;
+// ⚡ at the top right: puts the flying suit on and off, for whoever has one, wherever the U key would
+function suitButton() {
+	const b = $('suitBtn'), mine = [SUIT_BUY, SUIT_ADM, SUIT_ID].some(k => astra.has(k)), on = mine && isSuitOn();
+	b.classList.toggle('none', !mine); b.hidden = !mine || !player || player.dead || !!player.car || !!game.ride || !!game.fight; b.classList.toggle('lit', on);
+	const t = on ? '⚡ 해제' : '⚡ 변신'; if (b.textContent !== t) b.textContent = t;
+}
+const isSuitOn = () => [SUIT_BUY, SUIT_ADM, SUIT_ID].includes(S.devSuit) && astra.has(S.devSuit);
 function suitPad(pad) {
 	const on = astra.active(); if (pad.classList.contains('suited') !== on) { pad.classList.toggle('suited', on); suitPad.o = null; $('aimBtn').textContent = on ? astra.SKILLS.ray[3] : '조준'; $('runBtn').textContent = on ? '가속' : '달리기'; if (!on) { suitMore = false; pad.classList.remove('more'); if (mouse.right) { mouse.right = false; unAim(); } } }
 	if (!on) return; pad.classList.toggle('lite', astra.tier.lite); if (pressed.has('sk_more')) { suitMore = !suitMore; pad.classList.toggle('more', suitMore); $('skMore').textContent = suitMore ? '닫기' : '스킬'; } if (pressed.has('sk_voice')) { S.aideVoice = S.aideVoice === false; if (!S.aideVoice) astra.aide.hush(); toast(`${astra.aide.name} 음성 ${S.aideVoice ? '켜짐' : '꺼짐 · 자막만 나와요'}`); save(); }
@@ -5324,7 +5331,7 @@ function updateTouchUI() {
 	$('wheelieBtn').hidden = !!rk || !player?.car?.V.bike; $('wheelieBtn').classList.toggle('lit', !!player?.car?.pull);
 	$('lampBtn').hidden = !!rk; // aircraft and boats have none
 	if (rk && isTouch) wheelUpdate(1 / 60);
-	suitPad(pad); $('detBtn').hidden = !bombs.armed; $('jetBtn').textContent = astra.active() ? '상승' : S.admin && S.devJet ? '점프·비행' : '점프';
+	suitPad(pad); suitButton(); $('detBtn').hidden = !bombs.armed; $('jetBtn').textContent = astra.active() ? '상승' : S.admin && S.devJet ? '점프·비행' : '점프';
 	{ const d = !!player?.car?.V.dev; if ($('hornBtn').dataset.dev !== String(d)) { $('hornBtn').dataset.dev = d; $('hornBtn').textContent = d ? '충격파' : '경적'; $('handBtn').innerHTML = d ? '비행' : '핸드<br>브레이크'; $('sideBtn').hidden = !d; } }
 	pad.hidden = !!uiOpen || photo.active || !game.started || !!mouse.pad;
 	padEditor.update();
