@@ -383,7 +383,7 @@ export function createRuin(c) {
 		if (den) { if (den.group.parent) for (const q of den.falls) { if (q.bits.live) fallOn(q, dt); } else { for (const q of den.falls) drop(q.bits.G); den = null; } }
 	}
 	// buildings with holes, ruins and doors behind a crater: not to be walked into (doors.js)
-	world.damaged = b => { const m = 1, hit = (x0, z0, x1, z1) => x1 > b.x0 - m && x0 < b.x1 + m && z1 > b.z0 - m && z0 < b.z1 + m; return b.razed || holes.some(q => hit(q.p.x - .5, q.p.z - .5, q.p.x + .5, q.p.z + .5)) || falls.some(q => hit(q.x0, q.z0, q.x1, q.z1)) || craters.some(q => Math.hypot(q.x - b.door.x, q.z - b.door.z) < q.R * 1.5 + 2); };
+	world.damaged = b => { const m = 1, hit = (x0, z0, x1, z1) => x1 > b.x0 - m && x0 < b.x1 + m && z1 > b.z0 - m && z0 < b.z1 + m; return b.razed || holes.some(q => hit(q.p.x - .5, q.p.z - .5, q.p.x + .5, q.p.z + .5)) || falls.some(q => hit(q.x0, q.z0, q.x1, q.z1)) || craters.some(q => b.door && Math.hypot(q.x - b.door.x, q.z - b.door.z) < q.R * 1.5 + 2); };
 	const inRect = (x, z, r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1;
 	return {
 		blast, wave, ram, update, late, craters, holes, falls, carver, raze: s => raze(s, boxFor(s), new V3((s.x0 + s.x1) / 2, 2, s.z1)), isRuined: s => !!s.off,
