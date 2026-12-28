@@ -1,6 +1,7 @@
 // 온라인: other players in the same room, synced through a free public MQTT broker (no server).
 // Every payload is encrypted with the world key, which comes from the game password: see door.js.
 // Each client keeps its own NPCs/traffic; only players (position, car, weapon, shots, hits, chat) are shared.
+import { remotePose } from './skycar.js';
 import { carLod, showHuman } from './perf.js';
 import { LAMPS } from './headlights.js';
 import { registerCar } from './assets.js';
@@ -121,7 +122,7 @@ export function createOnline(ctx) {
 		const now = performance.now(), sent = m.tm - r.s?.tm, dts = sent > .02 && sent < 1 ? sent : Math.max(.05, (now - r.last) / 1000); // tm: the sender's own clock, so uneven delivery does not look like uneven speed
 		// indoors m.p is the street door (for the map and for older versions), m.rm says which room and where in it
 		if (!(Array.isArray(m.rm) && typeof m.rm[0] === 'string' && m.rm.slice(1).length === 3 && m.rm.slice(1).every(Number.isFinite) && m.rm[1] > 6000 && m.rm[1] < 9000)) m.rm = null;
-		const sameRoom = m.rm && r.s?.rm?.[0] === m.rm[0], op = sameRoom ? r.loc : r.tgt, np = m.rm ? new V3(...m.rm.slice(1)) : new V3(...m.p), fast = !!MD.VEHICLES[m.c?.t]?.dev, flies = Array.isArray(m.as) && m.as[4] & 1;
+		const sameRoom = m.rm && r.s?.rm?.[0] === m.rm[0], op = sameRoom ? r.loc : r.tgt, np = m.rm ? new V3(...m.rm.slice(1)) : new V3(...m.p), fast = !!(MD.VEHICLES[m.c?.t]?.dev || MD.VEHICLES[m.c?.t]?.sky), flies = Array.isArray(m.as) && m.as[4] & 1;
 		r.vel.copy(np).sub(op).divideScalar(dts); if (!!m.rm !== !!r.s?.rm || m.rm && !sameRoom) r.vel.set(0, 0, 0); if (r.vel.length() > (m.cr ? 700 : fast ? 1100 : flies ? 2400 : 120)) r.vel.set(0, 0, 0);
 		if (!m.rm && np.distanceTo(r.pos) > (m.cr ? 250 : fast ? 500 : flies ? 600 : 40)) r.pos.copy(np);
 		{ const a0 = r.s?.c?.a, a1 = m.c?.a; r.turn = a0 === undefined || a1 === undefined ? 0 : Math.max(-3, Math.min(3, Math.atan2(Math.sin(a1 - a0), Math.cos(a1 - a0)) / dts)); }
@@ -324,7 +325,7 @@ export function createOnline(ctx) {
 			const m = { i: id, u: pid, n: name, p: L.p.map(r2), y: r2(L.yaw), k: r2(L.k), r: r2(L.run), a: r2(L.aim), g: L.ground ? 1 : 0, w: L.weapon, wb: L.weaponBase, pc: r2(L.pitch), d: L.dead ? 1 : 0, h: Math.round(L.health), l: myLook() };
 			if (ctx.isAdmin?.()) m.ad = 1;
 			if (L.x) Object.assign(m, L.x);
-			if (L.car) m.c = { t: L.car.type, col: L.car.color, sr: L.car.siren ? 1 : 0, a: r2(L.car.a), vf: r2(L.car.vf), st: r2(L.car.steer || 0), lt: L.car.lamp, wh: L.car.wh > .01 ? r2(L.car.wh) : undefined, tu: L.car.tu }; if (L.car?.pedal) m.c.th = 1;
+			if (L.car) m.c = { t: L.car.type, col: L.car.color, sr: L.car.siren ? 1 : 0, a: r2(L.car.a), vf: r2(L.car.vf), st: r2(L.car.steer || 0), lt: L.car.lamp, wh: L.car.wh > .01 ? r2(L.car.wh) : undefined, q: L.car.q, tu: L.car.tu }; if (L.car?.pedal) m.c.th = 1;
 			if (ctx.carrying?.()) m.tm = Math.round(now) / 1000;
 			pubFast(base + 's', m);
 		}
@@ -349,7 +350,7 @@ export function createOnline(ctx) {
 			} else if (r.car) {
 				const o = r.car.obj, u = o.userData, c = m.c || {};
 				if (near_) r.car.a += r.glide.w * dt; r.car.a = lerpA(r.car.a, (c.a ?? r.car.a) + (near_ ? r.turn * age : 0), 1 - Math.exp(-(near_ ? 6 : 12) * dt)); r.car.vf = c.vf || 0;
-				o.position.copy(r.pos); o.rotation.set(0, r.car.a, 0, 'YXZ');
+				o.position.copy(r.pos); o.rotation.set(0, r.car.a, 0, 'YXZ'); if (r.car.V.sky) remotePose(o, r.car, c.q, dt);
 				if (r.car.V.bike) { const w = Math.max(0, Math.min(1.15, +c.wh || 0)); r.car.wh = (r.car.wh || 0) + (w - (r.car.wh || 0)) * (1 - Math.exp(-10 * dt)); if (!w && r.car.wh < .004) r.car.wh = 0; raise(o, r.car.a, r.car.wh); }
 				if (u.head) { r.car.lamp = LAMPS[c.lt] ? c.lt : undefined; const k = ctx.lamp(r.car); u.head.emissiveIntensity = LAMPS[k].glass; u.tail.emissiveIntensity = k ? 1.6 : .3; ctx.dazzle(r.car, k); }
 				for (const w of u.wheels || []) { w.spin.rotation.x += (c.vf || 0) / (r.car.V.wr || .33) * dt; if (w.front) w.pivot.rotation.y = -(c.st || 0); }

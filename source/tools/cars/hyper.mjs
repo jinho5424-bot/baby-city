@@ -1,6 +1,6 @@
 // The bought-in hypercars: free CC-BY models from Sketchfab (authors in assets/CREDITS.md; fetched from the Objaverse copy) -> assets/cars.
 //   npm i --no-save @gltf-transform/core @gltf-transform/extensions @gltf-transform/functions
-//   node tools/cars/hyper.mjs <folder with zudlic.glb afsona.glb imag.glb elec.glb> [name ...]        (run in source/)
+//   node tools/cars/hyper.mjs <folder with zudlic.glb afsona.glb imag.glb elec.glb samjok.glb> [name ...]        (run in source/)
 // The files look exactly like those of build.mjs: <name>.glb has the medium and far level, <name>_hi.glb the full one; the car's entry goes to
 // src/carindex.json and new colours are added at the end of src/carpalette.json. Makers' logos and number plates are left out.
 import fs from 'fs';
@@ -21,7 +21,7 @@ const io = new NodeIO().setLogger(quiet).registerExtensions(ALL_EXTENSIONS).regi
 // ---- colours of everything that is not paint, glass or a lamp: linear r, g, b, metal, rough
 const SW = {
 	black: [.012, .012, .013, 0, .5], gloss: [.012, .012, .014, 0, .1], matt: [.02, .02, .021, 0, .85], carbon: [.03, .031, .034, .3, .28], rubber: [.014, .014, .014, 0, .86], steel: [.5, .51, .52, 1, .35], dark: [.07, .072, .078, 1, .32], disc: [.3, .29, .28, 1, .4], chrome: [.8, .8, .8, 1, .08],
-	leather: [.025, .025, .027, 0, .55], suede: [.03, .03, .033, 0, .9], red: [.5, .012, .01, 0, .3], navy: [.012, .05, .13, 0, .5], amber: [.72, .3, .02, .3, .35], blue: [.01, .09, .55, .4, .35], glow: [.1, .45, .9, 0, .3], rim: [.055, .056, .06, .9, .3],
+	leather: [.025, .025, .027, 0, .55], suede: [.03, .03, .033, 0, .9], red: [.5, .012, .01, 0, .3], navy: [.012, .05, .13, 0, .5], amber: [.72, .3, .02, .3, .35], blue: [.01, .09, .55, .4, .35], glow: [.1, .45, .9, 0, .3], rim: [.055, .056, .06, .9, .3], cream: [.46, .45, .43, 0, .6],
 };
 const PAL = 'src/carpalette.json', palette = JSON.parse(fs.readFileSync(PAL)), swatch = {};
 for (const k in SW) { const s = JSON.stringify(SW[k]); let i = palette.findIndex(p => JSON.stringify(p) === s); if (i < 0) i = palette.push(SW[k]) - 1; swatch[k] = i; }
@@ -31,10 +31,11 @@ if (palette.length > 256) throw new Error('palette full');
 async function read(file, scale) {
 	const d = await io.read(path.join(SRC, file + '.glb')), out = [];
 	for (const n of d.getRoot().listNodes()) if (n.getMesh()) for (const p of n.getMesh().listPrimitives()) {
+		const mat = p.getMaterial()?.getName() || ''; if (CARS[file].skip?.test(n.getName())) continue;
 		const M = new THREE.Matrix4().fromArray(n.getWorldMatrix()), N3 = new THREE.Matrix3().getNormalMatrix(M), flip = M.determinant() < 0, a = p.getAttribute('POSITION'), b = p.getAttribute('NORMAL'), I = p.getIndices(), cnt = I ? I.getCount() : a.getCount();
 		const P = new Float32Array(cnt * 3), N = new Float32Array(cnt * 3), v = new THREE.Vector3(), e = [];
 		for (let i = 0; i < cnt; i++) { const t = i - i % 3, j = flip ? t + [0, 2, 1][i % 3] : i, k = I ? I.getScalar(j) : j; v.fromArray(a.getElement(k, e)).applyMatrix4(M).multiplyScalar(scale).toArray(P, i * 3); if (b) v.fromArray(b.getElement(k, e)).applyMatrix3(N3).normalize().toArray(N, i * 3); }
-		out.push({ node: n.getName(), mat: p.getMaterial()?.getName() || '', P, N });
+		out.push({ node: n.getName(), mat: CARS[file].name?.(n.getName(), mat) || mat, P, N });
 	}
 	return out;
 }
@@ -50,7 +51,7 @@ function pieces(P, N, crease) {
 const spans = (P, L) => { const m = new Map(); L.forEach((k, t) => { let g = m.get(k); if (!g) m.set(k, g = { n: 0, lo: [99, 99, 99], hi: [-99, -99, -99] }); g.n++; for (let i = 0; i < 9; i++) { g.lo[i % 3] = Math.min(g.lo[i % 3], P[t * 9 + i]); g.hi[i % 3] = Math.max(g.hi[i % 3], P[t * 9 + i]); } }); return m; };
 
 // ---- the cars. sort(node, material, centre of the triangle in raw units, piece) -> [part, material or swatch] or null = left out
-const RIM = { Disks: 'rim', Brake: 'red', Tyre: 'rubber', DiscHold: 'rim', Brakes: 'red', Discs: 'rim', DiscDecor: 'steel', Tyres: 'rubber', Bolts: 'steel', TireBrake: 'disc', Tire: 'rubber', Rims: 'rim', BrakeCaliperBlue: 'blue', RimBlueVeins: 'amber', 'Rims.001': 'dark' };
+const RIM = { Disks: 'rim', Brake: 'red', Tyre: 'rubber', DiscHold: 'rim', Brakes: 'red', Discs: 'rim', DiscDecor: 'steel', Tyres: 'rubber', Bolts: 'steel', TireBrake: 'disc', Tire: 'rubber', Rims: 'rim', BrakeCaliperBlue: 'blue', RimBlueVeins: 'amber', 'Rims.001': 'dark', Thread: 'rubber', Sidewall: 'rubber', Brake_Disc: 'disc', calipers: 'red', WheelNut: 'dark' };
 const CARS = {
 	zudlic: {
 		scale: .2135, flat: true, wheels: 'zudlic', sort(n, m, c) {
@@ -82,6 +83,18 @@ const CARS = {
 			if (m === 'Glass') return ['body', /^CarBody\.00[13]/.test(n) ? 'glass' : 'lens'];
 			if (m === 'CarSurface') return ['body', c[1] < 1.02 * .195 ? 'carbon' : 'paint'];
 			return ['body', { HeadlightsEdge: 'gloss', Tumanka: 'head', BacklightEdge: 'gloss', Backlight: 'tail', ExhaustPipeEdge: 'dark', ExhaustPipe: 'steel', Doorstep: 'carbon', Headlights: 'head', ChargeLid: 'paint' }[m]];
+		},
+	},
+	// has its own inside; badges, lettering and hub caps with the maker's sign are left out
+	samjok: {
+		scale: 1, wheels: 'samjok', cabin: true, skip: /^roadster\.0(38|39|42|71|77|79)_|^TR\.DEF-Wheel\..*_mirror_/, name: (n, m) => /^TR\.DEF-Wheel\./.test(n) && m.startsWith('Metal') ? 'WheelNut' : m, sort(n, m, c) {
+			const o = +/^roadster\.(\d+)/.exec(n)?.[1], side = c[0] > 0 && [15, 18, 19, 20, 59].includes(o) ? 'door' : 'body';
+			if (o === 14) return ['steer', 'dark'];
+			if ([8, 9, 10, 12].includes(o)) return ['cabin', o === 8 ? 'suede' : o === 12 ? 'gloss' : 'cream'];
+			if (o === 19 || o === 11) return [side, 'chrome'];
+			if (o === 27) return ['body', 'dark'];
+			if (o === 50) return null; if (o === 44) return ['body', 'tail']; // hundreds of tiny diodes under a clear strip: the strip itself glows
+			return [side, { car_main_paint: 'paint', Glass_mid_tint: 'glass', Glass_Tint_max: 'gloss', Glass_Clear: 'lens', headlights_AHO: 'head', headlights_main: 'head', ior_1: 'tail', carbon_fibre: 'carbon', chrome: 'dark', grill: 'black', non_lustrous_metal: 'matt', Glass_Amber: 'amber', licence_plate_light: 'steel' }[m] || (/^Glass_rear/.test(m) ? 'tail' : /^indicator/.test(m) ? 'amber' : 'gloss')];
 		},
 	},
 	elec: { scale: .00106, wheels: 'imag', sort: null },
@@ -154,7 +167,7 @@ async function wheel(f, front) {
 	const turn = Math.atan2(xx.a, xx.b), cs = Math.cos(turn), sn = Math.sin(turn), fix = (x, y, z) => [x * cs - z * sn, y, x * sn + z * cs], out = { rim: { P: [], N: [], S: [] }, hub: { P: [], N: [], S: [] } }; let x0 = 9, x1 = -9;
 	for (const [p, t] of P) {
 		const s = RIM[p.mat]; if (s === 'rubber') { for (let k = 0; k < 3; k++) { const q = fix(p.P[t * 9 + k * 3] - c[0], 0, p.P[t * 9 + k * 3 + 2] - c[2]); x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); } continue; }
-		const o = /^(Brake|Brakes|BrakeCaliperBlue)$/.test(p.mat) ? out.hub : out.rim; o.S.push(swatch[s]); for (let k = 0; k < 3; k++) { const i = t * 9 + k * 3; o.P.push(...fix(p.P[i] - c[0], p.P[i + 1] - c[1], p.P[i + 2] - c[2])); o.N.push(...fix(p.N[i], p.N[i + 1], p.N[i + 2])); }
+		const o = /^(Brake|Brakes|BrakeCaliperBlue|calipers)$/.test(p.mat) ? out.hub : out.rim; o.S.push(swatch[s]); for (let k = 0; k < 3; k++) { const i = t * 9 + k * 3; o.P.push(...fix(p.P[i] - c[0], p.P[i + 1] - c[1], p.P[i + 2] - c[2])); o.N.push(...fix(p.N[i], p.N[i + 1], p.N[i + 2])); }
 	}
 	let ro = 0; for (let i = 0; i < out.rim.P.length; i += 3) ro = Math.max(ro, Math.hypot(out.rim.P[i + 1], out.rim.P[i + 2]));
 	return { c, cx, R, ro: Math.min(ro, R * .86), x0, x1, turn, rim: weld([out.rim]), hub: weld([out.hub]) };
@@ -172,6 +185,7 @@ const SPECIAL = ['paint', 'glass', 'lens', 'head', 'tail'];
 const box = (g, w, h, d, x, y, z) => { const b = new THREE.BoxGeometry(w, h, d).toNonIndexed().translate(x, y, z); return [b.attributes.position.array, b.attributes.normal.array]; };
 const PLACE = { // cab: how far the cabin moves along z to sit under this roof; eye: how far the driver's eyes are under the roof; plate heights
 	zudlic: { cab: -.16, eye: .155, plateF: .3, plateR: .4 }, afsona: { cab: 0, plateF: .34, plateR: .4 }, imag: { cab: -.1, eye: .175, plateF: .3, plateR: .3 },
+	samjok: { cab: 0, eye: .15, plateF: .3, plateR: .55 },
 	elec: { cab: -.2, plateF: .24, plateR: .42, axles: [.925, -1.95], ground: -1.625, track: [.86, .845] },
 };
 // so: everything there is; key: the piece each triangle belongs to
@@ -241,7 +255,7 @@ async function assemble(name) {
 	for (const k of ['body.glass', 'door.glass']) if (G[k]) { const g = G[k], o = { P: [], N: [], S: [] }; g.S.forEach((s, t) => { const c = tri(g.P, t), n = tri(g.N, t); if (n[0] * c[0] + n[1] * (c[1] - .7) + n[2] * c[2] * .4 > 0) { o.P.push(...g.P.slice(t * 9, t * 9 + 9)); o.N.push(...g.N.slice(t * 9, t * 9 + 9)); o.S.push(s); } }); G[k] = o; }
 	if (C.flat) for (const k in G) if (!/glass|lens/.test(k)) smooth(G[k]);
 	const shell = new Solid(Object.entries(G).filter(([k]) => /^(body|door)\./.test(k)).map(([, g]) => Float32Array.from(g.P)));
-	if (name !== 'afsona') { // the two smaller makers left the inside empty: seats, dashboard and wheel come from the car that has them
+	if (name !== 'afsona' && !C.cabin) { // the two smaller makers left the inside empty: seats, dashboard and wheel come from the car that has them
 		const A = CARS.afsona, wf = await wheel('afsona', true), wr = await wheel('afsona', false), z = (wf.c[2] + wr.c[2]) / 2, L = (await raw('afsona')).filter(p => !RIM[p.mat]);
 		for (const p of L) for (let t = 0; t < p.P.length / 9; t++) {
 			const r = A.sort(p.node, p.mat, [1, 0, 0]); if (!r || r[0] !== 'cabin' && r[0] !== 'steer') continue;
@@ -255,7 +269,7 @@ async function assemble(name) {
 	const roof = shell.hit([at.steer[0], 3, at.steer[2] - .45], [0, -1, 0])?.point.y ?? 1.05;
 	at.eye = [at.steer[0], roof - (Q.eye || .13), at.steer[2] - .47]; at.sit = [at.steer[0], roof - 1.0, at.steer[2] - .62];
 	if (G['door.paint']) { const p = G['door.paint'].P; let z = -9, y0 = 9, y1 = -9, x = 0; for (let i = 0; i < p.length; i += 3) { if (Math.abs(p[i]) < 1.0) { z = Math.max(z, p[i + 2]); } y0 = Math.min(y0, p[i + 1]); y1 = Math.max(y1, p[i + 1]); x = Math.max(x, p[i]); } at.door = [Math.min(x, .93), (y0 + y1) / 2, z]; }
-	tub(G, at, add);
+	if (!C.cabin) tub(G, at, add);
 	const half = own ? null : Q.track, wheelAt = (w, i) => { const x = half ? half[i] : Math.abs(w.c[0] - mx); return [x, w.R, Q.axles ? Q.axles[i] - zm : w.c[2] - zm]; };
 	at.wF = wheelAt(W.F, 0); at.wR = wheelAt(W.R, 1);
 	if (name === 'imag') at.wF[0] -= .045;

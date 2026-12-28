@@ -123,6 +123,7 @@ import { NAME as SUIT, ID as SUIT_ID, GRAIN } from './nanosuit.js';
 import { TIERS as SUIT_T, STATIC as SUIT_BUY, CLOUD as SUIT_ADM } from './suits.js';
 import { createBlackbox, letGo } from './blackbox.js';
 import { createDevCar } from './devcar.js';
+import { createSkyCar, netPose } from './skycar.js';
 import { whichCode, DEV_ID, SUPER_ID } from './codes.js';
 import * as DV from './drive.js';
 import * as WH from './wheelie.js';
@@ -918,6 +919,7 @@ class Car {
 		marks.lay(this, sf.y, sf.mu < 1 ? 0 : this.slideNow * (wet < 1 ? .35 : 1), !(this.hand || this.spinNow > 0 || this.drift) || this.brk > .5, V.W * .11);
 	}
 	update(dt) {
+		if (this.V.sky && skyCar.step(this, dt)) return; // in the air or on a wall (skycar.js)
 		if (this.V.bike) { const e = WH.step(this, dt); if (e && this === player?.car) wheelieDone(e); }
 		if (this.V.light && !this.driver && !this.wh && this.vel.lengthSq() < 1e-4 && this.pos.y - groundY(this.pos.x, this.pos.z) < .01) { this.vf = this.roll = this.pitch = 0; this.sync(dt); return; } // parked on its stand
 		this.real = this === player?.car && !!this.gear && !this.ap && !this.taxi && !this.V.light && !this.V.dev && S.driveFeel !== 'easy';
@@ -1035,6 +1037,7 @@ class Car {
 	sync(dt = 0) {
 		const o = this.obj, u = o.userData;
 		o.position.copy(this.pos); o.rotation.set(-(this.tilt || 0), this.a, 0, 'YXZ'); if (this.wh) WH.raise(o, this.a, this.wh, this.tilt || 0);
+		if (this.sky) skyCar.pose(this, o, dt);
 		u.body.rotation.set(this.pitch, 0, this.roll); if (!this.V.bike) u.body.position.y = (this.sus?.y || 0) - (u.low || 0);
 		if (this.V.bike) { u.body.rotation.z = this.roll; for (const w of u.wheels) w.pivot.parent === o && (w.pivot.rotation.z = this.roll); }
 		u.move?.(this, dt);
@@ -2148,6 +2151,7 @@ function exitCar(force = false) {
 
 function startAutopilot(flatOut = false) {
 	const c = player.car; if (!c) return;
+	if (c.V.sky && skyCar.state(c) !== 'road') { toast('땅에 내려온 뒤에 켜세요'); return; }
 	if (SP.inSpace(c.pos.x)) { toast('여기는 길이 없어서 자율주행을 쓸 수 없어요'); return; }
 	if (c.V.light) { toast('자동차와 오토바이만 자율주행이 됩니다'); return; }
 	c.nosOn = false;
@@ -2239,7 +2243,7 @@ function updatePlayerCar(dt) {
 	if (isTouch) wheelUpdate(dt);
 	const st = clamp((keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0) + (isTouch ? wheelSteer() : 0) + (pd ? pd.st : 0), -1, 1) * WH.steering(c);
 	c.steer = lerp(c.steer, st, 1 - Math.exp(-(isTouch && S.steerMode !== 'arrows' ? 14 : 8) * dt));
-	c.hand = keys.has(c.V.dev ? 'x' : ' ') || c.gear === 'P'; // the developer car flies with the space bar
+	c.hand = keys.has(c.V.dev || c.V.sky ? 'x' : ' ') || c.gear === 'P'; // cars that fly do so with the space bar
 	if (c.V.bike) {
 		// on a phone both thumbs are busy, so there the button switches it on and off; the brake ends it too
 		if (!isTouch || pd || brk || c.vf < 1 && !gas) c.wheelieOn = false; else if (pressed.has('c')) c.wheelieOn = !c.wheelieOn;
@@ -2552,6 +2556,10 @@ const boomCtx = {
 	glow: (p, col = 0xff8a3a, k = 120) => { if (game.boomT > .1) return; boomLight.color.set(col); boomLight.position.set(p.x, p.y + 1.2, p.z); boomLight.intensity = k * (.8 + rand() * .4); game.glowT = .08; },
 };
 const bombs = createExplosives(boomCtx), dev = createDevItems(boomCtx);
+const skyCar = createSkyCar({
+	S, game, keys, pressed, camera, player: () => player, touch: () => isTouch, floorAt: (x, z, y) => floorY(x, z, y + .3), groundY, offshore: (x, z, y) => SW.offshore(x, z, y), WATER_Y: SW.WATER_Y,
+	raySolids: (o, d, m) => ghost() ? m : raySolids(o, d, m), flame: fireBlob, spark, tone: sfxTone, noise: (...a) => audio.ctx && sfxNoise(...a), thud: sfxThud, shake: v => { game.shake = Math.max(game.shake || 0, v); }, toast,
+});
 const devCar = createDevCar(Object.create(boomCtx, Object.getOwnPropertyDescriptors({
 	floorAt: (x, z, y) => SW.offshore(x, z, y) >= -6 ? Math.max(SW.footY(x, z, y + .3), SW.WATER_Y) : floorY(x, z, y + .3),
 	toss: (o, car, v) => dev.toss(o, car, v), drop: () => guard.drop(), fix: c => { if (fxi?.isWorn(c)) fxi.fix(c); },
@@ -2976,12 +2984,13 @@ function updateCamera(dt) {
 	const shake = (game.shake || 0);
 	game.shake = Math.max(0, shake - dt * 2);
 	const sh = new V3((rand() - .5), (rand() - .5), (rand() - .5)).multiplyScalar(shake * .15);
-	const targetFov = S.fov * (p.aim > .5 && !p.car ? (mouse.right && weapon().zoom && !p.hands?.R ? weapon().zoom * (S.view === 'first' ? 1 : 1.6) : .78) : 1) * (veh() ? 1 + Math.min(veh().V.dev ? .4 : .12, Math.abs(veh().vf) / (veh().V.dev ? 600 : 300)) : astra.flying ? 1 + Math.min(.2, astra.speed / 430) + Math.min(.16, astra.speed / 9000) : 1);
+	const targetFov = S.fov * (p.aim > .5 && !p.car ? (mouse.right && weapon().zoom && !p.hands?.R ? weapon().zoom * (S.view === 'first' ? 1 : 1.6) : .78) : 1) * (veh() ? 1 + Math.min(veh().V.dev ? .4 : veh().V.sky ? .28 : .12, Math.abs(veh().vf) / (veh().V.dev ? 600 : 300)) : astra.flying ? 1 + Math.min(.2, astra.speed / 430) + Math.min(.16, astra.speed / 9000) : 1);
 	camera.fov = lerp(camera.fov, targetFov, 1 - Math.exp(-10 * dt)); camera.updateProjectionMatrix();
 
 	if (veh()) {
 		const c = veh(), u = c.obj.userData;
 		if (performance.now() - mouse.lastMove > 1500 && S.view === 'third') { camState.carYawOff *= Math.exp(-2 * dt); p.camPitch = lerp(p.camPitch, -.18, 1 - Math.exp(-2 * dt)); }
+		if (p.car === c && skyCar.wants(c)) { skyCar.look(c, dt, camState, p.camPitch, S.view, sh); return; }
 		if (S.view === 'first') {
 			c.obj.updateWorldMatrix(true, true);
 			const eye = new V3(...(p.car ? u.eye : pool.eye())).applyMatrix4(u.body.matrixWorld);
@@ -3417,7 +3426,7 @@ function openShop(kind) {
 		for (const type of Object.keys(MD.VEHICLES).filter(t => t !== 'police' && !MD.VEHICLES[t].noSale && !MD.VEHICLES[t].retired).sort((a, b) => MD.VEHICLES[a].price - MD.VEHICLES[b].price)) {
 			const V = MD.VEHICLES[type];
 			const b = document.createElement('button'); b.className = 'item';
-			b.innerHTML = `<span class="sw" style="background:${V.color}"></span><span class="d"><strong>${V.name}</strong><small>최고 ${Math.round(V.speed * 3.6)} km/h · 가속 ${V.acc}${V.plate ? ` · 🛡️ 총·폭발에 ${Math.round(1 / V.plate)}배 버팀` : ''}</small></span><em>${fmt(V.price)}</em>`;
+			b.innerHTML = `<span class="sw" style="background:${V.color}"></span><span class="d"><strong>${V.name}</strong><small>최고 ${Math.round(V.speed * 3.6)} km/h · 가속 ${V.acc}${V.sky ? ' · 🪽 하늘을 날고 벽을 달려요' : ''}${V.plate ? ` · 🛡️ 총·폭발에 ${Math.round(1 / V.plate)}배 버팀` : ''}</small></span><em>${fmt(V.price)}</em>`;
 			b.disabled = S.cash < V.price;
 			b.onclick = () => { if (S.cash < V.price) return; S.cash -= V.price; S.cars.push(type); spawnOwned(type, S.cars.length - 1, true); toast(`${V.name} 구매! ${GARAGES.some(g => S.garages?.includes(g.id)) ? '내 차고 앞' : '매장 주차장'}에서 F로 탑승`); save(); closeShop(); };
 			list.append(b);
@@ -3896,7 +3905,7 @@ function setWeather(k) { weather.set(k); } // weather and disasters are made fur
 const wetGrip = () => weather.grip(); // how well tyres hold on the road right now
 
 // ================================================================ fuel & gas stations
-const TANK_BASE = { bike: 15, superbike: 18, goldBike: 18, mintHyper: 80, scooter: 7, cruiser: 19, hyper: 80, hyperEV: 90, hyperTrack: 75, haetae: 90, yunseul: 70, kalsae: 85, solgae: 75, mir: 100, hyeonmu: 140, bulgasari: 260, devcar: 80, pickup: 90, offroad: 110, police: 70 };
+const TANK_BASE = { bike: 15, superbike: 18, goldBike: 18, mintHyper: 80, scooter: 7, cruiser: 19, hyper: 80, hyperEV: 90, hyperTrack: 75, haetae: 90, yunseul: 70, kalsae: 85, solgae: 75, mir: 100, hyeonmu: 140, bulgasari: 260, samjok: 320, devcar: 80, pickup: 90, offroad: 110, police: 70 };
 function tankSize(c) { if (c.V.light) return 1; const lv = S.carMods?.[c.ownIdx]?.tank || 0; return (TANK_BASE[c.type] || 55) * (1 + lv); }
 function carFuel(c) { if (c.V.light) return c.fuel = 1; if (c.fuel == null) c.fuel = c.ownIdx != null && S.carFuel?.[c.ownIdx] != null ? S.carFuel[c.ownIdx] : tankSize(c) * (.5 + rand() * .5); return c.fuel; }
 function burnFuel(c, dt) {
@@ -5355,11 +5364,11 @@ function updateTouchUI() {
 	const fireTxt = astra.active() ? astra.label('shot') : rk && CRAFT[game.ride.type].weapon === 'bomb' ? '폭탄' : { hoop: '던지기', tower: '내리치기' }[game.fair?.id] || '사격'; if ($('fireBtn').textContent !== fireTxt) $('fireBtn').textContent = fireTxt;
 	{ const t = flying ? '부스트' : player?.car?.V.light ? '전력 질주' : '니트로'; if ($('nosBtn').textContent !== t) $('nosBtn').textContent = t; }
 	if (!rk && pad.dataset.rk) { pad.dataset.rk = ''; if ($('flySight').classList.contains('lit')) { $('flySight').classList.remove('lit'); mouse.right = false; } }
-	$('wheelieBtn').hidden = !!rk || !player?.car?.V.bike; $('wheelieBtn').classList.toggle('lit', !!player?.car?.pull);
+	{ const sky = !!player?.car?.V.sky; $('wheelieBtn').hidden = !!rk || !player?.car?.V.bike && !sky; const t = sky ? '회전' : '윌리'; if ($('wheelieBtn').textContent !== t) $('wheelieBtn').textContent = t; } $('wheelieBtn').classList.toggle('lit', !!player?.car?.pull);
 	$('lampBtn').hidden = !!rk; // aircraft and boats have none
 	if (rk && isTouch) wheelUpdate(1 / 60);
 	suitPad(pad); suitButton(); $('detBtn').hidden = !bombs.armed; { const t = astra.active() ? '상승' : S.admin && S.devJet ? '점프·비행' : '점프'; if ($('jetBtn').textContent !== t) $('jetBtn').textContent = t; }
-	{ const d = !!player?.car?.V.dev; if ($('hornBtn').dataset.dev !== String(d)) { $('hornBtn').dataset.dev = d; $('hornBtn').textContent = d ? '충격파' : '경적'; $('handBtn').innerHTML = d ? '비행' : '핸드<br>브레이크'; $('sideBtn').hidden = !d; } }
+	{ const d = !!player?.car?.V.dev, y = !!player?.car?.V.sky, k = d ? 'dev' : y ? 'sky' : ''; if ($('hornBtn').dataset.dev !== k) { $('hornBtn').dataset.dev = k; $('hornBtn').textContent = d ? '충격파' : '경적'; $('handBtn').innerHTML = k ? '비행' : '핸드<br>브레이크'; $('sideBtn').innerHTML = y ? '하강' : '사이드<br>브레이크'; $('sideBtn').hidden = !k; } }
 	pad.hidden = !!uiOpen || photo.active || !game.started || !!mouse.pad;
 	padEditor.update();
 	if (player && !game.fight && isMelee(weapon()) && mouse.right && !game.ride && !astra.active()) { mouse.right = false; unAim(); }
@@ -5486,7 +5495,7 @@ const online = createOnline({
 	moved: dt => { if (pool.cab && pool.follow()) { updateCamera(dt); disasters.camera(); } },
 	scene, camera, makeCraft, ride: (k, h) => boarding.ride(k, h), avDist: () => useRealModels() ? avDist() : 0, makeChute, airTick: (r, dt) => craft?.remote(r, dt), airGone: o => craft?.dropFx(o),
 	seen: (key, v) => living?.seen(key, v) || null,
-	getLocal: () => { const p = player, c = p?.car, rk = !c && p && living?.inRoom(); const q = c ? c.pos : game.inside ? game.inside.back : game.seat?.on && game.seat.r.air ? new V3(game.seat.r.x, CURB, game.seat.r.z) : p?.pos; return p ? { p: [q.x, q.y, q.z], yaw: p.yaw, k: p.k, run: p.run, aim: Math.max(p.aim, p.raise || 0), ground: p.onGround && !p.climb, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, x: { rm: rk ? [rk[0], ...rk.slice(1).map(v => Math.round(v * 100) / 100)] : undefined, ry: rk && !game.inside ? Math.round((p.yaw - living.doors.cur.F.a) * 100) / 100 : undefined, av: S.armor > 0 ? S.vest : 0, bd: S.avatar ?? 0, lk: fitting?.net(), as: astra?.net(), iv: [Math.round(purse.own()), Math.round(S.vest ? S.armor : 0), S.vest ? AR.VESTS[S.vest].max : 0, game.wanted | 0], pn: p.punch > .05 ? r1(p.punch) : undefined, rl: p.reload > 0 ? 1 : undefined, fl: p.fall > 0 ? r1(p.fall) : undefined, ...netplay.stateExtra(), ...modes.stateExtra(), rd: pool.state(), sp: guard.on && !p.dead ? 1 : undefined, sw: p.swim && !p.dead ? 1 : undefined, cr: airState(), ch: craft?.eject.open ? 1 : undefined }, car: c ? { lamp: c.lightsOut ? 0 : c.lamp, pedal: c.V.light && c.throttle > 0, type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, tu: c.ownIdx != null ? CL.pack(S.carMods?.[c.ownIdx]) : undefined, a: c.a, vf: c.vf, steer: c.steerA, siren: c.siren, wh: c.wh } : null } : { p: [0, 0, 0] }; },
+	getLocal: () => { const p = player, c = p?.car, rk = !c && p && living?.inRoom(); const q = c ? c.pos : game.inside ? game.inside.back : game.seat?.on && game.seat.r.air ? new V3(game.seat.r.x, CURB, game.seat.r.z) : p?.pos; return p ? { p: [q.x, q.y, q.z], yaw: p.yaw, k: p.k, run: p.run, aim: Math.max(p.aim, p.raise || 0), ground: p.onGround && !p.climb, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, x: { rm: rk ? [rk[0], ...rk.slice(1).map(v => Math.round(v * 100) / 100)] : undefined, ry: rk && !game.inside ? Math.round((p.yaw - living.doors.cur.F.a) * 100) / 100 : undefined, av: S.armor > 0 ? S.vest : 0, bd: S.avatar ?? 0, lk: fitting?.net(), as: astra?.net(), iv: [Math.round(purse.own()), Math.round(S.vest ? S.armor : 0), S.vest ? AR.VESTS[S.vest].max : 0, game.wanted | 0], pn: p.punch > .05 ? r1(p.punch) : undefined, rl: p.reload > 0 ? 1 : undefined, fl: p.fall > 0 ? r1(p.fall) : undefined, ...netplay.stateExtra(), ...modes.stateExtra(), rd: pool.state(), sp: guard.on && !p.dead ? 1 : undefined, sw: p.swim && !p.dead ? 1 : undefined, cr: airState(), ch: craft?.eject.open ? 1 : undefined }, car: c ? { lamp: c.lightsOut ? 0 : c.lamp, pedal: c.V.light && c.throttle > 0, type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, tu: c.ownIdx != null ? CL.pack(S.carMods?.[c.ownIdx]) : undefined, a: c.a, vf: c.vf, steer: c.steerA, siren: c.siren, wh: c.wh, q: netPose(c) } : null } : { p: [0, 0, 0] }; },
 	onHit: (dmg, from, inCar, fromId, push) => {
 		if (player.dead || game.inside || guard.on) return;
 		if (push) { // run over by another player's car; the driver may not have seen us get into a car or hide yet
