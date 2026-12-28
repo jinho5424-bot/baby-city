@@ -68,7 +68,7 @@ export function createLiving(base) {
 	// walked: the player came in on foot through the open door and stands where he stands (doors.js)
 	function openZone(z, walked = false) {
 		if (!walked) { if (z.kind === 'bldg') doors.forget(); else doors.drop(); }
-		const p = base.player(); z.back = z.back.clone(); game.inside = z; world.zone = { solids: z.solids, h: z.h, group: z.group }; scene.add(z.group); z.mix = walked ? 0 : 1; mirror = z.mirror || null;
+		const p = base.player(); z.back = Object.assign(z.back.clone(), { exit: z.back.exit }); game.inside = z; world.zone = { solids: z.solids, h: z.h, group: z.group }; scene.add(z.group); z.mix = walked ? 0 : 1; mirror = z.mirror || null;
 		base.hideCity(); base.setFar(70);
 		if (!walked) { p.pos.copy(z.spawn); p.vel.set(0, 0, 0); p.onGround = true; p.yaw = p.camYaw = z.yaw; p.camPitch = -.08; base.snap(); base.mouse.right = false; }
 		toast(z.name);
@@ -84,10 +84,10 @@ export function createLiving(base) {
 	// where to draw somebody who is at v in that room: [place, how far to turn him, which way it is worked out]; null when one cannot look in
 	function seen(key, v) { if (key === roomKey()) return [v, 0, 1]; const c = !game.inside && doors.cur; return c && c.open > 0 && key === openKey() ? [doors.outer(v), c.F.a, 2] : null; }
 	function leave(roof = null) { // back to the street, or up to a roof exit { x, y, z, yaw }
-		const z = game.inside; if (!z) return; const p = base.player();
+		const z = game.inside; if (!z) return; const p = base.player(), out = !roof && z.back.exit;
 		doors.forget(); room().dispose(); outdoors(); scene.remove(z.group); game.inside = null; world.zone = null; base.setFar(4000);
-		if (roof) p.pos.copy(roof); else p.pos.set(z.back.x, groundY(z.back.x, z.back.z), z.back.z);
-		p.vel.set(0, 0, 0); p.onGround = true; p.yaw = p.camYaw = roof ? roof.yaw : z.backYaw || 0; base.snap(); save();
+		if (roof || out) p.pos.copy(roof || out); else p.pos.set(z.back.x, groundY(z.back.x, z.back.z), z.back.z);
+		p.vel.set(0, 0, 0); p.onGround = true; p.yaw = p.camYaw = roof || out ? (roof || out).yaw : z.backYaw || 0; base.snap(); save();
 	}
 	// Rooms that say how they look (z.look) get their own reflections, and shadows drawn from close by. The one sun does the work of
 	// the ceiling lamps, from straight above; adding real lights would recompile every shader
@@ -122,7 +122,7 @@ export function createLiving(base) {
 	// ------------------------------------------------ prompts
 	let ready = null;
 	function homePrompt(near) {
-		const h = near(world.pois.home) ? { id: 'base', name: '우리 집', x: world.pois.home.x, z: world.pois.home.z } : base.houses().find(h => near(h)); if (!h) return '';
+		const h = near(world.pois.home) ? { id: 'base', name: '우리 집', x: world.pois.home.x, z: world.pois.home.z } : base.houses().find(h => !h.estate && near(h)); if (!h) return '';
 		if (ready !== h.id) { ready = h.id; home.prefetch(h.id); }
 		if (pressed.has('r')) { base.sleep(); return ''; }
 		const own = h.id === 'base' && world.buildings.find(b => b.type === 'myhome'); if (own && doors.wide(own)) return '';

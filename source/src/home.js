@@ -81,6 +81,12 @@ export function wallMesh(len, h, holes, m, th = .16) {
 	const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; return o; // inner face at z = 0 when facing -z
 }
 
+// a large flat that is sold furnished: a bedroom behind the half wall, a kitchen at the back, the living room in front of the big windows
+export function fitted(w, d) {
+	const x = -w * .14, L = [['kingbed', -w / 2 + 1.35, d * .3, 1], ['lamp', -w / 2 + .5, d * .3 - 1.5, 0], ['painting', -w / 2 + .06, d * -.02, 1], ['rug', x - 2.1, d * .3, 1], ['tv', x + .5, d * .28, 1], ['rug', x + 3.2, d * .28, 1], ['coffee', x + 3, d * .28, 1], ['sofa', x + 5, d * .28, 3], ['chair', x + 3, d * .28 - 2.2, 0], ['plant', w / 2 - .5, d / 2 - .8, 0], ['plant', x + .5, d / 2 - .8, 0], ['piano', w / 2 - 1.5, d * .24, 3], ['kitchen', -w * .3, -d / 2 + .5, 0], ['fridge', -w * .3 - 2, -d / 2 + .55, 0], ['table', -w * .27, -d * .2, 0], ['shelf', w * .06, -d / 2 + .3, 0], ['painting', w * .14, -d / 2 + .06, 0], ['aquarium', w / 2 - .5, -d * .1, 3], ['pool', w * .04, -d * .15, 0], ['safe', -w / 2 + .6, -d * .12, 1], ['sofa', x + 2.9, d * .28 + 2.3, 2]];
+	return L.map(([t, x, z, r]) => ({ t, x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, r }));
+}
+
 export function createHome(ctx) {
 	const { S, game, toast, fmt, save, pressed } = ctx;
 	S.homes ||= {}; S.safe ||= 0;
@@ -89,10 +95,10 @@ export function createHome(ctx) {
 	function enter(id, name, back) { ctx.doors?.drop(); const it = make(id, name, back, id === 'base' && world.buildings.find(b => b.type === 'myhome') || null); let q; do q = it.next(); while (!q.done); ctx.openZone(q.value); }
 	// the room in steps, so that it can be put up while the player walks towards the door (doors.js). of: the building it stands in
 	function* make(id, name, back, of = null, ahead = false) {
-		const [w, d, h, cap] = SIZES[id] || SIZES.base, D = data(id);
+		if (back.fit && !S.homes[id]) S.homes[id] = { wall: 0, floor: 2, items: fitted(...back.fit) }; const [w, d, h, cap] = back.size || SIZES[id] || SIZES.base, D = data(id), high = !!back.view; back = Object.assign(new V3(back.x, 0, back.z), high && { exit: back.exit, view: back.view });
 		D.items = D.items.filter(it => FURN[it.t]); // furniture that is no longer sold
 		for (const it of D.items) if (!FURN[it.t].wall) { const [fw, fd] = foot(it); it.x = clamp(it.x, -w / 2 + fw / 2 + .02, w / 2 - fw / 2 - .02); it.z = clamp(it.z, -d / 2 + fd / 2 + .02, d / 2 - fd / 2 - .02); }
-		room = { id, name, w, d, h, cap, D, objs: [], back, stale: true };
+		room = { id, name, w, d, h, cap, D, high, objs: [], back, stale: true };
 		yield* put_(ahead); return { kind: 'home', of, ox: room.door, name, back, backYaw: 0, group: room.group, solids: room.solids, h, spawn: new V3(CX + room.door, 0, -d / 2 + 1.9), yaw: 0, cx: CX, light: { y: h - .95, i: .01, color: 0xffe2bd, dist: 30 }, env: 1, hemi: .9, sun: true, look: room.look };
 	}
 	const foot = it => { const f = FURN[it.t]; return it.r % 2 ? [f.d, f.w] : [f.w, f.d]; };
@@ -110,7 +116,7 @@ export function createHome(ctx) {
 		const { w, d, h, D } = room, g = room.group = new THREE.Group();
 		openSurfaces(); if (ahead) { const L = [...modelsOf(D.items.map(i => i.t))]; if (L.length) { need(L); for (const t = performance.now(); !have(L) && performance.now() - t < 2500;) yield 'wait'; } }
 		const F = FLOORS[D.floor], wallC = WALLS[D.wall][1], R = room.R = { ceil: 'plain', curtain: ['#c8b79c', '#8d9a8a', '#d8cdb8', '#c9b48e', '#d9c3b4', '#a9adb2'][D.wall], hang: w >= 9, chandelier: w >= 14 };
-		const nS = Math.max(1, Math.round(w / 3.4)), ws = [], wh = Math.min(1.9, h - 1.1); for (let i = 0; i < nS; i++) ws.push([(i + .5) / nS * w - w / 2, .75, Math.min(1.9, w / nS - .8), wh]);
+		const nS = Math.max(1, Math.round(w / 3.4)), ws = [], wh = Math.min(1.9, h - 1.1); for (let i = 0; i < nS; i++) ws.push(room.high ? [(i + .5) / nS * w - w / 2, .14, w / nS - .5, h - .75] : [(i + .5) / nS * w - w / 2, .75, Math.min(1.9, w / nS - .8), wh]);
 		const side = d > 6 ? [[d * .22, .85, 1.5, wh - .15]] : [], left = side, right = side.map(([x, ...r]) => [-x, ...r]);
 		// the walls themselves: they keep the sun out except through the windows. What one sees is the shell just inside
 		const add = (len, holes, x, z, ry) => { const m = wallMesh(len, h, holes, mat.white()); m.position.set(CX + x * 1.0005, 0, z * 1.0005); m.rotation.y = ry; g.add(m); return m; };
@@ -218,7 +224,7 @@ export function createHome(ctx) {
 	}
 	function look() { // the street, seen from the windows
 		const n = ctx.night(), me = ctx.player().model, was = me.visible; room.stale = false; room.seenAt = n; glassMat.color.setRGB(.95 * (1 - n) + .02, .97 * (1 - n) + .035, 1 * (1 - n) + .08);
-		me.visible = false; ctx.cityView.shoot(room.back.x, { h3: 9, h5: 42, h6: 7 }[room.id] || 4.5, room.back.z + 1.5, 0); me.visible = was;
+		me.visible = false; const q = room.back.view; if (q) ctx.cityView.shoot(q.x, q.y, q.z, q.yaw); else ctx.cityView.shoot(room.back.x, { h3: 9, h5: 42, h6: 7 }[room.id] || 4.5, room.back.z + 1.5, 0); me.visible = was;
 	}
 	// 우리 집, as doors.js wants it: the same handles that buildings.js has
 	const street = { make: (b, n, at, ahead) => make('base', '우리 집', new V3(b.door.x, 0, b.door.z + .6), b, ahead), look, dispose, pose() { }, enter: b => enter('base', '우리 집', new V3(b.door.x, 0, b.door.z + .6)), get room() { return room; }, busy: () => !!ghost };

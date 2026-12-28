@@ -72,6 +72,7 @@ import * as HS from './shapes.js';
 import { rayWalls, rayGround, rayBox, world, buildWorld, buildGrid, addToGrid, removeFromGrid, solidsNear, groundY, floorY, collideRoof, raySolids, districtName, RX, RZ, ROAD, WALK, CURB, TOWN, NODES, EDGES, neighbors, nearestNode, nearestLine, walkable, shoreDist, surf, SURF, MAP, STATIONS, districtAt, laneFor, isHighway, streetsAt, cityNode, south } from './world.js';
 import { NODES0, CITYNODES, nodesNear, edgesNear, joinSeoul } from './land.js';
 import { layOut, createHalls } from './seoulhalls.js';
+import * as EST from './estates.js';
 import * as SE from './seoulland.js';
 import * as MN from './metronet.js';
 import { createSeoul } from './seoulview.js';
@@ -156,7 +157,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.0.0 「응애 서울」';
+const GAME_VERSION = 'v4.1.0 「한남더힝」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -730,7 +731,7 @@ async function buildEverything() {
 	}
 	HS.attach(world, scene);
 	marks = DV.createMarks(scene, isMobile ? 300 : 900);
-	buildGrid(); continent = startContinent(); seoul = startSeoul(); if (seoul) halls = createHalls({ scene, world, M: world.materials, isMobile, addToGrid, removeFromGrid, player: () => player || { pos: new V3(9e3, 0, 0) }, night, npcs, camera, spawnCar: hallCar, guard: (h, at) => ai?.squad.guard(h, at) });
+	buildGrid(); continent = startContinent(); seoul = startSeoul(); if (seoul) halls = createHalls({ scene, world, M: world.materials, isMobile, addToGrid, removeFromGrid, player: () => player || { pos: new V3(9e3, 0, 0) }, night, npcs, camera, spawnCar: hallCar, inside: () => game.inside?.back, guard: (h, at) => ai?.squad.guard(h, at) });
 	gfx = createGunFx({ scene, camera, night, groundY, floorY, mobile: isMobile, sound: (key, p, vol) => snd.gun(key, p, vol) });
 	const _bl = { dir: new V3(), col: new THREE.Color(), amb: new THREE.Color(), night: 0 };
 	const airLight = () => { const n = night.value; _bl.night = n; _bl.dir.copy(sun.position).sub(sun.target.position).normalize(); _bl.col.copy(sun.color).multiplyScalar(clamp(sun.intensity / 3.2, 0, 1.25) * (1 - n * .9)); _bl.amb.setRGB(.62 - .575 * n, .64 - .57 * n, .68 - .56 * n); return _bl; };
@@ -1206,7 +1207,7 @@ function placeNPC(n, near) {
 	if (SP.inSpace((near || player?.pos)?.x)) near = { x: 354, z: 226 }; // nobody lives out there: into the town
 	if (n.bike) riders.release(n);
 	const S0 = near || player?.pos, inS = !!S0 && SE.inSeoul(S0.x, S0.z); let q0 = null; n.hall = null; n.hw = null;
-	if (inS && halls) { const h = SE.hallAt(S0.x, S0.z, 45), full = h && npcs.reduce((a, o) => a + (o.hall?.h === h && !o.dead ? 1 : 0), 0), cap = isMobile ? 16 : 46; if (h && !h.open && full < cap && rand() < (halls.now === h ? .8 : .4)) for (let t = 0; t < 12; t++) { const q = halls.nav.random(h); if (!q) break; if (player && halls.now && Math.hypot(q.x - player.pos.x, q.z - player.pos.z) < 26 && Math.abs(q.y - player.pos.y) < 3 && t < 10) continue; q0 = { ...q, sw: null, h }; break; } }
+	if (inS && halls) { const h = SE.hallAt(S0.x, S0.z, 45), full = h && npcs.reduce((a, o) => a + (o.hall?.h === h && !o.dead ? 1 : 0), 0), cap = Math.min(h?.cap || 99, isMobile ? 16 : 46); if (h && !h.open && full < cap && rand() < (halls.now === h ? .8 : .4)) for (let t = 0; t < 12; t++) { const q = halls.nav.random(h); if (!q) break; if (player && halls.now && Math.hypot(q.x - player.pos.x, q.z - player.pos.z) < 26 && Math.abs(q.y - player.pos.y) < 3 && t < 10) continue; q0 = { ...q, sw: null, h }; break; } }
 	if (inS && !q0) for (let t = 0; t < 30 && !q0; t++) { const q = SE.pavement(S0.x + (rand() - .5) * 200, S0.z + (rand() - .5) * 200, 60, rand); if (!q) continue; const w = SE.rightWay(q.e), a = SE.along(w, q.t), o = SE.walkOff(q.e) * q.s, x = a.x - a.dz * o, z = a.z + a.dx * o, d = Math.hypot(x - S0.x, z - S0.z); if (t < 24 && (d > (near ? 150 : 210) || near && d < 35) || !walkable(x, z)) continue; q0 = { x, z, y: SE.groundAt(x, z, a.y), sw: { e: q.e, w, s: q.s, t: q.t, d: rand() < .5 ? 1 : -1 } }; }
 	if (inS && !q0) { const f = footNear(S0.x + 60, S0.z); q0 = { x: f.x, y: f.y, z: f.z, sw: null }; }
 	for (let t = 0; t < 30; t++) {
@@ -3093,7 +3094,7 @@ function interactions(dt) {
 		else if (trips && !modes.live && (cp = trips.prompt())) prompt = cp;
 		else if (craft && (cp = craft.prompt())) prompt = cp;
 		else if (living && !modes.live && (cp = outings.prompt() || living.prompt(near))) prompt = cp;
-		else if (halls && !modes.live && !c && (cp = halls.prompt(p))) { prompt = `<kbd>F</kbd> ${cp.label}`; if (pressed.has('f')) { if (cp.kind === 'lift') { const [x, z] = SE.fromHall(cp.h, cp.to[0], cp.to[2]); p.pos.set(x, cp.h.y + cp.to[1], z); p.vel?.set(0, 0, 0); sfxTone(990, .25, 'sine', .08); setTimeout(() => sfxTone(780, .35, 'sine', .08), 260); } else if (cp.kind === 'hangar') { hangarAt = null; openShop('air'); } else openShop(cp.kind === 'clothes' ? 'clothes' : 'hall:' + cp.kind); } }
+		else if (halls && !modes.live && !c && (cp = halls.prompt(p))) { prompt = `<kbd>F</kbd> ${cp.kind === 'estate' ? cp.label + (S.houses?.includes('e_' + cp.id) ? ' · 내 집으로 올라가기' : ' · 입주 상담 받기') : cp.label}`; if (pressed.has('f')) { if (cp.kind === 'lift') { const [x, z] = SE.fromHall(cp.h, cp.to[0], cp.to[2]); p.pos.set(x, cp.h.y + cp.to[1], z); p.vel?.set(0, 0, 0); sfxTone(990, .25, 'sine', .08); setTimeout(() => sfxTone(780, .35, 'sine', .08), 260); } else if (cp.kind === 'estate') { const q = EST.estate(cp.id); if (S.houses?.includes('e_' + q.id)) EST.open(living.home, q); else openShop('estate:' + q.id); } else if (cp.kind === 'hangar') { hangarAt = null; openShop('air'); } else openShop(cp.kind === 'clothes' ? 'clothes' : 'hall:' + cp.kind); } }
 		else if (cp = pool.prompt()) prompt = cp;
 		else if (c && c.wrecked) prompt = `${c.V.name} · 완전히 부서졌습니다`;
 		else if (c) {
@@ -3219,8 +3220,16 @@ function setupUnderworld() {
 	const gl = world.lots.filter(L => ['industrial', 'port', 'apartments', 'commercial', 'downtown'].includes(L.special));
 	const gn = [['골목 차고 (2대)', 60000, 2], ['항만 창고 차고 (4대)', 150000, 4], ['시내 지하 주차장 (6대)', 320000, 6], ['고급 쇼룸 차고 (10대)', 900000, 10]];
 	gn.forEach(([name, price, slots], i) => { const L = gl[Math.floor((i + .5) * gl.length / gn.length)]; if (L) GARAGES.push({ id: 'g' + i, name, price, slots, x: L.x0 + 5, z: L.z1 + 1.5, L }); });
+	if (SE.S.ready) for (const q of EST.ESTATES) { const s = EST.spotOf(q); if (s) HOUSES.push({ id: 'e_' + q.id, name: q.name, price: q.price, x: s.x, y: s.y, z: s.z, estate: q }); }
 	for (const gr of GARAGES) { const m = makeMarker(new V3(gr.x, 0, gr.z), 0xffd23a, 'garage'); m.group.visible = !!S.garages?.includes(gr.id); gr.marker = m; markers.push(m); }
-	for (const h of HOUSES) { const m = makeMarker(new V3(h.x, 0, h.z), 0x9fd7ff, 'house'); m.group.visible = !!S.houses?.includes(h.id); h.marker = m; markers.push(m); }
+	for (const h of HOUSES) { const m = makeMarker(new V3(h.x, h.y || 0, h.z), 0x9fd7ff, 'house'); m.group.visible = !!S.houses?.includes(h.id); h.marker = m; markers.push(m); }
+}
+function buyHouse(h, again) { if (S.houses.includes(h.id) || S.cash < h.price) return; S.cash -= h.price; S.houses.push(h.id); h.marker.group.visible = true; toast(`${h.name} 구매 완료!`); sfxTone(880, .15, 'sine', .1); save(); openShop(again); }
+// the desk in the lobby of an expensive house
+function estateShop(q, list) {
+	S.houses ||= []; const h = HOUSES.find(o => o.estate === q), own = S.houses.includes(h.id), [w, d, high] = q.size, row = (t, s, e, off, go) => { const b = document.createElement('button'); b.className = 'item'; b.innerHTML = `<span class="sw" style="background:#e9c877"></span><span class="d"><strong>${t}</strong><small>${s}</small></span><em>${e}</em>`; b.disabled = off; b.onclick = go; list.append(b); };
+	$('shopTitle').textContent = '🏰 ' + q.name; $('shopSub').textContent = `${q.say}. ${Math.round(w * d / 3.3)}평, 천장 높이 ${high}m, 통창. 가구가 다 들어 있고 마음대로 바꿀 수 있어요.`;
+	if (own) row('내 집으로 올라가기', '전용 엘리베이터', '', false, () => { closeShop(); EST.open(living.home, q); }); else row('이 집 사기', S.cash < h.price ? '돈이 모자라요' : '바로 입주할 수 있어요', fmt(h.price), S.cash < h.price, () => buyHouse(h, 'estate:' + q.id));
 }
 function homesShop(list) {
 	$('shopTitle').textContent = '하버 부동산'; $('shopSub').textContent = '집에 들어가서 가구로 꾸밀 수 있어요. 차고를 사면 산 차가 그 앞에 주차됩니다. 지도에 모두 표시됩니다.';
@@ -3228,9 +3237,9 @@ function homesShop(list) {
 	for (const h of HOUSES) {
 		const own = S.houses.includes(h.id);
 		const b = document.createElement('button'); b.className = 'item';
-		b.innerHTML = `<span class="sw" style="background:#9fd7ff"></span><span class="d"><strong>${h.name}${own ? ' · 보유 중' : ''}</strong><small>${own ? '지도에서 하늘색 점을 찾아가세요' : '들어가서 꾸미기 · 휴식·저장'}</small></span><em>${own ? '—' : fmt(h.price)}</em>`;
+		b.innerHTML = `<span class="sw" style="background:#9fd7ff"></span><span class="d"><strong>${h.name}${own ? ' · 보유 중' : ''}</strong><small>${h.estate ? h.estate.say : own ? '지도에서 하늘색 점을 찾아가세요' : '들어가서 꾸미기 · 휴식·저장'}</small></span><em>${own ? '—' : fmt(h.price)}</em>`;
 		b.disabled = own || S.cash < h.price;
-		b.onclick = () => { if (own || S.cash < h.price) return; S.cash -= h.price; S.houses.push(h.id); h.marker.group.visible = true; toast(`${h.name} 구매 완료!`); sfxTone(880, .15, 'sine', .1); save(); openShop('homes'); };
+		b.onclick = () => buyHouse(h, 'homes');
 		list.append(b);
 	}
 	S.garages ||= [];
@@ -3355,6 +3364,7 @@ function openShop(kind) {
 	const list = $('shopList'); list.replaceChildren(); if (kind !== 'tune') $('shop').classList.remove('tnSide');
 	if (living?.shop(kind, list)) return;
 	if (kind === 'air') { hangarShop({ $, list, S, fmt, toast, save, craft, type: hangarAt, go: t => { hangarAt = t; openShop('air'); }, chime: () => sfxTone(620, .12, 'sawtooth', .05) }); return; }
+	if (kind.startsWith('estate:')) { estateShop(EST.estate(kind.slice(7)), list); return; }
 	if (kind.startsWith('hall:')) { hallShop(kind.slice(5), list); return; }
 	if (kind === 'crime') { crimeShop(list); return; }
 	if (kind === 'store') { storeShop(list); return; }

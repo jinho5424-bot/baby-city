@@ -77,8 +77,8 @@ export function createMaps(small = () => false) { // small: a phone, where the o
 
 	// ---------------------------------------------------------------- the big map: view = centre and pixels per metre
 	const v = { x: 0, z: 0, k: 0, min: .1, w: 1, h: 1 };
-	function size(w, h) { v.w = w; v.h = h; v.min = Math.min(w / (W - 260), h / (H - 100)); if (!v.k) { v.k = v.min; } v.k = Math.max(v.min, Math.min(5, v.k)); hold(); }
-	function hold() { const hw = v.w / v.k / 2, hh = v.h / v.k / 2, fit = (c, a, b, half) => (b - a <= half * 2 ? (a + b) / 2 : Math.max(a + half, Math.min(b - half, c))); v.x = fit(v.x, MAP.x0, MAP.x1, hw); v.z = fit(v.z, MAP.z0, MAP.z1, hh); }
+	function size(w, h) { v.w = w; v.h = h; v.min = Math.min(w / W, h / H) * .66; if (!v.k) { v.k = v.min / .66; } v.k = Math.max(v.min, Math.min(5, v.k)); hold(); }
+	function hold() { const rim = Math.min(v.w, v.h) / v.k * .3, hw = v.w / v.k / 2, hh = v.h / v.k / 2, fit = (c, a, b, half) => { const m = (a + b) / 2; return Math.max(Math.min(a + half, m) - rim, Math.min(Math.max(b - half, m) + rim, c)); }; v.x = fit(v.x, MAP.x0, MAP.x1, hw); v.z = fit(v.z, MAP.z0, MAP.z1, hh); }
 	const toM = (x, z) => [(x - v.x) * v.k + v.w / 2, (z - v.z) * v.k + v.h / 2], from = (a, b) => [(a - v.w / 2) / v.k + v.x, (b - v.h / 2) / v.k + v.z];
 	function zoom(f, a = v.w / 2, b = v.h / 2) { const [x, z] = from(a, b); v.k = Math.max(v.min, Math.min(5, v.k * f)); v.x = x - (a - v.w / 2) / v.k; v.z = z - (b - v.h / 2) / v.k; hold(); }
 	function pan(dx, dy) { v.x -= dx / v.k; v.z -= dy / v.k; hold(); }
