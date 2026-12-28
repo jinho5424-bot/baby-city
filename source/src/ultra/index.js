@@ -5,6 +5,7 @@
 //  here    wet streets, ray-traced reflections and far shadows, light shafts, haze, final grade
 // Per frame: city -> grab (depth + mirror strength) -> ambient occlusion -> bounced light -> trace -> shafts -> combine -> lens -> bloom -> grade
 import * as THREE from 'three';
+import { RUSH, RUSH_UNIFORMS } from '../speedfx.js';
 import { SOUND } from '../post.js';
 import { Pass, FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { createUltraSky, sunTransmittance, SKY_LOOKUP } from './sky.js';
@@ -314,7 +315,7 @@ export function createUltra(ctx) {
 	// tone mapping, sharpening and colour in one step, like finalGrade() in post.js
 	const grade = () => new THREE.RawShaderMaterial({
 		name: 'UltraGrade', depthTest: false, depthWrite: false, defines: isMobile ? { AA: 1 } : {}, // phones get no SMAA: edges are smoothed here
-		uniforms: { tDiffuse: { value: null }, toneMappingExposure: { value: 1 }, time: { value: 0 }, vig: { value: .28 }, hurt: { value: 0 }, px: { value: new THREE.Vector2() } },
+		uniforms: { tDiffuse: { value: null }, toneMappingExposure: { value: 1 }, time: { value: 0 }, vig: { value: .28 }, hurt: { value: 0 }, ...RUSH_UNIFORMS(), px: { value: new THREE.Vector2() } },
 		vertexShader: 'precision highp float; uniform mat4 modelViewMatrix, projectionMatrix; attribute vec3 position; attribute vec2 uv; varying vec2 vUv; void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
 		fragmentShader: /* glsl */`precision highp float; uniform sampler2D tDiffuse; uniform float time, vig, hurt; uniform vec2 px; varying vec2 vUv;
 		#include <tonemapping_pars_fragment>
@@ -324,6 +325,7 @@ export function createUltra(ctx) {
 		#ifdef AA
 		${FXAA}
 		#endif
+		${RUSH(isMobile ? 7 : 14)}
 		void main(){
 			vec2 d = vUv-.5;
 			#ifdef AA
@@ -336,11 +338,7 @@ export function createUltra(ctx) {
 			vec3 mn = min(c,min(min(a,b),min(e,f))), mx = max(c,max(max(a,b),max(e,f)));
 			vec3 w = sqrt(clamp(min(mn, 1.-mx)/max(mx,1e-3), 0., 1.)) * -.14; c = clamp((c + (a+b+e+f)*w)/(1.+4.*w), 0., 1.);
 			#endif
-			// film curve, cool shadows and warm highlights, a little more colour
-			float l = dot(c, vec3(.2126,.7152,.0722));
-			c = mix(c, c*c*(3.-2.*c), .22);
-			c += mix(vec3(-.006,.001,.012), vec3(.012,.004,-.012), smoothstep(.1,.8,l)) * (1.-abs(2.*l-1.)*.5);
-			l = dot(c, vec3(.2126,.7152,.0722)); c = mix(vec3(l), c, 1.10);
+			c = filmed(rushed(c, vUv)); // the wind at the edges, then the film (speedfx.js)
 			c *= 1. - vig*dot(d,d)*2.;
 			c += (h(vUv*1000.+time)-.5)*.012;
 			float g = dot(c, vec3(.299,.587,.114));

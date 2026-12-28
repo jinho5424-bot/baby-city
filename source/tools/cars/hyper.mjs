@@ -252,6 +252,10 @@ async function assemble(name) {
 		at.bar = true;
 	} else put((await raw(name)).filter(p => !RIM[p.mat]), (p, t) => { const c = tri(p.P, t); return C.sort(p.node, p.mat, c); });
 	if (name !== 'elec') { const so = new Solid(Object.entries(G).filter(([k]) => !/^(steer|cabin)|lens/.test(k)).map(([, g]) => Float32Array.from(g.P))); for (const k in G) outward(so, G[k].P, G[k].N, pieces(G[k].P, G[k].N)); }
+	if (C.cabin) { const g = G['cabin.trim']; g.S.forEach((s, t) => { // its own lining is a single sheet: it faces the people
+		if (s !== swatch.suede) return; const c = tri(g.P, t), n = tri(g.N, t), e = [Math.max(-.3, Math.min(.3, c[0])), .92, -.2]; if (n[0] * (e[0] - c[0]) + n[1] * (e[1] - c[1]) + n[2] * (e[2] - c[2]) >= 0) return;
+		const q = t * 9; for (let k = 0; k < 9; k++) g.N[q + k] *= -1; for (let k = 0; k < 3; k++) for (const A of [g.P, g.N]) { const x = A[q + 3 + k]; A[q + 3 + k] = A[q + 6 + k]; A[q + 6 + k] = x; }
+	}); }
 	for (const k of ['body.glass', 'door.glass']) if (G[k]) { const g = G[k], o = { P: [], N: [], S: [] }; g.S.forEach((s, t) => { const c = tri(g.P, t), n = tri(g.N, t); if (n[0] * c[0] + n[1] * (c[1] - .7) + n[2] * c[2] * .4 > 0) { o.P.push(...g.P.slice(t * 9, t * 9 + 9)); o.N.push(...g.N.slice(t * 9, t * 9 + 9)); o.S.push(s); } }); G[k] = o; }
 	if (C.flat) for (const k in G) if (!/glass|lens/.test(k)) smooth(G[k]);
 	const shell = new Solid(Object.entries(G).filter(([k]) => /^(body|door)\./.test(k)).map(([, g]) => Float32Array.from(g.P)));
@@ -293,7 +297,7 @@ for (const name of only.length ? only : Object.keys(CARS)) {
 	const { G, W, at } = await assemble(name), M = {}; for (const k in G) M[k] = weld([G[k]], k.endsWith('.glass') ? 8 : 40);
 	const isBody = k => /^(body|door|cabin)\./.test(k), count = o => Object.entries(o).filter(([k]) => isBody(k)).reduce((a, [, m]) => a + m.idx.length / 3, 0);
 	const levels = (budget, seg, rimN, err) => { // paint and glass get more than their share, the hidden cabin less
-		const wgt = { paint: 1.6, glass: .5, lens: .3, head: .35, tail: .35, trim: 1 }, L = {}, keys = Object.keys(M).filter(isBody), w = k => Math.sqrt(M[k].idx.length / 3) * wgt[k.split('.')[1]], sum = keys.reduce((a, k) => a + w(k), 0);
+		const wgt = { paint: 1.6, glass: .5, lens: .3, head: .35, tail: .35, trim: 1 }, L = {}, keys = Object.keys(M).filter(isBody), w = k => Math.sqrt(M[k].idx.length / 3) * wgt[k.split('.')[1]] * (k === 'cabin.trim' && CARS[name].cabin && seg > 40 ? 1.5 : 1), sum = keys.reduce((a, k) => a + w(k), 0);
 		for (const k of keys) L[k] = level(M[k], Math.max(24, budget * w(k) / sum), err, { prune: !/head|tail|glass|door/.test(k) });
 		L['steer.trim'] = level(M['steer.trim'], budget > 20000 ? 1500 : 420, err);
 		for (const q of ['F', 'R']) { const w = W[q], x1 = Math.min(.16, w.x1), x0 = Math.max(-.16, w.x0); L[`wheel${q}.trim`] = join([level(w.rim, rimN, err, { sloppy: rimN < 1500 }), tyre(w.R, w.ro * .97, x0, x1, seg, seg > 40)]); L[`hub${q}.trim`] = level(w.hub, rimN * .12, err, { sloppy: true }); }

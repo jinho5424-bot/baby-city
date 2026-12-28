@@ -233,10 +233,10 @@ export function createAdmin(c) {
 			btn('🚓 수배·경찰 전부 제거', () => { game.wanted = game.heat = 0; for (const q of [...c.cars]) if (q.police && q !== me().car) q.remove(); toast('경찰 철수'); });
 			sec('날씨', '온라인이면 모두의 날씨가 같이 바뀌어요.'); for (const k in c.WX) if (!c.WX[k].dur) btn(c.WX[k].name, () => { c.setWeather(k); c.redrawSky(); }, { on: (S.weather || 'clear') === k });
 			if (c.shared.on) btn('날씨 고정', () => c.holdWeather(!c.shared.held), { on: c.shared.held, sub: '모두에게 · 최대 1시간' }); else tog('devWx', '날씨 고정', '저절로 안 바뀜');
-			sec('계절', c.shared.on ? '모두의 계절이 바뀌어요. 날짜대로를 누르면 진짜 날짜를 따라가요.' : '날짜대로를 누르면 진짜 날짜를 따라가요.'); btn('🗓️ 날짜대로', () => c.seasons().pick(null), { on: !c.seasons().picked() }); for (const [k, s] of Object.entries(SEASONS)) btn(`${s.icon} ${s.name}`, () => c.seasons().pick(k), { on: c.seasons().picked() === k });
+			sec('계절', c.shared.on ? '한 시간 동안 모두의 계절이 바뀌어요. 날짜대로를 누르면 바로 진짜 날짜로 돌아가요.' : '날짜대로를 누르면 진짜 날짜를 따라가요.'); btn('🗓️ 날짜대로', () => c.seasons().pick(null), { on: !c.seasons().picked() }); for (const [k, s] of Object.entries(SEASONS)) btn(`${s.icon} ${s.name}`, () => c.seasons().pick(k), { on: c.seasons().picked() === k });
 			btn('🎆 불꽃놀이', () => c.fireworks(), { sub: '내 화면에서 1분', close: true });
 			sec('재난', '누르면 바로 시작해요. 멈추려면 위에서 다른 날씨를 고르세요.'); for (const [k, i] of [['typhoon', '🌀'], ['blizzard', '❄️'], ['flood', '🌊'], ['tornado', '🌪'], ['quake', '🫨']]) btn(`${i} ${c.WX[k].name}`, () => c.setWeather(k), { on: S.weather === k, close: true });
-			if (c.shared.on) btn('재난 안 오게', () => c.shared.setQuiet(!c.shared.quiet), { on: c.shared.quiet, sub: '모두에게 · 버튼으로는 시작 가능' });
+			if (c.shared.on) btn('재난 안 오게', () => c.shared.setQuiet(!c.shared.quiet), { on: c.shared.quiet, sub: '모두에게 · 최대 1시간 · 버튼으로는 시작 가능' });
 			sec('시간', c.shared.on ? '온라인이면 모두의 시간이 같이 바뀌어요.' : ''); slider('시각', () => S.clock, v => { c.setClock(v); c.redrawSky(); }, 0, 1439, 1, v => `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(Math.floor(v % 60)).padStart(2, '0')}`);
 			for (const [t, h] of [['🌅 아침', 7], ['☀️ 낮', 13], ['🌇 노을', 18], ['🌙 밤', 23]]) btn(t, () => { c.setClock(h * 60); c.redrawSky(); });
 			btn('⏭ 하루 건너뛰기', () => { if (c.shared.on) c.shared.skipDay(420); else c.setClock(420); c.redrawSky(); toast('다음날 아침 7시'); });

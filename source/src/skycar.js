@@ -64,8 +64,9 @@ export function createSkyCar(c) {
 	const mine = q => q === c.player().car, driven = q => mine(q) && !q.ap && !q.taxi && !q.racing && !(q.fuel <= 0) && !q.wrecked;
 	const say = (id, text) => { const H = c.S.skyHints ||= {}; if (H[id]) return; H[id] = 1; c.toast(text); };
 
+	const grounded = q => { q.aloft = false; if (q.lift) q.lift.vy = q.lift.t = 0; q.tilt = 0; }; // the leaps of leap.js are over
 	function takeOff(q, s, up) { // off the road
-		s.mode = 'air'; s.v.set(q.vel.x, Math.max(up, q.vy || 0), q.vel.y); s.q.copy(q.obj.quaternion); s.out.copy(s.q); s.cu.copy(Y); s.n.copy(Y); s.off.set(0, 0, 0); s.w = 0; s.grace = .3; s.last = null; s.flips = 0; s.t = 0; s.flair = false; s.mix = 0; s.spin = null;
+		s.mode = 'air'; s.v.set(q.vel.x, Math.max(up, q.aloft ? q.lift.vy : 0), q.vel.y); grounded(q); s.q.copy(q.obj.quaternion); s.out.copy(s.q); s.cu.copy(Y); s.n.copy(Y); s.off.set(0, 0, 0); s.w = 0; s.grace = .3; s.last = null; s.flips = 0; s.t = 0; s.flair = false; s.mix = 0; s.spin = null;
 		c.tone(180, .35, 'sawtooth', .04); c.noise(.16, 'bandpass', 900, .7, .5);
 		say('air', c.touch() ? '비행 버튼 꾹: 상승 · 하강 버튼: 내려가기 · 회전 버튼: 공중제비 · 벽으로 날아가면 바퀴부터 붙어요' : 'SPACE 꾹: 상승 · X: 하강 · C: 공중제비 · SHIFT: 추진 · 벽으로 날아가면 바퀴부터 붙어요');
 	}
@@ -93,7 +94,7 @@ export function createSkyCar(c) {
 		c.noise(.2, 'bandpass', 800, .7, .45); c.tone(150, .25, 'sawtooth', .04); if (flip) trick(q, s);
 	}
 	function toRoad(q, s, a, vx, vz) {
-		s.mode = 'road'; s.mix = 1; s.spin = null; q.air = false; q.a = a; q.vel.set(vx, vz); q.vf = vx * Math.sin(a) + vz * Math.cos(a); q.lastVf = q.vf; q.vy = 0; q.steerA = 0; q.yawV = 0; q.axS = q.latA = 0;
+		grounded(q); s.mode = 'road'; s.mix = 1; s.spin = null; q.air = false; q.a = a; q.vel.set(vx, vz); q.vf = vx * Math.sin(a) + vz * Math.cos(a); q.lastVf = q.vf; q.vy = 0; q.steerA = 0; q.yawV = 0; q.axS = q.latA = 0;
 	}
 
 	// before Car.update moves it on the road. True: this file has moved it
@@ -108,7 +109,7 @@ export function createSkyCar(c) {
 			if (c.offshore(q.pos.x, q.pos.z, q.pos.y) >= -6 && c.groundY(q.pos.x, q.pos.z) <= .01) { takeOff(q, s, 4); say('sea', '물 위에서는 저절로 떠서 날아요'); return true; }
 			const v = q.vel.length(); if (v > 9 && !q.brakeIn && q.gear === 'D') { // straight at a wall: up it goes
 				const d = new V3(q.vel.x / v, 0, q.vel.y / v), h = cast(q.pos.clone().setY(q.pos.y + 1.6), d, q.V.L / 2 + .6 + v * dt * 2.5);
-				if (h && Math.abs(h.n.y) < .3 && h.n.dot(d) < -.55 && cast(q.pos.clone().setY(q.pos.y + 4), d, h.t + 1)) { s.q.copy(q.obj.quaternion); s.out.copy(s.q); s.cu.copy(Y); h.p.y -= .4; q.air = true; attach(q, s, h, d, v, v * .3); finish(q, s, dt); return true; }
+				if (h && Math.abs(h.n.y) < .3 && h.n.dot(d) < -.55 && cast(q.pos.clone().setY(q.pos.y + 4), d, h.t + 1)) { s.q.copy(q.obj.quaternion); s.out.copy(s.q); s.cu.copy(Y); grounded(q); h.p.y -= .4; q.air = true; attach(q, s, h, d, v, v * .3); finish(q, s, dt); return true; }
 			}
 			return false;
 		}
@@ -161,7 +162,7 @@ export function createSkyCar(c) {
 		const to = new Q4();
 		if (plan && plan.t < .75) { let g = along(dir, plan.n); if (g.length() < .35) { g = along(Y, plan.n); if (g.lengthSq() < .1) g = along(f, plan.n); if (dir.y < -.5) g.negate(); } facing(g.normalize(), plan.n, to); s.q.slerp(to, damp(Math.max(7, 2.6 / Math.max(plan.t, .05)), dt)); }
 		else {
-			const pitch = clamp(Math.atan2(s.v.y, Math.max(Math.abs(u), 22)) * .8, -.8, .9), bank = clamp(s.w * (.25 + Math.min(1, flat / 60) * .45), -.95, .95), near = clamp((high - .3) / 3, 0, 1);
+			const pitch = clamp(Math.atan2(s.v.y, Math.max(Math.abs(u), 22)) * .8, -.8, .9) * clamp(Math.abs(u) / 18, .15, 1), bank = clamp(s.w * (.25 + Math.min(1, flat / 60) * .45), -.95, .95), near = clamp((high - .3) / 3, 0, 1);
 			facing(f, Y, to); to.multiply(_r.setFromAxisAngle(SIDE, -pitch * (vy < 0 ? near : 1))).multiply(_r.setFromAxisAngle(FWD, bank * near)); s.q.slerp(to, damp(7, dt));
 		}
 	}

@@ -1,10 +1,9 @@
-// The weather: what it is now, what comes next, and everything that falls or flies through the air (rain, snow, leaves).
+// The weather: what it is now, and everything that falls or flies through the air (rain, snow, leaves).
 // What a disaster does to the city (flood, tornado, earthquake) is in disasters.js, lying snow is drawn by snowcover.js.
-// It is the real weather of Seoul (seoul.js), so everybody has the same sky without sending anything. Without internet it is drawn by lot;
+// It is the real weather of Seoul (seoul.js), so everybody has the same sky without sending anything, and nothing is ever drawn by lot;
 // weather an admin sets by hand reaches everybody and wins until it is over (shared.js).
 import * as THREE from 'three';
 import { setSnow } from './snowcover.js';
-import { season } from './xmaskit.js';
 import { LOOK } from './seasons.js';
 
 const rand = Math.random, clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
@@ -23,54 +22,39 @@ export const WX = {
 	tornado: { name: '토네이도', sun: .22, fog: 1.9, grey: .95, rain: 0, cover: 1, dark: 1, wind: .4, dur: 112, alert: ['토네이도 경보', '회오리바람이 다가옵니다. 지도의 🌪 표시에서 멀리 달아나세요.'] },
 	quake: { name: '지진', sun: .55, fog: 1.8, grey: .5, rain: 0, cover: .7, dark: .25, wind: .05, dur: 75, alert: ['지진 조기경보', '곧 강하게 흔들립니다. 건물에서 떨어져 넓은 곳으로 가세요.'] },
 };
-// how often each weather comes, per season; the last row of each are the disasters
-const ODDS = {
-	spring: { clear: 36, cloudy: 14, rain: 14, fog: 8, storm: 3, flood: 3, tornado: 7, quake: 4 },
-	summer: { clear: 32, cloudy: 12, rain: 17, fog: 2, storm: 10, typhoon: 9, flood: 8, tornado: 4, quake: 3 },
-	autumn: { clear: 42, cloudy: 14, rain: 9, fog: 9, storm: 3, typhoon: 7, flood: 3, tornado: 4, quake: 4 },
-	winter: { clear: 34, cloudy: 14, rain: 2, fog: 4, snow: 24, blizzard: 12, quake: 5 },
-};
 const TAME = { blizzard: 'snow', typhoon: 'storm', flood: 'rain', tornado: 'cloudy', quake: 'cloudy' }; // with disasters switched off
-const draw = (r, s) => { const L = Object.entries(ODDS[s]).map(([k, w]) => [k, k === 'snow' && season() ? 34 : w]); r *= L.reduce((a, o) => a + o[1], 0); for (const [k, w] of L) if ((r -= w) < 0) return k; return 'clear'; }; // more snow at Christmas
 const turn = a => Math.atan2(Math.sin(a), Math.cos(a)); // the short way round
-const SLOT = 600; // online the weather changes every ten minutes
+const SLOT = 600; // ten minutes
 const hash = n => { n = Math.imul(n ^ (n >>> 15), 0x2c1b3c6d); n = Math.imul(n ^ (n >>> 12), 0x297a2d39); return ((n ^ (n >>> 15)) >>> 0) / 4294967296; };
 
-// c: { S, scene, camera, shared (shared.js), season(): spring, summer, autumn or winter, toast, snd, boom, player, isMobile, low(), ultra(), photo, calm(), night(), inside(), away(), spot(seed), alert(title, text), seoul (seoul.js) }
+// c: { S, scene, camera, shared (shared.js), toast, snd, boom, player, isMobile, low(), ultra(), photo, calm(), night(), inside(), away(), spot(seed), alert(title, text), seoul (seoul.js) }
 export function createWeather(c) {
-	const { S, scene, camera } = c;
-	const st = { t: 0, flash: 0, drops: null, snow: 0, ev: null, now: null, wind: new THREE.Vector3(), gust: 0, base: 0, dir: rand() * 6.28, dirTo: null, e: 0 };
-	const sh = c.shared, real = c.seoul; let handT = 0, saidT = 5, seen = ''; // handT: seconds left of weather an admin set offline.
-	 // seen: which of the shared weathers is on
+	const { S, scene, camera } = c; S.weather = c.seoul.kind(); // not the one of the last time
+	const st = { flash: 0, drops: null, snow: 0, ev: null, now: null, wind: new THREE.Vector3(), gust: 0, base: 0, dir: rand() * 6.28, dirTo: null, e: 0 };
+	const sh = c.shared, real = c.seoul; let handT = 0, saidT = 5, seen = ''; // handT: seconds left of weather an admin set offline. seen: which weather is on
 
 	// o: { e: seconds already gone, x, z: where, seed, quiet }
 	function begin(k, o = {}) {
-		const W = WX[k], p = c.player()?.pos; S.weather = k; st.t = 480 + rand() * 600;
+		const W = WX[k], p = c.player()?.pos; S.weather = k;
 		st.ev = W.dur ? { k, e: o.e || 0, x: o.x ?? p?.x ?? 0, z: o.z ?? p?.z ?? 0, seed: o.seed ?? Math.floor(rand() * 1e6), k1: o.k1 ?? 1 } : null; // k1: strength of an earthquake
 		if (o.quiet) return;
-		if (W.alert && st.ev.e < 20) c.alert(...(o.alert || (o.real ? real.alert(k, W) : W.alert))); else c.toast(o.real ? `서울 날씨: ${W.name} ${real.temp()}` : `날씨: ${W.name}`);
+		if (W.alert && (o.real || st.ev.e < 20)) c.alert(...(o.alert || (o.real ? real.alert(k, W) : W.alert))); else c.toast(o.real ? `서울 날씨: ${W.name} ${real.temp()}` : `날씨: ${W.name}`);
 	}
 	let tuned = false; // the sky now is Seoul's
 	// by hand: online it reaches everybody, see shared.js
 	function set(k) { if (sh.on) { if (sh.setWeather(k)) schedule(0); } else { begin(k); handT = WX[k].dur || 900; } }
-	// the weather nobody chose, for a ten-minute slot
-	const natural = s => real.on ? real.slot(s) : draw(hash(s), c.season());
 	function schedule(dt) {
-		real.update(); handT = Math.max(0, handT - dt); const held = S.admin && S.devWx, solo = !sh.on && real.on && !held && !handT; tuned = false; if (real.waiting && !st.ev) return; // a moment at the start: don't show a sky that is gone a second later
-		if (sh.on || solo) { // the same for everybody
-			let q = solo ? null : sh.weather(SLOT, natural, real.on ? real.kind() : undefined);
-			if (solo) { const t = sh.now(), s = Math.floor(t / SLOT), e = t - s * SLOT; q = { k: natural(s), e, id: s }; const D = WX[q.k].dur; if (D && e > D) q = { k: real.kind(), e, id: s + .5 }; }
-			const byHand = q.x !== undefined, shake = byHand ? null : real.quake(), calm = c.calm() || !byHand && (sh.on ? sh.quiet : S.disasters === 'off'); if (shake && !calm) q = { k: 'quake', e: shake.e, id: shake.id };
-			tuned = real.on && !byHand; const k = TAME[q.k] && calm ? TAME[q.k] : q.k, key = k + q.id;
+		real.update(); handT = S.admin ? Math.max(0, handT - dt) : 0; tuned = false; if (real.waiting && !st.ev) return; // a moment at the start: don't show a sky that is gone a second later
+		if (sh.on || !handT && !(S.admin && S.devWx)) { // Seoul, the same for everybody, unless an admin chose something
+			let q = sh.on ? sh.weather(SLOT, () => real.kind(), real.kind()) : { k: real.kind(), e: sh.now() % SLOT, id: Math.floor(sh.now() / SLOT) };
+			const byHand = q.x !== undefined, quiet = c.calm() || !byHand && (sh.on ? sh.quiet : !!S.admin && S.disasters === 'off'), shake = byHand || quiet ? null : real.quake(), bad = byHand || quiet ? null : real.disaster();
+			if (shake) q = { k: 'quake', e: shake.e, id: shake.id }; else if (bad) q = bad;
+			tuned = !byHand; const k = TAME[q.k] && quiet ? TAME[q.k] : q.k, key = k + q.id;
 			if (key !== seen) { seen = key; const id = Math.floor(q.id); if (k !== S.weather || WX[k].dur) begin(k, { e: q.e, seed: id, real: tuned, ...(k === 'quake' && shake ? { k1: shake.k, alert: ['지진 발생', `서울에서 ${Math.round(shake.km)}km 떨어진 곳에서 규모 ${shake.mag.toFixed(1)} 지진이 났어요. 흔들림에 대비하세요.`] } : {}), ...(byHand ? { x: q.x, z: q.z } : c.spot(hash(id + 7))) }); const d = hash(id + 3) * 6.28; if (st.dirTo === null) st.dir = d; st.dirTo = d; }
 			st.e = q.e; if (st.ev) st.ev.e = q.e; return;
 		}
 		seen = ''; st.e = 0; st.dirTo = null;
 		if (st.ev && (st.ev.e += dt) > WX[st.ev.k].dur && !(S.admin && S.devWx && st.ev.k !== 'tornado' && st.ev.k !== 'quake')) { st.ev = null; begin('cloudy', { quiet: true }); }
-		const ok = k => TAME[k] && (S.disasters === 'off' || c.calm()) ? TAME[k] : k;
-		if (S.admin && S.devWx || st.ev) return;
-		st.t -= dt * (S.timeSpeed ?? 1); if (st.t > 0) return;
-		const k = ok(draw(rand(), c.season())); if (k !== S.weather || WX[k].dur) begin(k); else st.t = 480 + rand() * 600;
 	}
 
 	// ---------------------------------------------------------------- things in the air: moved on the graphics chip in a box around the camera
@@ -134,7 +118,7 @@ export function createWeather(c) {
 	function update(dt) {
 		if (!WX[S.weather]) S.weather = 'clear';
 		schedule(dt);
-		const live = tuned && real.on, W = live ? real.tune(WX[S.weather]) : WX[S.weather], e = st.ev?.e ?? 99, f = st.now && dt ? 1 - Math.exp(-dt / 5) : 1; st.now ||= {};
+		const live = tuned, W = live ? real.tune(WX[S.weather]) : WX[S.weather], e = st.ev?.e ?? 99, f = st.now && dt ? 1 - Math.exp(-dt / 5) : 1; st.now ||= {};
 		for (const k of ['sun', 'fog', 'grey', 'cover', 'dark']) st.now[k] = lerp(st.now[k] ?? W[k], W[k], f);
 		st.now.rain = W.rain; st.now.snow = W.snow || 0; st.now.wind = st.base;
 		// wind: slow swells and sharp gusts, turning a little all the time
