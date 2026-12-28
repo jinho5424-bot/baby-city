@@ -55,10 +55,10 @@ export function createSchoolRules(c) {
 	}
 	function guardFires(dt) {
 		if (angry <= 0) { if (guard?.gun) guard.gun.visible = false; if (guard) guard.aim = 0; return; }
-		angry -= dt; const p = c.player(); if (p.dead || game.inside && p.pos.x > 5000) { angry = 0; return; }
+		angry -= dt; const p = c.player(); if (p.dead) { angry = 0; return; } const room = game.inside && p.pos.x > 5000;
 		if (!guard) makeGuard(); const G = guard;
 		if (!G.model.visible || G.pos.distanceTo(p.pos) > 45 || !c.sees(G.pos, p.pos)) { // he comes running from the nearest corner that sees the player
-			for (let i = 0; i < 24; i++) { const a = p.camYaw + i * 2.4, r = 9 + i % 4 * 3, x = p.pos.x + Math.sin(a) * r, z = p.pos.z + Math.cos(a) * r; if (!c.walkable(x, z)) continue; const q = p.pos.clone().set(x, c.groundY(x, z), z); if (Math.abs(q.y - p.pos.y) < 3 && c.sees(q, p.pos)) { G.pos.copy(q); break; } }
+			for (let i = 0; i < 24; i++) { const a = p.camYaw + i * 2.4, r = room ? 3 + i % 4 * 1.6 : 9 + i % 4 * 3, x = p.pos.x + Math.sin(a) * r, z = p.pos.z + Math.cos(a) * r; if (!c.walkable(x, z)) continue; const q = p.pos.clone().set(x, room ? p.pos.y : c.groundY(x, z), z); if (Math.abs(q.y - p.pos.y) < 3 && c.sees(q, p.pos)) { G.pos.copy(q); break; } }
 			G.model.visible = true; moved = true;
 		}
 		c.npcGun(G); G.aim = 1; G.yaw = Math.atan2(p.pos.x - G.pos.x, p.pos.z - G.pos.z); if ((gap -= dt) <= 0) { gap = .5; firing = true; try { c.shoot(G, first ? 45 : Math.random() < .75 ? 16 : 0); first = false; } finally { firing = false; } }
@@ -103,7 +103,8 @@ export function createSchoolRules(c) {
 			if (game.wanted) { game.lastSeen = game.time; game.unseen = 0; }
 		}
 		// officers do not shoot here: they catch him
-		if (game.wanted && !game.ride) { let d = 99; for (const n of c.npcs) if (n.cop && !n.cop.ems && !n.dead && !n.down) d = Math.min(d, n.pos.distanceTo(p.pos)); hold = d < 1.9 ? hold + dt : Math.max(0, hold - dt * 2); if (hold > 1.1) { hold = 0; c.arrest(named(here)); } } else hold = 0;
+		if (here && game.wanted && game.inside && p.pos.x > 5000) { if (!hold) voice('경찰이 건물 안으로 들어오고 있습니다! 꼼짝 마세요!'); hold += dt; if (hold > 10) { hold = 0; c.arrest(named(here)); } }
+		else if (game.wanted && !game.ride) { let d = 99; for (const n of c.npcs) if (n.cop && !n.cop.ems && !n.dead && !n.down) d = Math.min(d, n.pos.distanceTo(p.pos)); hold = d < 1.9 ? hold + dt : Math.max(0, hold - dt * 2); if (hold > 1.1) { hold = 0; c.arrest(named(here)); } } else hold = 0;
 	}
 	let near = null;
 	return { tick, peace, provoke, prompt, permits, get teacher() { return teacher; }, trigger: () => { if (held != null || c.player().car && c.S.weapons.some((w, i) => i && w)) provoke(); else chase = 12; }, get firing() { return firing; }, get angry() { return angry; }, safe, near: p => !!schoolNear(p.x, p.z, 40), get here() { return here; }, get guard() { return guard; }, gateOf };

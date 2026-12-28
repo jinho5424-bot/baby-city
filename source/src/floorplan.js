@@ -1,5 +1,6 @@
 // What is on every floor of every building. Pure data worked out from the building itself, so the rooms inside (buildings.js),
 // the lift's directory and the signs outside (streets.js) always agree, on every player's screen.
+import { schoolPlan } from './schoolrooms.js';
 const hash = (...a) => { let h = 2166136261; for (const v of a) h = Math.imul(h ^ (Math.round(v * 10) | 0), 16777619) ^ (h >>> 13); h = Math.imul(h ^ (h >>> 15), 2246822519); return (h ^ (h >>> 13)) >>> 0; };
 export const seedOf = (b, n = 0) => hash(b.x0, b.z0, n + 1);
 
@@ -34,6 +35,7 @@ const SINGLE = ['church', 'barn', 'stadium', 'lighthouse', 'myhome']; // one tal
 export function plan(b) {
 	if (b.plan) return b.plan;
 	const N = SINGLE.includes(b.type) ? 1 : Math.max(1, b.floors || 1), out = [{ kind: null, label: b.name }], tower = N > 9;
+	if (b.school) return b.plan = schoolPlan(b, N);
 	const start = seedOf(b), used = new Set([b.name]);
 	const tenant = n => { for (let i = 0; ; i++) { const t = TENANTS[(start + n * 7 + i) % TENANTS.length]; if (used.has(t[1]) && i < TENANTS.length || (t[1] === '2층카페' && n !== 2)) continue; used.add(t[1]); return { kind: t[0], label: t[1], piano: t[2], sign: t[1] }; } };
 	const work = n => {

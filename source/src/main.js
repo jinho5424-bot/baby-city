@@ -165,7 +165,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.12.0 「학교 보안관」';
+const GAME_VERSION = 'v4.13.0 「등교」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -788,7 +788,7 @@ async function buildEverything() {
 	drawStaticMap();
 	// markers
 	setupUnderworld();
-	living = createLiving({ moreDoors: (p, r) => p.x < 5000 ? seoul?.doorsNear(p, r) : null,
+	living = createLiving({ alarm: () => schools?.angry > 0, moreDoors: (p, r) => p.x < 5000 ? seoul?.doorsNear(p, r) : null,
 		cityView: createCityView({ scene, renderer, sun, lamps: lampLights, night, cars, light: isMobile || isLow() }),
 		renderer, sun, hemi, scene, camera, S, $, game, npcs, keys, pressed, mouse, touchState, toast, fmt, save, Human, phonePage, phoneBtn, setWaypoint, sleep, openShop, closeShop, closePhone, skill, skillUp, buffM, selectWeapon,
 		boom: boomCtx, addWanted, hideout: () => world.pois.crime, opened: b => { if (game.heist?.bank === b) game.heist.cracked = true; crewJob.opened(b); }, robbed: b => crewJob.robbed(b), suitOn: () => !!astra?.active(), robWhy: () => game.story ? '스토리 미션을 먼저 끝내세요' : modes.live || modes.noCrime() || trips?.xmas.racing || trips?.boss.on ? '지금은 금고를 털 수 없어요' : '',
@@ -5070,7 +5070,7 @@ function stepInside(dt) {
 	showPrompt(living.interact(dt));
 	if (!game.inside) return; // left through the door
 	if (pressed.has('t') && !game.fight) openPhone();
-	living.update(dt); guarded('boss', () => trips?.boss.update(dt)); guarded('astrape', () => astra.tick(dt));
+	living.update(dt); guarded('schools', () => schools.tick(dt)); guarded('boss', () => trips?.boss.update(dt)); guarded('astrape', () => astra.tick(dt));
 	updateEffects(dt);
 	weather.hideAir();
 	living.light({ sun, hemi, scene, renderer, lamps: lampLights, fx: fxLight });
@@ -5594,7 +5594,7 @@ const disasters = createDisasters({
 });
 world.holy = touches;
 schools = createSchoolRules({
-	game, npcs, S, scene, player: () => player, toast, tone: sfxTone, addWanted, stretches: SE.stretches, groundY, walkable: (x, z) => { const k = surf(x, z); return k !== SURF.WATER && k !== SURF.PIER && !solidsNear(x, z, .5).some(s => !s.off && x > s.x0 - .4 && x < s.x1 + .4 && z > s.z0 - .4 && z < s.z1 + .4); }, // a school yard is neither street nor pavement
+	game, npcs, S, scene, player: () => player, toast, tone: sfxTone, addWanted, stretches: SE.stretches, groundY, walkable: (x, z) => { const k = x > 5000 ? -1 : surf(x, z); return k !== SURF.WATER && k !== SURF.PIER && !solidsNear(x, z, .5).some(s => !s.off && x > s.x0 - .4 && x < s.x1 + .4 && z > s.z0 - .4 && z < s.z1 + .4); }, // a school yard is neither street nor pavement
 	
 	place: () => { if (game.inside && player.pos.x > 5000) { const b = game.inside.back; return b && { x: b.x, z: b.z, up: 0 }; } const o = game.ride || player.car || player, q = o.pos; return SE.inSeoul(q.x, q.z) && !SE.below(q.x, q.z, q.y) ? { x: q.x, z: q.z, up: q.y - SE.terrain(q.x, q.z) } : null; },
 	crimeOff: () => modes.noCrime() || !!trips?.boss.on || S.admin && S.noWanted, quiet: () => bombs.quiet?.(),

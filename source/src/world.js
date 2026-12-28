@@ -1102,7 +1102,7 @@ export const gridDrop = s => cellsOf(s, k => { const l = grid.get(k), i = l ? l.
 const seen = new Set();
 export function solidsNear(x, z, r = 2) {
 	if (inSpace(x)) return [];
-	if (x > ZONE_X) return world.zone ? world.zone.solids.filter(s => !s.off) : [];
+	if (x > ZONE_X) return world.zone ? world.zone.solids.filter(s => !s.off && s.x0 < x + r && s.x1 > x - r && s.z0 < z + r && s.z1 > z - r) : [];
 	const out = [], U = !!below(x, z); // down in the subway one bumps into what is down there, and not into the houses above
 	seen.clear();
 	for (let gx = Math.floor((x - r) / CELL); gx <= Math.floor((x + r) / CELL); gx++)

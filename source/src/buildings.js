@@ -15,6 +15,8 @@ import { PIECES as REAL, pieceKit, ready, modelsOf } from './pieces.js';
 import { vaultOf } from './vault.js';
 import { STYLE, EDGE, ITEMS, FEW, BACK, BESIDE, styleModels, lampsOf, fittings, shell, trim, decorate, fixtures, dressWindow } from './interior.js';
 import { HALLS } from './halls.js';
+import { SCHOOL_ROOMS, schoolFloor, schoolGym } from './schoolrooms.js';
+import { ready as moving } from './motion.js';
 import { columnsIn, hall, lampsAt } from './bankhall.js';
 import { SHOW, AISLES, show, row, photo, books, lying } from './goods.js';
 
@@ -79,7 +81,7 @@ const TRADES = {
 	changing: S_('tile', '#dfe3e6', [], null, { own: 'locker', nobody: 1, solid: 1, floorColor: 0xc3c9cd, h: 3.1 }),
 	lighthouse: S_('wood', '#f0ece4', [], null, { nobody: 1, h: 3.1, own: 'keeper', mid: 1.75, up: '등탑 계단 · 전망대' }),
 };
-Object.assign(TRADES, TRADES_UP);
+Object.assign(TRADES, TRADES_UP, SCHOOL_ROOMS); const SAGE = 'dye:#b7c4a2';
 for (const n in TRADES) Object.assign(TRADES[n], STYLE[n], ITEMS[n] && !TRADES[n].cells ? { items: ITEMS[n] } : null, { edge: TRADES[n].cells ? null : EDGE[n], back: BACK[n], beside: BESIDE[n] });
 const modelsFor = R => [...modelsOf([...R.items || [], ...R.edge || [], ...R.cells || [], R.hall, R.back, R.beside].filter(Boolean)), ...styleModels(R)];
 const BY_NAME = {
@@ -89,7 +91,7 @@ const BY_NAME = {
 	depot: ['WAREHOUSE', 'DEPOT', '공장', '물류센터'], office: ['사령부', '마을회관', '관제소', '항만 사무소', '산림 관리소', '응애대학교 본관', '경찰서', '소방서', '우체국', '구청'], library: ['도서관', '서점'], gallery: ['응애궁 정전', '응애궁 침전', '미술관'], cinema: ['극장', '영화관'], school: ['응애 고등학교'],
 };
 const tradeOf = {}; for (const k in BY_NAME) for (const n of BY_NAME[k]) tradeOf[n] = k;
-const trade = b => b.trade || (b.type === 'shop' ? tradeOf[b.name] || 'shop' : b.type);
+const trade = b => b.school ? plan(b)[0].kind : b.trade || (b.type === 'shop' ? tradeOf[b.name] || 'shop' : b.type);
 const SERVE = { store: '물건 고르기', food: '주문하기', clothes: '옷 고르기', barber: '머리·타투 하기', arcade: '게임하기', bank: '은행 업무 보기', stock: '주식 거래', medical: '치료 받기', hotel: '객실 잡기', guns: '무기 보기', cars: '차량 구매 상담' };
 const USABLE = { sofa: '앉아서 쉬기', chair: '앉아서 쉬기', tv: 'TV 켜기·끄기', bench: '운동하기', mic: '노래하기', piano: '연주하기', loungeset: '앉아서 쉬기', classicset: '앉아서 쉬기', lounge: '앉아서 쉬기', classic: '앉아서 쉬기', classicchair: '앉아서 쉬기' };
 const FACE = new Set(['sofa', 'chair', 'lounge', 'loungeset', 'classicset', 'desk', 'steeldesk', 'gunwall', 'tvwall', 'washers', 'fridge', 'arcade', 'gamedesk']); // turned towards the aisle where that fits
@@ -109,7 +111,7 @@ export function createBuildings(ctx, home) {
 		const floors = plan(b), N = floors.length; n0 = clamp(n0, 1, N);
 		const seed = seedOf(b, n0), up = n0 > 1, spec = floors[n0 - 1];
 		const kind = up ? (spec.piano ? 'music' : spec.kind) : trade(b), R = TRADES[kind], along = b.front < 2, slim = b.upper && n0 > b.upper.from ? b.upper.inset * 2 : 0;
-		const low = v => v > 5.9 ? Math.min(7, v) : 7, w = clamp((along ? b.x1 - b.x0 : b.z1 - b.z0) - .8 - slim, 7, R.grand ? 28 : R.wide || 20), d = clamp((along ? b.z1 - b.z0 : b.x1 - b.x0) - .8 - slim, low((along ? b.z1 - b.z0 : b.x1 - b.x0) - .8 - slim), R.grand ? 20 : 14), h = !up && vaultOf(b) ? Math.max(R.h || 0, 4.4) : R.h || 3.2;
+		const low = v => v > 5.9 ? Math.min(7, v) : 7, w = clamp((along ? b.x1 - b.x0 : b.z1 - b.z0) - .8 - slim, 7, R.grand ? 28 : R.wide || 20), d = clamp((along ? b.z1 - b.z0 : b.x1 - b.x0) - .8 - slim, low((along ? b.z1 - b.z0 : b.x1 - b.x0) - .8 - slim), R.grand ? 20 : R.deep || 14), h = !up && vaultOf(b) ? Math.max(R.h || 0, 4.4) : Math.min(R.h || 3.2, b.school?.gym || 99);
 		const g = new THREE.Group(), k = kit(), solids = [], objs = [], own = [];
 		room = { b, kind, R, w, d, h, group: g, objs, own, cars: [], people: [], staff: null, n: n0, N, stair: R.mid ? { x: CX, z: d / 2 - R.mid } : { x: CX + w / 2 - 1.2, z: d / 2 }, lift: N > 3 ? { x: CX + w / 2 - 2.75, z: d / 2 } : null, counter: null, stale: true };
 		openSurfaces(); const guests = room.crowd = new THREE.Group(); g.add(guests); // whoever stands in it moves with the room
@@ -192,8 +194,8 @@ export function createBuildings(ctx, home) {
 			const geos = kits => kits.get(key)?.shapes(m) || [], c = [1, 0, -1, 0][q % 4], n = [0, 1, 0, -1][q % 4];
 			for (const [a, b, e, g, y] of f.solid || [[-f.w / 2, -f.d / 2, f.w / 2, f.d / 2, f.h]]) { const X = [a * c + b * n, e * c + g * n], Z = [-a * n + b * c, -e * n + g * c]; solids.push({ x0: CX + x + Math.min(...X), x1: CX + x + Math.max(...X), z0: z + Math.min(...Z), z1: z + Math.max(...Z), h: y, kind: 'prop', geos: () => geos(kits) }); }
 		};
-		const wide = Math.min(6, w * .5); if (R.own) HALLS[R.own]({ k, w, d, h, cx: CX, solids, taken, sign, put });
-		const extra = []; if (R.cells) cells(R, k, extra, solids, taken, w, d, h, seed);
+		const wide = Math.min(6, w * .5); const extra = []; if (b.school) yield* schoolIn(spec, R, { k, w, d, h, n: n0, cx: CX, solids, taken, sign, put, spec }, extra, b, seed); else if (R.own) HALLS[R.own]({ k, w, d, h, cx: CX, solids, taken, sign, put });
+		 if (R.cells) cells(R, k, extra, solids, taken, w, d, h, seed);
 		if (R.screen) { k.add('black', box(wide + .2, 2.7, .06), -.6, 2.5, d / 2 - .04).add('tv', photo(wide, 2.5, seed % 8), -.6, 2.5, d / 2 - .08, 0, Math.PI); for (const s of [-1, 1]) k.add('dye:' + R.drape, curtain(1, .1, h - .1, s * 3), -.6 + s * (wide / 2 + .62), 0, d / 2 - .16, 0, Math.PI); k.add('dye:' + R.drape, curtain(wide + 2.3, h - .75, h - .08, 9), -.6, 0, d / 2 - .2, 0, Math.PI); taken.push([-w / 2, d / 2 - 2.6, w / 2, d / 2]); }
 		if (R.board) { k.add('metal', box(4.2, 1.4, .05, .008), -1, 1.6, d / 2 - .03).add('gloss:#22402f', slab(4.1, 1.3, .01), -1, 1.6, d / 2 - .058).add('metal', box(4.1, .02, .09, .004), -1, .93, d / 2 - .09).add('wood', box(1, 1.05, .5, .01), -1, .53, d / 2 - 1.2).add('wood', box(1.06, .035, .56, .008), -1, 1.07, d / 2 - 1.2, .12); for (let i = 0; i < 7; i++) k.add('gloss:#dfe8e0', slab(.5 + i * 37 % 6 * .16, .014, .002), .3 - i % 2 * .16 - i * 13 % 3 * .5, 2.1 - i * .15, d / 2 - .064); for (let i = 0; i < 4; i++) k.add('gloss:' + ['#fff', '#ffe27a', '#fff', '#f49a9a'][i], cyl(.006, .006, .07, 6), -.2 + i * .12, .95, d / 2 - .1, 0, 0, Math.PI / 2); solids.push({ x0: CX - 1.5, x1: CX - .5, z0: d / 2 - 1.45, z1: d / 2 - .95, h: 1.1, kind: 'prop' }); taken.push([-w / 2, d / 2 - 2.6, w / 2, d / 2]); }
 		if (R.cross) { k.add('dark', box(.14, 2.2, .1), 0, 3.2, d / 2 - .06).add('dark', box(1.2, .14, .1), 0, 3.7, d / 2 - .06).add('wood', box(2.1, .92, .7), 0, .46, d / 2 - 1.2).add('dye:#f4f0e6', box(2.3, .03, .86, .01), 0, .95, d / 2 - 1.2).add('dye:#7a1f2a', slab(.5, .55, .01), 0, .68, d / 2 - 1.64); for (const s of [-1, 1]) { k.add('gloss:#f7f0dc', cyl(.025, .025, .22, 12), s * .8, 1.13, d / 2 - 1.2).add('gold', cyl(.03, .06, .05, 14), s * .8, .99, d / 2 - 1.2).add('lamp', cyl(.002, .008, .03, 8), s * .8, 1.255, d / 2 - 1.2); } solids.push({ x0: CX - 1.1, x1: CX + 1.1, z0: d / 2 - 1.6, z1: d / 2 - .8, h: 1, kind: 'prop' }); taken.push([-w / 2, d / 2 - 2.6, w / 2, d / 2]); }
@@ -206,7 +208,7 @@ export function createBuildings(ctx, home) {
 		});
 		// furniture on a loose grid either side of the aisle, skipping whatever does not fit
 		const fits = (x0, z0, x1, z1) => x0 > -w / 2 + .04 && x1 < w / 2 - .04 && z0 > -d / 2 + .3 && z1 < d / 2 - .05 && !taken.some(q => x0 < q[2] && x1 > q[0] && z0 < q[3] && z1 > q[1]);
-		for (const f of later) f(); yield;
+		for (const f of later) f(); yield; if (room.queue) for (const f of room.queue) { f(); yield; } // people one at a time
 		const rows = ['pew', 'seats', 'schooldesk'].includes(R.items[0]);
 		// first along the side walls, backs to the wall, with room to stand in front
 		if (R.edge) for (const s of [-1, 1]) { const E = R.nobody && R.edge.length > 3 ? R.edge.filter((_, i) => i % 2 === (s + 1) / 2) : R.edge; for (let z = -d / 2 + .35, n = seed % E.length + (s > 0 ? 2 : 0), v = 0, miss = 0; z < d / 2 - .6 && miss < 400;) {
@@ -230,7 +232,7 @@ export function createBuildings(ctx, home) {
 		if (R.cells) furnishCells(R, taken, put, w, d, seed);
 		// lamps, what hangs on the walls, and the shell coloured with the light that reaches it
 		const flat = solids.map(q => ({ ...q, x0: q.x0 - CX, x1: q.x1 - CX })), lamps = R.grand ? lampsAt(w, d, h) : lampsOf(R, w, d, h, room.cells); if (R.grand) hall(room, { k, w, d, h, lamps, tellers: room.tellers, vault: room.vault });
-		const walls = R.cells ? room.cells.flatMap(c => [[c.s * w / 2, (c.z0 + c.z1) / 2, -c.s * Math.PI / 2, c.z1 - c.z0], [(c.x0 + c.x1) / 2, c.z1, Math.PI, c.x1 - c.x0], [(c.x0 + c.x1) / 2, c.z0, 0, c.x1 - c.x0], [c.s * (HALL - .06), c.z1, -c.s * Math.PI / 2, 1.6]]) : [[-w / 2, -.4, Math.PI / 2, d - .8], room.vault ? [w / 2, (room.vault.z - d / 2) / 2, -Math.PI / 2, room.vault.z + d / 2 - .6] : [w / 2, -.9, -Math.PI / 2, d - 1.8]];
+		const walls = room.hang ? room.hang : R.cells ? room.cells.flatMap(c => [[c.s * w / 2, (c.z0 + c.z1) / 2, -c.s * Math.PI / 2, c.z1 - c.z0], [(c.x0 + c.x1) / 2, c.z1, Math.PI, c.x1 - c.x0], [(c.x0 + c.x1) / 2, c.z0, 0, c.x1 - c.x0], [c.s * (HALL - .06), c.z1, -c.s * Math.PI / 2, 1.6]]) : [[-w / 2, -.4, Math.PI / 2, d - .8], room.vault ? [w / 2, (room.vault.z - d / 2) / 2, -Math.PI / 2, room.vault.z + d / 2 - .6] : [w / 2, -.9, -Math.PI / 2, d - 1.8]];
 		if (!R.bars && !R.cells && !room.counter && !R.screen && !R.board && !R.cross && !R.own) walls.push([-w / 4 - .4, d / 2, Math.PI, w / 2 - 1.2]);
 		yield; const sh = shell(g, { slowly: ahead, door: up ? null : [SHUT, TOP], cx: CX, w, d, h, R, wall: wallC, floor: R.floor, floorColor: R.floorColor || (R.floor === 'rug' ? R.neon ? 0x5a5670 : 0x9aa2b0 : R.floor === 'tile' ? 0xe4e1da : 0xffffff), solids: flat, lamps, extra, bounce: S.quality === 'ultra', frontLow, glow: room.vault ? [[room.vault.x - CX, 3.3, room.vault.z + 2.4, 1.1]] : [] }); own.push(...sh.own); if (ahead) yield* sh.steps();
 		trim(k, R, w, d, h, { door: up ? 0 : .87, frontLow });
@@ -270,10 +272,30 @@ export function createBuildings(ctx, home) {
 		else { lying(q, -w / 4, 1.05, .02, 3, 4, .2); q.add('gloss:#f6f4ee', slab(.15, .2, .004), -w / 4 + .3, 1.15, .14, -.25).add('gloss:#2c3a44', slab(.11, .02, .002), -w / 4 + .3, 1.2, .13, -.25).add('gloss:#d9d5ca', turned([[0, 0], [.05, 0], [.06, .1], [.05, .11], [0, .1]], 18), -w / 4 - .3, 1.048, .08); for (let i = 0; i < 9; i++) q.add('green', box(.012, .13, .004, .002), -w / 4 - .3 + Math.sin(i * 2.4) * .03, 1.2, .08 + Math.cos(i * 2.4) * .03, Math.cos(i * 2.4) * .35, 0, -Math.sin(i * 2.4) * .35); }
 		k.put(q, x, 0, z, Math.PI);
 	}
-	function person(x, z, yaw, seed) {
-		const e = new ctx.Human({ shirt: MD.SHIRTS[seed % MD.SHIRTS.length], pants: MD.PANTS[seed % MD.PANTS.length], skin: MD.SKINS[(seed >> 3) % MD.SKINS.length], hair: MD.HAIRS[(seed >> 5) % MD.HAIRS.length] }, CX + x, z);
+	function person(x, z, yaw, seed, look) {
+		const e = new ctx.Human(look || { shirt: MD.SHIRTS[seed % MD.SHIRTS.length], pants: MD.PANTS[seed % MD.PANTS.length], skin: MD.SKINS[(seed >> 3) % MD.SKINS.length], hair: MD.HAIRS[(seed >> 5) % MD.HAIRS.length] }, CX + x, z);
 		e.pos.y = 0; e.yaw = yaw; e.seed = seed % 100000; e.model.userData.indoor = true; room.crowd.add(e.model); e.pose(); room.people.push(e); return e;
 	}
+	// a floor of a school: rooms from schoolrooms.js, pupils at the desks, teachers
+	const YOUNG = i => /^(Male_Adult_01|Female_Adult_0[78]|Sports_Male_04)$/.test(AS.PEOPLE[i]);
+	const UNIFORM = [null, null, ['#f3f2ec', '#5a6472'], ['#f3f2ec', '#232d45'], null];
+	function* schoolIn(spec, R, q, geos, b, seed) {
+		const lv = b.school.k, small = [.9, .74, .9, .97, 1][lv], most = ctx.isMobile ? 6 : 16, seats = [], stands = []; room.queue = [];
+		const pupil = (x, z, yaw, n, sits) => { const u = UNIFORM[lv], v = seed + n * 977 >>> 0, e = person(x, z, yaw, v, { shirt: u ? u[0] : MD.SHIRTS[v % MD.SHIRTS.length], pants: u ? u[1] : MD.PANTS[v % MD.PANTS.length], skin: MD.SKINS[v % 2], hair: '#1d1916' }); e.model.scale.setScalar(small); if (sits) { e.sits = true; e.pos.y = .5 * small; } e.pupil = true; return e; };
+		const wall = (x0, za, x1, zb, y = 0, top = q.h) => { const T_ = .12, W = Math.max(T_, x1 - x0), D = Math.max(T_, zb - za), x = (x0 + x1) / 2, z = (za + zb) / 2; geos.push(MD.xf(boxUV(new THREE.BoxGeometry(W, top - y, D, Math.ceil(W / .5), Math.ceil((top - y) / .35), Math.ceil(D / .5)), 1.2), [x, (top + y) / 2, z], [0, 0, 0])); if (!y) { q.k.add('white', box(W + .03, .1, D + .03, .004), x, .05, z).add(SAGE, box(W + .012, Math.min(top, 1.05), D + .012, .002), x, Math.min(top, 1.05) / 2, z); if (top === q.h) q.solids.push({ x0: CX + x - W / 2, x1: CX + x + W / 2, z0: z - D / 2, z1: z + D / 2, h: 9, kind: 'building' }); } };
+		const o = { ...q, wall, seat: (x, z, yaw, n) => seats.push([x, z, yaw, n]), stand: (x, z, yaw, adult) => stands.push([x, z, yaw, adult]), counter: (x, z) => { room.counter = { x: CX + x, z, w: 3 }; room.serve = 'food'; }, doors: (room.school = { doors: [] }).doors };
+		room.hang = spec.kind === 'schoolgym' ? schoolGym(o) || [] : yield* schoolFloor(o);
+		for (let i = 0, n = Math.min(most, seats.length); i < n; i++) { const s = seats[Math.floor((i + (seed % 7) / 7) * seats.length / n)]; room.queue.push(() => pupil(s[0], s[1], s[2], i + 1, true)); }
+		stands.forEach(([x, z, yaw, adult], i) => { if (adult) room.queue.push(() => person(x, z, yaw, seed + i * 31)); else if (!ctx.isMobile || i % 2) room.queue.push(() => pupil(x, z, yaw, i + 60, false)); });
+	}
+	// when somebody reaches for a weapon the pupils get up and run: out of their room, along the corridor, down the stairs. Nothing can happen to them
+	function run(e, dt) {
+		const { d, stair } = room, zc = d / 2 - 1.3, inRoom = e.pos.z < d / 2 - 2.6; if (e.sits) { e.sits = false; e.pos.y = 0; }
+		if (e.gone) return; const t = room.school?.doors.reduce((a, q) => !a || Math.abs(q - e.pos.x + CX) < Math.abs(a - e.pos.x + CX) ? q : a, null) ?? stair.x - CX, tx = inRoom && Math.abs(e.pos.x - CX - t) > .25 ? CX + t : inRoom ? e.pos.x : stair.x, tz = inRoom ? Math.abs(e.pos.x - CX - t) > .25 ? Math.min(e.pos.z + .6, d / 2 - 3.4) : zc : zc, dx = tx - e.pos.x, dz = tz - e.pos.z, l = Math.hypot(dx, dz);
+		if (!inRoom && Math.abs(dx) < .6) { e.gone = true; e.model.visible = false; return; }
+		const v = Math.min(l, 4.6 * dt); e.pos.x += dx / (l || 1) * v; e.pos.z += dz / (l || 1) * v; e.yaw = Math.atan2(dx, dz); e.k = 1; e.run = 1;
+	}
+	const still = e => { if (!e.sits) return e.pose(); e.model.position.copy(e.pos); e.model.rotation.y = e.yaw; if (moving()) AS.seated(e.model, { lap: true }); else { e.model.position.y -= .5; MD.poseHuman(e.model, { t: 0, k: 0, run: 0, aim: 0, sit: true }); } };
 	// a corridor down the middle with rooms on both sides; walls, or bars for a jail. room.cells keeps each room's inside.
 	function cells(R, k, geos, solids, taken, w, d, h) {
 		const z0 = -d / 2, z1 = d / 2 - 2.4, n = Math.max(1, Math.round((z1 - z0) / 3.9)), len = (z1 - z0) / n, T_ = .12;
@@ -328,7 +350,7 @@ export function createBuildings(ctx, home) {
 		const gy = groundY(b.door.x, b.door.z), up = b.y || (gy > 1 ? gy : 0); // on a hill
 		ctx.cityView.shoot(b.door.x - Math.sin(b.yaw) * o, up + Math.min((room.n - 1) * (b.fh || 3.2), 400) + 1.75, b.door.z - Math.cos(b.yaw) * o, b.yaw); me.visible = was;
 	}
-	function pose() { for (const e of room.people) { e.pose(); if (ctx.real()) AS.wantAvatar(e.model, true, e.seed); } } // seen from the street
+	function pose() { for (const e of room.people) { still(e); if (ctx.real()) AS.wantAvatar(e.model, true, e.seed, e.pupil ? YOUNG : null); } } // seen from the street
 	// ------------------------------------------------ prompts
 	function interact(dt) {
 		const p = ctx.player(), n = ctx.night(), { stair, lift, counter, staff, R, d, b, N } = room, F = pressed.has('f'), up = room.n > 1;
@@ -336,7 +358,7 @@ export function createBuildings(ctx, home) {
 		if (staff) { // turns to whoever walks in
 			const to = Math.atan2(p.pos.x - staff.pos.x, p.pos.z - staff.pos.z); staff.yaw += Math.atan2(Math.sin(to - staff.yaw), Math.cos(to - staff.yaw)) * Math.min(1, dt * 4); staff.pose();
 		}
-		for (const e of room.people) { if (e !== staff) e.pose(); if (ctx.real()) AS.wantAvatar(e.model, true, e.seed); }
+		if (b.school && ctx.alarm?.()) room.fled = true; for (const e of room.people) { if (room.fled && e.pupil) run(e, dt); if (e !== staff && !e.gone) still(e); if (ctx.real()) AS.wantAvatar(e.model, true, e.seed, e.pupil ? YOUNG : null); }
 		if (room.vault) { const q = ctx.vault.interact(dt, p, F, room); if (q) return q; }
 		if (!up && Math.hypot(p.pos.x - CX, p.pos.z + d / 2) < 1.3) { if (F) { if (!ctx.doors.askOut()) ctx.leave(); return ''; } return '<kbd>F</kbd> 밖으로 나가기'; }
 		if (lift && Math.hypot(p.pos.x - lift.x, p.pos.z - lift.z) < 1.5 && Math.abs(p.pos.x - lift.x) < Math.abs(p.pos.x - stair.x)) { if (F) ctx.openShop('lift'); return '<kbd>F</kbd> 엘리베이터 타기'; }
@@ -349,8 +371,8 @@ export function createBuildings(ctx, home) {
 		}
 		if (counter && Math.abs(p.pos.x - counter.x) < counter.w / 2 + .7 && Math.abs(p.pos.z - counter.z) < 1.5) {
 			const own = up ? '' : ctx.biz?.counter(b) || ''; // buying or running this shop (business.js)
-			if (R.serve && F) serve(R.serve);
-			if (R.serve || own) return [R.serve && `<kbd>F</kbd> ${SERVE[R.serve]}`, own].filter(Boolean).join(' · ');
+			const sv = R.serve || room.serve; if (sv && F) serve(sv);
+			if (sv || own) return [sv && `<kbd>F</kbd> ${room.serve ? '급식 먹기' : SERVE[sv]}`, own].filter(Boolean).join(' · ');
 		}
 		let best = null, bd = .95; for (const q of room.objs) if (USABLE[q.t]) { const e = Math.hypot(q.x - p.pos.x, q.z - p.pos.z) - q.r; if (e < bd) { bd = e; best = q; } }
 		if (best) { if (F) home.use(DEF[best.t].use, best); return `<kbd>F</kbd> ${USABLE[best.t]}`; }
