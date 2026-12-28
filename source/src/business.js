@@ -6,23 +6,24 @@ import * as THREE from 'three';
 import * as T from './tex.js';
 import { world, groundY, buildGrid, solidsNear, surf, SURF } from './world.js';
 import { kit, box, cyl } from './home.js';
+import { TAX } from './upkeep.js';
 
 const V3 = THREE.Vector3;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // at: [building name, x, z of its door]; f: what the first upgrade is called; peak: hours with more customers
 export const BUSINESSES = [
-	{ id: 'cafe', name: '골목 카페', icon: '☕', price: 40000, hr: 600, at: ['카페', 168, 200], f: '커피 머신', peak: [8, 14], d: '아침 손님이 많은 작은 카페' },
-	{ id: 'wash', name: '하버 세차장', icon: '🧽', price: 60000, hr: 900, at: ['정비창', 658, 361], f: '세차 기계', peak: [10, 17], d: '꾸준한 현금 수입' },
-	{ id: 'chicken', name: '응애 치킨', icon: '🍗', price: 90000, hr: 1350, at: ['치킨집', 145, 300], f: '튀김기', peak: [18, 24], d: '저녁마다 주문이 몰려요' },
-	{ id: 'pc', name: '번개 PC방', icon: '🖥️', price: 120000, hr: 1800, at: ['PC방', 157, 372], f: '컴퓨터', peak: [15, 23], d: '학교가 끝나면 꽉 차요' },
-	{ id: 'mart', name: '응애24 가맹점', icon: '🏪', price: 150000, hr: 2100, at: ['편의점', 172, 248], f: '진열대', peak: [17, 23], d: '편의점 한 곳 운영' },
-	{ id: 'club', name: '네온 나이트클럽', icon: '🪩', price: 400000, hr: 5400, at: ['클럽', 227, 248], f: '조명과 스피커', peak: [20, 28], d: '밤 장사가 잘 돼요' },
-	{ id: 'taxi', name: '응애 택시 회사', icon: '🚕', price: 800000, hr: 10500, at: ['DEPOT', 281, 196], f: '택시', peak: [7, 10], d: '택시 요금 무료 · 직접 콜도 뛸 수 있어요' },
-	{ id: 'hotel', name: '하버 호텔', icon: '🏨', price: 1200000, hr: 16500, at: ['하버 호텔', 208, 252], f: '객실', peak: [18, 26], d: '바다 여행객이 묵어요' },
-	{ id: 'port', name: '하버 물류 창고', icon: '📦', price: 2000000, hr: 27000, at: ['WAREHOUSE', 261, 197], f: '지게차', peak: [5, 12], d: '항구 화물 독점' },
-	{ id: 'mall', name: '응애몰', icon: '🛍️', price: 5000000, hr: 68000, at: ['백화점', 410, 841], f: '매장', peak: [12, 20], d: '강남에서 제일 큰 쇼핑몰' },
-	{ id: 'tower', name: '응애월드타워', icon: '🏙️', price: 12000000, hr: 165000, at: ['응애월드타워', 186, 813], f: '전망대와 사무실', peak: [9, 18], d: '도시에서 제일 높은 빌딩' },
+	{ id: 'cafe', name: '골목 카페', icon: '☕', price: 40000, hr: 200, at: ['카페', 168, 200], f: '커피 머신', peak: [8, 14], d: '아침 손님이 많은 작은 카페' },
+	{ id: 'wash', name: '하버 세차장', icon: '🧽', price: 60000, hr: 300, at: ['정비창', 658, 361], f: '세차 기계', peak: [10, 17], d: '꾸준한 현금 수입' },
+	{ id: 'chicken', name: '응애 치킨', icon: '🍗', price: 90000, hr: 450, at: ['치킨집', 145, 300], f: '튀김기', peak: [18, 24], d: '저녁마다 주문이 몰려요' },
+	{ id: 'pc', name: '번개 PC방', icon: '🖥️', price: 120000, hr: 600, at: ['PC방', 157, 372], f: '컴퓨터', peak: [15, 23], d: '학교가 끝나면 꽉 차요' },
+	{ id: 'mart', name: '응애24 가맹점', icon: '🏪', price: 150000, hr: 700, at: ['편의점', 172, 248], f: '진열대', peak: [17, 23], d: '편의점 한 곳 운영' },
+	{ id: 'club', name: '네온 나이트클럽', icon: '🪩', price: 400000, hr: 1800, at: ['클럽', 227, 248], f: '조명과 스피커', peak: [20, 28], d: '밤 장사가 잘 돼요' },
+	{ id: 'taxi', name: '응애 택시 회사', icon: '🚕', price: 800000, hr: 3500, at: ['DEPOT', 281, 196], f: '택시', peak: [7, 10], d: '택시 요금 무료 · 직접 콜도 뛸 수 있어요' },
+	{ id: 'hotel', name: '하버 호텔', icon: '🏨', price: 1200000, hr: 5500, at: ['하버 호텔', 208, 252], f: '객실', peak: [18, 26], d: '바다 여행객이 묵어요' },
+	{ id: 'port', name: '하버 물류 창고', icon: '📦', price: 2000000, hr: 9000, at: ['WAREHOUSE', 261, 197], f: '지게차', peak: [5, 12], d: '항구 화물 독점' },
+	{ id: 'mall', name: '응애몰', icon: '🛍️', price: 5000000, hr: 23000, at: ['백화점', 410, 841], f: '매장', peak: [12, 20], d: '강남에서 제일 큰 쇼핑몰' },
+	{ id: 'tower', name: '응애월드타워', icon: '🏙️', price: 12000000, hr: 55000, at: ['응애월드타워', 186, 813], f: '전망대와 사무실', peak: [9, 18], d: '도시에서 제일 높은 빌딩' },
 ];
 const byId = Object.fromEntries(BUSINESSES.map(b => [b.id, b]));
 export const MAX = 5;
@@ -59,8 +60,8 @@ export function createBusiness(c) {
 		S.biz.splice(S.biz.indexOf(b.id), 1); delete S.bizUp[b.id]; S.cash += v; toast(`${b.name} 매각 · ${fmt(v)}`); refresh();
 	}
 	function collect(here) {
-		const v = Math.floor(pot() * (here ? 1.1 : 1)); if (!v) return;
-		S.cash += v; S.bizPot = 0; S.bizEarned = (S.bizEarned || 0) + v; toast(`🏢 사업 수익 ${fmt(v)} 입금${here ? ' (직접 수금 +10%)' : ''}`); c.tone(1320, .15, 'sine', .08);
+		const all = Math.floor(pot() * (here ? 1.1 : 1)), tax = S.admin ? 0 : Math.floor(all * TAX), v = all - tax; if (!v) return;
+		S.cash += v; S.bizPot = 0; S.bizEarned = (S.bizEarned || 0) + v; toast(`🏢 사업 수익 ${fmt(v)} 입금${here ? ' (직접 수금 +10%)' : ''}${tax ? ` · 소득세 ${fmt(tax)}` : ''}`); c.tone(1320, .15, 'sine', .08);
 	}
 
 	let acc = 0, full = false;
@@ -277,6 +278,7 @@ export function createBusiness(c) {
 		guests(bld) { const b = at(bld); return b && owns(b.id) ? Math.min(5, 1 + Math.floor(level(b.id) / 3)) : 0; },
 		places: () => BUSINESSES.filter(b => b.spot).map(b => ({ x: b.spot.x, z: b.spot.z, col: owns(b.id) ? '#ffd23a' : '#c9a0ff', label: owns(b.id) ? `내 가게 · ${nameOf(b.id)}` : `매물 · ${b.name}`, k: 'biz' })),
 		alarm: () => rob ? { x: rob.b.spot.x, z: rob.b.spot.z, col: '#ff3030' } : null,
+		plain: () => mine().reduce((a, b) => a + base(b), 0), // income a minute without stock, busy hours and luck
 		worth: () => mine().reduce((a, b) => a + value(b), 0) + (S.bizPot || 0),
 		fill() { S.bizPot = cap(); }, max(id) { const u = up(id); u.f = u.s = u.a = MAX; u.stock = 100; u.mgr = u.guard = 1; refresh(); }, refresh,
 	};
