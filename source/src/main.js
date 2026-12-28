@@ -79,6 +79,7 @@ import { exitsNear, linesAt } from './metronet.js';
 import * as EST from './estates.js';
 import { createSchoolRules, touches } from './schools.js';
 import { createCampus, createRaids } from './campus.js';
+import { GARAGE, DEALER, FUEL } from './fronts.js';
 import * as SE from './seoulland.js';
 import * as MN from './metronet.js';
 import { createSeoul } from './seoulview.js';
@@ -803,7 +804,7 @@ async function buildEverything() {
 	drawStaticMap();
 	// markers
 	setupUnderworld();
-	living = createLiving({ canSurrender: () => !game.heist && !game.story && !trips?.hot, surrender: () => { callOff(); toast('벌금을 내고 수배가 풀렸어요'); }, alarm: () => schools?.angry > 0, moreDoors: (p, r) => p.x < 5000 ? seoul?.doorsNear(p, r) : null,
+	living = createLiving({ carCare, shopOpen: () => uiOpen === 'shop', canSurrender: () => !game.heist && !game.story && !trips?.hot, surrender: () => { callOff(); toast('벌금을 내고 수배가 풀렸어요'); }, alarm: () => schools?.angry > 0, moreDoors: (p, r) => p.x < 5000 ? seoul?.doorsNear(p, r) : null,
 		cityView: createCityView({ scene, renderer, sun, lamps: lampLights, night, cars, light: isMobile || isLow() }),
 		renderer, sun, hemi, scene, camera, S, $, game, npcs, keys, pressed, mouse, touchState, toast, fmt, save, Human, phonePage, phoneBtn, setWaypoint, sleep, openShop, closeShop, closePhone, skill, skillUp, buffM, selectWeapon,
 		boom: boomCtx, addWanted, hideout: () => world.pois.crime, opened: b => { if (game.heist?.bank === b) game.heist.cracked = true; crewJob.opened(b); }, robbed: b => crewJob.robbed(b), suitOn: () => !!astra?.active(), robWhy: () => game.story ? '스토리 미션을 먼저 끝내세요' : modes.live || modes.noCrime() || trips?.xmas.racing || trips?.boss.on ? '지금은 금고를 털 수 없어요' : '',
@@ -3142,14 +3143,23 @@ const FP_ALIGN = { align: .26 }; // the gun hand's forearm runs in line with the
 const _vi = new THREE.Matrix4(), _e1 = new V3(), _e2 = new V3(), _e5 = new V3(), _e6 = new V3(), _e3 = new V3(), _e4 = new V3(), _hr2 = new V3(), _hr = new V3(), _qh = new THREE.Quaternion(), _qm = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -.5));
 
 // ================================================================ interactions, jobs, shops
+// the car somebody came with, for the counters of garages and filling stations (services.js)
+function refuel(c, cost) { S.cash -= cost; c.fuel = tankSize(c); c.dryWarn = c.lowWarn = false; if (c.ownIdx != null) (S.carFuel ||= {})[c.ownIdx] = c.fuel; }
+function carCare(what) {
+	const c = game.lastCar, at = game.inside?.back || player.pos, ok = c && cars.includes(c) && !c.wrecked && !c.V.light && Math.hypot(c.pos.x - at.x, c.pos.z - at.z) < 60;
+	if (what === 'worn') return !!ok && (c.health < 100 || fxi.isWorn(c)); if (what === 'price') { const need = ok ? tankSize(c) - carFuel(c) : 0; return need > .5 ? Math.ceil(need * FUEL_PRICE) : 0; }
+	if (ok && what === 'fix') { c.health = 100; c.damage = 0; fxi.fix(c); } if (ok && what === 'fuel') refuel(c, 0);
+}
 function interactions(dt) {
 	let prompt = '', cp;
-	const p = player;
+	const p = player, kerb = p.car && !p.car.V.light && Math.abs(p.car.vf) < 2 && SE.inSeoul(p.car.pos.x, p.car.pos.z) ? seoul?.driveIn(p.car.pos, 14) : null; // a garage, a filling station or a car dealer of Seoul next to the car
 	const near = (poi, r = 3.2) => poi && Math.hypot(poi.x - p.pos.x, poi.z - p.pos.z) < r;
 	if (p.car) {
 		if (p.car.V.light) prompt = '';
-		else if (near(world.pois.garage, 9) && p.car.ownIdx != null) { prompt = `<kbd>R</kbd> 정비소 · 개조·도색·수리 · <kbd>F</kbd> 하차`; if (pressed.has('r')) openShop('tune'); }
-		else if (near(world.pois.garage, 9) && (p.car.health < 100 || fxi.isWorn(p.car))) { prompt = `<kbd>R</kbd> 차량 수리 $150 (개조는 내 차만) · <kbd>F</kbd> 하차`; if (pressed.has('r')) { if (S.cash >= 150) { S.cash -= 150; p.car.health = 100; p.car.damage = 0; fxi.fix(p.car); toast('수리 완료'); } else toast('현금이 부족합니다'); } }
+		else if ((near(world.pois.garage, 9) || kerb?.s === GARAGE) && p.car.ownIdx != null) { prompt = `<kbd>R</kbd> 정비소 · 개조·도색·수리 · <kbd>F</kbd> 하차`; if (pressed.has('r')) openShop('tune'); }
+		else if ((near(world.pois.garage, 9) || kerb?.s === GARAGE) && (p.car.health < 100 || fxi.isWorn(p.car))) { prompt = `<kbd>R</kbd> 차량 수리 $150 (개조는 내 차만) · <kbd>F</kbd> 하차`; if (pressed.has('r')) { if (S.cash >= 150) { S.cash -= 150; p.car.health = 100; p.car.damage = 0; fxi.fix(p.car); toast('수리 완료'); } else toast('현금이 부족합니다'); } }
+		else if (kerb?.s === GARAGE) prompt = '정비소 · 고칠 곳이 없어요 (개조는 내 차만) · <kbd>F</kbd> 하차';
+		else if (kerb?.s === DEALER) { prompt = '<kbd>R</kbd> 응애 모터스 · 차량 구매 · <kbd>F</kbd> 하차'; if (pressed.has('r')) openShop('cars'); }
 		else prompt = trips?.prompt() || '';
 		if (pressed.has('f')) exitCar();
 	} else if (pool.cab) prompt = pool.prompt();
@@ -3205,9 +3215,9 @@ function interactions(dt) {
 	if (game.storyTxt) prompt = game.storyTxt;
 	prompt ||= biz.hint();
 	// gas station: refuel while stopped under the canopy
-	if (p.car && !p.car.V.light && Math.abs(p.car.vf) < 1) for (const g of gasStations()) if (Math.hypot(g.x - p.car.pos.x, g.z - p.car.pos.z) < 14) {
+	if (p.car && !p.car.V.light && Math.abs(p.car.vf) < 1) for (const g of kerb?.s === FUEL ? [kerb] : gasStations()) if (Math.hypot(g.x - p.car.pos.x, g.z - p.car.pos.z) < 14) {
 		const c = p.car, need = tankSize(c) - carFuel(c), cost = Math.ceil(need * FUEL_PRICE);
-		if (need > .5) { prompt = `<kbd>R</kbd> 주유 ${need.toFixed(0)}L · ${fmt(cost)}`; if (pressed.has('r')) { if (S.cash >= cost) { S.cash -= cost; c.fuel = tankSize(c); c.dryWarn = c.lowWarn = false; if (c.ownIdx != null) S.carFuel[c.ownIdx] = c.fuel; toast(`주유 완료 · ${fmt(cost)}`); sfxTone(500, .2, 'sine', .06); } else toast('현금이 부족합니다'); } }
+		if (need > .5) { prompt = `<kbd>R</kbd> 주유 ${need.toFixed(0)}L · ${fmt(cost)}`; if (pressed.has('r')) { if (S.cash >= cost) { refuel(c, cost); toast(`주유 완료 · ${fmt(cost)}`); sfxTone(500, .2, 'sine', .06); } else toast('현금이 부족합니다'); } }
 		else prompt = '연료 가득';
 		break;
 	}
@@ -3435,6 +3445,9 @@ function sleep() {
 }
 // the food counters and tills of the big buildings
 const HALL_MENU = {
+	flower: ['💐 꽃집', '향기부터 맡아 보세요.', [['장미 한 송이', '피로 회복 +8', 3, () => { S.energy = Math.min(100, (S.energy ?? 100) + 8); }], ['꽃다발', '피로 회복 +25', 18, () => { S.energy = Math.min(100, (S.energy ?? 100) + 25); }]]],
+	book: ['📚 서점', '천천히 골라 보세요.', [['만화책 읽기', '피로 회복 +20', 4, () => { S.energy = Math.min(100, (S.energy ?? 100) + 20); }], ['책 읽으며 커피 한 잔', '피로 회복 +30', 6, () => { S.energy = Math.min(100, (S.energy ?? 100) + 30); }]]],
+	tv: ['📺 전자 매장', '새 물건이 많아요.', [['무선 이어폰', '음악 듣고 피로 회복 +25', 30, () => { S.energy = Math.min(100, (S.energy ?? 100) + 25); }], ['전기밥솥 밥 한 공기', '배고픔 +35', 4, () => { S.hunger = Math.min(100, (S.hunger ?? 100) + 35); }]]],
 	vend: ['🥤 음료 자판기', '버튼을 누르면 바로 나와요.', [['캔 커피', '피로 회복 +30', 2, () => { S.energy = Math.min(100, (S.energy ?? 100) + 30); }], ['생수', '체력 +10', 1, () => { S.health = Math.min(100, S.health + 10); }], ['초코바', '배고픔 +20', 2, () => { S.hunger = Math.min(100, (S.hunger ?? 100) + 20); }]]],
 	food: ['🍽️ 푸드코트', '주문하면 바로 먹어요.', [['돈가스 정식', '배고픔 가득', 11, () => { S.hunger = 100; }], ['매운 떡볶이와 튀김', '배고픔 +60', 7, () => { S.hunger = Math.min(100, (S.hunger ?? 100) + 60); }], ['피자 한 조각과 콜라', '배고픔 +45', 5, () => { S.hunger = Math.min(100, (S.hunger ?? 100) + 45); }], ['시원한 커피', '피로 회복 +40', 4, () => { S.energy = Math.min(100, (S.energy ?? 100) + 40); }]]],
 	pay: ['🛒 계산대', '담은 물건을 계산해요.', [['대용량 과자 상자', '배고픔 가득', 14, () => { S.hunger = 100; }], ['에너지 음료 한 박스', '피로 회복 가득', 16, () => { S.energy = 100; }], ['구급상자', '체력 +60', 30, () => { S.health = Math.min(100, S.health + 60); }], ['통닭 한 마리', '배고픔 +70 · 피로 +10', 9, () => { S.hunger = Math.min(100, (S.hunger ?? 100) + 70); S.energy = Math.min(100, (S.energy ?? 100) + 10); }]]],
@@ -3468,13 +3481,13 @@ function openShop(kind) {
 	if (kind === 'barber') { life.barberShop(list); return; }
 	if (kind === 'tune') { tuneShop(list); return; }
 	if (kind === 'cars') {
-		$('shopTitle').textContent = '응애 모터스 · 자동차 매장'; $('shopSub').textContent = '구매한 차량은 매장 주차장에 출고되고, 다음 접속 때도 그 자리에 있습니다.';
+		$('shopTitle').textContent = '응애 모터스 · 자동차 매장'; $('shopSub').textContent = '' + (SE.inSeoul(shopper().x, shopper().z) ? '구매한 차량은 매장 앞 길가에 세워 드려요. 멀리 있을 땐 휴대폰으로 부를 수 있어요.' : '구매한 차량은 매장 주차장에 출고되고, 다음 접속 때도 그 자리에 있습니다.') + '';
 		for (const type of Object.keys(MD.VEHICLES).filter(t => t !== 'police' && !MD.VEHICLES[t].noSale && !MD.VEHICLES[t].retired).sort((a, b) => MD.VEHICLES[a].price - MD.VEHICLES[b].price)) {
 			const V = MD.VEHICLES[type];
 			const b = document.createElement('button'); b.className = 'item';
 			b.innerHTML = `<span class="sw" style="background:${V.color}"></span><span class="d"><strong>${V.name}</strong><small>최고 ${Math.round(V.speed * 3.6)} km/h · 가속 ${V.acc}${V.plate ? ` · 🛡️ 총·폭발에 ${Math.round(1 / V.plate)}배 버팀` : ''}</small></span><em>${fmt(V.price)}</em>`;
 			b.disabled = S.cash < V.price;
-			b.onclick = () => { if (S.cash < V.price) return; S.cash -= V.price; S.cars.push(type); spawnOwned(type, S.cars.length - 1, true); toast(`${V.name} 구매! ${GARAGES.some(g => S.garages?.includes(g.id)) ? '내 차고 앞' : '매장 주차장'}에서 F로 탑승`); save(); closeShop(); };
+			b.onclick = () => { if (S.cash < V.price) return; S.cash -= V.price; S.cars.push(type); { const c = spawnOwned(type, S.cars.length - 1, true); if (SE.inSeoul(shopper().x, shopper().z)) parkAt(c, shopper()); } toast(`${V.name} 구매! ${!SE.inSeoul(shopper().x, shopper().z) && GARAGES.some(g => S.garages?.includes(g.id)) ? '내 차고 앞' : SE.inSeoul(shopper().x, shopper().z) ? '매장 앞 길가' : '매장 주차장'}에서 F로 탑승`); save(); closeShop(); };
 			list.append(b);
 		}
 	} else {
@@ -3512,6 +3525,17 @@ function openShop(kind) {
 	}
 }
 function closeShop() { $('shop').hidden = true; $('shop').classList.remove('tnSide'); uiOpen = null; lockPointer(); }
+const shopper = () => game.inside?.back || player.pos; // where the buyer is in the city
+// in Seoul a new car waits at the kerb in front of the shop
+function parkAt(c, at) {
+	let e = -1, bd = 80; SE.stretches(at.x, at.z, (i, d) => { const q = SE.P.e[i]; if (SE.E.c[q] > 1 && SE.E.c[q] < 8 && !(SE.E.f[q] & SE.F.TUNNEL) && !SE.lifted(i) && d < bd) { bd = d; e = q; } }); if (e < 0) return;
+	const w = SE.rightWay(e), s0 = SE.project(w, at.x, at.z).s, o0 = Math.max(0, SE.E.hw[e] - 1.25), one = SE.E.f[e] & SE.F.ONE; let first = null;
+	for (const v of [0, 7, -7, 14, -14, 21, -21, 28, -28, 40, -40]) {
+		const s = s0 + v; if (s < 3 || s > SE.E.len[e] - 3) continue; const p = SE.along(w, s), left = !one && (at.x - p.x) * -p.dz + (at.z - p.z) * p.dx < 0, k = left ? -1 : 1, x = p.x - p.dz * o0 * k, z = p.z + p.dx * o0 * k, q = [x, z, Math.atan2(p.dx * k, p.dz * k)]; first ||= q;
+		if (cars.some(u => u !== c && Math.hypot(u.pos.x - x, u.pos.z - z) < 5.5)) continue; first = q; break;
+	}
+	if (!first) return; c.pos.set(first[0], SE.groundAt(first[0], first[1], 1e4), first[1]); c.a = first[2]; c.vel.set(0, 0); c.vf = 0; c.sync();
+}
 function spawnOwned(type, idx, announce) {
 	const gr = [...GARAGES].reverse().find(g => S.garages?.includes(g.id)), V = MD.VEHICLES[type], L = world.pois.dealerLot, spots = [];
 	if (gr) for (let k = 0; k < 6; k++) spots.push([gr.x + 2 + k * 5.6, gr.z + 1.6, Math.PI / 2]); // parallel-parked along the curb in front of the garage

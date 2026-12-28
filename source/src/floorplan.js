@@ -1,11 +1,14 @@
 // What is on every floor of every building. Pure data worked out from the building itself, so the rooms inside (buildings.js),
 // the lift's directory and the signs outside (streets.js) always agree, on every player's screen.
 import { schoolPlan } from './schoolrooms.js';
+import { letOut, tenantsOf, floorOf } from './tenants.js';
+import { KIND } from './seoulland.js';
 const hash = (...a) => { let h = 2166136261; for (const v of a) h = Math.imul(h ^ (Math.round(v * 10) | 0), 16777619) ^ (h >>> 13); h = Math.imul(h ^ (h >>> 15), 2246822519); return (h ^ (h >>> 13)) >>> 0; };
 export const seedOf = (b, n = 0) => hash(b.x0, b.z0, n + 1);
 
 // upstairs tenants of an ordinary shop building: [kind of room (buildings.js), name on the sign]
-const TENANTS = [['hagwon', '수학학원'], ['pool', '당구장'], ['dental', '바른치과'], ['study', '스터디카페'], ['pc', 'PC방'], ['oneroom', '원룸'], ['dojo', '태권도'], ['karaoke', '노래방'], ['clinic', '한의원'], ['barber', '미용실'], ['office', '부동산'], ['gym', '헬스장'], ['hagwon', '피아노학원', 1], ['cafe', '2층카페'], ['office', '법무사']];
+const TENANTS = [['academy', '수학학원', 'math'], ['pool', '당구장'], ['dental', '바른치과'], ['study', '스터디카페'], ['pc', 'PC방'], ['oneroom', '원룸'], ['dojo', '태권도'], ['karaoke', '노래방'], ['clinic', '한의원'], ['barber', '미용실'], ['office', '부동산'], ['gym', '헬스장'], ['academy', '피아노학원', 'piano'], ['cafe', '2층카페'], ['office', '법무사']];
+const DOES = { 부동산: 'realty', 헬스장: 'gym', 태권도: 'dojo', 스터디카페: 'study', 법무사: 'law', PC방: 'snack' }; // what the counter does (services.js)
 const FIRMS = ['하버테크', '응애전자', '바다물산', '푸른증권', '한빛디자인', '동해상사', '별빛게임즈', '미래보험'];
 const FIXED = { // by the name over the door; the last entry repeats if the building is taller
 	'백화점': [['clothes', '여성 의류'], ['clothes', '남성 의류'], ['electronics', '가전·디지털'], ['library', '서점·문구'], ['play', '키즈·오락'], ['foodcourt', '푸드코트']],
@@ -55,13 +58,15 @@ export function plan(b) {
 	const N = SINGLE.includes(b.type) ? 1 : Math.max(1, b.floors || 1), out = [{ kind: null, label: b.name }], tower = N > 9;
 	if (b.school) return b.plan = schoolPlan(b, N);
 	const q = b.seoul, start = q ? hash(q.x0, q.z0, 1) : seedOf(b), used = new Set([b.name]);
-	const tenant = n => { for (let i = 0; ; i++) { const t = TENANTS[(start + n * 7 + i) % TENANTS.length]; if (used.has(t[1]) && i < TENANTS.length || (t[1] === '2층카페' && n !== 2)) continue; used.add(t[1]); return { kind: t[0], label: t[1], piano: t[2], sign: t[1] }; } };
+	const tenant = n => { for (let i = 0; ; i++) { const t = TENANTS[(start + n * 7 + i) % TENANTS.length]; if (used.has(t[1]) && i < TENANTS.length || (t[1] === '2층카페' && n !== 2)) continue; used.add(t[1]); return { kind: t[0], label: t[1], ac: t[2], svc: DOES[t[1]], sign: t[1] }; } };
 	const work = n => {
 		const f = FIRMS[(start + (n >> 2)) % FIRMS.length], k = [['office', '사무실'], ['cells', '개인 사무실'], ['meeting', '회의실'], ['office', '개발실'], ['server', '전산실'], ['office', '디자인실'], ['canteen', '구내식당'], ['lounge', '휴게 라운지']][(start + n) % 8];
 		return { kind: k[0], label: `${f} ${k[1]}` };
 	};
 	for (let n = 2; n <= N; n++) {
 		const top = n === N, fixed = FIXED[b.name];
+		if (q && letOut(q)) { out.push(floorOf(tenantsOf(q)[n - 2])); continue; } // the same as on the signs outside (seoulsigns.js)
+		if (q && b.type === 'shop' && !b.use && (q.k === KIND.villa || q.k === KIND.house)) { out.push({ kind: ['unitA', 'unitB', 'unitC'][hash(q.x0, q.z0, n) % 3], label: `${n}0${1 + hash(q.x0, q.z0, n) % 4}호` }); continue; } // a shop under a house: people live upstairs
 		if (b.type === 'house') out.push(n === 2 ? { kind: 'bedrooms', label: '침실' } : { kind: 'attic', label: '다락 서재' });
 		else if (b.type === 'lobby') out.push({ kind: ['unitA', 'unitB', 'unitC'][seedOf(b, n) % 3], label: `${n}0${1 + seedOf(b, n) % 4}호` });
 		else if (CITY[b.use]) out.push(cityFloor(CITY[b.use], n, N, start));
