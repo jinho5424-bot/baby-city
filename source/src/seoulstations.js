@@ -207,9 +207,12 @@ export function createStations(c) {
 	const prepare = (st, hide) => { openSurfaces(); const h = layStation(st); h.hide = !!hide; halls.put(h, 'in'); return h; };
 	function open(h) { SE.setUnder(h); const l = halls.solids(h); for (const s of l) s.under = true; addToGrid(l); h.gridded = true; h.hide = false; for (const t of h.tracks) for (const k of [-1, 1]) t.shut[k] = l[t.shut[k]] || t.shut[k]; }
 	function close(h) { if (!h) return; if (SE.under.h === h) SE.setUnder(null); halls.drop(h, 'in'); halls.drop(h, 'out'); for (const o of h.own || []) o.dispose(); for (const n of npcs) if (n.hall?.h === h) { n.hall = null; if (!n.cop) refill.push(n); } }
-	function place(x, y, z, yaw) { const p = c.player(); p.pos.set(x, y, z); p.vel.set(0, 0, 0); p.onGround = true; p.yaw = p.camYaw = yaw; p.camPitch = -.06; SE.level.y = y; SE.forget(); c.snap(); }
-	// a blink of darkness on the stairs between the street and the station
-	function through(f) { if (busy) return; busy = true; if (!shade) { shade = document.createElement('div'); shade.style.cssText = 'position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .22s;z-index:7'; document.body.append(shade); } shade.style.opacity = 1; setTimeout(() => { try { f(); } catch (e) { console.error('station', e); } cool = 1.2; setTimeout(() => { shade.style.opacity = 0; busy = false; }, 90); }, 240); }
+	function place(x, y, z, yaw) { const p = c.player(); const v = Math.hypot(p.vel.x, p.vel.z); p.pos.set(x, y, z); p.vel.set(Math.sin(yaw) * v, 0, Math.cos(yaw) * v); p.onGround = true; p.yaw = p.camYaw = yaw; SE.level.y = y; SE.forget(); c.snap(); }
+	// on the stairs between the street and the station: the last picture of one goes over into the other while one walks on
+	function through(f) {
+		if (busy) return; busy = true; const v = c.still(); if (!shade) { shade = document.createElement('canvas'); shade.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;opacity:0;pointer-events:none'; v.after(shade); }
+		shade.width = v.width; shade.height = v.height; shade.getContext('2d').drawImage(v, 0, 0); shade.style.transition = 'none'; shade.style.opacity = 1; try { f(); } catch (e) { console.error('station', e); } cool = 1.2; setTimeout(() => { shade.style.transition = 'opacity .35s'; shade.style.opacity = 0; busy = false; setTimeout(() => { shade.width = shade.height = 1; }, 400); }, 50);
+	}
 	const enter = e => through(() => { if (cur?.st !== e.st) { close(cur); cur = prepare(e.st); } halls.finish(cur); if (SE.under.h !== cur) open(cur); const x = cur.exits.find(q => q.e === e) || cur.exits[0], [X, Y, Z] = world(cur, ...x.on); place(X, Y, Z, yawOf(cur, x.yaw, 0)); for (const n of npcs) if (!n.cop && !n.held && !n.mob && !n.hall) refill.push(n); toast(`${stationName(e.st)} · ${linesAt(e.st).map(l => l.name).join(', ')}`); });
 	const leave = x => through(() => { const e = x.e; SE.level.y = 1e4; SE.forget(); place(e.sx, SE.groundAt(e.sx, e.sz, 1e4) + .05, e.sz, e.yaw); ride = null; refill = npcs.filter(n => n.hall?.h === cur && !n.cop); });
 

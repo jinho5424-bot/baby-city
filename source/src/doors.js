@@ -10,11 +10,15 @@ import { world, groundY, solidsNear } from './world.js';
 import { CX } from './home.js';
 import { mat } from './roomkit.js';
 import { DOOR } from './bankfront.js';
+import { indoor, baseY } from './land.js';
+import { prism } from './hitbox.js';
+import { setDryRoom } from './snowcover.js';
 
 const V3 = THREE.Vector3, NEAR = 7, FAR = 15, GAP = .4, OUT = .13; // metres: from here a room is built, kept; wall between street and room; how far the seal stands off the wall
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const depthOnly = new THREE.MeshBasicMaterial({ colorWrite: false }), depthNear = new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -24 }), // ahead of the paving, whose layers are pulled towards the eye as well (regions.js)
 	 shade = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
+const undo = new THREE.MeshBasicMaterial({ colorWrite: false, depthFunc: THREE.AlwaysDepth }); undo.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n gl_Position.z = gl_Position.w * .999999;'); }; // as if nothing had been drawn there
 const quads = (list, m) => { // [corner, corner, corner, corner] each, seen from the side where they run anticlockwise
 	const P = [], N = [], U = [], a = new V3(), b = new V3(); for (const q of list) { const [A, B, C, D] = q.map(v => new V3(...v)), n = a.subVectors(B, A).cross(b.subVectors(C, A)).normalize(); for (const v of [A, B, C, A, C, D]) { P.push(v.x, v.y, v.z); N.push(n.x, n.y, n.z); U.push(v.x + v.z, v.y + v.z); } }
 	const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); return new THREE.Mesh(g, m);
@@ -30,10 +34,23 @@ export function createDoors(ctx, bldg, { home, openZone, letGo, mirror }) {
 	// the crowns of street trees reach into the buildings: while a room stands there, what is inside the building is left out
 	const cut = [0, 1, 2, 3, 4].map(() => new THREE.Plane(new V3(0, 1, 0), 1e6)); renderer.localClippingEnabled = true;
 	for (const k in world.instanced) for (const im of world.instanced[k]) if (['tree', 'pine', 'bush'].includes(k) && !im.material.normalMap) { im.material.clippingPlanes = cut; im.material.clipIntersection = true; }
-	const trim = c => { if (!c) { for (const q of cut) q.constant = 1e6; return; } const { x0, x1, z0, z1 } = c.b; [[-1, 0, 0, x0], [1, 0, 0, -x1], [0, 0, -1, z0], [0, 0, 1, -z1], [0, 1, 0, -c.F.y - c.z.look.h - .1]].forEach(([x, y, z, k], i) => cut[i].set(m1.set(x, y, z), k)); }, m1 = new V3();
+	const trim = c => { if (!c) { for (const q of cut) q.constant = 1e6; return; } if (c.b.seoul) { const { F, z } = c, X = z.look.w / 2 + GAP + Math.abs(z.ox || 0), a = F.x * F.c - F.z * F.s, b = F.x * F.s + F.z * F.c; [[F.c, 0, -F.s, -a - X], [-F.c, 0, F.s, a - X], [F.s, 0, F.c, -b - GAP * 2 - z.look.d], [-F.s, 0, -F.c, b], [0, 1, 0, -F.y - z.look.h - .1]].forEach(([x, y, z, k], i) => cut[i].set(m1.set(x, y, z), k)); return; } const { x0, x1, z0, z1 } = c.b; [[-1, 0, 0, x0], [1, 0, 0, -x1], [0, 0, -1, z0], [0, 0, 1, -z1], [0, 1, 0, -c.F.y - c.z.look.h - .1]].forEach(([x, y, z, k], i) => cut[i].set(m1.set(x, y, z), k)); }, m1 = new V3();
 
 	// ------------------------------------------------ where a room would stand
+	function seoulFrame(b) { // a house of Seoul stands as the street runs, and its door is where the front looks onto it
+		const [x, z] = b.at; if (world.damaged?.({ x0: x - 6, x1: x + 6, z0: z - 6, z1: z + 6 })) return null; if (frames.has(b)) return frames.get(b);
+		const sol = solidsNear(x, z, 3).find(s => s.seoul === b.seoul), a = b.yaw + Math.PI, y = baseY(b.door.x - Math.sin(b.yaw) * .7, b.door.z - Math.cos(b.yaw) * .7); if (!sol) return null; // not put up yet: ask again
+		let F = { x, z, y: y + .012, a, c: Math.cos(a), s: Math.sin(a), sol, shop: true, W: .9, H: 2.39, y0: .02, out: OUT + .02, w: .83, E: 0 };
+		if (Math.abs(y - baseY(b.door.x, b.door.z)) > .3 || sol.h < y + 2.6 || solidsNear(x, z, 2).some(s => s !== sol && s.h > y + .5 && (s.seoul || s.x1 - s.x0 > .7 || s.z1 - s.z0 > .7) && corners(F, s).some(q => meets(q, [[-.6, -1.2], [.6, -1.2], [.6, -.02], [-.6, -.02]])))) F = null;
+		frames.set(b, F); return F;
+	}
+	const corners = (F, s) => (s.parts || [{ p: [s.x0, s.z0, s.x1, s.z0, s.x1, s.z1, s.x0, s.z1] }]).map(k => { const q = []; for (let i = 0; i < k.p.length; i += 2) q.push(local(F, k.p[i], k.p[i + 1])); return q; });
+	function others(c) { // other houses that reach into the room behind this door: they too make way while it stands open
+		const { b, F, z } = c, X = z.look.w / 2 + Math.abs(z.ox || 0) + .3, D = GAP + z.look.d + .3, m = place(F, 0, D / 2); return solidsNear(m[0], m[1], Math.hypot(X, D / 2)).filter(s => s !== F.sol && s !== c.doorway?.gate && !c.doorway?.solids.includes(s) && !s.hall && s.h > F.y + .3 && corners(F, s).some(q => meets(q, [[-X, .02], [X, .02], [X, D], [-X, D]])));
+	}
+	const meets = (A, B) => { for (const P of [A, B]) for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length], n = [b[1] - a[1], a[0] - b[0]], r = Q => Q.map(v => v[0] * n[0] + v[1] * n[1]), p = r(A), q = r(B); if (Math.max(...p) <= Math.min(...q) || Math.max(...q) <= Math.min(...p)) return false; } return true; }; // two convex outlines
 	function frame(b) { // null: this building's room does not fit into it
+		if (b.seoul) return seoulFrame(b);
 		if (world.damaged?.(b)) return null; // holes or rubble: it is mended first (ruin.js)
 		if (frames.has(b)) return frames.get(b); let F = null;
 		const along = b.front < 2, W = along ? b.x1 - b.x0 : b.z1 - b.z0, D = along ? b.z1 - b.z0 : b.x1 - b.x0, n = [Math.sin(b.yaw), Math.cos(b.yaw)];
@@ -80,10 +97,14 @@ export function createDoors(ctx, bldg, { home, openZone, letGo, mirror }) {
 	function front(b, F, z, list) {
 		const g = new THREE.Group(), { w, d, h } = z.look, { W, H, y0 } = F, own = []; g.position.set(F.x, F.y, F.z); g.rotation.y = F.a; g.userData.indoor = true;
 		const add = (o, order) => { const q = new THREE.Group(); q.renderOrder = order; q.add(o); g.add(q); own.push(o.geometry); return o; }, ox = z.ox || 0, XL = -w / 2 - GAP - ox, XR = w / 2 + GAP - ox, I = F.E ? z.look.door[0] : W, J = F.E ? z.look.door[1] : H; // I, J: the hole in the wall of the building itself
-		add(quads([rect(XL, -.1, -I, h + .3, .06), rect(I, -.1, XR, h + .3, .06), rect(-I, J, I, h + .3, .06), rect(-I, -.1, I, 0, .06)], depthOnly), -3);
+		const A = b.seoul ? 30 : 0, B = b.seoul ? 4 : 0; add(quads([rect(XL - A, -.1 - B, -I, h + .3 + B, .06), rect(I, -.1 - B, XR + A, h + .3 + B, .06), rect(-I, J, I, h + .3 + B, .06), rect(-I, -.1 - B, I, 0, .06)], depthOnly), -3);
+		if (b.seoul) add(quads([rect(XL - A, -.1 - B, XR + A, h + .3 + B, .06)], undo), -1.5); // the wall of a house in Seoul may end before the room does: beside it the street goes on
+		const soil = [], high = (u, v) => b.seoul ? baseY(...place(F, u, v)) - F.y : 0; { // over the ground that runs on under the house, piece by piece as high as it is there
+			const U = b.seoul ? [XL, (XL - 1.1) / 2, -1.1, 0, 1.1, (XR + 1.1) / 2, XR] : [XL, XR], V = b.seoul ? [.02, .7, 1.6, 3, 5, 7.5, 10, 14].filter(v => v < GAP + d - .5).concat(GAP + d) : [.02, GAP + d];
+			for (let i = 1; i < U.length; i++) for (let k = 1; k < V.length; k++) { const at = (u, v) => [u, .09 + Math.max(0, high(u, v)), v], q = [at(U[i - 1], V[k - 1]), at(U[i - 1], V[k]), at(U[i], V[k]), at(U[i], V[k - 1])]; if (q.some(p => p[1] > 1.3)) return null; soil.push([q[0], q[1], q[2], q[0]], [q[0], q[2], q[3], q[0]]); } }
 		const seal = add(quads([rect(-W, y0, W, H, -F.out)], depthOnly), -1);
 		if (F.E) add(quads([rect(-1.75, 0, 1.75, 3.4, -.14)], depthOnly), -1); // the wall of the nave, for whoever stands in the tower
-		const slabs = add(quads([[[XL, .09, .02], [XL, .09, GAP + d], [XR, .09, GAP + d], [XR, .09, .02]], [[XL, h - .03, .02], [XR, h - .03, .02], [XR, h - .03, GAP + d], [XL, h - .03, GAP + d]], ...F.E ? [[[-1.75, .09, .1 - F.E], [-1.75, .09, .02], [1.75, .09, .02], [1.75, .09, .1 - F.E]]] : []], depthOnly), -1); // the lawn of the lot runs on under the house, the slab of the roof hangs in at the top
+		const slabs = add(quads([...soil, [[XL, h - .03, .02], [XR, h - .03, .02], [XR, h - .03, GAP + d], [XL, h - .03, GAP + d]], ...F.E ? [[[-1.75, .09, .1 - F.E], [-1.75, .09, .02], [1.75, .09, .02], [1.75, .09, .1 - F.E]]] : []], depthOnly), b.seoul ? -1.7 : -1); // the lawn of the lot runs on under the house, the slab of the roof hangs in at the top
 		// what one walks through: from the size of the door outside to that of the opening in the room
 		const m = new THREE.MeshStandardMaterial({ color: F.shop ? 0xb9bcbe : 0xd6d2c8, roughness: .7 }), fm = new THREE.MeshStandardMaterial({ color: 0x77736c, roughness: .6 }), R = F.E ? .835 : z.look.door[0] + .005, T = F.E ? 2.325 : z.look.door[1] + .005, a = -F.out, e = F.E ? .3 - F.E : GAP + .012, Q = W + .02, V = H + .01; own.push(m, fm);
 		add(quads([[[-Q, 0, a], [-Q, V, a], [-R, T, e], [-R, 0, e]], [[Q, 0, a], [R, 0, e], [R, T, e], [Q, V, a]], [[-Q, V, a], [Q, V, a], [R, T, e], [-R, T, e]]], m), -2); add(quads([[[-Q, .002, a], [-R, .002, e], [R, .002, e], [Q, .002, a]]], fm), -2); m.side = fm.side = THREE.DoubleSide;
@@ -129,31 +150,33 @@ export function createDoors(ctx, bldg, { home, openZone, letGo, mirror }) {
 		if (of(c.b).room?.shut) of(c.b).room.shut.visible = false; glow(c); trim(c); if (!g.parent) scene.add(g); if (!c.front.g.parent) scene.add(c.front.g);
 	}
 	function solids(c) { // walls and furniture where the closed box of the building was
-		const { F, z, b } = c, { w, d, h } = z.look, L = [], put = (x0, z0, x1, z1, H, kind) => { const p = place(F, x0, z0), q = place(F, x1, z1); L.push({ x0: Math.min(p[0], q[0]), x1: Math.max(p[0], q[0]), z0: Math.min(p[1], q[1]), z1: Math.max(p[1], q[1]), h: H, kind, box: true }); };
-		const X = (b.front < 2 ? b.x1 - b.x0 : b.z1 - b.z0) / 2, D = b.front < 2 ? b.z1 - b.z0 : b.x1 - b.x0, H = F.sol.h, W = F.w, k = GAP + d / 2, E = F.E, I = E ? z.look.door[0] - .03 : W, ox = z.ox || 0, Q = 2.2, P = 1.72; // Q, P: the tower outside and inside
+		const { F, z, b } = c, { w, d, h } = z.look, L = [], put = b.seoul ? (x0, z0, x1, z1, H, kind) => { const q = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].flatMap(([u, v]) => place(F, u, v)); let a = 0; for (let i = 0; i < 8; i += 2) a += q[i] * q[(i + 3) % 8] - q[(i + 2) % 8] * q[i + 1]; const k = prism(a > 0 ? q : [q[6], q[7], q[4], q[5], q[2], q[3], q[0], q[1]], F.y - 1, F.y + H); L.push({ x0: k.x0, x1: k.x1, z0: k.z0, z1: k.z1, h: F.y + H, kind, parts: [k] }); } : (x0, z0, x1, z1, H, kind) => { const p = place(F, x0, z0), q = place(F, x1, z1); L.push({ x0: Math.min(p[0], q[0]), x1: Math.max(p[0], q[0]), z0: Math.min(p[1], q[1]), z1: Math.max(p[1], q[1]), h: H, kind, box: true }); };
+		const X = b.seoul ? Math.max(w / 2 + Math.abs(z.ox || 0) + 1, Math.min(30, b.wide / 2 + 1)) : (b.front < 2 ? b.x1 - b.x0 : b.z1 - b.z0) / 2, D = b.seoul ? GAP + d + 1.2 : b.front < 2 ? b.z1 - b.z0 : b.x1 - b.x0, H = b.seoul ? F.sol.h - F.y : F.sol.h, W = F.w, k = GAP + d / 2, E = F.E, I = E ? z.look.door[0] - .03 : W, ox = z.ox || 0, Q = 2.2, P = 1.72; // Q, P: the tower outside and inside
 		put(-X, 0, -I, GAP, H, 'building'); put(I, 0, X, GAP, H, 'building'); if (E) for (const s of [-1, 1]) { put(s * W, -E, s * Q, .3 - E, 20, 'building'); put(s * P, -E, s * Q, 0, 20, 'building'); } if (F.bank) { put(-X, -.4, -W, 0, H, 'wall'); put(W, -.4, X, 0, H, 'wall'); } put(-X, 0, -w / 2 - ox, D, H, 'building'); put(w / 2 - ox, 0, X, D, H, 'building'); put(-X, GAP + d, X, D, H, 'building');
 		for (const s of z.solids) if (Math.abs((s.x0 + s.x1) / 2 - CX) < w / 2 && Math.abs((s.z0 + s.z1) / 2) < d / 2) { put(s.x0 - CX - ox, s.z0 + k, s.x1 - CX - ox, s.z1 + k, s.h, s.kind); L.at(-1).of = s; L.at(-1).off = s.off; }
 		put(-W, F.bank ? -.45 : -E, W, .12 - E, H, 'building'); const gate = L.at(-1); // the closed door
 		put(-I, 0, I, GAP + .35, H, 'building'); const stop = L.at(-1); stop.off = true; // brings the camera in after a player who has walked on
+		if (b.seoul) return { gate, stop, solids: L, x0: Math.min(...L.map(s => s.x0)), x1: Math.max(...L.map(s => s.x1)), z0: Math.min(...L.map(s => s.z0)), z1: Math.max(...L.map(s => s.z1)), top: F.y + h };
 		return { gate, stop, solids: L, x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1, top: F.y + h };
 	}
-	const passable = (c, on) => { if (on === !!c.way) return; c.way = on; c.F.sol.off = on; if (c.F.wall) c.F.wall.off = on; for (const s of c.b.also || []) s.off = on; world.doorway = on ? c.doorway ||= solids(c) : null; for (const q of c.boxes ||= world.walls.filter(q => q.x0 > c.b.x0 - .4 && q.x1 < c.b.x1 + .4 && q.z0 > c.b.z0 - .4 && q.z1 < c.b.z1 + .4)) q.open = on; };
+	const cover = c => { const { w, d, h } = c.z.look, [x, z] = place(c.F, -(c.z.ox || 0), GAP + d / 2); setDryRoom({ x, z, a: -c.F.a, w: w + GAP * 2 + 1.2, d: d + GAP * 2 + 1.2, lid: c.F.y + h + .2 }); };
+	const passable = (c, on) => { if (on === !!c.way) return; if (on && c.b.seoul) c.b.also = others(c); c.way = on; c.F.sol.off = on; if (c.F.wall) c.F.wall.off = on; for (const s of c.b.also || []) s.off = on; world.doorway = on ? c.doorway ||= solids(c) : null; indoor.y = on && c.b.seoul ? (x, z) => { const [u, v] = local(c.F, x, z), q = c.z.look; return v > -.05 && v < GAP + q.d + .4 && Math.abs(u + (c.z.ox || 0)) < q.w / 2 + .5 ? c.F.y : null; } : null; for (const q of c.boxes ||= world.walls.filter(q => q.x0 > c.b.x0 - .4 && q.x1 < c.b.x1 + .4 && q.z0 > c.b.z0 - .4 && q.z1 < c.b.z1 + .4)) q.open = on; };
 
 	// ------------------------------------------------ putting a room up, step by step
 	function* prepare(c) {
 		const z = c.z ||= yield* of(c.b).make(c.b, 1, 'door', true); yield;
 		z.mirror ||= mirror(z.look); yield;
-		c.parts = yield* findParts(c.b, c.F, z.h); c.front = front(c.b, c.F, z, c.parts); if (!c.front) { c.bad = true; return; } yield;
+		c.parts = c.b.seoul ? [] : yield* findParts(c.b, c.F, z.h); c.front = front(c.b, c.F, z, c.parts); if (!c.front) { c.bad = true; return; } yield;
 		stand(c); turn(c, 0); const L = []; for (const r of [z.group, c.front.g]) r.traverse(o => { if (o.material && o.visible) { o.visible = false; L.push(o); } }); yield;
 		let ok = false; for (const o of L) o.visible = true; renderer.compileAsync(z.group, camera, scene).then(() => { ok = true; }, () => { ok = true; }); for (const o of L) o.visible = false; for (const t = performance.now(); !ok && performance.now() - t < 3000;) yield 'wait';
 		const tex = new Set(); for (const o of L) for (const m of [].concat(o.material)) for (const k of ['map', 'normalMap', 'roughnessMap', 'emissiveMap', 'aoMap']) if (m[k]?.image && !tex.has(m[k])) { tex.add(m[k]); renderer.initTexture(m[k]); yield; }
 		of(c.b).look(); yield 'wait'; for (let i = 0; i < L.length; i++) { L[i].visible = true; if (i % 4 === 3) yield 'wait'; }
-		swap(c.parts, true); c.swapped = true; c.ready = true;
+		swap(c.parts, true); c.swapped = true; c.ready = true; cover(c);
 	}
 	function run(c, ms) { const t = performance.now(); do { const q = c.it.next(); if (globalThis.__doorLog) globalThis.__doorLog(c); if (q.done) { c.it = null; break; } if (q.value === 'wait') break; } while (performance.now() - t < ms); }
 	function begin(b) { const F = frame(b); if (!F || F.bad) return null; drop(); cur = { b, F, open: 0, want: false, walk: 0 }; cur.it = prepare(cur); return cur; }
 	function forget() { // everything but the room itself
-		const c = cur; if (!c) return; cur = null; away = false; trim(null); c.it?.return?.(); passable(c, false); if (c.swapped) swap(c.parts, false); if (c.lit) dress(c, false); ctx.cityView.turn.set(1, 0);
+		const c = cur; if (!c) return; cur = null; away = false; trim(null); setDryRoom(null); c.it?.return?.(); passable(c, false); if (c.swapped) swap(c.parts, false); if (c.lit) dress(c, false); ctx.cityView.turn.set(1, 0);
 		c.front?.g.removeFromParent(); for (const q of c.front?.own || []) q.dispose(); c.z?.mirror?.dispose(); if (c.z) c.z.mirror = null; layer(true);
 	}
 	function drop() { const c = cur; if (!c) { return; } const inside = game.inside; forget(); if (!inside) { c.z?.group.removeFromParent(); of(c.b).dispose(); } }
@@ -162,13 +185,13 @@ export function createDoors(ctx, bldg, { home, openZone, letGo, mirror }) {
 	const shift = (f, a) => { const p = ctx.player(), s = Math.sin(a), k = Math.cos(a), v = p.vel, vx = v.x; for (const q of new Set([p.pos, camera.position, ctx.camPos()])) f(q); v.x = vx * k + v.z * s; v.z = v.z * k - vx * s; p.yaw = wrap(p.yaw + a); p.camYaw = wrap(p.camYaw + a); p.model.position.copy(p.pos); };
 	function settle(c) {
 		const { F, z } = c, d = z.look.d, ox = z.ox || 0; shift(q => { const [x, zz] = local(F, q.x, q.z); q.set(x + CX + ox, q.y - F.y, zz - GAP - d / 2); }, -F.a); ctx.player().pos.y = Math.max(0, ctx.player().pos.y);
-		passable(c, false); dress(c, false); c.front.g.removeFromParent(); z.group.position.set(0, 0, 0); z.group.rotation.y = 0; ctx.cityView.turn.set(1, 0); if (of(c.b).room.shut) of(c.b).room.shut.visible = true; layer(true); trim(null);
+		passable(c, false); dress(c, false); c.front.g.removeFromParent(); z.group.position.set(0, 0, 0); z.group.rotation.y = 0; ctx.cityView.turn.set(1, 0); if (of(c.b).room.shut) of(c.b).room.shut.visible = true; layer(true); trim(null); setDryRoom(null);
 		c.in = true; c.walk = 0; c.want = false; openZone(z, true);
 	}
 	function unsettle(c) {
 		const { F } = c, z = letGo(), d = z.look.d; c.z = z; c.in = false; c.doorway = null; away = false; // furniture may have been moved
-		if (!c.front) { let q; const g = findParts(c.b, F, z.h); do q = g.next(); while (!q.done); c.parts = q.value; c.front = front(c.b, F, z, c.parts); z.mirror ||= mirror(z.look); swap(c.parts, true); c.swapped = true; c.ready = true; }
-		shift(q => { const [x, zz] = place(F, q.x - CX - (z.ox || 0), q.z + GAP + d / 2); q.set(x, q.y + F.y, zz); }, F.a); stand(c); turn(c, 0); c.open = 0; c.want = true; c.hold = .9; passable(c, true); c.doorway.gate.off = false; ctx.recull();
+		if (!c.front) { let q = { value: [] }; if (!c.b.seoul) { const g = findParts(c.b, F, z.h); do q = g.next(); while (!q.done); } c.parts = q.value; c.front = front(c.b, F, z, c.parts); z.mirror ||= mirror(z.look); swap(c.parts, true); c.swapped = true; c.ready = true; }
+		shift(q => { const [x, zz] = place(F, q.x - CX - (z.ox || 0), q.z + GAP + d / 2); q.set(x, q.y + F.y, zz); }, F.a); stand(c); cover(c); turn(c, 0); c.open = 0; c.want = true; c.hold = .9; passable(c, true); c.doorway.gate.off = false; ctx.recull();
 	}
 	// people in the doorway or in the room belong to the first layer, like the room (see the top of this file)
 	let layered = new Set();
@@ -188,7 +211,7 @@ export function createDoors(ctx, bldg, { home, openZone, letGo, mirror }) {
 		}
 		const foot = !p.car && !p.dead && !game.ride && !game.drone && !p.swim && p.pos.y < groundY(p.pos.x, p.pos.z) + 1.5;
 		if (++tick % 5 === 0 && foot && game.time - allowed < .3) { // which door is the player heading for?
-			let best = null, bs = NEAR; for (const b of world.buildings) { const dx = b.door.x - p.pos.x, dz = b.door.z - p.pos.z, e = Math.hypot(dx, dz); if (e > NEAR) continue; const to = e < .1 ? 1 : (dx * Math.sin(p.camYaw) + dz * Math.cos(p.camYaw)) / e, s = e * (1.5 - .5 * to); if ((e < 1.6 || to > .55) && s < bs && frame(b) && !frame(b).bad) { bs = s; best = b; } }
+			let best = null, bs = NEAR; for (const b of [...world.buildings, ...ctx.moreDoors?.(p.pos, NEAR) || []]) { const dx = b.door.x - p.pos.x, dz = b.door.z - p.pos.z, e = Math.hypot(dx, dz); if (e > NEAR) continue; const to = e < .1 ? 1 : (dx * Math.sin(p.camYaw) + dz * Math.cos(p.camYaw)) / e, s = e * (1.5 - .5 * to); if ((e < 1.6 || to > .55) && s < bs && frame(b) && !frame(b).bad) { bs = s; best = b; } }
 			if (best && best !== cur?.b && !(cur?.open > 0) && !(cur?.want)) begin(best);
 		}
 		const c = cur; if (!c) return; const { F, z } = c, [x, zz] = local(F, p.pos.x, p.pos.z), E = F.E, inRoom = c.way && zz > -E - .05 && z && Math.abs(x + (z.ox || 0)) < z.look.w / 2 + .3 && (zz > -.05 || Math.abs(x) < 2) && zz < GAP + z.look.d + .3;
@@ -212,7 +235,7 @@ export function createDoors(ctx, bldg, { home, openZone, letGo, mirror }) {
 		if (inRoom && !c.open && deep) go = true;
 	}
 	// something wants to break the building of the room that is up: the city model gets its door back first. false while somebody is in the doorway or in the room
-	world.giveWay = (x0, z0, x1, z1) => { const c = cur; const m = 1.5 + (c?.F.E || 0); if (!c || x1 < c.b.x0 - m || x0 > c.b.x1 + m || z1 < c.b.z0 - m || z0 > c.b.z1 + m) return true; if (!game.inside && (c.open > 0 || c.way)) return false; drop(); return true; };
+	world.giveWay = (x0, z0, x1, z1) => { const c = cur; const m = 1.5 + (c?.F.E || 0); if (!c || (c.b.seoul ? x1 < c.F.x - 16 || x0 > c.F.x + 16 || z1 < c.F.z - 16 || z0 > c.F.z + 16 : false) || !c.b.seoul && (x1 < c.b.x0 - m || x0 > c.b.x1 + m || z1 < c.b.z0 - m || z0 > c.b.z1 + m)) return true; if (!game.inside && (c.open > 0 || c.way)) return false; drop(); return true; };
 	// an explosion in the room while it stands in its building: f gets the room and the place as they are in the room's own place
 	world.inOpenRoom = (p, f) => {
 		const c = cur; if (!c?.way || !c.z || game.inside) return false; const [x, zz] = local(c.F, p.x, p.z), { w, d, h } = c.z.look; if (zz < 0 || zz > GAP + d || Math.abs(x + (c.z.ox || 0)) > w / 2 || p.y > c.F.y + h) return false;
@@ -229,7 +252,7 @@ export function createDoors(ctx, bldg, { home, openZone, letGo, mirror }) {
 	return {
 		inner(p) { const c = cur; if (!c?.way || !c.z || game.inside) return null; const [x, zz] = local(c.F, p.x, p.z), { w, d } = c.z.look; return zz > 0 && zz < GAP + d && Math.abs(x + (c.z.ox || 0)) < w / 2 + .1 ? m_.set(x + CX + (c.z.ox || 0), Math.max(0, p.y - c.F.y), zz - GAP - d / 2).clone() : null; },
 		outer(v) { const c = cur, [x, z] = place(c.F, v.x - CX - (c.z.ox || 0), v.z + GAP + c.z.look.d / 2); return new V3(x, v.y + c.F.y, z); },
-		update, frameStart, drop, forget, leaving: () => away, get cur() { return cur; }, fits: b => !!frame(b), frame,
+		update, frameStart, drop, forget, leaving: () => away, get cur() { return cur; }, fits: b => { const F = frame(b); return !!F && !F.bad; }, frame,
 		seen() { allowed = game.time; },
 		wide: b => cur?.b === b && cur.open > .5,
 		ask(b) { if (!frame(b) || frame(b).bad) return false; if (cur?.b !== b && !begin(b)) return false; cur.want = true; cur.walk = 3 + cur.F.E / 2.4; cur.aim = GAP + 2.2; return true; }, // F at the door: it opens and one walks in

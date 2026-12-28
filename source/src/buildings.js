@@ -384,6 +384,7 @@ export function createBuildings(ctx, home) {
 		const key = prompt.includes('<kbd>F</kbd>') ? 'r' : 'f';
 		if (pressed.has(key)) { pressed.delete(key); if (!ctx.doors.ask(b)) enter(b); return prompt; }
 		if (ctx.doors.wide(b)) return prompt;
+		if (ctx.doors.fits(b)) return prompt || b.title || b.name; // one simply walks in
 		return `${prompt ? prompt + ' · ' : ''}<kbd>${key.toUpperCase()}</kbd> ${key === 'r' ? '안으로 들어가기' : (b.title || b.name) + ' 들어가기'}`;
 	}
 	function roofPrompt() {

@@ -164,7 +164,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.9.1 「가벼운 서울」';
+const GAME_VERSION = 'v4.10.0 「열린 문」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -740,7 +740,7 @@ async function buildEverything() {
 	HS.attach(world, scene);
 	marks = DV.createMarks(scene, isMobile ? 300 : 900);
 	buildGrid(); continent = startContinent(); seoul = startSeoul(); if (seoul) halls = createHalls({ scene, world, M: world.materials, isMobile, addToGrid, removeFromGrid, player: () => player || { pos: new V3(9e3, 0, 0) }, night, npcs, camera, spawnCar: hallCar, inside: () => game.inside?.back, guard: (h, at) => ai?.squad.guard(h, at) });
-	if (halls) halls.stations = stations = createStations({ halls, S, game, toast, fmt, save, npcs, addToGrid, removeFromGrid, root: seoul.root, pressed, exitsNear, player: () => player, Human, isMobile, tone: sfxTone, real: useRealModels, snap: () => { camState.snap = true; }, settle: n => placeNPC(n, player.pos) });
+	if (halls) halls.stations = stations = createStations({ halls, S, game, toast, fmt, save, npcs, addToGrid, removeFromGrid, root: seoul.root, pressed, exitsNear, player: () => player, Human, isMobile, tone: sfxTone, real: useRealModels, snap: () => { camState.snap = true; }, still: () => { render(0); return renderer.domElement; }, settle: n => placeNPC(n, player.pos) });
 	gfx = createGunFx({ scene, camera, night, groundY, floorY, mobile: isMobile, sound: (key, p, vol) => snd.gun(key, p, vol) });
 	const _bl = { dir: new V3(), col: new THREE.Color(), amb: new THREE.Color(), night: 0 };
 	const airLight = () => { const n = night.value; _bl.night = n; _bl.dir.copy(sun.position).sub(sun.target.position).normalize(); _bl.col.copy(sun.color).multiplyScalar(clamp(sun.intensity / 3.2, 0, 1.25) * (1 - n * .9)); _bl.amb.setRGB(.62 - .575 * n, .64 - .57 * n, .68 - .56 * n); return _bl; };
@@ -787,7 +787,7 @@ async function buildEverything() {
 	drawStaticMap();
 	// markers
 	setupUnderworld();
-	living = createLiving({ moreDoors: p => p.x < 5000 ? seoul?.doorsNear(p) : null,
+	living = createLiving({ moreDoors: (p, r) => p.x < 5000 ? seoul?.doorsNear(p, r) : null,
 		cityView: createCityView({ scene, renderer, sun, lamps: lampLights, night, cars, light: isMobile || isLow() }),
 		renderer, sun, hemi, scene, camera, S, $, game, npcs, keys, pressed, mouse, touchState, toast, fmt, save, Human, phonePage, phoneBtn, setWaypoint, sleep, openShop, closeShop, closePhone, skill, skillUp, buffM, selectWeapon,
 		boom: boomCtx, addWanted, hideout: () => world.pois.crime, opened: b => { if (game.heist?.bank === b) game.heist.cracked = true; crewJob.opened(b); }, robbed: b => crewJob.robbed(b), suitOn: () => !!astra?.active(), robWhy: () => game.story ? '스토리 미션을 먼저 끝내세요' : modes.live || modes.noCrime() || trips?.xmas.racing || trips?.boss.on ? '지금은 금고를 털 수 없어요' : '',

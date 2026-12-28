@@ -7,7 +7,9 @@ import * as THREE from 'three';
 export const SNOW = new Float32Array(4);      // amount 0..1, then the middle of the bare spot
 const bare = new Float32Array([1, 0]);        // its radius
 const dryA = new Float32Array([0, 0, 1, 0]), dryB = new Float32Array(4); // the one big building one can walk into without loading: no snow under its roof
-export function setDry(h, lid) { if (!h) { dryB[0] = 0; return; } dryA[0] = h.x; dryA[1] = h.z; dryA[2] = Math.cos(h.a); dryA[3] = Math.sin(h.a); dryB[0] = h.w / 2 - .6; dryB[1] = h.d / 2 - .6; dryB[2] = lid; }
+let hall = null, hallLid = 0, open = null; // a room whose door stands open to the street goes before the big building
+export const setDry = (h, lid) => { hall = h; hallLid = lid; dry(); }, setDryRoom = h => { open = h; dry(); };
+function dry() { const h = open || hall, lid = open ? open.lid : hallLid; if (!h) { dryB[0] = 0; return; } dryA[0] = h.x; dryA[1] = h.z; dryA[2] = Math.cos(h.a); dryA[3] = Math.sin(h.a); dryB[0] = h.w / 2 - .6; dryB[1] = h.d / 2 - .6; dryB[2] = lid; }
 export function setSnow(k, x, y, z, r) { SNOW[0] = k; SNOW[1] = x; SNOW[2] = y; SNOW[3] = z; bare[0] = r; }
 
 const L = THREE.ShaderLib.physical, put = (from, to) => { if (L.fragmentShader.split(from).length !== 2) throw new Error('snowcover: three.js changed: ' + from); L.fragmentShader = L.fragmentShader.replace(from, () => to); };

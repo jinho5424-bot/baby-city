@@ -244,7 +244,9 @@ export const relief = {
 };
 export const groundY = (x, z) => relief.n ? baseY(x, z) + relief.at(x, z) : baseY(x, z);
 // the ground as it was built
+export const indoor = { y: null }; // (x, z) => height of the floor, or null: a room that stands open in its building (doors.js)
 export function baseY(x, z) {
+	if (indoor.y) { const y = indoor.y(x, z); if (y !== null) return y; }
 	if (inSeoul(x, z)) return SE.at(x, z).y;
 	if (south(x, z) && !inSpace(x)) return ground2(x, z);
 	switch (surf(x, z)) {
