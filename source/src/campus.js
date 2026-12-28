@@ -36,7 +36,7 @@ export function createTeam(c, gang) {
 }
 export const roomOf = R => R && { d: R.d, w: R.w, cx: R.stair.x - R.w / 2 + 1.2, school: R.school, stair: R.stair, n: R.n };
 
-const KIDS = /학원|키즈|소아|유치원|어린이|유아|놀이/; // places for children: no weapons there, like at the real schools
+const KIDS = /학원|태권도|키즈|소아|유치원|어린이|유아|놀이/; // places for children: no weapons there, like at the real schools
 export function createRaids(c) {
 	const T = createTeam(c, null); let was = null, wave = 0, waveT = 0, hot = 0;
 	const inRoom = () => { const R = c.room(); return R?.b && !R.b.school && !KIDS.test(c.game.inside?.name || '') ? R : null; };

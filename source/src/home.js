@@ -87,6 +87,7 @@ export function fitted(w, d) {
 	return L.map(([t, x, z, r]) => ({ t, x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, r }));
 }
 
+const PAGES = ['문어는 심장이 세 개예요', '꿀은 상하지 않아요', '바나나는 식물학에서 베리로 봐요', '한글은 1446년에 반포됐어요', '금성의 하루는 금성의 1년보다 길어요', '기린의 목뼈는 사람처럼 일곱 개예요', '한강은 서울을 동서로 가로질러요'];
 export function createHome(ctx) {
 	const { S, game, toast, fmt, save, pressed } = ctx;
 	S.homes ||= {}; S.safe ||= 0;
@@ -207,6 +208,18 @@ export function createHome(ctx) {
 	function use(k, o) {
 		if (k === 'sleep') ctx.sleep();
 		else if (k === 'rest') { if (wait('rest', 60, '방금 쉬었어요')) { S.energy = Math.min(100, (S.energy ?? 100) + 25); S.health = Math.min(100, S.health + 15); toast('🛋️ 푹 쉬었어요 · 피로 회복 +25'); } }
+		else if (k === 'nap') { if (wait('nap', 90, '방금 누웠다 일어났어요')) { S.energy = Math.min(100, (S.energy ?? 100) + 35); S.health = Math.min(100, S.health + 20); toast('🛏️ 잠깐 누웠어요 · 피로 회복 +35'); } }
+		else if (k === 'read') { if (wait('read', 6, '한 장만 더 읽고요')) { ctx.tone(1400, .04, 'triangle', .03); toast('📖 ' + PAGES[Math.random() * PAGES.length | 0]); } }
+		else if (k === 'play') ctx.openShop('arcade'); else if (k === 'barber' || k === 'clothes' || k === 'medical' || k === 'food') ctx.openShop(k);
+		else if (k === 'vend') { if (S.cash < 2) toast('잔돈이 모자라요'); else if (wait('vend', 3, '음료가 나오는 중이에요')) { S.cash -= 2; S.energy = Math.min(100, (S.energy ?? 100) + 12); ctx.thud(.3); toast('🥤 덜컹! 시원한 음료가 나왔어요 · 피로 회복 +12'); } }
+		else if (k === 'water') { if (wait('water', 20, '이미 배가 출렁거려요')) { S.energy = Math.min(100, (S.energy ?? 100) + 5); ctx.tone(500, .12, 'sine', .04); toast('💧 물 한 컵 · 피로 회복 +5'); } }
+		else if (k === 'flush') { if (wait('flush', 5, '물이 차는 중이에요')) { ctx.tone(180, .9, 'sawtooth', .02); toast('🚽 콰르르'); } }
+		else if (k === 'billiards') { if (wait('billiards', 3, '공을 다시 놓는 중이에요')) { ctx.tone(1500, .04, 'square', .05); const n = Math.random() * 4 | 0; toast(['🎱 아깝다! 살짝 빗나갔어요', '🎱 한 개 넣었어요', '🎱 연달아 두 개!', '🎱 쓰리쿠션 성공!'][n]); } }
+		else if (k === 'copy') { if (wait('copy', 4, '종이가 나오는 중이에요')) { ctx.tone(240, .5, 'sawtooth', .02); toast(Math.random() < .2 ? '🖨️ 종이가 걸렸어요' : '🖨️ 복사 한 장'); } }
+		else if (k === 'draw') { if (wait('draw', 4, '펜이 말랐어요')) toast(['🖍️ 졸라맨을 그렸어요', '🖍️ "응애 다녀감"', '🖍️ 회의 끝! 이라고 적었어요'][Math.random() * 3 | 0]); }
+		else if (k === 'lab') { if (wait('lab', 5, '비커를 씻는 중이에요')) { ctx.tone(700, .2, 'sine', .04); toast(Math.random() < .25 ? '🧪 펑! 연기가 났어요' : '🧪 색이 예쁘게 변했어요'); } }
+		else if (k === 'mail') { if (wait('mail', 60, '새 우편물이 없어요')) toast(['📬 전단지만 가득해요', '📬 관리비 고지서가 있어요', '📬 비어 있어요'][Math.random() * 3 | 0]); }
+		else if (k === 'lost') { if (wait('lost', 600, '오늘은 더 찾아갈 물건이 없어요')) { const n = 5 + (Math.random() * 40 | 0); S.cash += n; toast(`👛 잃어버린 지갑을 찾았어요 · ${ctx.fmt(n)}`); } }
 		else if (k === 'tv') { tvOn = !tvOn; ctx.tone(tvOn ? 700 : 300, .08, 'sine', .06); }
 		else if (k === 'fridge') { if (wait('fridge', 90, '냉장고를 다시 채우는 중이에요')) { S.hunger = Math.min(100, (S.hunger ?? 100) + 45); toast('🥪 배고픔 +45'); } }
 		else if (k === 'cook') { if (wait('cook', 120, '설거지부터 하고요')) { S.hunger = 100; S.health = Math.min(100, S.health + 30); toast('🍳 든든하게 먹었어요 · 배고픔 가득'); } }

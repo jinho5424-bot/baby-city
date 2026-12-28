@@ -64,6 +64,10 @@ const TRADES = {
 	gem: S_('tile', '#e9dfd0', ['gemcase', 'plant', 'gemcase']),
 	medical: S_('tile', '#e8f0f0', ['hospitalbed', 'plant', 'hospitalbed', 'chair'], 'medical'),
 	hotel: S_('tile', '#d9c6a0', ['sofa', 'plant', 'coffee', 'chair'], 'hotel'),
+	civil: S_('tile', '#e8e6df', ['waitrow', 'waitrow', 'roundtable'], 'civil', { ceil: 'grid', dado: ['wood', 1, '#b98c62'], decor: ['board', 'poster', 'clock'], blind: 1, edge: ['waitrow', 'copier', 'bigplant', 'cabinet', 'cooler', 'waitrow'] }),
+	police: S_('tile', '#dfe4ea', ['waitrow', 'desk', 'desk'], 'police', { ceil: 'grid', dado: ['paint', 1.05, '#2f4a78'], decor: ['board', 'poster', 'clock'], blind: 1, edge: ['cabinet', 'lockers', 'waitrow', 'copier', 'cooler'] }),
+	fire: S_('concrete', '#d8d4cc', ['workbench', 'bench2'], 'fire', { h: 4.4, ceil: 'raw', dado: ['paint', 1.2, '#a8322a'], decor: ['board', 'clock'], edge: ['lockers', 'lockers', 'toolwall', 'lockers', 'rackwall'] }),
+	post: S_('tile', '#efeae0', ['waitrow', 'crates', 'waitrow'], 'post', { ceil: 'grid', dado: ['paint', 1, '#c9442e'], decor: ['poster', 'board', 'clock'], blind: 1, edge: ['mailboxes', 'waitrow', 'cabinet', 'bigplant', 'mailboxes'] }),
 	guns: S_('wood', '#5b5a54', ['shelf', 'crates', 'goods'], 'guns'),
 	dealer: S_('tile', '#e8e8e6', ['plant', 'sofa'], 'cars', { cars: ['yunseul', 'mir'], h: 4 }),
 	workshop: S_('concrete', '#9aa0a2', ['workbench', 'crates', 'rackwall', 'workbench'], null, { h: 4.8 }),
@@ -82,7 +86,7 @@ const TRADES = {
 	lighthouse: S_('wood', '#f0ece4', [], null, { nobody: 1, h: 3.1, own: 'keeper', mid: 1.75, up: '등탑 계단 · 전망대' }),
 };
 Object.assign(TRADES, TRADES_UP, SCHOOL_ROOMS); const SAGE = 'dye:#b7c4a2';
-for (const n in TRADES) Object.assign(TRADES[n], STYLE[n], ITEMS[n] && !TRADES[n].cells ? { items: ITEMS[n] } : null, { edge: TRADES[n].cells ? null : EDGE[n], back: BACK[n], beside: BESIDE[n] });
+for (const n in TRADES) Object.assign(TRADES[n], STYLE[n], ITEMS[n] && !TRADES[n].cells ? { items: ITEMS[n] } : null, { edge: TRADES[n].cells ? null : EDGE[n] || TRADES[n].edge, back: BACK[n], beside: BESIDE[n] });
 const modelsFor = R => [...modelsOf([...R.items || [], ...R.edge || [], ...R.cells || [], R.hall, R.back, R.beside].filter(Boolean)), ...styleModels(R)];
 const BY_NAME = {
 	retail: ['PX', '구멍가게', '기념품', '치즈 가게', '편의점', '마트', 'MARKET', '백화점'], cafe: ['전통 찻집', '한옥 카페', '궁궐 찻집', '카페', '빵집'], food: ['병영식당', '한정식', '레스토랑', '스시', '핫도그', '치킨집', '피자', '버거', '국밥집', '중국집', '분식', '횟집', '고깃집', '수산시장'],
@@ -92,8 +96,17 @@ const BY_NAME = {
 };
 const tradeOf = {}; for (const k in BY_NAME) for (const n of BY_NAME[k]) tradeOf[n] = k;
 const trade = b => b.school ? plan(b)[0].kind : b.trade || (b.type === 'shop' ? tradeOf[b.name] || 'shop' : b.type);
-const SERVE = { store: '물건 고르기', food: '주문하기', clothes: '옷 고르기', barber: '머리·타투 하기', arcade: '게임하기', bank: '은행 업무 보기', stock: '주식 거래', medical: '치료 받기', hotel: '객실 잡기', guns: '무기 보기', cars: '차량 구매 상담' };
+const SERVE = { store: '물건 고르기', food: '주문하기', clothes: '옷 고르기', barber: '머리·타투 하기', arcade: '게임하기', bank: '은행 업무 보기', stock: '주식 거래', medical: '치료 받기', hotel: '객실 잡기', guns: '무기 보기', cars: '차량 구매 상담', civil: '민원 보기', police: '경찰관과 이야기하기', fire: '소방관과 이야기하기', post: '우편 업무 보기' };
 const USABLE = { sofa: '앉아서 쉬기', chair: '앉아서 쉬기', tv: 'TV 켜기·끄기', bench: '운동하기', mic: '노래하기', piano: '연주하기', loungeset: '앉아서 쉬기', classicset: '앉아서 쉬기', lounge: '앉아서 쉬기', classic: '앉아서 쉬기', classicchair: '앉아서 쉬기' };
+// [what the prompt says, what it does (home.js: use)]; the last word 'home' = only where somebody lives
+const HANDY = {
+	bed: ['누워서 쉬기', 'nap'], kingbed: ['누워서 쉬기', 'nap'], bunk: ['누워서 쉬기', 'nap'], hospitalbed: ['누워서 쉬기', 'nap'], bench2: ['앉아서 쉬기', 'rest'], waitrow: ['앉아서 기다리기', 'rest'],
+	treadmill: ['러닝머신 달리기', 'gym'], sandbag: ['샌드백 치기', 'gym'], shelf: ['책 꺼내 보기', 'read'], bookwall: ['책 꺼내 보기', 'read'], bookaisle: ['책 꺼내 보기', 'read'], carrel: ['공부하기', 'read'],
+	desk: ['컴퓨터 쓰기', 'pc'], steeldesk: ['컴퓨터 쓰기', 'pc'], officepod: ['컴퓨터 쓰기', 'pc'], gamedesk: ['게임하기', 'play'], arcade: ['게임하기', 'play'], vending: ['자판기 음료 뽑기 · $2', 'vend'], cooler: ['물 마시기', 'water'],
+	toilet: ['물 내리기', 'flush'], pool: ['당구 한 판 치기', 'billiards'], copier: ['복사하기', 'copy'], whiteboard: ['낙서하기', 'draw'], labtable: ['실험하기', 'lab'], mailboxes: ['우편함 열어 보기', 'mail'], tvwall: ['TV 켜기·끄기', 'tv'],
+	barberset: ['머리·타투 하기', 'barber'], barberchair: ['머리·타투 하기', 'barber'], dentalchair: ['치료 받기', 'medical'], clothes: ['옷 고르기', 'clothes'], wallwear: ['옷 고르기', 'clothes'], bar: ['음료와 안주 주문하기', 'food'], buffet: ['음식 담기', 'food'], highbar: ['앉아서 쉬기', 'rest'], cafeset: ['앉아서 쉬기', 'rest'],
+	fridge: ['냉장고 열기', 'fridge', 'home'], kitchen: ['요리하기', 'cook', 'home'],
+};
 const FACE = new Set(['sofa', 'chair', 'lounge', 'loungeset', 'classicset', 'desk', 'steeldesk', 'gunwall', 'tvwall', 'washers', 'fridge', 'arcade', 'gamedesk']); // turned towards the aisle where that fits
 
 const WALL = .4; // between the street and the room, as in doors.js
@@ -180,7 +193,7 @@ export function createBuildings(ctx, home) {
 			solids.push({ x0: CX + cxx - cw / 2, x1: CX + cxx + cw / 2, z0: cz - .3, z1: cz + .3, h: 1.05, kind: 'prop' });
 			taken.push([-w / 2, cz - (R.grand ? 2.9 : 1.4), cxx + cw / 2 + .3, d / 2]); room.counter = { x: CX + cxx, z: cz, w: cw };
 			sign(up ? spec.label : ctx.biz?.sign(b) || b.title || b.name, cxx, R.grand ? 3.1 : Math.min(2.6, h - .6), d / 2 - .02, R.grand ? 4.4 : Math.min(3, cw), '#1d2a2a', '#f4e7c0');
-			room.staff = person(cxx, cz + .75, Math.PI, seed); if (R.grand) for (const s of ctx.isMobile ? [1] : [-1, 1]) person(cxx + s * cw / tills, cz + .75, Math.PI, seed + s * 7 + 50);
+			room.staff = person(cxx, cz + .75, Math.PI, seed); room.staff.team = { police: AS.POLICE, fire: AS.FIREMEN, medical: AS.MEDICS }[kind]; if (R.grand) for (const s of ctx.isMobile ? [1] : [-1, 1]) person(cxx + s * cw / tills, cz + .75, Math.PI, seed + s * 7 + 50);
 			later.push(() => { if (R.back && DEF[R.back].w <= cw + .5) { const f = DEF[R.back]; put(R.back, -w / 2 + .06 + Math.max(f.w, cw) / 2, d / 2 - f.d / 2 - .02, 2, seed); } if (R.beside) { const f = DEF[R.beside], x = cxx + cw / 2 + f.w / 2 + .04; if (x + f.w / 2 < (up ? sx - (room.lift ? 2.5 : .8) : -.85)) { put(R.beside, x, cz, 2); taken.push([x - f.w / 2, cz - 1.2, x + f.w / 2, d / 2]); } } });
 		}
 		if (!up && ctx.vault && vaultOf(b)) room.vault = ctx.vault.build(b, { k, g, w, d, h, cx: CX, solids, taken });
@@ -357,7 +370,7 @@ export function createBuildings(ctx, home) {
 		const gy = groundY(b.door.x, b.door.z), up = b.y || (gy > 1 ? gy : 0); // on a hill
 		ctx.cityView.shoot(b.door.x - Math.sin(b.yaw) * o, up + Math.min((room.n - 1) * (b.fh || 3.2), 400) + 1.75, b.door.z - Math.cos(b.yaw) * o, b.yaw); me.visible = was;
 	}
-	function pose() { for (const e of room.people) { still(e); if (ctx.real()) AS.wantAvatar(e.model, true, e.seed, e.pupil ? YOUNG : null); } } // seen from the street
+	function pose() { for (const e of room.people) { still(e); if (ctx.real()) AS.wantAvatar(e.model, true, e.seed, e.pupil ? YOUNG : e.team || null); } } // seen from the street
 	// ------------------------------------------------ prompts
 	function interact(dt) {
 		const p = ctx.player(), n = ctx.night(), { stair, lift, counter, staff, R, d, b, N } = room, F = pressed.has('f'), up = room.n > 1;
@@ -365,7 +378,7 @@ export function createBuildings(ctx, home) {
 		if (staff && !room.fled && !staff.dead) { // turns to whoever walks in
 			const to = Math.atan2(p.pos.x - staff.pos.x, p.pos.z - staff.pos.z); staff.yaw += Math.atan2(Math.sin(to - staff.yaw), Math.cos(to - staff.yaw)) * Math.min(1, dt * 4); staff.pose();
 		}
-		if (b.school && ctx.alarm?.()) room.fled = true; for (const e of room.people) { if (room.fled && !e.dead) { if (e.pupil) run(e, dt); else panic(e, dt); } if (e.dead) e.deadT += dt; if ((e !== staff || room.fled) && !e.gone) still(e); if (ctx.real()) AS.wantAvatar(e.model, true, e.seed, e.pupil ? YOUNG : null); }
+		if (b.school && ctx.alarm?.()) room.fled = true; for (const e of room.people) { if (room.fled && !e.dead) { if (e.pupil) run(e, dt); else panic(e, dt); } if (e.dead) e.deadT += dt; if ((e !== staff || room.fled) && !e.gone) still(e); if (ctx.real()) AS.wantAvatar(e.model, true, e.seed, e.pupil ? YOUNG : e.team || null); }
 		if (room.vault) { const q = ctx.vault.interact(dt, p, F, room); if (q) return q; }
 		if (!up && Math.hypot(p.pos.x - CX, p.pos.z + d / 2) < 1.3) { if (F) { if (!ctx.doors.askOut()) ctx.leave(); return ''; } return '<kbd>F</kbd> 밖으로 나가기'; }
 		if (lift && Math.hypot(p.pos.x - lift.x, p.pos.z - lift.z) < 1.5 && Math.abs(p.pos.x - lift.x) < Math.abs(p.pos.x - stair.x)) { if (F) ctx.openShop('lift'); return '<kbd>F</kbd> 엘리베이터 타기'; }
@@ -381,8 +394,8 @@ export function createBuildings(ctx, home) {
 			const sv = R.serve || room.serve; if (sv && F) serve(sv);
 			if (sv || own) return [sv && `<kbd>F</kbd> ${room.serve ? '급식 먹기' : SERVE[sv]}`, own].filter(Boolean).join(' · ');
 		}
-		let best = null, bd = .95; for (const q of room.objs) if (USABLE[q.t]) { const e = Math.hypot(q.x - p.pos.x, q.z - p.pos.z) - q.r; if (e < bd) { bd = e; best = q; } }
-		if (best) { if (F) home.use(DEF[best.t].use, best); return `<kbd>F</kbd> ${USABLE[best.t]}`; }
+		let best = null, bd = .95; for (const q of room.objs) if (USABLE[q.t] || HANDY[q.t] && (!HANDY[q.t][2] || R.nobody || room.kind === 'oneroom')) { const e = Math.hypot(q.x - p.pos.x, q.z - p.pos.z) - q.r; if (e < bd) { bd = e; best = q; } }
+		if (best) { const q = HANDY[best.t]; if (F) home.use(q ? q[1] : DEF[best.t].use, best); return `<kbd>F</kbd> ${q ? q[0] : USABLE[best.t]}`; }
 		return '';
 	}
 	function serve(k) { if (k === 'bank' || k === 'stock') ctx.openApp(k); else ctx.openShop(k); }
@@ -390,6 +403,9 @@ export function createBuildings(ctx, home) {
 	const MENUS = { // same prices and effects as the convenience store where there is an equivalent
 		food: ['🍽️', '주문하면 바로 먹어요.', [['든든한 한 끼', '배고픔 가득', 12, () => { S.hunger = 100; }], ['간단한 간식', '배고픔 +45', 8, () => { S.hunger = Math.min(100, (S.hunger ?? 100) + 45); }], ['커피 한 잔', '피로 회복 +40', 4, () => { S.energy = Math.min(100, (S.energy ?? 100) + 40); }]]],
 		medical: ['🏥', '다친 곳을 치료해요.', [['치료 받기', '체력 완전 회복', 60, heal]]],
+		civil: ['🏛️', '번호표를 뽑고 창구로 오세요.', [['주민등록등본 떼기', '도장까지 찍어 드려요', 1, () => { }], ['여권 사진 찍기', '웃지 마세요', 10, () => { }], ['민원실 커피 마시기', '피로 회복 +10', 0, () => { S.energy = Math.min(100, (S.energy ?? 100) + 10); }]]],
+		fire: ['🚒', '불이 나면 119! 오늘은 무엇을 도와드릴까요?', [['심폐소생술 배우기', '가슴 한가운데를 1분에 100번에서 120번', 0, () => { }], ['응급 처치 받기', '체력 완전 회복', 30, heal]]],
+		post: ['📮', '편지와 소포를 보내요.', [['엽서 보내기', '이틀이면 도착해요', 1, () => { }], ['소포 부치기', '깨지는 물건은 말씀해 주세요', 5, () => { }]]],
 		hotel: ['🛎️', '객실에서 푹 쉬어 가세요.', [['객실에서 쉬기', '자고 저장', 80, () => { ctx.closeShop(); ctx.sleep(); }]]],
 	};
 	function shop(kind, list) {
@@ -399,6 +415,11 @@ export function createBuildings(ctx, home) {
 			if (b.roof) ctx.item(list, '#9fd7ff', '옥상', '도시가 한눈에 보여요', null, true, () => ride(() => ctx.leave(b.roof)));
 			for (let i = N; i >= 1; i--) ctx.item(list, i === n ? '#5dff9a' : '#e7ca79', `${i}층`, plan(b)[i - 1].label, null, i !== n, () => ride(() => goFloor(i, 'lift')), i === n ? '지금 여기' : '');
 			return true;
+		}
+		if (kind === 'police' && room) {
+			const w = game.wanted, busy = game.heist || !ctx.canSurrender(); ctx.title(`👮 ${room.b.name}`, w ? '수배 중이시네요. 자수하면 벌금만 내고 끝낼 수 있어요.' : '무엇을 도와드릴까요?');
+			ctx.item(list, '#8fb4ff', '자수하기', w ? '벌금을 내고 수배를 풀어요' : '지금은 수배가 없어요', w * 4000 || null, w > 0 && !busy, () => { ctx.surrender(); ctx.closeShop(); });
+			ctx.item(list, '#e7ca79', '분실물 찾아보기', '주인을 못 찾은 물건을 확인해요', null, true, () => { home.use('lost'); ctx.reopen('police'); }); return true;
 		}
 		const M = MENUS[kind]; if (!M || !room) return false;
 		ctx.title(`${M[0]} ${room.n > 1 ? plan(room.b)[room.n - 1].label : room.b.name}`, M[1]);

@@ -31,12 +31,30 @@ const FIXED = { // by the name over the door; the last entry repeats if the buil
 };
 const HOTELS = ['그랜드 호텔', '하버 호텔', '오션 호텔', '호텔 로비', '모텔'];
 
+// Seoul's own kinds of building (seoulview.js: roomOf gives b.use): what is upstairs, from the second floor. mid repeats, top is the last floor
+const CITY = {
+	hospital: { up: [['clinic', '외래 진료실'], ['surgery', '수술실']], mid: [['ward', '입원실'], ['ward', '입원실'], ['clinic', '검사실']], top: ['canteen', '구내식당'] },
+	health: { up: [['clinic', '진료실'], ['meeting', '보건 교육실']], mid: [['office', '보건 행정과']] },
+	community: { up: [['meeting', '주민 회의실'], ['gym', '주민 체력단련실']], mid: [['office', '복지 상담실'], ['study', '주민 열람실']] },
+	hall: { up: [['office', '민원 여권과'], ['office', '복지 정책과']], mid: [['office', '건축과'], ['office', '교통 행정과'], ['meeting', '대회의실'], ['office', '세무과'], ['canteen', '구내식당']], top: ['exec', '기관장실'] },
+	police: { up: [['office', '형사과'], ['jail', '유치장']], mid: [['office', '교통과'], ['office', '수사과'], ['canteen', '구내식당'], ['gym', '체력단련실']], top: ['exec', '서장실'] },
+	box: { up: [['dorm', '대기실']], mid: [['office', '사무실']] },
+	fire: { up: [['dorm', '출동 대기실'], ['gym', '체력단련실']], mid: [['office', '소방 행정과'], ['canteen', '구내식당']] },
+	post: { up: [['depot', '우편 분류실']], mid: [['office', '행정실'], ['meeting', '회의실']] },
+	court: { up: [['meeting', '조정실'], ['cells', '판사실']], mid: [['office', '사무과'], ['cells', '판사실'], ['library', '법률 자료실']], top: ['canteen', '구내식당'] },
+	library: { up: [['study', '열람실'], ['library', '종합 자료실']], mid: [['study', '열람실'], ['library', '정기 간행물실'], ['canteen', '구내식당']] },
+	museum: { up: [['gallery', '제2 전시실']], mid: [['gallery', '특별 전시실'], ['gallery', '기획 전시실'], ['library', '자료실']] },
+	plant: { up: [['workshop', '작업장']], mid: [['depot', '자재 창고'], ['office', '생산 관리실'], ['canteen', '구내식당']] },
+	mall: { up: [['clothes', '여성 의류'], ['clothes', '남성 의류']], mid: [['electronics', '가전·디지털'], ['library', '서점·문구'], ['clothes', '스포츠 의류'], ['play', '키즈·오락'], ['shop', '생활용품']], top: ['foodcourt', '푸드코트'] },
+	station: { up: [['office', '역무실']], mid: [['lounge', '직원 휴게실'], ['office', '통신 사무실']] },
+};
+const cityFloor = (q, n, N, start) => { const f = n === N && N > 2 && q.top ? q.top : q.up[n - 2] || q.mid[(start + n) % q.mid.length]; return { kind: f[0], label: f[1] }; };
 const SINGLE = ['church', 'barn', 'stadium', 'lighthouse', 'myhome']; // one tall hall, whatever the outside suggests
 export function plan(b) {
 	if (b.plan) return b.plan;
 	const N = SINGLE.includes(b.type) ? 1 : Math.max(1, b.floors || 1), out = [{ kind: null, label: b.name }], tower = N > 9;
 	if (b.school) return b.plan = schoolPlan(b, N);
-	const start = seedOf(b), used = new Set([b.name]);
+	const q = b.seoul, start = q ? hash(q.x0, q.z0, 1) : seedOf(b), used = new Set([b.name]);
 	const tenant = n => { for (let i = 0; ; i++) { const t = TENANTS[(start + n * 7 + i) % TENANTS.length]; if (used.has(t[1]) && i < TENANTS.length || (t[1] === '2층카페' && n !== 2)) continue; used.add(t[1]); return { kind: t[0], label: t[1], piano: t[2], sign: t[1] }; } };
 	const work = n => {
 		const f = FIRMS[(start + (n >> 2)) % FIRMS.length], k = [['office', '사무실'], ['cells', '개인 사무실'], ['meeting', '회의실'], ['office', '개발실'], ['server', '전산실'], ['office', '디자인실'], ['canteen', '구내식당'], ['lounge', '휴게 라운지']][(start + n) % 8];
@@ -46,7 +64,9 @@ export function plan(b) {
 		const top = n === N, fixed = FIXED[b.name];
 		if (b.type === 'house') out.push(n === 2 ? { kind: 'bedrooms', label: '침실' } : { kind: 'attic', label: '다락 서재' });
 		else if (b.type === 'lobby') out.push({ kind: ['unitA', 'unitB', 'unitC'][seedOf(b, n) % 3], label: `${n}0${1 + seedOf(b, n) % 4}호` });
-		else if (HOTELS.includes(b.name)) out.push(top && N > 3 ? { kind: 'skybar', label: '스카이라운지' } : n === 2 && N > 3 ? { kind: 'foodcourt', label: '뷔페' } : n === 3 && N > 4 ? { kind: 'gym', label: '피트니스' } : { kind: 'guest', label: `객실 ${n}01–${n}08` });
+		else if (CITY[b.use]) out.push(cityFloor(CITY[b.use], n, N, start));
+		else if (b.use === 'office' && N > 2 && !tower) out.push(work(n));
+		else if (HOTELS.includes(b.name) || b.use === 'hotel') out.push(top && N > 3 ? { kind: 'skybar', label: '스카이라운지' } : n === 2 && N > 3 ? { kind: 'foodcourt', label: '뷔페' } : n === 3 && N > 4 ? { kind: 'gym', label: '피트니스' } : { kind: 'guest', label: `객실 ${n}01–${n}08` });
 		else if (fixed && (!tower || n - 2 < fixed.length)) { const f = fixed[Math.min(n - 2, fixed.length - 1)]; out.push({ kind: f[0], label: f[1] }); }
 		else if (tower) out.push(top ? { kind: 'skybar', label: '전망 라운지' } : n === N - 1 ? { kind: 'exec', label: '회장실' } : work(n));
 		else out.push(tenant(n));
