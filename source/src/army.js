@@ -98,8 +98,8 @@ export function createArmy(c) {
 	// ---------------------------------------------------------------- what they fire
 	const suited = () => c.suit().on; // somebody that fast is met with faster shots that home in
 	const strength = shot => { const s = c.suit(); return s.on ? 1 + (SUIT[shot ? 1 : 0] * (s.kill ? KILLING : 1) - 1) * (s.take ?? 1) : 1; };
-	function hit(d, from, shot) { const p = c.player(); if (p.dead || game.hiding || game.inside) return; d *= strength(shot) * L().hard; if (p.car && !game.ride) { p.car.health = Math.max(0, p.car.health - d * .5 * (p.car.V.armorK || 1)); d *= .35; } c.hurt(d, shot && !p.car, from); }
-	function fire(kind, p, dir, o) { const m = fx.thing('shell'); if (kind !== 'shell') m.scale.setScalar(.5); shots.push({ kind, m, p: p.clone(), v: dir.clone().multiplyScalar(o.sp), t: 0, last: 5, ...o, v0: o.sp, from: p.clone() }); fx.point(m, p, dir); }
+	function hit(d, from, shot) { const p = c.player(); if (p.dead || c.peace?.() || game.hiding || game.inside) return; d *= strength(shot) * L().hard; if (p.car && !game.ride) { p.car.health = Math.max(0, p.car.health - d * .5 * (p.car.V.armorK || 1)); d *= .35; } c.hurt(d, shot && !p.car, from); }
+	function fire(kind, p, dir, o) { if (c.peace?.()) return; const m = fx.thing('shell'); if (kind !== 'shell') m.scale.setScalar(.5); shots.push({ kind, m, p: p.clone(), v: dir.clone().multiplyScalar(o.sp), t: 0, last: 5, ...o, v0: o.sp, from: p.clone() }); fx.point(m, p, dir); }
 	// how much may blow up and fly at once: a phone has to keep up with it
 	const bang = (p, r) => { if (booms >= 1) { booms--; c.boom(p, r); } else { c.flame(p, r * .5, .4, new V3(0, 3, 0), 0xff8a2a); c.shot('tank', near(p) * .4, p); } };
 	function burst(s) {
@@ -119,7 +119,7 @@ export function createArmy(c) {
 			fx.point(s.m, s.p, s.v); if ((s.puff = (s.puff || 0) - dt) <= 0) { s.puff = c.phone ? .07 : .035; c.smoke(s.p, 0x9a9890, .5, .5); }
 		}
 	}
-	function gun(u, from, chance, d, vol) { if (rounds < 1) return; rounds--; const q = chest(); v1.copy(q).add(v2.set((R() - .5) * 1.4, (R() - .5) * 1.2, (R() - .5) * 1.4)); c.tracer(from, v1.clone()); c.shot('rifle', vol * near(from), from); if (R() < chance) hit(d, from, true); }
+	function gun(u, from, chance, d, vol) { if (rounds < 1 || c.peace?.()) return; rounds--; const q = chest(); v1.copy(q).add(v2.set((R() - .5) * 1.4, (R() - .5) * 1.2, (R() - .5) * 1.4)); c.tracer(from, v1.clone()); c.shot('rifle', vol * near(from), from); if (R() < chance) hit(d, from, true); }
 
 	// ---------------------------------------------------------------- tank
 	function tank(u, dt, T, hot) {

@@ -37,6 +37,7 @@ export function createRuin(c) {
 	const profile = (q, d) => d < q.R ? -q.D + (q.D + q.rim) * smooth(d / q.R) ** 1.25 : d < q.R * OUT ? q.rim * (1 - (d - q.R) / (q.R * (OUT - 1))) ** 2 : 0;
 	const underBuilding = (x, z) => solidsNear(x, z, 1).some(s => s.kind === 'building' && x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1);
 	function crater(x, z, rad) {
+		if (world.holy?.(x - rad, z - rad, x + rad, z + rad)) return null;
 		const s = surf(x, z); if (s === SURF.WATER || s === SURF.PIER || underBuilding(x, z)) return null;
 		for (const q of craters) { // digging on in an old crater makes it wider and deeper
 			const d = Math.hypot(q.x - x, q.z - z); if (d > Math.max(q.R, rad) * .8) continue;
@@ -122,7 +123,7 @@ export function createRuin(c) {
 
 	// ---------------------------------------------------------------- holes: a bite out of whatever stands there; behind a wall one sees the room
 	function bite(p, rad, s = null, n = null) {
-		if (world.giveWay && !world.giveWay(p.x - rad * 1.25, p.z - rad * 1.25, p.x + rad * 1.25, p.z + rad * 1.25)) return null;
+		if (world.holy?.(p.x - rad, p.z - rad, p.x + rad, p.z + rad)) return null; if (world.giveWay && !world.giveWay(p.x - rad * 1.25, p.z - rad * 1.25, p.x + rad * 1.25, p.z + rad * 1.25)) return null;
 		if (holes.length >= MAX.hole) mend(holes.reduce((a, b) => b.t + away(b.p.x, b.p.z) * .5 > a.t + away(a.p.x, a.p.z) * .5 ? b : a));
 		const r = rad * 1.25, side = n ? [n.x, 0, n.z, n.x * p.x + n.z * p.z - .9] : null, bodies = [lumpBody(p, rad), lumpBody(_v.set(p.x + (R() - .5) * rad * .8, p.y + (R() - .5) * rad * .6, p.z + (R() - .5) * rad * .8), rad * .8)];
 		const y0 = baseY(p.x, p.z) + .02; for (const b of bodies) { b.push([0, -1, 0, -y0]); if (side) b.push([-side[0], 0, -side[2], -side[3]]); } // a wall is opened, what lies far behind it is left alone
@@ -150,7 +151,7 @@ export function createRuin(c) {
 	// ---------------------------------------------------------------- collapse
 	const strength = s => { const a = (s.x1 - s.x0) * (s.z1 - s.z0); return s.kind === 'building' ? 60 * Math.sqrt(a / 100) * Math.max(1, s.h / 3.2) ** .85 : 14 + a * Math.min(s.h, 20) * .9; };
 	const isLong = s => { const a = s.x1 - s.x0, b = s.z1 - s.z0; return s.kind !== 'building' && Math.max(a, b) > 7 && Math.min(a, b) < 3 || Math.max(a, b) > 95; };
-	const free = s => { const q = c.inside(); return (!q || q.x < s.x0 - 5 || q.x > s.x1 + 5 || q.z < s.z0 - 5 || q.z > s.z1 + 5) && (!world.giveWay || world.giveWay(s.x0, s.z0, s.x1, s.z1)); }; // the building the player is in stands
+	const free = s => { const q = c.inside(); return (!q || q.x < s.x0 - 5 || q.x > s.x1 + 5 || q.z < s.z0 - 5 || q.z > s.z1 + 5) && (!world.giveWay || world.giveWay(s.x0, s.z0, s.x1, s.z1)) && !world.holy?.(s.x0, s.z0, s.x1, s.z1); }; // the building the player is in stands
 	const distTo = (s, p) => Math.hypot(Math.max(s.x0 - p.x, 0, p.x - s.x1), Math.max(0, p.y - s.h - CURB), Math.max(s.z0 - p.z, 0, p.z - s.z1));
 	function boxFor(s) { // the solid and what hangs on it, as far as no neighbour is there
 		const grow = (dx0, dz0, dx1, dz1) => { for (const g of [2.1, 1.1, .4]) { const b = { x0: s.x0 - dx0 * g, x1: s.x1 + dx1 * g, z0: s.z0 - dz0 * g, z1: s.z1 + dz1 * g }; if (g === .4 || !solidsNear((s.x0 + s.x1) / 2, (s.z0 + s.z1) / 2, Math.max(s.x1 - s.x0, s.z1 - s.z0) / 2 + 3).some(o => o !== s && o.kind === 'building' && o.x1 > b.x0 && o.x0 < b.x1 && o.z1 > b.z0 && o.z0 < b.z1 && !(o.x0 >= s.x0 - .1 && o.x1 <= s.x1 + .1 && o.z0 >= s.z0 - .1 && o.z1 <= s.z1 + .1))) return g; } return .1; };

@@ -1,3 +1,4 @@
+import * as SCH from './schools.js';
 // Seoul at its real size, as plain data: the ground, every street, what stands where. Made from map files by tools/seoul/bake.mjs.
 // No meshes here (seoulview.js draws it). It lies north of the old town: east is +x, south is +z, one unit is one metre.
 //
@@ -13,7 +14,7 @@ export function onLevel(y, f) { const o = level.y; level.y = y; try { return f()
 class Reader { constructor(b) { this.b = b; this.p = 0; } u() { const b = this.b; let v = 0, m = 1, c; do { c = b[this.p++]; v += (c & 127) * m; m *= 128; } while (c > 127); return v; } s() { const v = this.u(); return v % 2 ? -(v + 1) / 2 : v / 2; } b8() { return this.b[this.p++]; } t() { const n = this.u(), s = new TextDecoder().decode(this.b.subarray(this.p, this.p + n)); this.p += n; return s; } }
 export const io = { url: p => p }; // main.js: the address with the hash of the file
 const ahead = new Map(), bytes = async f => { const r = await fetch(io.url(BASE + f)); if (!r.ok) throw new Error(f + ' ' + r.status); return new Uint8Array(await r.arrayBuffer()); };
-export function early() { for (const f of ['ground.bin', 'roads.bin', 'names.bin', 'sights.bin']) if (!S.ready && !ahead.has(f)) ahead.set(f, bytes(f).catch(() => null)); } // fetched while the start screen is still being read
+export function early() { for (const f of ['ground.bin', 'roads.bin', 'names.bin', 'sights.bin', 'schools.bin']) if (!S.ready && !ahead.has(f)) ahead.set(f, bytes(f).catch(() => null)); } // fetched while the start screen is still being read
 async function get(f) {
 	const had = ahead.get(f); ahead.delete(f); const b = await had || await bytes(f);
 	return new Reader(new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()));
@@ -238,7 +239,7 @@ export const FLOOR = [3.6, 2.9, 3.1, 3.9, 3.6, 3.1, 5, 3.1, 3.1, 3.6, 3.1, 3.1, 
 const chunks = new Map(), wait = new Map();
 function readChunk(r, i, j) {
 	const x0 = S.x0 + i * CHUNK, z0 = S.z0 + j * CHUNK, cov = new Uint8Array(200 * 200); for (let k = 0; k < cov.length;) { const v = r.u(), n = r.u(); cov.fill(v, k, k + n); k += n; }
-	const B = [], done = (b, p) => { let ax = 1e9, bx = -1e9, az = 1e9, bz = -1e9, lo = 1e9, hi = -1e9; for (let q = 0; q < p.length; q += 2) { ax = Math.min(ax, p[q]); bx = Math.max(bx, p[q]); az = Math.min(az, p[q + 1]); bz = Math.max(bz, p[q + 1]); } b.p = p; b.x0 = ax; b.x1 = bx; b.z0 = az; b.z1 = bz; b.id = B.length; b.c = i * 100 + j; if ((b.k === KIND.plant || b.k === KIND.shop || b.k === KIND.mall) && b.real && (b.sight = undefined, sightOf(b)?.r)) b.k = KIND.civic; B.push(b); };
+	const B = [], done = (b, p) => { let ax = 1e9, bx = -1e9, az = 1e9, bz = -1e9, lo = 1e9, hi = -1e9; for (let q = 0; q < p.length; q += 2) { ax = Math.min(ax, p[q]); bx = Math.max(bx, p[q]); az = Math.min(az, p[q + 1]); bz = Math.max(bz, p[q + 1]); } b.p = p; b.x0 = ax; b.x1 = bx; b.z0 = az; b.z1 = bz; b.id = B.length; b.c = i * 100 + j; if ((b.k === KIND.plant || b.k === KIND.shop || b.k === KIND.mall) && b.real && (b.sight = undefined, sightOf(b)?.r)) b.k = KIND.civic; if (b.k === KIND.school && b.real) SCH.claim(b); B.push(b); };
 	let x = 0, z = 0; for (let n = r.u(); n--;) { const k = r.u(), l = r.u(), h = l & 1 ? r.u() / 2 : 0, m = r.u(), p = new Float32Array(m * 2); for (let q = 0; q < m; q++) { x += r.s(); z += r.s(); p[q * 2] = x0 + x / 4; p[q * 2 + 1] = z0 + z / 4; } const kind = k & 15, L = l >> 1; done({ k: kind, s: k >> 4, L, h: h || L * FLOOR[kind] + .6, real: true }, p); }
 	x = z = 0; for (let n = r.u(); n--;) { x += r.s(); z += r.s(); const k = r.u(), L = r.u(), w = r.u() / 4, d = r.u() / 4, a = r.b8() / 128 * Math.PI, c = Math.cos(a), s = Math.sin(a), X = x0 + x / 2, Z = z0 + z / 2, p = new Float32Array(8); [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([u, v], q) => { p[q * 2] = X + c * u * w - s * v * d; p[q * 2 + 1] = Z + s * u * w + c * v * d; }); const kind = k & 15; done({ k: kind, s: k >> 4, L, h: L * FLOOR[kind] + .6, real: false }, p); }
 	const A = Array.from({ length: r.u() }, () => { const k = r.u(), m = r.u(), p = new Float32Array(m * 2); let u = 0, v = 0; for (let q = 0; q < m; q++) { u += r.s(); v += r.s(); p[q * 2] = x0 + u / 4; p[q * 2 + 1] = z0 + v / 4; } return { k: k & 15, sport: k >> 4, p }; });
@@ -266,5 +267,5 @@ export const coverAt = (x, z) => { const c = chunkAt(x, z); return c ? c.cov[Mat
 
 export async function loadSeoul(progress = () => {}) {
 	let n = 0; const one = async (f, read) => { const r = await get(f); read(r); progress(++n / 3); };
-	await Promise.all([one('ground.bin', readGround), one('roads.bin', readRoads), one('names.bin', readNames), one('sights.bin', readSights).catch(() => { })]); S.ready = true;
+	await Promise.all([one('ground.bin', readGround), one('roads.bin', readRoads), one('names.bin', readNames), one('sights.bin', readSights).catch(() => { }), one('schools.bin', r => SCH.read(r.b)).catch(() => { })]); S.ready = true;
 }

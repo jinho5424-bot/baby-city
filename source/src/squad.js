@@ -73,6 +73,7 @@ export function createSquad(A) {
 
 	// ---------------------------------------------------------------- shooting
 	function shoot(n, P, d) {
+		if (c.peace?.() || n.safe) return;
 		const p = c.player(), t = A.target(), from = n.pos.clone().setY(n.pos.y + (n.crouch > .5 ? 1.05 : 1.4)), hit = rand() < P.hit(d);
 		const tgt = new V3(t.x + (rand() - .5) * .8, t.y + 1 + rand() * .6, t.z + (rand() - .5) * .8), dir = tgt.clone().sub(from).normalize();
 		n.shot = true; // the body plays the recoil
@@ -97,6 +98,10 @@ export function createSquad(A) {
 			f.losT = .22 + rand() * .12;
 			f.sees = d < 55 && !game.hiding && !game.inside && A.sees(n.pos.x, n.pos.y + 1.5, n.pos.z, t.x, t.y + 1.2, t.z);
 			if (f.sees) { b.x = t.x; b.z = t.z; b.t = game.time; }
+		}
+		if (c.peace?.()) { // at a school nobody shoots: officers run up and catch him
+			b.shooters.delete(n); if (n.gun) n.gun.visible = false; if (!n.cop) { drop(n); return false; }
+			f.st = 'think'; f.t = .1; n.aim = 0; n.crouch = 0; n.run = 1; if (d > 1.1) A.go(n, t.x, t.z, 5.4, dt); else { n.k = 0; n.run = 0; A.face(n, t.x, t.z, dt); } return true;
 		}
 		const known = game.time - b.t;
 		if (b.t < 0 || known > 60) { b.x = t.x; b.z = t.z; b.t = game.time - 2; } // starts the hunt with a rough idea

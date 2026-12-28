@@ -91,7 +91,9 @@ export function createAstrape(c) {
 	const say = t => { if (time - warnT > 1.6 || !t.startsWith('!')) { warnT = time; c.toast(t.replace(/^!/, '')); } };
 	const at = (t, f) => later.push({ t, f });
 	const cost = id => over ? [0, 0] : [infE() ? 0 : SKILLS[id][4] * (kill.on ? .4 : T_.cost), infG() ? 0 : SKILLS[id][5] * (kill.on ? .5 : Math.min(1.4, T_.cost))];
+	const HARMLESS = new Set(['repair', 'bubble', 'nano', 'front', 'blink', 'slow', 'dash', 'mode']);
 	function use(id, quiet) { // ready and paid for?
+		if (c.peace?.() && !HARMLESS.has(id)) { if (!quiet || c.mouse.left || c.mouse.right) c.provoke(); return false; }
 		if (cool[id] > 0) return false; const [e, g] = cost(id); if (tired && e > 0 && energy < e + 4) { if (!quiet) say('!에너지가 부족해요'); return false; }
 		if (energy < e) { if (!quiet) say('!에너지가 부족해요'); return false; } if (grain < g) { if (!quiet) say(`!${GRAIN}가 부족해요`); return false; }
 		energy -= e; grain -= g; if (g) grainT = 1.1; cool[id] = over ? GAP[id] || (mob ? .12 : .08) : SKILLS[id][6] * (kill.on ? .35 : T_.cool); return true;
@@ -126,22 +128,22 @@ export function createAstrape(c) {
 	const guarded = r => r.s?.sp === 1 || c.friendly(r), gone_ = o => o.dead || o.wrecked || o.s?.d || o.D && o.out > 0 || o === game.heli && o.hp <= 0;
 	const chest = o => o.foe ? o.pos.clone() : o.car || o.air ? o.pos.clone().setY(o.pos.y + .8) : o.pos.clone().setY(o.pos.y + 1.15);
 	function hurtMan(n, dmg, dir, power = 5) {
-		if (n.dead || !n.model) return; /* a car that was just taken away */ if (n.foe) { dmg *= pw(); gain(Math.min(dmg, 120) * .035); wounds.set(n, time); focus = n; game.hitMark = .15; c.hitFoe(n, dmg); if (n.dead) took(n, 12); return; } dmg *= pw(); gain(Math.min(dmg, 120) * .035); wounds.set(n, time); n.hp -= dmg; c.knock(n, dir, power); c.spark(chest(n), new V3((R() - .5) * 3, 3, (R() - .5) * 3), HUE()); game.hitMark = .15; focus = n;
+		if (n.safe || n.dead || !n.model) return; /* a car that was just taken away */ if (n.foe) { dmg *= pw(); gain(Math.min(dmg, 120) * .035); wounds.set(n, time); focus = n; game.hitMark = .15; c.hitFoe(n, dmg); if (n.dead) took(n, 12); return; } dmg *= pw(); gain(Math.min(dmg, 120) * .035); wounds.set(n, time); n.hp -= dmg; c.knock(n, dir, power); c.spark(chest(n), new V3((R() - .5) * 3, 3, (R() - .5) * 3), HUE()); game.hitMark = .15; focus = n;
 		if (n.hp <= 0) { n.fallDir = 1; c.killNPC(n); c.hitFx('kill'); took(n, n.boss ? 30 : 5); } else { if (n.armed && !n.armHurt || n.cop || n.boss) n.hostile = Math.max(n.hostile || 0, 20); else n.flee = 8; c.crime(.5); c.hitFx('body'); }
 	}
-	function hurtCar(o, dmg) { if (o.wrecked || o === me().car || o === grab?.o) return; dmg *= pw(); gain(Math.min(dmg, 100) * .02); wounds.set(o, time); const h0 = o.health; o.health = Math.max(0, o.health - dmg * (o.V?.armorK || 1)); if (h0 > 0 && o.health <= 0) took(o, o.police ? 9 : 5); o.shotByPlayer = true; game.hitMark = .15; for (let i = 0; i < 4; i++) c.spark(o.pos.clone().add(new V3((R() - .5) * 2, 1, (R() - .5) * 2)), new V3(R() - .5, R(), R() - .5).multiplyScalar(6), HUE()); c.crime(o.police ? 1 : .3); }
-	function hurtMate(r, dmg) { if (r.s?.d || guarded(r)) return; dmg = Math.min(T_.cap, dmg * T_.pvp * (1 + .1 * drones.length) * (kill.on ? 1.6 : 1)); gain(dmg * .12); wounds.set(r, time); c.online.hit(r, dmg, !!r.car); game.hitMark = .15; focus = r; c.hitFx(r.car ? 'car' : 'body'); }
+	function hurtCar(o, dmg) { if (c.safeAt?.(o.pos) || o.wrecked || o === me().car || o === grab?.o) return; dmg *= pw(); gain(Math.min(dmg, 100) * .02); wounds.set(o, time); const h0 = o.health; o.health = Math.max(0, o.health - dmg * (o.V?.armorK || 1)); if (h0 > 0 && o.health <= 0) took(o, o.police ? 9 : 5); o.shotByPlayer = true; game.hitMark = .15; for (let i = 0; i < 4; i++) c.spark(o.pos.clone().add(new V3((R() - .5) * 2, 1, (R() - .5) * 2)), new V3(R() - .5, R(), R() - .5).multiplyScalar(6), HUE()); c.crime(o.police ? 1 : .3); }
+	function hurtMate(r, dmg) { if (c.safeAt?.(r.pos) || r.s?.d || guarded(r)) return; dmg = Math.min(T_.cap, dmg * T_.pvp * (1 + .1 * drones.length) * (kill.on ? 1.6 : 1)); gain(dmg * .12); wounds.set(r, time); c.online.hit(r, dmg, !!r.car); game.hitMark = .15; focus = r; c.hitFx(r.car ? 'car' : 'body'); }
 	// from the one that was hit it leaps on to those round about, further in the rain and by the water. A leap never starts another; so many a moment and no more
 	let sparks = 0, leapAt = 0; const wetAt = p => c.wet?.(p.x, p.z);
 	function leap(from, o0, dmg, n = 3, id = 'leap') {
 		if (time < leapAt || sparks <= 0) return; if (id === 'shot') leapAt = time + (kill.on ? .1 : .16); const wet = wetAt(from), reach = T_.area * (wet ? 24 : 12) * (kill.on ? 1.4 : 1), used = new Set([o0, me().car, grab?.o]); n = Math.min(T_.leap, Math.ceil((n + (wet ? 3 : 0)) * (kill.on ? 1.7 : 1)), mob ? 5 : 9); let at_ = from.clone();
 		for (let i = 0; i < n && sparks > 0; i++) { let b = null, bd = reach; const go = o => { if (used.has(o) || gone_(o) || o.fly || o.owned) return; const d = o.pos.distanceTo(at_) - (isAir(o) ? 6 : o.r || 0); if (d < bd) { bd = d; b = o; } }; folk().forEach(go); cars.forEach(go); airs().forEach(go); if (c.online?.on) for (const r of c.online.remotes()) if (foePlayer(r)) go(r); if (!b) return;
 			used.add(b); sparks--; const e = chest(b), a = at_, k = dmg * (1 - .08 * i); at(.045 * (i + 1), () => { if (gone_(b)) return; arcs.bolt(a, e, { w: .03, life: .2, jag: .16, forks: mob ? 0 : 1 }); if (i < 4) kit.flash(e, .7, .1); if (isAir(b)) hurtAir(b, k); else if (isCar(b)) hurtCar(b, k * .5); else if (isMate(b)) hurtMate(b, PVP.drone); else hurtMan(b, k, e.clone().sub(a).setY(.3), 4); }); at_ = e; } }
-	function strike(a, id, dmg, power) { // whatever the aim met
+	function strike(a, id, dmg, power) { if (c.peace?.()) return; if (a.hit && c.safeAt?.(a.at)) { c.provoke?.(); return; } // whatever the aim met
 		{ const o = a.hit && metOf(a); if (o) leap(a.at, o, dmg * .6, id === 'ray' ? 2 : 3, 'shot'); }
 		const h = a.h; if (!a.hit) return; if (h.unit || h.kind === 'heli') hurtAir(h.unit || game.heli, dmg); else if (h.kind === 'npc') hurtMan(h.npc, dmg, a.dir, power); else if (h.kind === 'car') hurtCar(h.car, dmg); else if (h.kind === 'remote') hurtMate(h.remote, PVP[id]); else if (h.kind === 'target' || h.kind === 'prop' || id === 'shot') c.impact(h, a.dir, dmg);
 	}
-	function area(p, r, id, dmg, carDmg = dmg * .6, spare = null) { // everybody round a point, less towards the edge
+	function area(p, r, id, dmg, carDmg = dmg * .6, spare = null) { if (c.peace?.()) return; if (c.safeAt?.(p)) { if (id !== 'land' && id !== 'dash') c.provoke?.(); return; } // everybody round a point, less towards the edge
 		r *= T_.area;
 		let any = false; const k = d => 1 - .55 * d / r;
 		for (const n of folk()) { if (n.dead || spare?.has(n)) continue; const d = Math.max(0, n.pos.distanceTo(p) - (n.r || 0)); if (d < r) { spare?.add(n); hurtMan(n, dmg * k(d), n.pos.clone().sub(p).setY(.5), 11 * k(d)); any = true; } }

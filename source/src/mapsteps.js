@@ -1,4 +1,5 @@
 // What the big map tells at each step of zooming: regions, then the parts of town (gu), sights, neighbourhoods and stations, streets, and at last every shop.
+import { schoolAt } from './schools.js';
 import * as SE from './seoulland.js';
 import DONG from './seouldong.json';
 import { SHOPS, TYPE, signOf } from './seoulnames.js';
@@ -38,7 +39,7 @@ export function local(x0, z0, x1, z1, k) {
 	if (s > 4) for (const q of SE.PLACES.exits) if (q.n && q.x > x0 && q.x < x1 && q.z > z0 && q.z < z1) L.push({ x: q.x, z: q.z, label: q.n + '번 출구', e: '🚇', col: '#4ac07a', tier: 2 });
 	for (let i = Math.floor((x0 - S.x0) / SE.CHUNK); i <= Math.floor((x1 - S.x0) / SE.CHUNK); i++) for (let j = Math.floor((z0 - S.z0) / SE.CHUNK); j <= Math.floor((z1 - S.z0) / SE.CHUNK); j++) for (const b of SE.chunkIJ(i, j)?.B || []) {
 		if (b.x1 < x0 || b.x0 > x1 || b.z1 < z0 || b.z0 > z1) continue; const x = (b.x0 + b.x1) / 2, z = (b.z0 + b.z1) / 2, w = WHAT[b.k];
-		if (w && s >= w[3] && (b.k !== KIND.apt || b.L > 9) && (b.x1 - b.x0) * (b.z1 - b.z0) > 260) { if (!SE.sightOf(b)) L.push({ x, z, label: w[0], e: w[1], col: w[2], tier: w[3] === 4 ? 2 : 4 }); } else if (b.k === KIND.hanok && s > 4 && b.L > 1) L.push({ x, z, label: '궁궐 전각', e: '🏯', col: '#ffe08a', tier: 2 });
+		if (w && s >= w[3] && (b.k !== KIND.apt || b.L > 9) && (b.x1 - b.x0) * (b.z1 - b.z0) > 260) { if (!SE.sightOf(b) && !(b.k === KIND.school && schoolAt((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2)?.name)) L.push({ x, z, label: w[0], e: w[1], col: w[2], tier: w[3] === 4 ? 2 : 4 }); } else if (b.k === KIND.hanok && s > 4 && b.L > 1) L.push({ x, z, label: '궁궐 전각', e: '🏯', col: '#ffe08a', tier: 2 });
 	}
 	for (let i = Math.floor((x0 - S.x0) / SE.CHUNK); i <= Math.floor((x1 - S.x0) / SE.CHUNK); i++) for (let j = Math.floor((z0 - S.z0) / SE.CHUNK); j <= Math.floor((z1 - S.z0) / SE.CHUNK); j++) { const R = SE.chunkIJ(i, j)?.real; if (!R) continue; const see = q => q[0] > x0 && q[0] < x1 && q[1] > z0 && q[1] < z1;
 		for (const q of R.shops) { const soon = SOON.has(String(q[2])); if ((s > 4 || soon) && TYPE[q[2]] && SHOP[q[2]] && see(q)) L.push({ x: q[0], z: q[1], label: SHOPS[signOf(q)][0], e: SHOP[q[2]][0], col: SHOP[q[2]][1], tier: soon ? 2 : 3 }); }

@@ -32,6 +32,7 @@ export function createExplosives(c) {
 
 	// ---------------------------------------------------------------- throwing and planting
 	function launch(w) {
+		if (c.peace?.()) { c.provoke?.(); return; }
 		const p = c.player(), { d } = c.aimRay();
 		if (w.proj === 'mine') { plantMine(w); return; }
 		const P = PROJ[w.proj], from = w.base === 'throw' && !p.car ? p.pos.clone().add(new V3(Math.sin(p.camYaw) * .35 - Math.cos(p.camYaw) * .22, 1.5, Math.cos(p.camYaw) * .35 + Math.sin(p.camYaw) * .22)) : c.muzzle();
@@ -108,11 +109,12 @@ export function createExplosives(c) {
 	function end(s) {
 		c.scene.remove(s.m);
 		if (s.P.soft) { c.snow(s.p, s.ghost); return; } // hurts nobody (xmascity.js)
+		if (s.kind === 'molotov' && c.safeAt?.(s.p)) { if (!s.ghost) c.provoke?.(); return; }
 		if (s.kind === 'molotov') { burn(s.p.clone(), !s.ghost, s.from); return; }
 		if (s.P.paper) { c.paper(s.p, 90, 10, 5); c.paper(s.p, 50, 14, 2, 1, 0xffd23a); }
 		if (s.ghost) return; // the owner's blast arrives as its own message
 		c.attack();
-		if (s.kind === 'nuke') c.nuke(s.p.clone(), s.w); else if (s.kind === 'hole') c.hole(s.p.clone(), s.w); else c.blast(s.p.clone(), s.w.blast, s.w.dmg, true);
+		if (c.safeAt?.(s.p)) { c.smoke(s.p.clone(), 0xffffff, 1.5, 1); c.provoke?.(); return; } if (s.kind === 'nuke') c.nuke(s.p.clone(), s.w); else if (s.kind === 'hole') c.hole(s.p.clone(), s.w); else c.blast(s.p.clone(), s.w.blast, s.w.dmg, true);
 		c.crime(1);
 	}
 	// returns true when it is finished

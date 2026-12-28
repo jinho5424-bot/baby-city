@@ -326,6 +326,7 @@ export function createCraft(ctx) {
 		if (ctx.pressed.has('g')) { if (u.flares > 0) { u.flares--; const v = velOf(u), L = fx.flare(u.pos.clone().add(new V3(0, 1, 0)), v, u.a); for (const s of shells) if (s.lock?.me) { s.lock = L; s.turn *= 1.6; } ctx.tone(300, .18, 'triangle', .1); ctx.thud(.35); ctx.emit({ t: 'flare', p: [u.pos.x, u.pos.y, u.pos.z].map(Math.round), v: [v.x, v.y, v.z].map(Math.round), a: +u.a.toFixed(2) }); } else ctx.toast('플레어가 채워지는 중이에요'); }
 		// left button: gun, or bombs while held. right button (mouse only, on touch it is the aim switch): one missile salvo per click. X does the same
 		const M = ctx.mouse, left = M.left || M.clicked, right2 = !ctx.isTouch && M.right, launch = right2 && (D.rapid || !u.rHeld); u.rHeld = right2;
+		if (ctx.peace?.()) { if (left || launch || ctx.pressed.has('x') || ctx.pressed.has('b')) ctx.provoke(); u.carpet = 0; return; } // over a school nothing is fired
 		if (D.gun && left && u.gunT <= 0) {
 			u.gunT = Math.max(0, u.gunT + D.gun[1]); ctx.attack();
 			for (const sd of [-1, 1]) { const d = aim.clone().add(new V3((Math.random() - .5) * .012, (Math.random() - .5) * .012, (Math.random() - .5) * .012)).normalize(); ctx.gunRay?.(nose.clone().add(new V3(Math.cos(u.a) * sd * .6, 0, -Math.sin(u.a) * sd * .6)), d, D.gun[0], 700); }
@@ -420,7 +421,7 @@ export function createCraft(ctx) {
 			s.m.position.copy(s.p); s.m.lookAt(s.p.clone().add(s.v)); s.trail?.push(s.p, .55, s.v.length());
 			if (boom && s.ghost) endShell(s, i); // the shooter's game decides what it hit
 			else if (boom && s.sam) { ctx.boomFx(s.p.clone(), 9); endShell(s, i); if (struck) ctx.hurtAir(MILITARY[u.type].plate * .38); }
-			else if (boom) { if (s.p.y <= ground + .3) s.p.y = ground + .3; if (s.nuke) ctx.nuke(s.p.clone()); else ctx.blast?.(s.p.clone(), s.r, s.power, true); endShell(s, i);
+			else if (boom) { if (s.p.y <= ground + .3) s.p.y = ground + .3; if (s.nuke) { if (!ctx.safeAt?.(s.p)) ctx.nuke(s.p.clone()); } else ctx.blast?.(s.p.clone(), s.r, s.power, true); endShell(s, i);
 				for (let k = 0; k < (s.cluster || 0); k++) { const a = k / s.cluster * 6.28 + Math.random(), h = 7 + Math.random() * 6; fireShell('bomb', s.p.clone().add(new V3(0, 1.5, 0)), new V3(Math.cos(a) * h, 10 + Math.random() * 4, Math.sin(a) * h), { r: s.r * .5, power: s.power * .4, small: true, quiet: true }); }
 			}
 		}
