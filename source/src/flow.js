@@ -71,7 +71,7 @@ export function createFlow(o) {
 			at.set(T.P0.x * w * w + 2 * T.P1.x * w * u + T.P2.x * u * u, T.P0.y * w * w + 2 * T.P1.y * w * u + T.P2.y * u * u);
 			tan.set((T.P1.x - T.P0.x) * w + (T.P2.x - T.P1.x) * u, (T.P1.y - T.P0.y) * w + (T.P2.y - T.P1.y) * u).normalize();
 			g.yk = T.y0 === undefined ? undefined : T.y0 + (T.y1 - T.y0) * u;
-		} else if (g.w) { const q = SE.along(g.w, g.t); at.set(q.x - q.dz * g.lane, q.z + q.dx * g.lane); tan.set(q.dx, q.dz); g.yk = q.y; } else { g.yk = undefined; at.copy(g.A).addScaledVector(g.d, g.t).addScaledVector(g.r, g.lane); tan.copy(g.d); }
+		} else if (g.w) { const q = SE.along(g.w, g.t), o = SE.shift(g.w.e, g.t, g.lane); at.set(q.x - q.dz * o, q.z + q.dx * o); tan.set(q.dx, q.dz); g.yk = q.y; } else { g.yk = undefined; at.copy(g.A).addScaledVector(g.d, g.t).addScaledVector(g.r, g.lane); tan.copy(g.d); }
 		g.a = Math.atan2(tan.x, tan.y); g.pos.x = at.x; g.pos.z = at.y; g.vel.x = tan.x * g.vf; g.vel.y = tan.y * g.vf;
 	}
 	const spot = g => g.turn ? (g.NJ ?? J) - (g.turn.L - g.turn.s) : g.t; // place in its bucket: turning cars already count on the next street

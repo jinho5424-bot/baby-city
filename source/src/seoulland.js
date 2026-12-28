@@ -47,18 +47,25 @@ export function clearSite(h) {
 // ---------------------------------------------------------------- streets
 export const CLS = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'service', 'rail'];
 export const N = { n: 0, x: null, z: null, d: null, sig: null, first: null, list: null }; // crossings: place, height above the ground, lights?, and the streets there
-export const E = { n: 0, a: null, b: null, c: null, f: null, lanes: null, hw: null, walk: null, med: null, name: null, p0: null, len: null }; // streets; p0[e] .. p0[e + 1]: their points
+export const E = { n: 0, a: null, b: null, c: null, f: null, lanes: null, hw: null, walk: null, med: null, speed: null, name: null, p0: null, len: null }; // streets; p0[e] .. p0[e + 1]: their points
 export const P = { n: 0, x: null, z: null, d: null, e: null }; // points; d: height above (below) the ground, 0 = lies on it
-export const F = { LINK: 1, ONE: 2, BRIDGE: 4, TUNNEL: 8, RAISED: 16, DUAL: 32, BUS: 64 }; // DUAL: the other direction runs to the left of it, with a strip of E.med metres in between. BUS: the inner lanes are for buses
+export const F = { LINK: 1, ONE: 2, BRIDGE: 4, TUNNEL: 8, RAISED: 16, DUAL: 32, BUS: 64, ISLE: 128 }; // DUAL: the other direction runs to the left of it, with a strip of E.med metres in between. BUS: the inner lanes are for buses. ISLE: with islands to wait on (ISLES)
 export let NAMES = [''];
+// the islands of the bus stops in the middle of a street: to their left the bus lane (b metres), to their right the other lanes, which give way
+export const ISLES = new Map(), TAPER = 22;
+function isle(e, L) { const hw = E.hw[e], lw = hw * 2 / E.lanes[e], b = Math.min(lw, 3.3); ISLES.set(e, { b, lw, G: Math.min(2.7, 2 * hw - b - (E.lanes[e] - 1) * 3.02), at: L.map(t => [t - 20, t + 20]) }); }
+export function widened(q, t) { let f = 0; for (const [a, b] of q.at) f = Math.max(f, Math.min(1, (t - a) / TAPER + 1, (b - t) / TAPER + 1)); return f * f * (3 - 2 * f); }
+// where something `o` metres right of the middle of street e really is, t metres along
+export function shift(e, t, o) { const q = ISLES.get(e); if (!q) return o; const f = widened(q, t); if (!(f > 0)) return o; const hw = E.hw[e], x = o + hw, l = q.b + q.G, y = x <= q.lw ? x * q.b / q.lw : l + (x - q.lw) / (2 * hw - q.lw) * (2 * hw - l); return o + (y - x) * f; }
+const onIsle = (e, i, k, side) => { const q = ISLES.get(e), x = side + E.hw[e]; if (!q || x < q.b || x > q.b + q.G) return false; let t = 0; for (let j = E.p0[e]; j <= i; j++) t += Math.hypot(P.x[j + 1] - P.x[j], P.z[j + 1] - P.z[j]) * (j < i ? 1 : k); return q.at.some(([a, b]) => t > a && t < b); };
 const C = 50; let CW = 0, CH_ = 0, cFirst = null, cList = null; // which stretches (numbers of their first point) touch a cell
 function readRoads(r) {
 	const n = N.n = r.u(); N.x = new Float32Array(n); N.z = new Float32Array(n); N.d = new Float32Array(n); N.sig = new Uint8Array(n); let x = S.x0, z = S.z0;
 	for (let i = 0; i < n; i++) { x += r.s(); z += r.s(); N.x[i] = x / 5; N.z[i] = z / 5; const f = r.u(); N.sig[i] = f >> 1; if (f & 1) N.d[i] = r.s() / 10; }
-	const m = E.n = r.u(); for (const k of ['a', 'b', 'p0']) E[k] = new Int32Array(m + 1); for (const k of ['c', 'f', 'lanes']) E[k] = new Uint8Array(m); E.name = new Uint16Array(m); for (const k of ['hw', 'walk', 'med', 'len']) E[k] = new Float32Array(m);
+	const m = E.n = r.u(); for (const k of ['a', 'b', 'p0']) E[k] = new Int32Array(m + 1); for (const k of ['c', 'f', 'lanes', 'speed']) E[k] = new Uint8Array(m); E.name = new Uint16Array(m); for (const k of ['hw', 'walk', 'med', 'len']) E[k] = new Float32Array(m);
 	let cap = m * 4, px = new Float32Array(cap), pz = new Float32Array(cap), pd = new Float32Array(cap), pe = new Int32Array(cap), p = 0, la = 0;
 	for (let e = 0; e < m; e++) {
-		const a = E.a[e] = la += r.u(), b = E.b[e] = a + r.s(), f = r.u(); E.c[e] = f & 15; E.f[e] = f >> 4; E.lanes[e] = r.u(); E.hw[e] = r.u() / 10; E.walk[e] = r.u() / 10; if (E.f[e] & F.DUAL) E.med[e] = r.u() / 10; E.name[e] = r.u(); E.p0[e] = p; const k = r.u();
+		const a = E.a[e] = la += r.u(), b = E.b[e] = a + r.s(), f = r.u(); E.c[e] = f & 15; E.f[e] = f >> 4; E.lanes[e] = r.u(); E.hw[e] = r.u() / 10; E.walk[e] = r.u() / 10; if (E.f[e] & F.DUAL) E.med[e] = r.u() / 10; const wait = E.f[e] & F.ISLE ? Array.from({ length: r.u() }, () => r.u()) : null; E.speed[e] = r.u() * 10; if (wait) isle(e, wait); E.name[e] = r.u(); E.p0[e] = p; const k = r.u();
 		if (p + k + 2 > cap) { cap = cap * 1.5 + k | 0; const g = (o, T) => { const c = new T(cap); c.set(o); return c; }; px = g(px, Float32Array); pz = g(pz, Float32Array); pd = g(pd, Float32Array); pe = g(pe, Int32Array); }
 		const s = p; let X = Math.round(N.x[a] * 5), Z = Math.round(N.z[a] * 5); px[p] = N.x[a]; pz[p] = N.z[a]; pd[p] = N.d[a]; p++;
 		for (let i = 0; i < k; i++, p++) { X += r.s(); Z += r.s(); px[p] = X / 5; pz[p] = Z / 5; } px[p] = N.x[b]; pz[p] = N.z[b]; pd[p] = N.d[b]; p++;
@@ -89,6 +96,7 @@ export function at(x, z, y = level.y) {
 		const i = cList[q], e = P.e[i]; if (E.c[e] > 7 && (E.c[e] > 8 || !lifted(i))) continue; const w = E.hw[e] + E.walk[e] + .3, ax = P.x[i], az = P.z[i], dx = P.x[i + 1] - ax, dz = P.z[i + 1] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))), ex = x - ax - dx * t, ez = z - az - dz * t, d2 = ex * ex + ez * ez; if (d2 > w * w) continue; const side = E.f[e] & F.DUAL && ez * dx - ex * dz < 0 ? E.med[e] : E.walk[e]; if (d2 > (E.hw[e] + side + .3) ** 2) continue;
 		const on = d2 < E.hw[e] * E.hw[e];
 		if (lifted(i)) { const Y = absY(i) * (1 - t) + absY(i + 1) * t; if (Y < g - .3 && !(covered(e) && g > Y + 5.6)) open = true; if (Y <= y + 1.3 && (Y > best + .01 || on && !br && Y > best - .4)) { best = Y; bi = i; be = e; br = on; } if (Y < low) { low = Y; li = i; le = e; lr = on; } }
+		else if (on && E.f[e] & F.ISLE && onIsle(e, i, t, (ez * dx - ex * dz) / Math.hypot(dx, dz))) { if (!road) { walk = true; e0 = e; i0 = i; } }
 		else if (on) { road = true; e0 = e; i0 = i; } else if (!road && d2 < (E.hw[e] + side) ** 2) { walk = true; e0 = e; i0 = i; }
 	}
 	const G1 = g + (road ? 0 : walk ? .15 : 0), under = open ? -1e9 : G1; // where the street lies in a cutting there is no ground above it

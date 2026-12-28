@@ -3,6 +3,7 @@
 import { Grid, inBox, X0, Z0, clamp } from './geo.mjs';
 export const CLS = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'service', 'rail'];
 const LANES = [3, 3, 3, 2, 1, 1, 1, 1, 1], SLOPE = [.055, .06, .07, .08, .1, .13, .15, .15, .035];
+const WIDE = { 영동대로: 7, 테헤란로: 5 }; // lanes in one direction where the map does not say it, or only for a building site
 export function net(O, G, waterAt, log = () => {}) {
 	const src = [], use = new Map();
 	// how many lanes: where the map does not say, as many as the next piece of the same street that does
@@ -12,8 +13,8 @@ export function net(O, G, waterAt, log = () => {}) {
 	for (const r of O.roads) {
 		const T = r.T, sv = T.service; if (T.highway === 'service' && /parking_aisle|driveway|drive-through|emergency_access/.test(sv || '') || T.indoor === 'yes') continue;
 		const link = /_link$/.test(T.highway), base = T.highway.replace('_link', ''), c = base === 'living_street' ? 6 : CLS.indexOf(base), one = T.oneway === 'yes' || T.oneway === '1' || T.junction === 'roundabout' || base === 'motorway' && T.oneway !== 'no' ? 1 : T.oneway === '-1' ? -1 : 0;
-		let lanes = parseInt(T.lanes) || r.lanes || 0; const told = lanes > 0; if (!lanes) lanes = link ? 1 : c >= 5 ? (one ? 1 : 2) : one ? LANES[c] : LANES[c] * 2; lanes = clamp(lanes, 1, 12); if (c >= 5 && !T.lanes && !one) lanes = c === 7 ? 1 : 2;
-		src.push({ refs: one < 0 ? [...r.refs].reverse() : r.refs, p: one < 0 ? r.p.reduceRight((o, _, i, a) => (i % 2 ? o : (o.push(a[i], a[i + 1]), o)), []) : r.p, c, link, one: one !== 0, lanes, told, keep: r.keep, br: !!T.bridge && T.bridge !== 'no', tu: !!T.tunnel && T.tunnel !== 'no', la: parseInt(T.layer) || 0, name: (T.bridge && T['bridge:name']) || (T.tunnel && T['tunnel:name']) || T.name || '', ref: T.ref || '' });
+		let lanes = parseInt(T.lanes) || (one && !link ? WIDE[T.name] : 0) || r.lanes || 0; const told = lanes > 0; if (!lanes) lanes = link ? 1 : c >= 5 ? (one ? 1 : 2) : one ? LANES[c] : LANES[c] * 2; lanes = clamp(lanes, 1, 12); if (c >= 5 && !T.lanes && !one) lanes = c === 7 ? 1 : 2;
+		src.push({ refs: one < 0 ? [...r.refs].reverse() : r.refs, p: one < 0 ? r.p.reduceRight((o, _, i, a) => (i % 2 ? o : (o.push(a[i], a[i + 1]), o)), []) : r.p, c, link, one: one !== 0, lanes, told, speed: parseInt(T.maxspeed) || 0, keep: r.keep, br: !!T.bridge && T.bridge !== 'no', tu: !!T.tunnel && T.tunnel !== 'no', la: parseInt(T.layer) || 0, name: (T.bridge && T['bridge:name']) || (T.tunnel && T['tunnel:name']) || T.name || '', ref: T.ref || '' });
 	}
 	for (const r of O.rails) { const T = r.T; if (r.k === 'platform' || T.tunnel === 'yes' || T.service === 'yard' || T.service === 'siding' || parseInt(T.layer) < 0) continue; src.push({ refs: r.refs, p: r.p, c: 8, link: false, one: false, lanes: 1, br: !!T.bridge && T.bridge !== 'no', tu: false, la: parseInt(T.layer) || 0, name: T.name || '', ref: T.ref || '' }); }
 	for (const s of src) { if (s.br && s.la <= 0) s.la = 1; if (s.tu && s.la >= 0) s.la = -1; if (s.refs.length * 2 !== s.p.length) s.bad = true; s.key = [s.c, s.link, s.one, s.lanes, s.told, s.br, s.tu, s.la, s.name].join('|'); }
