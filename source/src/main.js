@@ -126,7 +126,11 @@ import { createDevCar } from './devcar.js';
 import { whichCode, DEV_ID, SUPER_ID } from './codes.js';
 import * as DV from './drive.js';
 import * as WH from './wheelie.js';
-import { patchAt, relief } from './land.js';
+import { patchAt, relief, baseY } from './land.js';
+import * as LP from './leap.js';
+import { createSpeedFx } from './speedfx.js';
+import { createCombo } from './combo.js';
+import { createSpikes } from './spikes.js';
 import { createPurse, ENDLESS, deathLoss } from './purse.js';
 
 const $ = id => document.getElementById(id);
@@ -166,7 +170,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.17.1 「진짜 비명」';
+const GAME_VERSION = 'v4.18.0 「질주」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -331,9 +335,9 @@ for (let i = 0; i < 10; i++) { const l = new THREE.PointLight(0xffc886, 0, 26, 1
 const fxLight = new THREE.PointLight(0xffc070, 0, 14, 2); scene.add(fxLight);
 const flashLight = new THREE.PointLight(0xffc070, 0, 14, 2);
 const boomLight = new THREE.PointLight(0xff8a3a, 0, 45, 2);
-const sirenLight = new THREE.PointLight(0xff2020, 0, 30, 2);
+const sirenLight = new THREE.PointLight(0xff2020, 0, 30, 2), nosLight = new THREE.PointLight(0xff9a4a, 0, 12, 2);
 function resolveFxLight() {
-	const src = boomLight.intensity > 0 ? boomLight : flashLight.intensity > 0 ? flashLight : sirenLight.intensity > 0 ? sirenLight : null;
+	const src = boomLight.intensity > 0 ? boomLight : flashLight.intensity > 0 ? flashLight : nosLight.intensity > 0 ? nosLight : sirenLight.intensity > 0 ? sirenLight : null;
 	if (!src) { fxLight.intensity = 0; return; }
 	fxLight.position.copy(src.position); fxLight.color.copy(src.color); fxLight.intensity = src.intensity; fxLight.distance = src.distance;
 }
@@ -389,7 +393,7 @@ function setupPost() {
 	} else gtao = null;
 	if (uLight) composer.addPass(uLight);
 	if (q.bloom) { bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), ultra.on ? .30 : .22, ultra.on ? .75 : .55, ultra.on ? 1 : .95); composer.addPass(soundBloom(bloom)); } else bloom = null;
-	grade = new ShaderPass(ultra.on ? ultra.grade() : finalGrade()); composer.addPass(grade); // tone mapping + grade
+	grade = new ShaderPass(ultra.on ? ultra.grade() : finalGrade(isMobile || isLow())); composer.addPass(grade); // tone mapping + grade
 	// phones have tiny dense pixels: SMAA buys little there, skip it
 	if (q.smaa && !isMobile) { smaa = new SMAAPass(innerWidth * q.pr, innerHeight * q.pr); composer.addPass(smaa); } else smaa = null;
 	// shadows
@@ -473,7 +477,17 @@ function audioInit() {
 let sirenCar = null; // the closest police car with its siren on
 const sexes = new WeakMap(); // a person's voice matches the body they first showed
 const cabin = createCabin({ get isMobile() { return isMobile; } }); // wipers, raindrops on the windscreen, the lit dashboard and stitched seats (v2.36)
-const pipes = createPipes({ scene, get camera() { return camera; }, get tex() { return flashTex; }, get snd() { return snd; }, cars: () => cars, player: () => player }); // flames from the tailpipes of 칼새 and 솔개
+const pipes = createPipes({ scene, get camera() { return camera; }, get tex() { return flashTex; }, get snd() { return snd; }, cars: () => cars, player: () => player, remotes: () => online?.on ? online.remotes().map(r => r.car) : [],
+	lit: (p, k) => { if (p) { nosLight.position.copy(p); nosLight.intensity = 26 * k * (.8 + rand() * .4); } else nosLight.intensity = 0; } }); // flames from the tailpipes
+// ---------------------------------------------------------------- what speed feels like (speedfx.js), the combo (combo.js), spike strips (spikes.js)
+const speedFx = createSpeedFx({ S, camera, audio, host: $('hud'), ignite: () => { sfxNoise(.5, 'lowpass', 900, .6, .4); sfxTone(70, .3, 'sawtooth', .1); snd.pop(null, 1); } });
+const cine = (kind, t) => { if (player?.dead || slow.on || astra?.active() || uiOpen || modes?.live) return; if (speedFx.cine(kind, t)) sfxTone(kind === 'crash' ? 90 : 150, .5, 'sine', .1); };
+const combo = createCombo({ S, host: $('hud'), fmt, car: () => player?.car, time: () => game.time, whoosh: (s, p) => speedFx.whoosh(s, p), tick: n => sfxTone(520 * 2 ** (Math.min(n, 14) / 12), .09, 'triangle', .1),
+	lost: () => sfxTone(140, .35, 'sawtooth', .07), pay: (v, n) => { S.cash += v; did('combo', n); sfxTone(1040, .1, 'sine', .08); sfxTone(1560, .16, 'sine', .07); }, jumped: (t, m) => { did('jump', 1); if (m > (S.leapBest || 0)) { S.leapBest = m; if (m > 40) toast(`🏆 점프 신기록 · ${m}m`); } } });
+const spikes = createSpikes({ scene, ground: groundY, hit: c => { for (let i = 0; i < 3; i++) setTimeout(() => sfxNoise(.5, 'bandpass', 700 - i * 120, .8, .16), i * 70); game.shake = Math.max(game.shake || 0, .7); c.vel.multiplyScalar(.8); toast('💥 스파이크를 밟았어요 · 타이어가 터져서 잠시 느려져요'); combo.lose(); }, jumped: () => combo.extra(400, '스파이크 뛰어넘기!') });
+// jump ramps on open ground with room to land: [x, z, direction, length, width, height]
+LP.buildRamps([[420, 480, 6], [400, 1840, 6], [760, 1230, 4], [2260, 20, 0], [-18156, -11950, 5], [-6073, -12240, 1], [-10428, -12370, 7], [-6238, -10900, 0]].map(([x, z, q]) => [x, z, q * Math.PI / 4, 14, 6.4, 2.6]), { scene, relief, base: (x, z) => SE.onLevel(1e4, () => baseY(x, z)) });
+const slow = { on: false, gauge: 8 };
 const snd = createSound({
 	audio, S, camera, get cars() { return cars; }, get npcs() { return npcs; }, get game() { return game; }, get isMobile() { return isMobile; }, player: () => player, night: () => night.value, rain: () => weather.kind.rain, storm: () => disasters.sound(),
 	blocked: () => blockedNow,
@@ -912,8 +926,10 @@ class Car {
 	}
 	// the player's own hands on the wheel: tyres, weight and springs (drive.js)
 	handled(dt) {
-		const V = this.V, nl = V.nitro || 1, bad = this.health <= 0 ? .2 : 1, sf = carSurface(this.pos.x, this.pos.z), wet = this.wet || 1;
-		(V.bike ? DV.stepBike : DV.stepCar)(this, dt, { surface: sf, wet, hold: this.skillGrip || 1, maxS: V.speed * bad * (this.nosOn ? 1.1 + nl * .03 : 1), boost: this.nosOn ? 1.25 + nl * .1 : 1 });
+		const V = this.V, nl = nosOf(V) || 1, bad = this.health <= 0 ? .2 : 1, sf = carSurface(this.pos.x, this.pos.z), wet = this.wet || 1;
+		if (this.aloft) { LP.glide(this, dt, nosPush(this)); return; }
+		(V.bike ? DV.stepBike : DV.stepCar)(this, dt, { surface: sf, wet, hold: (this.skillGrip || 1) * (this.flat > 0 ? .62 : 1), maxS: V.speed * bad * (this.nosOn ? 1.1 + nl * .03 : 1) * (this.flat > 0 ? .5 : 1), boost: this.nosOn ? 1.25 + nl * .1 : 1 });
+		nosShove(this, dt);
 		this.pos.x += this.vel.x * dt; this.pos.z += this.vel.y * dt; this.lastVf = this.vf; this.rough = sf.rough;
 		marks.lay(this, sf.y, sf.mu < 1 ? 0 : this.slideNow * (wet < 1 ? .35 : 1), !(this.hand || this.spinNow > 0 || this.drift) || this.brk > .5, V.W * .11);
 	}
@@ -926,10 +942,10 @@ class Car {
 		if (d < 220 || this === player?.car) DV.suspend(this, dt, this.axS, this.latA, !this.air && (close || this === player?.car) ? groundY : null, Math.abs(vf) > .5 && close ? this.rough ?? .004 : 0);
 		fxi?.car(this, dt); // breakable things give way before the car is stopped
 		if (!(this === player?.car && ghost())) this.collideWorld();
-		const gy = groundY(this.pos.x, this.pos.z), off = gy > .01 ? -9 : SW.offshore(this.pos.x, this.pos.z, this.pos.y), s = surf(this.pos.x, this.pos.z), hill = off < -6 && (SE.inSeoul(this.pos.x, this.pos.z) || s === SURF.PATCH || s === SURF.BRIDGE || south(this.pos.x, this.pos.z) || relief.touches(this.pos.x - 3, this.pos.z - 3, this.pos.x + 3, this.pos.z + 3));
+		const gy = groundY(this.pos.x, this.pos.z), off = gy > .01 || this.aloft && this.pos.y > SW.WATER_Y + .3 ? -9 : SW.offshore(this.pos.x, this.pos.z, this.pos.y), s = surf(this.pos.x, this.pos.z), hill = off < -6 && (SE.inSeoul(this.pos.x, this.pos.z) || s === SURF.PATCH || s === SURF.BRIDGE || south(this.pos.x, this.pos.z) || relief.touches(this.pos.x - 3, this.pos.z - 3, this.pos.x + 3, this.pos.z + 3));
 		if (V.dev && devCar.lift(this, Math.max(gy, off >= -6 ? SW.WATER_Y : gy), dt)) { this.tilt = lerp(this.tilt || 0, 0, 1 - Math.exp(-6 * dt)); this.sync(dt); return; }
-		if (off >= -6) { if (V.dev || seaWalk() && (this === player?.car ? this.dry = true : this.dry)) glideCar(this, dt); else sinkCar(this, dt); } else this.pos.y = lerp(this.pos.y, gy, 1 - Math.exp(-(V.dev ? 90 : hill ? 30 : 15) * dt));
-		if (hill || this.tilt) { // lean with the hill, roll down it
+		if (off >= -6) { if (V.dev || seaWalk() && (this === player?.car ? this.dry = true : this.dry)) glideCar(this, dt); else sinkCar(this, dt); if (this.lift) { this.lift.vy = 0; this.aloft = this.air = false; } } else if (leaps(this)) leapCar(this, gy, dt, hill ? 30 : 15); else { this.aloft = false; this.pos.y = lerp(this.pos.y, this.air && !V.dev ? Math.max(gy, roofUnder(this)) : gy, 1 - Math.exp(-(V.dev ? 90 : hill ? 30 : 15) * dt)); }
+		if (this.aloft) LP.nose(this, dt); else if (hill || this.tilt) { // lean with the hill, roll down it
 			const w = this.fwd, L = this.V.wb / 2 + .2, dy = hill ? groundY(this.pos.x + w.x * L, this.pos.z + w.y * L) - groundY(this.pos.x - w.x * L, this.pos.z - w.y * L) : 0, k = clamp(Math.atan2(dy, 2 * L), -.7, .7);
 			this.tilt = lerp(this.tilt || 0, k, 1 - Math.exp(-12 * dt)); if (Math.abs(this.tilt) < .002 && !hill) this.tilt = 0;
 			if (Math.abs(this.tilt) > .03 && !this.parked && !(this.hand && Math.abs(vf) < 3) && this.driver) { const g = 7 * Math.sin(this.tilt) * dt; this.vel.x -= w.x * g; this.vel.y -= w.y * g; }
@@ -940,10 +956,11 @@ class Car {
 	}
 	// everybody else: the computer's drivers, the autopilot, e-scooters and bicycles, and the player with "easy" driving
 	simple(dt) {
+		if (this.aloft) { LP.glide(this, dt, nosPush(this)); return; }
 		const V = this.V, f = this.fwd, r = new THREE.Vector2(-f.y, f.x);
 		let vf = this.vel.dot(f), vr = this.vel.dot(r); const brake = (V.brake || 20) * (this.wet || 1);
-		const nl = this.V.nitro || 1, nos = (this.nosOn ? 1.25 + nl * .1 : 1) * (V.turbo ? DV.spool(this, dt, vf, V.speed) : 1);
-		const maxS = V.speed * (this.health <= 0 ? .2 : 1) * (this.nosOn ? 1.1 + nl * .03 : 1) * (this.sprint ? 1.4 : 1);
+		const nl = nosOf(this.V) || 1, nos = (this.nosOn ? 1.25 + nl * .1 : 1) * (V.turbo ? DV.spool(this, dt, vf, V.speed) : 1);
+		const maxS = V.speed * (this.health <= 0 ? .2 : 1) * (this.nosOn ? 1.1 + nl * .03 : 1) * (this.sprint ? 1.4 : 1) * (this.flat > 0 ? .5 : 1);
 		const th = this.throttle;
 		if (this.gear && !this.ap) {
 			// player car with a gear selector: throttle drives in the selected direction, brake only brakes
@@ -989,7 +1006,7 @@ class Car {
 		this.a -= yawRate * dt;
 		this.slip = slip;
 		const nf = this.fwd, nr = new THREE.Vector2(-nf.y, nf.x);
-		this.vel.set(nf.x * vf + nr.x * vr, nf.y * vf + nr.y * vr);
+		this.vel.set(nf.x * vf + nr.x * vr, nf.y * vf + nr.y * vr); this.vf = vf; nosShove(this, dt); vf = this.vf;
 		this.pos.x += this.vel.x * dt; this.pos.z += this.vel.y * dt;
 		// what the springs feel (drive.js)
 		this.axS = (vf - this.lastVf) / Math.max(dt, 1e-3); this.lastVf = vf; this.latA = yawRate * vf; this.yawV = 0; this.skid = this.gearN = undefined; this.rough = undefined;
@@ -1028,7 +1045,7 @@ class Car {
 		this.health = Math.max(0, this.health - v * 2.4 * (this.V.armorK || 1));
 		this.damage = 100 - this.health;
 		rescue.crashed(this, v);
-		if (this === player.car) { game.shake = Math.min(1, v / 20); if (!snd.crash(v)) sfxThud(Math.min(1, v / 18)); }
+		if (this === player.car) { if (v > 5) combo.lose(); if (v > 17) cine('crash'); game.shake = Math.min(1, v / 20); if (!snd.crash(v)) sfxThud(Math.min(1, v / 18)); }
 		else snd.crash(v, this.pos);
 		if (v > 8) for (let i = 0; i < 6; i++) spark(this.pos.clone().add(new V3(rand() - .5, .6, rand() - .5)), new V3(rand() - .5, rand(), rand() - .5).multiplyScalar(4), 0xffc070);
 	}
@@ -1060,6 +1077,34 @@ class Car {
 	}
 	remove() { if (this === player?.car) exitCar(true); scene.remove(this.obj); const i = cars.indexOf(this); if (i >= 0) cars.splice(i, 1); }
 }
+
+// ---------------------------------------------------------------- cars in the air (leap.js) and nitro
+const leaps = c => !c.V.dev && !c.taxi && (c === player?.car || c.police && c.ai?.mode === 'chase' || c.ai?.mode === 'racer');
+// the roof a flying car is about to come down on, or the one it stands on
+function roofUnder(c) { let y = -1e9; if (c.aloft || c.air) for (const s of solidsNear(c.pos.x, c.pos.z, .1)) { const t = s.h + CURB; if (s.kind === 'building' && !s.gable && t > y && c.pos.y > t - .6 && c.pos.x > s.x0 && c.pos.x < s.x1 && c.pos.z > s.z0 && c.pos.z < s.z1) y = t; } return y; }
+function leapCar(c, gy, dt, pull) {
+	const mine = c === player?.car, r = LP.onRamp(c.pos.x, c.pos.z);
+	if (r && !c.aloft && gy - c.pos.y > .5 && c.vel.x * r.S + c.vel.y * r.C < 0) { // into the high end of a ramp, or its side: that is a wall
+		const v = c.vel.length(); c.pos.x -= c.vel.x * dt * 1.5; c.pos.z -= c.vel.y * dt * 1.5; c.vel.multiplyScalar(-.2); c.vf *= -.2; if (v > 4) c.crash(v * .8, { x: c.pos.x + c.fwd.x * c.V.L / 2, z: c.pos.z + c.fwd.y * c.V.L / 2 }, { x: -c.fwd.x, z: -c.fwd.y }); return;
+	}
+	const roof = roofUnder(c), floor = Math.max(gy, roof), up = c.aloft, land = LP.step(c, dt, floor, groundY, pull); c.air = c.aloft || roof > gy + .6;
+	if (mine && c.aloft && !c.lift.told && c.lift.t > .1) { c.lift.told = true; const t = LP.ahead(c, groundY); c.lift.t0 = t; speedFx.leap(t); if (t > 1.5) cine('jump', t); }
+	if (!land) return;
+	if (c.sus) { c.sus.vy -= Math.min(3.2, land.hit * .3); c.sus.vp += clamp(c.tilt || 0, -.3, .3) * 2; }
+	c.vel.multiplyScalar(1 - Math.min(.22, Math.max(0, land.hit - 4) * .014)); if (c.V.light && land.hit > 13) { riders.hit(c, land.hit, null, { x: c.vel.x, y: c.vel.y }); return; }
+	const d = c.pos.distanceTo(camera.position), k = clamp(land.hit / 12, 0, 1); if (d > 90) return;
+	if (land.hit > 2) {
+		if (mine) { game.shake = Math.max(game.shake || 0, .15 + k * .75); speedFx.thump(k); } sfxThud(clamp(k * 1.1, .12, 1) * clamp(1 - d / 90, 0, 1));
+		for (let i = 0, n = 3 + k * 9 | 0; i < n; i++) { const a = rand() * 6.28, w = c.V.W * .6; smoke(c.pos.clone().add(new V3(Math.cos(a) * w, .15, Math.sin(a) * w * 1.6)), carSurface(c.pos.x, c.pos.z).mu < 1 ? 0xa08a66 : 0xb9b4aa, .9 + k * 1.3, 1 + k); }
+		if (land.hit > 7) for (let i = 0; i < 10; i++) spark(c.pos.clone().add(new V3((rand() - .5) * c.V.W, .12, (rand() - .5) * c.V.L)), new V3(c.vel.x * .6 + (rand() - .5) * 5, rand() * 2.5, c.vel.y * .6 + (rand() - .5) * 5), 0xffc070);
+	}
+	if (land.hit > 15 && !c.V.light) { c.health = Math.max(mine ? 5 : 0, c.health - (land.hit - 15) * 1.6 * (c.V.armorK || 1)); c.damage = 100 - c.health; } // the springs take a drop of ten metres
+	if (mine && land.t > .45) combo?.jump(land);
+}
+// every car with an engine has a little nitro; the one from the workshop burns longer and pushes harder
+const nosOf = V => V.nitro || (V.light || V.dev ? 0 : .5);
+const nosPush = c => !c.nosOn || c.V.dev || Math.abs(c.vf) > c.V.speed * (1.1 + nosOf(c.V) * .03) ? 0 : (2.6 + nosOf(c.V) * 1.3) * (1 + 2.4 * Math.max(0, 1 - (c.nosT || 0) / .5)); // hardest in the first half second
+function nosShove(c, dt) { if (!c.nosOn) { c.nosT = 0; return; } const p = nosPush(c) * dt, f = c.fwd; c.nosT = (c.nosT || 0) + dt; c.vel.x += f.x * p; c.vel.y += f.y * p; c.vf += p; }
 
 // road-graph AI
 const nodeXZ = (i, j) => new THREE.Vector2(RX[i], RZ[j]);
@@ -2233,7 +2278,7 @@ function updatePlayerCar(dt) {
 	} else if (c.slideNow > .55 && c.real && !c.V.bike) { if (rand() < dt * 14) smoke(c.pos.clone().add(new V3(-Math.sin(c.a) * c.V.L * .35, .25, -Math.cos(c.a) * c.V.L * .35)), CL.smokeOf(c), .9, 1); }
 	else if (c.real && c.rough > .01 && Math.abs(c.vf) > 9 && rand() < dt * 10) smoke(c.pos.clone().add(new V3(-Math.sin(c.a) * c.V.L * .45, .25, -Math.cos(c.a) * c.V.L * .45)), 0xa08a66, 1.3, 1.3); // dust
 	if (!c.drift && game.driftPts > 0) {
-		if (game.driftPts > 60) { const bonus = Math.round(game.driftPts); S.cash += bonus; did('drift', bonus); toast(`드리프트 ${Math.round(game.driftPts)}점 · 보너스 ${fmt(bonus)}`); }
+		if (game.driftPts > 60) { const bonus = Math.round(game.driftPts); did('drift', bonus); combo.drift(bonus); }
 		game.driftPts = 0;
 	}
 	if (isTouch) wheelUpdate(dt);
@@ -2248,12 +2293,14 @@ function updatePlayerCar(dt) {
 	}
 	c.wet = DV.wetFor(c.V, wetGrip());
 	// nitro: tank refills over ~12 s, burns in ~3 s
-	if (c.V.nitro) {
-		c.nos = Math.min(1, (c.nos ?? 1) + dt / 12);
-		c.nosOn = (keys.has('shift') || keys.has('n')) && c.throttle > 0 && c.gear === 'D' && c.nos > 0;
-		if (c.nosOn) { c.nos = Math.max(0, c.nos - dt / (2.5 + c.V.nitro * .7)); camState.shake = Math.max(camState.shake || 0, .25); }
+	if (nosOf(c.V)) {
+		const was = c.nosOn; c.nos = Math.min(1, (c.nos ?? 1) + dt / 12);
+		c.nosOn = (keys.has('shift') || keys.has('n')) && c.throttle > 0 && c.gear === 'D' && !(c.fuel <= 0) && c.nos > (was ? 0 : .12);
+		if (c.nosOn) { c.nos = Math.max(0, c.nos - dt / (2.5 + nosOf(c.V) * .7)); if (!was) speedFx.ignite(); }
+		if (!S.nosHint && c.vf > 12) { S.nosHint = 1; toast(isTouch ? '엑셀을 밟은 채 니트로 버튼을 누르면 확 튀어 나가요' : gamepad.drive ? '엑셀을 밟은 채 니트로를 켜면 확 튀어 나가요' : '엑셀을 밟은 채 SHIFT를 누르면 니트로가 터져요'); }
 	} else c.nosOn = false;
-	$('nosBtn') && ($('nosBtn').hidden = !c.V.nitro && c.V.light !== 'bicycle');
+	if (c.flat > 0) { c.flat -= dt; if (Math.abs(c.vf) > 4 && rand() < dt * 22) spark(c.pos.clone().add(new V3((rand() - .5) * c.V.W, .08, (rand() - .5) * c.V.wb)), new V3(-c.vel.x * .15 + (rand() - .5) * 3, 1 + rand() * 2, -c.vel.y * .15 + (rand() - .5) * 3), 0xffc070); if (c.flat <= 0) toast('타이어가 다시 부풀었어요'); }
+	$('nosBtn') && ($('nosBtn').hidden = !nosOf(c.V) && c.V.light !== 'bicycle');
 	if (c.blow) { const k = c.blow; c.blow = 0; blowOff(k); }
 	player.pos.copy(c.pos);
 	// drive-by: any gun can be fired out of the window towards the crosshair
@@ -2529,10 +2576,16 @@ function melee(w = MD.WEAPONS[0]) {
 		if (d.length() < w.range + c.V.W / 2 && d.normalize().dot(f) > .5) { c.health = Math.max(0, c.health - w.dmg * .15); sfxThud(.5); fxi.bat(c, player.pos, f, w.dmg); for (let i = 0; i < 3; i++) spark(player.pos.clone().add(new V3(0, 1, 0)).addScaledVector(f, 1), new V3(rand() - .5, rand(), rand() - .5).multiplyScalar(2), 0xffd080); return; }
 	}
 }
+// the last of several enemies falls: a moment of slow motion
+const isFoe = n => !!(n.mob && !n.mob.calm || n.hostile > 0 || n.cop && !n.cop.ems && game.wanted || n.gang && n.armed), felled = [];
+function lastFoe(n) {
+	if (!isFoe(n)) return; felled.push(game.time); while (felled.length && game.time - felled[0] > 40) felled.shift();
+	if (felled.length >= 3 && !npcs.some(o => o !== n && !o.dead && !o.down && isFoe(o) && o.pos.distanceTo(player.pos) < 80)) { felled.length = 0; cine('last'); }
+}
 function killNPC(n, mine = true) { // mine: the player did it
 	if (schools?.safe(n.pos)) { n.hp = 100; n.dead = false; n.fall = Math.min(n.fall || 0, 1); return; }
 	n.dead = true; n.deadT = 0; n.k = 0;
-	bloodPool(n);
+	bloodPool(n); if (mine) lastFoe(n);
 	if (n.mob || !mine) return;
 	rank.add('npc');
 	gangKill(n);
@@ -2976,8 +3029,9 @@ function updateCamera(dt) {
 	const shake = (game.shake || 0);
 	game.shake = Math.max(0, shake - dt * 2);
 	const sh = new V3((rand() - .5), (rand() - .5), (rand() - .5)).multiplyScalar(shake * .15);
-	const targetFov = S.fov * (p.aim > .5 && !p.car ? (mouse.right && weapon().zoom && !p.hands?.R ? weapon().zoom * (S.view === 'first' ? 1 : 1.6) : .78) : 1) * (veh() ? 1 + Math.min(veh().V.dev ? .4 : .12, Math.abs(veh().vf) / (veh().V.dev ? 600 : 300)) : astra.flying ? 1 + Math.min(.2, astra.speed / 430) + Math.min(.16, astra.speed / 9000) : 1);
-	camera.fov = lerp(camera.fov, targetFov, 1 - Math.exp(-10 * dt)); camera.updateProjectionMatrix();
+	if (veh() && !speedFx.off) sh.add(speedFx.jolt);
+	const cam0 = veh() && !veh().V.dev, targetFov = S.fov * (p.aim > .5 && !p.car ? (mouse.right && weapon().zoom && !p.hands?.R ? weapon().zoom * (S.view === 'first' ? 1 : 1.6) : .78) : 1) * (cam0 ? speedFx.off ? 1 : speedFx.fov() : veh() ? 1 + Math.min(.4, Math.abs(veh().vf) / 600) : astra.flying ? 1 + Math.min(.2, astra.speed / 430) + Math.min(.16, astra.speed / 9000) : 1);
+	camera.fov = lerp(camera.fov, Math.min(118, targetFov), 1 - Math.exp(-10 * dt)); camera.updateProjectionMatrix();
 
 	if (veh()) {
 		const c = veh(), u = c.obj.userData;
@@ -2991,8 +3045,8 @@ function updateCamera(dt) {
 			c.obj.visible = true;
 		} else {
 			camState.slide = lerp(camState.slide || 0, (c.real || c.V.dev) && c.vf > 3 ? clamp(c.slip, -.9, .9) * .55 : 0, 1 - Math.exp(-4 * dt)); // in a slide one looks where the car is going, not where it points
-			const yaw = c.a - camState.slide + camState.carYawOff + (c.vf < -1 ? Math.PI : 0);
-			const dist = c.V.bike ? 4.4 : c.V.L > 5.8 ? 8.6 : (c.V.model || c.type) === 'pickup' ? 7.6 : 6.6, height = c.V.bike ? 1.7 : c.V.H > 2.2 ? 2.7 : 2.1;
+			const yaw = c.a - camState.slide + camState.carYawOff + speedFx.turn() + (c.vf < -1 ? Math.PI : 0);
+			const dist = c.V.bike ? 4.4 : c.V.L > 5.8 ? 8.6 : (c.V.model || c.type) === 'pickup' ? 7.6 : 6.6, height = (c.V.bike ? 1.7 : c.V.H > 2.2 ? 2.7 : 2.1) - (c.V.dev ? 0 : speedFx.low()), lag = c.V.dev ? null : speedFx.lag(c.vel.length());
 			const pitch = clamp(p.camPitch, -.8, .6);
 			const piv = c.pos.clone().add(new V3(0, height * .7, 0));
 			const back = new V3(-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch) + .25, -Math.cos(yaw) * Math.cos(pitch)).normalize();
@@ -3000,10 +3054,11 @@ function updateCamera(dt) {
 			const d = ghost() ? dist : raySolids(piv, back, dist);
 			if (d < dist) want = piv.clone().addScaledVector(back, Math.max(1.2, d - .3));
 			if (c.V.dev && !camState.snap) { const v = Math.hypot(c.vel.x, c.vel.y), k = Math.max(0, 1 - 40 / Math.max(v, 1)) * dt; camState.pos.x += c.vel.x * k; camState.pos.z += c.vel.y * k; } // else it would be left far behind
+			if (lag !== null && !camState.snap && c.vel.length() > 9) { const v = c.vel.length(), k = Math.max(0, 1 - lag * 9 / v) * dt; camState.pos.x += c.vel.x * k; camState.pos.z += c.vel.y * k; if (c.aloft) camState.pos.y += c.lift.vy * .6 * dt; } // at speed it would fall far behind, and what is far away seems slow
 			if (camState.snap && camState.pos.distanceTo(want) > 30) camState.pos.copy(want); // a long way off: no flight across the empty sea
 			camState.pos.lerp(want, 1 - Math.exp(-(camState.snap ? 100 : 9) * dt)); camState.snap = false;
 			camera.position.copy(camState.pos).add(sh);
-			camera.lookAt(piv.clone().add(new V3(0, .4, 0)));
+			camera.lookAt(piv.clone().add(new V3(0, .4, 0))); if (!c.V.dev) camera.rotateZ(speedFx.roll(c));
 		}
 		return;
 	}
@@ -3530,6 +3585,7 @@ let clockShift = 0; // minutes from the time in Seoul, when somebody who plays a
 let shared = null; // the time and weather everybody online has in common (shared.js)
 const soloMinutes = () => seoulMinutes(shared ? shared.now() * 1000 : Date.now());
 const gameSpeed = () => shared?.on ? shared.speed() : S.timeSpeed ?? 1;
+let wxNow = null;
 function updateSky(dt) {
 	const min = dt * gameSpeed(); // pay, prices, hunger and jobs go by a minute per second, whatever the clock does
 	if (shared?.on) { S.clock = shared.clock(); S.day = shared.day(); clockShift = 0; } // everybody has the same time
@@ -3546,7 +3602,7 @@ function updateSky(dt) {
 	const ld = el > -.02 ? sunDir : dim;
 	const warm = clamp(el * 3, 0, 1);
 	sun.color.setRGB(1, lerp(.62, .96, warm), lerp(.38, .9, warm));
-	const wx = weather.update(dt); SWAY.air.wind.set(.85, 0, .5).multiplyScalar(1.8 + 9 * (wx.wind || 0)); // hair and clothes (sway.js)
+	const wx = wxNow = weather.update(dt); SWAY.air.wind.set(.85, 0, .5).multiplyScalar(1.8 + 9 * (wx.wind || 0)); // hair and clothes (sway.js)
 	if (player) disasters.update(dt);
 	if ((moonT -= dt) < 0) { moonT = 60; moonNow = moonPhase(); } // the real moon of today: brighter nights at full moon
 	sun.intensity = (el > -.02 ? 3.6 * clamp(el * 6, 0, 1) : .35 * (.5 + .5 * moonNow.k * moonUp)) * wx.sun ;
@@ -3583,7 +3639,6 @@ function updateSky(dt) {
 		water.material.uniforms.waterColor.value.setRGB(lerp(.04, .01, night.value), lerp(.2, .04, night.value), lerp(.26, .07, night.value));
 	}
 	ultra?.update(dt, { S, sunDir, moonDir, moon: moonNow, ld, night: night.value, wx, flash: weather.st.flash, bolt: weather.st.bolt || 0, drops: weather.st.drops, wind: weather.st.wind, snow: weather.st.snow, power: disasters.power, inside: !!game.inside || !!halls?.now, aim: mouse.right && !player?.car && !uiOpen, space: SP.inSpace(camera.position.x) });
-	guarded('pipes', () => pipes.update(dt));
 	guarded('cabin', () => cabin.update(dt, { cars, player, camera, rain: game.inside || halls?.now ? 0 : weather.kind.rain || 0, night: night.value, fog: scene.fog.color, time: game.time, rpm: snd.rpm(), gear: snd.gear(), station: snd.station(), clock: phoneClock(), fuel: player?.car && !player.car.V.light ? carFuel(player.car) / tankSize(player.car) : 1 }));
 	if (gtao && ultra?.on) gtao.blendIntensity = ultra.bounce ? .55 : .9;
 	// environment map regeneration when the sun moved noticeably
@@ -3802,7 +3857,7 @@ function updateHUD(dt) {
 	$('escapeBar').hidden = !game.wanted; $('escape').style.width = game.escape * 100 + '%';
 	$('loc').textContent = game.inside ? game.inside.name : districtName(player.pos.x, player.pos.z);
 	$('speedo').hidden = !veh(); if (veh()) { const k = String(headlights.state(veh(), true)); if ($('lampHud').dataset.lamp !== k) $('lampHud').dataset.lamp = $('lampBtn').dataset.lamp = k; } $('controls').hidden = !!veh() || !!game.ride || tut.on || !!game.inside;
-	if (player.car) { $('kmh').textContent = Math.round(Math.abs(player.car.vf) * 3.6); $('gearHud').textContent = player.car.ap || player.car.taxi ? 'A' : (player.car.gear || 'D'); $('carname').textContent = player.car.V.name + (player.car.health < 40 ? ' · 엔진 손상' : '') + (player.car.V.nitro ? ` · 니트로 ${Math.round((player.car.nos ?? 1) * 100)}%` : '') + (player.car.V.turbo ? ` · 부스트 ${'▮'.repeat(Math.round((player.car.psi || 0) * 5)).padEnd(5, '▯')}` : '') + (player.car.V.light ? (player.car.V.light === 'bicycle' && !isTouch ? ' · SHIFT 전력 질주' : '') : ` · 연료 ${Math.round(carFuel(player.car) / tankSize(player.car) * 100)}%`) + (snd.station() ? ` · 📻 ${snd.station()}` : ''); }
+	if (player.car) { $('kmh').textContent = Math.round(Math.abs(player.car.vf) * 3.6); $('gearHud').textContent = player.car.ap || player.car.taxi ? 'A' : (player.car.gear || 'D'); $('carname').textContent = player.car.V.name + (player.car.health < 40 ? ' · 엔진 손상' : '') + (nosOf(player.car.V) ? ` · 니트로 ${Math.round((player.car.nos ?? 1) * 100)}%` : '') + (player.car.V.turbo ? ` · 부스트 ${'▮'.repeat(Math.round((player.car.psi || 0) * 5)).padEnd(5, '▯')}` : '') + (player.car.V.light ? (player.car.V.light === 'bicycle' && !isTouch ? ' · SHIFT 전력 질주' : '') : ` · 연료 ${Math.round(carFuel(player.car) / tankSize(player.car) * 100)}%`) + (snd.station() ? ` · 📻 ${snd.station()}` : ''); }
 	const scoped = S.view === 'first' && mouse.right && weapon().scope && !veh() && !game.ride && !player.hands?.R;
 	if (pool.cab) { $('kmh').textContent = Math.round(Math.abs(pool.cab.vf) * 3.6); $('gearHud').textContent = '👥'; $('carname').textContent = `${pool.cab.V.name} · 운전 ${pool.host?.name || ''}`; }
 	const showCross = (veh() ? !isMelee(weapon()) : true) && (S.view === 'third' || isMelee(weapon()) || !mouse.right || !!veh());
@@ -4073,12 +4128,18 @@ function updateHeli(dt) {
 	u.rotor.rotation.y += dt * 40; u.tr.rotation.x += dt * 60;
 	u.beam.visible = night.value > .3;
 	if (!want) h.leave = true;
-	const tgt = h.leave ? new V3(h.pos.x + (h.pos.x - player.pos.x), 80, h.pos.z + (h.pos.z - player.pos.z)) : (() => { h.ang += dt * .35; const at = game.trail || player.pos; return new V3(at.x + Math.cos(h.ang) * 32, 34, at.z + Math.sin(h.ang) * 32); })();
+	const tgt = h.leave ? new V3(h.pos.x + (h.pos.x - player.pos.x), 80, h.pos.z + (h.pos.z - player.pos.z)) : (() => { h.ang += dt * .35; const at = game.trail || player.pos; const pc = !game.trail && player.car, k = pc ? 1.1 : 0, gy = Math.max(0, groundY(at.x, at.z)); return new V3(at.x + Math.cos(h.ang) * 30 + (pc ? pc.vel.x * k : 0), gy + (pc && pc.vel.length() > 25 ? 24 : 34), at.z + Math.sin(h.ang) * 30 + (pc ? pc.vel.y * k : 0)); })(); // it flies ahead of a fast car
 	const d = tgt.clone().sub(h.pos), dl = d.length();
-	h.pos.addScaledVector(d.normalize(), Math.min(dl, 38 * dt));
+	h.pos.addScaledVector(d.normalize(), Math.min(dl, (player.car && !h.leave ? 38 + Math.min(34, player.car.vel.length() * .6) : 38) * dt));
 	m.position.copy(h.pos);
 	const look = player.pos.clone().sub(h.pos); m.rotation.set(-.08, Math.atan2(look.x, look.z), Math.sin(game.time) * .05);
-	if (h.leave && h.pos.distanceTo(player.pos) > 300) { scene.remove(m); h.dead = true; game.heli = null; return false; }
+	{ // the searchlight holds on to whoever it is after
+		const aim = game.trail || player.pos; h.spot ||= new V3(aim.x, 0, aim.z); h.spot.lerp(new V3(aim.x, 0, aim.z), 1 - Math.exp(-3.5 * dt)); h.spot.y = groundY(h.spot.x, h.spot.z);
+		if (!u.pool) { u.pool = new THREE.Mesh(new THREE.CircleGeometry(1, 32), new THREE.MeshBasicMaterial({ map: smokeTex, color: 0xfff2cc, transparent: true, opacity: .55, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4 })); u.pool.rotation.x = -Math.PI / 2; u.pool.userData.skip = true; scene.add(u.pool); }
+		u.pool.visible = u.beam.visible && !h.leave; u.pool.position.copy(h.spot).setY(h.spot.y + .2); u.pool.scale.setScalar(9);
+		if (u.beam.visible) { m.updateMatrixWorld(); const to = m.worldToLocal(h.spot.clone()).sub(u.beam.position), l = to.length(); u.beam.scale.set(1, l / 40, 1); u.beam.quaternion.setFromUnitVectors(new V3(0, -1, 0), to.divideScalar(l)); }
+	}
+	if (h.leave && h.pos.distanceTo(player.pos) > 300) { if (u.pool) scene.remove(u.pool); scene.remove(m); h.dead = true; game.heli = null; return false; }
 	// can it see you? (a roof between you and it hides you)
 	const toP = player.pos.clone().add(new V3(0, 1, 0)).sub(h.pos), dist = toP.length();
 	const seen = !h.leave && dist < 120 && raySolids(h.pos, toP.normalize(), dist) >= dist - 1.5 && !game.hiding;
@@ -4089,11 +4150,22 @@ function updateHeli(dt) {
 	}
 	if (h.hp <= 0) {
 		for (let i = 0; i < 14; i++) fireBlob(h.pos.clone().add(new V3((rand() - .5) * 3, (rand() - .5) * 2, (rand() - .5) * 3)), 3 + rand() * 3, .8, new V3((rand() - .5) * 4, 2, (rand() - .5) * 4), 0xff8a2a);
-		sfxBoom(1); scene.remove(m); h.dead = true; game.heli = null; game.heliNext = game.time + 35; addWanted(1, 'heli'); toast('🚁 헬기 격추!'); return false;
+		sfxBoom(1); if (u.pool) scene.remove(u.pool); scene.remove(m); h.dead = true; game.heli = null; game.heliNext = game.time + 35; addWanted(1, 'heli'); toast('🚁 헬기 격추!'); return false;
 	}
 	return seen;
 }
+// a strip of spikes across the street somebody is driving along, far enough ahead to be seen: jump over it, or go round it
+function laySpikes(far) {
+	const c = player.car; if (!c || c.vel.length() < 12) return false; const v = c.vel.length(), dx = c.vel.x / v, dz = c.vel.y / v;
+	for (const d of [far, far * .8]) {
+		const x = c.pos.x + dx * d, z = c.pos.z + dz * d; if (surf(x, z) !== SURF.ROAD || LP.onRamp(x, z, 6)) continue; let half = 0; const on = (s, w) => surf(x - dz * s * w, z + dx * s * w) === SURF.ROAD, y0 = groundY(x, z);
+		let a = 0, b = 0; while (a < 9 && on(1, a + .5)) a += .5; while (b < 9 && on(-1, b + .5)) b += .5; half = (a + b) / 2; if (half < 2 || half > 8.9 || Math.abs(groundY(x - dz * a, z + dx * a) - y0) > 1) continue; const m = (a - b) / 2;
+		spikes.lay(x - dz * m, z + dx * m, dx, dz, half * .82); return true;
+	}
+	return false;
+}
 function updateRoadblocks() {
+	if (game.wanted >= 4 && player.car && !game.story && game.time > (game.spikeNext || 0) && game.time > (game.dispatchAt || 0) + 15) { if (laySpikes(clamp(player.car.vel.length() * 2.6, 60, 130))) { game.spikeNext = game.time + 40 - game.wanted * 3; toast('⚠️ 전방에 스파이크! 피하거나 뛰어넘으세요'); } else game.spikeNext = game.time + 2; }
 	if (game.wanted < 3 || game.time < (game.blockNext || 0) || game.time < (game.dispatchAt || 0) + 20) return;
 	game.blockNext = game.time + 45 - game.wanted * 4;
 	const v = player.car ? player.car.fwd : new THREE.Vector2(Math.sin(player.yaw), Math.cos(player.yaw));
@@ -4103,6 +4175,7 @@ function updateRoadblocks() {
 	const up = cars.filter(c => c.block); if (up.length >= (isMobile ? 4 : 6) || up.some(c => Math.hypot(c.pos.x - N.x, c.pos.z - N.y) < 25)) return; // already blocked, or enough of them around
 	const horiz = Math.abs(v.x) > Math.abs(v.y);
 	for (const k of [-1, 1]) { const c = new Car('police', MD.VEHICLES.police.color, N.x + (horiz ? 0 : k * 2.6), N.y + (horiz ? k * 2.6 : 0), horiz ? 0 : Math.PI / 2, { ai: { mode: 'idle' }, driver: 'npc' }); c.siren = true; c.block = true; }
+	{ const dx = horiz ? Math.sign(v.x) : 0, dz = horiz ? 0 : Math.sign(v.y); if (!game.story && surf(N.x - dx * 16, N.y - dz * 16) === SURF.ROAD) spikes.lay(N.x - dx * 16, N.y - dz * 16, dx, dz, 3.4); }
 	toast('🚧 전방에 경찰 바리케이드!');
 }
 // hiding spots: your own houses/garages and the default home. F to hide while police can't see you.
@@ -4273,6 +4346,8 @@ function applySteerMode() {
 	const v = S.steerMode === 'arrows' ? 'arrows' : 'wheel';
 	document.body.classList.toggle('arrows', v === 'arrows'); $('steerSel').value = v; wheel.ang = 0; wheel.id = null;
 }
+$('speedSel').onchange = e => { S.speedFx = e.target.value; save(); }; $('speedSel').value = S.speedFx || (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'soft' : 'on');
+$('filmSel').onchange = e => { S.film = e.target.value; save(); }; $('filmSel').value = S.film || 'on';
 $('driveSel').onchange = e => { S.driveFeel = e.target.value; save(); };
 $('driveSel').value = S.driveFeel === 'easy' ? 'easy' : 'real';
 $('steerSel').onchange = e => { S.steerMode = e.target.value; applySteerMode(); if (tut.on) stepText(); save(); };
@@ -4934,7 +5009,6 @@ function warmShaders() {
 	return new Promise(res => { const poll = () => waiting.every(p => !p.program || p.isReady()) ? res() : setTimeout(poll, 30); poll(); });
 }
 // slow motion (Z / 슬로우 in the phone): world runs at 30% for up to 8 s, gauge refills; offline only
-const slow = { on: false, gauge: 8 };
 function slowMo(dt) {
 	if (astra?.active()) { slow.on = false; return dt * astra.slowTo() * (S.admin ? (S.devSpeed || 1) : 1); } // the suit has its own
 	if (pressed.has('z')) {
@@ -4948,7 +5022,7 @@ function slowMo(dt) {
 	if (grade) grade.uniforms.hurt.value = Math.max(grade.uniforms.hurt.value, slow.on ? .18 : 0);
 	const dev = S.admin ? (S.devSpeed || 1) : 1;
 	if (S.admin && S.devSlowInf && slow.on) slow.gauge = 8;
-	return (slow.on ? dt * .3 : dt) * dev;
+	return (slow.on ? dt * .3 : dt) * dev * speedFx.time(dt, !!window.eungaeOnline?.on);
 }
 // a part of the game that throws is skipped for this frame only; unguarded, the same error would come back every frame and
 // stop the rest of the frame, which looks like a frozen game
@@ -5032,8 +5106,10 @@ function step(dt) {
 	living.update(dt); continent?.update(player.pos); guarded('seoul', () => seoul?.update(player.pos, dt)); guarded('halls', () => { if (!halls) return; stations?.update(dt); halls.update(dt, performance.timeOrigin / 1000 % 86400 + performance.now() / 1000); if (halls.now) weather.hideAir(); }); world.regions.update(performance.timeOrigin / 1000 % 86400 + performance.now() / 1000, dt, camera.position);
 	guarded('schools', () => { schools.tick(dt); raids?.tick(dt); if (campus) campus.tick(dt); else openCampus(); }); updatePolice(dt); guarded('rescue', () => { rescue.update(dt); for (const n of npcs) if (n.bed) rescue.onBed(n); });
 	for (const tg of world.targets) if (tg.reset > 0) { tg.reset -= dt; if (tg.reset <= 0) { tg.hp = 3; setTarget(tg, true); } }
+	guarded('pipes', () => pipes.update(dt)); // once the cars have moved: the flames stay at the pipes
 	guarded('effects', () => updateEffects(dt));
 	fxi.recoil.update(dt);
+	guarded('speed', () => { const c = player.car; speedFx.update(dt, veh(), !!game.inside); if (c && !player.dead) combo.passes(c, cars); combo.update(dt, player.dead ? null : c); spikes.update(dt, c); LP.showRamps(camera.position, (VIEW_DIST[S.quality] || 400) * 1.2); });
 	if (!pool.cab) { updateCamera(dt); disasters.camera(); trips?.cannon.look(); } // else once the driver has moved: online.moved
 	if (!veh() && !game.ride && !game.drone) fxi.recoil.camera();
 	updateViewModel(dt);
@@ -5138,6 +5214,7 @@ function render(dt) {
 	grade.uniforms.time.value = game.time; grade.uniforms.toneMappingExposure.value = renderer.toneMappingExposure; grade.uniforms.px?.value.set(1 / renderer.domElement.width, 1 / renderer.domElement.height);
 	renderer.info.autoReset = false; renderer.info.reset();
 	const away = stations?.here() ? [...cars.map(c => c.obj), ...npcs.filter(n => !SE.below(n.pos.x, n.pos.z, n.pos.y)).map(n => n.model)].filter(o => o.visible) : null; if (away) for (const o of away) o.visible = false; // who is up in the street
+	guarded('rush', () => speedFx.draw(grade.uniforms, dt, player && !game.inside && !photo.active ? veh() : null, !!ultra?.on, { night: night.value, el: sunDir.y, grey: game.inside || halls?.now ? 0 : wxNow?.grey ?? 0, bloom }));
 	composer.render(dt);
 	if (away) for (const o of away) o.visible = true;
 	scene.matrixWorldAutoUpdate = true;
