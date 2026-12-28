@@ -8,6 +8,7 @@ import { canvasTexture } from './tex.js';
 import { did } from './daily.js';
 import * as MD from './models.js';
 import * as AS from './assets.js';
+import { berth } from './railstations.js';
 import RAIL from './railway.json';
 
 const PI = Math.PI, V3 = THREE.Vector3, BX = (w, h, d) => new THREE.BoxGeometry(w, h, d), clamp = (v, a, b) => v < a ? a : v > b ? b : v, wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -15,7 +16,7 @@ const STEP = 10, CAR = 20.2, CARS = 8, HALF = CAR * CARS / 2, BOGIE = 7, FLOOR =
 const VMAX = 50, ACC = .85, STOP = 34, EVERY = 200, FARE = 8; // m/s, m/s2, seconds at a station and between two trains
 const KIND = { south: { name: '응애고속 ETX', body: 0xf4f6f8, band: 0x1b4f9c, low: 0x2a3442, to: { down: '대전·부산', up: '행신' }, off: 0 }, east: { name: 'ETX-까꿍', body: 0x16324f, band: 0x35b8a6, low: 0x0e1c2c, to: { down: '원주·강릉', up: '행신' }, off: 75 } };
 export const MEET = { south: 14, east: 110, off: 72 }; // seconds out of sight before the way back, and how long the second line runs after the first
-const now = () => (performance.timeOrigin + performance.now()) / 1000;
+let skew = 0; const now = () => (performance.timeOrigin + performance.now()) / 1000 + skew; // skew: only for trying things out
 
 // ---------------------------------------------------------------- the tracks
 export function readTrack(q, stops) {
@@ -29,6 +30,7 @@ export function readTrack(q, stops) {
 	{ const lo = Y.slice(), hi = Y.slice(), R = 3; for (let i = 0; i <= n; i++) for (let k = Math.max(0, i - R); k <= Math.min(n, i + R); k++) lo[i] = Math.min(lo[i], Y[k]); for (let i = 0; i <= n; i++) { hi[i] = -1e9; for (let k = Math.max(0, i - R); k <= Math.min(n, i + R); k++) hi[i] = Math.max(hi[i], lo[k]); } for (let i = 1; i < n; i++) if (Y[i] - hi[i] > 1.6) Y[i] = hi[i]; } // a hump of a few metres belongs to a line that crosses at a flat angle
 	for (let i = 1; i < n; i++) if (dark[i] && !dark[i - 1]) { let j = i; while (j < n && dark[j]) j++; const a = Y[i - 1], b = Y[j]; for (let k = i; k < j; k++) Y[k] = a + (b - a) * (k - i + 1) / (j - i + 1); i = j; }
 	const T = { X: X1, Z: Z1, Y, dark, n, i0, i1, len: n * STEP }; T.stops = stops.map(name => { const s = RAIL.stations[name]; let b = 0, bd = 1e9; for (let i = 0; i < n; i++) { const dx = X1[i + 1] - X1[i], dz = Z1[i + 1] - Z1[i], t = clamp(((s.x - X1[i]) * dx + (s.z - Z1[i]) * dz) / (dx * dx + dz * dz || 1), 0, 1), d = Math.hypot(X1[i] + dx * t - s.x, Z1[i] + dz * t - s.z); if (d < bd) { bd = d; b = (i + t) * STEP; } } return { name, s: b }; }).sort((a, b) => a.s - b.s);
+	for (const q of T.stops) { const h = SE.halls.find(h => h.kind === 'railway' && h.st === q.name); if (!h) continue; const o = spot(T, q.s, {}), u0 = berth(h.rail, h.ox, SE.toHall(h, o.x, o.z)[0]); for (let i = 0; i <= n; i++) { const d = Math.abs(i * STEP - q.s); if (d < 270) { const t = clamp((270 - d) / 150, 0, 1), k = t * t * (3 - 2 * t), [, v] = SE.toHall(h, X1[i], Z1[i]), [x, z] = SE.fromHall(h, u0, v); Y[i] += (h.y - .12 - Y[i]) * k; X1[i] += (x - X1[i]) * k; Z1[i] += (z - Z1[i]) * k; } } } // level and straight along the platforms
 	// a mouth of concrete at both ends, where the trains come from and go to
 	for (let i = 0; i <= n; i++) if (i < i0 + 6 || i > i1 - 6) dark[i] = 2; T.s0 = i0 * STEP; T.s1 = i1 * STEP; return T;
 }
@@ -80,7 +82,7 @@ const lights = () => painted([-1, 1].flatMap(s => [[BX(.34, .13, .5), 0xfff4da, 
 const ROWS = Array.from({ length: 13 }, (_, i) => -6.1 + i * 1.02), SEATX = [.56, 1.02];
 function inside(K) { // floor, ceiling, seats two and two, racks
 	const o = [[BX(IN * 2 + .2, .06, L2 * 2), 0x6c7178, [0, FLOOR - .03, 0]], [BX(.62, .012, 13.4), 0x3c5a86, [0, FLOOR + .006, 0]], [BX(IN * 2, .06, L2 * 2), 0xf0f1f2, [0, FLOOR + CEIL + .03, 0]]];
-	for (const s of [-1, 1]) { o.push([BX(.5, .05, 13.2), 0xc8ccd0, [s * 1.12, 2.86, 0]], [BX(.03, .1, 13.2), 0x9aa0a6, [s * .87, 2.9, 0]], [BX(.06, .74, 13.6), 0xe4e6e8, [s * 1.4, 1.36, 0]], [BX(.04, .5, 13.6), 0xeceeef, [s * 1.4, 2.72, 0]]); for (const z of [-6.8, 6.8]) o.push([BX(.98, CEIL, .06), 0xdfe2e5, [s * .86, FLOOR + CEIL / 2, z]]); for (const z of ROWS) { for (const x of SEATX) o.push([BX(.42, .12, .46), K.band === 0x35b8a6 ? 0x2a6a70 : 0x31517f, [s * x, FLOOR + .42, z]], [BX(.42, .72, .1), K.band === 0x35b8a6 ? 0x2a6a70 : 0x31517f, [s * x, FLOOR + .82, z - .26], [-.16, 0, 0]], [BX(.3, .16, .07), 0xf2f2ee, [s * x, FLOOR + 1.12, z - .28], [-.16, 0, 0]]); o.push([BX(.9, .32, .3), 0x3a3f46, [s * .79, FLOOR + .2, z]], [BX(.05, .06, .4), 0x24282e, [s * .33, FLOOR + .62, z]]); } } return painted(o);
+	for (const s of [-1, 1]) { o.push([BX(.5, .05, 13.2), 0xc8ccd0, [s * 1.12, 2.86, 0]], [BX(.03, .1, 13.2), 0x9aa0a6, [s * .87, 2.9, 0]], [BX(.06, .74, 13.6), 0xe4e6e8, [s * 1.4, 1.36, 0]], [BX(.04, .5, 13.6), 0xeceeef, [s * 1.4, 2.72, 0]], [BX(.03, .42, L2 * 2), 0xeceeef, [s * 1.27, 3.12, 0], [0, 0, s * .51]]); for (const z of [-1, 1]) for (const [a, b] of [[6.8, DOOR - DW], [DOOR + DW, L2]]) o.push([BX(.05, .74, b - a), 0xe4e6e8, [s * 1.4, 1.36, z * (a + b) / 2]], [BX(.04, .5, b - a), 0xeceeef, [s * 1.4, 2.72, z * (a + b) / 2]]); for (const z of [-6.8, 6.8]) o.push([BX(.98, CEIL, .06), 0xdfe2e5, [s * .86, FLOOR + CEIL / 2, z]]); for (const z of ROWS) { for (const x of SEATX) o.push([BX(.42, .12, .46), K.band === 0x35b8a6 ? 0x2a6a70 : 0x31517f, [s * x, FLOOR + .42, z]], [BX(.42, .72, .1), K.band === 0x35b8a6 ? 0x2a6a70 : 0x31517f, [s * x, FLOOR + .82, z - .26], [-.16, 0, 0]], [BX(.3, .16, .07), 0xf2f2ee, [s * x, FLOOR + 1.12, z - .28], [-.16, 0, 0]]); o.push([BX(.9, .32, .3), 0x3a3f46, [s * .79, FLOOR + .2, z]], [BX(.05, .06, .4), 0x24282e, [s * .33, FLOOR + .62, z]]); } } return painted(o);
 }
 const strips = () => painted([-1, 1].map(s => [BX(.16, .03, L2 * 2 - 1), 0xfffaf0, [s * .5, FLOOR + CEIL - .01, 0]]));
 const leaf = K => painted([[BX(.05, 2.3, DW * 2), K.body, [0, FLOOR + 1.17, 0]], [BX(.07, .8, .6), 0x10161c, [0, FLOOR + 1.45, 0]], [BX(.06, .24, DW * 2), K.band, [0, FLOOR + .2, 0]]]);
@@ -117,7 +119,7 @@ export function createTrains({ scene, S, game, isMobile, player, camState, cars,
 	const mat = (c, out, turn = 1) => out.compose(c.p, q4.setFromEuler(eu.set(c.pitch * turn, c.yaw + (turn < 0 ? PI : 0), 0)), ONE);
 	const local = (c, x, z) => { const dx = x - c.p.x, dz = z - c.p.z; return [dx * c.c - dz * c.s, dx * c.s + dz * c.c]; }, world = (c, u, v) => [c.p.x + u * c.c + v * c.s, c.p.z - u * c.s + v * c.c], slope = (c, v) => c.p.y - Math.tan(c.pitch) * v;
 	// which side has a platform here (index 0: x < 0, 1: x > 0)
-	const sideOf = t => { const at = t.o.at; if (!at.side) at.side = {}; return at.side[t.dir + t.l.k] ||= [-1, 1].map(s => { const c = t.cars[3], [x, z] = world(c, s * 2.6, 0); SE.forget(); return SE.groundAt(x, z, c.p.y + 1) > c.p.y + .3; }); };
+	const sideOf = t => { const at = t.o.at; if (!at.side) at.side = {}; return at.side[t.dir + t.l.k] ||= [-1, 1].map(s => { const c = t.cars[3], [x, z] = world(c, s * 2.1, 0); SE.forget(); return SE.groundAt(x, z, c.p.y + 1) > c.p.y + .3; }); };
 
 	// ---- the player and the train
 	const people = []; let quiet = 0; const veil = document.createElement('div'); veil.style.cssText = 'position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .6s;z-index:3'; document.body.append(veil);
@@ -139,8 +141,8 @@ export function createTrains({ scene, S, game, isMobile, player, camState, cars,
 		const r = ride, at = () => { const c = r.t.cars[r.k], [x, z] = world(c, q.u, q.v); return [x, slope(c, q.v) + FLOOR + .42, z, c.yaw]; }; r.sit = q; r.u = q.u; r.v = q.v;
 		game.seat = { t: 0, on: false, r: { train: r.t, name: r.t.l.name, x: 0, z: 0, price: 0, air: false, cam: 2.2, secs: 1e7, seat: at, exit() { r.sit = null; r.u = Math.sign(q.u) * .28; r.v = q.v + .25; game.seat = null; const [x, z] = world(r.t.cars[r.k], r.u, r.v), p = player(); p.pos.x = x; p.pos.z = z; return true; }, hint: () => hint('<kbd>F</kbd> 일어나기') } };
 	}
-	const hint = more => { const { t } = ride, o = t.o, l = t.l, name = `🚄 ${l.name} · ${l.to[t.dir]} 방면`; if (t.hid) return `${name} · 서울로 돌아가는 중`; if (o.at) return `${name} · ${o.at.name}역 · ${Math.max(1, Math.ceil(o.left - 4))}초 뒤 출발 · ${more}`; return `${name} · ${o.next ? '다음 역 ' + o.next.name : '곧 서울을 벗어나요. 타고 있으면 돌아와요'} · ${Math.round(o.v * 3.6)}km/h · ${more}`; };
-	function prompt() { if (!ride || game.seat) return ''; const q = seat(); if (q && pressed.has('f')) { pressed.delete('f'); sit(q); return ''; } return hint(q ? '<kbd>F</kbd> 앉기' : ride.t.o.at ? '문으로 걸어서 내리기' : '안에서 걸어 다닐 수 있어요'); }
+	const hint = more => { const { t } = ride, o = t.o, l = t.l, name = `🚄 ${l.name} · ${l.to[t.dir]} 방면`; if (t.hid) return `${name} · 서울로 돌아가는 중`; if (o.at) return `${name} · ${o.at.name}역 · ${Math.max(1, Math.ceil(o.left - 4))}초 뒤 출발 · ${more}`; return `${name} · ${o.next ? '다음 역 ' + o.next.name : '서울을 벗어났다가 돌아와요'} · ${Math.round(o.v * 3.6)}km/h${more ? ' · ' + more : ''}`; };
+	function prompt() { if (!ride || game.seat) return ''; const q = seat(); if (q && pressed.has('f')) { pressed.delete('f'); sit(q); return ''; } return hint(q ? '<kbd>F</kbd> 앉기' : ride.t.o.at ? '문으로 걸어서 내리기' : ''); }
 	// the third person's camera stays in the coach
 	function ray(o, d, far) { const c = ride.t.cars[ride.k], [u, v] = local(c, o.x, o.z), y = o.y - slope(c, v), du = d.x * c.c - d.z * c.s, dv = d.x * c.s + d.z * c.c; let t = far; const cut = (p, q, lo, hi) => { if (q > 1e-4) t = Math.min(t, (hi - p) / q); else if (q < -1e-4) t = Math.min(t, (lo - p) / q); }; cut(u, du, -IN, IN); cut(y, d.y, FLOOR + .1, FLOOR + CEIL); cut(v, dv, ride.k === 1 ? -99 : -99, 99); return Math.max(.1, t); }
 	function outside(t, p, dt) { // walking up to a train: in through an open door, else it is a wall; and nobody should stand in its way
@@ -174,6 +176,6 @@ export function createTrains({ scene, S, game, isMobile, player, camState, cars,
 		else if (!p.car && !game.seat && !p.dead) for (const t of L) if (t.d < HALF + 30 && !t.hid) { outside(t, p, dt); if (ride) { const r = ride, c = r.t.cars[r.k]; r.yaw = c.yaw; r.px = c.p.x; r.py = c.p.y; r.pz = c.p.z; break; } }
 		passengers(dt); board2(P, T0); void quiet; void v1; void v2;
 	}
-	return { update, prompt, ray, due, all, LINES, get ride() { return ride; }, get near() { return near; }, get on() { return !!ride; }, board, leave,
+	return { set skew(v) { skew = v; }, get skew() { return skew; }, update, prompt, ray, due, all, LINES, get ride() { return ride; }, get near() { return near; }, get on() { return !!ride; }, board, leave,
 		sound() { const t = ride?.t || near; if (!t || t.hid) return null; const v = t.o.v, g = ride ? .035 + v * .0009 : clamp(1 - (t.d - 60) / 90, 0, 1) * Math.min(1, v / 25) * .09; return v < .5 || g < .003 ? null : { rpm: 34 + v * 1.6, cut: 180 + v * 9, gain: g }; } };
 }
