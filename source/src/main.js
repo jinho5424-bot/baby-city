@@ -151,7 +151,7 @@ const S = {
 let hadSave = false; // has this browser played before?
 function load() {
 	try { const j = localStorage.getItem(SAVE_KEY); hadSave = !!j; Object.assign(S, JSON.parse(j || '{}')); } catch { }
-	S.clock = seoulMinutes(Date.now()) % 1440; S.day = today().w; S.timeSpeed = 1; // always the time in Seoul
+	S.clock = seoulMinutes(Date.now()) % 1440; S.day = today().w; S.timeSpeed = 1; S.season = undefined; S.disasters = 'on'; S.devWx = S.devFreeze = false; // always time, season and weather of Seoul; what an admin changed alone is over
 	// older saves have fewer weapon slots
 	MD.WEAPONS.forEach((w, i) => { if (S.weapons[i] === undefined) S.weapons[i] = !!(w.dev && S.superDev); if (!S.ammo[i]) S.ammo[i] = { mag: w.cap, res: w.reserve }; });
 	AR.migrate(S);
@@ -170,7 +170,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.18.0 「질주」';
+const GAME_VERSION = 'v4.19.0 「진짜 서울 하늘」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -3584,12 +3584,12 @@ function interest() {
 let clockShift = 0; // minutes from the time in Seoul, when somebody who plays alone moves the clock; forgotten when the game is closed
 let shared = null; // the time and weather everybody online has in common (shared.js)
 const soloMinutes = () => seoulMinutes(shared ? shared.now() * 1000 : Date.now());
-const gameSpeed = () => shared?.on ? shared.speed() : S.timeSpeed ?? 1;
+const gameSpeed = () => shared?.on ? shared.speed() : S.admin ? S.timeSpeed ?? 1 : 1;
 let wxNow = null;
 function updateSky(dt) {
 	const min = dt * gameSpeed(); // pay, prices, hunger and jobs go by a minute per second, whatever the clock does
 	if (shared?.on) { S.clock = shared.clock(); S.day = shared.day(); clockShift = 0; } // everybody has the same time
-	else { const v = S.timeSpeed ?? 1; if (v !== 1) clockShift += dt * ((PACE[v] ?? 0) - PACE[1]); S.clock = ((soloMinutes() + clockShift) % 1440 + 1440) % 1440; S.day = today().w; }
+	else { const v = gameSpeed(); if (!S.admin) clockShift = 0; if (v !== 1) clockShift += dt * ((PACE[v] ?? 0) - PACE[1]); S.clock = ((soloMinutes() + clockShift) % 1440 + 1440) % 1440; S.day = today().w; }
 	interest();
 	if (game.gig) game.gig.min += min;
 	seasons.update(dt); const when = moment(S.clock, seasons.picked()); sunAt(when, sunDir); // where the sun really stands over Seoul
@@ -4320,13 +4320,13 @@ $('uRTSel').onchange = e => { S.uRT = e.target.value === 'on'; save(); };
 $('uGISel').onchange = e => { S.uGI = e.target.value === 'on'; save(); };
 $('uLensSel').onchange = e => { S.uLens = e.target.value === 'on'; save(); };
 $('uShaftSel').onchange = e => { S.uShaft = e.target.value === 'on'; save(); };
-$('disSel').onchange = e => { if (!shared.on) S.disasters = e.target.value; else shared.setQuiet(e.target.value === 'off'); save(); };
-$('seasonSel').onchange = e => { seasons.pick(e.target.value); save(); };
+$('disSel').onchange = e => { if (!S.admin) return; if (!shared.on) S.disasters = e.target.value; else shared.setQuiet(e.target.value === 'off'); save(); };
+$('seasonSel').onchange = e => { if (S.admin) seasons.pick(e.target.value); save(); };
 // time and disasters in the pause menu: online they are everybody's, so only an admin can touch them
 function showTimeRows() {
-	const on = !!shared?.on; for (const k of ['tod', 'timeSpeed', 'disSel', 'seasonSel']) $(k).disabled = on && !S.admin;
-	$('tod').value = Math.floor(S.clock); $('timeSpeed').value = gameSpeed(); $('disSel').value = on ? shared.quiet ? 'off' : 'on' : S.disasters || 'on'; $('todNote').hidden = !on; $('seasonSel').value = seasons.picked() || '';
-	$('todNote').textContent = S.admin ? '온라인에서는 바꾸면 한 시간 동안 모두에게 바뀌어요.' : '시간과 날씨는 지금 서울과 같아요. 관리자만 바꿀 수 있어요.';
+	const on = !!shared?.on; for (const k of ['tod', 'timeSpeed', 'disSel', 'seasonSel']) $(k).disabled = !S.admin;
+	$('tod').value = Math.floor(S.clock); $('timeSpeed').value = gameSpeed(); $('disSel').value = on ? shared.quiet ? 'off' : 'on' : S.disasters || 'on'; $('todNote').hidden = false; $('seasonSel').value = seasons.picked() || '';
+	$('todNote').textContent = !S.admin ? '시간, 날씨, 계절, 재난은 지금 서울과 같아요. 관리자만 바꿀 수 있어요.' : on ? '바꾸면 한 시간 동안 모두에게 바뀌고, 그 뒤에는 서울로 돌아가요.' : '바꾼 것은 게임을 다시 켜면 서울로 돌아가요.';
 }
 $('ridersSel').onchange = e => { S.riders = e.target.value; save(); };
 $('realPause').onchange = e => { S.real = e.target.value; save(); toast('다음에 게임을 시작할 때 적용됩니다'); };
@@ -4337,8 +4337,8 @@ $('fov').oninput = e => { S.fov = +e.target.value; };
 $('volSfx').oninput = e => { S.volSfx = +e.target.value; snd.volume(); };
 $('volMusic').oninput = e => { S.volMusic = +e.target.value; snd.volume(); };
 $('tod').oninput = e => setClock(+e.target.value);
-function setClock(v) { if (!shared.on) clockShift = v - soloMinutes() % 1440; else if (!shared.setTime(v)) return; S.clock = v; }
-$('timeSpeed').onchange = e => { if (!shared.on) S.timeSpeed = +e.target.value; else shared.setSpeed(+e.target.value); };
+function setClock(v) { if (!S.admin) return; if (!shared.on) clockShift = v - soloMinutes() % 1440; else if (!shared.setTime(v)) return; S.clock = v; }
+$('timeSpeed').onchange = e => { if (!S.admin) return; if (!shared.on) S.timeSpeed = +e.target.value; else shared.setSpeed(+e.target.value); };
 $('orientSel').onchange = e => { S.orient = e.target.value; $('orientIntro').value = S.orient; applyOrient(); lockOrient(); save(); };
 $('autoResSel').onchange = e => { S.autoRes = e.target.value === 'on'; if (!S.autoRes) { DR.level = 0; if (DR.scale !== 1) { DR.scale = 1; setupPost(); } } save(); };
 $('wheelSens').oninput = e => { S.wheelSens = +e.target.value; $('wheelSensV').textContent = S.wheelSens.toFixed(1); save(); };
@@ -5663,7 +5663,7 @@ const seasons = createSeasons({ S, shared });
 const seoulNow = createSeoulNow({ now: shared.now });
 const weather = createWeather({
 	S, scene, camera, toast, snd, boom: v => sfxBoom(v), player: () => player, isMobile, low: isLow, ultra: () => !!ultra?.on, photo, night: () => night.value, alert: sosAlert,
-	shared, seoul: seoulNow, season: () => seasons.id(), calm: () => tut.on, inside: () => !!game.inside || !!halls?.now, away: () => SP.inSpace(camera.position.x),
+	shared, seoul: seoulNow, calm: () => tut.on, inside: () => !!game.inside || !!halls?.now, away: () => SP.inSpace(camera.position.x),
 	spot: k => { const [i, j] = TOWN_NODES[Math.floor(k * TOWN_NODES.length)]; return { x: RX[i], z: RZ[j] }; }, // online disasters start where most people are
 });
 const TOWN_CORNERS = NODES0.concat(CITYNODES.filter(([i, j]) => !HIGHWAYS.some(([h, line]) => line === (h ? RZ[j] : RX[i]))));
