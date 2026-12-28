@@ -16,6 +16,8 @@ const EDITS = [
 				}`],
 	["textures.setTexture2D( v[ i ] || emptyTexture, units[ i ] );",
 		"textures.setTexture2D( v[ i ] || ( this.type === 0x8b62 ? emptyShadowTexture : emptyTexture ), units[ i ] );"],
+	// a material thrown away while it is still being prepared (a room left at once) has no program any more
+	["if ( program.isReady() ) {", "if ( ! program || program.isReady() ) {"],
 ];
 export const threePatch = {
 	name: 'three-patch',

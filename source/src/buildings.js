@@ -296,6 +296,12 @@ export function createBuildings(ctx, home) {
 		if (!inRoom && Math.abs(dx) < .6) { e.gone = true; e.model.visible = false; return; }
 		const v = Math.min(l, 4.6 * dt); e.pos.x += dx / (l || 1) * v; e.pos.z += dz / (l || 1) * v; e.yaw = Math.atan2(dx, dz); e.k = 1; e.run = 1;
 	}
+	// grown-ups: to the street door or the stairs, or down on the floor if something is in the way
+	function panic(e, dt) {
+		if (e.gone || e.down) return; if (e.fall > 0) { e.fall -= dt; return; } e.sits = false; e.pos.y = 0; const up = room.n > 1, tx = up ? room.stair.x : CX, tz = up ? room.d / 2 - .7 : -room.d / 2 + .7, dx = tx - e.pos.x, dz = tz - e.pos.z, l = Math.hypot(dx, dz), x = e.pos.x, z = e.pos.z;
+		if (e.cower) return; if (l < .7) { e.gone = true; e.model.visible = false; return; }
+		const v = Math.min(l, 3.8 * dt); e.pos.x += dx / l * v; e.pos.z += dz / l * v; e.collide(.28); e.k = 1; e.run = 1; e.yaw = Math.atan2(dx, dz); e.stuck = Math.hypot(e.pos.x - x, e.pos.z - z) < v * .35 ? (e.stuck || 0) + dt : 0; if (e.stuck > .7) { e.cower = 1; e.k = 0; e.run = 0; }
+	}
 	const still = e => { if (!e.sits) return e.pose(); e.model.position.copy(e.pos); e.model.rotation.y = e.yaw; if (moving()) AS.seated(e.model, { lap: true }); else { e.model.position.y -= .5; MD.poseHuman(e.model, { t: 0, k: 0, run: 0, aim: 0, sit: true }); } };
 	// a corridor down the middle with rooms on both sides; walls, or bars for a jail. room.cells keeps each room's inside.
 	function cells(R, k, geos, solids, taken, w, d, h) {
@@ -356,10 +362,10 @@ export function createBuildings(ctx, home) {
 	function interact(dt) {
 		const p = ctx.player(), n = ctx.night(), { stair, lift, counter, staff, R, d, b, N } = room, F = pressed.has('f'), up = room.n > 1;
 		if (room.stale || Math.abs(n - room.seenAt) > .12) { ctx.outdoors(); look(); } // the view from this floor; again when dusk or dawn has moved on
-		if (staff) { // turns to whoever walks in
+		if (staff && !room.fled && !staff.dead) { // turns to whoever walks in
 			const to = Math.atan2(p.pos.x - staff.pos.x, p.pos.z - staff.pos.z); staff.yaw += Math.atan2(Math.sin(to - staff.yaw), Math.cos(to - staff.yaw)) * Math.min(1, dt * 4); staff.pose();
 		}
-		if (b.school && ctx.alarm?.()) room.fled = true; for (const e of room.people) { if (room.fled && e.pupil) run(e, dt); if (e !== staff && !e.gone) still(e); if (ctx.real()) AS.wantAvatar(e.model, true, e.seed, e.pupil ? YOUNG : null); }
+		if (b.school && ctx.alarm?.()) room.fled = true; for (const e of room.people) { if (room.fled && !e.dead) { if (e.pupil) run(e, dt); else panic(e, dt); } if (e.dead) e.deadT += dt; if ((e !== staff || room.fled) && !e.gone) still(e); if (ctx.real()) AS.wantAvatar(e.model, true, e.seed, e.pupil ? YOUNG : null); }
 		if (room.vault) { const q = ctx.vault.interact(dt, p, F, room); if (q) return q; }
 		if (!up && Math.hypot(p.pos.x - CX, p.pos.z + d / 2) < 1.3) { if (F) { if (!ctx.doors.askOut()) ctx.leave(); return ''; } return '<kbd>F</kbd> 밖으로 나가기'; }
 		if (lift && Math.hypot(p.pos.x - lift.x, p.pos.z - lift.z) < 1.5 && Math.abs(p.pos.x - lift.x) < Math.abs(p.pos.x - stair.x)) { if (F) ctx.openShop('lift'); return '<kbd>F</kbd> 엘리베이터 타기'; }
