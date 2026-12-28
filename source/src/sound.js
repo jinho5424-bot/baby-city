@@ -209,6 +209,7 @@ export function createSound(c) {
 	const FALL = { driver: 'swear', taunt: 'swear', surrender: 'hurt', call: 'hurt' };
 	function voice(n, kind) {
 		if (!ctx || !n?.pos || (S.volSfx ?? 1) <= 0) return null;
+		if (kind === 'hit') kind = c.sexOf(n) === 'f' ? 'hurt' : 'swear'; // women's swearing is synthetic: struck, they cry out and curse afterwards
 		if (n.mob && kind !== 'death') kind = 'hurt'; // wanted criminals, soldiers and islanders cry out but do not talk
 		const was = talk.get(n), now = ctx.currentTime;
 		if (was && was.end > now) { if (kind !== 'death') return null; hush(was); }

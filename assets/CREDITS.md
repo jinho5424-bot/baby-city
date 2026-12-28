@@ -76,8 +76,10 @@ Everything was trimmed, levelled and converted to MP3; some effects are layered 
 | human.mp3 — swearing | fuck you man fuck you; man stop the fucking bullshit; can you fucking stop it, riippumattog | CC0 | https://freesound.org/people/riippumattog/ |
 | human.mp3 — swearing | "Fuck You" – Quick High Pitched Male; "Oh...fuck you!" - Sarcastic Male; "Wow, asshole" - Annoyed Male, Iceofdoom | CC-BY 4.0 | https://freesound.org/people/Iceofdoom/ |
 | human.mp3 — swearing | vulgar 4 go fuck yrself, cognito perceptu | CC0 | https://freesound.org/people/cognito%20perceptu/sounds/155107/ |
-| human.mp3 — women's pain | pain: ouch, AmeAngelofSin (https://freesound.org/people/AmeAngelofSin/) | CC-BY 4.0 | https://freesound.org/people/AmeAngelofSin/sounds/234039/ |
-| human.mp3 — women's pain and death | Woman in Pain 1 and 2, silversatyr | CC-BY 4.0 | https://freesound.org/people/silversatyr/ |
+| human.mp3 — women's pain | Girl Taking Damage; girl damage, mvVoiceActing | CC0 | https://freesound.org/s/218190/ https://freesound.org/s/855460/ |
+| human.mp3 — women's death | Female Hurt Grunts Groans, Nocturnal_Vanguard (AuraVoice) | CC0 | https://opengameart.org/content/female-hurt-grunts-groans |
+| human.mp3 — women's death | WIT8 - pain, made by Phantastonia, actress A. Begau (cut and levelled) | CC-BY 4.0 | https://freesound.org/people/phantastonia/sounds/615023/ |
+| human.mp3 — women's death | HeroineDiesGameOver, Soundjougi | CC0 | https://freesound.org/s/826718/ |
 | air.mp3 — jet | Jet Plane Wind Noise Loop of a KC-135 Stratotanker 4, qubodup | CC0 | https://freesound.org/people/qubodup/sounds/162414/ |
 | air.mp3 — propeller | Airplane inside ambient - cessna 414 condenser, Daveshu88 | CC0 | https://freesound.org/people/Daveshu88/sounds/325845/ |
 | steps.mp3 — road | Footsteps on concrete, florianreichelt | CC0 | https://freesound.org/people/florianreichelt/sounds/459964/ |

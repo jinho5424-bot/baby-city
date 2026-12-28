@@ -62,7 +62,7 @@ export function createAI(c) {
 		const lost = (n.hpSeen ?? n.hp) - n.hp; n.hpSeen = n.hp;
 		if (lost <= .5 || lost > 5000) return;
 		if (n.dead) { say(n, n.wound?.fatal && n.wound.zone !== 'head' ? 'hurt' : 'death', true); n.groanT = game.time + .9; return; }
-		say(n, lost > 45 || rand() < .25 ? 'hurt' : 'swear', true);
+		say(n, lost > 45 || rand() < .25 ? 'hurt' : 'hit', true);
 		if (rand() < .7) n.curse = game.time + 1 + rand(); // and once more when the first shock is over
 		n.hitT = game.time;
 		if (n.cop?.ems) return; // crews at an accident: hurting them counts as hurting anybody
