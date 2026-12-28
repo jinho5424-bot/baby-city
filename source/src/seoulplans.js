@@ -8,6 +8,7 @@ import { PIECES } from './pieces.js';
 import { SHOPS } from './seoulnames.js';
 import { boardGeo, kitOf } from './seoulhalls.js';
 import { sites as estateSites, estate } from './estates.js';
+import { sites as railSites, railway } from './railstations.js';
 
 const PI = Math.PI, H = PI / 2, hash = (a, b = 0) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
 const piece = n => k => PIECES[n].make(k, {}, 0);
@@ -44,7 +45,7 @@ export const SITES = [
 	{ id: 'wirye', kind: 'mall', name: '아장필드 위례', x: 778, z: -6754, a: 3, w: 84, d: 140, levels: 3, words: '쇼핑몰 스타필드 위례' },
 	{ id: 'gangnam', kind: 'mall', name: '응세계백화점 강남점', x: -11949, z: -9522, a: 69, w: 85, d: 67, levels: 5, words: '백화점 신세계 강남 고속터미널 명품' },
 	{ id: 'myeongdong', kind: 'mall', name: '응세계백화점 본점', x: -14062, z: -15727, a: 20, w: 72, d: 60, levels: 5, words: '백화점 신세계 명동 명품' },
-	...estateSites,
+	...estateSites, ...railSites,
 ];
 
 // ---------------------------------------------------------------- things that stand in many places
@@ -93,6 +94,7 @@ const flatLift = (h, id, x, y, z) => { h.box('gold', x - 1.5, y, z - 1.2, x + 1.
 const WEARS_ = { stone: ['stone', 'planks', 'cladDark'], bronze: ['stone', 'gloss:#6b5138', 'gloss:#4a3a2a'], glass: ['tower', 'gloss:#dfe4e8', 'gloss:#c9d0d6'], dark: ['facade', 'gloss:#3a4048', 'gloss:#2a2f36'], cream: ['tower', 'gloss:#efe6d6', 'gloss:#d8c8a8'] };
 
 export const PLANS = {
+	railway,
 	// ---------------------------------------------------------------- an expensive block of flats: a lobby two floors high, the flats above it
 	estate(h) {
 		const W = h.w / 2, D = h.d / 2, T = h.top, [wall, slabs, fin] = WEARS_[h.look], low = T < 80, F0 = 6.6, FH = low ? 3.5 : 3.7, LW = Math.min(W - .6, 15), back = Math.max(-D + .6, D - 22); h.far = low ? 1500 : 3000; h.near = 60; h.see = 60; h.cap = 7; h.guards = 1; h.yard = [[-14, 14, 26]];
