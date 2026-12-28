@@ -1,4 +1,5 @@
 // Builds the town of 응애마을 in 3D (meters). Layout follows the original 2D map (scale 1px = 0.1m).
+import { late } from './stow.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -902,16 +903,16 @@ export async function buildWorld(scene, env) {
 	function signFaces() {
 		const out = [], keys = Object.keys(faceGroups), PER = 60, pages = {}, high = B.tile ? Math.ceil(keys.length / 4) * 136 + 8 : 2048;
 		keys.forEach((key, n) => {
-			const p = pages[(n / PER) | 0] ||= { c: Object.assign(document.createElement('canvas'), { width: 2080, height: Math.min(2048, high) }), chunks: {} }, i = n % PER, px = (i % 4) * 520 + 4, py = ((i / 4) | 0) * 136 + 4, HH = p.c.height;
-			const { s, geos } = faceGroups[key], nh = nameHash(s.text), one = s.shop ? T.shopSign(s.text, shopSub(s.text, nh >>> 9), s.bg, s.fg, nh) : T.signTexture(s.text, s.bg, s.fg).image, g = p.c.getContext('2d');
-			g.drawImage(one, 0, 0, 512, 128, px - 4, py - 4, 520, 136); g.drawImage(one, px, py); one.width = one.height = 0; // a rim of its own colour, so mipmaps never mix neighbours
+			const p = pages[(n / PER) | 0] ||= { c: Object.assign(document.createElement('canvas'), { width: B.tile ? 2080 : 1, height: B.tile ? Math.min(2048, high) : 1 }), chunks: {}, x: [1e9, -1e9], z: [1e9, -1e9], draw: [] }, i = n % PER, px = (i % 4) * 520 + 4, py = ((i / 4) | 0) * 136 + 4, HH = Math.min(2048, high);
+			const { s, geos } = faceGroups[key], nh = nameHash(s.text), paint = g => { const one = s.shop ? T.shopSign(s.text, shopSub(s.text, nh >>> 9), s.bg, s.fg, nh) : T.signTexture(s.text, s.bg, s.fg).image;
+			g.drawImage(one, 0, 0, 512, 128, px - 4, py - 4, 520, 136); g.drawImage(one, px, py); one.width = one.height = 0; }; if (B.tile) paint(p.c.getContext('2d')); else p.draw.push(paint); // a rim of its own colour, so mipmaps never mix neighbours
 			for (const f of geos) {
 				const uv = f.attributes.uv; for (let q = 0; q < uv.count; q++) uv.setXY(q, (px + uv.getX(q) * 512) / 2080, 1 - (py + (1 - uv.getY(q)) * 128) / HH);
-				f.computeBoundingBox(); const m = f.boundingBox.getCenter(new THREE.Vector3()); (p.chunks[chunkKey(m)] ||= []).push(f);
+				f.computeBoundingBox(); const m = f.boundingBox.getCenter(new THREE.Vector3()); (p.chunks[chunkKey(m)] ||= []).push(f); p.x = [Math.min(p.x[0], m.x), Math.max(p.x[1], m.x)]; p.z = [Math.min(p.z[0], m.z), Math.max(p.z[1], m.z)];
 			}
 		});
 		for (const k in pages) {
-			const tex = T.canvasTexture(pages[k].c); if (!B.tile) (world.bigPictures ??= []).push(tex);
+			const tex = T.canvasTexture(pages[k].c); if (!B.tile) { const q = pages[k]; late(tex, 2080, 2048, g => { for (const f of q.draw) f(g); }, q.x, q.z); } // 17 MB each: drawn when one comes near the old town
 			const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: world.signMats?.[0]?.emissiveIntensity ?? .25, roughness: .5 });
 			mat.userData.sign = true; mat.userData.own = !!B.tile; (world.signMats ??= []).push(mat);
 			for (const ck in pages[k].chunks) {

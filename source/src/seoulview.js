@@ -2,6 +2,7 @@
 // with the player, because a million buildings can never all exist at once. Three rings: far away one rough piece of 2 km (a painted
 // ground and the higher buildings), nearer tiles of 400 m with everything that stands there, and round the player pieces of 200 m with
 // kerbs, paint, lamps, trees, shop fronts and all that one can bump into. A few milliseconds of building per frame.
+import { spent } from './stow.js';
 import * as THREE from 'three';
 import * as SE from './seoulland.js';
 import { S, E, N, P, F, KIND, COVER, CHUNK, want, forgetChunks, chunkIJ, terrain, at, coverAt, edgesNear } from './seoulland.js';
@@ -67,7 +68,7 @@ export function createSeoul({ scene, world, kit, isMobile, changed, addToGrid, r
 	const heaps = (x, z) => { const m = new Map(), f = k => { let b = m.get(k); if (!b) m.set(k, b = new Buf(x, z)); return b; }; f.all = m; return f; };
 	const SHADE = new Set(['giwa', 'conc', 'plain', 'roof', 'tiled', 'sheet', 'office', 'apt', 'villa', 'sang', 'glassBlue', 'glassDark', 'glassGold', 'front']), FLAT = new Set(['soft', 'hard', 'road', 'walk', 'mark', 'gravel', 'steel', 'pond']);
 	function mesh(k, B, keep = false) {
-		const g = new THREE.BufferGeometry(), n = B.n; g.setAttribute('position', new THREE.BufferAttribute(B.p.slice(0, n * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(B.q.slice(0, n * 4), 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(B.u.slice(0, n * 2), 2)); g.setAttribute('color', new THREE.BufferAttribute(B.c.slice(0, n * 4), 4, true)); g.setIndex(new THREE.BufferAttribute(n < 65536 ? new Uint16Array(B.i.subarray(0, B.m)) : B.i.slice(0, B.m), 1)); g.computeBoundingSphere(); g.computeBoundingBox();
+		const g = new THREE.BufferGeometry(), n = B.n; g.setAttribute('position', new THREE.BufferAttribute(B.p.slice(0, n * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(B.q.slice(0, n * 4), 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(B.u.slice(0, n * 2), 2)); g.setAttribute('color', new THREE.BufferAttribute(B.c.slice(0, n * 4), 4, true)); g.setIndex(new THREE.BufferAttribute(n < 65536 ? new Uint16Array(B.i.subarray(0, B.m)) : B.i.slice(0, B.m), 1)); g.computeBoundingSphere(); g.computeBoundingBox(); spent(g, !keep); // the chip has it now, and nobody changes it: the ruins and doors of the city work on other things
 		const m = new THREE.Mesh(g, K[k]); m.position.set(B.ox, 0, B.oz); m.updateMatrixWorld(); m.matrixAutoUpdate = false; m.castShadow = SHADE.has(k); m.receiveShadow = k !== 'light'; m.userData.seoul = k; m.userData.noTrace = !!keep; if (FLAT.has(k)) m.renderOrder = k === 'soft' || k === 'hard' ? .6 : .5; root.add(m); return m;
 	}
 	const drop = m => { m.removeFromParent(); if (m.isInstancedMesh) m.dispose(); else m.geometry.dispose(); };

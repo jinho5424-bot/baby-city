@@ -72,7 +72,7 @@ export function createMaps(small = () => false) { // small: a phone, where the o
 	// g is already turned and moved so that (0, 0) is the player and one unit is one metre
 	let stale = false;
 	function mini(g, px, pz) {
-		build(); grow(3); if (!(Math.abs(px - tx) < 90 && Math.abs(pz - tz) < 90 && !stale)) { stale = false; tx = Math.round(px); tz = Math.round(pz); tile.width = tile.height = TILE * PX; const q = tile.getContext('2d'); q.fillStyle = COL_(SURF.WATER); q.fillRect(0, 0, TILE * PX, TILE * PX); q.scale(PX, PX); q.translate(TILE / 2 - tx, TILE / 2 - tz); sharp(q, tx - TILE / 2, tz - TILE / 2, tx + TILE / 2, tz + TILE / 2); }
+		build(); if (pz > SEAM - 3000) grow(3); /* the far south is drawn on the way there, or when the big map opens */ if (!(Math.abs(px - tx) < 90 && Math.abs(pz - tz) < 90 && !stale)) { stale = false; tx = Math.round(px); tz = Math.round(pz); tile.width = tile.height = TILE * PX; const q = tile.getContext('2d'); q.fillStyle = COL_(SURF.WATER); q.fillRect(0, 0, TILE * PX, TILE * PX); q.scale(PX, PX); q.translate(TILE / 2 - tx, TILE / 2 - tz); sharp(q, tx - TILE / 2, tz - TILE / 2, tx + TILE / 2, tz + TILE / 2); }
 		g.drawImage(tile, tx - TILE / 2 - px, tz - TILE / 2 - pz, TILE, TILE);
 	}
 

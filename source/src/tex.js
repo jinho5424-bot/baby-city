@@ -31,12 +31,11 @@ export function normalFrom(hc, strength = 2) {
 	const src = hc.getContext('2d').getImageData(0, 0, w, h).data;
 	const [c, g] = canvas(w, h);
 	const img = g.createImageData(w, h), d = img.data;
-	const H = (x, y) => src[(((y + h) % h) * w + ((x + w) % w)) * 4] / 255;
-	for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-		const dx = (H(x - 1, y) - H(x + 1, y)) * strength;
-		const dy = (H(x, y - 1) - H(x, y + 1)) * strength;
-		const l = Math.hypot(dx, dy, 1);
-		const i = (y * w + x) * 4;
+	const k = strength / 255;
+	for (let y = 0; y < h; y++) for (let x = 0, row = y * w, up = (y ? y - 1 : h - 1) * w, dn = (y + 1 < h ? y + 1 : 0) * w; x < w; x++) {
+		const dx = (src[(row + (x ? x - 1 : w - 1)) * 4] - src[(row + (x + 1 < w ? x + 1 : 0)) * 4]) * k, dy = (src[(up + x) * 4] - src[(dn + x) * 4]) * k;
+		const l = Math.sqrt(dx * dx + dy * dy + 1);
+		const i = (row + x) * 4;
 		d[i] = (dx / l * 0.5 + 0.5) * 255;
 		d[i + 1] = (-dy / l * 0.5 + 0.5) * 255;
 		d[i + 2] = (1 / l * 0.5 + 0.5) * 255;

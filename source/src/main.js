@@ -73,6 +73,7 @@ import * as HS from './shapes.js';
 import { rayWalls, rayGround, rayBox, world, buildWorld, buildGrid, addToGrid, removeFromGrid, solidsNear, groundY, floorY, collideRoof, raySolids, districtName, RX, RZ, ROAD, WALK, CURB, TOWN, NODES, EDGES, neighbors, nearestNode, nearestLine, walkable, shoreDist, surf, SURF, MAP, STATIONS, districtAt, laneFor, isHighway, streetsAt, cityNode, south } from './world.js';
 import { NODES0, CITYNODES, nodesNear, edgesNear, joinSeoul } from './land.js';
 import { layOut, createHalls } from './seoulhalls.js';
+import { stowable, pictures } from './stow.js';
 import { createStations, stationHelp, layStation } from './seoulstations.js';
 import { exitsNear, linesAt } from './metronet.js';
 import * as EST from './estates.js';
@@ -163,7 +164,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.9.0 「땅속 서울」';
+const GAME_VERSION = 'v4.9.1 「가벼운 서울」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -5088,9 +5089,11 @@ function setNear() {
 	const c = camera.position, up = c.y - Math.max(0, groundY(c.x, c.z)), n = photo.active || game.inside ? .08 : (game.ride || astra.flying && up > 25 || game.seat?.on && game.seat.r.air) && S.view === 'third' ? clamp(up * .03, .3, 3) : S.view === 'third' && !player.car ? .2 : game.drone ? .3 : .08;
 	if (Math.abs(camera.near - n) > n * .15) { camera.near = n; camera.updateProjectionMatrix(); }
 }
+let town = null;
 function cullChunks() {
+	pictures(camera.position, isMobile ? t => letGo([t]) : null); town?.update();
 	const down = !!stations?.here(); if (down !== cullChunks.down) { cullChunks.down = down; cullChunks.n = -1; }
-	if (!chunkObjs) { chunkObjs = [];  scene.traverse(o => { if (o.userData.chunk) chunkObjs.push(o); }); for (const o of chunkObjs) LOD.freeze(o); }
+	if (!chunkObjs) { chunkObjs = [];  scene.traverse(o => { if (o.userData.chunk) chunkObjs.push(o); }); for (const o of chunkObjs) LOD.freeze(o); town = stowable(chunkObjs.filter(o => o.userData.static && o.isMesh && !o.isInstancedMesh && !o.userData.lod && !o.userData.proxy && o.geometry.attributes.position?.array)); }
 	else if (Math.hypot(camera.position.x - (cullChunks.x || 0), camera.position.z - (cullChunks.z || 0)) > 150) cullChunks.n = 0; // a jump across the map: do not show a frame without the town
 	else if ((cullChunks.n = (cullChunks.n || 0) + 1) % (astra?.flying && astra.speed > 200 ? 2 : 6) && !photo.active) return;
 	// from the air the whole town has to be there, with the same detail up close as from the street
@@ -5341,13 +5344,14 @@ function updateTouchUI() {
 	$('wheelieBtn').hidden = !!rk || !player?.car?.V.bike; $('wheelieBtn').classList.toggle('lit', !!player?.car?.pull);
 	$('lampBtn').hidden = !!rk; // aircraft and boats have none
 	if (rk && isTouch) wheelUpdate(1 / 60);
-	suitPad(pad); suitButton(); $('detBtn').hidden = !bombs.armed; $('jetBtn').textContent = astra.active() ? '상승' : S.admin && S.devJet ? '점프·비행' : '점프';
+	suitPad(pad); suitButton(); $('detBtn').hidden = !bombs.armed; { const t = astra.active() ? '상승' : S.admin && S.devJet ? '점프·비행' : '점프'; if ($('jetBtn').textContent !== t) $('jetBtn').textContent = t; }
 	{ const d = !!player?.car?.V.dev; if ($('hornBtn').dataset.dev !== String(d)) { $('hornBtn').dataset.dev = d; $('hornBtn').textContent = d ? '충격파' : '경적'; $('handBtn').innerHTML = d ? '비행' : '핸드<br>브레이크'; $('sideBtn').hidden = !d; } }
 	pad.hidden = !!uiOpen || photo.active || !game.started || !!mouse.pad;
 	padEditor.update();
 	if (player && !game.fight && isMelee(weapon()) && mouse.right && !game.ride && !astra.active()) { mouse.right = false; unAim(); }
 }
 // ================================================================ start
+{ const t = setInterval(() => { if (!door.open) return; clearInterval(t); SE.io.url = assetUrl; SE.early(); }, 500); }
 function startGame() {
 	if (!door.open) return;
 	audioInit();
@@ -5578,7 +5582,7 @@ const disasters = createDisasters({
 	waterFx, splash: sfxSplash, toast, inside: () => !!game.inside, away: () => SP.inSpace(camera.position.x), isMobile, night: () => night.value,
 });
 const ai = createAI({
-	get halls() { return halls; }, get stations() { return stations; },
+	get halls() { return halls; }, get stations() { return stations; }, get town() { return town; },
 	AS, makeChute, armyForce: () => army ? army.strength(true) : 1, walkable,
 	rain: () => weather.kind.rain || 0,
 	game, npcs, cars, camera, scene, S, MD, isMobile, player: () => player, gunOut: () => !['fist', 'melee'].includes(weapon().base) && !weapon().season, firstPerson: () => S.view === 'first',
@@ -5706,7 +5710,7 @@ hookPhoneOnline();
 if (isMobile) RD.setCap(3); // bodies falling at the same time
 // feet of someone whose body is on the surface (a developer, here or on another screen) stay up there too; motion.js asks from .3 above
 MO.init({ step: (h, x, z, yaw, side, v) => { if (!treads) return; if (h === player?.model) player.hookT = game.time; const y = SW.footY(x, z, h.position.y + .3); if (h.position.y - y < .4) guarded('treads', () => treads.step(x, y, z, yaw, side, v, h.userData)); }, ground: (x, z, y) => { const g = Math.max(SW.footY(x, z, y), y > .5 ? carFloor(x, z, y) : -9); return g < SW.WATER_Y && y > SW.WATER_Y + .25 && SW.offshore(x, z, y) > 0 ? SW.WATER_Y : g; }, rest: SW.restY, wet: SW.inWater, solids: (x, z, r) => solidsNear(x, z, r + 1).flatMap(s => HS.partsOf(s) || s), cars: (x, z) => { const l = []; for (const c of cars) if (!c.V.bike && Math.abs(c.pos.x - x) < 5 && Math.abs(c.pos.z - z) < 5) l.push({ x: c.pos.x, y: c.pos.y, z: c.pos.z, c: Math.cos(c.a), s: Math.sin(c.a), w: c.V.W / 2, l: c.V.L / 2, h: c.V.H * .62 }); return l; } });
-window.__game = { MN, seoulNow, solidsNear, get sky() { return [sky, stars]; }, puffs, seasons, get yearly() { return yearly; }, get army() { return army; }, get astra() { return astra; }, get shared() { return shared; }, headlights, headL, rescue, get gfx() { return gfx; }, get bullets() { return bullets; }, GP, weather, disasters, pool, DV, carSurface, setWeather, get biz() { return biz; }, HS, HB, occlusion, riders, boarding, bombs, dev, devCar, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, exitCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
+window.__game = { get town() { return town; }, MN, seoulNow, solidsNear, get sky() { return [sky, stars]; }, puffs, seasons, get yearly() { return yearly; }, get army() { return army; }, get astra() { return astra; }, get shared() { return shared; }, headlights, headL, rescue, get gfx() { return gfx; }, get bullets() { return bullets; }, GP, weather, disasters, pool, DV, carSurface, setWeather, get biz() { return biz; }, HS, HB, occlusion, riders, boarding, bombs, dev, devCar, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, exitCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
 Object.defineProperty(window.__game, 'cullChunks', { get: () => cullChunks });
 window.__game.ultra = () => ultra;
 Object.defineProperty(window.__game, 'halls', { get: () => halls }); Object.defineProperty(window.__game, 'stations', { get: () => stations }); Object.defineProperty(window.__game, 'continent', { get: () => continent }); Object.defineProperty(window.__game, 'seoul', { get: () => seoul }); window.__game.SE = SE; window.__game.layStation = layStation; window.__game.lines = linesAt; window.__craftSpots = craftSpots; window.__life = () => life; window.__living = () => living; window.__fun = () => fun; window.__trips = () => trips;

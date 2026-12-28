@@ -13,7 +13,8 @@ export function createPadEditor({ $, getLayout, setLayout, rot, suit, onClose })
 	let draft = null, editMode = 'foot', sel = null, drag = null, sig = '';
 
 	const mode = () => draft ? editMode === 'more' ? 'suit' : editMode : pad.classList.contains('flying') ? 'fly' : pad.classList.contains('driving') ? 'drive' : pad.classList.contains('suited') ? 'suit' : 'foot';
-	const slot = () => (pad.clientHeight > pad.clientWidth ? 'p' : 'l') + '_' + mode();
+	let W0 = 0, H0 = 0, asked = -1e9; // asking the page for its size makes it work out everything anew, so not in every frame
+	addEventListener('resize', () => { asked = -1e9; }); const size = () => { const t = performance.now(); if (draft || t - asked > 400) { asked = t; W0 = pad.clientWidth; H0 = pad.clientHeight; } }, slot = () => { size(); return (H0 > W0 ? 'p' : 'l') + '_' + mode(); };
 	const layout = () => (draft || getLayout() || {})[slot()];
 	// where the stylesheet puts a control (offsets ignore transforms, also the 90° page rotation)
 	function home(el) {
@@ -41,7 +42,7 @@ export function createPadEditor({ $, getLayout, setLayout, rot, suit, onClose })
 	// called every frame; only does work when the visible controls or the screen changed
 	function update() {
 		if (pad.hidden) return;
-		let s = slot() + pad.clientWidth + 'x' + pad.clientHeight + pad.className + document.body.className;
+		let s = slot() + W0 + 'x' + H0 + pad.className + document.body.className;
 		for (const it of items) s += it.el.hidden ? 1 : 0;
 		if (s === sig) return;
 		sig = s; apply();

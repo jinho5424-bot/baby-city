@@ -12,8 +12,10 @@ export function onLevel(y, f) { const o = level.y; level.y = y; try { return f()
 // ---------------------------------------------------------------- reading
 class Reader { constructor(b) { this.b = b; this.p = 0; } u() { const b = this.b; let v = 0, m = 1, c; do { c = b[this.p++]; v += (c & 127) * m; m *= 128; } while (c > 127); return v; } s() { const v = this.u(); return v % 2 ? -(v + 1) / 2 : v / 2; } b8() { return this.b[this.p++]; } t() { const n = this.u(), s = new TextDecoder().decode(this.b.subarray(this.p, this.p + n)); this.p += n; return s; } }
 export const io = { url: p => p }; // main.js: the address with the hash of the file
+const ahead = new Map(), bytes = async f => { const r = await fetch(io.url(BASE + f)); if (!r.ok) throw new Error(f + ' ' + r.status); return new Uint8Array(await r.arrayBuffer()); };
+export function early() { for (const f of ['ground.bin', 'roads.bin', 'names.bin']) if (!S.ready && !ahead.has(f)) ahead.set(f, bytes(f).catch(() => null)); } // fetched while the start screen is still being read
 async function get(f) {
-	const r = await fetch(io.url(BASE + f)); if (!r.ok) throw new Error(f + ' ' + r.status); const b = new Uint8Array(await r.arrayBuffer());
+	const had = ahead.get(f); ahead.delete(f); const b = await had || await bytes(f);
 	return new Reader(new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()));
 }
 
