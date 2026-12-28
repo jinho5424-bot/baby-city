@@ -41,6 +41,7 @@ export function railway(h) {
 	});
 	const PF = P.filter(p => p.b - p.a > 4); h.many('rail:bench', bench, PF.flatMap(p => [-78, -56, -34, 34, 56, 78].map(z => [p.m, PLAT, z, z > 0 ? H : -H])), [1.9, .8, .5]);
 	for (const p of PF) { for (const z of [-62, 0, 62]) { h.sign(h.st, p.m, 3.9, z, 0, 2.6, .8, '#f6f8fa', '#12306a', .6).sign(h.st, p.m, 3.9, z - .06, PI, 2.6, .8, '#f6f8fa', '#12306a', .6); h.add('metal', () => slab(.05, 1.3, .05), p.m, 4.95, z - .03); } h.sign('타는 곳 ' + p.ref, p.m, UP + 2.9, 7.2, PI, 2.6, .7, '#12306a', '#ffffff', .8).sign('타는 곳 ' + p.ref, p.m, UP + 2.9, 7.26, 0, 2.6, .7, '#12306a', '#ffffff', .8).sign('타는 곳 ' + p.ref, p.m, UP + 2.9, -7.2, 0, 2.6, .7, '#12306a', '#ffffff', .8); }
+	{ let d = 1e9; for (const a of [-1, 1]) for (const b of [-1, 1]) { const [x, z] = SE.fromHall(h, a * (IN + STRIP / 2), b * (HALL + 17)); let e = 900; for (const q of SE.edgesNear(x, z, 250)) if (SE.E.c[q] < 8 && !(SE.E.f[q] & SE.F.TUNNEL)) for (let i = SE.E.p0[q]; i < SE.E.p0[q + 1]; i++) e = Math.min(e, Math.hypot(SE.P.x[i] - x, SE.P.z[i] - z)); if (e < d) { d = e; h.pin = [x, z]; } } } // the foot of the stairs that is nearest to a street: there the map leads to
 	// ---- the hall above
 	h.floor('stone', -W, -HALL, W, HALL, UP, { holes, t: .6 }); h.floor(null, -W, -HALL, W, HALL, TOP);
 	h.outside(() => {
