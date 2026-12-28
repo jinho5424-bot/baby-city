@@ -86,10 +86,10 @@ export const takesPart = (m, kind, n) => { (m.defines ||= {})['SEASON_' + kind] 
 const depths = {};
 export const leafDepth = m => { const n = m.defines?.SEASON_LEAF; return n ? depths[n] ||= takesPart(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), 'LEAF', n) : undefined; };
 
-// c: { S, shared }. Online an admin can pick a season for everybody (shared.js), alone it is S.season; otherwise it follows the date
+// c: { S, shared }. Online an admin can pick a season for everybody (shared.js), alone it is S.season, for admins too; otherwise it follows the date
 export function createSeasons(c) {
 	const { S, shared } = c; let first = true;
-	const picked = () => { const k = shared.on ? shared.season : S.season; return Object.hasOwn(SEASONS, k || '') ? k : null; };
+	const picked = () => { const k = shared.on ? shared.season : S.admin && S.season; return Object.hasOwn(SEASONS, k || '') ? k : null; };
 	const at = () => { const k = picked(); return k ? SEASONS[k].x : yearPart(); }, id = () => picked() || seasonOf(today().m);
 	return {
 		id, picked, at, look: LOOK, get info() { return SEASONS[id()]; },
