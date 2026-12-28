@@ -105,7 +105,7 @@ const fields = new Map();
 export function wayTo(x, z) {
 	const g = nearestNode(x, z), id = key(...g); let D = fields.get(id); if (D) return D;
 	D = new Map([[id, 0]]); const open = [g];
-	while (open.length) { const n = open.shift(), d = D.get(key(...n)); for (const o of neighbors(...n)) { const e = d + Math.abs(RX[o[0]] - RX[n[0]]) + Math.abs(RZ[o[1]] - RZ[n[1]]), k = key(...o); if (!(D.get(k) <= e)) { D.set(k, e); open.push(o); } } }
+	while (open.length) { const n = open.shift(), d = D.get(key(...n)); for (const o of neighbors(...n)) { if (o[0] >= SE.OFF) continue; /* not through the gates into all of Seoul */ const e = d + Math.abs(RX[o[0]] - RX[n[0]]) + Math.abs(RZ[o[1]] - RZ[n[1]]), k = key(...o); if (!(D.get(k) <= e)) { D.set(k, e); open.push(o); } } }
 	if (fields.size > 40) fields.clear(); fields.set(id, D); return D;
 }
 const byMetres = (from, x, z, opts) => opts.reduce((b, o) => Math.hypot(RX[o[0]] - x, RZ[o[1]] - z) < Math.hypot(RX[b[0]] - x, RZ[b[1]] - z) ? o : b, opts[0]);
@@ -116,7 +116,7 @@ export function nextHop(from, x, z, opts = neighbors(...from)) { // opts: the cr
 		if (!here) { const g = opts.find(o => o[0] >= SE.OFF); if (g) return g; const G = [...SE.GATES.values()].reduce((b, n) => !b || Math.abs(RX[n[0]] - x) < Math.abs(RX[b[0]] - x) ? n : b, null); if (!G) return byMetres(from, x, z, opts); x = RX[G[0]]; z = RZ[G[1]]; }
 		else return SE.hop(from, x, z, opts);
 	}
-	const D = wayTo(x, z), w = o => D.get(key(...o)) + Math.abs(RX[o[0]] - RX[from[0]]) + Math.abs(RZ[o[1]] - RZ[from[1]]); return opts.reduce((b, o) => w(o) < w(b) ? o : b);
+	const D = wayTo(x, z), w = o => (D.get(key(...o)) ?? 1e9) + Math.abs(RX[o[0]] - RX[from[0]]) + Math.abs(RZ[o[1]] - RZ[from[1]]); return opts.reduce((b, o) => w(o) < w(b) ? o : b);
 }
 // crossings and stretches of street round a place, in either country
 export const edgeObj = e => { const E = SE.E, a = E.a[e], b = E.b[e]; return { a: SE.pair(a), b: SE.pair(b), h: Math.abs(RX[SE.OFF + a] - RX[SE.OFF + b]) > Math.abs(RZ[SE.OFF + a] - RZ[SE.OFF + b]), x0: Math.min(RX[SE.OFF + a], RX[SE.OFF + b]), x1: Math.max(RX[SE.OFF + a], RX[SE.OFF + b]), z0: Math.min(RZ[SE.OFF + a], RZ[SE.OFF + b]), z1: Math.max(RZ[SE.OFF + a], RZ[SE.OFF + b]), len: E.len[e], big: E.c[e] <= 1, k: e }; };

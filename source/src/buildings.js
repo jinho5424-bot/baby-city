@@ -285,6 +285,7 @@ export function createBuildings(ctx, home) {
 		const wall = (x0, za, x1, zb, y = 0, top = q.h) => { const T_ = .12, W = Math.max(T_, x1 - x0), D = Math.max(T_, zb - za), x = (x0 + x1) / 2, z = (za + zb) / 2; geos.push(MD.xf(boxUV(new THREE.BoxGeometry(W, top - y, D, Math.ceil(W / .5), Math.ceil((top - y) / .35), Math.ceil(D / .5)), 1.2), [x, (top + y) / 2, z], [0, 0, 0])); if (!y) { q.k.add('white', box(W + .03, .1, D + .03, .004), x, .05, z).add(SAGE, box(W + .012, Math.min(top, 1.05), D + .012, .002), x, Math.min(top, 1.05) / 2, z); if (top === q.h) q.solids.push({ x0: CX + x - W / 2, x1: CX + x + W / 2, z0: z - D / 2, z1: z + D / 2, h: 9, kind: 'building' }); } };
 		const o = { ...q, wall, seat: (x, z, yaw, n) => seats.push([x, z, yaw, n]), stand: (x, z, yaw, adult) => stands.push([x, z, yaw, adult]), counter: (x, z) => { room.counter = { x: CX + x, z, w: 3 }; room.serve = 'food'; }, doors: (room.school = { doors: [] }).doors };
 		room.hang = spec.kind === 'schoolgym' ? schoolGym(o) || [] : yield* schoolFloor(o);
+		if (b.school.empty) return; // nobody is here in the holidays (campus.js)
 		for (let i = 0, n = Math.min(most, seats.length); i < n; i++) { const s = seats[Math.floor((i + (seed % 7) / 7) * seats.length / n)]; room.queue.push(() => pupil(s[0], s[1], s[2], i + 1, true)); }
 		stands.forEach(([x, z, yaw, adult], i) => { if (adult) room.queue.push(() => person(x, z, yaw, seed + i * 31)); else if (!ctx.isMobile || i % 2) room.queue.push(() => pupil(x, z, yaw, i + 60, false)); });
 	}
