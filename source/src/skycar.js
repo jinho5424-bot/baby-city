@@ -54,10 +54,10 @@ const _r = new Q4(), FWD = new V3(0, 0, 1), SIDE = new V3(1, 0, 0);
 export const netPose = c => { const s = c.sky; return s && (s.mode !== 'road' || s.mix > .1) ? s.out.toArray().map(v => Math.round(v * 1000) / 1000) : undefined; };
 export function remotePose(o, car, p, dt) {
 	const on = Array.isArray(p) && p.length === 4 && p.every(Number.isFinite) && Math.abs(Math.hypot(...p) - 1) < .1, q = car.skyQ ||= o.quaternion.clone();
-	q.slerp(on ? _r.fromArray(p).normalize() : o.quaternion, damp(on ? 14 : 8, dt)); if (on || q.angleTo(o.quaternion) > .02) o.quaternion.copy(q);
+	q.slerp(on ? _r.fromArray(p).normalize() : o.quaternion, damp(on ? 14 : 8, dt)); car.jetD = (car.jetD || 0) + ((on ? .55 : 0) - (car.jetD || 0)) * damp(8, dt); if (on || q.angleTo(o.quaternion) > .02) o.quaternion.copy(q);
 }
 
-// c: { S, game, keys, pressed, camera, player(), touch(), floorAt(x, z, y), groundY, offshore(x, z, y), WATER_Y, raySolids, flame, spark, tone, noise, thud, shake, toast }
+// c: { S, game, keys, pressed, camera, player(), touch(), floorAt(x, z, y), groundY, offshore(x, z, y), WATER_Y, raySolids, spark, tone, noise, thud, shake, toast }
 export function createSkyCar(c) {
 	const { keys, pressed, camera } = c;
 	const stateOf = q => q.sky ||= { mode: 'road', q: new Q4(), out: new Q4(), v: new V3(), n: Y.clone(), fwd: new V3(), off: new V3(), u: 0, w: 0, mix: 0, spin: null, grace: 0, last: null, flips: 0, cu: Y.clone(), t: 0 };
@@ -104,6 +104,7 @@ export function createSkyCar(c) {
 		s.grace -= dt; s.t += dt; s.mix = Math.max(0, s.mix - dt * 2.6); s.off.multiplyScalar(1 - damp(11, dt));
 		const go = driven(q), up = go && keys.has(' '), flip = go && pressed.has('c'), tap = go && pressed.has(' ');
 		if (s.mode === 'road') {
+			if (q.jetD || q.jetB) { jets(q, s, dt); if (q.jetD + q.jetB < .02) q.jetD = q.jetB = 0; }
 			if (!go || c.game.inside) return false;
 			if (tap || flip) { takeOff(q, s, 8); if (flip) trick(q, s); return true; }
 			if (c.offshore(q.pos.x, q.pos.z, q.pos.y) >= -6 && c.groundY(q.pos.x, q.pos.z) <= .01) { takeOff(q, s, 4); say('sea', '물 위에서는 저절로 떠서 날아요'); return true; }
@@ -120,7 +121,7 @@ export function createSkyCar(c) {
 	function finish(q, s, dt) { // what the rest of the game wants to know about a car
 		const sp = s.mode === 'wall' ? s.fwd.clone().multiplyScalar(s.u) : s.v;
 		if (s.mode !== 'road') { q.vel.set(sp.x, sp.z); q.vf = s.mode === 'wall' ? s.u : s.v.dot(heading(q.a)) >= -1 ? s.v.length() : -s.v.length(); q.vy = sp.y; }
-		q.steerA += (q.steer * .4 - q.steerA) * damp(10, dt); if (q.camD < 150) jets(q, s, dt); q.sync(dt);
+		q.steerA += (q.steer * .4 - q.steerA) * damp(10, dt); jets(q, s, dt); q.sync(dt);
 	}
 
 	function inAir(q, s, dt, go, up, flip) {
@@ -217,11 +218,9 @@ export function createSkyCar(c) {
 		}
 		o.quaternion.copy(s.out);
 	}
-	function jets(q, s, dt) { // blue flames from the tail, and from below while they carry it
-		const U = q.obj, air = s.mode === 'air', push = q.nosOn ? 1 : q.throttle > 0 ? .45 : 0, vel = s.mode === 'wall' ? s.fwd.clone().multiplyScalar(s.u) : s.v;
-		const jet = (x, y, z, d, size, k) => { if (rand() > dt * k) return; const p = new V3(x, y, z).applyQuaternion(s.out).add(U.position); c.flame(p, size, .14, new V3(...d).applyQuaternion(s.out).multiplyScalar(9).addScaledVector(vel, .85), 0x6fc8ff); };
-		if (push) for (const x of [-.45, .45]) jet(x, .34, -2.25, [0, 0, -1], .25 + push * .3, 26);
-		if (air) for (const x of [-.72, .72]) for (const z of [-1.0, .9]) jet(x, .1, z, [0, -1, 0], keys.has(' ') && mine(q) ? .38 : .2, 15);
+	function jets(q, s, dt) { // how hard the thrusters push (drawn in pipes.js): from below while they carry it, from the tail while they drive it. Nitro has its own flame
+		const air = s.mode === 'air', me = mine(q), k = damp(12, dt), down = air ? me && keys.has(' ') ? 1 : .5 : 0, back = s.mode !== 'road' && !q.nosOn && q.throttle > 0 ? .7 : 0;
+		q.jetD = (q.jetD || 0) + (down - (q.jetD || 0)) * k; q.jetB = (q.jetB || 0) + (back - (q.jetB || 0)) * k;
 	}
 
 	// ---------------------------------------------------------------- the camera leans with the car

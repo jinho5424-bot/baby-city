@@ -2192,7 +2192,8 @@ function exitCar(force = false) {
 	if (!force && Math.abs(c.vf) > 6) { toast('속도를 줄인 뒤 내리세요'); return; }
 	if (!force && c.air && c.pos.y > devCar.floorAt(c.pos.x, c.pos.z, c.pos.y) + 1) { toast('땅이나 지붕에 내려앉은 뒤 내리세요'); return; }
 	const f = c.fwd, r = new THREE.Vector2(-f.y, f.x);
-	const side = c.V.bike ? -1.2 : -(c.V.W / 2 + .7) * (c.obj.userData.doorSide || 1); // out of the driver's own door
+	let side = c.V.bike ? -1.2 : -(c.V.W / 2 + .7) * (c.obj.userData.doorSide || 1); // out of the driver's own door
+	if (c.V.sky) { const at = k => devCar.floorAt(c.pos.x + r.x * k, c.pos.z + r.y * k, c.pos.y + .5); if (at(side) < c.pos.y - 1.5 && at(-side) > c.pos.y - 1.5) side = -side; } // parked at the edge of a roof: not over the edge
 	player.pos.set(c.pos.x + r.x * side, Math.max(seaFloor(c.pos.x, c.pos.z, c.pos.y), SW.WATER_Y - 1.4), c.pos.z + r.y * side);
 	if (!ghost()) player.collide();
 	player.vel.set(0, 0, 0);
@@ -2618,7 +2619,7 @@ const boomCtx = {
 const bombs = createExplosives(boomCtx), dev = createDevItems(boomCtx);
 const skyCar = createSkyCar({
 	S, game, keys, pressed, camera, player: () => player, touch: () => isTouch, floorAt: (x, z, y) => floorY(x, z, y + .3), groundY, offshore: (x, z, y) => SW.offshore(x, z, y), WATER_Y: SW.WATER_Y,
-	raySolids: (o, d, m) => ghost() ? m : raySolids(o, d, m), flame: fireBlob, spark, tone: sfxTone, noise: (...a) => audio.ctx && sfxNoise(...a), thud: sfxThud, shake: v => { game.shake = Math.max(game.shake || 0, v); }, toast,
+	raySolids: (o, d, m) => ghost() ? m : raySolids(o, d, m), spark, tone: sfxTone, noise: (...a) => audio.ctx && sfxNoise(...a), thud: sfxThud, shake: v => { game.shake = Math.max(game.shake || 0, v); }, toast,
 });
 const devCar = createDevCar(Object.create(boomCtx, Object.getOwnPropertyDescriptors({
 	floorAt: (x, z, y) => SW.offshore(x, z, y) >= -6 ? Math.max(SW.footY(x, z, y + .3), SW.WATER_Y) : floorY(x, z, y + .3),
