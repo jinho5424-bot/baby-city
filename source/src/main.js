@@ -832,7 +832,7 @@ async function buildEverything() {
 		scene, camera, S, game, player: () => player, keys, pressed, mouse, touchState, isTouch: () => isTouch, view: () => S.view, toast, fmt, save, setWaypoint, phonePage, phoneBtn, closePhone, openPhone, setUi: v => { uiOpen = v; if (v) { keys.clear(); mouse.left = mouse.right = false; document.exitPointerLock?.(); } else lockPointer(); }, blocked: blockedWhy, crime: n => addWanted(n), hideout: id => modes.locals.hideout(id), raidHideout: (id, more) => modes.locals.raidAt(id, more), copsNear: r => copsNear(r), crimePoi: () => world.pois.crime, dealerGone: id => modes.locals.dealerGone(id),
 		cars, Car, board: c => boardCar(c), spawnTraffic, online, army: () => modes.locals.army, alarm: g => modes.locals.alarm(g), eject: () => craft.eject, raySolids, aimRay, tracer, night: () => night.value,
 		tone: sfxTone, thud: sfxThud, sfx: f => sfxTone(f, .16, 'sine', .1), shotSound: at => sfxShot('pistol', .35, 'pistol', true, at), snap: () => { camState.snap = true; }, shake: v => { game.shake = Math.max(game.shake || 0, v); },
-		marker: (x, y, z, col) => markers.push(makeMarker(new V3(x, y, z), col, 'trip')),
+		marker: (x, y, z, col) => { const m = makeMarker(new V3(x, y, z), col, 'trip'); markers.push(m); return m; }, ui: () => uiOpen, chat: t => chatLine(t),
 		npcs, ai: () => ai, light: isMobile || isLow(), leave: () => exitCar(true), wear: (on, id = 'santa') => { S.eventSuit = on ? id : null; fitting?.refresh(); save(); toast(on ? id !== 'santa' ? `🛡 ${CU.SUITS.find(q => q[0] === id)?.[1]} · 입었어요` : '🎅 산타 레이서 슈트를 입었어요' : '슈트를 벗었어요'); }, hold: type => selectWeapon(MD.WEAPONS.findIndex(w => w.type === type)),
 		boom: boomCtx, hurt: hurtPlayer, knock: t => knockPlayer(t), suit: () => ({ on: !!astra?.active(), kill: !!astra?.killing, ...astra?.tier?.war }), tell: (k, l) => { if (superDev()) astra?.aide.say(k, l, { p: 3, gap: 9 }); }, noise: (v, type, f, dur, q) => audio.ctx && sfxNoise(v, type, f, q, dur), fxBoom: (p, r) => guarded('blastFx', () => blastFx(p, r)), paper: { burst: (...a) => trips?.xmas.paper.burst(...a) }, scare: (p, r) => scare(p, r, 'blast'),
 		cloud: p => dev.cloud(p), aimMap: o => aimMap(o), deskWhy: () => !player || player.dead ? '지금은 쏠 수 없어요' : tut.on ? '튜토리얼을 먼저 끝내세요' : game.ride || game.drone || game.seat ? '내린 뒤에 쏘세요' : game.story ? '스토리 미션을 먼저 끝내세요' : modes.live ? '하던 모드를 먼저 끝내세요' : '', // the orbital cannon (cannon.js)
@@ -4955,7 +4955,7 @@ function drawFrame(now, raw) {
 	syncViewport(); applyOrient(); guarded('gamepad', () => gamepad.poll(dt));
 	if (!game.started || online.blocked) return;
 	online.update(dt); updateGuard();
-	if (!uiOpen && !player.dead) netplay.update(dt); guarded('crewJob', () => crewJob.update(dt));
+	if (!uiOpen && !player.dead) netplay.update(dt); guarded('crewJob', () => crewJob.update(dt)); guarded('together', () => trips?.crew.frame(dt));
 	// a running mode does not stop while the phone, map or online panel is open
 	const live = modes.live && (uiOpen === 'phone' || uiOpen === 'map' || uiOpen === 'net' || uiOpen === 'admin' || uiOpen === 'rank') || uiOpen === 'phone' && !!phoneChatOpen && online.on; // nor does the town while chatting online
 	if ((!uiOpen || live) && !photo.active) game.modePrompt = modes.update(dt);
@@ -5587,7 +5587,7 @@ const online = createOnline({
 	onBlocked: () => drawBlocked(), onCrowd: () => { drawServers(); pals?.look(); }, onMail: (u, m) => pals?.receive(u, m), muted: u => pals?.muted(u), version: GAME_VERSION.split(' ')[0],
 	onNetError: text => { chatLine('🌐 네트워크 오류 · ' + text); toast('⚠️ 네트워크 오류'); },
 	showName: r => { const s = modes.tag(r) || netplay.tagStyle(r); names.show(r.id, { text: s.text, color: s.color, x: r.pos.x, y: r.pos.y + r.tagY, z: r.pos.z, range: r.air ? 600 : 260 }); },
-	onEvent: m => airEvent(m) || pool.onEvent(m) || bombs.onEvent(m) || dev.onEvent(m) || devCar.onEvent(m) || astra.onEvent(m) || trips?.cannon.onEvent(m) || crewJob.onEvent(m) || netplay.onEvent(m) || modes.onEvent(m), onGame: (g, m) => g === 'boss' ? trips?.boss.onNet(m) : modes.onGame(g, m),
+	onEvent: m => airEvent(m) || pool.onEvent(m) || bombs.onEvent(m) || dev.onEvent(m) || devCar.onEvent(m) || astra.onEvent(m) || trips?.cannon.onEvent(m) || crewJob.onEvent(m) || trips?.crew.onEvent(m) || netplay.onEvent(m) || modes.onEvent(m), onGame: (g, m) => g === 'boss' ? trips?.boss.onNet(m) : modes.onGame(g, m),
 	shotFx: (a, b, base, d) => { if (d > 220) return; tracer(a, b); muzzleFlash(a, b.clone().sub(a).normalize()); sfxShot(base === 'fist' || base === 'melee' ? 'pistol' : base, clamp(1 - d / 150, .08, .8), base === 'fist' || base === 'melee' ? 'pistol' : base, false, a); },
 });
 function airEvent(m) {
