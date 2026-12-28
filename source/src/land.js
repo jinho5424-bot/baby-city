@@ -85,9 +85,10 @@ for (const e of EDGES) { e.big = e.z0 >= L2.SEAM && SEGS.some(s => s.big && s.h 
 const bigEdges = new Set(EDGES.filter(e => e.big).flatMap(e => [key(...e.a) * 1e6 + key(...e.b), key(...e.b) * 1e6 + key(...e.a)]));
 export const isHighway = (a, b) => a[0] >= SE.OFF ? b[0] >= SE.OFF && SE.wayPoints(a, b).c <= 1 : b[0] < SE.OFF && bigEdges.has(key(...a) * 1e6 + key(...b)); // between two neighbouring nodes
 // how far right of the middle to drive between two nodes; hold: somebody turning in keeps to the outer lane
-export const laneFor = (a, b, rand, hold = false) => a[0] >= SE.OFF && b[0] >= SE.OFF ? laneIn(SE.wayPoints(a, b), rand, hold) : isHighway(a, b) ? hold || rand() < .5 ? 6.3 : 2.7 : 2.5;
-function laneIn(w, rand, hold) { // Seoul: any of the lanes in this direction
-	const n = Math.max(1, w.one ? w.lanes || 1 : Math.floor((w.lanes || 2) / 2)), k = hold ? n - 1 : Math.min(n - 1, rand() * n | 0); return w.one ? n === 1 ? 0 : -w.hw + (k + .5) * w.hw * 2 / n : w.hw < 2.5 ? w.hw * .3 : (k + .5) * w.hw / n;
+export const laneFor = (a, b, rand, hold = false, bus = false) => a[0] >= SE.OFF && b[0] >= SE.OFF ? laneIn(SE.wayPoints(a, b), rand, hold, bus) : isHighway(a, b) ? hold || rand() < .5 ? 6.3 : 2.7 : 2.5;
+function laneIn(w, rand, hold, bus) { // Seoul: any of the lanes in this direction
+	const n = Math.max(1, w.one ? w.lanes || 1 : Math.floor((w.lanes || 2) / 2)), own = w.bus && n > 2, k = own && bus ? 0 : hold ? n - 1 : own ? Math.min(n - 1, 1 + (rand() * (n - 1) | 0)) : Math.min(n - 1, rand() * n | 0); // the inner lane may be for buses only
+	return w.one ? n === 1 ? 0 : -w.hw + (k + .5) * w.hw * 2 / n : w.hw < 2.5 ? w.hw * .3 : (k + .5) * w.hw / n;
 }
 export const straightOn = (a, b, opts) => opts.find(o => Math.sign(RX[o[0]] - RX[b[0]]) === Math.sign(RX[b[0]] - RX[a[0]]) && Math.sign(RZ[o[1]] - RZ[b[1]]) === Math.sign(RZ[b[1]] - RZ[a[1]]));
 export const isMid = n => n[0] >= SE.OFF ? !SE.N.sig[n[0] - SE.OFF] && neighbors(...n).length < 3 : MID.has(key(...n)); // nothing crosses here: no lights, no slowing down

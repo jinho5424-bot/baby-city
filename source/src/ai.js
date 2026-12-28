@@ -185,7 +185,7 @@ export function createAI(c) {
 			const K = k.d > 0 ? SE.E.b[k.e] : SE.E.a[k.e], L = []; for (let i = SE.N.first[K]; i < SE.N.first[K + 1]; i++) { const e = SE.N.list[i]; if (e !== k.e && strollable(e)) L.push(e); }
 			if (!L.length) { k.d *= -1; k.s *= -1; k.t = k.d > 0 ? end : k.w.len - end; } else {
 				let e = L[rand() * L.length | 0]; if (fleeing) { let bs = -1e9; for (const c0 of L) { const o2 = SE.E.a[c0] === K ? SE.E.b[c0] : SE.E.a[c0], d = Math.hypot(SE.N.x[o2] - m.tx, SE.N.z[o2] - m.tz); if (d > bs) { bs = d; e = c0; } } }
-				const w = SE.rightWay(e), d = SE.E.a[e] === K ? 1 : -1, t = d > 0 ? Math.min(w.len * .4, 4) : w.len - Math.min(w.len * .4, 4), a = SE.along(w, t), f = SE.walkOff(e), P1 = Math.hypot(a.x - a.dz * f - n.pos.x, a.z + a.dx * f - n.pos.z), P2 = Math.hypot(a.x + a.dz * f - n.pos.x, a.z - a.dx * f - n.pos.z); n.sw = { e, w, d, t, s: (P1 < P2) === (rand() < .85) ? 1 : -1 }; }
+				const w = SE.rightWay(e), d = SE.E.a[e] === K ? 1 : -1, t = d > 0 ? Math.min(w.len * .4, 4) : w.len - Math.min(w.len * .4, 4), a = SE.along(w, t), f = SE.walkOff(e), P1 = Math.hypot(a.x - a.dz * f - n.pos.x, a.z + a.dx * f - n.pos.z), P2 = Math.hypot(a.x + a.dz * f - n.pos.x, a.z - a.dx * f - n.pos.z); n.sw = { e, w, d, t, s: SE.E.f[e] & SE.F.DUAL || (P1 < P2) === (rand() < .85) ? 1 : -1 }; }
 			return;
 		}
 		n.dir = k.d; n.horiz = Math.abs(dx) > Math.abs(dz); n.line = n.horiz ? n.pos.z : n.pos.x; // for whoever still asks about lines
