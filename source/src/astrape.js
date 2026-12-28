@@ -76,7 +76,7 @@ export function createAstrape(c) {
 	}
 
 	// ---------------------------------------------------------------- the player's own suit
-	let W = null, energy = 100, grain = 100, grainT = 0, tired = false, time = 0, castT = 9, bladeT = 9, faceT = 0, side = 0, rayT = 0, zapT = 0, beamNet = 0, warnT = 0, told = false;
+	let W = null, energy = 100, grain = 100, grainT = 0, tired = false, time = 0, castT = 9, bladeT = 9, faceT = 0, side = 0, rayT = 0, zapT = 0, beamNet = 0, warnT = 0, told = false, boomT = -9;
 	const cool = {}, later = [], shots = [], pulls = [], drones = [], alerts = [], strikes = []; let droneMode = 0 /* 0 stays close, 1 shoots where the owner aims, 2 hunts by itself */, focus = null, scanT = 0, marks = [], count = { people: 0, cars: 0, police: 0, threat: 0 };
 	const sh = { type: null, hp: 0, max: 1 }, fly = { on: false, thrust: 0, sweep: 0, bank: 0, pitch: 0, roll: 0, boom: 0, speed: 0, gas: 0, hold: 0, mach: 0, brake: 0, ram: 0 }, dashS = { t: 0, d: new V3(), hit: new Set() }, ev = { t: 0, d: new V3(), cool: 0 }, ramHit = new Set();
 	let over = false, overT = 0, heavy = 0, zapS = 0; const nameOf = id => over && NAMES[id] ? NAMES[id][0] : SKILLS[id][2];
@@ -305,9 +305,11 @@ export function createAstrape(c) {
 		sh.type = t; sh.hp = sh.max = T_.shield * SHIELD[t] * (1 + .15 * drones.length) * (kill.on ? 2.5 : 1) * (over ? 4 : 1); for (const q of drones) arcs.bolt(q.p, me().pos.clone().add(new V3(0, 1, 0)), { w: .012, life: .3 }); hum(.8, 260); flow.to(() => W.spot(), t === 'nano' ? (o => o.copy(me().pos).add(new V3(0, 1, 0))) : t === 'front' ? (o => { const d = look(); return o.copy(me().pos).add(new V3(0, 1.25, 0)).addScaledVector(d, .8); }) : (o => o.copy(me().pos).add(new V3(0, 1, 0))), few(130), { life: .5, area: t === 'front' ? .45 : t === 'nano' ? .45 : 1.3, bend: .5 }); say(`${word}를 펼쳤어요`);
 	}
 	function crackShield() { hum(.7, 110); c.noise(.25, 'highpass', 3000, .3, .5); flow.off(me().pos.clone().add(new V3(0, 1.1, 0)), null, few(90), { speed: 5 }); kit.ring(me().pos.clone().add(new V3(0, 1, 0)), 3, { life: .4 }); sh.type = null; sh.hp = 0; giveBack(); say('방패가 깨졌어요'); aide.say('shieldgone', ['방패가 깨졌어요!', '방패 없음. 다시 펼치세요.'], { p: 3, gap: 6 }); }
-	// d: the damage on its way to the player, from: where it comes from (or null). Returns what is left
-	function absorb(d, from) {
+	// d: the damage on its way to the player, from: where it comes from (or null). Returns what is left.
+	// boom: an explosion. That is what every suit is weak against: it does T_.boom times the harm, shields included, and knocks the speed out of it
+	function absorb(d, from, boom = false) {
 		const p = me(); alerts.push({ from: from ? from.clone() : null, t: 0 }); if (alerts.length > 6) alerts.shift(); if (!W || !want() || W.front < .8 || !(d > 0)) return d; tint(own()); if (ults.some(u => u.mine)) return 0; warned(from, d); if (from && S.aideSlow !== false && aide.on() && slowS.t <= 0 && slowS.cd <= 0 && active() && (S.health < 45 && !S.god || d >= 14 || alerts.filter(a => a.t < 1).length >= 5)) slowGo(3, true);
+		if (boom) { d *= T_.boom; if (d > 12) { fly.gas = Math.min(fly.gas, T_.cruise * .5); p.vel.multiplyScalar(.35); if (!infE()) energy = Math.max(0, energy - Math.min(35, d * .2)); if (time - boomT > 3) { boomT = time; say('!💥 폭발에 크게 당했어요 · 슈트는 폭발에 약해요'); } } }
 		if (from && dodge(from, d)) return 0;
 		const o = p.pos.clone().add(new V3(0, 1.2, 0)), dir = from ? from.clone().sub(o).normalize() : null, pvp = c.online?.on && game.pvp && game.time - game.pvp.t < .3;
 		if (drones.length && from && R() < .18) { const q = drones[R() * drones.length | 0]; q.hp -= d * 2; arcs.bolt(q.p, o, { w: .01, life: .15 }); return 0; } // one of them throws itself in the way

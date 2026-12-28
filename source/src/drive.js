@@ -20,12 +20,14 @@ export function specOf(V) {
 		mu: (1 + .52 * Math.log(Math.max(V.grip, 3.5) / 5)) * (V.dry || 1),                 // how much the tyres hold: 1.1 for a hatchback, 2.2 with everything fitted
 		muB: 1 + .38 * Math.max(0, Math.log2(brake / 20)), brake: brake * .62, // stronger brakes also heat the tyres into holding better
 		abs: V.abs || 0, down: (V.down || (V.model === 'hyper' ? 7e-5 : 1.5e-5)) + (V.aero || 0) * 3e-5,
-		turnIn: clamp(8.5 - massOf(V) / 700, 4, 7.5) * (1 + (V.set?.steer || 0) * .09), inertia: V.wb * V.wb * .25 * 1.15,
+		turnIn: clamp(19 - massOf(V) / 700, 11, 18) * (1 + (V.set?.steer || 0) * .09), inertia: V.wb * V.wb * .25 * .9,
 		electric: /전기/.test(V.name || ''), quick: V.acc > 18 || V.shift > 5, loose: (V.off || 0) + (V.tyre === 'loose' ? .34 : 0) - (V.set?.stiff || 0) * .012, rain: V.tyre === 'rain', bias: (V.set?.bias || 0) * .055, tail: V.tyre === 'drift' ? .85 : 1, launch: 1 + (V.launch || 0) * .1,
 		soft, spring: 10 / Math.sqrt(soft), damp: clamp(.34 / Math.sqrt(soft) + (V.susp || 0) * .03, .24, .75),
 	};
 	specs.set(V, s); return s;
 }
+// a game car corners harder than a real one: sideways the tyres hold this much more than they do for braking and pulling away. BIKE: the same for motorcycles
+export const CORNER = 1.45, BIKE = 1.3;
 const PULL = .72; // the engines in VEHICLES are written for the simple physics; a real car has to be got moving
 
 // how wet the road feels to these tyres. wet: 1 = dry, less = slippery
@@ -60,10 +62,11 @@ export function stepCar(c, dt, o) {
 	c.brk = (c.brk || 0) + ((c.brakeIn || 0) - (c.brk || 0)) * (1 - Math.exp(-dt * 11));
 	const speed0 = Math.hypot(u, v); let skid = 0, spin = 0, ax = c.axS || 0, ay = 0;
 	// steering: a key is all or nothing, so full lock means "as much as the tyres can use at this speed", and a bit more on a slippery road
-	const reach = Math.min(.6, Math.atan(s.L * s.mu * G / Math.max(u * u, 1)) + .15 + (c.hand ? .08 : 0));
+	const reach = Math.min(.6, Math.atan(s.L * s.mu * CORNER * G / Math.max(u * u, 1)) + .15 + (c.hand ? .08 : 0));
 	const beta0 = speed0 > 3 && u > 0 ? Math.atan2(v, u) : 0, catching = Math.abs(beta0) > .1 ? beta0 * (c.drift ? .8 : .5) : 0; // hands let the wheel run back towards where the car is sliding
 	const aim = clamp((c.steer || 0) * reach + catching, -.62, .62);
-	c.steerA += (aim - c.steerA) * (1 - Math.exp(-dt * (Math.abs(aim) < Math.abs(c.steerA) || c.drift ? 10 : s.turnIn)));
+	c.steerA += (aim - c.steerA) * (1 - Math.exp(-dt * (Math.abs(aim) < Math.abs(c.steerA) || c.drift ? Math.max(14, s.turnIn) : s.turnIn)));
+	const bite = c.hand || c.drift ? 1.1 : CORNER; // the tail still comes out when it is asked to
 	const n = Math.max(1, Math.ceil(dt / STEP)), h = dt / n, d = c.steerA, cd = Math.cos(d), sd = Math.sin(d), way = u < -.3 ? -1 : 1;
 	for (let i = 0; i < n; i++) {
 		const slide = Math.hypot(u, v) > 5 && u > 0 ? Math.atan2(v, u) : 0, esc = c.hand || c.drift ? 0 : smooth((Math.abs(slide) - .07) / .1); // stability control: eases off the gas and straightens the car before the tail comes round
@@ -74,7 +77,7 @@ export function stepCar(c, dt, o) {
 		if (pull > 0) {
 			const want = back ? (u > -11 ? -Math.max(pull, 3) : 0) : pull * (1 - .85 * esc), share = s.drive === 'F' ? 1 : s.drive === 'R' ? 0 : .45;
 			const sideF = c.useF || 0, sideR = c.useR || 0, give = (F, L, side) => { // traction control: what the corner needs comes first, unless the tail is out on purpose
-				if (!F) return 0; const cap = L * (au < 14 ? s.launch : 1) * (c.drift || c.hand ? .9 : Math.sqrt(Math.max(.06, 1 - side * side * .95))); if (Math.abs(F) > cap) { if (au < 9 || c.drift) spin = Math.max(spin, clamp(Math.abs(F) / cap - 1, 0, 1)); return cap * Math.sign(F); } return F;
+				if (!F) return 0; const cap = L * (au < 14 ? s.launch : 1) * (c.drift || c.hand ? .9 : Math.sqrt(Math.max(.25, 1 - side * side * .95))); if (Math.abs(F) > cap) { if (au < 9 || c.drift) spin = Math.max(spin, clamp(Math.abs(F) / cap - 1, 0, 1)); return cap * Math.sign(F); } return F;
 			};
 			ff = give(want * share, Lf, sideF); fr = give(want * (1 - share), Lr, sideR);
 		}
@@ -87,20 +90,20 @@ export function stepCar(c, dt, o) {
 		// across the car: the tyre bites harder the more it slips, up to about 8 degrees, and lets go slowly after that
 		const vf = v + w * s.a, vr = v - w * s.b, base = Math.max(au, 1.2), sf = d * way - Math.atan2(vf, base), sr = -Math.atan2(vr, base);
 		const rest = (F, L, m) => Math.sqrt(Math.max(.16, 1 - Math.min(1, (F / (L * m)) ** 2)));
-		const yf = Math.sin(1.42 * Math.atan(11.5 * sf)) * Lf * (holdF < 1 ? holdF : rest(ff, Lf, s.muB)), yr = Math.sin(1.42 * Math.atan(13.5 * sr)) * Lr * (holdR < 1 ? holdR : rest(fr, Lr, s.muB)) * (c.drift && !c.hand ? .86 : 1);
-		c.useF = Math.min(1, Math.abs(yf) / Lf); c.useR = Math.min(1, Math.abs(yr) / Lr);
+		const yf = Math.sin(1.42 * Math.atan(11.5 * sf)) * Lf * bite * (holdF < 1 ? holdF : rest(ff, Lf, s.muB)), yr = Math.sin(1.42 * Math.atan(13.5 * sr)) * Lr * bite * (holdR < 1 ? holdR : rest(fr, Lr, s.muB)) * (c.drift && !c.hand ? .86 : 1);
+		c.useF = Math.min(1, Math.abs(yf) / (Lf * bite)); c.useR = Math.min(1, Math.abs(yr) / (Lr * bite));
 		// air, rolling and the engine holding back
 		const drag = V.acc * PULL * .3 * (u / o.maxS) ** 2 + (V.airbrake && c.brk > .5 && u > 25 ? u * .12 * V.airbrake : 0) + (V.chute && c.brk > .5 && u > 42 ? u * .9 : 0);
 		const roll = .35 + (pull > 0 ? 0 : c.gear === 'N' ? 0 : .9) + (o.surface.soft || 0) * Math.min(1, au / 6) + (c.gear === 'P' ? 12 : 0);
-		let du = ff * cd - yf * sd * way + fr; const dv = yf * cd + ff * sd + yr;
+		let du = ff * cd - yf * sd * way * (c.drift ? 1 : .6) + fr; const dv = yf * cd + ff * sd + yr;
 		ax += (du - ax) * (1 - Math.exp(-h * 9)); // the body needs a moment to lean onto its springs
 		ay = dv;
 		const slow = (drag + roll) * h, u0 = u;
 		u += (du + v * w) * h; u -= Math.sign(u) * Math.min(Math.abs(u), slow);
 		if ((c.brk > .02 || c.hand) && !(pull > 0) && u0 * u < 0) u = 0; // brakes stop a car, they don't push it back
-		v += (dv - u0 * w) * h; w += (s.a * (yf * cd + ff * sd) - s.b * yr) / s.inertia * h;
+		v += (dv - u0 * w) * h; w += (s.a * (yf * cd + ff * sd) - s.b * yr) / (s.inertia * (c.hand || c.drift ? 1.25 : 1)) * h;
 		// stability: damp a turn that is more than the road allows, unless the driver is sliding on purpose
-		if (!c.hand && !c.drift) { const most = mu * G / Math.max(au, 4); if (Math.abs(w) > most) w += (Math.sign(w) * most - w) * (1 - Math.exp(-h * 5)); w += slide * 5 * esc * h * 2; } else w *= Math.exp(-h * (c.hand ? .5 : 1.5));
+		if (!c.hand && !c.drift) { const most = mu * CORNER * G / Math.max(au, 4); if (Math.abs(w) > most) w += (Math.sign(w) * most - w) * (1 - Math.exp(-h * 5)); w += slide * 5 * esc * h * 2; } else w *= Math.exp(-h * (c.hand ? .5 : 1.5));
 		// walking pace: no tyre slip to speak of, the car simply follows its wheels
 		const roll0 = 1 - smooth((Math.hypot(u, v) - 1.5) / 4); if (roll0 > 0) { const wk = u * Math.tan(d) / s.L, k = roll0 * (1 - Math.exp(-h * 16)); w += (wk - w) * k; v += (wk * s.b - v) * k; }
 		c.a -= w * h;
@@ -124,7 +127,7 @@ export function stepBike(c, dt, o) {
 	if (pull > 0) u += back ? (u > -2.5 ? -2 * dt : 0) : Math.min(pull, mu * G * .85) * dt;
 	const slow = Math.min(s.brake * c.brk, mu * s.muB * G * .85) + (c.hand ? mu * G * .4 : 0) + V.acc * PULL * .3 * (u / o.maxS) ** 2 + .3 + (pull > 0 ? 0 : .9) + (o.surface.soft || 0) + (c.gear === 'P' ? 12 : 0);
 	u -= Math.sign(u) * Math.min(Math.abs(u), slow * dt);
-	const most = Math.atan(V.wb * mu * G * .92 / Math.max(u * u, 1)); c.steerA += ((c.steer || 0) * Math.min(.5, most) - c.steerA) * (1 - Math.exp(-dt * 5.5));
+	const most = Math.atan(V.wb * mu * BIKE * G * .92 / Math.max(u * u, 1)); c.steerA += ((c.steer || 0) * Math.min(.5, most) - c.steerA) * (1 - Math.exp(-dt * 11));
 	const w = u * Math.tan(c.steerA) / V.wb; v *= Math.exp(-dt * 9 * mu); c.a -= w * dt;
 	const S = Math.sin(c.a), C = Math.cos(c.a); c.vel.set(S * u - C * v, C * u + S * v);
 	c.vf = u; c.yawV = 0; c.drift = 0; c.slip = Math.atan2(v, Math.max(Math.abs(u), .1)); c.latA = w * u; c.axS = (u - u0) / Math.max(dt, 1e-3);

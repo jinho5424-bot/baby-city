@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { world } from './world.js';
 
 const V3 = THREE.Vector3, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-export const QUIET = 350000, LOUD = 150000, FILES = 5;
-const HOLD = 6;
+export const QUIET = 200000, LOUD = 120000, FILES = 5;
+const HOLD = 6, REST = 20 * 60e3, SOON = .25; // the papers are worth less when the last ones were stolen only just now
 
 export function createRaid(c) {
 	const { S, game } = c; let R = null; const cases = [];
@@ -32,7 +32,7 @@ export function createRaid(c) {
 	}
 	function end(ok, msg) {
 		const r = R; R = null; for (const g of cases) g.visible = false; if (!ok) { c.toast(msg); return; }
-		const pay = r.loud ? LOUD : QUIET; S.cash += pay; did('camp'); S.raids = (S.raids || 0) + 1; if (!r.loud) S.raidGhost = (S.raidGhost || 0) + 1; c.toast(r.loud ? `🪖 탈출 성공 · 보수 ${c.fmt(pay)}` : `🥷 아무도 모르게 탈출! 보수 ${c.fmt(pay)}`); c.sfx(1320); c.save();
+		const soon = Date.now() - (S.campAt || 0) < REST, pay = (r.loud ? LOUD : QUIET) * (soon ? SOON : 1); S.campAt = soon ? S.campAt : Date.now(); S.cash += pay; did('camp'); S.raids = (S.raids || 0) + 1; if (!r.loud) S.raidGhost = (S.raidGhost || 0) + 1; c.toast((r.loud ? `🪖 탈출 성공 · 보수 ${c.fmt(pay)}` : `🥷 아무도 모르게 탈출! 보수 ${c.fmt(pay)}`) + (soon ? ' (방금 훔쳐서 25%만)' : '')); c.sfx(1320); c.save();
 	}
 	// how much the soldier who sees best sees, 0 to 1
 	function seen(g) {
