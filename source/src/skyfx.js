@@ -23,7 +23,7 @@ export function moonLight(ph, out = new THREE.Vector3()) {
 
 // ---------------------------------------------------------------- three's Sky, below ultra
 const GLSL = /* glsl */`
-uniform float uCover, uCloudT, uNight, uTime, uQ, uMoonK, uHigh;
+uniform float uDusk, uCover, uCloudT, uNight, uTime, uQ, uMoonK, uHigh;
 uniform vec3 uCloudCol, uHighCol, uAmb, uGlow, uMoonDir, uMoonL;
 float sh1(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 float sfbm(vec2 p, float n) { float a = .5, s = 0., w = 0.; for (int i = 0; i < 6; i++) { if (float(i) >= n) break; s += a * cn(p); w += a; p = p * 2.03 + vec2(1.7, 9.2); a *= .5; } return s / w; }
@@ -51,8 +51,12 @@ const BODY = /* glsl */`
 		vec3 cd = normalize(vWorldPosition - cameraPosition);
 		float hz = smoothstep(.0, .1, cd.y), cloud = 0.;
 		// night sky first: stars and moon, then the clouds in front of them
+		if (uDusk > .001) { // the sun is just below the horizon: blue above, orange where it went down
+			float sd = max(0., dot(normalize(cd.xz + 1e-4), normalize(vSunDirection.xz + 1e-4))), up = max(cd.y, 0.);
+			retColor += uDusk * (vec3(.05, .1, .21) * (.7 + .6 * exp(-up * 3.)) + vec3(.42, .16, .05) * exp(-up * 6.) * (.15 + .85 * sd * sd));
+		}
 		if (uNight > .01 && cd.y > -.02) {
-			retColor += sStars(cd) * uNight * smoothstep(0., .2, cd.y) * (1. - uDark);
+			retColor += sStars(cd) * smoothstep(.7, 1., uNight) * smoothstep(0., .2, cd.y) * (1. - uDark);
 			float mr = .024, mc = dot(cd, uMoonDir);
 			if (mc > .985) {
 				vec3 mx = normalize(cross(vec3(0., 1., 0.), uMoonDir)), my = cross(uMoonDir, mx); vec2 m = vec2(dot(cd, mx), dot(cd, my)) / mr; float r2 = dot(m, m);
@@ -90,7 +94,7 @@ const BODY = /* glsl */`
 `;
 export function patchSky(mat, q) {
 	const U = {
-		uCover: { value: .3 }, uCloudT: { value: 0 }, uNight: { value: 0 }, uTime: { value: 0 }, uQ: { value: q }, uMoonK: { value: 1 }, uHigh: { value: .3 },
+		uDusk: { value: 0 }, uCover: { value: .3 }, uCloudT: { value: 0 }, uNight: { value: 0 }, uTime: { value: 0 }, uQ: { value: q }, uMoonK: { value: 1 }, uHigh: { value: .3 },
 		uCloudCol: { value: new THREE.Color() }, uHighCol: { value: new THREE.Color() }, uAmb: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() },
 		uMoonDir: { value: new THREE.Vector3(0, 1, 0) }, uMoonL: { value: new THREE.Vector3(0, 0, 1) },
 	};
@@ -104,7 +108,7 @@ export function patchSky(mat, q) {
 // st: { sun (dir), moon (dir), night, cover, grey, wind, dt, fog (Color), quality, phase }
 export function updateSky(U, st) {
 	U.uTime.value += st.dt; U.uCloudT.value += st.dt * (.006 + .04 * (st.wind || 0));
-	U.uNight.value = st.night; U.uQ.value = st.quality;
+	U.uNight.value = st.night; U.uDusk.value = THREE.MathUtils.smoothstep(st.sun.y, -.17, -.03) * (1 - THREE.MathUtils.smoothstep(st.sun.y, -.01, .07)) * (1 - st.grey * .7); U.uQ.value = st.quality;
 	U.uCover.value += (Math.min(.92, st.cover * .95) - U.uCover.value) * Math.min(1, st.dt * .3);
 	U.uHigh.value = Math.max(0, .42 - st.grey * .3);
 	const el = st.sun.y, f = THREE.MathUtils.smoothstep(el, -.07, .03), T = sunTransmittance(Math.max(el + .03, .002), 1 + st.grey * 1.5);

@@ -1,5 +1,5 @@
 // The real date, the season that belongs to it, and the festivals that come back every year. All of it follows Korean time, so everybody
-// sees the same day, and nobody has to switch anything on or off. The hours in the game run faster than real ones; the date does not.
+// sees the same day, and nobody has to switch anything on or off. The clock does too (daytime.js).
 const HOUR = 36e5, DAY = 24 * HOUR, KST = 9 * HOUR;
 let source = () => Date.now();
 export const setNow = f => { source = f; }; // milliseconds; shared.js knows the time better than a device whose clock is wrong

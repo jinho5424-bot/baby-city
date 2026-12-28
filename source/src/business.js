@@ -88,13 +88,13 @@ export function createBusiness(c) {
 	const route = b => { const s = b.spot; c.setWaypoint(null); c.setWaypoint(s.x, s.z); toast(`🧭 ${nameOf(b.id)}까지 길을 표시했어요`); };
 
 	function app() {
-		const n = mine(), sc = c.phonePage('사업', n.length ? `시간당 ${fmt(total())} · 최대 ${POT_HOURS}시간치까지 쌓여요. 가게에 직접 가서 받으면 10% 더 받아요.` : '가게를 사서 키우면 돈이 저절로 쌓여요. 게임 1시간은 실제 1분이에요.');
+		const n = mine(), sc = c.phonePage('사업', n.length ? `1분에 ${fmt(total())} · 최대 ${POT_HOURS}분치까지 쌓여요. 가게에 직접 가서 받으면 10% 더 받아요.` : '가게를 사서 키우면 돈이 저절로 쌓여요.');
 		if (rob) btn(sc, `🚨 ${nameOf(rob.b.id)}에 강도!`, `${Math.ceil(rob.t)}초 안에 가서 막으세요`, null, true, () => { route(rob.b); c.closePhone(); }, '길 찾기');
 		if (n.length) btn(sc, '수익 받기', `쌓인 돈 ${fmt(pot())}`, null, pot() >= 1, () => { collect(false); app(); });
 		if (n.length) head(sc, '내 사업체');
-		for (const b of n) btn(sc, `${b.icon} ${nameOf(b.id)}`, `레벨 ${level(b.id)} · 시간당 ${fmt(rate(b))} · ${status(b)}`, null, true, () => page(b), '관리');
+		for (const b of n) btn(sc, `${b.icon} ${nameOf(b.id)}`, `레벨 ${level(b.id)} · 1분에 ${fmt(rate(b))} · ${status(b)}`, null, true, () => page(b), '관리');
 		if (n.length < BUSINESSES.length) head(sc, '살 수 있는 사업체');
-		for (const b of BUSINESSES) if (!owns(b.id)) btn(sc, `${b.icon} ${b.name}`, `${b.d} · 시간당 ${fmt(b.hr)}부터`, b.price, true, () => { buy(b); page(b); });
+		for (const b of BUSINESSES) if (!owns(b.id)) btn(sc, `${b.icon} ${b.name}`, `${b.d} · 1분에 ${fmt(b.hr)}부터`, b.price, true, () => { buy(b); page(b); });
 	}
 	function page(b) {
 		const sc = c.phonePage(`${b.icon} ${nameOf(b.id)}`, ''); sc.querySelector('.phBack').onclick = app; sc.querySelector('.phBack').textContent = '‹ 사업';
@@ -103,21 +103,21 @@ export function createBusiness(c) {
 	}
 	function shop(id, list) {
 		const b = byId[id], again = () => c.reopen('biz:' + id), p = c.player().pos, here = game.inside ? at(game.inside.of) === b : Math.hypot(b.spot.x - p.x, b.spot.z - p.z) < 6; // not here: managed from the realtor's
-		$('shopTitle').textContent = `${b.icon} ${owns(id) ? nameOf(id) : b.name}`; $('shopSub').textContent = owns(id) ? '사장님, 어서 오세요.' : `${b.d}. 사면 시간당 ${fmt(b.hr)}부터 벌어요.`;
-		if (!owns(id)) { btn(list, '이 가게 사기', `시간당 ${fmt(b.hr)} · 재고를 채우면 1.5배 · 키우면 더 벌어요`, b.price, true, () => { buy(b); again(); }); return; }
+		$('shopTitle').textContent = `${b.icon} ${owns(id) ? nameOf(id) : b.name}`; $('shopSub').textContent = owns(id) ? '사장님, 어서 오세요.' : `${b.d}. 사면 1분에 ${fmt(b.hr)}부터 벌어요.`;
+		if (!owns(id)) { btn(list, '이 가게 사기', `1분에 ${fmt(b.hr)} · 재고를 채우면 1.5배 · 키우면 더 벌어요`, b.price, true, () => { buy(b); again(); }); return; }
 		btn(list, '금고에서 수익 받기', `모든 사업체의 돈 ${fmt(pot())}${here ? ' · 직접 받으면 +10%' : ''}`, null, pot() >= 1, () => { collect(here); again(); });
 		manage(list, b, here, again, again);
 	}
 	// here: the owner is standing in the shop
 	function manage(el, b, here, again, gone) {
 		const u = up(b.id);
-		line(el, `시간당 ${fmt(rate(b))} · ${status(b)} · 지금까지 번 돈 ${fmt(u.earned || 0)}`);
+		line(el, `1분에 ${fmt(rate(b))} · ${status(b)} · 지금까지 번 돈 ${fmt(u.earned || 0)}`);
 		if (u.broke > 0) btn(el, '🔧 고장 수리', here ? '사장님이 직접 고치면 공짜예요' : '기사를 불러요. 가게에 가면 공짜로 고칠 수 있어요', here ? null : fixPrice(b), true, () => { u.broke = 0; toast(`🔧 ${nameOf(b.id)} 수리 완료`); again(); });
 		head(el, '키우기');
 		for (const [k, v, nm] of TRACKS) {
 			const lv = u[k] | 0, done = lv >= MAX, p = done ? null : stepPrice(b, lv), label = nm || b.f;
 			const extra = k === 'f' && b.id === 'taxi' ? `${4 + lv * 4}대 운행 · ` : '';
-			btn(el, `${label} ${bars(lv)}`, done ? `${extra}최고 단계` : `${extra}다음 단계 시간당 +${fmt(b.hr * v)}`, p, !done, () => { u[k] = lv + 1; u.put = (u.put || 0) + p; toast(`⬆️ ${nameOf(b.id)} · ${label} ${lv + 1}단계`); c.tone(784, .12, 'sine', .08); refresh(); again(); }, done ? '최고' : null);
+			btn(el, `${label} ${bars(lv)}`, done ? `${extra}최고 단계` : `${extra}다음 단계 1분에 +${fmt(b.hr * v)}`, p, !done, () => { u[k] = lv + 1; u.put = (u.put || 0) + p; toast(`⬆️ ${nameOf(b.id)} · ${label} ${lv + 1}단계`); c.tone(784, .12, 'sine', .08); refresh(); again(); }, done ? '최고' : null);
 		}
 		const mp = b.price * .2, gp = b.price * .1;
 		btn(el, '👔 지배인', '재고 주문과 고장 수리를 알아서 해요. 재고 값은 쌓인 수익에서 나가요', u.mgr ? null : mp, !u.mgr, () => { u.mgr = 1; u.broke = 0; u.put = (u.put || 0) + mp; toast('👔 지배인을 뽑았어요'); again(); }, u.mgr ? '근무 중' : null);
@@ -142,8 +142,8 @@ export function createBusiness(c) {
 	const closeAll = () => { if ($('phone').hidden) c.closeShop(); else c.closePhone(); };
 	// the list at the realtor's
 	function section(list) {
-		head(list, '🏢 사업체 · 게임 1시간마다 돈이 쌓여요');
-		for (const b of BUSINESSES) { const has = owns(b.id); btn(list, `${b.icon} ${has ? nameOf(b.id) : b.name}`, `${b.d} · 시간당 ${fmt(has ? rate(b) : b.hr)}`, has ? null : b.price, true, () => { if (!has) buy(b); c.reopen(has ? 'biz:' + b.id : 'homes'); }, has ? '관리' : null); }
+		head(list, '🏢 사업체 · 1분마다 돈이 쌓여요');
+		for (const b of BUSINESSES) { const has = owns(b.id); btn(list, `${b.icon} ${has ? nameOf(b.id) : b.name}`, `${b.d} · 1분에 ${fmt(has ? rate(b) : b.hr)}`, has ? null : b.price, true, () => { if (!has) buy(b); c.reopen(has ? 'biz:' + b.id : 'homes'); }, has ? '관리' : null); }
 	}
 
 	// ------------------------------------------------ working in one's own business (runs as a job, see startGig)
@@ -177,7 +177,7 @@ export function createBusiness(c) {
 		kind ||= pick(['rush', 'rush', 'broke', 'rob']);
 		if (kind === 'rob') { const p = c.player().pos, b = pick(m.filter(b => !up(b.id).guard && Math.hypot(b.spot.x - p.x, b.spot.z - p.z) < 900)); if (b) return startRob(b); kind = 'rush'; }
 		if (kind === 'broke') { const b = pick(m.filter(b => !up(b.id).mgr)); if (b) { up(b.id).broke = 12; toast(`🔧 ${nameOf(b.id)} ${b.f} 고장! 고칠 때까지 수익 절반`); return true; } }
-		const b = pick(m); up(b.id).rush = 4; toast(`🔥 ${nameOf(b.id)}에 손님이 몰려요! 4시간 동안 수익 2배`); return true;
+		const b = pick(m); up(b.id).rush = 4; toast(`🔥 ${nameOf(b.id)}에 손님이 몰려요! 4분 동안 수익 2배`); return true;
 	}
 	const ROBBERS = 3;
 	function startRob(b) {

@@ -94,8 +94,6 @@ export function createSeasons(c) {
 	return {
 		id, picked, at, look: LOOK, get info() { return SEASONS[id()]; },
 		pick(k) { if (!shared.on) S.season = k || undefined; else shared.setSeason(k || undefined); },
-		// how much higher (summer) or lower (winter) the sun stands: longer and shorter days
-		get tilt() { return .2 * Math.cos((at() - 5.7) / 12 * Math.PI * 2); },
 		update(dt) { const q = lookAt(at()), f = first || !dt ? 1 : 1 - Math.exp(-dt / 1.5); first = false; [q.bare, q.autumn, q.blossom, q.straw].forEach((v, i) => { LOOK[i] += (v - LOOK[i]) * f; }); FRESH[0] += (q.fresh - FRESH[0]) * f; },
 	};
 }

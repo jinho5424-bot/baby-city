@@ -113,7 +113,7 @@ export function createYearly(c) {
 		const grid = el('div', 'phDays', null, box), M = month(y, m); for (const d of '일월화수목금토') el('small', '', d, grid); for (let i = 0; i < M.first; i++) el('i', '', '', grid);
 		for (let d = 1; d <= M.days; d++) { const n = dayNumber(y, m, d), T = running(n), main = T.find(t => t.day === n), e = el('i', `${n === q.n ? 'now' : ''}${T.length ? ' fest' : ''}`, String(d), grid); if (main) el('u', '', main.f.icon, e); }
 		for (const t of running()) {
-			const ok = open_(t), b = c.phoneBtn(sc, `${t.f.icon} ${t.f.name}`, `${t.f.hi} · ${dayText(t.to)}까지${t.f.sky ? ' · 게임 시간 저녁 7시 반부터 불꽃놀이' : ''}`, null, ok, () => { if (!open_(t)) return; got()[t.f.id] = t.y; S.cash += t.f.gift; c.toast(`${t.f.icon} ${t.f.name} 선물 ${c.fmt(t.f.gift)}`); [988, 1319, 1568].forEach((f, i) => setTimeout(() => c.tone(f, .22, 'sine', .09), i * 90)); c.save(); app(at); });
+			const ok = open_(t), b = c.phoneBtn(sc, `${t.f.icon} ${t.f.name}`, `${t.f.hi} · ${dayText(t.to)}까지${t.f.sky ? ' · 저녁 7시 반부터 불꽃놀이' : ''}`, null, ok, () => { if (!open_(t)) return; got()[t.f.id] = t.y; S.cash += t.f.gift; c.toast(`${t.f.icon} ${t.f.name} 선물 ${c.fmt(t.f.gift)}`); [988, 1319, 1568].forEach((f, i) => setTimeout(() => c.tone(f, .22, 'sine', .09), i * 90)); c.save(); app(at); });
 			b.querySelector('em').textContent = ok ? `선물 ${c.fmt(t.f.gift)}` : '받았어요';
 		}
 		if (running().some(t => t.f.id === 'xmas')) c.phoneBtn(sc, '🎄 크리스마스 놀거리', '선물 레이스, 눈싸움, 숨은 선물 상자', null, true, () => c.open('xmas'));

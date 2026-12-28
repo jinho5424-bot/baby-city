@@ -25,6 +25,7 @@ function materials(M, night, light) {
 	K.walk = std({ map: M.walk.map, normalMap: M.walk.normalMap, roughness: .88, vertexColors: true, ...off(3) });
 	K.plaza = std({ map: M.walk.map, normalMap: M.walk.normalMap, roughness: .88, vertexColors: true, ...off(1) }); // squares lie under the streets that cross them
 	K.mark = std({ roughness: .6, vertexColors: true, ...off(5) }); K.mark.defines = { ...K.mark.defines, SNOW_ROAD: '' };
+	K.lit = [K.road, K.walk, K.plaza, K.mark]; for (const m of K.lit) { m.emissive.set(0xffd2a0); m.emissiveMap = m.map; m.emissiveIntensity = 0; } // the street lamps together: real lights only stand near the player
 	K.conc = std({ map: M.concrete.map, normalMap: M.concrete.normalMap, roughness: .88, vertexColors: true, color: 0xd8d6d0 }); K.plain = std({ map: M.plaster.map, normalMap: M.plaster.normalMap, roughness: .9, vertexColors: true, color: 0xf0eee8 });
 	K.gravel = std({ map: M.gravel.map, normalMap: M.gravel.normalMap, roughness: 1, vertexColors: true, ...off(2) }); K.steel = std({ roughness: .4, metalness: .7, vertexColors: true, ...off(4) });
 	K.light = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }); K.pond = M.pond; K.roof = std({ map: M.plaster.map, normalMap: M.plaster.normalMap, roughness: .9, vertexColors: true }); K.tiled = std({ map: M.roof.map, normalMap: M.roof.normalMap, roughness: .7, vertexColors: true, color: 0xffffff }); K.sheet = std({ map: M.sheet.map, normalMap: M.sheet.normalMap, roughness: .8, metalness: .2, vertexColors: true });
@@ -230,7 +231,7 @@ export function createSeoul({ scene, world, kit, isMobile, changed, addToGrid, r
 		on: true, K, R, chunks, tiles, pieces, stats: () => ({ chunks: chunks.size, tiles: tiles.size, pieces: pieces.size, waiting: work.length }),
 		get busy() { return work.length > 0; },
 		update(p) {
-			K.front.emissiveIntensity = night.value * 1.1; K.light.color.setScalar(1.3); if (!api.on || p.x > 5000) return; const jump = Math.hypot(p.x - lx, p.z - lz) > 300;
+			K.front.emissiveIntensity = night.value * 1.1; for (const m of K.lit) m.emissiveIntensity = night.value * (world.power ?? 1) * (m === K.mark ? .16 : m === K.road ? .85 : .3); K.light.color.setScalar(1.3); if (!api.on || p.x > 5000) return; const jump = Math.hypot(p.x - lx, p.z - lz) > 300;
 			if (++tick % 10 === 0 || jump) { lx = p.x; lz = p.z; plan(p.x, p.z); }
 			const t0 = performance.now(), w = work[0], limit = w && w.d < 40 ? 14 : 4; while (work.length && performance.now() - t0 < limit) go(work[0]);
 		},

@@ -282,7 +282,7 @@ export function createStory(c) {
 	function update(dt, min) {
 		if (cardT > 0 && (cardT -= dt) <= 0) $('storyCard').hidden = true;
 		if (talk.t > 0 ? (talk.t -= dt) <= 0 : talk.list.length || after) nextLine();
-		mins += min; if (mins >= DAY) { mins = 0; const v = tribute(); if (v) { S.cash += v; toast(`👑 오늘의 상납금 +${fmt(v)}`); c.save(); } }
+		mins += min; if (mins >= DAY) { mins = 0; const v = tribute(); if (v) { S.cash += v; toast(`👑 상납금 +${fmt(v)}`); c.save(); } }
 		if (!M) return ''; const p = P(); if (p.dead) { fail('쓰러졌어요'); return ''; }
 		const s = M.m.steps[M.k]; M.t += dt; if (M.limit && M.t > M.limit) { if (s.boom) for (const q of M.q.list) if (dist(q) < 400) c.blast(new V3(q.x, c.groundY(q.x, q.z) + .5, q.z)); fail(s.boom ? '폭탄이 터졌어요' : '시간이 다 됐어요'); return ''; }
 		const r = STEPS[s.t].tick(s, M.q, dt); if (!M) return ''; if (r === true) { next(); return ''; }
@@ -296,7 +296,7 @@ export function createStory(c) {
 	function app() {
 		const n = done(), sc = c.phonePage('📖 스토리', n >= MISSIONS.length ? '도시의 주인이 됐어요! 미션을 눌러 다시 할 수 있어요 (보상 20%).' : `제${MISSIONS[n].ch + 1}장 「${CHAPTERS[MISSIONS[n].ch]}」 · ${n}/${MISSIONS.length} 완료. 가진 돈과 물건은 그대로 두고 이어서 할 수 있어요.`);
 		const head = t => { const h = document.createElement('div'); h.className = 'shopHead'; h.textContent = t; sc.append(h); };
-		if (tribute()) { const q = document.createElement('p'); q.textContent = `👑 내 편이 된 조직이 게임 속 하루마다 ${fmt(tribute())}을 보내와요.`; sc.append(q); }
+		if (tribute()) { const q = document.createElement('p'); q.textContent = `👑 내 편이 된 조직이 24분마다 ${fmt(tribute())}을 보내와요.`; sc.append(q); }
 		if (M) {
 			head('지금 하는 미션'); c.phoneBtn(sc, M.m.title, line(), null, true, () => c.closePhone());
 			let armed = false; const b = c.phoneBtn(sc, '미션 그만두기', '처음부터 다시 할 수 있어요', null, true, () => { if (!armed) { armed = true; b.querySelector('em').textContent = '한 번 더!'; return; } stop(); toast('미션을 그만뒀어요'); app(); });

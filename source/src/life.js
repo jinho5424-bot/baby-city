@@ -96,7 +96,7 @@ export function createLife(ctx) {
 	}
 	const spark = h => { const lo = Math.min(...h), hi = Math.max(...h), b = '▁▂▃▄▅▆▇█'; return h.slice(-12).map(v => b[Math.round((v - lo) / (hi - lo || 1) * 7)]).join(''); };
 	function stockApp(sel) {
-		const m = market(), sc = ctx.phonePage('응애 증권', '가격은 게임 1시간마다 바뀌어요. 뉴스가 터지면 크게 움직여요.');
+		const m = market(), sc = ctx.phonePage('응애 증권', '가격은 1분마다 바뀌어요. 뉴스가 터지면 크게 움직여요.');
 		const worth = STOCKS.reduce((a, s) => a + m.hold[s.id] * m.px[s.id], 0);
 		const p = document.createElement('p'); p.innerHTML = `보유 주식 평가액 <b>${fmt(Math.round(worth))}</b> · 현금 ${fmt(Math.floor(S.cash))}`; sc.append(p);
 		for (const s of STOCKS) {

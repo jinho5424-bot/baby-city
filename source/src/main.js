@@ -103,12 +103,13 @@ import { createTreads } from './treads.js';
 import { SNOW } from './snowcover.js';
 import { makeArm, placeArm, showHeld, GRIP } from './viewarms.js';
 import * as FA from './fparms.js';
-import { createShared, serverTime } from './shared.js';
+import { createShared, serverTime, PACE } from './shared.js';
 import { createWeather, WX } from './weather.js';
 import { createSeoul as createSeoulNow } from './seoul.js';
 import { createSeasons } from './seasons.js';
 import { createYearly } from './yearly.js';
 import { today, dateText, dateShort } from './calendar.js';
+import { seoulMinutes, sunAt, moonAt, moment, carsOut, peopleOut } from './daytime.js';
 import { createDisasters } from './disasters.js';
 import { createExplosives } from './explosives.js';
 import { createDevItems } from './devitems.js';
@@ -141,6 +142,7 @@ const S = {
 let hadSave = false; // has this browser played before?
 function load() {
 	try { const j = localStorage.getItem(SAVE_KEY); hadSave = !!j; Object.assign(S, JSON.parse(j || '{}')); } catch { }
+	S.clock = seoulMinutes(Date.now()) % 1440; S.day = today().w; S.timeSpeed = 1; // always the time in Seoul
 	// older saves have fewer weapon slots
 	MD.WEAPONS.forEach((w, i) => { if (S.weapons[i] === undefined) S.weapons[i] = !!(w.dev && S.superDev); if (!S.ammo[i]) S.ammo[i] = { mag: w.cap, res: w.reserve }; });
 	AR.migrate(S);
@@ -159,7 +161,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.5.0 「버스 타고 서울」';
+const GAME_VERSION = 'v4.6.0 「지금 서울」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -1207,6 +1209,7 @@ const WEAR = ['#16171a', '#1d1e22', '#f1f0ec', '#e7e5df', '#8e9093', '#a7a8aa', 
 const NPC_LOOKS = () => ({ skin: MD.SKINS[(rand() * 5) | 0], hair: MD.HAIRS[(rand() * rand() * 5) | 0], shirt: WEAR[(rand() * WEAR.length) | 0], pants: LEGS[(rand() * LEGS.length) | 0], longHair: rand() > .6, hat: rand() > .8 ? 'cap' : null, hatColor: ['#b03030', '#2a4a8a', '#e0c050'][(rand() * 3) | 0], short: rand() > .5 });
 const CIV_AMMO = 3;
 function placeNPC(n, near) {
+	n.rest = false;
 	if (SP.inSpace((near || player?.pos)?.x)) near = { x: 354, z: 226 }; // nobody lives out there: into the town
 	if (n.bike) riders.release(n);
 	const S0 = near || player?.pos, inS = !!S0 && SE.inSeoul(S0.x, S0.z); let q0 = null; n.hall = null; n.hw = null;
@@ -1274,6 +1277,9 @@ function updateNPC(n, dt) {
 	if (n.mob) { if (n.mob.T.person) ai.feel(n); modes.mobTick(n, dt); n.hpSeen = n.hp; return; } // wanted criminals, soldiers, islanders (mobs.js)
 	if (n.bike && riders.body(n)) return; // riding an e-scooter or a bicycle (riders.js)
 	if (n.fly) { n.k = 0; n.pose(); n.model.rotation.x = n.tilt || 0; return; } // devitems.js moves it
+	if (n.rest) { // at home at this hour
+		if (n.rank > peopleOut(S.clock, S.day)) { if (Math.abs(n.pos.x - player.pos.x) < 300 && !SP.inSpace(player.pos.x)) n.pos.x = player.pos.x + 600; n.model.visible = false; return; } placeNPC(n, player.pos);
+	}
 	ai.feel(n);
 	if (n.dead) {
 		n.deadT += dt; n.k = 0; n.crouch = n.handsUp = n.cower = n.phone = 0;
@@ -1294,7 +1300,7 @@ function updateNPC(n, dt) {
 	if (n.tick % skip) return;
 	const lag = Math.min(n.lag, .25); n.lag = 0;
 	if (!n.snow || !trips?.xmas.npc(n, lag)) ai.live(n, lag); // snowball fights: xmascity.js
-	if (!n.cop && !SP.inSpace(player.pos.x) && n.pos.distanceTo(player.pos) > 180) placeNPC(n, player.pos);
+	if (!n.cop && !SP.inSpace(player.pos.x) && n.pos.distanceTo(player.pos) > 180) { if (n.rank > peopleOut(S.clock, S.day) && !n.held) { n.rest = true; n.model.visible = false; return; } placeNPC(n, player.pos); }
 	const busy = n.cop || n.hostile > 0, vis = dc < (busy ? 90 : isMobile ? 45 : 75) && (n.near || busy);
 	n.model.visible = vis;
 	AS.wantAvatar(n.model, vis && dc < avDist() && (n.avOk || n.cop), n.avSeed, n.cop ? n.cop.team || AS.POLICE : null);
@@ -1399,12 +1405,12 @@ function orbitCar(dt) {
 // so the money comes from doing the stops and not from leaving a shift running.
 const SHIFT_MAX = 6 * 60;
 const GIG_TYPES = [
-	{ id: 'taxi', title: '택시 기사', rate: 2000, car: true, desc: '손님을 태워 목적지까지 · 시급 $2,000 + 팁 $8,000~15,000', stops: () => { const a = randStop(80), b = randStop(200, a); return [{ ...a, label: '손님 태우기', wait: 2, onDone: () => gigPassenger(true) }, { ...b, label: '손님 내려주기', wait: 1.5, onDone: () => gigPassenger(false), bonus: 8000 + Math.round(rand() * 70) * 100 }]; } },
-	{ id: 'parcel', title: '택배 기사', rate: 2000, car: true, desc: '택배 4곳 배송 · 시급 $2,000 + 건당 $4,000', stops: () => Array.from({ length: 4 }, () => ({ ...randStop(60), label: '택배 배송', wait: 1.5, bonus: 4000 })) },
-	{ id: 'mechanic', title: '출장 정비사', rate: 2200, car: false, desc: '고장 난 차를 찾아가 수리 · 시급 $2,200 + 건당 $9,000', stops: () => [{ ...randStop(80), label: '고장 차량 수리 (옆에 서 있기)', wait: 6, bonus: 9000, onArrive: s => gigBreakdown(s) }] },
-	{ id: 'patrol', title: '경찰 순찰', rate: 2400, car: true, desc: '순찰 지점 3곳 확인 · 시급 $2,400 + 지점당 $5,000', stops: () => Array.from({ length: 3 }, () => ({ ...randStop(120), label: '순찰 지점 확인', wait: 3, bonus: 5000 })), need: () => !game.wanted },
-	{ id: 'fire', title: '소방관 출동', rate: 2400, car: false, desc: '화재 현장 진압 (가까이 머물기) · 시급 $2,400 + $11,000', stops: () => [{ ...randStop(120), label: '화재 진압', wait: 8, bonus: 11000, onArrive: s => { s.fire = true; } }] },
-	{ id: 'ems', title: '구급대원', rate: 2600, car: true, desc: '환자 이송 (현장 → 병원) · 시급 $2,600 + $15,000', stops: () => [{ ...randStop(100), label: '환자 태우기', wait: 3, onDone: () => gigPassenger(true) }, { x: world.pois.hospital.x, z: world.pois.hospital.z, name: '병원', label: '병원 이송', wait: 2, bonus: 15000, onDone: () => gigPassenger(false) }] },
+	{ id: 'taxi', title: '택시 기사', rate: 2000, car: true, desc: '손님을 태워 목적지까지 · 1분에 $2,000 + 팁 $8,000~15,000', stops: () => { const a = randStop(80), b = randStop(200, a); return [{ ...a, label: '손님 태우기', wait: 2, onDone: () => gigPassenger(true) }, { ...b, label: '손님 내려주기', wait: 1.5, onDone: () => gigPassenger(false), bonus: 8000 + Math.round(rand() * 70) * 100 }]; } },
+	{ id: 'parcel', title: '택배 기사', rate: 2000, car: true, desc: '택배 4곳 배송 · 1분에 $2,000 + 건당 $4,000', stops: () => Array.from({ length: 4 }, () => ({ ...randStop(60), label: '택배 배송', wait: 1.5, bonus: 4000 })) },
+	{ id: 'mechanic', title: '출장 정비사', rate: 2200, car: false, desc: '고장 난 차를 찾아가 수리 · 1분에 $2,200 + 건당 $9,000', stops: () => [{ ...randStop(80), label: '고장 차량 수리 (옆에 서 있기)', wait: 6, bonus: 9000, onArrive: s => gigBreakdown(s) }] },
+	{ id: 'patrol', title: '경찰 순찰', rate: 2400, car: true, desc: '순찰 지점 3곳 확인 · 1분에 $2,400 + 지점당 $5,000', stops: () => Array.from({ length: 3 }, () => ({ ...randStop(120), label: '순찰 지점 확인', wait: 3, bonus: 5000 })), need: () => !game.wanted },
+	{ id: 'fire', title: '소방관 출동', rate: 2400, car: false, desc: '화재 현장 진압 (가까이 머물기) · 1분에 $2,400 + $11,000', stops: () => [{ ...randStop(120), label: '화재 진압', wait: 8, bonus: 11000, onArrive: s => { s.fire = true; } }] },
+	{ id: 'ems', title: '구급대원', rate: 2600, car: true, desc: '환자 이송 (현장 → 병원) · 1분에 $2,600 + $15,000', stops: () => [{ ...randStop(100), label: '환자 태우기', wait: 3, onDone: () => gigPassenger(true) }, { x: world.pois.hospital.x, z: world.pois.hospital.z, name: '병원', label: '병원 이송', wait: 2, bonus: 15000, onDone: () => gigPassenger(false) }] },
 ];
 function randStop(min = 80, avoid) {
 	const ref = avoid || player.pos;
@@ -1507,7 +1513,7 @@ const CONTACTS = [
 	{ id: 'mom', name: '엄마', replies: ['밥은 먹고 다니니?', '돈 아껴 써라~', '사고 치지 말고!', '언제 집에 오니?'] },
 	{ id: 'broker', name: '뒷골목 브로커', replies: ['항구로 와. 일거리 있다.', '전화로 그런 얘기 하지 마.', '이번 건은 20만 달러짜리야.'] },
 	{ id: 'mech', name: '정비소 사장', replies: ['차 가져와, 싸게 해줄게.', '니트로 달면 진짜 날아간다.', '방탄은 비싸도 값어치 해.'] },
-	{ id: 'boss', name: '일자리 센터', replies: ['폰 돈벌이에 있는 일자리에서 근무를 시작하면 돼요.', '구급대원 시급이 제일 좋아요.', '오늘도 수고했어요!'] },
+	{ id: 'boss', name: '일자리 센터', replies: ['폰 돈벌이에 있는 일자리에서 근무를 시작하면 돼요.', '구급대원 급여가 제일 좋아요.', '오늘도 수고했어요!'] },
 ];
 S.chats ||= {};
 function chatPush(id, from, text, mid) { (S.chats[id] ||= []).push([from, text, S.clock, mid]); if (S.chats[id].length > 60) S.chats[id].shift(); }
@@ -1698,7 +1704,7 @@ function amountBox(sc, { label, top, acts, hint }) {
 	sc.append(f, line); draw(); return draw;
 }
 function bankSave(sc) {
-	const p = document.createElement('p'); p.textContent = `저축 계좌 ${fmt(S.savings)} · 연 4.5% (매일 아침 이자)`; sc.append(p);
+	const p = document.createElement('p'); p.textContent = `저축 계좌 ${fmt(S.savings)} · 연 4.5% (이자는 날마다)`; sc.append(p);
 	const move = (n, text) => { S.cash -= n; S.savings += n; save(); toast(text); phoneApp('bank'); }; // n < 0: out of the savings
 	amountBox(sc, {
 		label: '저축 금액',
@@ -1812,7 +1818,7 @@ function phoneApp(id) {
 		const sc = phonePage('탄약 배달', '가진 총 탄약을 가득 채워 드립니다 (배달비 포함 2배 가격).');
 		MD.WEAPONS.forEach((w, i) => { if (!S.weapons[i] || !w.cap || w.dev || w.season) return; const pr = Math.round(w.price * .3); phoneBtn(sc, w.name, `${S.ammo[i].mag} / ${S.ammo[i].res}`, pr, true, () => { S.ammo[i] = { mag: weaponCap(i), res: w.reserve }; toast(`${w.name} 탄약 배달 완료`); phoneApp('ammo'); }); });
 	} else if (id === 'jobs') {
-		const sc = phonePage('일자리', `한 번 근무에 보통 $12,000~25,000. 시급은 게임 1시간(실제 1분)마다, 최대 6시간치까지. 누적 근로소득 ${fmt(S.jobEarned || 0)}`);
+		const sc = phonePage('일자리', `한 번 근무에 보통 $12,000~25,000. 급여는 1분마다, 최대 6분치까지. 누적 근로소득 ${fmt(S.jobEarned || 0)}`);
 		if (game.gig) phoneBtn(sc, `근무 중: ${game.gig.T.title}`, `${game.gig.i + 1}/${game.gig.stops.length} 단계 · 근무 취소하려면 누르세요`, 0, true, () => { endGig(false); phoneApp('jobs'); });
 		for (const T of GIG_TYPES) phoneBtn(sc, T.title + (T.car ? ' 🚗' : ''), T.desc + (T.car && !player.car ? ' · 차 필요' : ''), 0, !game.gig && (!T.car || !!player.car), () => { startGig(T.id); closePhone(); });
 		phoneBtn(sc, '시장 배달 (기존)', '시장에서 받는 배달 일', 0, !game.job, () => { closePhone(); startJob(); });
@@ -3351,7 +3357,7 @@ function updateHeist(dt) {
 }
 function sleep() {
 	const h = S.clock / 60;
-	if (h >= 19 || h < 5 || (S.energy ?? 100) < 40) { const together = shared.on; if (!together) { if (h >= 5) newDay(); S.clock = 7 * 60; } S.energy = 100; S.hunger = Math.max(30, (S.hunger ?? 100) - 20); toast(together ? '푹 쉬었습니다 · 피로 회복' : '푹 잤습니다 · 아침 7시 · 피로 회복'); } else toast('저장했습니다');
+	if (h >= 19 || h < 5 || (S.energy ?? 100) < 40) { S.energy = 100; S.hunger = Math.max(30, (S.hunger ?? 100) - 20); toast('푹 쉬었습니다 · 피로 회복'); } else toast('저장했습니다');
 	S.health = 100; save();
 }
 // the food counters and tills of the big buildings
@@ -3489,40 +3495,41 @@ function die(title, sub, arrested = false) {
 		player.pos.set(at[0], at === first ? sh ? sh.y : CURB : groundY(...at), at[1]); player.vel.set(0, 0, 0); player.dead = false; player.model.rotation.x = 0;
 		if (online.on) { guard.give(); if (at !== first) toast('🛡 근처에 다른 플레이어가 있어서 떨어진 곳에서 깨어났습니다'); }
 		player.camYaw = 0; camState.snap = true;
-		if (!shared.on) S.clock += 180; if (S.clock >= 1440) { S.clock -= 1440; newDay(); }
 		save();
 		$('fade').classList.remove('on'); game.fading = false;
 	}, 3600);
 }
 
 // ================================================================ sky / time of day
-function newDay() { // midnight, awake or asleep
-	S.day = ((S.day || 0) + 1) % 7;
-	if (S.savings > 0) { const i = Math.round(S.savings * .045 / 365 * 100) / 100; S.savings += i; toast(`저축 이자 ${fmt(i)} 입금`); }
+// interest: once a day by the calendar, also for the days one was away
+function interest() {
+	const n = today().n, days = clamp(n - (S.paidDay ?? n), 0, 60); if (S.paidDay === n) return; S.paidDay = n;
+	if (days > 0 && S.savings > 0) { const i = Math.round(S.savings * .045 / 365 * days * 100) / 100; S.savings += i; toast(`저축 이자 ${fmt(i)} 입금`); }
 }
+let clockShift = 0; // minutes from the time in Seoul, when somebody who plays alone moves the clock; forgotten when the game is closed
 let shared = null; // the time and weather everybody online has in common (shared.js)
+const soloMinutes = () => seoulMinutes(shared ? shared.now() * 1000 : Date.now());
 const gameSpeed = () => shared?.on ? shared.speed() : S.timeSpeed ?? 1;
 function updateSky(dt) {
-	const min = dt * gameSpeed(); // 1 real second = 1 game minute
-	if (shared?.on) { const t = shared.clock(); if (S.clock > 1430 && t < 10) newDay(); S.clock = t; S.day = shared.day(); } // everybody has the same time
-	else { S.clock += min; if (S.clock >= 1440) { S.clock %= 1440; newDay(); } }
+	const min = dt * gameSpeed(); // pay, prices, hunger and jobs go by a minute per second, whatever the clock does
+	if (shared?.on) { S.clock = shared.clock(); S.day = shared.day(); clockShift = 0; } // everybody has the same time
+	else { const v = S.timeSpeed ?? 1; if (v !== 1) clockShift += dt * ((PACE[v] ?? 0) - PACE[1]); S.clock = ((soloMinutes() + clockShift) % 1440 + 1440) % 1440; S.day = today().w; }
+	interest();
 	if (game.gig) game.gig.min += min;
-	const t = S.clock / 1440, ang = (t - .25) * Math.PI * 2;
-	seasons.update(dt);
-	sunDir.set(Math.cos(ang) * .75, Math.sin(ang) + seasons.tilt, .55).normalize(); // long days in summer, short ones in winter
+	seasons.update(dt); const when = moment(S.clock, seasons.picked()); sunAt(when, sunDir); // where the sun really stands over Seoul
 	skyU.sunPosition.value.copy(sunDir);
 	const el = sunDir.y;
-	night.value = 1 - THREE.MathUtils.smoothstep(el, -.08, .12);
+	night.value = 1 - THREE.MathUtils.smoothstep(el, -.12, .03);
 	const day = 1 - night.value;
 	// key light: sun by day, moon by night
-	const moonDir = sunDir.clone().negate(); moonDir.y = Math.abs(moonDir.y) * .8 + .25; moonDir.normalize();
-	const ld = el > -.02 ? sunDir : moonDir;
+	const moonDir = moonAt(when, new V3()), moonUp = clamp(moonDir.y * 5, 0, 1), dim = moonDir.clone(); dim.y = Math.max(dim.y, .3); dim.normalize(); // dim: a little light from above in a night without a moon
+	const ld = el > -.02 ? sunDir : dim;
 	const warm = clamp(el * 3, 0, 1);
 	sun.color.setRGB(1, lerp(.62, .96, warm), lerp(.38, .9, warm));
 	const wx = weather.update(dt); SWAY.air.wind.set(.85, 0, .5).multiplyScalar(1.8 + 9 * (wx.wind || 0)); // hair and clothes (sway.js)
 	if (player) disasters.update(dt);
 	if ((moonT -= dt) < 0) { moonT = 60; moonNow = moonPhase(); } // the real moon of today: brighter nights at full moon
-	sun.intensity = (el > -.02 ? 3.6 * clamp(el * 6, 0, 1) : .35 * (.5 + .5 * moonNow.k)) * wx.sun ;
+	sun.intensity = (el > -.02 ? 3.6 * clamp(el * 6, 0, 1) : .35 * (.5 + .5 * moonNow.k * moonUp)) * wx.sun ;
 	if (el <= -.02) sun.color.setRGB(.55, .65, 1);
 	// shadow frustum follows the camera target, snapped to texels to avoid shimmering
 	const focus = player ? (player.car ? player.car.pos : player.pos) : new V3();
@@ -3531,8 +3538,9 @@ function updateSky(dt) {
 	const fy = game.ride || focus.y < 4 ? 0 : Math.round(focus.y); // on a roof the shadows follow the player up
 	sun.target.position.set(fx, fy, fz);
 	sun.position.set(fx, fy, fz).addScaledVector(ld, 200);
-	hemi.intensity = .12 + night.value * .35;
-	hemi.color.setRGB(lerp(.7, .2, night.value), lerp(.8, .26, night.value), lerp(1, .5, night.value));
+	const dusk = THREE.MathUtils.smoothstep(el, -.13, -.02) * (1 - THREE.MathUtils.smoothstep(el, 0, .14)), blue = night.value * (1 - dusk); // the sky goes on shining for half an hour without the sun
+	hemi.intensity = .12 + night.value * .35 + dusk * 1.5;
+	hemi.color.setRGB(lerp(.7, .2, blue), lerp(.8, .26, blue), lerp(1, .5, blue));
 	scene.environmentIntensity = lerp(1, .12, night.value) * (1 - .4 * wx.dark); skyDark.value = wx.dark * .95; skyMove.value += dt * (.004 + .03 * wx.wind);
 	renderer.toneMappingExposure = lerp(.95, 1.35, night.value);
 	// fog colour follows sky
@@ -3578,7 +3586,7 @@ function updateSky(dt) {
 const _lampSort = [];
 let lampTimer = 0;
 function updateLampLights() {
-	const n = night.value;
+	const n = night.value; world.power = disasters.power;
 	if ((lampTimer -= 1) < 0) {
 		lampTimer = 15;
 		const cp = camera.position;
@@ -4223,7 +4231,7 @@ $('seasonSel').onchange = e => { seasons.pick(e.target.value); save(); };
 function showTimeRows() {
 	const on = !!shared?.on; for (const k of ['tod', 'timeSpeed', 'disSel', 'seasonSel']) $(k).disabled = on && !S.admin;
 	$('tod').value = Math.floor(S.clock); $('timeSpeed').value = gameSpeed(); $('disSel').value = on ? shared.quiet ? 'off' : 'on' : S.disasters || 'on'; $('todNote').hidden = !on; $('seasonSel').value = seasons.picked() || '';
-	$('todNote').textContent = S.admin ? '온라인에서는 바꾸면 모두에게 바뀌어요.' : '온라인에서는 모두 같은 시간과 날씨예요. 관리자만 바꿀 수 있어요.';
+	$('todNote').textContent = S.admin ? '온라인에서는 바꾸면 한 시간 동안 모두에게 바뀌어요.' : '시간과 날씨는 지금 서울과 같아요. 관리자만 바꿀 수 있어요.';
 }
 $('ridersSel').onchange = e => { S.riders = e.target.value; save(); };
 $('realPause').onchange = e => { S.real = e.target.value; save(); toast('다음에 게임을 시작할 때 적용됩니다'); };
@@ -4234,7 +4242,7 @@ $('fov').oninput = e => { S.fov = +e.target.value; };
 $('volSfx').oninput = e => { S.volSfx = +e.target.value; snd.volume(); };
 $('volMusic').oninput = e => { S.volMusic = +e.target.value; snd.volume(); };
 $('tod').oninput = e => setClock(+e.target.value);
-function setClock(v) { if (!shared.on || shared.setTime(v)) S.clock = v; }
+function setClock(v) { if (!shared.on) clockShift = v - soloMinutes() % 1440; else if (!shared.setTime(v)) return; S.clock = v; }
 $('timeSpeed').onchange = e => { if (!shared.on) S.timeSpeed = +e.target.value; else shared.setSpeed(+e.target.value); };
 $('orientSel').onchange = e => { S.orient = e.target.value; $('orientIntro').value = S.orient; applyOrient(); lockOrient(); save(); };
 $('autoResSel').onchange = e => { S.autoRes = e.target.value === 'on'; if (!S.autoRes) { DR.level = 0; if (DR.scale !== 1) { DR.scale = 1; setupPost(); } } save(); };
@@ -4991,7 +4999,7 @@ function step(dt) {
 	camera.getWorldDirection(camFwd);
 	ai.frame(dt);
 	for (const n of [...npcs]) { SE.level.y = n.pos.y; guarded('npc', () => updateNPC(n, dt)); } myLevel();
-	guarded('buses', () => (buses ||= createBuses({ scene, isMobile, cars, signalGreen, addToGrid, removeFromGrid, S, game, pressed, toast, fmt, save, off: () => outings.off(false) })).update(dt, player, !!game.inside || SP.inSpace(player.pos.x)));
+	guarded('buses', () => (buses ||= createBuses({ scene, isMobile, cars, signalGreen, addToGrid, removeFromGrid, S, game, pressed, toast, fmt, save, night, off: () => outings.off(false) })).update(dt, player, !!game.inside || SP.inSpace(player.pos.x)));
 	guarded('flow', () => flow?.update(dt, night.value, !!game.inside || SP.inSpace(player.pos.x))); myLevel();
 	guarded('crowd', () => { // everybody walking about who is not drawn one by one: the simple figures of crowd.js
 		if (!crowd) return; crowdList.length = 0; const cp = camera.position, far = (isMobile ? 200 : 300) ** 2, off = !!game.inside || SP.inSpace(player.pos.x);
@@ -5351,7 +5359,7 @@ function startGame() {
 		// ten times the traffic: the rest drive as a flow further off and swap with real cars near the player (flow.js)
 		try {
 			const flowN = Math.round((isMobile ? 140 : 260) * DENSITY()) - nTraffic;
-			flow = createFlow({ scene, cars, Car, player: () => player, camera, signalGreen, rand, types: MIX.flow(flowN, t => MD.VEHICLES[t]), drawMax: isMobile ? 45 : 160, palette, vehicles: MD.VEHICLES, total: flowN,
+			flow = createFlow({ scene, cars, Car, player: () => player, camera, signalGreen, rand, types: MIX.flow(flowN, t => MD.VEHICLES[t]), drawMax: isMobile ? 45 : 160, palette, vehicles: MD.VEHICLES, total: flowN, share: () => carsOut(S.clock, S.day),
 				sample: t => { const o = MD.makeVehicle(t, MD.VEHICLES[t].color); AS.registerCar(o); return o; },
 				realCap: Math.round((isMobile ? 24 : 44) * Math.min(1, DENSITY())), rIn: isMobile ? 85 : 115, rFar: isMobile ? 240 : 340, onReal: c => fxi?.fix(c) });
 		} catch (e) { console.error('flow', e); flow = null; }
@@ -5360,7 +5368,7 @@ function startGame() {
 		MIX.LOT.forEach((t, i) => { const c = new Car(t, MD.VEHICLES[t].color, L.x + 22 + i * 2.8 + 1.4, L.z, Math.PI, {}); c.hand = true; c.forSale = true; });
 		S.cars.forEach((t, i) => MD.VEHICLES[t] && spawnOwned(t, i)); // a car type from another version must not stop the game from starting
 		if (S.waypoint) { const { x, z } = S.waypoint; S.waypoint = null; setWaypoint(x, z); }
-		const addPerson = i => { const n = new Human(NPC_LOOKS(), 0, 0); n.avSeed = i * 7 + 3; LOD.lazyModel(n.model); n.model.traverse(o => { if (o.geometry && o.geometry.parameters?.radius < .03) o.visible = false; }); placeNPC(n); npcs.push(n); };
+		const addPerson = i => { const late = (i * .618) % 1 > peopleOut(S.clock, S.day); const n = new Human(NPC_LOOKS(), 0, 0); n.avSeed = i * 7 + 3; LOD.lazyModel(n.model); n.model.traverse(o => { if (o.geometry && o.geometry.parameters?.radius < .03) o.visible = false; }); n.rank = (i * .618) % 1; placeNPC(n); if (late) { n.rest = true; n.pos.x += 600; n.model.visible = false; } npcs.push(n); };
 		let have = isMobile ? 40 : nPeople; for (let i = 0; i < have; i++) addPerson(i);
 		riders.start();
 		// set initial camera

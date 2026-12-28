@@ -1,12 +1,14 @@
 // One world for everybody online: the same time of day, weather and disasters on every screen.
-// Without a message everything follows from the real time, so players agree without talking: one real second is one game minute.
+// Without a message everything follows from the real time, so players agree without talking: the clock is the one in Seoul (daytime.js).
 // What an admin changes is one retained message on <room>/w. The newest wins, players who join later read it too, and
 // everyone keeps a copy and puts it back if the public broker forgot it. Only admins send one, and only theirs is believed.
 import { setNow, SEASONS } from './calendar.js';
+import { seoulMinutes, weekday } from './daytime.js';
 const KEY = 'eungaecity_world', DAY = 1440, MAX_HOLD = 3600; // seconds that stopped or fast time and pinned weather last at most, in case nobody undoes them
+export const PACE = { 0: 0, 1: 1 / 60, 4: 1 }; // minutes on the clock per second: stopped, as in Seoul, a day in 24 minutes
 const num = Number.isFinite, mod = (a, b) => (a % b + b) % b;
 
-let ahead = 0; // seconds to add to this device's clock; a phone set two minutes wrong would be two hours off in the game
+let ahead = 0; // seconds to add to this device's clock; for phones that are set wrong
 // the time in a web server's answer; whole seconds, so small differences are left alone
 export function serverTime(date) { const d = Date.parse(date || '') / 1000 + .5 - Date.now() / 1000; if (num(d)) ahead = Math.abs(d) > 2 ? d : 0; }
 
@@ -27,10 +29,9 @@ export function createShared(c) {
 		return r;
 	}
 	const speed = () => w.at === undefined || now() - w.at > MAX_HOLD ? 1 : w.sp;
-	// game minutes since a fixed start
+	// minutes since 1970 in Seoul; for an hour after an admin set the clock, the ones that follow from that
 	function minutes() {
-		if (w.at === undefined) return now();
-		const e = Math.max(0, now() - w.at), held = Math.min(e, MAX_HOLD); return w.m + held * w.sp + (e - held);
+		const e = w.at === undefined ? Infinity : Math.max(0, now() - w.at); return e > MAX_HOLD ? seoulMinutes(now() * 1000) : w.m + e * PACE[w.sp];
 	}
 	function send(p) {
 		if (!online.on || !c.isAdmin()) return false;
@@ -64,6 +65,6 @@ export function createShared(c) {
 			if (s === 'connecting') served = 0;
 			if (s === 'on') backT = setTimeout(() => { if (online.on && w.t && served < w.t) online.putWorld(w); }, 5000 + Math.random() * 5000); // not everyone at once
 		},
-		clock: () => mod(minutes(), DAY), day: () => mod(Math.floor(minutes() / DAY), 7),
+		clock: () => mod(minutes(), DAY), day: () => weekday(minutes()),
 	};
 }

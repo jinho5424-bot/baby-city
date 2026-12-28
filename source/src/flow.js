@@ -14,7 +14,7 @@ const keyOf = (a, b) => a[0] >= SE.OFF || b[0] >= SE.OFF ? 1e13 + a[0] * 262144 
 const laneKey = (a, b, l) => keyOf(a, b) + (a[0] >= SE.OFF ? (Math.round((l + 12) / 1.6) & 15) / 16 : l > 4 ? .5 : 0); // the two lanes of a highway are queues of their own
 const _view = new THREE.Frustum(), _ball = new THREE.Sphere(undefined, 3.2);
 export function createFlow(o) {
-	const { scene, cars, Car, player, camera, signalGreen, rand, types, palette, total, realCap, rIn, rFar, onReal, vehicles, sample, drawMax = 160 } = o;
+	const { scene, cars, Car, player, camera, signalGreen, rand, types, palette, total, realCap, rIn, rFar, onReal, vehicles, sample, drawMax = 160, share = () => 1 } = o; const home = []; // home: cars that are not on the road at this hour
 	const ghosts = [], buckets = new Map(), pool = new Map(), looks = new Map(), N = Math.max(1, total);
 	let realN = 0, tick = 0, reach = rFar + 60; // reach: how far these cars are drawn; shorter while too many are in the picture at once
 
@@ -173,8 +173,9 @@ export function createFlow(o) {
 			place(g);
 			const d = Math.hypot(g.pos.x - P.x, g.pos.z - P.z);
 			if (d < rIn && toReal(g)) { ghosts.splice(i, 1); continue; }
-			if ((d > rFar + 40 || d < rIn - 30) && (tick + i) % 20 === 0) drop(g, rIn + 30, rFar); // too far, or the hand-over could not happen: somewhere else (a few at a time)
+			if ((d > rFar + 40 || d < rIn - 30) && (tick + i) % 20 === 0) if (ghosts.length + realN > total * share() + 1) { home.push(g); ghosts.splice(i, 1); } else drop(g, rIn + 30, rFar); // too far, or the hand-over could not happen: somewhere else (a few at a time)
 		}
+		if (tick % 15 === 0 && home.length && ghosts.length + realN < total * share() - 1) { const g = home.pop(); if (drop(g, rFar * .7, rFar)) ghosts.push(g); else home.push(g); } // the streets fill up again, from further off
 		// draw
 		const counts = new Map(), _eye = camera.position; let seen = 0; camera.updateMatrixWorld(); _view.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, _n.copy(camera.matrixWorld).invert()));
 		for (const g of ghosts) {
@@ -191,6 +192,6 @@ export function createFlow(o) {
 	const _m = new THREE.Matrix4(), _n = new THREE.Matrix4();
 
 	// the first spread: cars everywhere round the player, out to rFar
-	for (let i = 0; i < total; i++) { const t = types[i % types.length], g = ghost(t, t === 'taxi' ? '#f2c21b' : vehicles?.[t]?.low ? vehicles[t].color : palette[(rand() * palette.length) | 0]); if (drop(g, rIn + 20, rFar)) ghosts.push(g); }
+	for (let i = 0; i < total; i++) { const t = types[i % types.length], g = ghost(t, t === 'taxi' ? '#f2c21b' : vehicles?.[t]?.low ? vehicles[t].color : palette[(rand() * palette.length) | 0]); if (i >= total * share()) home.push(g); else if (drop(g, rIn + 20, rFar)) ghosts.push(g); }
 	return { update, ghosts: () => ghosts, get count() { return ghosts.length + realN; } };
 }

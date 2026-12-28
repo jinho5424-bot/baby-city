@@ -7,15 +7,17 @@ import { painted } from './regions.js';
 import { prism } from './hitbox.js';
 import { CURB } from './land.js';
 import { did } from './daily.js';
+import { nightBuses } from './daytime.js';
 
 const LEN = 10.9, W = 2.5, FRONT = 2.6, BASE = 5.6; // front: from the front axle to the bumper; base: between the axles
-const COLOR = { b: 0x2f63c0, g: 0x3f9a4a, r: 0xc23a32 };
+const COLOR = { n: 0x24489a, b: 0x2f63c0, g: 0x3f9a4a, r: 0xc23a32 };
 const LINES = { 강남대로: 'b140 b144 b145 b400 b402 b420 b421 b440 b470 b741 r9404 r9408', 종로: 'b101 b103 b143 b150 b160 b201 b260 b262 b270 b271 b273 b370 b601 b720 b721 g7212', 천호대로: 'b130 b370 g2016 g3216', 도봉로: 'b101 b106 b107 b140 b141 b142 b143 b150 b160', 송파대로: 'b302 b303 b333 b360 g3313 g3314', 통일로: 'b471 b701 b702 b703 b704 b720 g7019 r9701', 한강대로: 'b100 b150 b151 b152 b500 b501 b502 b504 b505 b506', 시흥대로: 'b150 b152 b500 b505 g5531 g5633', 양화로: 'b271 b602 b603 b604 g5712 g7711', 신촌로: 'b163 b171 b172 b270 b271 b273 g5711', 마포대로: 'b160 b260 b600 g7013', 공항대로: 'b601 b605 b654 g6629 g6631' };
+const NIGHT = { 강남대로: ['nN37', 'nN75'], 종로: ['nN26', 'nN37'] }, LATE = ['nN13', 'nN15', 'nN16', 'nN26', 'nN30', 'nN61', 'nN62']; // after midnight
 const SOME = 'b110 b153 b172 b261 b272 b340 b441 b461 b501 b606 b651 b710 g2012 g3412 g4319 g5513 g6716 g7016'.split(' ');
 const box = (x, y, z) => new THREE.BoxGeometry(x, y, z), tube = (r, h) => new THREE.CylinderGeometry(r, r, h, 20);
 
 const s_ = b => Math.sin(b.yaw), c_ = b => Math.cos(b.yaw);
-export function createBuses({ scene, isMobile, cars, signalGreen, addToGrid, removeFromGrid, S, game, pressed, toast, fmt, save, off }) {
+export function createBuses({ scene, isMobile, cars, signalGreen, addToGrid, removeFromGrid, S, game, pressed, toast, fmt, save, off, night }) {
 	const MAX = isMobile ? 4 : 8, FAR = isMobile ? 230 : 330, all = [], skins = new Map(), signs = new Map(); let wait = 0, asked = 0;
 	const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .38, metalness: .1 }), glass = new THREE.MeshStandardMaterial({ color: 0x141b22, roughness: .08, metalness: .5 }), glow = new THREE.MeshBasicMaterial({ vertexColors: true });
 	let panes = null, lamps = null, wheel = null;
@@ -44,7 +46,7 @@ export function createBuses({ scene, isMobile, cars, signalGreen, addToGrid, rem
 	function add(P) {
 		const L = [...SE.edgesNear(P.x, P.z, FAR)].filter(e => E.f[e] & F.BUS && E.f[e] & F.ONE && !(E.f[e] & F.TUNNEL) && E.len[e] > 25); if (!L.length) return;
 		for (let i = 0; i < 12; i++) { const e = L[Math.random() * L.length | 0], w = SE.rightWay(e), t = 9 + Math.random() * (w.len - 12), q = SE.along(w, t), o = SE.shift(e, t, laneOf(e)), x = q.x - q.dz * o, z = q.z + q.dx * o, d = Math.hypot(x - P.x, z - P.z); if (d > FAR || d < Math.min(90, asked++ < 40 ? 40 : 90) || all.some(b => Math.hypot(b.x - x, b.z - z) < 28) || cars.some(c => Math.hypot(c.pos.x - x, c.pos.z - z) < 11)) continue;
-			const own = LINES[NAMES[E.name[e]]]?.split(' ') || SOME, no = own[Math.random() * own.length | 0], b = { ...build(no), no, t, o, v: 6, x, z, rx: x - q.dx * BASE, rz: z - q.dz * BASE, y: q.y, hold: 0, done: -1, spin: 0 }; go(b, e); b.done = b.halts.findLastIndex(h => h < t + FRONT); all.push(b); return; }
+			const st = NAMES[E.name[e]], own = nightBuses(S.clock) ? NIGHT[st] || LATE : LINES[st]?.split(' ') || SOME, no = own[Math.random() * own.length | 0], b = { ...build(no), no, t, o, v: 6, x, z, rx: x - q.dx * BASE, rz: z - q.dz * BASE, y: q.y, hold: 0, done: -1, spin: 0 }; go(b, e); b.done = b.halts.findLastIndex(h => h < t + FRONT); all.push(b); return; }
 	}
 	const aboard = b => game.seat?.r.bus === b, FARE = 2;
 	function drop(b) { if (aboard(b)) { off(); toast('종점이에요. 내려 주세요'); } if (b.s) removeFromGrid([b.s]); scene.remove(b.g); all.splice(all.indexOf(b), 1); } // what it is made of is shared by all
@@ -80,7 +82,8 @@ export function createBuses({ scene, isMobile, cars, signalGreen, addToGrid, rem
 		update(dt, player, away) {
 			if (!SE.S.ready || away || !player || !SE.inSeoul(player.pos.x, player.pos.z)) { while (all.length) drop(all[0]); return; } const P = player.pos;
 			for (const b of [...all]) { const ok = drive(b, Math.min(dt, .05), player), d = Math.hypot(b.x - P.x, b.z - P.z); if (d > FAR + 50 && !aboard(b) || !ok) { drop(b); continue; } b.g.visible = d < FAR; block(b, d < 70 || cars.some(c => Math.abs(c.pos.x - b.x) < 14 && Math.abs(c.pos.z - b.z) < 14)); }
-			if ((wait -= dt) < 0 && all.length < MAX) { wait = .6; add(P); }
+			glass.emissive.setHex(0xffe2b0); glass.emissiveIntensity = night.value * .2; // the lights inside
+			if ((wait -= dt) < 0 && all.length < (nightBuses(S.clock) ? 2 : MAX)) { wait = .6; add(P); }
 		},
 	};
 }

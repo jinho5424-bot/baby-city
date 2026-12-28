@@ -215,8 +215,8 @@ export function createAdmin(c) {
 			for (const h of c.HOUSES) btn(h.name, () => { flip(S.houses, h.id); showMarks(); }, { on: S.houses.includes(h.id) });
 			sec('차고'); for (const g of c.GARAGES) btn(g.name, () => { flip(S.garages, g.id); showMarks(); }, { on: S.garages.includes(g.id) });
 			sec('사업'); btn('🏢 사업 전부', () => { S.biz = BUSINESSES.map(b => b.id); toast('사업체를 전부 받았습니다'); });
-			for (const b of BUSINESSES) btn(b.name, () => flip(S.biz, b.id), { on: S.biz.includes(b.id), sub: `시간당 ${fmt(b.hr)}` });
-			btn('⬆️ 가진 사업 풀업', () => { for (const id of S.biz) c.biz.max(id); toast('가진 사업체가 모두 최고 단계가 됐어요'); }, { off: !S.biz.length }); btn('💵 수익 48시간치 채우기', () => { c.biz.fill(); toast('폰 > 돈벌이 > 사업에서 받으세요'); }, { off: !S.biz.length });
+			for (const b of BUSINESSES) btn(b.name, () => flip(S.biz, b.id), { on: S.biz.includes(b.id), sub: `1분에 ${fmt(b.hr)}` });
+			btn('⬆️ 가진 사업 풀업', () => { for (const id of S.biz) c.biz.max(id); toast('가진 사업체가 모두 최고 단계가 됐어요'); }, { off: !S.biz.length }); btn('💵 수익 48분치 채우기', () => { c.biz.fill(); toast('폰 > 돈벌이 > 사업에서 받으세요'); }, { off: !S.biz.length });
 			for (const [k, t] of [['rush', '🔥 손님 폭주'], ['broke', '🔧 고장'], ['rob', '🚨 강도']]) btn(t, () => { c.biz.event(k); }, { off: !S.biz.length, close: k === 'rob' });
 			sec('주식'); const k = c.life.market();
 			btn('📈 전부 2배로', () => { for (const s of STOCKS) k.px[s.id] = Math.min(1e6, Math.round(k.px[s.id] * 200) / 100); toast('모든 주식이 2배가 됐어요'); }); btn('📉 전부 반값', () => { for (const s of STOCKS) k.px[s.id] = Math.max(.5, Math.round(k.px[s.id] * 50) / 100); toast('모든 주식이 반값이 됐어요'); });
@@ -239,7 +239,7 @@ export function createAdmin(c) {
 			if (c.shared.on) btn('재난 안 오게', () => c.shared.setQuiet(!c.shared.quiet), { on: c.shared.quiet, sub: '모두에게 · 버튼으로는 시작 가능' });
 			sec('시간', c.shared.on ? '온라인이면 모두의 시간이 같이 바뀌어요.' : ''); slider('시각', () => S.clock, v => { c.setClock(v); c.redrawSky(); }, 0, 1439, 1, v => `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(Math.floor(v % 60)).padStart(2, '0')}`);
 			for (const [t, h] of [['🌅 아침', 7], ['☀️ 낮', 13], ['🌇 노을', 18], ['🌙 밤', 23]]) btn(t, () => { c.setClock(h * 60); c.redrawSky(); });
-			btn('⏭ 하루 건너뛰기', () => { if (c.shared.on) c.shared.skipDay(420); else { S.clock = 420; S.day = ((S.day || 0) + 1) % 7; } c.redrawSky(); toast('다음날 아침 7시'); });
+			btn('⏭ 하루 건너뛰기', () => { if (c.shared.on) c.shared.skipDay(420); else c.setClock(420); c.redrawSky(); toast('다음날 아침 7시'); });
 			if (c.shared.on) btn('시간 멈춤', () => c.shared.setSpeed(c.shared.speed() ? 0 : 1), { on: !c.shared.speed(), sub: '모두에게 · 최대 1시간' }); else tog('devFreeze', '시간 멈춤', '', on => { S.timeSpeed = on ? 0 : 1; });
 			slider('게임 속도', () => S.devSpeed || 1, v => { S.devSpeed = v; }, .1, 3, .1, v => `x${(+v).toFixed(1)}`); btn('보통 속도로', () => { S.devSpeed = 1; });
 			tog('devSlowInf', '슬로우 무제한', '혼자 할 때만');
