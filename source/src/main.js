@@ -121,6 +121,7 @@ import { createDevItems } from './devitems.js';
 import { createAstrape } from './astrape.js';
 import { NAME as SUIT, ID as SUIT_ID, GRAIN } from './nanosuit.js';
 import { TIERS as SUIT_T, STATIC as SUIT_BUY, CLOUD as SUIT_ADM } from './suits.js';
+import { createUpkeep } from './upkeep.js';
 import { createBlackbox, letGo } from './blackbox.js';
 import { createDevCar } from './devcar.js';
 import { createSkyCar, netPose } from './skycar.js';
@@ -171,7 +172,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.19.1 「칼핸들」';
+const GAME_VERSION = 'v4.20.0 「공짜는 없다」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -1436,7 +1437,7 @@ function tuneShop(list) {
 	TU.tuneScreen({
 		list, S, car: c, fmt, toast, save, title: (t, sub) => { $('shopTitle').textContent = t; $('shopSub').textContent = sub; }, click: f => sfxTone(f, .12, 'sawtooth', .06), apply: () => applyTune(c),
 		refresh: top => { const y = top ? 0 : $('shopList').scrollTop; openShop('tune'); $('shopList').scrollTop = y; },
-		repair: l => { if (c.health < 100 || fxi.isWorn(c)) { const b = document.createElement('button'); b.className = 'item'; b.innerHTML = `<span class="sw" style="background:#7fe0a0"></span><span class="d"><strong>수리</strong><small>차체 ${Math.round(c.health)}%</small></span><em>${fmt(150)}</em>`; b.disabled = S.cash < 150; b.onclick = () => { S.cash -= 150; c.health = 100; c.damage = 0; fxi.fix(c); toast('수리 완료'); save(); openShop('tune'); }; l.append(b); } },
+		repair: l => { if (c.health < 100 || fxi.isWorn(c)) { const b = document.createElement('button'); b.className = 'item'; b.innerHTML = `<span class="sw" style="background:#7fe0a0"></span><span class="d"><strong>수리</strong><small>차체 ${Math.round(c.health)}%</small></span><em>${fmt(upkeep.repair(c, 150))}</em>`; b.disabled = S.cash < upkeep.repair(c, 150); b.onclick = () => { S.cash -= upkeep.repair(c, 150); c.health = 100; c.damage = 0; fxi.fix(c); toast('수리 완료'); save(); openShop('tune'); }; l.append(b); } },
 		paints: PAINTS, repainted: () => { if (game.wanted && game.wanted <= 3) { game.wanted = 0; game.heat = 0; return true; } }, side: v => { $('shop').classList.toggle('tnSide', v); orbit.idle = 0; },
 	});
 }
@@ -1630,7 +1631,7 @@ let phoneFrom = null; // the group the open page belongs to: its way back leads 
 const phoneTiles = createPhoneHome({
 	screen: () => { phoneChatOpen = null; chatQuick = false; const sc = $('phScreen'); sc.replaceChildren(); sc.scrollTop = 0; return sc; }, page: t => { phoneFrom = null; return phonePage(t); }, open: id => phoneApp(id), toast,
 	has: id => id === 'full' ? canFull() : id === 'xmas' ? !!(trips?.xmas.on || trips?.xmas.won) : true, name: () => '비행 슈트', busy: () => !!(game.ride || game.fishing),
-	unread: id => id === 'pal' ? unreadSum(['req']) : id === 'msg' ? unreadSum(Object.keys(unread).filter(k => k !== 'req')) : id === 'daily' ? daily?.unread || 0 : id === 'cal' ? yearly?.unread || 0 : 0, clock: phoneClock, date: () => `${seasons.info.icon} ${dateText()}${seoulNow.on ? ` · 서울 ${seoulNow.temp()}` : ''}`, line: () => fmt(S.cash) + (daily ? ' · ' + daily.line : ''),
+	unread: id => id === 'pal' ? unreadSum(['req']) : id === 'msg' ? unreadSum(Object.keys(unread).filter(k => k !== 'req')) : id === 'daily' ? daily?.unread || 0 : id === 'cal' ? yearly?.unread || 0 : id === 'bill' ? upkeep.due : 0, clock: phoneClock, date: () => `${seasons.info.icon} ${dateText()}${seoulNow.on ? ` · 서울 ${seoulNow.temp()}` : ''}`, line: () => fmt(S.cash) + (daily ? ' · ' + daily.line : ''),
 });
 function phoneHome() {
 	phoneFrom = null; $('phTime').textContent = `${phoneClock()} · ${dateShort()} ${seasons.info.icon}`; $('phNet').textContent = online.on ? `🌐 ${online.server}서버 · ${online.players().length + 1}명` : '응애폰';
@@ -1661,6 +1662,10 @@ const assets = () => ({
 });
 const worthNow = () => { const a = assets(); return purse.own() + (S.savings || 0) + a.carVal + a.homeVal + a.airVal + (life?.worth() || 0) + (biz?.worth() || 0); };
 const ownedCars = () => cars.filter(c => c.ownIdx != null && !c.forSale);
+const upkeep = createUpkeep({
+	S, fmt, toast, save, phonePage, phoneBtn, assets, ownedCars: () => ownedCars(), bizCost: () => biz?.plain() || 0, flying: () => !!astra?.flying, tone: (...a) => sfxTone(...a), tell: (...a) => trophies ? trophies.tell(...a) : toast(a[1]),
+	ready: () => game.started && S.tutorialDone && !player?.dead && !game.story && !game.heist && !modes.live,
+});
 // Take a car off the owned list. carMods and carFuel are keyed by the index in S.cars, so every later car's entries move down with it.
 function unregisterCar(c) {
 	const i = c.ownIdx; if (i == null) return;
@@ -1806,6 +1811,8 @@ function phoneApp(id) {
 	if (id === 'slow') { closePhone(); pressed.add('z'); return; }
 	if (id === 'full') { closePhone(); goFullscreen(); return; }
 	if (id === 'biz') { biz?.app(); return; }
+	if (id === 'bill') { upkeep.app(); return; }
+	if (['ins', 'valet'].includes(id) && upkeep.blocked()) { toast('밀린 돈을 먼저 내 주세요'); upkeep.app(); return; }
 	if (id === 'story') { story?.app(); return; }
 	if (id === 'trophy') { trophies?.app(); return; }
 	if (id === 'daily') { daily?.app(); return; }
@@ -1818,8 +1825,8 @@ function phoneApp(id) {
 	if (id === 'ins') {
 		const sc = phonePage('응애 손해보험', '어디서든 출동합니다. 정비소까지 갈 필요 없어요.');
 		const c = lastCar();
-		phoneBtn(sc, '긴급 출동 수리', c ? `${c.V.name} · 차체 ${Math.round(c.health)}%` : '타고 있거나 최근 탄 차가 없습니다', 500, c && (c.health < 100 || fxi.isWorn(c)) && !c.wrecked, () => { c.health = 100; c.damage = 0; fxi.fix(c); toast('보험 출동 · 수리 완료'); phoneApp('ins'); });
-		phoneBtn(sc, '폐차 복구 + 배달', '부서지거나 불탄 내 차를 새것처럼 고쳐서 내 옆으로', 3000, ownedCars().some(c => c.wrecked) && !player.car, () => { const w = ownedCars().find(c => c.wrecked); bringCar(w); toast(`${w.V.name} 복구해서 가져왔습니다`); phoneApp('ins'); }); // the phone stays open to call more
+		phoneBtn(sc, '긴급 출동 수리', c ? `${c.V.name} · 차체 ${Math.round(c.health)}%` : '타고 있거나 최근 탄 차가 없습니다', upkeep.repair(c, 500), c && (c.health < 100 || fxi.isWorn(c)) && !c.wrecked, () => { c.health = 100; c.damage = 0; fxi.fix(c); toast('보험 출동 · 수리 완료'); phoneApp('ins'); });
+		phoneBtn(sc, '폐차 복구 + 배달', '부서지거나 불탄 내 차를 내 옆으로. 차값에 따른 수리비는 고지서로 나와요', 3000, ownedCars().some(c => c.wrecked) && !player.car, () => { const w = ownedCars().find(c => c.wrecked); bringCar(w); toast(`${w.V.name} 복구해서 가져왔습니다`); phoneApp('ins'); }); // the phone stays open to call more
 		phoneBtn(sc, '주유 배달 트럭 부르기', c ? (game.fuelRun ? '트럭이 오고 있어요' : `${c.V.name} · 연료 ${Math.round(carFuel(c))}L · 트럭이 와서 가득 채워요 · 도착 시 ${fmt(deliveryPrice(c))}`) : '타고 있거나 최근 탄 차가 없습니다', null, !!c && !game.fuelRun && S.cash >= deliveryPrice(c), () => { if (callFuelDelivery(c)) phoneApp('ins'); });
 		phoneBtn(sc, '견인 (막힌 차 빼기)', '타고 있는 차를 근처 도로 위로 옮깁니다', 200, !!player.car, () => { const c = player.car, [i, j] = nearestNode(c.pos.x, c.pos.z), N = nodeXZ(i, j); c.pos.set(N.x + 8, 0, N.y + 2.5); c.a = Math.PI / 2; c.vel.set(0, 0); c.sync(); toast('견인 완료'); closePhone(); });
 	} else if (id === 'valet') {
@@ -2091,11 +2098,11 @@ function bumpPeople(dt) {
 }
 // off the feet: no control until the body has rolled up again (seconds)
 function knockPlayer(t) { if (!player.swim && !player.dead && !veh() && !guard.on && !game.inside && !isGod() && !astra?.active()) player.fall = Math.max(player.fall, t); }
-function hurtPlayer(d, shot = false, from = null) {
+function hurtPlayer(d, shot = false, from = null, boom = false) { // boom: an explosion
 	if ((shot || from) && schools?.peace() && !schools.firing) return; // no shots, blows or blasts at a school
 	if (trips?.cannon.on) return; // the film of the orbital cannon has the camera: nothing happens to the one who fired it
 	if (player.dead || guard.on || S.admin && player.car?.V.dev) return;
-	if (astra.active()) { d = astra.absorb(d, from); if (!(d > 0)) return; shot = false; } // shields, plates; a shot no longer reaches a limb
+	if (astra.active()) { d = astra.absorb(d, from, boom); if (!(d > 0)) return; shot = false; } // shields, plates; a shot no longer reaches a limb
 	if (isGod()) return;
 	{ const V = veh()?.V; if (V?.cabin && !pool.open) { d *= V.cabin; shot = false; } } // behind armour and thick glass
 	if (game.ride && craft.damage(d)) { game.hurt = Math.min(1, game.hurt + d / 200); return; }
@@ -2793,7 +2800,7 @@ function explodeCar(c, quiet = false) { // quiet: one of very many at once, with
 	const dP = Math.hypot(player.pos.x - c.pos.x, player.pos.z - c.pos.z);
 	const mine = c.shotByPlayer || c === player.car;
 	if (player.car === c) { pool.spill('boom'); exitCar(true); player.vel.set((rand() - .5) * 6, 6, (rand() - .5) * 6); hurtPlayer(55); }
-	else if (!player.car && dP < 9) { MO.bodyHit(player, null, player.pos.clone().sub(c.pos), 12 * (1 - dP / 10)); if (dP < 7) knockPlayer(2.6); hurtPlayer(80 * (1 - dP / 9)); }
+	else if (!player.car && dP < 9) { MO.bodyHit(player, null, player.pos.clone().sub(c.pos), 12 * (1 - dP / 10)); if (dP < 7) knockPlayer(2.6); hurtPlayer(80 * (1 - dP / 9), false, null, true); }
 	for (const n of npcs) {
 		if (n.dead) continue;
 		const d = Math.hypot(n.pos.x - c.pos.x, n.pos.z - c.pos.z);
@@ -2900,16 +2907,17 @@ function blast(p, r = 10, power = 150, mine = false) {
 	for (const o of cars) {
 		if (o.wrecked || o === player.car) continue;
 		const d = o.pos.distanceTo(p);
-		if (d < r) { o.health = Math.max(0, o.health - power * (1 - d / r)); o.shotByPlayer = true; hit = true; const k = (r - d) * 1.2 / Math.max(d, .5) * (o.V.plate ? .2 : 1); o.vel.x += (o.pos.x - p.x) * k; o.vel.y += (o.pos.z - p.z) * k; }
+		if (d < r) { o.health = Math.max(0, o.health - power * (o.V.boom || 1) * (1 - d / r)); o.shotByPlayer = true; hit = true; const k = (r - d) * 1.2 / Math.max(d, .5) * (o.V.plate ? .2 : 1); o.vel.x += (o.pos.x - p.x) * k; o.vel.y += (o.pos.z - p.z) * k; }
 	}
 	for (const f of foesNow()) { const d = Math.max(0, f.pos.distanceTo(p) - f.r); if (d < r) hitFoe(f, power * (1 - d / r)); }
 	const dP = player.pos.distanceTo(p);
 	if (!game.ride && !player.car && dP < r * .7) { MO.bodyHit(player, null, player.pos.clone().sub(p), 12 * (1 - dP / r)); knockPlayer(2.6); }
-	if (!game.ride && dP < r * .8) hurtPlayer(power * .6 * (1 - dP / (r * .8)));
+	if (!game.ride && dP < r * .8) hurtPlayer(power * .6 * (1 - dP / (r * .8)), false, null, true);
+	{ const o = player.car; if (o?.V.boom && !o.wrecked && dP < r) o.health = Math.max(0, o.health - power * o.V.boom * (1 - dP / r)); } // V.boom: a car that is weak against explosions, also with its driver in it
 	if (game.heli && game.heli.pos.distanceTo(p) < r) { game.heli.hp -= power * (1 - game.heli.pos.distanceTo(p) / r); hit = true; }
 	if (mine && online.on) { // bombs and missiles of the player's own aircraft also reach other players
 		online.emit({ t: 'boom', p: [p.x, p.y, p.z].map(v => Math.round(v * 10) / 10), r: Math.round(r) });
-		for (const o of online.remotes()) { const d = o.pos.distanceTo(p) - (o.air ? 3 : 0); if (d < r && !o.s?.d && !friendly(o)) { online.hit(o, power * .6 * (1 - Math.max(0, d) / r), !!o.car); if (shielded(o)) shieldHit(o.pos); else game.hitMark = .2; } }
+		for (const o of online.remotes()) { const d = o.pos.distanceTo(p) - (o.air ? 3 : 0); if (d < r && !o.s?.d && !friendly(o)) { online.hit(o, power * .6 * (1 - Math.max(0, d) / r), !!o.car, true); if (shielded(o)) shieldHit(o.pos); else game.hitMark = .2; } }
 	}
 	scare(p, r * 5, 'blast');
 	if (hit) crime(1.5);
@@ -3346,14 +3354,16 @@ function homesShop(list) {
 	}
 }
 const CRIMES = [
-	{ id: 'bank', title: '은행 금고 털기', pay: 200000, desc: '브로커가 고른 은행에 들어가 금고를 뚫고 아지트로 돌아오세요. 금고에서 챙긴 돈과 금괴도 모두 내 것. 수배 4성.', stars: 4 },
-	{ id: 'jewel', title: '보석상 털기', pay: 180000, desc: '보석상에서 10초 동안 진열장을 털고 아지트로 돌아오세요. 수배 3성.', stars: 3 },
-	{ id: 'smuggle', title: '밀수품 운반', pay: 200000, desc: '항구 창고의 밀수품을 차에 싣고 제한 시간 안에 접선 장소로 옮기세요. 도중에 수배 2성.', stars: 2 },
-	{ id: 'carjack', title: '고급차 탈취 납품', pay: 160000, desc: '아무 차나 훔쳐서 부서지지 않게 지정된 창고까지 몰고 가세요. 수배 1성.', stars: 1 },
-	{ id: 'armored', title: '현금 수송차 습격', pay: 220000, desc: '현금 수송차를 박살내고(폭파) 흩어진 돈가방을 주워 아지트로 돌아오세요. 수배 4성.', stars: 4 },
+	{ id: 'bank', title: '은행 금고 털기', pay: 240000, desc: '브로커가 고른 은행에 들어가 금고를 뚫고 아지트로 돌아오세요. 금고에서 챙긴 돈과 금괴도 모두 내 것. 수배 4성.', stars: 4 },
+	{ id: 'jewel', title: '보석상 털기', pay: 200000, desc: '보석상에서 10초 동안 진열장을 털고 아지트로 돌아오세요. 수배 3성.', stars: 3 },
+	{ id: 'smuggle', title: '밀수품 운반', pay: 140000, desc: '항구 창고의 밀수품을 차에 싣고 제한 시간 안에 접선 장소로 옮기세요. 도중에 수배 2성.', stars: 2 },
+	{ id: 'carjack', title: '고급차 탈취 납품', pay: 90000, desc: '아무 차나 훔쳐서 부서지지 않게 지정된 창고까지 몰고 가세요. 수배 1성.', stars: 1 },
+	{ id: 'armored', title: '현금 수송차 습격', pay: 280000, desc: '현금 수송차를 박살내고(폭파) 흩어진 돈가방을 주워 아지트로 돌아오세요. 수배 4성.', stars: 4 },
 ];
+// jobs from the broker done one after the other without failing one: each pays a tenth more, up to half
+const nerve = () => 1 + .1 * Math.min(5, S.nerve || 0);
 function crimeShop(list) {
-	$('shopTitle').textContent = '뒷골목 브로커'; $('shopSub').textContent = '한 번에 큰돈. 대신 경찰이 쫓아옵니다. 죽으면 의뢰는 실패합니다.';
+	$('shopTitle').textContent = '뒷골목 브로커'; $('shopSub').textContent = '한 번에 큰돈. 대신 경찰이 쫓아옵니다. 별이 많은 의뢰일수록 많이 줘요. 실패 없이 이어서 성공하면 10%씩, 최대 50% 더 받아요.' + (S.nerve ? ` 지금 ${S.nerve}번 연속 · +${Math.round((nerve() - 1) * 100)}%` : '');
 	const head = t => { const h = document.createElement('div'); h.className = 'shopHead'; h.textContent = t; list.append(h); };
 	const big = (title, desc, pay, go, off) => { const b = document.createElement('button'); b.className = 'item'; b.innerHTML = `<span class="sw" style="background:#ff4a3a"></span><span class="d"><strong>${title}</strong><small>${desc}</small></span><em>${pay ? fmt(pay) : ''}</em>`; b.disabled = !!off; b.onclick = go; list.append(b); };
 	head('💀 대형 미션 · 매우 어려움 · 준비 없이 바로 시작');
@@ -3391,8 +3401,8 @@ function startHeist(c) {
 }
 function endHeist(ok, msg, alone) { // alone: this player is out, the crew mates go on
 	const h = game.heist; if (!h) return;
-	const pay = Math.round(h.pay * crewJob.pay(h)); crewJob.ended(h, ok, alone);
-	if (ok) { S.cash += pay; did('heist'); toast(`${h.title} 성공! +${fmt(pay)}`); sfxTone(880, .15, 'sine', .12); sfxTone(1320, .25, 'sine', .1); save(); }
+	const pay = Math.round(h.pay * crewJob.pay(h) * nerve()); S.nerve = ok ? (S.nerve || 0) + 1 : 0; crewJob.ended(h, ok, alone);
+	if (ok) { S.cash += pay; did('heist'); toast(`${h.title} 성공! +${fmt(pay)} · ${S.nerve}번 연속`); sfxTone(880, .15, 'sine', .12); sfxTone(1320, .25, 'sine', .1); save(); }
 	else toast(msg || '의뢰 실패');
 	game.heist = null; jobMarker.group.visible = false;
 }
@@ -3880,7 +3890,7 @@ function updateHUD(dt) {
 	game.hurt = Math.max(0, game.hurt - dt * .6);
 	grade && (grade.uniforms.hurt.value = Math.max(game.hurt * .7, S.health < 25 ? .35 + Math.sin(game.time * 5) * .1 : 0));
 	let obj;
-	if (game.heist) obj = `<b>${game.heist.title}</b>${game.heist.goal} · 보수 ${fmt(Math.round(game.heist.pay * crewJob.pay(game.heist)))}${crewJob.line() ? ' · ' + crewJob.line() : ''}`;
+	if (game.heist) obj = `<b>${game.heist.title}</b>${game.heist.goal} · 보수 ${fmt(Math.round(game.heist.pay * crewJob.pay(game.heist) * nerve()))}${crewJob.line() ? ' · ' + crewJob.line() : ''}`;
 	else if (!game.inside && S.gold) obj = living.vault.hud();
 	else if (game.job) obj = `<b>배달 업무</b>${game.job.target.name}까지 이동하세요 · 보수 ${fmt(game.job.pay)}`;
 	else if (game.wanted && crewJob.waiting) obj = `<b>경찰 추격</b>나는 따돌렸어요. ${crewJob.waiting}님도 따돌리면 별이 함께 사라져요.`;
@@ -4489,7 +4499,7 @@ function stepText() {
 	$('tutTitle').textContent = s.t; $('tutText').textContent = isTouch ? TOUCH_TEXT[s.id] || s.d : s.d;
 	$('tutKeys').innerHTML = isTouch ? '' : s.k.map(k => `<kbd>${k}</kbd>`).join(' ');
 }
-const TUT_PAY = 1000000, TUT_BONUS = 500000;
+const TUT_PAY = 1500000;
 function updateTutorial(dt) {
 	if (!tut.on) { tutMarker && (tutMarker.group.visible = false); return; }
 	const s = steps[tut.i]; tut.t += dt;
@@ -4500,10 +4510,9 @@ function updateTutorial(dt) {
 		tut.i++;
 		if (tut.i >= steps.length) {
 			tut.on = false; $('tut').hidden = true; tutMarker.group.visible = false;
-			// $1,000,000 every time, plus a one-time bonus per save (also for players who finished it before the bonus existed)
-			const bonus = S.tutBonus ? 0 : TUT_BONUS;
-			S.tutorialDone = S.tutBonus = true; S.cash += TUT_PAY + bonus; save();
-			toast(`튜토리얼 완료 보상 +${fmt(TUT_PAY)}${bonus ? ` · 완수 보너스 +${fmt(bonus)}` : ''} 🎉`);
+			const first = !S.tutBonus; // paid once per save, also to those who skipped it at first
+			S.tutorialDone = S.tutBonus = true; if (first) S.cash += TUT_PAY; save();
+			toast(first ? `튜토리얼 완료 보상 +${fmt(TUT_PAY)} 🎉` : '튜토리얼 완료! 보상은 처음 한 번만 받아요 🎉');
 			sfxTone(660, .2); sfxTone(990, .3);
 			return;
 		}
@@ -5058,7 +5067,7 @@ function step(dt) {
 	guarded('yearly', () => yearly?.update(dt));
 	guarded('cannon', () => trips?.cannon.update(dt));
 	game.funTxt = fun?.update(dt) || trips?.update(dt) || '';
-	life?.update(dt * gameSpeed()); biz?.update(dt, dt * gameSpeed()); game.storyTxt = ''; guarded('story', () => { game.storyTxt = story?.update(dt, dt * gameSpeed()) || ''; }); guarded('trophies', () => trophies?.update(dt, game.time)); guarded('daily', () => daily?.update(dt));
+	life?.update(dt * gameSpeed()); biz?.update(dt, dt * gameSpeed()); guarded('upkeep', () => upkeep.update(dt * gameSpeed())); game.storyTxt = ''; guarded('story', () => { game.storyTxt = story?.update(dt, dt * gameSpeed()) || ''; }); guarded('trophies', () => trophies?.update(dt, game.time)); guarded('daily', () => daily?.update(dt));
 	if (game.ride && player.dead) craft.leave(true);
 	if (player.dead && craft?.eject.on) craft.eject.end();
 	if (craft && !game.ride) craft.update(dt);
@@ -5573,7 +5582,7 @@ const online = createOnline({
 	scene, camera, makeCraft, ride: (k, h) => boarding.ride(k, h), avDist: () => useRealModels() ? avDist() : 0, makeChute, airTick: (r, dt) => craft?.remote(r, dt), airGone: o => craft?.dropFx(o),
 	seen: (key, v) => living?.seen(key, v) || null,
 	getLocal: () => { const p = player, c = p?.car, rk = !c && p && living?.inRoom(); const q = c ? c.pos : game.inside ? game.inside.back : game.seat?.on && game.seat.r.air ? new V3(game.seat.r.x, CURB, game.seat.r.z) : p?.pos; return p ? { p: [q.x, q.y, q.z], yaw: p.yaw, k: p.k, run: p.run, aim: Math.max(p.aim, p.raise || 0), ground: p.onGround && !p.climb, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, x: { rm: rk ? [rk[0], ...rk.slice(1).map(v => Math.round(v * 100) / 100)] : undefined, ry: rk && !game.inside ? Math.round((p.yaw - living.doors.cur.F.a) * 100) / 100 : undefined, av: S.armor > 0 ? S.vest : 0, bd: S.avatar ?? 0, lk: fitting?.net(), as: astra?.net(), iv: [Math.round(purse.own()), Math.round(S.vest ? S.armor : 0), S.vest ? AR.VESTS[S.vest].max : 0, game.wanted | 0], pn: p.punch > .05 ? r1(p.punch) : undefined, rl: p.reload > 0 ? 1 : undefined, fl: p.fall > 0 ? r1(p.fall) : undefined, ...netplay.stateExtra(), ...modes.stateExtra(), rd: pool.state(), sp: guard.on && !p.dead ? 1 : undefined, sw: p.swim && !p.dead ? 1 : undefined, cr: airState(), ch: craft?.eject.open ? 1 : undefined }, car: c ? { lamp: c.lightsOut ? 0 : c.lamp, pedal: c.V.light && c.throttle > 0, type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, tu: c.ownIdx != null ? CL.pack(S.carMods?.[c.ownIdx]) : undefined, a: c.a, vf: c.vf, steer: c.steerA, siren: c.siren, wh: c.wh, q: netPose(c) } : null } : { p: [0, 0, 0] }; },
-	onHit: (dmg, from, inCar, fromId, push) => {
+	onHit: (dmg, from, inCar, fromId, push, boom) => {
 		if (player.dead || game.inside || guard.on) return;
 		if (push) { // run over by another player's car; the driver may not have seen us get into a car or hide yet
 			if (veh() || game.ride || game.hiding) return;
@@ -5584,8 +5593,8 @@ const online = createOnline({
 		}
 		if (pool.cab && !pool.open) return; // the bodywork takes it, and the driver's game counts that
 		game.pvp = { id: fromId, name: from, t: game.time };
-		if (inCar && player.car && !player.car.V.light) { const c = player.car; c.health = Math.max(0, c.health - dmg * .9 * (c.V.armorK || 1)); }
-		else if (game.ride) hurtPlayer(dmg); else { hurtPlayer(dmg, true, online.remotes().find(r => r.id === fromId)?.pos); bloodPuff(player.pos.clone().add(new V3(0, 1.3, 0)), 4); }
+		if (inCar && player.car && !player.car.V.light) { const c = player.car; c.health = Math.max(0, c.health - dmg * .9 * (c.V.armorK || 1) * (boom && c.V.boom || 1)); }
+		else if (game.ride) hurtPlayer(dmg); else { hurtPlayer(dmg, true, online.remotes().find(r => r.id === fromId)?.pos, boom); bloodPuff(player.pos.clone().add(new V3(0, 1.3, 0)), 4); }
 	},
 	onChat: chatLine,
 	onDM: (from, text, fromId) => { chatLine(`✉️ ${from}: ${text}`); fire_('dm', from, text, fromId); },
