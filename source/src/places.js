@@ -3,6 +3,7 @@
 import { world } from './world.js';
 import { DISTRICTS, BRIDGES, districtAt } from './land.js';
 import { S, PLACES, inSeoul, guAt, halls } from './seoulland.js';
+import { areaNames } from './mapsteps.js';
 
 // name of the building -> [name on the map, picture, colour, tier, other words people use for it]
 // tier: 0 large areas, 1 landmarks and stations, 2 what people look for often, 3 shops, 4 homes. The further in, the more is shown
@@ -44,7 +45,8 @@ export function createPlaces(dynamic) { // dynamic(): mapPlaces() of main.js
 		for (const [kind, name, x0, z0, x1, z1] of DISTRICTS) zone((x0 + x1) / 2, (z0 + z1) / 2, name, kind, x1 - x0 > 150);
 		for (const l of world.lots) if (l.special !== 'gas' && (l.name || SPOT[l.special])) zone((l.x0 + l.x1) / 2, (l.z0 + l.z1) / 2, l.name || SPOT[l.special], l.special, false, !l.name || l.special === 'commercial' || l.special === 'beach');
 		for (const l of world.labels) if (l.name && !L.some(q => q.zone && q.label === l.name && Math.hypot(q.x - l.x, q.z - l.z) < 60)) zone(l.x, l.z, l.name, '', l.big);
-		if (S.ready) { for (const h of halls) if (h.name) L.push({ x: h.x - Math.sin(h.a) * (h.d / 2 + 5), z: h.z + Math.cos(h.a) * (h.d / 2 + 5), label: h.name, e: h.e || ({ mart: '🛒', mall: '🛍', world: '🎡', airport: '✈️', base: '🪖', stadium: '🏟' })[h.kind] || '⭐', col: '#ffe08a', tier: 1, words: h.words || '', area: guAt(h.x, h.z) }); for (const q of PLACES.areas) zone(q.x, q.z, q.name, '', true); for (const q of PLACES.stations) L.push({ x: q.x, z: q.z, label: q.name + '역', e: '🚇', col: '#4ac07a', tier: 1, words: '전철 지하철역 전철역 메트로 서울', area: guAt(q.x, q.z) }); }
+		if (S.ready) { for (const h of halls) if (h.name) L.push({ x: h.x - Math.sin(h.a) * (h.d / 2 + 5), z: h.z + Math.cos(h.a) * (h.d / 2 + 5), label: h.name, e: h.e || ({ mart: '🛒', mall: '🛍', world: '🎡', airport: '✈️', base: '🪖', stadium: '🏟' })[h.kind] || '⭐', col: '#ffe08a', tier: 1, words: h.words || '', area: guAt(h.x, h.z) }); for (const q of PLACES.areas) L.push({ x: q.x, z: q.z, label: q.name, zone: true, tier: 0, from: 1, to: 4, size: 14, fill: '#8fe3ff', e: '📍', col: '#8fe3ff', words: '구 지역', area: '' }); for (const q of PLACES.stations) L.push({ x: q.x, z: q.z, label: q.name + '역', e: '🚇', col: '#4ac07a', tier: 1, words: '전철 지하철역 전철역 메트로 서울', from: 3, area: guAt(q.x, q.z) }); }
+		L.push(...areaNames());
 		for (const q of L) q.id = key(q.x, q.z);
 		return L;
 	}
@@ -60,11 +62,10 @@ export function createPlaces(dynamic) { // dynamic(): mapPlaces() of main.js
 }
 
 // ---------------------------------------------------------------- drawing: pictures and names that do not cover each other
-export const MIN = [0, 0, .35, .7, 1.35]; // from how many pixels per metre each tier is drawn
 const width = new Map();
 // items: { x, z, label, col, tier, e?, r?, zone?, top? }, the more important first; toM: metres -> pixels
 export function drawPlaces(g, items, toM, k, w, h) {
-	const FONT = s => `${s} system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif`, wide = (t, big) => { const id = (big ? 'b' : 's') + t; let v = width.get(id); if (v == null) { g.font = FONT(big ? '800 12px' : '700 11px'); v = g.measureText(t).width; width.set(id, v); } return v; };
+	const FONT = s => `${s} system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif`, font = q => FONT(q.size ? `800 ${q.size}px` : q.zone ? '700 11px' : '800 12px'), wide = (t, f) => { const id = f + t; let v = width.get(id); if (v == null) { g.font = f; v = g.measureText(t).width; width.set(id, v); } return v; };
 	const boxes = [], pics = [], hit = (a, b, c, d) => { for (const q of boxes) if (q[0] < c && a < q[2] && q[1] < d && b < q[3]) return true; return false; }, todo = [];
 	const close = k > .7;
 	for (const q of items) {
@@ -75,10 +76,10 @@ export function drawPlaces(g, items, toM, k, w, h) {
 		pics.push([x, y]); boxes.push([x - r, y - r, x + r, y + r]); todo.push([q, x, y, r]);
 	}
 	// names after all pictures, so no name covers one. First what matters most, then the areas (in the middle of their ground or a little above or below), then shops
-	const order = q => (q.top ? 0 : q.zone ? q.plain ? 5 : close ? 3 : 1.5 : q.tier <= 2 ? q.tier : q.tier + 1);
+	const order = q => (q.top ? 0 : q.size ? 1.2 : q.road ? 2.5 : q.zone ? q.plain ? 5 : close ? 3 : 1.5 : q.tier <= 2 ? q.tier : q.tier + 1);
 	for (const t of [...todo].sort((a, b) => order(a[0]) - order(b[0]))) {
-		const [q, x, y, r] = t; if (!q.label || !q.zone && r < 4) continue; const n = wide(q.label, !q.zone);
-		for (const [a, b] of q.zone ? close ? [[-n / 2, 0], [-n / 2, -17], [-n / 2, 17], [-n / 2, -30], [-n / 2, 30]] : [[-n / 2, 0]] : [[r + 3, 0], [-n / 2, r + 9], [-n / 2, -r - 9], [-r - 3 - n, 0]]) if (!hit(x + a - 2, y + b - 7, x + a + n + 2, y + b + 7)) { t[4] = x + a; t[5] = y + b; boxes.push([t[4] - 2, t[5] - 7, t[4] + n + 2, t[5] + 7]); break; }
+		const [q, x, y, r] = t; if (!q.label || !q.zone && r < 4) continue; const n = wide(q.label, font(q)), H = (q.size || 10) / 2 + 2;
+		for (const [a, b] of q.zone ? close ? [[-n / 2, 0], [-n / 2, -17], [-n / 2, 17], [-n / 2, -30], [-n / 2, 30]] : [[-n / 2, 0]] : [[r + 3, 0], [-n / 2, r + 9], [-n / 2, -r - 9], [-r - 3 - n, 0]]) if (!hit(x + a - 2, y + b - H, x + a + n + 2, y + b + H)) { t[4] = x + a; t[5] = y + b; boxes.push([t[4] - 2, t[5] - H, t[4] + n + 2, t[5] + H]); break; }
 	}
 	g.textBaseline = 'middle'; g.lineJoin = 'round'; g.strokeStyle = '#000';
 	for (let i = todo.length - 1; i >= 0; i--) { // the important ones last, on top
@@ -88,6 +89,6 @@ export function drawPlaces(g, items, toM, k, w, h) {
 	}
 	g.lineWidth = 3.5; g.strokeStyle = 'rgba(0,0,0,.85)';
 	for (let i = todo.length - 1; i >= 0; i--) {
-		const [q, , , r, x, y] = todo[i]; if (x == null) continue; g.font = FONT(r ? '800 12px' : '700 11px'); g.textAlign = 'left'; g.strokeText(q.label, x, y); g.fillStyle = r ? '#fff' : 'rgba(255,236,170,.95)'; g.fillText(q.label, x, y);
+		const [q, , , r, x, y] = todo[i]; if (x == null) continue; g.font = font(q); g.textAlign = 'left'; g.strokeText(q.label, x, y); g.fillStyle = q.fill || (r ? '#fff' : 'rgba(255,236,170,.95)'); g.fillText(q.label, x, y);
 	}
 }

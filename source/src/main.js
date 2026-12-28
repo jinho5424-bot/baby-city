@@ -81,7 +81,8 @@ import { createContinent } from './continent.js';
 import { createMaps } from './maps.js';
 import { find as findPlaces } from './find.js';
 import { createRoute } from './route.js';
-import { createPlaces, drawPlaces, MIN as MAP_FROM } from './places.js';
+import { createPlaces, drawPlaces } from './places.js';
+import { STEPS, stepOf, shown, legend, local } from './mapsteps.js';
 import { initNotes } from './notes.js';
 import { createOcclusion } from './occlude.js';
 import { createUltra } from './ultra/index.js';
@@ -3704,7 +3705,7 @@ function drawBigMap() {
 	const p = player.car ? player.car.pos : game.ride ? game.ride.pos : game.inside ? game.inside.back : player.pos;
 	if (!bigMapView) maps.focus(p.x, p.z, .9);
 	maps.size(cw, chh); if (!bigMapView) maps.focus(p.x, p.z, .9); maps.big(g); bigMapView = maps.view;
-	const toM = maps.toM, k = maps.view.k;
+	const toM = maps.toM, k = maps.view.k, step = stepOf(k);
 	const txt = (t, x, y, col = '#fff', size = 12, w = 800, align = 'left') => { g.font = `${w} ${size}px system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif`; g.textAlign = align; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 3.5; g.strokeStyle = 'rgba(0,0,0,.85)'; g.strokeText(t, x, y); g.fillStyle = col; g.fillText(t, x, y); };
 	const way = navWay(p); nav.draw(g, way, toM, clamp(k * 6, 4, 8));
 	// what matters now comes first and keeps its name, then the city: see places.js
@@ -3718,7 +3719,7 @@ function drawBigMap() {
 	{ const q = biz.alarm(); if (q) icon(q.x, q.z, q.col, '🚨 강도', 8); }
 	if (game.job) icon(game.job.target.x, game.job.target.z, '#ff9a3a', '배달지');
 	if (online.on) for (const r of online.remotes()) { const q = r.inn ? r.tgt : r.pos; icon(q.x, q.z, netplay.sameCrew(r) ? '#5dff9a' : '#38e8ff', r.name); }
-	drawPlaces(g, [...items, ...places.all().filter(q => k >= MAP_FROM[q.tier]).sort((a, b) => a.tier - b.tier || (b.zone && b.z > 2010 ? 1 : 0) - (a.zone && a.z > 2010 ? 1 : 0))], toM, k, cw, chh);
+	drawPlaces(g, [...items, ...places.all().filter(q => shown(q, step)), ...local(...maps.from(0, 0), ...maps.from(cw, chh), k)].filter(q => !q.zone || !q.plain || step > 3).sort((a, b) => (b.top ? 1 : 0) - (a.top ? 1 : 0) || a.tier - b.tier || (b.zone && b.z > 2010 ? 1 : 0) - (a.zone && a.z > 2010 ? 1 : 0)), toM, k, cw, chh);
 	{ // player arrow, north-up
 		const [mx, my] = toM(p.x, p.z), a = veh() ? veh().a : player.yaw;
 		g.save(); g.translate(mx, my); g.rotate(Math.PI - a);
@@ -3726,10 +3727,14 @@ function drawBigMap() {
 		g.beginPath(); g.moveTo(0, -11); g.lineTo(8, 8); g.lineTo(0, 4); g.lineTo(-8, 8); g.closePath(); g.stroke(); g.fill(); g.restore();
 	}
 	// legend
-	const leg = [['#f5efd8', '지역 이름'], ['#ffe08a', '명소·탈것'], ['#4ac07a', '지하철역'], ['#ffd76a', '은행·증권사·보석상'], ['#ff8a8a', '병원·약국'], ['#ff5a5a', '주유소'], ['#3ad07a', '편의점·시장'], ['#ffa45a', '음식점'], ['#c9a27a', '카페·빵집'], ['#e7a0d0', '옷·미용·쇼핑'], ['#c9a0ff', '놀 곳·사업체 (매물)'], ['#8fd0ff', '호텔·공항·집'], ['#b8d0e0', '관공서·학교'], ['#a8a090', '공장·창고'], ['#b0a89c', '집·아파트'], ['#ff4fd8', '목적지']];
+	const leg = legend(k), [midX, midZ] = maps.from(cw / 2, chh / 2);
+	{ // which part of town the middle of the map lies in, and what this step of zooming tells
+		const t = step ? SE.inSeoul(midX, midZ) ? SE.guAt(midX, midZ) : districtName(midX, midZ) || '바다' : '전체 지도', u = `${step + 1}/${STEPS.length} ${STEPS[step].name} · ${STEPS[step].say}`; g.font = '800 15px system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif'; const a = g.measureText(t).width; g.font = '700 11px system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif'; const b = g.measureText(u).width, y = chh - 21;
+		g.fillStyle = 'rgba(10,18,17,.86)'; g.beginPath(); g.roundRect?.(cw / 2 - (a + b + 34) / 2, y - 14, a + b + 34, 28, 14); g.fill(); txt(t, cw / 2 - (a + b + 34) / 2 + 12, y, '#8fe3ff', 15); txt(u, cw / 2 - (a + b + 34) / 2 + 22 + a, y, '#fff', 11, 700);
+	}
 	if (mouse.pad) { // a gamepad marks the middle of the map
 		g.strokeStyle = '#000'; g.lineWidth = 5; for (let i = 0; i < 2; i++) { g.beginPath(); for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { g.moveTo(cw / 2 + x * 6, chh / 2 + y * 6); g.lineTo(cw / 2 + x * 18, chh / 2 + y * 18); } g.stroke(); g.strokeStyle = '#ff4fd8'; g.lineWidth = 2.5; }
-		txt(`${gamepad.name('A')} 목적지 · ${gamepad.name('R2')}/${gamepad.name('L2')} 확대·축소 · ${gamepad.name('B')} 닫기`, 16, chh - 14, '#fff', 12, 800);
+		txt(`${gamepad.name('A')} 목적지 · ${gamepad.name('R2')}/${gamepad.name('L2')} 확대·축소 · ${gamepad.name('B')} 닫기`, 16, chh - 48, '#fff', 12, 800);
 	}
 	if (cw < 700) return; // no room on a phone
 	const lw = 150, lh = 16 * leg.length + 30;
@@ -4288,7 +4293,7 @@ const farText = d => (d > 999 ? (d / 1000).toFixed(1) + 'km' : Math.round(d) + '
 function endFind(keep) { $('mapHits').hidden = true; $('mapFind').classList.remove('on'); if (!keep) $('mapQ').value = ''; $('mapQx').hidden = !$('mapQ').value; $('mapQ').blur(); }
 function pickPlace(o) { // shows a place on the map and offers the way there
 	mapPick = o?.q || null; $('mapPick').hidden = !o; if (!o) return; const p = mapSelf(); $('mapPickT').textContent = `${o.q.e} ${o.note || o.q.label} · ${farText(Math.hypot(o.q.x - p.x, o.q.z - p.z))}`;
-	endFind(true); maps.focus(o.q.x, o.q.z, Math.max(maps.view.k, o.q.zone ? 1 : 1.6)); drawBigMap();
+	endFind(true); maps.focus(o.q.x, o.q.z, o.q.size ? .03 : o.q.from === 3 && o.q.zone ? .3 : Math.max(maps.view.k, o.q.zone ? 1 : 1.6)); drawBigMap();
 }
 function showFind() {
 	const L = $('mapHits'), t = $('mapQ').value; $('mapQx').hidden = !t; if (!t.trim()) { L.hidden = true; return; }

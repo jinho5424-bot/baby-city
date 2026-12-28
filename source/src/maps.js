@@ -7,6 +7,7 @@ import { groundColour } from './continent.js';
 import SKY from './skyline.json';
 import * as SE from './seoulland.js';
 import { tintOf } from './seoulmesh.js';
+import { stepOf } from './mapsteps.js';
 
 const COL = { [SURF.WATER]: 0x1d5466, [SURF.LOW]: 0xd9c597, [SURF.ROAD]: 0x3a3d40, [SURF.LAND]: 0x5a7a48, [SURF.BRIDGE]: 0x6a6e72, [SURF.PIER]: 0x8a6a48, [SURF.WALK]: 0xb4b0a6, [SURF.PATCH]: 0x4a6b3e };
 const TINT = { palace: '#b8a878', hanok: '#a89c80', campus: '#7a9a62', lakepark: '#5d8a4a', army: '#6a7450', drill: '#7d6f4a', warbase: '#6a7450', theme: '#a8788a', cargo: '#8a8882', paddy: '#b8a048', farmland: '#7a9444', village: '#8a9a5a', newtown: '#a39d92', golf: '#7cb05a', circuit: '#6a8a4a', wind: '#86a05a', ranch: '#86b05a', airport: '#7a8a68', forest: '#355c34', rock: '#74705f', mountain: '#446a3a' };
@@ -52,7 +53,7 @@ export function createMaps(small = () => false) { // small: a phone, where the o
 		for (const [lo, hi, c, wd] of [[5, 7, 'rgba(176,170,160,.62)', 58], [2, 4, '#6a6c70', 44], [0, 1, '#e0a23a', 56]]) { g.strokeStyle = c; g.lineWidth = wd; g.beginPath(); for (let e = 0; e < E.n; e++) if (E.c[e] >= lo && E.c[e] <= hi && !(E.f[e] & SE.F.TUNNEL)) for (let i = E.p0[e]; i < E.p0[e + 1]; i++) i === E.p0[e] ? g.moveTo(P.x[i], P.z[i]) : g.lineTo(P.x[i], P.z[i]); g.stroke(); }
 	}
 	function seoulSharp(g, x0, z0, x1, z1, k) {
-		if (!S.ready || z0 > S.z1 || x1 < S.x0 || x0 > S.x1) return; const E = SE.E, P = SE.P, near = k > .7;
+		if (!S.ready || z0 > S.z1 || x1 < S.x0 || x0 > S.x1) return; const E = SE.E, P = SE.P, near = k >= .5;
 		if (near) for (let j = Math.floor((Math.max(z0, S.z0) - S.z0) / SE.CHUNK); j <= Math.floor((Math.min(z1, S.z1 - 1) - S.z0) / SE.CHUNK); j++) for (let i = Math.floor((Math.max(x0, S.x0) - S.x0) / SE.CHUNK); i <= Math.floor((Math.min(x1, S.x1 - 1) - S.x0) / SE.CHUNK); i++) { const c = SE.want(i, j); if (!c || c.then) { c?.then(redraw); continue; }
 			const a0 = Math.max(0, (x0 - c.x0) / 10 | 0), a1 = Math.min(199, (x1 - c.x0) / 10 | 0), b0 = Math.max(0, (z0 - c.z0) / 10 | 0), b1 = Math.min(199, (z1 - c.z0) / 10 | 0); for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1;) { const v = c.cov[b * 200 + a]; let n = a + 1; while (n <= a1 && c.cov[b * 200 + n] === v) n++; const t = v === 1 || v === 2 ? [36, 98, 120] : tintOf(v); g.fillStyle = `rgb(${t[0] * .82 | 0},${t[1] * .82 | 0},${t[2] * .82 | 0})`; g.fillRect(c.x0 + a * 10, c.z0 + b * 10, (n - a) * 10 + .4, 10.4); a = n; } }
 		const all = [...SE.edgesNear((x0 + x1) / 2, (z0 + z1) / 2, Math.max(x1 - x0, z1 - z0) / 2)], lim = k > .5 ? 8 : k > .2 ? 7 : k > .09 ? 6 : 5, wide = Math.max(1, .55 / k / 6), col = c => c < 2 ? '#e0a23a' : c < 5 ? '#44474b' : '#6a6c6e'; g.lineCap = g.lineJoin = 'round';
@@ -86,9 +87,10 @@ export function createMaps(small = () => false) { // small: a phone, where the o
 	function big(g) {
 		build(); while (grow(200)); g.save(); g.fillStyle = COL_(SURF.WATER); g.fillRect(0, 0, v.w, v.h); g.beginPath(); g.rect(0, 0, v.w, v.h); g.clip(); g.translate(v.w / 2 - v.x * v.k, v.h / 2 - v.z * v.k); g.scale(v.k, v.k); g.imageSmoothingQuality = 'high';
 		const [x0, z0] = from(0, 0), [x1, z1] = from(v.w, v.h); isBig = true; if (v.k > .8 / F) sharp(g, x0, z0, x1, z1); else { under(g); if (v.k > .05) seoulSharp(g, x0, z0, x1, z1, v.k); if (z1 > SEAM) { g.save(); g.beginPath(); g.rect(MAP.x0, SEAM - 80, W, H); g.clip(); streets(g, x0, z0, x1, z1, Math.max(1, .16 / v.k)); if (v.k > .25) boxes(g, x0, z0, x1, z1); g.restore(); } }
-		isBig = false; for (const l of SE.PLACES.lines) { g.strokeStyle = l.color || '#888'; g.lineJoin = 'round'; g.lineWidth = Math.max(2.4 / v.k, 0); g.globalAlpha = v.k > .8 ? .45 : .85; g.beginPath(); for (const w of l.ways) { let on = false; for (const p of w) { if (p[1] > S.z1 || p[1] < S.z0 || p[0] < S.x0 || p[0] > S.x1) { on = false; continue; } on ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); on = true; } } g.stroke(); g.globalAlpha = 1; }
+		isBig = false; const step = stepOf(v.k); if (S.ready && step > 0) { if (step === 1) { g.globalAlpha = .34; g.drawImage(SE.guColours(), S.x0 - 50, S.z0 - 50, SE.guColours().width * 100, SE.guColours().height * 100); } g.globalAlpha = step < 3 ? .9 : .6; g.lineJoin = g.lineCap = 'round'; g.strokeStyle = '#0a2230'; g.lineWidth = 3.4 / v.k; g.stroke(SE.guBorders()); g.strokeStyle = '#8fe3ff'; g.lineWidth = 1.4 / v.k; g.stroke(SE.guBorders()); g.globalAlpha = 1; }
+			if (step > 1) for (const l of SE.PLACES.lines) { g.strokeStyle = l.color || '#888'; g.lineJoin = 'round'; g.lineWidth = Math.max(2.4 / v.k, 0); g.globalAlpha = v.k > .8 ? .45 : .85; g.beginPath(); for (const w of l.ways) { let on = false; for (const p of w) { if (p[1] > S.z1 || p[1] < S.z0 || p[0] < S.x0 || p[0] > S.x1) { on = false; continue; } on ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); on = true; } } g.stroke(); g.globalAlpha = 1; }
 		// subway line
-		g.lineWidth = Math.max(3.5, 2.6 / v.k); g.strokeStyle = '#ffffffb0'; g.lineJoin = 'round'; for (const c of ['#ffffff90', '#2f8f4e']) { g.strokeStyle = c; g.lineWidth = (c === '#2f8f4e' ? 2.4 : 4.4) / v.k; g.beginPath(); STATIONS.forEach((s, i) => (i ? g.lineTo(s.x, s.z) : g.moveTo(s.x, s.z))); g.stroke(); }
+		g.lineWidth = Math.max(3.5, 2.6 / v.k); g.strokeStyle = '#ffffffb0'; g.lineJoin = 'round'; if (step > 1) for (const c of ['#ffffff90', '#2f8f4e']) { g.strokeStyle = c; g.lineWidth = (c === '#2f8f4e' ? 2.4 : 4.4) / v.k; g.beginPath(); STATIONS.forEach((s, i) => (i ? g.lineTo(s.x, s.z) : g.moveTo(s.x, s.z))); g.stroke(); }
 		g.restore();
 	}
 	return { set redraw(f) { redraw = f; }, stale: () => { stale = true; }, build, sharp, mini, big, size, zoom, pan, focus, toM, from, view: v };

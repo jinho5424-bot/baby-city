@@ -148,6 +148,18 @@ function readNames(r) {
 	PLACES.stations = Array.from({ length: r.u() }, () => ({ name: r.t(), x: r.s(), z: r.s() })); PLACES.exits = Array.from({ length: r.u() }, () => ({ x: r.s() / 5, z: r.s() / 5, n: r.u() }));
 	PLACES.lines = Array.from({ length: r.u() }, () => ({ ref: r.t(), color: r.t(), ways: Array.from({ length: r.u() }, () => { let x = 0, z = 0; return Array.from({ length: r.u() }, () => [x += r.s(), z += r.s()]); }) }));
 }
+// the borders between the parts of town, corners cut so that they do not look like stairs
+let borders = null;
+export function guBorders() {
+	if (borders) return borders; const p = borders = new Path2D(), at = (i, j) => guMap[j * gw + i], X = i => S.x0 + i * 100, Z = j => S.z0 + j * 100;
+	for (let j = 0; j < gh - 1; j++) for (let i = 0; i < gw - 1; i++) { const a = at(i, j), b = at(i + 1, j), c = at(i, j + 1), d = at(i + 1, j + 1), L = []; if (a !== b) L.push([X(i + .5), Z(j)]); if (b !== d) L.push([X(i + 1), Z(j + .5)]); if (c !== d) L.push([X(i + .5), Z(j + 1)]); if (a !== c) L.push([X(i), Z(j + .5)]); if (L.length === 2) { p.moveTo(...L[0]); p.lineTo(...L[1]); } else for (const q of L) { p.moveTo(...q); p.lineTo(X(i + .5), Z(j + .5)); } }
+	return p;
+}
+let colours = null; // every part of town in a colour of its own
+export function guColours() {
+	if (colours) return colours; const c = colours = document.createElement('canvas'); c.width = gw; c.height = gh; const g = c.getContext('2d'), im = g.createImageData(gw, gh), C = [[232, 120, 110], [110, 170, 235], [240, 200, 90], [120, 205, 140], [190, 130, 225], [240, 155, 80], [90, 205, 205]];
+	for (let k = 0; k < guMap.length; k++) { if (!guMap[k]) continue; const q = C[guMap[k] * 5 % 7]; im.data.set([...q, 255], k * 4); } g.putImageData(im, 0, 0); return c;
+}
 export const guAt = (x, z) => PLACES.gu[guMap[Math.max(0, Math.min(gh - 1, Math.round((z - S.z0) / 100))) * gw + Math.max(0, Math.min(gw - 1, Math.round((x - S.x0) / 100)))] - 1] || '서울 외곽';
 export function streetName(x, z) { let b = '', bd = 40; stretches(x, z, (i, d) => { const n = E.name[P.e[i]]; if (n && d < bd) { bd = d; b = NAMES[n]; } }); return b; }
 
