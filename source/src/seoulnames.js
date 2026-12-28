@@ -11,3 +11,6 @@ export const SHOPS = [
 ];
 // numbers of the signs that fit a kind of shop on the map (the kinds: tools/seoul/town.mjs)
 export const TYPE = { 1: [0, 1, 2, 3], 2: [4, 5, 6, 7], 3: [8, 9, 10, 11, 12, 13, 14, 15, 59, 60, 61, 63], 4: [16, 17], 5: [18, 19, 20, 21], 6: [22, 23, 24, 25], 7: [26, 27, 62], 8: [28], 9: [29], 10: [30, 31, 32], 11: [33, 34, 35], 12: [36, 37], 13: [38], 14: [39, 40], 15: [41, 42], 16: [43, 44], 17: [46, 47, 48, 50, 53, 58] };
+
+// which sign a shop has: [x, z, kind], the same one on the street and on the map
+export const signOf = ([x, z, k]) => { const L = TYPE[k]; let h = Math.imul(Math.round(x * 2), 374761393) + Math.imul(Math.round(z * 2), 668265263) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return L[((h ^ h >>> 16) >>> 0) / 4294967296 * L.length | 0]; };

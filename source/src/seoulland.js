@@ -165,22 +165,27 @@ export function streetName(x, z) { let b = '', bd = 40; stretches(x, z, (i, d) =
 
 // ---------------------------------------------------------------- what stands on it, in squares of 2 km
 export const COVER = { town: 0, river: 1, pond: 2, wood: 3, grass: 4, sand: 5, farm: 6, pitch: 7, rock: 8, paved: 9, grave: 10, runway: 11, yard: 12, field: 13 }; // field: the grass of an airfield, where no tree stands
-export const KIND = { shop: 0, apt: 1, villa: 2, office: 3, mall: 4, school: 5, plant: 6, church: 7, civic: 8, hotel: 9, roof: 10, house: 11, station: 12, hospital: 13 };
-export const FLOOR = [3.6, 2.9, 3.1, 3.9, 3.6, 3.1, 5, 3.1, 3.1, 3.6, 3.1, 3.1, 3.1, 3.1];
+export const KIND = { shop: 0, apt: 1, villa: 2, office: 3, mall: 4, school: 5, plant: 6, church: 7, civic: 8, hotel: 9, roof: 10, house: 11, station: 12, hospital: 13, hanok: 14 };
+export const FLOOR = [3.6, 2.9, 3.1, 3.9, 3.6, 3.1, 5, 3.1, 3.1, 3.6, 3.1, 3.1, 3.1, 3.1, 3.4];
 const chunks = new Map(), wait = new Map();
 function readChunk(r, i, j) {
 	const x0 = S.x0 + i * CHUNK, z0 = S.z0 + j * CHUNK, cov = new Uint8Array(200 * 200); for (let k = 0; k < cov.length;) { const v = r.u(), n = r.u(); cov.fill(v, k, k + n); k += n; }
 	const B = [], done = (b, p) => { let ax = 1e9, bx = -1e9, az = 1e9, bz = -1e9, lo = 1e9, hi = -1e9; for (let q = 0; q < p.length; q += 2) { ax = Math.min(ax, p[q]); bx = Math.max(bx, p[q]); az = Math.min(az, p[q + 1]); bz = Math.max(bz, p[q + 1]); } b.p = p; b.x0 = ax; b.x1 = bx; b.z0 = az; b.z1 = bz; b.id = B.length; b.c = i * 100 + j; B.push(b); };
 	let x = 0, z = 0; for (let n = r.u(); n--;) { const k = r.u(), l = r.u(), h = l & 1 ? r.u() / 2 : 0, m = r.u(), p = new Float32Array(m * 2); for (let q = 0; q < m; q++) { x += r.s(); z += r.s(); p[q * 2] = x0 + x / 4; p[q * 2 + 1] = z0 + z / 4; } const kind = k & 15, L = l >> 1; done({ k: kind, s: k >> 4, L, h: h || L * FLOOR[kind] + .6, real: true }, p); }
 	x = z = 0; for (let n = r.u(); n--;) { x += r.s(); z += r.s(); const k = r.u(), L = r.u(), w = r.u() / 4, d = r.u() / 4, a = r.b8() / 128 * Math.PI, c = Math.cos(a), s = Math.sin(a), X = x0 + x / 2, Z = z0 + z / 2, p = new Float32Array(8); [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([u, v], q) => { p[q * 2] = X + c * u * w - s * v * d; p[q * 2 + 1] = Z + s * u * w + c * v * d; }); const kind = k & 15; done({ k: kind, s: k >> 4, L, h: L * FLOOR[kind] + .6, real: false }, p); }
+	const A = Array.from({ length: r.u() }, () => { const k = r.u(), m = r.u(), p = new Float32Array(m * 2); let u = 0, v = 0; for (let q = 0; q < m; q++) { u += r.s(); v += r.s(); p[q * 2] = x0 + u / 4; p[q * 2 + 1] = z0 + v / 4; } return { k: k & 15, sport: k >> 4, p }; });
+	// what really stands here: parts of famous buildings, trees, bus stops, crossings, shops (tools/seoul/real.mjs)
+	const real = { trees: [], stops: [], cross: [], shops: [] }; if (r.p < r.b.length) {
+		x = z = 0; for (let n = r.u(); n--;) { const kind = r.u(), L = r.u(), h = r.u() / 2, from = r.u() / 2, cone = r.u(), m = r.u(), p = new Float32Array(m * 2); for (let q = 0; q < m; q++) { x += r.s(); z += r.s(); p[q * 2] = x0 + x / 4; p[q * 2 + 1] = z0 + z / 4; } done({ k: kind, s: 0, L, h, from, cone, real: true }, p); }
+		const list = (L, f) => { let x = 0, z = 0; for (let n = r.u(); n--;) { x += r.s(); z += r.s(); const X = x0 + x / 2, Z = z0 + z / 2, o = f(X, Z); if (!halls.some(h => Math.abs(h.x - X) < h.r && Math.abs(h.z - Z) < h.r && hallAt(X, Z, 4))) L.push(o); } }; list(real.trees, (x, z) => [x, z]); list(real.stops, (x, z) => [x, z, r.t()]); list(real.cross, (x, z) => [x, z]); list(real.shops, (x, z) => [x, z, r.u()]);
+	}
 	for (const h of halls) { const R = h.r + (h.clear ? h.more : h.yard ? 45 : 0); if (h.x + R < x0 || h.x - R > x0 + CHUNK || h.z + R < z0 || h.z - R > z0 + CHUNK) continue; // where one of the big buildings stands
 		for (let q = B.length - 1; q >= 0; q--) { const b = B[q]; if (b.x1 < h.x - R || b.x0 > h.x + R || b.z1 < h.z - R || b.z0 > h.z + R) continue; let hit = false; const n = b.p.length, t = (x, z) => { const [u, v] = toHall(h, x, z); return Math.abs(u) < h.w / 2 + (h.gap ?? 3) && Math.abs(v) < h.d / 2 + (h.gap ?? 3) || !!h.clear?.some(q => u > q[0] && v > q[1] && u < q[2] && v < q[3]) || v > 0 && !!h.yard?.some(y => u > y[0] && u < y[1] && v < h.d / 2 + Math.min(y[2], h.road ?? 45)); }; for (let i = 0; i < n && !hit; i += 2) { const j = (i + 2) % n, l = Math.ceil(Math.hypot(b.p[j] - b.p[i], b.p[j + 1] - b.p[i + 1]) / 6); for (let s = 0; s < l && !hit; s++) hit = t(b.p[i] + (b.p[j] - b.p[i]) * s / l, b.p[i + 1] + (b.p[j + 1] - b.p[i + 1]) * s / l); } if (hit) B.splice(q, 1); }
 		for (let q = 0; q < cov.length; q++) { const [u, v] = toHall(h, x0 + q % 200 * 10 + 5, z0 + (q / 200 | 0) * 10 + 5); if (Math.abs(u) < h.w / 2 + 8 && Math.abs(v) < h.d / 2 + 8 || v > 0 && h.yard?.some(y => u > y[0] - 6 && u < y[1] + 6 && v < h.d / 2 + Math.min(y[2], h.road ?? 45))) cov[q] = h.cover ?? COVER.paved; else if (cov[q] !== COVER.paved && h.clear?.some(k => u > k[0] && v > k[1] && u < k[2] && v < k[3])) cov[q] = COVER.field; } }
-	const A = Array.from({ length: r.u() }, () => { const k = r.u(), m = r.u(), p = new Float32Array(m * 2); let u = 0, v = 0; for (let q = 0; q < m; q++) { u += r.s(); v += r.s(); p[q * 2] = x0 + u / 4; p[q * 2 + 1] = z0 + v / 4; } return { k: k & 15, sport: k >> 4, p }; });
 	// land that the map calls nothing in particular and where nothing stands near: grass
 	const near = new Uint8Array(cov.length), mark = (ax, bx, az, bz, m) => { const i0 = Math.max(0, (ax - x0 - m) / 10 | 0), i1 = Math.min(199, (bx - x0 + m) / 10 | 0), j0 = Math.max(0, (az - z0 - m) / 10 | 0), j1 = Math.min(199, (bz - z0 + m) / 10 | 0); for (let q = j0; q <= j1; q++) near.fill(1, q * 200 + i0, q * 200 + i1 + 1); }; for (const b of B) mark(b.x0, b.x1, b.z0, b.z1, 12);
 	for (let k = 0; k < cov.length; k++) if (!cov[k] && !near[k]) cov[k] = COVER.grass;
-	return { i, j, x0, z0, cov, B, A };
+	return { i, j, x0, z0, cov, B, A, real };
 }
 export const chunkAt = (x, z) => chunks.get(Math.floor((x - S.x0) / CHUNK) * 100 + Math.floor((z - S.z0) / CHUNK));
 export const chunkIJ = (i, j) => chunks.get(i * 100 + j);

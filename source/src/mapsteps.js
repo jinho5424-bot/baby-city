@@ -1,9 +1,8 @@
 // What the big map tells at each step of zooming: regions, then the parts of town (gu), sights, neighbourhoods and stations, streets, and at last every shop.
 import * as SE from './seoulland.js';
 import DONG from './seouldong.json';
-import { SHOPS, TYPE } from './seoulnames.js';
+import { SHOPS, TYPE, signOf } from './seoulnames.js';
 import { CITIES } from './land2.js';
-import { hash } from './seoulmesh.js';
 
 // from: pixels per metre at which the step begins
 export const STEPS = [
@@ -38,8 +37,12 @@ export function local(x0, z0, x1, z1, k) {
 	for (const [n, q] of [...by].sort((a, b) => a[1].c - b[1].c).slice(0, 40)) L.push({ x: q.x, z: q.z, label: SE.NAMES[n], zone: true, road: true, tier: 3, fill: '#dfe6ee' });
 	if (s > 4) for (const q of SE.PLACES.exits) if (q.n && q.x > x0 && q.x < x1 && q.z > z0 && q.z < z1) L.push({ x: q.x, z: q.z, label: q.n + '번 출구', e: '🚇', col: '#4ac07a', tier: 2 });
 	for (let i = Math.floor((x0 - S.x0) / SE.CHUNK); i <= Math.floor((x1 - S.x0) / SE.CHUNK); i++) for (let j = Math.floor((z0 - S.z0) / SE.CHUNK); j <= Math.floor((z1 - S.z0) / SE.CHUNK); j++) for (const b of SE.chunkIJ(i, j)?.B || []) {
-		if (b.x1 < x0 || b.x0 > x1 || b.z1 < z0 || b.z0 > z1) continue; const x = (b.x0 + b.x1) / 2, z = (b.z0 + b.z1) / 2, w = WHAT[b.k], t = TYPE[b.s];
-		if (w && s >= w[3] && (b.k !== KIND.apt || b.L > 9) && (b.x1 - b.x0) * (b.z1 - b.z0) > 260) L.push({ x, z, label: w[0], e: w[1], col: w[2], tier: w[3] === 4 ? 2 : 4 }); else if (t && SHOP[b.s] && (s > 4 || SOON.has(String(b.s)))) L.push({ x, z, label: SHOPS[t[hash(b.id, 0) * t.length | 0]][0], e: SHOP[b.s][0], col: SHOP[b.s][1], tier: s > 4 && !SOON.has(String(b.s)) ? 3 : 2 });
+		if (b.x1 < x0 || b.x0 > x1 || b.z1 < z0 || b.z0 > z1) continue; const x = (b.x0 + b.x1) / 2, z = (b.z0 + b.z1) / 2, w = WHAT[b.k];
+		if (w && s >= w[3] && (b.k !== KIND.apt || b.L > 9) && (b.x1 - b.x0) * (b.z1 - b.z0) > 260) L.push({ x, z, label: w[0], e: w[1], col: w[2], tier: w[3] === 4 ? 2 : 4 }); else if (b.k === KIND.hanok && s > 4 && b.L > 1) L.push({ x, z, label: '궁궐 전각', e: '🏯', col: '#ffe08a', tier: 2 });
+	}
+	for (let i = Math.floor((x0 - S.x0) / SE.CHUNK); i <= Math.floor((x1 - S.x0) / SE.CHUNK); i++) for (let j = Math.floor((z0 - S.z0) / SE.CHUNK); j <= Math.floor((z1 - S.z0) / SE.CHUNK); j++) { const R = SE.chunkIJ(i, j)?.real; if (!R) continue; const see = q => q[0] > x0 && q[0] < x1 && q[1] > z0 && q[1] < z1;
+		for (const q of R.shops) { const soon = SOON.has(String(q[2])); if ((s > 4 || soon) && TYPE[q[2]] && SHOP[q[2]] && see(q)) L.push({ x: q[0], z: q[1], label: SHOPS[signOf(q)][0], e: SHOP[q[2]][0], col: SHOP[q[2]][1], tier: soon ? 2 : 3 }); }
+		if (s > 4) for (const q of R.stops) if (q[2] && see(q)) L.push({ x: q[0], z: q[1], label: q[2], e: '🚏', col: '#6ab0ff', tier: 3 });
 	}
 	return L;
 }
