@@ -203,6 +203,8 @@ function readChunk(r, i, j) {
 	for (let k = 0; k < cov.length; k++) if (!cov[k] && !near[k]) cov[k] = COVER.grass;
 	return { i, j, x0, z0, cov, B, A, real };
 }
+// is a point in the outline, or closer to it than r?
+export const inRing = (p, x, z, r = 0) => { let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) { const dx = p[i] - p[j], dz = p[i + 1] - p[j + 1], t = Math.max(0, Math.min(1, ((x - p[j]) * dx + (z - p[j + 1]) * dz) / (dx * dx + dz * dz || 1))); if (r && Math.hypot(p[j] + dx * t - x, p[j + 1] + dz * t - z) < r) return true; if (p[i + 1] > z !== p[j + 1] > z && x < (p[j] - p[i]) * (z - p[i + 1]) / (p[j + 1] - p[i + 1]) + p[i]) c = !c; } return c; };
 export const chunkAt = (x, z) => chunks.get(Math.floor((x - S.x0) / CHUNK) * 100 + Math.floor((z - S.z0) / CHUNK));
 export const chunkIJ = (i, j) => chunks.get(i * 100 + j);
 export const CI = Math.ceil((S.x1 - S.x0) / CHUNK), CJ = Math.ceil((S.z1 - S.z0) / CHUNK);
