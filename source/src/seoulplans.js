@@ -19,7 +19,7 @@ export const SITES = [
 	{ id: 'costgu', kind: 'mart', name: '까꿍스트코 양재점', brand: '까꿍스트코', x: -9276, z: -4629, a: -132, w: 126, d: 118, blue: true, words: '마트 창고형 코스트코 양재 장보기 지하주차장' },
 	{ id: 'world', kind: 'world', name: '응애월드 어드벤처', x: -3695, z: -10190, a: -107, w: 170, d: 130, words: '놀이공원 롯데월드 테마파크 놀이기구 회전목마 바이킹 아이스링크 잠실' },
 	{ id: 'island', kind: 'island', name: '매직 응애랜드', x: -3524, z: -9949, a: -107, w: 70, d: 80, e: '🏰', words: '놀이공원 성 석촌호수 롯데월드 매직아일랜드' },
-	{ id: 'gimpo', kind: 'airport', name: '응애김포공항', x: -29830, z: -15480, y: 8.5, a: 47.4, turn: 2, w: 280, d: 72, words: '공항 비행기 김포공항 여객기 활주로 국내선' },
+	{ id: 'gimpo', kind: 'airport', name: '김포국제공항', x: -29830, z: -15480, y: 8.5, a: 47.4, turn: 2, w: 280, d: 72, words: '공항 비행기 김포공항 응애김포공항 여객기 활주로 국내선' },
 	{ id: 'apron', kind: 'taxi', x: -30085.8, z: -15557.2, y: 8.5, a: 227.4, turn: 0, w: 900, d: 200 },
 	{ id: 'front', kind: 'plaza', x: -29787.3, z: -15519.3, y: 8.5, a: 227.4, turn: 0, w: 300, d: 44 },
 	{ id: 'taxiA', kind: 'taxi', x: -30614.5, z: -15624.0, y: 8.5, a: 227.4, turn: 0, w: 3000, d: 24 },
@@ -33,8 +33,8 @@ export const SITES = [
 	{ id: 'apron2', kind: 'taxi', x: -2435, z: -3350, y: 14.8, a: 90, turn: 0, w: 560, d: 160 },
 	{ id: 'runway2', kind: 'runway', x: -2330, z: -3300, y: 14.8, a: 90, turn: 0, w: 2400, d: 50, num: ['02', '20'], band: [-110, 60] },
 	{ id: 'army', kind: 'army', name: '용산 응애사단', x: -15945, z: -12170, a: 0, turn: 0, w: 330, d: 290, words: '군대 군부대 육군 용산 탱크 연병장 사격장' },
-	{ id: 'jamsil', kind: 'stadium', name: '잠실 응애주경기장', x: -5900, z: -10726, a: 75, w: 250, d: 270, track: true, words: '경기장 축구 올림픽 잠실 콘서트' },
-	{ id: 'sangam', kind: 'stadium', name: '상암 응애월드컵경기장', x: -21390, z: -16544, a: 41, turn: 0, w: 230, d: 270, words: '경기장 축구 월드컵 상암' },
+	{ id: 'jamsil', kind: 'stadium', name: '올림픽주경기장', x: -5900, z: -10726, a: 75, w: 250, d: 270, track: true, words: '경기장 축구 올림픽 잠실 콘서트 잠실종합운동장 응애주경기장' },
+	{ id: 'sangam', kind: 'stadium', name: '서울월드컵경기장', x: -21390, z: -16544, a: 41, turn: 0, w: 230, d: 270, words: '경기장 축구 월드컵 상암 응애월드컵경기장' },
 	{ id: 'namsan', kind: 'tower', look: 'mast', name: '응애서울타워', x: -13365, z: -14657, a: 0, turn: 0, w: 50, d: 50, top: 236, deck: 118, e: '🗼', words: '남산타워 전망대 N서울타워 남산' },
 	{ id: 'tower555', kind: 'tower', look: 'needle', name: '응애월드타워', x: -3264, z: -10358, a: 157, w: 74, d: 74, top: 555, deck: 478, e: '🏙', words: '롯데월드타워 전망대 잠실 초고층' },
 	{ id: 'gold63', kind: 'tower', look: 'gold', name: '육삼응애빌딩', x: -17595, z: -11169, a: 141, w: 66, d: 48, top: 249, deck: 236, e: '🏙', words: '63빌딩 전망대 여의도 황금' },
@@ -238,7 +238,7 @@ export const PLANS = {
 		const wells = X.map(x => [x - 7, -2.6, x + 7, 2.6]); h.floor('stone', -W, -D, W, D, 0); h.floor('stone', -W, -D, W, D - 16, Y, { holes: wells, t: .6 });
 		for (const x of X) { h.esc('x', -.9, x - 7, x + 7, 0, Y, 1).esc('x', .9, x - 7, x + 7, 0, Y, -1); for (const s of [-1, 1]) h.box('pane', x - 7, Y, s * 2.6 - .04, x + 7, Y + 1.1, s * 2.6 + .04); h.box('pane', x - 7.1, Y, -2.6, x - 7, Y + 1.1, 2.6); } h.wall('pane', -W, D - 16, W, D - 16, Y, Y + 1.1, [], .06); h.add('metal', () => slab(2 * W, .06, .08), 0, Y + 1.12, D - 16);
 		h.outside(() => { const dr = [[-54, -46, 3.4], [-4, 4, 3.4], [46, 54, 3.4]]; h.wall('clad', -W, -D, -W, D, 0, TOP).wall('clad', W, -D, W, D, 0, TOP); glassFront(h, -W, W, D, 0, TOP - 1, dr); h.wall('clad', -W, -D, W, -D, 0, Y - .4).wall('pane', -W, -D, W, -D, Y, TOP - 1, [], .1); for (const x of range(-W, W, 7)) h.box('cladDark', x - .1, Y, -D - .12, x + .1, TOP - 1, -D + .12, false); h.floor(null, -W, -D, W, D, TOP); for (let i = 0; i < 10; i++) { const y = t => TOP - 1 + Math.sin(t * PI) * 5, a = i / 10, b = (i + 1) / 10, za = -D - 3 + a * (2 * D + 9), zb = -D - 3 + b * (2 * D + 9), l = Math.hypot(zb - za, y(b) - y(a)); h.add('clad', () => slab(2 * W + 6, .4, l + .1), 0, (y(a) + y(b)) / 2, (za + zb) / 2, -Math.atan2(y(b) - y(a), zb - za)); } for (const s of [-1, 1]) h.box('clad', s * W - .2, TOP - 1, -D, s * W + .2, TOP + 3.4, D, false);
-			h.box('cladDark', -W + 10, 4, D, W - 10, 4.4, D + 6, false); h.sign('응애김포공항', 0, 13.2, D + .6, 0, 46, 5.4, null, '#1b4f9c', .9).sign('응애김포공항', 0, 13.2, -D - .6, PI, 46, 5.4, null, '#1b4f9c', .9);
+			h.box('cladDark', -W + 10, 4, D, W - 10, 4.4, D + 6, false); h.sign('김포국제공항', 0, 13.2, D + .6, 0, 46, 5.4, null, '#1b4f9c', .9).sign('김포국제공항', 0, 13.2, -D - .6, PI, 46, 5.4, null, '#1b4f9c', .9);
 			{ const x = W + 34, z = -D - 20; h.add('clad', () => cyl(3.6, 5, 48, 20), x, 24, z).add('white', () => cyl(8, 4.4, 4, 24), x, 49.5, z).add('facade', () => cyl(9, 7.6, 4.4, 24), x, 53.7, z).add('white', () => cyl(9.4, 9.4, .7, 24), x, 56.2, z).add('metal', () => cyl(.12, .2, 9, 8), x, 61, z).add('gloss:#d8261c', () => ball(.5), x, 65.6, z); h.block(x - 4, 0, z - 4, x + 4, 50, z + 4); }
 			range(-W + 24, W - 20, 47).forEach((x, i) => { h.box('gloss:#e6eaee', x - 7.6, 3.4, -D - 21, x - 4.4, 6.4, -D, false).box('facade', x - 7.7, 4.4, -D - 20, x - 4.3, 5.6, -D - .5, false).box('metal', x - 6.4, 0, -D - 19, x - 5.6, 3.4, -D - 18); }); for (const v of [0, 1, 2]) h.many('jet' + v, airliner(['#2f7fb8', '#c8402e', '#2f8a5a'][v]), range(-W + 24, W - 20, 47).map((x, i) => [x, .1, -D - 40, 0]).filter((_, i) => i % 3 === v), [4.4, 6, 34]); h.many('jet3', airliner('#7a4ab8'), [[-W - 40, .1, -D - 70, 1.2]], [4, 6, 30]);
 			h.many('bagcart', k => { k.add('gloss:#4a5058', slab(1.6, .1, 2.8), 0, .5, 0).add('gloss:#5f7f9a', slab(1.5, 1.4, 2.6), 0, 1.3, 0); for (const x of [-.7, .7]) for (const z of [-1, 1]) k.add('rubber', cyl(.22, .22, .15, 10), x, .22, z, 0, 0, H); }, range(-W + 36, W - 30, 47).flatMap(x => [0, 1, 2].map(i => [x + 6, .1, -D - 34 - i * 3.2])), [1.6, 2, 2.8]); });
