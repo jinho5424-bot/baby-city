@@ -171,7 +171,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.19.0 「진짜 서울 하늘」';
+const GAME_VERSION = 'v4.19.1 「칼핸들」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -995,8 +995,8 @@ class Car {
 		const grip = (this.skillGrip || 1) * (this.wet || 1) * V.grip * (V.dry || 1) * (this.drift ? (this.hand ? .14 : .3 - Math.min(.15, th * .15)) : 1) * (Math.abs(vf) > 25 ? .8 : 1);
 		vr *= Math.exp(-grip * dt);
 		// steering (more lock while drifting so you can counter-steer)
-		const target = this.steer * (V.bike ? .5 : .6) / (1 + Math.abs(vf) * (this.drift ? .012 : .035));
-		this.steerA = lerp(this.steerA, target, 1 - Math.exp(-10 * dt));
+		const mine = this === player?.car && !this.ap && !this.taxi, target = this.steer * (V.bike ? .5 : .6) / (1 + Math.abs(vf) * (this.drift ? .012 : .035)); // the player's own car answers faster than traffic does
+		this.steerA = lerp(this.steerA, target, 1 - Math.exp(-(mine ? 18 : 10) * dt));
 		let yawRate = vf * Math.tan(this.steerA) / V.wb;
 		if (this.drift) {
 			yawRate *= 1.25;
@@ -2287,7 +2287,7 @@ function updatePlayerCar(dt) {
 	}
 	if (isTouch) wheelUpdate(dt);
 	const st = clamp((keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0) + (isTouch ? wheelSteer() : 0) + (pd ? pd.st : 0), -1, 1) * WH.steering(c);
-	c.steer = lerp(c.steer, st, 1 - Math.exp(-(isTouch && S.steerMode !== 'arrows' ? 14 : 8) * dt));
+	c.steer = lerp(c.steer, st, 1 - Math.exp(-(isTouch && S.steerMode !== 'arrows' ? 24 : 16) * dt));
 	c.hand = keys.has(c.V.dev || c.V.sky ? 'x' : ' ') || c.gear === 'P'; // cars that fly do so with the space bar
 	if (c.V.bike) {
 		// on a phone both thumbs are busy, so there the button switches it on and off; the brake ends it too
@@ -3901,7 +3901,7 @@ function updateHUD(dt) {
 // ================================================================ pause menu & settings
 function openPause() {
 	uiOpen = 'pause'; $('pause').hidden = false; document.exitPointerLock?.();
-	showTimeRows(); $('ridersSel').value = S.riders || 'normal'; $('qPause').value = S.quality; $('realPause').value = S.real || 'auto'; $('viewSel').value = S.view; $('sens').value = S.sens; $('fov').value = S.fov; $('volSfx').value = S.volSfx ?? 1; $('volMusic').value = S.volMusic ?? 1; $('flyInv').value = S.flyInvert ? 'on' : 'off'; $('runMode').value = S.runMode || 'button'; $('wheelSens').value = S.wheelSens || 1.6; $('wheelSensV').textContent = (S.wheelSens || 1.6).toFixed(1); $('orientSel').value = S.orient || 'landscape'; $('autoResSel').value = S.autoRes === false ? 'off' : 'on';
+	showTimeRows(); $('ridersSel').value = S.riders || 'normal'; $('qPause').value = S.quality; $('realPause').value = S.real || 'auto'; $('viewSel').value = S.view; $('sens').value = S.sens; $('fov').value = S.fov; $('volSfx').value = S.volSfx ?? 1; $('volMusic').value = S.volMusic ?? 1; $('flyInv').value = S.flyInvert ? 'on' : 'off'; $('runMode').value = S.runMode || 'button'; $('wheelSens').value = S.wheelSens || 2.4; $('wheelSensV').textContent = (S.wheelSens || 2.4).toFixed(1); $('orientSel').value = S.orient || 'landscape'; $('autoResSel').value = S.autoRes === false ? 'off' : 'on';
 	$('fpsSel').value = S.showFps ? 'on' : 'off';
 	$('uRTSel').value = S.uRT === false ? 'off' : 'on'; $('uShaftSel').value = S.uShaft === false ? 'off' : 'on'; $('uLensSel').value = S.uLens === false ? 'off' : 'on'; $('uGISel').value = S.uGI === false ? 'off' : 'on'; showUltraRows();
 	updateAdminBadge();
@@ -5240,7 +5240,7 @@ const touchState = { stickId: null, lookId: null, sx: 0, sy: 0, lx: 0, ly: 0, mx
 // on-screen steering wheel: turned with one finger around its centre, up to ±540°, springs back to centre
 const wheel = { id: null, ang: 0, last: 0, cx: 0, cy: 0, shown: null };
 const WHEEL_MAX = 540;
-const wheelSteer = () => clamp(wheel.ang / WHEEL_MAX * (S.wheelSens || 1.6), -1, 1);
+const wheelSteer = () => clamp(wheel.ang / WHEEL_MAX * (S.wheelSens || 2.4), -1, 1);
 function wheelUpdate(dt) {
 	if (wheel.id === null && wheel.ang) { wheel.ang *= Math.exp(-dt * 10); wheel.ang -= Math.sign(wheel.ang) * Math.min(Math.abs(wheel.ang), 240 * dt); if (Math.abs(wheel.ang) < .5) wheel.ang = 0; }
 	const el = $('wheel'); if (el && wheel.shown !== wheel.ang) { el.style.transform = `rotate(${wheel.ang.toFixed(1)}deg)`; wheel.shown = wheel.ang; }
