@@ -160,8 +160,8 @@ export function createFlow(o) {
 			if (!g.turn) {
 				const remain = g.full - g.t;
 				if (remain < J + 18 && !((g.w ? g.dEnd : g.d).dot(xz(g.next).sub(xz(g.to)).normalize()) > .9)) v = Math.min(v, 7); // slow for the turn
-				const light = g.lit === false ? 'g' : lightOf(g.axis), toStop = remain - g.stop;
-				if (!g.mid && light !== 'g' && toStop > -.5 && toStop < (light === 'y' ? 6 : g.hw ? 40 : 16)) v = Math.min(v, Math.max(0, toStop * 1.2));
+				const bar = g.w ? SE.nextBar(g.w, g.t + g.V.L / 2 - 1.2) : null, light = g.w ? bar ? lightOf(bar[1]) : 'g' : g.lit === false ? 'g' : lightOf(g.axis), toStop = bar ? bar[0] - g.t - g.V.L / 2 : remain - g.stop;
+				if ((bar || !g.mid) && light !== 'g' && toStop > (bar ? -1.3 : -.5) && toStop < (light === 'y' ? 6 : g.hw ? 40 : 16)) v = Math.min(v, Math.max(0, toStop * 1.2));
 				const toArc = remain - g.J; if (toArc < 12 && !canEnter(g)) { v = Math.min(v, Math.max(0, (toArc - .5) * 1.2)); g.wait = true; } else g.wait = false;
 			} else if (!g.mid) v = Math.min(v, 8);
 			v = Math.min(v, Math.max(0, lv + (gap - 2.6) * .9));

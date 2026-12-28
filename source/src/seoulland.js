@@ -80,11 +80,39 @@ function readRoads(r) {
 		if (r.u()) { for (let i = 0; i < k; i++) pd[s + 1 + i] = r.s() / 10; for (let i = s; i < p; i++) if (Math.abs(pd[i]) <= .25) pd[i] = 0; E.f[e] |= F.RAISED; }
 		let L = 0; for (let i = s; i < p; i++) { pe[i] = e; if (i > s) L += Math.hypot(px[i] - px[i - 1], pz[i] - pz[i - 1]); } E.len[e] = L;
 	}
-	E.p0[m] = p; P.n = p; P.x = px.slice(0, p); P.z = pz.slice(0, p); P.d = pd.slice(0, p); P.e = pe.slice(0, p); NAMES = Array.from({ length: r.u() }, () => r.t());
+	E.p0[m] = p; P.n = p; P.x = px.slice(0, p); P.z = pz.slice(0, p); P.d = pd.slice(0, p); P.e = pe.slice(0, p); NAMES = Array.from({ length: r.u() }, () => r.t()); readCross(r);
 	const cnt = N.first = new Int32Array(n + 1); for (let e = 0; e < m; e++) { cnt[E.a[e] + 1]++; cnt[E.b[e] + 1]++; } for (let i = 0; i < n; i++) cnt[i + 1] += cnt[i]; const at = cnt.slice(); N.list = new Int32Array(m * 2); for (let e = 0; e < m; e++) { N.list[at[E.a[e]]++] = e; N.list[at[E.b[e]]++] = e; }
 	CW = Math.ceil((S.x1 - S.x0) / C); CH_ = Math.ceil((S.z1 - S.z0) / C); cFirst = new Int32Array(CW * CH_ + 1); const each = f => { for (let e = 0; e < m; e++) { const w = E.hw[e] + E.walk[e] + 1; for (let i = E.p0[e]; i < E.p0[e + 1] - 1; i++) { const i0 = cell(Math.min(P.x[i], P.x[i + 1]) - w - S.x0, CW), i1 = cell(Math.max(P.x[i], P.x[i + 1]) + w - S.x0, CW), j0 = cell(Math.min(P.z[i], P.z[i + 1]) - w - S.z0, CH_), j1 = cell(Math.max(P.z[i], P.z[i + 1]) + w - S.z0, CH_); for (let j = j0; j <= j1; j++) for (let k = i0; k <= i1; k++) f(j * CW + k, i); } } };
-	each(k => { cFirst[k + 1]++; }); for (let i = 0; i < CW * CH_; i++) cFirst[i + 1] += cFirst[i]; const to = cFirst.slice(); cList = new Int32Array(cFirst[CW * CH_]); each((k, i) => { cList[to[k]++] = i; });
+	each(k => { cFirst[k + 1]++; }); for (let i = 0; i < CW * CH_; i++) cFirst[i + 1] += cFirst[i]; const to = cFirst.slice(); cList = new Int32Array(cFirst[CW * CH_]); each((k, i) => { cList[to[k]++] = i; }); layCross();
 }
+// ---- the crossings: over the whole street in one go. e, t: where; l, r: how far to the left and right of the middle of e; w: half as deep; at: 1 at its start, 2 at its end, 0 between junctions; e2: the other direction, if that is a street of its own
+export const CROSS = [], ON = new Map(); // ON: street -> [[metres along, half the depth, at, crossing]]
+let paveAt = null; const PAVED = new Map(); // cell -> outlines that are asphalt all over: the middle of junctions, and the crossings
+const alongE = (e, t) => { let i = E.p0[e], n = E.p0[e + 1] - 2, l; for (; ; i++) { l = Math.hypot(P.x[i + 1] - P.x[i], P.z[i + 1] - P.z[i]) || 1e-6; if (t <= l || i >= n) break; t -= l; } const ux = (P.x[i + 1] - P.x[i]) / l, uz = (P.z[i + 1] - P.z[i]) / l; return { x: P.x[i] + ux * t, z: P.z[i] + uz * t, ux, uz }; };
+export const BOXES = [];
+function readCross(r) {
+	CROSS.length = BOXES.length = 0; ON.clear(); PAVED.clear(); paveAt = null; if (r.p >= r.b.length) return; let e = 0; for (let n = r.u(); n--;) { e += r.u(); const c = { e, t: r.u() / 5, l: -r.u() / 10, r: r.u() / 10, w: r.u() / 10, at: 0, e2: -1, t2: 0, at2: 0 }, k = r.u(); c.at = k & 3; if (k & 4) { c.at2 = k >> 3; c.e2 = e + r.s(); c.t2 = r.u() / 5; } CROSS.push(c); }
+	let x = Math.round(S.x0 * 5), z = Math.round(S.z0 * 5); for (let n = r.u(); n--;) { const m = r.u(), p = new Float32Array(m * 2); for (let i = 0; i < m; i++) { x += r.s(); z += r.s(); p[i * 2] = x / 5; p[i * 2 + 1] = z / 5; } BOXES.push(p); }
+}
+function layCross() { // needs the points of the streets
+	const put = (p, box) => { let ax = 1e9, bx = -1e9, az = 1e9, bz = -1e9; for (let i = 0; i < p.length; i += 2) { ax = Math.min(ax, p[i]); bx = Math.max(bx, p[i]); az = Math.min(az, p[i + 1]); bz = Math.max(bz, p[i + 1]); } const o = { p, x0: ax, x1: bx, z0: az, z1: bz, box }; for (let j = cell(az - S.z0, CH_); j <= cell(bz - S.z0, CH_); j++) for (let i = cell(ax - S.x0, CW); i <= cell(bx - S.x0, CW); i++) { const k = j * CW + i; paveAt[k] = 1; (PAVED.get(k) || PAVED.set(k, []).get(k)).push(o); } };
+	paveAt = new Uint8Array(CW * CH_); for (const p of BOXES) put(p, true); const on = (e, q) => (ON.get(e) || ON.set(e, []).get(e)).push(q);
+	for (const c of CROSS) { Object.assign(c, alongE(c.e, c.t)); c.nx = -c.uz; c.nz = c.ux; c.axis = Math.abs(c.ux) > Math.abs(c.uz) ? 'x' : 'z'; const w = c.w + .3; put([[-w, c.l], [w, c.l], [w, c.r], [-w, c.r]].flatMap(([a, o]) => [c.x + c.ux * a + c.nx * o, c.z + c.uz * a + c.nz * o]), false); on(c.e, [c.t, c.w, c.at, c]); if (c.e2 >= 0) { on(c.e2, [c.t2, c.w, c.at2, c]); const q = alongE(c.e2, c.t2); c.back = q.ux * c.ux + q.uz * c.uz < 0; } }
+	for (const l of ON.values()) l.sort((a, b) => a[0] - b[0]);
+}
+// asphalt of a junction or a crossing here?
+export function paved(x, z) { if (!paveAt) return false; const k = cell(z - S.z0, CH_) * CW + cell(x - S.x0, CW); if (!paveAt[k]) return false; for (const o of PAVED.get(k)) if (x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && inRing(o.p, x, z)) return true; return false; }
+export function pavedNear(x0, z0, x1, z1) { const out = new Set(); if (paveAt) for (let j = cell(z0 - S.z0, CH_); j <= cell(z1 - S.z0, CH_); j++) for (let i = cell(x0 - S.x0, CW); i <= cell(x1 - S.x0, CW); i++) for (const o of PAVED.get(j * CW + i) || []) if (o.x1 > x0 && o.x0 < x1 && o.z1 > z0 && o.z0 < z1) out.add(o); return out; }
+// the crossing at this place, m metres round about it included
+export function crossAt(x, z, m = 0) { for (const e of edgesNear(x, z, 4)) for (const [, , , c] of ON.get(e) || []) { const a = (x - c.x) * c.ux + (z - c.z) * c.uz, o = (x - c.x) * c.nx + (z - c.z) * c.nz; if (Math.abs(a) < c.w + m && o > c.l - m - 1.4 && o < c.r + m + 1.4) return c; } return null; }
+const middleOf = e => alongE(e, E.len[e] / 2), inner = new Map();
+export const innerE = e => { let v = inner.get(e); if (v === undefined) { const q = middleOf(e); inner.set(e, v = E.len[e] < 50 && paved(q.x, q.z)); } return v; }; // a street that is only a piece of a junction
+// where one stops for red on the way w: [[metres along, 'x' or 'z']], in driving order
+export function bars(w) {
+	if (w.bars) return w.bars; const L = w.bars = []; if (w.e < 0) return L; const e = w.e; for (const [t, d, at] of ON.get(e) || []) if (at !== (w.fwd ? 1 : 2)) { const s = (w.fwd ? t : w.len - t) - d - 1.4; if (s > 2) { const q = along(w, s); L.push([s, Math.abs(q.dx) > Math.abs(q.dz) ? 'x' : 'z']); } } L.sort((a, b) => a[0] - b[0]);
+	const K = w.fwd ? E.b[e] : E.a[e]; if (N.sig[K] && !innerE(e) && !(ON.get(e) || []).some(q => q[2] === (w.fwd ? 2 : 1))) { const q = along(w, w.len); L.push([w.len - Math.min(10.8, w.len * .4), Math.abs(q.dx) > Math.abs(q.dz) ? 'x' : 'z']); } return L;
+}
+export const nextBar = (w, s) => { for (const b of bars(w)) if (b[0] > s) return b; return null; };
 const cell = (v, n) => Math.max(0, Math.min(n - 1, Math.floor(v / C)));
 // every stretch of street near a place: f(point number, metres from its middle, 0..1 along it)
 export function stretches(x, z, f) { const k = cell(z - S.z0, CH_) * CW + cell(x - S.x0, CW); for (let q = cFirst[k]; q < cFirst[k + 1]; q++) { const i = cList[q], ax = P.x[i], az = P.z[i], dx = P.x[i + 1] - ax, dz = P.z[i + 1] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))), ex = x - ax - dx * t, ez = z - az - dz * t; f(i, Math.sqrt(ex * ex + ez * ez), t); } }
@@ -107,6 +135,7 @@ export function at(x, z, y = level.y) {
 		else if (on && E.f[e] & F.ISLE && onIsle(e, i, t, (ez * dx - ex * dz) / Math.hypot(dx, dz))) { if (!road) { walk = true; e0 = e; i0 = i; } }
 		else if (on) { road = true; e0 = e; i0 = i; } else if (!road && d2 < (E.hw[e] + side) ** 2) { walk = true; e0 = e; i0 = i; }
 	}
+	if (!road && paveAt && paveAt[k] && paved(x, z)) { road = true; walk = false; }
 	const G1 = g + (road ? 0 : walk ? .15 : 0), under = open ? -1e9 : G1; // where the street lies in a cutting there is no ground above it
 	if (bi >= 0 && (best > under || under > y + 1.3) || open && li >= 0) { const low1 = bi < 0; res.y = low1 ? low : best; res.road = low1 ? lr : br; res.walk = !res.road; res.e = low1 ? le : be; res.i = low1 ? li : bi; res.up = true; if (res.walk && E.walk[res.e] > .5) res.y += .15; } else { res.y = G1; res.road = road; res.walk = walk && !road; res.e = e0; res.i = i0; res.up = false; }
 	for (const h of hallsAt(x, z)) { const u = (x - h.x) * h.c + (z - h.z) * h.s, v = -(x - h.x) * h.s + (z - h.z) * h.c; if (Math.abs(u) > h.w / 2 + 12 || Math.abs(v) > h.d / 2 + 12) continue;
@@ -130,7 +159,7 @@ export function nearest(x, z, big = 7) { // the closest crossing where cars driv
 // the points of the way from a to b, in driving order: [[x, z, y], ...]
 const ways = new Map();
 export function wayPoints(a, b) {
-	const key = a[0] * 1e6 + b[0]; let w = ways.get(key); if (w) return w; const e = edgeOf(a, b), A = a[0] - OFF; w = { e, p: [], s: [0], len: 0, hw: 3, one: false }; if (e < 0) { const B = b[0] - OFF; w.p = [[N.x[A], N.z[A], 0], [N.x[B] ?? N.x[A], N.z[B] ?? N.z[A], 0]]; } else { w.hw = E.hw[e]; w.one = !!(E.f[e] & F.ONE); w.lanes = E.lanes[e]; w.bus = (E.f[e] & F.BUS) !== 0; w.c = E.c[e]; for (let i = E.p0[e]; i < E.p0[e + 1]; i++) w.p.push([P.x[i], P.z[i], absY(i)]); if (E.a[e] !== A) w.p.reverse(); }
+	const key = a[0] * 1e6 + b[0]; let w = ways.get(key); if (w) return w; const e = edgeOf(a, b), A = a[0] - OFF; w = { e, p: [], s: [0], len: 0, hw: 3, one: false }; if (e < 0) { const B = b[0] - OFF; w.p = [[N.x[A], N.z[A], 0], [N.x[B] ?? N.x[A], N.z[B] ?? N.z[A], 0]]; } else { w.hw = E.hw[e]; w.one = !!(E.f[e] & F.ONE); w.lanes = E.lanes[e]; w.bus = (E.f[e] & F.BUS) !== 0; w.c = E.c[e]; for (let i = E.p0[e]; i < E.p0[e + 1]; i++) w.p.push([P.x[i], P.z[i], absY(i)]); w.fwd = E.a[e] === A; if (!w.fwd) w.p.reverse(); }
 	for (let i = 1; i < w.p.length; i++) w.s.push(w.len += Math.hypot(w.p[i][0] - w.p[i - 1][0], w.p[i][1] - w.p[i - 1][1])); if (ways.size > 4000) ways.clear(); ways.set(key, w); return w;
 }
 const _at = { x: 0, z: 0, y: 0, dx: 0, dz: 1 };
@@ -153,7 +182,9 @@ export function hop(from, x, z, opts) {
 }
 // a place on the pavement near here: { x, z, y, e, i, s: side } for people on foot
 export function pavement(x, z, r, rand) { const L = [...edgesNear(x, z, r)].filter(e => E.c[e] > 1 && E.c[e] < 7 && !(E.f[e] & F.TUNNEL) && (E.walk[e] > 1 || E.c[e] >= 5)); if (!L.length) return null; const e = L[rand() * L.length | 0], s = E.f[e] & F.DUAL || rand() < .5 ? 1 : -1; return { e, t: rand() * E.len[e], s }; }
-export const walkOff = e => E.walk[e] > 1 ? E.hw[e] + E.walk[e] * .55 : E.hw[e] - .6; // how far from the middle people walk
+export const BIKE = [2.1, 3.3]; // the bicycle road on wide pavements: from .. to, metres from the kerb
+export const hasBike = e => E.walk[e] >= 3.7 && E.c[e] > 1 && !(E.f[e] & (F.TUNNEL | F.LINK));
+export const walkOff = e => hasBike(e) ? E.hw[e] + (BIKE[1] + E.walk[e]) / 2 : E.walk[e] > 1 ? E.hw[e] + E.walk[e] * .55 : E.hw[e] - .6; // how far from the middle people walk
 export const rightWay = e => ({ e, p: [], ...wayPoints(pair(E.a[e]), pair(E.b[e])) });
 
 // ---------------------------------------------------------------- names

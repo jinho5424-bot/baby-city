@@ -108,7 +108,8 @@ export function createTraffic(A) {
 			if (!mid && hw) v = Math.min(v, 8 + Math.max(0, remain - 18) * .22);
 			if (remain < 18 && !mid) v = Math.min(v, auto ? 9 : flee || scared ? 12 : 7);
 			// traffic light
-			const light = !hasLights(ai.to) ? 'g' : c.signalGreen(Math.abs(dx) > (way ? Math.abs(dz) : .5) ? 'x' : 'z'), wide = way ? 3 : az >= 2010 && (hw || neighbors(...ai.to).some(n => isHighway(ai.to, n))) ? 4 : 0;
+			const bar1 = way && SE.nextBar(way, along + k.V.L / 2 - 1.2); if (bar1) { const l = c.signalGreen(bar1[1]), r = bar1[0] - along - k.V.L / 2; if (l !== 'g' && !flee && !scared && r < (l === 'y' ? 6 : 16)) { v = Math.min(v, Math.max(0, r * 1.2)); ai.queue = true; } }
+			const light = way || !hasLights(ai.to) ? 'g' : c.signalGreen(Math.abs(dx) > (way ? Math.abs(dz) : .5) ? 'x' : 'z'), wide = way ? 3 : az >= 2010 && (hw || neighbors(...ai.to).some(n => isHighway(ai.to, n))) ? 4 : 0;
 			if (!mid && light !== 'g' && !flee && !scared && remain > WALK + 3.6 + wide && remain < WALK + 3.6 + wide + (light === 'y' ? 6 : 14)) { v = Math.max(0, (remain - (WALK + 4 + wide)) * 1.2); ai.queue = true; }
 			if (calm) {
 				// a siren close by: pull over to the right and let it through

@@ -38,8 +38,8 @@ export function createBuses({ scene, isMobile, cars, signalGreen, addToGrid, rem
 		const g = new THREE.Group(), put = (o, m) => { const k = new THREE.Mesh(o, m); g.add(k); return k; }; put(skins.get(c), paint).castShadow = true; put(panes, glass); put(lamps, glow); const M = numbers(no); put(board, M).position.set(0, 2.88, LEN / 2 + .015); const b = put(board, M); b.position.set(0, 2.88, -LEN / 2 - .015); b.rotation.y = Math.PI; const r = put(board, M); r.position.set(-1.262, 2.86, 2.9); r.rotation.y = -Math.PI / 2;
 		const A = [2.55 + .29, -3.05].map(z => { const k = put(wheel, paint); k.position.set(0, .49, z); return k; }); g.rotation.order = 'YXZ'; scene.add(g); return { g, A };
 	}
-	const laneOf = e => { const n = E.lanes[e], one = E.f[e] & F.ONE; return one ? n > 1 ? -E.hw[e] + E.hw[e] / n : 0 : E.hw[e] / Math.max(1, n >> 1) / 2; }, lineEnd = e => { const q = cornerOf(E.b[e]).get(e * 2 + 1); return E.len[e] - Math.min(E.len[e] * .45, Math.max(0, q?.in[0] || 0, q?.in[1] || 0) + 7.4); };
-	const go = (b, e) => { b.e = e; b.w = SE.rightWay(e); b.stop = N.sig[E.b[e]] ? lineEnd(e) : 1e9; b.halts = (ISLES.get(e)?.at || []).map(q => q[1] - 3); };
+	const laneOf = e => { const n = E.lanes[e], one = E.f[e] & F.ONE; return one ? n > 1 ? -E.hw[e] + E.hw[e] / n : 0 : E.hw[e] / Math.max(1, n >> 1) / 2; };
+	const go = (b, e) => { b.e = e; b.w = SE.rightWay(e); b.halts = (ISLES.get(e)?.at || []).map(q => q[1] - 3); };
 	function next(b) { // straight on, along the bus lanes where there are any
 		const k = E.b[b.e], a = SE.along(b.w, b.w.len), dx = a.dx, dz = a.dz; let best = -1, bs = .45; for (let i = N.first[k]; i < N.first[k + 1]; i++) { const e = N.list[i]; if (E.a[e] !== k || E.c[e] > 4 || E.c[e] < 1 || !(E.f[e] & F.ONE)) continue; const q = SE.along(SE.rightWay(e), 0), s = q.dx * dx + q.dz * dz; if (s < .45) continue; const v = s + (E.f[e] & F.BUS ? .6 : 0) + (E.name[e] === E.name[b.e] ? .3 : 0); if (v > bs) { bs = v; best = e; } } return best;
 	}
@@ -56,8 +56,7 @@ export function createBuses({ scene, isMobile, cars, signalGreen, addToGrid, rem
 		b.s = { x0: k.x0, z0: k.z0, x1: k.x1, z1: k.z1, h: b.y + 3.2 - CURB, kind: 'wall', parts: [k] }; b.sx = b.x; b.sz = b.z; addToGrid([b.s]);
 	}
 	function drive(b, dt, player) {
-		const nose = b.t + FRONT, left = b.w.len - b.t; let v = 13.5, room = 1e9; const axis = SE.along(b.w, b.w.len), light = signalGreen(Math.abs(axis.dx) > Math.abs(axis.dz) ? 'x' : 'z');
-		if (light !== 'g' && nose < b.stop + 1.5) room = Math.min(room, b.stop - nose);
+		const nose = b.t + FRONT, left = b.w.len - b.t; let v = 13.5, room = 1e9; const bar = SE.nextBar(b.w, nose - 1.5); if (bar && signalGreen(bar[1]) !== 'g') room = Math.min(room, bar[0] - nose);
 		const i = b.halts.findIndex((h, i) => i > b.done && h > nose - 2); if (i >= 0) { const d = b.halts[i] - nose; room = Math.min(room, d); if (d < .7 && b.v < .4) { b.hold += dt; if (b.bell && aboard(b) && b.hold > .6) { off(); toast('🚌 내렸어요'); b.hold = 3; } if (b.hold > 7) { b.done = i; b.hold = 0; } } }
 		const fx = Math.sin(b.yaw ?? 0), fz = Math.cos(b.yaw ?? 0), ahead = (x, z, r, y) => { const dx = x - b.x, dz = z - b.z, a = dx * fx + dz * fz; if (a > 0 && a < 34 && Math.abs(dx * fz - dz * fx) < W / 2 + r && Math.abs(y - b.y) < 4) room = Math.min(room, a - FRONT - r - 1.6); };
 		if (!aboard(b)) { b.bell = 0; ahead(player.pos.x, player.pos.z, .5, player.pos.y); } else if (b.bell && (b.bell += dt) > 12 && i < 0) { room = 0; if (b.v < .2) { b.kerb = true; off(); b.kerb = false; toast('🚌 길가에 내려 줬어요'); } } // no stop ahead on this street
