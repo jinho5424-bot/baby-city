@@ -3,6 +3,7 @@
 //   partsOf(s)     the outline of a solid, worked out on first use; null = the plain box is right (or not known yet)
 //   softNear()     soft solids: they stop the player (and big ones the player's car), but citizens and traffic don't need to know them
 //   rayDrawn()     nearest triangle of the city along a ray: { t, n, key, x, z }
+import { below } from './seoulland.js';
 import * as THREE from 'three';
 import { MeshBVH, CENTER } from 'three-mesh-bvh';
 import * as HB from './hitbox.js';
@@ -65,7 +66,7 @@ export function attach(w, sc) {
 }
 export function addSoft(s) { for (let i = Math.floor(s.x0 / CELL); i <= Math.floor(s.x1 / CELL); i++) for (let j = Math.floor(s.z0 / CELL); j <= Math.floor(s.z1 / CELL); j++) { const k = i * 10000 + j; if (!softGrid.has(k)) softGrid.set(k, []); softGrid.get(k).push(s); } return s; }
 export function softNear(x, z, r = 1.5) {
-	const out = []; seen.clear(); if (x > ZONE_X) return out;
+	const out = []; seen.clear(); if (x > ZONE_X || below(x, z)) return out;
 	for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) for (const s of softGrid.get(i * 10000 + j) || []) if (!s.off && !seen.has(s) && x > s.x0 - r && x < s.x1 + r && z > s.z0 - r && z < s.z1 + r) { seen.add(s); out.push(s); }
 	for (const f of world?.movable || []) for (const s of f()) if (!s.off && x > s.x0 - r && x < s.x1 + r && z > s.z0 - r && z < s.z1 + r) out.push(s);
 	return out;

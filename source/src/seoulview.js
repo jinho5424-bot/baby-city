@@ -60,6 +60,7 @@ function bothWays(w, h) {
 	a.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); a.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); a.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); a.setIndex([0, 2, 1, 2, 3, 1, 4, 6, 5, 6, 7, 5]); return a;
 }
 export function createSeoul({ scene, world, kit, isMobile, changed, addToGrid, removeFromGrid, viewR, night }) {
+	const root = new THREE.Group(); scene.add(root); // everything of the city, to put it out of sight at once (down in the subway)
 	const K = materials(kit.M, night, isMobile), far = isMobile ? .72 : 1, R = { near: 330 * far, tile: 1300 * far, chunk: isMobile ? 2300 : 3100 }, minL = isMobile ? 5 : 3;
 	const { addInst, solid, kinds, chunkMats, propMats, bulbGeo } = kit;
 	const tri = p => { const n = p.length / 2; if (n === 4 || n === 3) return n === 3 ? [0, 2, 1] : [0, 2, 1, 0, 3, 2]; const c = []; for (let i = 0; i < p.length; i += 2) c.push(new THREE.Vector2(p[i], p[i + 1])); return THREE.ShapeUtils.triangulateShape(c, []).flatMap(([a, b, d]) => [a, d, b]); };
@@ -67,9 +68,9 @@ export function createSeoul({ scene, world, kit, isMobile, changed, addToGrid, r
 	const SHADE = new Set(['giwa', 'conc', 'plain', 'roof', 'tiled', 'sheet', 'office', 'apt', 'villa', 'sang', 'glassBlue', 'glassDark', 'glassGold', 'front']), FLAT = new Set(['soft', 'hard', 'road', 'walk', 'mark', 'gravel', 'steel', 'pond']);
 	function mesh(k, B, keep = false) {
 		const g = new THREE.BufferGeometry(), n = B.n; g.setAttribute('position', new THREE.BufferAttribute(B.p.slice(0, n * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(B.q.slice(0, n * 4), 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(B.u.slice(0, n * 2), 2)); g.setAttribute('color', new THREE.BufferAttribute(B.c.slice(0, n * 4), 4, true)); g.setIndex(new THREE.BufferAttribute(n < 65536 ? new Uint16Array(B.i.subarray(0, B.m)) : B.i.slice(0, B.m), 1)); g.computeBoundingSphere(); g.computeBoundingBox();
-		const m = new THREE.Mesh(g, K[k]); m.position.set(B.ox, 0, B.oz); m.updateMatrixWorld(); m.matrixAutoUpdate = false; m.castShadow = SHADE.has(k); m.receiveShadow = k !== 'light'; m.userData.seoul = k; m.userData.noTrace = !!keep; if (FLAT.has(k)) m.renderOrder = k === 'soft' || k === 'hard' ? .6 : .5; scene.add(m); return m;
+		const m = new THREE.Mesh(g, K[k]); m.position.set(B.ox, 0, B.oz); m.updateMatrixWorld(); m.matrixAutoUpdate = false; m.castShadow = SHADE.has(k); m.receiveShadow = k !== 'light'; m.userData.seoul = k; m.userData.noTrace = !!keep; if (FLAT.has(k)) m.renderOrder = k === 'soft' || k === 'hard' ? .6 : .5; root.add(m); return m;
 	}
-	const drop = m => { scene.remove(m); if (m.isInstancedMesh) m.dispose(); else m.geometry.dispose(); };
+	const drop = m => { m.removeFromParent(); if (m.isInstancedMesh) m.dispose(); else m.geometry.dispose(); };
 
 	// ---------------------------------------------------------------- the distance: 2 km at a time
 	const chunks = new Map(), tiles = new Map(), pieces = new Map(), dx = (o, x, z, s) => Math.hypot(Math.max(o.x0 - x, 0, x - o.x0 - s), Math.max(o.z0 - z, 0, z - o.z0 - s));
@@ -110,7 +111,7 @@ export function createSeoul({ scene, world, kit, isMobile, changed, addToGrid, r
 	function trees(q, x0, z0) { // the woods on the hills and the trees in the parks: cards, as in the rest of the world
 		const L = { wfir: [], woak: [] }, step = isMobile ? 13 : 9.5; let n = 0;
 		for (let z = z0 + step / 2; z < z0 + TILE; z += step) for (let x = x0 + step / 2; x < x0 + TILE; x += step) { const a = hash(x * 3 | 0, z * 3 | 0), b = hash(z * 3 | 0, x * 3 | 0), X = x + (a - .5) * step, Z = z + (b - .5) * step, k = coverAt(X, Z); if (k !== 3 && !(k === 4 && a < .1) && !(k === 10 && a < .06)) continue; if (Z > S.z1 - 4) continue; const u = at(X, Z, 1e4); if (u.road || u.walk || u.up || byTile(q.data)[q.t].some(b => X > b.x0 && X < b.x1 && Z > b.z0 && Z < b.z1)) continue; L[hash(X * 7 | 0, 5) < .42 ? 'wfir' : 'woak'].push([X, terrain(X, Z) - .2, Z, .75 + b * .75, a * 6.28]); }
-		for (const k in L) { if (!L[k].length) continue; const m = new THREE.InstancedMesh(kinds[k][k], chunkMats[k], L[k].length); L[k].forEach(([x, y, z, s, r], i) => m.setMatrixAt(i, M4.compose(new V3(x, y, z), Q.setFromAxisAngle(UP, r), S0.setScalar(s)))); m.receiveShadow = true; m.castShadow = !isMobile; m.computeBoundingSphere(); m.userData.noTrace = true; m.visible = false; scene.add(m); q.meshes.push(m); }
+		for (const k in L) { if (!L[k].length) continue; const m = new THREE.InstancedMesh(kinds[k][k], chunkMats[k], L[k].length); L[k].forEach(([x, y, z, s, r], i) => m.setMatrixAt(i, M4.compose(new V3(x, y, z), Q.setFromAxisAngle(UP, r), S0.setScalar(s)))); m.receiveShadow = true; m.castShadow = !isMobile; m.computeBoundingSphere(); m.userData.noTrace = true; m.visible = false; root.add(m); q.meshes.push(m); }
 	}
 
 	// ---------------------------------------------------------------- 200 m to walk about in
@@ -125,7 +126,7 @@ export function createSeoul({ scene, world, kit, isMobile, changed, addToGrid, r
 		const end = kit.begin({ c: new V3(cx, terrain(cx, cz), cz) }, (q.i * 977 + q.j * 131) % 60000 + 7); let e; try { furniture(q, inside, sig, near); for (const b of near) bump(b); for (const s of q.stops) for (const w of s.walls) rail(w); for (const w of q.posts) rail(w); for (const r of rails) rail(r); for (const e of ways) for (const w of e.walls) rail(w); } finally { e = end(); }
 		q.lists = e.added; const L = e.added.get(world.solids) || []; for (const s of L) if (s.parts === undefined) s.parts = null; addToGrid(L); yield;
 		for (const s of e.steps) { const l = s(); for (const m of l) q.meshes.push(m); changed(l, true); yield; }
-		for (const ax of ['x', 'z']) sig[ax].forEach((l, k) => { if (!l.length) return; const im = new THREE.InstancedMesh(bulbGeo, world.signals[ax][k], l.length); l.forEach(([p, ry], i) => im.setMatrixAt(i, M4.compose(p, Q.setFromAxisAngle(UP, ry), S0.setScalar(1)))); im.computeBoundingSphere(); im.userData.noTrace = true; scene.add(im); q.meshes.push(im); });
+		for (const ax of ['x', 'z']) sig[ax].forEach((l, k) => { if (!l.length) return; const im = new THREE.InstancedMesh(bulbGeo, world.signals[ax][k], l.length); l.forEach(([p, ry], i) => im.setMatrixAt(i, M4.compose(p, Q.setFromAxisAngle(UP, ry), S0.setScalar(1)))); im.computeBoundingSphere(); im.userData.noTrace = true; root.add(im); q.meshes.push(im); });
 		q.done = true; if (world.tileHooks) for (const f of world.tileHooks) f(q.hook = { x0, z0, x1: x0 + PIECE, z1: z0 + PIECE, on: { meshes: q.meshes } }, true);
 	}
 	function furniture(q, inside, sig, near) {
@@ -152,7 +153,7 @@ export function createSeoul({ scene, world, kit, isMobile, changed, addToGrid, r
 		const tip = (x, z, a) => { g.save(); g.translate(x, z); g.rotate(a); g.beginPath(); g.moveTo(0, -24); g.lineTo(22, 10); g.lineTo(-22, 10); g.fill(); g.restore(); }; tip(256, 106, 0); if (to.left) tip(190, 178, -Math.PI / 2); if (to.right) tip(322, 178, Math.PI / 2);
 		const say = (s, x, z, max, px) => { do g.font = `800 ${px}px "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif`; while (g.measureText(s).width > max && (px -= 2) > 14); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, x, z); }; say(to.ahead.place, 256, 50, 440, 50); for (const [k, x] of [['left', 92], ['right', 420]]) if (to[k]) { say(to[k].place, x, 164, 142, 42); if (to[k].name && to[k].name !== to[k].place) say(to[k].name, x, 212, 142, 24); }
 		const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4; const face = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 2.3), new THREE.MeshStandardMaterial({ map: tx, emissiveMap: tx, emissive: 0xffffff, emissiveIntensity: .22, roughness: .6 })); face.material.userData.own = true;
-		const add = o => { o.userData.noTrace = true; scene.add(o); q.meshes.push(o); return o; }, tube = (l, x, h, z) => { const o = new THREE.Mesh(PIPE, K.steel2 ||= new THREE.MeshStandardMaterial({ color: 0x9aa0a6, roughness: .5, metalness: .5 })); o.userData.shared = true; o.scale.y = l; o.position.set(x, h, z); o.castShadow = true; return add(o); };
+		const add = o => { o.userData.noTrace = true; root.add(o); q.meshes.push(o); return o; }, tube = (l, x, h, z) => { const o = new THREE.Mesh(PIPE, K.steel2 ||= new THREE.MeshStandardMaterial({ color: 0x9aa0a6, roughness: .5, metalness: .5 })); o.userData.shared = true; o.scale.y = l; o.position.set(x, h, z); o.castShadow = true; return add(o); };
 		face.position.set(m[0] - m[2] * .16, y + 6.5, m[1] - m[3] * .16); face.rotation.y = ry; add(face); const back = new THREE.Mesh(BACK, K.steel2 ||= new THREE.MeshStandardMaterial({ color: 0x9aa0a6, roughness: .5, metalness: .5 })); back.userData.shared = true; back.scale.set(4.66, 2.36, 1); back.position.set(m[0] - m[2] * .1, y + 6.5, m[1] - m[3] * .1); back.rotation.y = ry; add(back);
 		tube(7.4, p[0], y + 3.7, p[1]); const n = spot(w, t, w.hw - L - .6), l = Math.hypot(n[0] - p[0], n[1] - p[1]); for (const h of [6, 7]) { const o = tube(l, (p[0] + n[0]) / 2, y + h, (p[1] + n[1]) / 2); o.scale.set(.6, l, .6); o.quaternion.setFromUnitVectors(new V3(0, 1, 0), new V3((n[0] - p[0]) / l, 0, (n[1] - p[1]) / l)); } pole(p[0], p[1], y, 7, .2);
 	}
@@ -171,7 +172,7 @@ export function createSeoul({ scene, world, kit, isMobile, changed, addToGrid, r
 	}
 	function rail([p, q, y0, y1, r]) { const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, w = r || .15, nx = (q[1] - p[1]) / l * w, nz = -(q[0] - p[0]) / l * w, o = [p[0] - nx, p[1] - nz, q[0] - nx, q[1] - nz, q[0] + nx, q[1] + nz, p[0] + nx, p[1] + nz], P1 = area(o) > 0 ? o : [o[6], o[7], o[4], o[5], o[2], o[3], o[0], o[1]], k = prism(P1, y0, y1), s = solid(k.x0, k.z0, k.x1, k.z1, y1 - CURB, 'wall'); s.parts = [k]; }
 	const quad = (e, a0, b0, a1, b1) => { const P = (a, b) => [e.x + e.dx * a - e.dz * b, e.z + e.dz * a + e.dx * b], p = [...P(a0, b0), ...P(a1, b0), ...P(a1, b1), ...P(a0, b1)]; return area(p) > 0 ? p : [p[6], p[7], p[4], p[5], p[2], p[3], p[0], p[1]]; };
-	const board = (q, text, x, y, z, ry, w, bg, both = true) => { const t = T.signTexture(text, bg, '#ffffff'), m = new THREE.Mesh(both ? bothWays(w, w / 4) : new THREE.PlaneGeometry(w, w / 4), new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: .35, roughness: .5 })); m.material.userData.own = true; m.position.set(x, y, z); m.rotation.y = ry; m.userData.noTrace = true; scene.add(m); q.meshes.push(m); };
+	const board = (q, text, x, y, z, ry, w, bg, both = true) => { const t = T.signTexture(text, bg, '#ffffff'), m = new THREE.Mesh(both ? bothWays(w, w / 4) : new THREE.PlaneGeometry(w, w / 4), new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: .35, roughness: .5 })); m.material.userData.own = true; m.position.set(x, y, z); m.rotation.y = ry; m.userData.noTrace = true; root.add(m); q.meshes.push(m); };
 	const middle = (x, z) => { for (const e of edgesNear(x, z, 30)) { const g = SE.ISLES.get(e); if (!g) continue; const o = SE.project(SE.rightWay(e), x, z); if (o.d < E.hw[e] + E.med[e] + 1 && o.side < E.hw[e] * .3 && g.at.some(([a, b]) => o.s > a - 25 && o.s < b + 25)) return true; } return false; };
 	function island(H, q, e, [t0, t1], inside, stops) { // two long roofs, benches, the name and the numbers of the buses
 		const g = SE.ISLES.get(e), w = lineOf(e), out = [], c = spot(w, (t0 + t1) / 2, 0); let name = '', bd = 60; for (const s of stops) { const d = Math.hypot(s[0] - c[0], s[1] - c[1]); if (d < bd && s[2]) { bd = d; name = s[2]; } }
@@ -195,7 +196,7 @@ export function createSeoul({ scene, world, kit, isMobile, changed, addToGrid, r
 		const W = [214, 214, 208], end = (a, b) => [e.x + e.dx * a - e.dz * b, e.z + e.dz * a + e.dx * b]; for (const b of [-1.2, 1.08]) { slab('conc', -3, b, 2.6, b + .12, -.6, 1.05, W); slab('steel', -3, b + .04, 2.6, b + .08, 1.9, 1.96, [200, 205, 208]); for (const a of [-2.9, -1.1, .7, 2.5]) slab('steel', a, b + .03, a + .08, b + .09, 1.05, 2.5, [200, 205, 208]); } slab('conc', -3.12, -1.2, -3, 1.2, -.6, 2.5, W); slab('mark', -3.3, -1.4, 2.9, 1.4, 2.5, 2.68, col);
 		for (let k = 0; k < 9; k++) H('light').flat(quad(e, 2 - k * .56, -1.08, 2.56 - k * .56, 1.08), y + .03, [20, 16, 13, 10, 8, 6, 4, 3, 2].slice(k, k + 1).flatMap(v => [v, v, v])); slab('steel', 2.72, -1.36, 2.86, -1.22, 0, 3.4, [200, 205, 208]);
 		e.walls = [[end(-3, -1.14), end(2.6, -1.14), y - 1, y + 2.5], [end(-3, 1.14), end(2.6, 1.14), y - 1, y + 2.5], [end(-3.06, -1.2), end(-3.06, 1.2), y - 1, y + 2.5]];
-		const put = (text, a, b, h, w, bg) => { const t = T.signTexture(text, bg, '#ffffff'), m = new THREE.Mesh(bothWays(w, w / 4), new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: .35, roughness: .5 })); const [x, z] = end(a, b); m.material.userData.own = true; m.position.set(x, y + h, z); m.rotation.y = Math.atan2(e.dx, e.dz); m.userData.noTrace = true; scene.add(m); q.meshes.push(m); };
+		const put = (text, a, b, h, w, bg) => { const t = T.signTexture(text, bg, '#ffffff'), m = new THREE.Mesh(bothWays(w, w / 4), new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: .35, roughness: .5 })); const [x, z] = end(a, b); m.material.userData.own = true; m.position.set(x, y + h, z); m.rotation.y = Math.atan2(e.dx, e.dz); m.userData.noTrace = true; root.add(m); q.meshes.push(m); };
 		put(`${e.st.name}역${e.n ? ' ' + e.n : ''}`, 2.93, 0, 2.95, 2.6, L[0].color); put(L.length > 1 ? L.slice(0, 3).map(l => l.name).join(' · ') : L[0].name, 2.9, -1.29, 3.6, 1.6, L[0].color);
 	}
 	// ---------------------------------------------------------------- the doors: a shop, an office or a stairwell behind every front
@@ -238,7 +239,7 @@ export function createSeoul({ scene, world, kit, isMobile, changed, addToGrid, r
 	}
 	const go = w => { let r; try { r = w.run.next(); } catch (e) { console.error('seoul', e); r = { done: true }; } if (r.done || !w.q.alive) work.splice(work.indexOf(w), 1); };
 	const api = {
-		doorsNear,
+		doorsNear, root,
 		on: true, K, R, chunks, tiles, pieces, stats: () => ({ chunks: chunks.size, tiles: tiles.size, pieces: pieces.size, waiting: work.length }),
 		get busy() { return work.length > 0; },
 		update(p) {

@@ -36,6 +36,7 @@ export function createAI(c) {
 	const _o = new V3(), _d = new V3();
 	function sees(ax, ay, az, bx, by, bz) { // is the straight line free of walls?
 		_o.set(ax, ay, az); _d.set(bx - ax, by - ay, bz - az);
+		if (SE.under.h && !SE.below(ax, az, ay) !== !SE.below(bx, bz, by)) return false; // through the street into the subway
 		const d = _d.length(); if (d < .5) return true;
 		return raySolids(_o, _d.multiplyScalar(1 / d), d) >= d - .5;
 	}
@@ -135,10 +136,13 @@ export function createAI(c) {
 			} else if (!(m.sideT > 0)) m.stuck = 0;
 			m.lx = n.pos.x; m.lz = n.pos.z;
 		}
+		if (SE.under.h && SE.inSeoul(n.pos.x, n.pos.z)) { // one is down in the subway, the other up in the street: to the nearest exit, and through it
+			const A = SE.below(n.pos.x, n.pos.z, n.pos.y), B = SE.below(x, z, eyeAt(x, z, n) - 1); if (!A !== !B) { const o = c.stations?.doorway(A ? x : n.pos.x, A ? z : n.pos.z); if (o) { const from = A ? o.foot : o.street, to = A ? o.street : o.foot; if (Math.hypot(from.x - n.pos.x, from.z - n.pos.z) < 2) { n.pos.set(to.x + rand() - .5, to.y + .1, to.z + rand() - .5); SE.level.y = to.y + .1; n.hw = null; m.node = null; m.clear = false; return d; } if (A) { const w = c.halls.nav.step(A, n, from.x, from.z, from.y); if (w) step(n, w.x, w.z, sp, dt); else step(n, from.x, from.z, sp, dt); return d; } x = from.x; z = from.z; m.clear = Math.hypot(x - n.pos.x, z - n.pos.z) < 14; } }
+		}
 		if (m.sideT > 0) { m.sideT -= dt; const a = Math.atan2(x - n.pos.x, z - n.pos.z) + m.side; step(n, n.pos.x + Math.sin(a) * 3, n.pos.z + Math.cos(a) * 3, sp, dt, face); return d; }
 		if (m.clear) { m.node = null; step(n, x, z, sp, dt, face); return d; }
 		const V = c.halls?.nav; if (V && SE.inSeoul(n.pos.x, n.pos.z)) { // into, through and out of the big buildings
-			const A = SE.hallAt(n.pos.x, n.pos.z, 5), B = SE.hallAt(x, z), A1 = A && !A.open ? A : null, B1 = B && !B.open ? B : null;
+			const U = SE.below(n.pos.x, n.pos.z, n.pos.y), A = U || SE.hallAt(n.pos.x, n.pos.z, 5), B = U || SE.hallAt(x, z), A1 = A && !A.open ? A : null, B1 = B && !B.open ? B : null;
 			if (A1 && A1 === B1) { const w = V.step(A1, n, x, z, eyeAt(x, z, n) - 1); if (w) { step(n, w.x, w.z, sp, dt); return d; } } else if (A1 && V.inside(n.pos)) { const o = V.door(A1, x, z), w = o && V.step(A1, n, o.x, o.z, o.y); if (w) { step(n, w.x, w.z, sp, dt); return d; } }
 			else if (B1) { const o = V.door(B1, n.pos.x, n.pos.z), e = o && Math.hypot(o.x - n.pos.x, o.z - n.pos.z); if (o && e < 45) { step(n, o.x, o.z, sp, dt); return d; } }
 		}
@@ -166,7 +170,7 @@ export function createAI(c) {
 	function onto(n) { let b = null, bd = 1e9; SE.level.y = n.pos.y; for (const e of SE.edgesNear(n.pos.x, n.pos.z, 60)) { if (!strollable(e)) continue; const w = SE.rightWay(e), q = SE.project(w, n.pos.x, n.pos.z); if (q.d < bd) { bd = q.d; b = { e, w, s: q.side < 0 ? -1 : 1, t: q.s, d: rand() < .5 ? 1 : -1 }; } } return b; }
 	// somebody shopping: from one place in the building to the next, with a look at things in between
 	function walkHall(n, m, dt) {
-		const h = n.hall.h, V = c.halls?.nav, fleeing = n.flee > 0; if (!V || !SE.hallAt(n.pos.x, n.pos.z, 8)) { n.hall = null; return; } let sp = n.speed * (n.legHits ? .45 : 1) * 1.15; n.run = 0;
+		const h = n.hall.h, V = c.halls?.nav, fleeing = n.flee > 0; if (!V || !SE.room(n.pos.x, n.pos.z, 8, n.pos.y)) { n.hall = null; return; } let sp = n.speed * (n.legHits ? .45 : 1) * 1.15; n.run = 0;
 		if (fleeing) { n.flee -= dt; sp = n.legHits ? 1.2 : 4.4; n.run = n.legHits ? 0 : 1; if (n.flee <= 0) calmDown(n, m); m.look = 0; }
 		if (m.look > 0) { m.look -= dt; n.k = 0; twist(n, m.lookYaw, dt, 5); return; }
 		const w = V.stroll(h, n, fleeing ? { x: m.tx, z: m.tz, y: n.pos.y } : null); if (!w) { n.k = 0; if (!fleeing) { m.look = 2 + rand() * 7; m.lookYaw = n.yaw + (rand() < .5 ? 1.57 : -1.57); } return; }

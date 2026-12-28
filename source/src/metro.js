@@ -104,7 +104,7 @@ export function createMetro(ctx) {
 	const wayOut = st => { if (STATIONS.includes(st)) return st; let b = null, bd = 1e9; for (const e of exitsNear(st.x, st.z, 330)) { if (e.st !== st) continue; const d = Math.hypot(e.sx - st.x, e.sz - st.z); if (d < bd) { bd = d; b = e; } } return b ? { x: b.sx, z: b.sz, yaw: b.yaw } : { x: st.x, z: st.z, yaw: 0 }; };
 	function dispose() { if (!R) return; for (const e of R.people) { AS.wantAvatar(e.model, false); scene.remove(e.model); } R.g.traverse(o => o.geometry?.dispose()); R.tex.dispose(); for (const m of R.own) m.dispose(); R = null; }
 	function prompt() {
-		const p = ctx.player().pos, at = STATIONS.find(st => Math.hypot(st.x - p.x, st.z - p.z) < 2.4) || exitsNear(p.x, p.z, 8).find(e => Math.hypot(e.sx - p.x, e.sz - p.z) < 2.4); if (!at) return ''; const st = at.st || at;
+		const p = ctx.player().pos, at = STATIONS.find(st => Math.hypot(st.x - p.x, st.z - p.z) < 2.4); if (!at) return ''; const st = at.st || at;
 		if (game.wanted) return '수배 중에는 개찰구를 지날 수 없어요'; if (pressed.has('f')) { pressed.delete('f'); enter(st, { x: at.sx ?? at.x, z: at.sz ?? at.z, yaw: at.yaw }); return ''; } return `<kbd>F</kbd> ${nameOf(st)}${at.n ? ` ${at.n}번 출구` : ''} · ${linesAt(st).map(l => l.name).join(', ')} 타기 ${fmt(FARE)}`;
 	}
 	return { interact, dispose, prompt, shop: () => false, open, get room() { return R; } };

@@ -2,7 +2,7 @@
 // The body itself is posed in motion.js (s.swim). The land's outline is asked for in offshore() only.
 import * as THREE from 'three';
 import { world, floorY } from './world.js';
-import { inSeoul, S as SEOUL } from './seoulland.js';
+import { inSeoul, below, S as SEOUL } from './seoulland.js';
 import { NORTH, SOUTH, BEACH, SURF, surf, groundY, south } from './land.js';
 import { coast } from './land2.js';
 
@@ -15,7 +15,7 @@ const DECK = .3;       // top of the pier
 // bridge is in the river, without one he is on the bridge
 const past = (R, x, z) => Math.max(R.x0 - BEACH - x, x - R.x1 - BEACH, R.z0 - BEACH - z, z - R.z1 - BEACH);
 export function offshore(x, z, y) {
-	if (!world.island || x > 5000) return -99; // far east lie the rooms behind the doors
+	if (!world.island || x > 5000 || below(x, z, y)) return -99; // far east lie the rooms behind the doors; and it is dry in the subway
 	if (SEOUL.ready && z < SEOUL.z1 + 40) { if (inSeoul(x, z)) { const g = groundY(x, z); return g > -.13 ? -99 : (-.13 - g) / .157; } const d = Math.max(SEOUL.x0 - x, x - SEOUL.x1, SEOUL.z0 - z, z - SEOUL.z1); if (d > 0 && z < SEOUL.z1 || z < SEOUL.z1 + 40 && x < -120 && x > SEOUL.x0) return 24 + d; }
 	const s = surf(x, z);
 	if (s === SURF.PATCH) { const g = groundY(x, z); return g > -.13 ? -99 : (-.13 - g) / .157; } // lake and islet: the depth decides, see bedY

@@ -277,7 +277,7 @@ export function createSquad(A) {
 	function patrol(car, d, clear) {
 		if (car.parked) return true;
 		const p = c.player();
-		const h = !p.car && c.halls?.nav.inside(p.pos), q = h && SE.toHall(h, car.pos.x, car.pos.z); if (h && !p.dead && !game.hiding && Math.abs(car.vf) < 3.5 && Math.max(Math.abs(q[0]) - h.w / 2, Math.abs(q[1]) - h.d / 2) < 48) return getOut(car); // the player is indoors: in they go
+		const h = !p.car && c.halls?.nav.inside(p.pos), q = h && SE.toHall(h, car.pos.x, car.pos.z); if (h && !p.dead && !game.hiding && Math.abs(car.vf) < 3.5 && (h.under ? p.hallDoor && Math.hypot(car.pos.x - p.hallDoor.x, car.pos.z - p.hallDoor.z) < 45 : Math.max(Math.abs(q[0]) - h.w / 2, Math.abs(q[1]) - h.d / 2) < 48)) return getOut(car); // the player is indoors: in they go
 		if (p.car || p.dead || game.ride || game.hiding || game.inside || d > 27 || Math.abs(car.vf) > 2.5 || !clear) return false;
 		return getOut(car);
 	}

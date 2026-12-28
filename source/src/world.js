@@ -16,7 +16,7 @@ import { buildStations } from './stations.js';
 import * as SF from './surface.js';
 import { dress, WALLS, FRAME_COLOURS, windowGeo, barsGeo, windowGlass, shopInside, shopTag, shopSub, nameHash, doorParts } from './facade.js';
 import { nameAt } from './land2.js';
-import { inSeoul, guAt, streetName } from './seoulland.js';
+import { inSeoul, guAt, streetName, below } from './seoulland.js';
 import { nodesNear, edgesNear } from './land.js';
 export { nodesNear, edgesNear, inSeoul };
 import { ROAD, WALK, CURB, WATER_Y, TOWN, BRIDGES, bridgeY, groundY, surf, SURF, setPier, uneven, districtAt } from './land.js';
@@ -1101,12 +1101,12 @@ const seen = new Set();
 export function solidsNear(x, z, r = 2) {
 	if (inSpace(x)) return [];
 	if (x > ZONE_X) return world.zone ? world.zone.solids.filter(s => !s.off) : [];
-	const out = [];
+	const out = [], U = !!below(x, z); // down in the subway one bumps into what is down there, and not into the houses above
 	seen.clear();
 	for (let gx = Math.floor((x - r) / CELL); gx <= Math.floor((x + r) / CELL); gx++)
 		for (let gz = Math.floor((z - r) / CELL); gz <= Math.floor((z + r) / CELL); gz++) {
 			const l = grid.get(gx * 10000 + gz);
-			if (l) for (const s of l) if (!s.off && !seen.has(s)) { seen.add(s); out.push(s); }
+			if (l) for (const s of l) if (!s.off && !!s.under === U && !seen.has(s)) { seen.add(s); out.push(s); }
 		}
 	const D = world.doorway; if (D && x > D.x0 - r && x < D.x1 + r && z > D.z0 - r && z < D.z1 + r) for (const s of D.solids) if (!s.off) out.push(s); // a building with its door open: its walls and furniture instead of the closed box
 	return out;
@@ -1179,7 +1179,7 @@ export function rayGround(o, d, best) {
 	if (world.zone && o.x > ZONE_X && !inSpace(o.x) && d.y > 0) { const tc = (world.zone.h - .1 - o.y) / d.y; if (tc < best) best = Math.max(0, tc); } // ceiling
 	{ const D = world.doorway; if (D && d.y > 0 && o.x > D.x0 && o.x < D.x1 && o.z > D.z0 && o.z < D.z1) { const tc = (D.top - .1 - o.y) / d.y; if (tc >= 0 && tc < best) best = tc; } }
 	// ground plane
-	if (d.y < 0) { const tg = (o.y - 0) / -d.y; if (tg < best) best = tg; }
+	if (d.y < 0 && !below(o.x, o.z, o.y)) { const tg = (o.y - 0) / -d.y; if (tg < best) best = tg; }
 	if (o.x < ZONE_X && uneven(o.x, o.z, o.x + d.x * best, o.z + d.z * best)) { // hills and bridge decks: walk along the ray until it dips under the surface
 		for (let t = 0, n = 0; t < best && n < 160; n++) {
 			const y = o.y + d.y * t - groundY(o.x + d.x * t, o.z + d.z * t);
