@@ -123,4 +123,6 @@ Everything was trimmed, levelled and converted to MP3; some effects are layered 
 
 **Map of Seoul** (`assets/seoul/*.bin`): streets, buildings, parks, water, railways, stations and place names from [OpenStreetMap](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors, Open Database License (ODbL) 1.0. The files here are a database derived from it (simplified and packed by `source/tools/seoul`) and are available under the same licence. Shop and brand names are invented.
 
+**Buildings of Seoul**: outlines, floors, heights and uses from GIS건물통합정보 (integrated building information, 2026-12-09) by 국토교통부, the Ministry of Land, Infrastructure and Transport of Korea, through [V-World](https://www.vworld.kr), [CC BY](https://creativecommons.org/licenses/by/4.0/). Changed: simplified, joined with the OpenStreetMap buildings, and cut back where a street of the game runs.
+
 **Heights of the ground in Seoul**: Copernicus DEM GLO-30. Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved.
