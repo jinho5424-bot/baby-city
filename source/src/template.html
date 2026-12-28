@@ -49,6 +49,11 @@ button{font:inherit;color:inherit;cursor:pointer}
 .dot{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;background:#fff;border-radius:50%;box-shadow:0 0 3px #000}
 .prompt{position:absolute;left:50%;bottom:22%;transform:translateX(-50%);padding:9px 16px;font-size:14px;white-space:nowrap}
 .prompt kbd,kbd{font:700 12px system-ui;background:#2b3d35;border:1px solid #b8c4ae60;border-bottom-width:2px;border-radius:4px;padding:2px 7px;color:#f7eed2;margin:0 2px}
+#cineBars i{position:absolute;left:0;right:0;height:var(--h,0);background:#000}#cineBars i:first-child{top:0}#cineBars i:last-child{bottom:0}#cineBars{position:absolute;inset:0;pointer-events:none}
+#combo{position:absolute;left:50%;top:25%;transform:translateX(-50%);text-align:center;pointer-events:none;color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.75);animation:comboPop .22s ease-out;white-space:nowrap}
+#combo b{display:block;font-size:30px;font-weight:900;font-style:italic;line-height:1.1;font-variant-numeric:tabular-nums}#combo span{font-size:15px;font-weight:700;color:#ffe08a}#combo i{display:block;height:4px;margin:6px auto 0;width:150px;border-radius:3px;background:rgba(255,255,255,.25);overflow:hidden}#combo u{display:block;height:100%;background:#ffd34d}
+#combo.hot b{color:#ffb03a}#combo.max b{color:#ff5a3a}#combo.paid b{color:#8dffb0}#combo.lost b{color:#ff7a6a}#combo:is(.paid,.lost) i{display:none}@keyframes comboPop{from{transform:translateX(-50%) scale(1.35)}}
+body.touch #combo b{font-size:22px}body.touch #combo span{font-size:12px}body.touch #combo{top:31%}
 .toast{position:absolute;left:50%;top:16%;transform:translateX(-50%);padding:12px 22px;font-weight:700;font-size:15px;color:#f0d896;opacity:0;transition:opacity .2s;text-align:center;max-width:80%}
 .toast.show{opacity:1}
 #sos{position:absolute;left:50%;top:calc(12px + var(--sat));transform:translate(-50%,-140%);visibility:hidden;width:min(420px,72%);padding:10px 16px;border-radius:14px;background:#fff5f2f2;color:#2a1512;box-shadow:0 8px 30px #000a;border-left:6px solid #e0341f;transition:transform .35s,visibility .35s;z-index:30}
@@ -481,13 +486,15 @@ body.touch #shop:has(.fit) .panel{padding:14px 18px}body.touch #shop:has(.fit) #
 		<div class="row ultraRow"><span>카메라 효과: 움직임 흐림, 초점, 렌즈 빛 (울트라)</span><select id="uLensSel"><option value="on">켜기</option><option value="off">끄기</option></select></div>
 		<div class="row" id="autoResRow"><span>자동 해상도 (60fps 유지)</span><select id="autoResSel"><option value="on">켜기</option><option value="off">끄기</option></select></div>
 		<div class="row"><span>FPS 표시</span><select id="fpsSel"><option value="off">끄기</option><option value="on">켜기</option></select></div>
+		<div class="row"><span>속도감 효과 (어지러우면 줄이거나 끄세요)</span><select id="speedSel"><option value="on">켜기</option><option value="soft">약하게</option><option value="off">끄기</option></select></div>
+		<div class="row"><span>영화 같은 색감</span><select id="filmSel"><option value="on">켜기</option><option value="off">끄기</option></select></div>
 		<div class="row"><span>운전 느낌</span><select id="driveSel"><option value="real">진짜처럼 (무게·미끄러짐)</option><option value="easy">쉽게 (예전 방식)</option></select></div>
 		<div class="row"><span>운전 조향 (모바일)</span><select id="steerSel"><option value="wheel">핸들</option><option value="arrows">◀ ▶ 화살표</option></select></div>
 		<div class="row"><span>운전대 감도 (모바일) <b id="wheelSensV"></b></span><input type="range" id="wheelSens" min="0.6" max="3" step="0.1"></div>
 		<div class="row"><span>달리기 (모바일)</span><select id="runMode"><option value="button">버튼으로 켜기</option><option value="auto">항상 자동 달리기</option></select></div>
 		<div class="row"><span>시간 흐름</span><select id="timeSpeed"><option value="0">멈춤</option><option value="1">서울과 같게</option><option value="4">빠르게</option></select></div>
 		<p class="dim" id="todNote" hidden></p>
-		<p class="dim">날씨와 재난은 실제 서울을 따라가요. 날씨 자료: Open-Meteo.com (CC BY 4.0), 지진 자료: USGS</p>
+		<p class="dim">날씨와 재난은 실제 서울을 따라가요. 날씨 자료: 김포공항 관측 (Iowa Environmental Mesonet), Open-Meteo.com (CC BY 4.0), 지진 자료: USGS</p>
 		<p class="dim">서울 지도 자료: © OpenStreetMap 기여자 (ODbL, openstreetmap.org/copyright), 서울 건물: 국토교통부 GIS건물통합정보 (브이월드, CC BY, 다듬어 씀), 땅 높이: Copernicus DEM © DLR/Airbus, 유럽연합·ESA 제공</p>
 		<div class="ctrl-grid">
 			<span>이동 · 달리기 · 점프</span><span><kbd>WASD</kbd><kbd>SHIFT</kbd><kbd>SPACE</kbd></span>
