@@ -8,13 +8,13 @@ const now = () => performance.timeOrigin / 1000 % 86400 + performance.now() / 10
 export function createOutings({ S, game, player, pressed, toast, fmt, save, snap, tone }) {
 	function off(end) {
 		const s = game.seat; if (!s) return; game.seat = null; const p = player(), r = s.r, [x, z] = end && r.end ? r.end : [r.x, r.z];
-		p.pos.set(x, groundY(x, z), z); p.pos.y = floorY(x, z, p.pos.y + 1); p.vel.set(0, 0, 0); p.onGround = true; snap();
+		p.pos.set(x, groundY(x, z), z); p.pos.y = floorY(x, z, (r.floor ?? p.pos.y) + 1); p.vel.set(0, 0, 0); p.onGround = true; snap();
 	}
 	// moves the player with the seat; true while on a ride
 	function update(dt) {
 		const s = game.seat, p = player(); if (!s) return false; if (p.dead) { game.seat = null; return false; }
 		const T = now(), r = s.r; s.t += dt;
-		if (!s.on) { const w = r.wait?.(T) || 0; if (w > .05) { s.left = w; p.vel.set(0, 0, 0); p.k = p.run = 0; p.pose(); return true; } s.on = true; s.t = 0; s.st = r.start?.(T); if (r.secs > 20) toast(`${r.name} 출발!`); tone(740, .15, 'sine', .06); snap(); }
+		if (!s.on) { const w = r.wait?.(T) || 0; if (w > .05) { s.left = w; p.vel.set(0, 0, 0); p.k = p.run = 0; p.pose(); return true; } s.on = true; s.t = 0; s.st = r.start?.(T); if (r.secs > 20 && !r.concert) toast(`${r.name} 출발!`); tone(740, .15, 'sine', .06); snap(); }
 		const [x, y, z, yaw] = r.seat(s.st, T, s.t); p.pos.set(x, y - .45, z); if (s.yaw !== undefined) p.camYaw += Math.atan2(Math.sin(yaw - s.yaw), Math.cos(yaw - s.yaw)); s.yaw = p.yaw = yaw; if (!s.set) { s.set = true; p.camYaw = yaw + (r.face ? Math.PI : 0); if (r.air) p.camPitch = -.16; } // face: with one's back to a wall, so seen from the front
 		p.vel.set(0, 0, 0); p.k = p.run = p.aim = p.punch = 0; p.onGround = true; p.pose({ sit: true }); s.left = r.secs - s.t; if (s.t >= r.secs) { off(true); toast(`${r.name}, 재미있었나요?`); }
 		return true;

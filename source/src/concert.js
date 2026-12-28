@@ -62,7 +62,7 @@ export function arena(h) {
 		h.add('white', () => tent(64), 0, 0, 0); h.add('gloss:#cfd4d8', () => new THREE.TorusGeometry(R + 1.6, .55, 8, 72).rotateX(H), 0, 15.6, 0); h.add('gloss:#cfd4d8', () => cyl(3, 4, 2, 24), 0, 31.4, 0);
 		for (const [a, b, c, d, y] of [[-28, -28, 28, 28, 27], [-28, -52, 28, -28, 21.5], [-28, 28, 28, 52, 21.5], [-52, -28, -28, 28, 21.5], [28, -28, 52, 28, 21.5], [-45, -45, -28, -28, 18], [28, -45, 45, -28, 18], [-45, 28, -28, 45, 18], [28, 28, 45, 45, 18]]) h.floor(null, a, b, c, d, y);
 		h.sign('올림픽체조경기장', 0, 11.6, R + 2.3, 0, 30, 3.4, null, '#ffffff', 1.2); h.add('panel', () => new THREE.TorusGeometry(R + 1.6, .1, 6, 96).rotateX(H), 0, 14.98, 0);
-		for (const x of [-4.4, -2.2, 0, 2.2, 4.4]) { h.add('metal', () => cyl(.13, .13, .95, 10), x, .47, R + 2.4); h.block(x - .13, 0, R + 2.27, x + .13, .95, R + 2.53); } // no car gets in
+		for (const x of [-5, -3, -1, 1, 3, 5]) { h.add('metal', () => cyl(.13, .13, .95, 10), x, .47, R + 2.4); h.block(x - .13, 0, R + 2.27, x + .13, .95, R + 2.53); } // no car gets in
 	});
 	// ---- the hall itself: black walls all round, the ceiling of the tent painted black
 	h.add('black', () => tent(48, true), 0, -.6, 0);
@@ -300,6 +300,7 @@ export function createConcert(c) {
 	// ------------------------------------------------ who may go where
 	const say = t => { if (game.time - told < 2.5) return; told = game.time; c.toast(t); c.tone(420, .12, 'square', .04); };
 	function doors(p) {
+		if (game.seat?.r.concert && game.wanted) game.seat = null;
 		if (p.car || game.ride || p.dead || game.seat || game.inside) { ok = null; return; } const q = here(p.pos), Q = q || local(p.pos); let why = '';
 		if (q) {
 			const z = zoneOf(...q), T = ticket(); if (game.wanted) why = '👮 보안 요원: 수배 중인 사람은 들어올 수 없어요'; else if (z !== 'lobby') {
@@ -330,7 +331,7 @@ export function createConcert(c) {
 		if (s) { if (c.pressed.has('f')) { c.pressed.delete('f'); sit(s); } return '<kbd>F</kbd> 자리에 앉기'; }
 		if (st.part === 'change') return `다음 공연 ${st.act.name} · ${Math.ceil(st.len - st.t)}초 뒤 시작`; if (c.pressed.has('f')) { c.pressed.delete('f'); cheer = cheer > 0 ? 0 : 12; if (cheer) c.snd.roar?.(.35, 1.2); } return cheer > 0 ? '<kbd>F</kbd> 응원 그만하기' : `<kbd>F</kbd> ${S.lightstick ? '응원봉 흔들며 ' : ''}응원하기`;
 	}
-	function sit(k) { const [x, z] = SE.fromHall(h, k[0], k[2]), v = [x, h.y + k[1] + .98, z, k[3] - h.a]; game.seat = { t: 0, on: false, r: { concert: true, name: '객석', x, z, price: 0, air: false, cam: 4, secs: 1e7, seat: () => v, hint: () => '<kbd>F</kbd> 일어나기' } }; seated = v; }
+	function sit(k) { const [x, z] = SE.fromHall(h, k[0], k[2]), v = [x, h.y + k[1] + .98, z, k[3] - h.a]; game.seat = { t: 0, on: false, r: { concert: true, floor: h.y + k[1], name: '객석', x, z, price: 0, air: false, cam: 4, secs: 1e7, seat: () => v, hint: () => '<kbd>F</kbd> 일어나기' } }; seated = v; }
 	let stick = null; function wave(p, dt) {
 		const on = cheer > 0 && !!st && here(p.pos) && !game.seat; cheer = Math.max(0, cheer - dt); if (!on) { if (p.dance) p.dance = null; if (stick) stick.visible = false; return; }
 		p.dance = Math.hypot(p.vel?.x || 0, p.vel?.z || 0) > .5 ? null : { b: st.beat, k: .9, m: 7 }; if (!S.lightstick) return; if (!stick) { stick = new THREE.Group(); const a = new THREE.Mesh(cyl(.018, .022, .2, 10), c.black()), b = new THREE.Mesh(ball(.06, 14, 10), new THREE.MeshBasicMaterial({ fog: false })); b.position.y = .15; stick.add(a, b); stick.bulb = b.material; stick.position.set(0, -.05, .03); stick.rotation.x = PI - .5; }
