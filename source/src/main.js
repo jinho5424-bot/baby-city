@@ -3466,7 +3466,10 @@ function hallShop(kind, list) {
 	const M = HALL_MENU[kind] || HALL_MENU.food; $('shopTitle').textContent = M[0]; $('shopSub').textContent = M[1];
 	for (const [t, d, price, fn] of M[2]) { const b = document.createElement('button'); b.className = 'item'; b.innerHTML = `<span class="sw" style="background:#e7ca79"></span><span class="d"><strong>${t}</strong><small>${d}</small></span><em>${fmt(price)}</em>`; b.disabled = S.cash < price; b.onclick = () => { if (S.cash < price) return; S.cash -= price; fn(); toast(`${t} · ${d}`); save(); openShop('hall:' + kind); }; list.append(b); }
 }
-function openShop(kind) {
+// the counters of Seoul share the shops of the old town, so their title is the name on the sign outside
+const SIGNED = { store: '🛒', barber: '💈', homes: '🏠', arcade: '🎮', guns: '🔫', cars: '🚗' };
+function openShop(kind) { shopScreen(kind); const n = SIGNED[kind] && living?.bldg.signName(); if (n) $('shopTitle').textContent = `${SIGNED[kind]} ${n}`; }
+function shopScreen(kind) {
 	uiOpen = 'shop'; document.exitPointerLock?.();
 	$('shop').hidden = false;
 	const list = $('shopList'); list.replaceChildren(); if (kind !== 'tune') $('shop').classList.remove('tnSide');

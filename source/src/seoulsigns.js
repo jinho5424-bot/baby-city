@@ -68,7 +68,7 @@ export function kerbSigns(H, q, { inside, fronts, pumps }) { // what one can use
 		if (!inside(g.x, g.z)) continue; const y = at(g.x, g.z, 1e4).y, dx = Math.cos(g.a), dz = Math.sin(g.a), P = (a, o) => [g.x + dx * a - dz * o, g.z + dz * a + dx * o], C = H('steel');
 		for (const a of [-1.1, 1.1]) { const [x, z] = P(a, 0); C.box(x - .34, y - .1, z - .34, x + .34, y + 1.55, z + .34, [216, 48, 24]); C.box(x - .36, y + 1.05, z - .36, x + .36, y + 1.42, z + .36, DARK); C.box(x - .3, y + 1.55, z - .3, x + .3, y + 1.72, z + .3, [244, 244, 240]); q.signWalls.push([[x - .34, z], [x + .34, z], y - .5, y + 1.7, .34]); }
 		const [x, z] = P(0, .1); post(H, x, z, .08, y - .2, y + 4.9); q.signWalls.push([[x - .08, z], [x + .08, z], y - .5, y + 4.8, .08]); const w = 1.5, U = frontUV(FUEL); both(H('front'), x + dz * w, z - dx * w, x - dz * w, z + dx * w, y + 4.2, y + 4.9, U, .1); both(H('front'), x - dx * w, z - dz * w, x + dx * w, z + dz * w, y + 3.4, y + 4.1, U, .1);
-		out.push({ s: FUEL, x: g.x, z: g.z });
+		out.push({ s: FUEL, x: g.x, z: g.z }); for (const o of [-3.4, -1.1, 1.1, 3.4]) q.flags.push(P(o, 0)); // no trees between the pumps
 	}
 	for (const f of fronts) {
 		if (f.s < 64 && f.s !== 39 && f.s !== 40) continue; const y = at(f.x + f.nx, f.z + f.nz, 1e4).y, U = frontUV(f.s), tx = -f.nz * (f.w / 2 - .2), tz = f.nx * (f.w / 2 - .2), x = f.x + tx, z = f.z + tz; if (f.b.h > 4.6) both(H('front'), x + f.nx * .15, z + f.nz * .15, x + f.nx * 2.05, z + f.nz * 2.05, y + 3.62, y + 4.12, U, .07); // sticks out over the pavement, to be seen from down the street

@@ -450,5 +450,5 @@ export function createBuildings(ctx, home) {
 		return '<kbd>F</kbd> 건물 안으로 내려가기';
 	}
 	function nearest(at, r) { const p = ctx.player().pos; let best = null; for (const b of ctx.moreDoors?.(p) || []) { const q = at(b); if (!q) continue; const e = Math.hypot(q.x - p.x, q.z - p.z); if (e < r) { r = e; best = b; } } for (const b of world.buildings) { const q = at(b); if (!q || b.razed) continue; const e = Math.hypot(q.x - p.x, q.z - p.z); if (e < r) { r = e; best = b; } } return best; }
-	return { enter, make, look, pose, goFloor, planOf: plan, interact, shop, dispose, enterPrompt, roofPrompt, get room() { return room; } };
+	return { enter, make, look, pose, goFloor, planOf: plan, interact, shop, dispose, enterPrompt, roofPrompt, get room() { return room; }, signName: () => room?.b.seoul && ctx.game.inside ? room.n > 1 ? plan(room.b)[room.n - 1].label : room.b.title || room.b.name : '' };
 }
