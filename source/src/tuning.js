@@ -47,7 +47,7 @@ export function tunedV(type, m) {
 		...B, speed: B.speed * (1 + g('engine') * .05) * (1 + kp.speed) * (1 - set.gear * .025), acc: B.acc * (1 + g('engine') * .08) * (1 + g('trans') * .06) * (1 + kp.acc) * light ** .8 * (1 + set.gear * .05),
 		brake: Math.min(95, (B.brake || 20) * (1 + g('brakes') * .12) * (1 + g('abs') * .1) * (1 + g('cool') * .08) * (1 + g('aero') * .05) * (1 + kp.brake) * light ** .5),
 		grip: B.grip * (1 + g('susp') * .07) * (1 + g('tires') * .06) * (1 + g('aero') * .05) * (1 + kp.grip) * (1 + w * .3),
-		armorK: (B.armorK || 1) * (1 - g('armor') * .08), cabin: B.cabin || g('armor') ? (B.cabin || 1) * (1 - g('armor') * .05) : undefined, nitro: g('nitro'), airbrake: g('airbrake'), chute: !!m.chute, abs: g('abs'), aero: g('aero'), susp: g('susp'),
+		armorK: (B.armorK || 1) * (1 - g('armor') * .08), cabin: B.cabin || g('armor') ? (B.cabin || 1) * (1 - g('armor') * .05) : undefined, nitro: Math.max(B.nitro || 0, g('nitro')), airbrake: g('airbrake'), chute: !!m.chute, abs: g('abs'), aero: g('aero'), susp: g('susp'),
 		turbo: TURBO[g('turbo')], tyre, launch: g('launch'), shift: g('trans'), set,
 	};
 	if (B.mass) V.mass = B.mass * (1 - w);

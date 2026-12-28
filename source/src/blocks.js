@@ -61,7 +61,7 @@ export function blockKinds(t) {
 		for (let k = 0; k < 5; k++) for (const s of [-1, 1]) tree(cx + s * (r + 14), b.z0 + 8 + k * 17, .9); q.rec.tower = true;
 	};
 	BLOCK.square = b => { // screens on every wall
-		const [cx, cz] = mid(b), w = b.x1 - b.x0; setKind('new_tower'); pave(b.x0, b.z0, b.x1, b.z1, 0xc8c4bc, 'base', .005); const HUE = [0xff3a6a, 0x3ad0ff, 0xffc83a, 0x7aff6a, 0xc06aff, 0xff7a2a], AD = ['응애콜라', '응애폰 PRO', '응애버거', '별빛게임즈', '클럽 응애', '응애비앤비', 'HARBOR MOTORS', '응애뮤지컬', '치킨 24시', '응애방송'];
+		const [cx, cz] = mid(b), w = b.x1 - b.x0; setKind('new_tower'); pave(b.x0, b.z0, b.x1, b.z1, 0xc8c4bc, 'base', .005); const HUE = [0xff3a6a, 0x3ad0ff, 0xffc83a, 0x7aff6a, 0xc06aff, 0xff7a2a], AD = ['응애콜라', '응애폰', '응애24', '응애 모터스', '쪽쪽이 치킨', '응애은행', 'HARBOR MOTORS', '응애다방', '응애 떡볶이', '까꿍 오락실'];
 		const spots = [[b.x0 + 3, b.z0 + 4, 30, 30, 26], [b.x1 - 33, b.z0 + 4, 30, 30, 32], [b.x0 + 3, b.z1 - 32, 27, 28, 20], [b.x1 - 30, b.z1 - 32, 27, 28, 17]]; let n = 0;
 		for (const [i, [x, z, a, d, f]] of spots.entries()) {
 			const nm = ['백화점', '레스토랑', '카페', '옷가게'][i], south = i < 2; building({ x0: x, z0: z, x1: x + a, z1: z + d, floors: f, fh: 3.6, skin: ['glassDark', 'office', 'glassBlue', 'glassDark'][i], color: '#ffffff', front: south ? 0 : 1, shop: nm, name: nm, lit: .7 });

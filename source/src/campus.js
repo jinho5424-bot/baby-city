@@ -39,7 +39,7 @@ export const roomOf = R => R && { d: R.d, w: R.w, cx: R.stair.x - R.w / 2 + 1.2,
 const KIDS = /학원|태권도|키즈|소아|유치원|어린이|유아|놀이/; // places for children: no weapons there, like at the real schools
 export function createRaids(c) {
 	const T = createTeam(c, null); let was = null, wave = 0, waveT = 0, hot = 0;
-	const inRoom = () => { const R = c.room(); return R?.b && !R.b.school && !KIDS.test(c.game.inside?.name || '') ? R : null; };
+	const inRoom = () => { const R = c.room(); return R?.b && !R.b.school && !/^(academy|hagwon|music|dojo)/.test(R.kind) && R.b.svc !== 'hagwon' && !KIDS.test(c.game.inside?.name || '') ? R : null; };
 	function shot() { const R = inRoom(); if (!R) return; if (hot <= 0 && wave === 0) waveT = 6; hot = 40; R.fled = true; c.crime(R.people.length ? 1 : .3); }
 	function tick(dt) {
 		const R = inRoom(), p = c.player(); if (R !== was) { T.foes.forEach(T.send); was = R; wave = 0; waveT = 4; if (!R || !c.game.wanted) hot = 0; } if (!R) return;
