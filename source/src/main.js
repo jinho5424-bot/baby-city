@@ -64,6 +64,7 @@ import { createCrowd } from './crowd.js';
 import * as MIX from './carmix.js';
 import { createFlow } from './flow.js';
 import { createBuses } from './citybus.js';
+import { createTrains } from './trains.js';
 import { createRescue } from './rescue.js';
 import { createWild } from './wild.js';
 import { createNames } from './names.js';
@@ -759,6 +760,7 @@ async function buildEverything() {
 	marks = DV.createMarks(scene, isMobile ? 300 : 900);
 	buildGrid(); continent = startContinent(); seoul = startSeoul(); if (seoul) halls = createHalls({ scene, world, M: world.materials, isMobile, addToGrid, removeFromGrid, player: () => player || { pos: new V3(9e3, 0, 0) }, night, npcs, camera, spawnCar: hallCar, inside: () => game.inside?.back, guard: (h, at) => ai?.squad.guard(h, at) });
 	if (halls) halls.stations = stations = createStations({ halls, S, game, toast, fmt, save, npcs, addToGrid, removeFromGrid, root: seoul.root, pressed, exitsNear, player: () => player, Human, isMobile, tone: sfxTone, real: useRealModels, snap: () => { camState.snap = true; }, still: () => { render(0); return renderer.domElement; }, settle: n => placeNPC(n, player.pos) });
+	if (seoul && halls) guarded('trains', () => { trains = createTrains({ scene, S, game, isMobile, player: () => player, camState, cars, toast, fmt, save, tone: sfxTone, pressed, night, Human, real: useRealModels, hurt: d => hurtPlayer(d), wreck: (c, vx, vz) => { c.vel.set(vx, vz); if (!c.wrecked) explodeCar(c); } }); });
 	gfx = createGunFx({ scene, camera, night, groundY, floorY, mobile: isMobile, sound: (key, p, vol) => snd.gun(key, p, vol) });
 	const _bl = { dir: new V3(), col: new THREE.Color(), amb: new THREE.Color(), night: 0 };
 	const airLight = () => { const n = night.value; _bl.night = n; _bl.dir.copy(sun.position).sub(sun.target.position).normalize(); _bl.col.copy(sun.color).multiplyScalar(clamp(sun.intensity / 3.2, 0, 1.25) * (1 - n * .9)); _bl.amb.setRGB(.62 - .575 * n, .64 - .57 * n, .68 - .56 * n); return _bl; };
@@ -1113,6 +1115,7 @@ const nodeXZ = (i, j) => new THREE.Vector2(RX[i], RZ[j]);
 // traffic lives in a ring round the player; whoever falls behind comes back in on another street
 const RING = 300;
 let buses = null; // the city buses in Seoul (citybus.js)
+let trains = null; // the high-speed trains (trains.js)
 function signalGreen(axis, ahead = 0) { // ahead: what it will show in so many seconds
 	const t = (game.time + ahead) % 26;
 	if (axis === 'x') return t < 11 ? 'g' : t < 13 ? 'y' : 'r';
@@ -2012,7 +2015,7 @@ function updatePlayerFoot(dt) {
 	}
 	if (pressed.has(' ') && p.swim && S.admin && S.devJet) { p.swim = p.onGround = false; p.pos.y += .4; p.vel.y = 6; } // the jetpack lifts out of the water
 	else if (pressed.has(' ') && p.swim) { const l = SW.ledge(p); if (l) { p.haul = { ...l, y0: p.pos.y, t: 0 }; waterFx.splash(p.pos.x, p.pos.z, .3); } }
-	else if (pressed.has(' ') && p.onGround && !ghost() && !(S.admin && (S.devJump || S.devJet)) && !(wade > .3) && !game.fight && !game.legHurtT && (p.climb = obstacle(p.pos, wish.lengthSq() > .01 ? Math.atan2(wish.x, wish.z) : p.yaw, Math.hypot(p.vel.x, p.vel.z)))) { p.climb.v = Math.hypot(p.vel.x, p.vel.z); tut.jumps++; }
+	else if (pressed.has(' ') && p.onGround && !ghost() && !trains?.on && !(S.admin && (S.devJump || S.devJet)) && !(wade > .3) && !game.fight && !game.legHurtT && (p.climb = obstacle(p.pos, wish.lengthSq() > .01 ? Math.atan2(wish.x, wish.z) : p.yaw, Math.hypot(p.vel.x, p.vel.z)))) { p.climb.v = Math.hypot(p.vel.x, p.vel.z); tut.jumps++; }
 	else if (pressed.has(' ') && p.onGround) { p.vel.y = (S.admin && S.devJump ? 16 : 5.2) * (1 - .5 * wade); p.onGround = false; tut.jumps++; }
 	if (!p.swim) { p.vel.y -= 16 * dt; dev.jet(p, dt); }
 	const prevY = p.pos.y;
@@ -2024,9 +2027,9 @@ function updatePlayerFoot(dt) {
 	ripples(p, dt, onSea && Math.hypot(p.vel.x, p.vel.z) > .3 ? .1 : wade);
 	if (p.pos.y <= floor) { p.pos.y = floor; p.vel.y = 0; p.onGround = true; }
 	else if (!swims && p.pos.y - floor > .3) p.onGround = false;
-	if (!ghost()) { if (!p.swim && !game.fight) bumpPeople(dt); p.collide(); collideRoof(p.pos, .32); }
+	if (!ghost() && !trains?.on) { if (!p.swim && !game.fight) bumpPeople(dt); p.collide(); collideRoof(p.pos, .32); } // in a train only its own walls count
 	// push from cars & get hit
-	if (!ghost()) for (const c of cars) {
+	if (!ghost() && !trains?.on) for (const c of cars) {
 		if (p.pos.y > c.pos.y + 2.6 || p.pos.y < c.pos.y - 1.8 || c.fly || Math.abs(p.pos.x - c.pos.x) > c.V.L || Math.abs(p.pos.z - c.pos.z) > c.V.L) continue; // up on a roof, or the car is in the air
 		{
 			const e = HB.edgeDist(HS.carPoly(c), p.pos.x, p.pos.z); if (e.d < .3 && p.pos.y > c.pos.y + .3 && p.pos.y >= c.pos.y + HS.carTop(c, p.pos.x - e.nx * Math.max(0, e.d + .02), p.pos.z - e.nz * Math.max(0, e.d + .02)) - .35) continue; // on the bonnet or the roof
@@ -3098,7 +3101,7 @@ function updateCamera(dt) {
 		if (chute) piv.y += 2.4; const fast = astra.flying ? astra.speed : 0, far = astra.flying ? 1.2 + Math.min(1.8, fast * .022) + Math.min(2.4, fast * .002) : 0; camState.far = lerp(camState.far || 0, far, 1 - Math.exp(-3 * dt));
 		const pivS = piv.clone().addScaledVector(right, shoulder);
 		const back = look.clone().negate();
-		const reach = dist + camState.far, d = game.seat?.on || ghost() ? reach + .25 : raySolids(pivS, back, reach);
+		const reach = dist + camState.far, d = trains?.on ? trains.ray(pivS, back, reach) : game.seat?.on || ghost() ? reach + .25 : raySolids(pivS, back, reach);
 		const want = pivS.clone().addScaledVector(back, Math.max(.4, Math.min(reach, d - .25))); if (fast > 15) camState.pos.addScaledVector(p.vel, dt * (astra?.pace() || 1) * (fast > 90 ? 1 - .15 * 90 / fast : .85)); // else it would trail behind
 		if (camState.snap && camState.pos.distanceTo(want) > 30) camState.pos.copy(want); // a long way off: no flight across the empty sea
 		camState.pos.lerp(want, 1 - Math.exp(-(camState.snap ? 100 : 25) * dt)); camState.snap = false;
@@ -3170,7 +3173,7 @@ function interactions(dt) {
 	} else if (pool.cab) prompt = pool.prompt();
 	else {
 		const c = nearestCar();
-		if (game.seat) { showPrompt(outings.prompt()); return; }
+		if (game.seat) { showPrompt(outings.prompt()); return; } if (trains?.on) { showPrompt(trains.prompt()); return; }
 		if (game.fair) { showPrompt(trips.prompt()); return; }
 		if (game.hiding) { prompt = updateHiding(dt); }
 		else if (p.pos.y > groundY(p.pos.x, p.pos.z) + 2.4) prompt = living.roofPrompt(); // on a roof: nothing on the street is in reach
@@ -5116,6 +5119,7 @@ function step(dt) {
 	ai.frame(dt);
 	for (const n of [...npcs]) { SE.level.y = n.pos.y; guarded('npc', () => updateNPC(n, dt)); } myLevel();
 	guarded('buses', () => (buses ||= createBuses({ scene, isMobile, cars, signalGreen, addToGrid, removeFromGrid, S, game, pressed, toast, fmt, save, night, off: () => outings.off(false) })).update(dt, player, !!game.inside || SP.inSpace(player.pos.x)));
+	guarded('trains', () => trains?.update(dt, !!game.inside || SP.inSpace(player.pos.x)));
 	guarded('flow', () => flow?.update(dt, night.value, !!game.inside || SP.inSpace(player.pos.x))); myLevel();
 	guarded('crowd', () => { // everybody walking about who is not drawn one by one: the simple figures of crowd.js
 		if (!crowd) return; crowdList.length = 0; const cp = camera.position, far = (isMobile ? 200 : 300) ** 2, off = !!game.inside || SP.inSpace(player.pos.x);
@@ -5151,7 +5155,7 @@ function step(dt) {
 		e.o.frequency.setTargetAtTime(rpm, ctx.currentTime, .05); e.o2.frequency.setTargetAtTime(rpm * .5, ctx.currentTime, .05);
 		e.f.frequency.setTargetAtTime(300 + (pc ? pc.throttle * 600 + sp * 20 : 0), ctx.currentTime, .05);
 		e.g.gain.setTargetAtTime(pc && !snd.has('car') ? .05 + Math.abs(pc.throttle) * .05 : 0, ctx.currentTime, .1);
-		const fl = craft?.sound() || astra.sound() || (game.seat?.on && game.seat.r.air ? { rpm: 70, cut: 420, gain: .07 } : null); if (fl && !snd.flying()) { e.o.frequency.setTargetAtTime(fl.rpm, ctx.currentTime, .08); e.o2.frequency.setTargetAtTime(fl.rpm * .5, ctx.currentTime, .08); e.f.frequency.setTargetAtTime(fl.cut, ctx.currentTime, .08); e.g.gain.setTargetAtTime(fl.gain, ctx.currentTime, .1); }
+		const fl = craft?.sound() || astra.sound() || (game.seat?.on && game.seat.r.air ? { rpm: 70, cut: 420, gain: .07 } : pc ? null : trains?.sound()); if (fl && !snd.flying()) { e.o.frequency.setTargetAtTime(fl.rpm, ctx.currentTime, .08); e.o2.frequency.setTargetAtTime(fl.rpm * .5, ctx.currentTime, .08); e.f.frequency.setTargetAtTime(fl.cut, ctx.currentTime, .08); e.g.gain.setTargetAtTime(fl.gain, ctx.currentTime, .1); }
 		const d = sirenCar ? sirenCar.pos.distanceTo(player.pos) : 999;
 		audio.siren.g.gain.setTargetAtTime(sirenCar && !snd.has('siren') ? clamp(1 - d / 120, 0, 1) * .06 : 0, ctx.currentTime, .1);
 		audio.siren.o.frequency.setTargetAtTime(Math.floor(game.time * 1.5) % 2 ? 960 : 720, ctx.currentTime, .02);
@@ -5844,4 +5848,4 @@ MO.init({ step: (h, x, z, yaw, side, v) => { if (!treads) return; if (h === play
 window.__game = { get concert() { return concert; }, createConcert, get campus() { return campus; }, get raids() { return raids; }, get schools() { return schools; }, get town() { return town; }, MN, seoulNow, solidsNear, get sky() { return [sky, stars]; }, puffs, seasons, get yearly() { return yearly; }, get army() { return army; }, get astra() { return astra; }, get shared() { return shared; }, headlights, headL, rescue, get gfx() { return gfx; }, get bullets() { return bullets; }, GP, weather, disasters, pool, DV, carSurface, setWeather, get biz() { return biz; }, HS, HB, occlusion, riders, boarding, bombs, dev, devCar, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, exitCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
 Object.defineProperty(window.__game, 'cullChunks', { get: () => cullChunks });
 window.__game.ultra = () => ultra;
-Object.defineProperty(window.__game, 'halls', { get: () => halls }); Object.defineProperty(window.__game, 'stations', { get: () => stations }); Object.defineProperty(window.__game, 'continent', { get: () => continent }); Object.defineProperty(window.__game, 'seoul', { get: () => seoul }); window.__game.SE = SE; window.__game.layStation = layStation; window.__game.lines = linesAt; window.__craftSpots = craftSpots; window.__life = () => life; window.__living = () => living; window.__fun = () => fun; window.__trips = () => trips;
+Object.defineProperty(window.__game, 'halls', { get: () => halls }); Object.defineProperty(window.__game, 'stations', { get: () => stations }); Object.defineProperty(window.__game, 'continent', { get: () => continent }); Object.defineProperty(window.__game, 'seoul', { get: () => seoul }); window.__game.SE = SE; Object.defineProperty(window.__game, 'trains', { get: () => trains }); window.__game.layStation = layStation; window.__game.lines = linesAt; window.__craftSpots = craftSpots; window.__life = () => life; window.__living = () => living; window.__fun = () => fun; window.__trips = () => trips;
