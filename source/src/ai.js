@@ -174,6 +174,7 @@ export function createAI(c) {
 	}
 	function walkSeoul(n, m, dt) {
 		if (n.hall) return walkHall(n, m, dt);
+		if (n.sw?.wait) { if (!(n.flee > 0)) { n.k = n.run = 0; twist(n, n.sw.yaw, dt, 3); return; } n.sw = null; } // waiting for the bus
 		let k = n.sw; if (!k || !k.w) { k = n.sw = onto(n); if (!k) { n.k = 0; return; } }
 		const fleeing = n.flee > 0; let sp = n.speed * (n.legHits ? .45 : 1) * (game.time < (m.hurry || 0) ? 2.4 : 1);
 		const q = SE.along(k.w, k.t), qx = q.x, qz = q.z, dx = q.dx * k.d, dz = q.dz * k.d;

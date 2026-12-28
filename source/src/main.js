@@ -159,7 +159,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.4.0 「진짜 버스」';
+const GAME_VERSION = 'v4.5.0 「버스 타고 서울」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -1211,6 +1211,7 @@ function placeNPC(n, near) {
 	if (n.bike) riders.release(n);
 	const S0 = near || player?.pos, inS = !!S0 && SE.inSeoul(S0.x, S0.z); let q0 = null; n.hall = null; n.hw = null;
 	if (inS && halls) { const h = SE.hallAt(S0.x, S0.z, 45), full = h && npcs.reduce((a, o) => a + (o.hall?.h === h && !o.dead ? 1 : 0), 0), cap = Math.min(h?.cap || 99, isMobile ? 16 : 46); if (h && !h.open && full < cap && rand() < (halls.now === h ? .8 : .4)) for (let t = 0; t < 12; t++) { const q = halls.nav.random(h); if (!q) break; if (player && halls.now && Math.hypot(q.x - player.pos.x, q.z - player.pos.z) < 26 && Math.abs(q.y - player.pos.y) < 3 && t < 10) continue; q0 = { ...q, sw: null, h }; break; } }
+	if (inS && !q0 && rand() < .22) { const q = SE.waiting(S0.x, S0.z, near ? 35 : 20, near ? 150 : 210, rand); if (q && !npcs.some(o => o !== n && Math.hypot(o.pos.x - q.x, o.pos.z - q.z) < .7)) q0 = { ...q, sw: { wait: true, yaw: q.yaw } }; }
 	if (inS && !q0) for (let t = 0; t < 30 && !q0; t++) { const q = SE.pavement(S0.x + (rand() - .5) * 200, S0.z + (rand() - .5) * 200, 60, rand); if (!q) continue; const w = SE.rightWay(q.e), a = SE.along(w, q.t), o = SE.walkOff(q.e) * q.s, x = a.x - a.dz * o, z = a.z + a.dx * o, d = Math.hypot(x - S0.x, z - S0.z); if (t < 24 && (d > (near ? 150 : 210) || near && d < 35) || !walkable(x, z)) continue; q0 = { x, z, y: SE.groundAt(x, z, a.y), sw: { e: q.e, w, s: q.s, t: q.t, d: rand() < .5 ? 1 : -1 } }; }
 	if (inS && !q0) { const f = footNear(S0.x + 60, S0.z); q0 = { x: f.x, y: f.y, z: f.z, sw: null }; }
 	for (let t = 0; t < 30; t++) {
@@ -3083,6 +3084,7 @@ function interactions(dt) {
 		else if (p.pos.y > groundY(p.pos.x, p.pos.z) + 2.4) prompt = living.roofPrompt(); // on a roof: nothing on the street is in reach
 		else if (game.wanted && hideSpots().some(hs => near(hs, 4))) { prompt = '<kbd>F</kbd> 은신처에 숨기 (경찰 눈을 피해 수배 빨리 풀기)'; if (pressed.has('f')) { if (cars.some(k => k.police && k.pos.distanceTo(player.pos) < 25) || (game.heli && game.heli.pos.distanceTo(player.pos) < 60)) toast('경찰이 너무 가까워요'); else { game.hiding = true; toast('은신처에 숨었습니다'); } } }
 		else if (!modes.live && (cp = biz.prompt(near))) prompt = cp;
+		else if (!modes.live && (cp = buses?.prompt(p))) prompt = cp;
 		else if (near(world.pois.dealer)) { prompt = '<kbd>F</kbd> HARBOR MOTORS · 차량 구매'; if (pressed.has('f')) openShop('cars'); }
 		else if (near(world.pois.gunshop)) { prompt = '<kbd>F</kbd> 총포사 · 무기·탄약·파츠'; if (pressed.has('f')) openShop('guns'); }
 		else if (near(world.pois.work)) { prompt = game.heist ? '불법 의뢰를 먼저 끝내세요' : game.job ? '배달 중 · 주황색 표시로 이동' : '<kbd>F</kbd> 배달 일 받기'; if (pressed.has('f') && !game.job && !game.heist) startJob(); }
@@ -4989,7 +4991,7 @@ function step(dt) {
 	camera.getWorldDirection(camFwd);
 	ai.frame(dt);
 	for (const n of [...npcs]) { SE.level.y = n.pos.y; guarded('npc', () => updateNPC(n, dt)); } myLevel();
-	guarded('buses', () => (buses ||= createBuses({ scene, isMobile, cars, signalGreen, addToGrid, removeFromGrid })).update(dt, player, !!game.inside || SP.inSpace(player.pos.x)));
+	guarded('buses', () => (buses ||= createBuses({ scene, isMobile, cars, signalGreen, addToGrid, removeFromGrid, S, game, pressed, toast, fmt, save, off: () => outings.off(false) })).update(dt, player, !!game.inside || SP.inSpace(player.pos.x)));
 	guarded('flow', () => flow?.update(dt, night.value, !!game.inside || SP.inSpace(player.pos.x))); myLevel();
 	guarded('crowd', () => { // everybody walking about who is not drawn one by one: the simple figures of crowd.js
 		if (!crowd) return; crowdList.length = 0; const cp = camera.position, far = (isMobile ? 200 : 300) ** 2, off = !!game.inside || SP.inSpace(player.pos.x);
