@@ -1,6 +1,7 @@
 // Picture-neutral speedups for lighting and post processing: everything here gives the same picture as the stock
 // three.js path, it just stops computing things twice or computing things nobody sees.
 import * as THREE from 'three';
+import { RUSH, RUSH_UNIFORMS } from './speedfx.js';
 import { GTAOShader } from 'three/examples/jsm/shaders/GTAOShader.js';
 
 const swap = (s, from, to, n = 1) => {
@@ -119,10 +120,10 @@ export function fastAO(gtao, scale) {
 
 // ---------------------------------------------------------------- tone mapping and colour grade in one pass
 // Replaces OutputPass + the grade pass (one full-size picture less to write and read back).
-export function finalGrade() {
+export function finalGrade(light) { // light: phones and low quality take fewer samples
 	return new THREE.RawShaderMaterial({
 		name: 'FinalGrade', depthTest: false, depthWrite: false,
-		uniforms: { tDiffuse: { value: null }, toneMappingExposure: { value: 1 }, time: { value: 0 }, vig: { value: .32 }, hurt: { value: 0 } },
+		uniforms: { tDiffuse: { value: null }, toneMappingExposure: { value: 1 }, time: { value: 0 }, vig: { value: .32 }, hurt: { value: 0 }, ...RUSH_UNIFORMS() },
 		vertexShader: `precision highp float; uniform mat4 modelViewMatrix, projectionMatrix; attribute vec3 position; attribute vec2 uv; varying vec2 vUv;
 	void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
 		fragmentShader: `precision highp float; uniform sampler2D tDiffuse; uniform float time, vig, hurt; varying vec2 vUv;
@@ -130,10 +131,12 @@ export function finalGrade() {
 	#include <colorspace_pars_fragment>
 	float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 	vec3 tone(vec2 uv){ return sRGBTransferOETF(vec4(ACESFilmicToneMapping(texture2D(tDiffuse, uv).rgb), 1.)).rgb; }
+${RUSH(light ? 7 : 14)}
 	void main(){
 		vec2 d = vUv-.5;
 		float ca = .0018*length(d)*2.;
 		vec3 c = vec3(tone(vUv - d*ca).r, tone(vUv).g, tone(vUv + d*ca).b);
+		c = filmed(rushed(c, vUv));
 		c *= 1. - vig*dot(d,d)*2.2;
 		c += (h(vUv*1000.+time)-.5)*.018;
 		float g = dot(c, vec3(.299,.587,.114));
