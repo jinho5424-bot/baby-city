@@ -275,6 +275,8 @@ body.touch .stats.calm :is(#stars,#wantedText){display:none}body.touch:has(:is(#
 body.touch .stats{transform:scale(.62);transform-origin:top right;right:calc(8px + var(--sar));top:calc(8px + var(--sat));max-width:270px}
 /* a phone held sideways: map, buttons and status side by side at the top, frame rate under the map, chat at the bottom between the controls */
 body.touch:not(.pui) #pad .top{left:calc(138px + var(--sal));right:calc(184px + var(--sar));gap:6px}body.touch:not(.pui) #pad .top button:not(#admBtn){flex:0 1 58px;min-width:0}
+/* the flying suit on and off: at the right end of the top row, held upright in a row of its own under it */
+#pad .top #suitBtn{position:absolute;right:0;top:0;width:72px;color:#e6dcff;border-color:#b79cff90;white-space:nowrap}#pad .top #suitBtn.lit{background:rgba(154,92,255,.62)}body.touch:not(.pui) #pad:not(.driving) .top:has(#suitBtn:not([hidden])){padding-right:78px}body.pui #pad .top #suitBtn{top:46px;width:72px}
 body.touch:not(.pui) #chatLog{top:auto;bottom:calc(42px + var(--sab));max-width:min(330px,calc(100 * var(--vw) - 480px));font-size:12px}body.touch:not(.pui) #chatLog div:nth-last-child(n+4){display:none}
 body.touch:not(.pui) .toast{top:calc(82px + var(--sat));max-width:50%;padding:7px 16px;font-size:14px}
 body.touch:not(.pui) #fps{right:auto;left:calc(12px + var(--sal));bottom:auto;top:calc(134px + var(--sat));text-align:left}
@@ -325,7 +327,7 @@ body.touch #shop:has(.fit) .panel{padding:14px 18px}body.touch #shop:has(.fit) #
 .fitS{display:grid;grid-template-columns:86px 1fr;align-items:center;gap:10px;min-height:42px;font-size:13px}.fitS input{width:100%;height:28px;accent-color:#ecd79b}
 .btyCard{display:flex;gap:12px;align-items:center;margin:4px 0 10px}.btyCard img{width:96px;height:118px;object-fit:cover;border-radius:10px;background:#0006;border:2px solid #e7ca79}.btyCard b{display:block;font-size:24px;color:#ecd79b}.btyCard small{display:block;font-size:12px;line-height:1.55;color:#d5dccd}
 .btyMap{width:100%;border-radius:12px;display:block;margin-bottom:8px}
-#pad.editing button[hidden]:not(#admBtn):not(.sk){display:block!important}
+#pad.editing button[hidden]:not(#admBtn):not(.sk):not(.none){display:block!important}
 #pad.editing:not(.driving) .drive,#pad.editing.driving .foot:not(#stick),#pad.editing.driving:not(.flying) #stick{display:none!important}
 #pad.editing #stick,#pad.editing #steer,#pad.editing #gears,#pad.editing button{outline:2px dashed #ffffff80;outline-offset:2px}
 #pad.editing #gears button{outline:0}
@@ -408,7 +410,7 @@ body.touch #shop:has(.fit) .panel{padding:14px 18px}body.touch #shop:has(.fit) #
 	<button data-key="c" id="wheelieBtn" class="drive" hidden>윌리</button>
 	<div id="arrows" class="drive"><button data-key="a" aria-label="왼쪽">◀</button><button data-key="d" aria-label="오른쪽">▶</button></div>
 	<div id="steer" class="drive"><div id="wheel"><svg viewBox="-60 -60 120 120" width="100%" height="100%"><circle r="52" fill="none" stroke="#e8e2c8" stroke-opacity=".85" stroke-width="10"/><circle r="52" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="2"/><path d="M-50 4 L-14 10 L0 34 L14 10 L50 4" fill="none" stroke="#e8e2c8" stroke-opacity=".8" stroke-width="9" stroke-linejoin="round"/><circle r="13" fill="#1b2421" stroke="#e8e2c8" stroke-opacity=".8" stroke-width="3"/><rect x="-4" y="-60" width="8" height="14" rx="3" fill="#e7ca79"/></svg></div></div>
-	<div class="top"><button data-key="v">시점</button><button data-key="t">폰<i id="phNew" hidden></i></button><button data-key="escape">메뉴</button><button id="admBtn" hidden>👑 관리자</button></div>
+	<div class="top"><button data-key="v">시점</button><button data-key="t">폰<i id="phNew" hidden></i></button><button data-key="escape">메뉴</button><button id="admBtn" hidden>👑 관리자</button><button data-key="u" id="suitBtn" class="foot none" hidden>⚡ 변신</button></div>
 	<button data-key="r" id="actBtn" class="act" hidden>정비소</button>
 	<div class="right">
 		<button data-key="tab">무기</button><button data-key="r" class="foot">장전</button><button data-key="aim" id="aimBtn" class="foot">조준</button>
