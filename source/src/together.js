@@ -12,7 +12,7 @@ import { near, foot } from './hoods.js';
 import { dayOf } from './daily.js';
 
 export const VAULT = 600000, WIN = 50000, DRAW = 30000, LOSS = 15000, GOALS = 3, FULL = 3; // for each player; points to win; matches a day at the full prize
-const RING = 9, BEAT = 1, SEND = .5, GONE = 8, HOLD = 10, KEEP = 60, MATCH = 300, LONG = 900, MOST = 8; // seconds: both locks held, one match, one robbery
+const RING = 9, BEAT = 1, SEND = .5, GONE = 8, HOLD = 10, LOCK = 5, KEEP = 60, MATCH = 300, LONG = 900, MOST = 8; // seconds: both locks held (metres round a lock: passers-by push one about), one match, one robbery
 const uid = () => Math.random().toString(36).slice(2, 10), num = (v, a, b) => Number.isFinite(+v) ? Math.max(a, Math.min(b, +v)) : a, text = (v, n) => String(v ?? '').replace(/[<>&"'`]/g, '').slice(0, n);
 const TEAM = [['빨강', '#ff5a4a', 0xff4a3a], ['파랑', '#5aa0ff', 0x3a8aff]];
 
@@ -69,7 +69,7 @@ export function createTogether(c) {
 		G.t -= dt; G.im = Math.max(0, G.im - dt); const was = G.ph + G.by + G.sc, own = L.find(p => p.id === G.by);
 		if (G.k === 'vault') {
 			if (G.ph !== 'done' && G.who.length < 2) end(-1); else if (G.ph !== 'done' && G.t < 0) end(-1);
-			else if (G.ph === 'lock') { const n = W.locks.filter(q => L.some(p => !p.car && !p.off && close(p, q, 3.2))).length; G.on = n; G.p = num(G.p + (n === 2 ? dt / HOLD : n ? 0 : -dt / 30), 0, 1); if (G.p >= 1) { G.ph = 'gold'; G.x = W.x; G.z = W.z; } }
+			else if (G.ph === 'lock') { const n = W.locks.filter(q => L.some(p => !p.car && !p.off && close(p, q, LOCK))).length; G.on = n; G.p = num(G.p + (n === 2 ? dt / HOLD : n ? 0 : -dt / 30), 0, 1); if (G.p >= 1) { G.ph = 'gold'; G.x = W.x; G.z = W.z; } }
 			else if (G.ph === 'gold') { carry(L, own); if (own && close(own, { x: G.to[0], z: G.to[1] }, 14) && !own.cops && L.filter(p => close(p, { x: G.to[0], z: G.to[1] }, 30)).length > 1) end(1); }
 		} else {
 			if (G.ph === 'go' && G.t < 0) { G.ph = 'play'; G.t = MATCH; G.im = 0; }
@@ -86,7 +86,7 @@ export function createTogether(c) {
 		if (G.im) return; let b = null, bd = 1e9; for (const p of L) { const d = Math.hypot(p.x - G.x, p.z - G.z); if (!p.dead && !p.off && d < (p.car ? 5 : 2.6) && d < bd) { b = p; bd = d; } } if (b) { G.by = b.id; G.im = 2.5; }
 	}
 	function end(r) { G.ph = 'done'; G.end = r; G.t = 0; }
-	let last = '', alarm = ''; // the robbery whose alarm has rung: quiet until the locks are half open
+	let last = '', alarm = ''; // the robbery whose alarm has rung; the police only come when the vault opens, nobody can defend himself while holding a lock
 
 	// ---------------------------------------------------------------- what one sees
 	let bag = null, posts = []; const mk = {};
@@ -120,14 +120,14 @@ export function createTogether(c) {
 		if (G) {
 			if ((beatT -= dt) < 0) { beatT = BEAT; const q = mine(); online.emit({ t: 'tgme', c: q.cops ? 1 : 0, o: q.off ? 1 : 0 }); }
 			if (host()) decide(dt); else { G.t -= dt; if (performance.now() - G.heard > GONE * 1000) { if (G.ph === 'done') { last = G.id; G = null; hide(); return; } const ids = online.remotes().map(r => r.id), rest = G.who.map(w => w[0]).filter(i => i !== G.host && (i === me() || ids.includes(i))).sort(); if (rest[0] === me()) { const old = G.host; G.host = me(); out(old); c.chat('🤝 진행하던 사람이 나가서 이어받았어요'); } else if (performance.now() - G.heard > GONE * 3000) { stop('연결이 끊겨서 끝났어요'); return; } } else if (G.ph === 'done' && G.t < -5) { last = G.id; G = null; hide(); return; } }
-			if (G?.ph === 'lock' && G.p >= .5 && alarm !== G.id) { alarm = G.id; c.crime(Math.max(0, 2 - game.wanted)); c.toast('🚨 경보가 울렸어요! 조금만 더 버티세요!'); c.sfx(520); }
+			if (G?.ph === 'lock' && G.p >= .5 && alarm !== G.id) { alarm = G.id; c.toast('🚨 경보가 울렸어요! 금고가 열리면 경찰이 몰려와요!'); c.sfx(520); }
 			if (G) news();
 		}
 		draw();
 	}
 	function line() {
 		if (!G) return ''; const t = Math.max(0, Math.ceil(G.t)), clock = `${t / 60 | 0}:${String(t % 60).padStart(2, '0')}`;
-		if (G.k === 'vault') { if (G.ph === 'lock') { const W = where().vault.locks, L = people().filter(p => member(p.id)), on = W.map(q => L.some(p => !p.dead && !p.car && Math.hypot(p.x - q.x, p.z - q.z) < 3.2)); return `🏦 자물쇠 ${on.map(v => v ? '🟢' : '⚪').join('')} ${Math.round(G.p * 100)}% · 두 곳을 동시에 붙잡으세요 · ${clock}`; } if (G.ph === 'gold') { const d = Math.hypot(at().x - G.to[0], at().z - G.to[1]); return !G.by ? `🏦 금괴 가방을 주우세요 · ${clock}` : d < 30 ? c.copsNear(KEEP) ? '🚨 추격을 떼어내야 끝나요' : '🏦 두 명이 모이면 끝나요' : `🏦 ${G.by === me() ? '가방을 옮기는 중' : `${nameOf(G.by)}님을 지키는 중`} · ${(d / 1000).toFixed(1)}km · ${clock}`; } return ''; }
+		if (G.k === 'vault') { if (G.ph === 'lock') { const W = where().vault.locks, L = people().filter(p => member(p.id)), on = W.map(q => L.some(p => !p.dead && !p.car && Math.hypot(p.x - q.x, p.z - q.z) < LOCK)); return `🏦 자물쇠 ${on.map(v => v ? '🟢' : '⚪').join('')} ${Math.round(G.p * 100)}% · 두 곳을 동시에 붙잡으세요 · ${clock}`; } if (G.ph === 'gold') { const d = Math.hypot(at().x - G.to[0], at().z - G.to[1]); return !G.by ? `🏦 금괴 가방을 주우세요 · ${clock}` : d < 30 ? c.copsNear(KEEP) ? '🚨 추격을 떼어내야 끝나요' : '🏦 두 명이 모이면 끝나요' : `🏦 ${G.by === me() ? '가방을 옮기는 중' : `${nameOf(G.by)}님을 지키는 중`} · ${(d / 1000).toFixed(1)}km · ${clock}`; } return ''; }
 		if (G.ph === 'go') return `💼 ${TEAM[G.mine][0]} 팀 · ${Math.max(1, t)}`; if (G.ph !== 'play') return ''; return `💼 ${TEAM[0][0]} ${G.sc[0]} : ${G.sc[1]} ${TEAM[1][0]} · ${clock} · ${G.by === me() ? `우리 기지(${TEAM[G.mine][0]})로!` : G.by ? team(G.by) === G.mine ? `${nameOf(G.by)}님을 지켜요` : `${nameOf(G.by)}님에게서 뺏어요` : '가방을 잡으세요'}`;
 	}
 	return {
