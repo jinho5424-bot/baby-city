@@ -1,6 +1,9 @@
 // Cars that fly (VEHICLES with sky: true): cold-gas thrusters lift them, their wheels hold on to walls, roofs and ceilings, and in the air
 // they turn so that they always come down on their wheels. The road itself stays with drive.js; this file takes over once a car leaves it.
 //
+// The driver decides what the car may do (kept in the saved game): S.skyFly, off by default: the thrusters carry it, else the space bar is a jump
+// and it comes down again; S.skyStick, on by default: its wheels hold on to walls, else a wall is a wall. Roofs hold it either way.
+//
 // c.sky.mode: 'road' (drive.js drives), 'air' or 'wall' (any surface of a building, roofs too).
 // In the air and on walls the car's attitude is a quaternion, s.q (where it should point, without tricks) and s.out (what is drawn).
 import * as THREE from 'three';
@@ -10,7 +13,8 @@ import { boxPoly, prism, edgeDist } from './hitbox.js';
 
 const V3 = THREE.Vector3, Q4 = THREE.Quaternion, Y = new V3(0, 1, 0), rand = Math.random;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = t => t * t * (3 - 2 * t), damp = (k, dt) => 1 - Math.exp(-k * dt);
-const TOP = 500, RISE = 30, RISE_N = 52, DROP = 42, SINK = 9, KICK = 14; // m, m/s
+const TOP = 500, RISE = 30, RISE_N = 52, DROP = 42, SINK = 9, KICK = 14, JUMP = 9.5, G = 9.81; // m, m/s
+export const FLY_KEY = 'i', STICK_KEY = 'o';
 const BIG = 3.5, TALL = 2.2; // smaller things than this are no wall to drive on
 
 // ---------------------------------------------------------------- where a ray meets a building, with the way the wall faces
@@ -57,17 +61,26 @@ export function remotePose(o, car, p, dt) {
 	q.slerp(on ? _r.fromArray(p).normalize() : o.quaternion, damp(on ? 14 : 8, dt)); car.jetD = (car.jetD || 0) + ((on ? .55 : 0) - (car.jetD || 0)) * damp(8, dt); if (on || q.angleTo(o.quaternion) > .02) o.quaternion.copy(q);
 }
 
-// c: { S, game, keys, pressed, camera, player(), touch(), floorAt(x, z, y), groundY, offshore(x, z, y), WATER_Y, raySolids, spark, tone, noise, thud, shake, toast }
+// c: { S, game, keys, pressed, camera, player(), touch(), floorAt(x, z, y), groundY, offshore(x, z, y), WATER_Y, raySolids, spark, tone, noise, thud, shake, crash(car, speed, at, dir), save, toast }
 export function createSkyCar(c) {
 	const { keys, pressed, camera } = c;
 	const stateOf = q => q.sky ||= { mode: 'road', q: new Q4(), out: new Q4(), v: new V3(), n: Y.clone(), fwd: new V3(), off: new V3(), u: 0, w: 0, mix: 0, spin: null, grace: 0, last: null, flips: 0, cu: Y.clone(), t: 0 };
 	const mine = q => q === c.player().car, driven = q => mine(q) && !q.ap && !q.taxi && !q.racing && !(q.fuel <= 0) && !q.wrecked;
+	const flies = () => c.S.skyFly === true, sticks = () => c.S.skyStick !== false, key = (k, b) => c.touch() ? b + ' 버튼' : k;
 	const say = (id, text) => { const H = c.S.skyHints ||= {}; if (H[id]) return; H[id] = 1; c.toast(text); };
 
 	const grounded = q => { q.aloft = false; if (q.lift) q.lift.vy = q.lift.t = 0; q.tilt = 0; }; // the leaps of leap.js are over
+	function toggles(q, s) { // the two switches
+		const F = pressed.has(FLY_KEY), W = pressed.has(STICK_KEY); if (!F && !W) return;
+		if (F) { const on = c.S.skyFly = !flies(); c.toast(on ? `🪽 날기 켬 · ${key('SPACE', '비행')} 꾹: 상승` : s.mode === 'air' ? '🪽 날기 끔 · 땅으로 내려가요' : `🪽 날기 끔 · ${key('SPACE', '점프')}: 점프`); if (on && s.mode === 'air') { s.push = .5; s.v.y = Math.max(s.v.y, -12); } if (!on && s.mode === 'air') s.v.y = Math.min(s.v.y, 5); }
+		if (W) { const on = c.S.skyStick = !sticks(); c.toast(on ? '🧲 벽 붙기 켬 · 벽으로 가면 바퀴가 붙어요' : '🧲 벽 붙기 끔 · 벽에 붙지 않아요'); }
+		c.tone((F ? flies() : sticks()) ? 880 : 440, .09, 'triangle', .1); c.save?.();
+	}
 	function takeOff(q, s, up) { // off the road
+		s.push = flies() ? 0 : .5; if (s.push && up >= JUMP) up += clamp(q.lift?.vy || 0, 0, 5); // a jump up a hill starts with the climb
 		s.mode = 'air'; s.v.set(q.vel.x, Math.max(up, q.aloft ? q.lift.vy : 0), q.vel.y); grounded(q); s.q.copy(q.obj.quaternion); s.out.copy(s.q); s.cu.copy(Y); s.n.copy(Y); s.off.set(0, 0, 0); s.w = 0; s.grace = .3; s.last = null; s.flips = 0; s.t = 0; s.flair = false; s.mix = 0; s.spin = null;
 		c.tone(180, .35, 'sawtooth', .04); c.noise(.16, 'bandpass', 900, .7, .5);
+		if (!flies()) return;
 		say('air', c.touch() ? '비행 버튼 꾹: 상승 · 하강 버튼: 내려가기 · 회전 버튼: 공중제비 · 벽으로 날아가면 바퀴부터 붙어요' : 'SPACE 꾹: 상승 · X: 하강 · C: 공중제비 · SHIFT: 추진 · 벽으로 날아가면 바퀴부터 붙어요');
 	}
 	function trick(q, s) { // a somersault, or a roll to the side one steers to
@@ -89,7 +102,7 @@ export function createSkyCar(c) {
 		if (Math.abs(h.n.y) < .5) say('wall', c.touch() ? '벽에 붙었어요 · 엑셀로 벽을 달리고, 비행 버튼으로 박차고 날아요' : '벽에 붙었어요 · W로 벽을 달리고, SPACE로 박차고 날아요');
 	}
 	function kick(q, s, flip) { // off the wall again
-		const v = s.fwd.clone().multiplyScalar(s.u * .85).addScaledVector(s.n, KICK); v.y += s.n.y > .5 ? 0 : 6;
+		const roof = s.n.y > .5, v = s.fwd.clone().multiplyScalar(s.u * (roof ? 1 : .85)).addScaledVector(s.n, roof && !flies() ? JUMP : KICK); s.push = .5; v.y += s.n.y > .5 ? 0 : 6;
 		s.v.copy(v); s.mode = 'air'; s.grace = .5; s.t = 0; s.flair = false; const h = Math.hypot(v.x, v.z); if (h > 2) q.a = Math.atan2(v.x, v.z); s.w = 0;
 		c.noise(.2, 'bandpass', 800, .7, .45); c.tone(150, .25, 'sawtooth', .04); if (flip) trick(q, s);
 	}
@@ -100,22 +113,24 @@ export function createSkyCar(c) {
 	// before Car.update moves it on the road. True: this file has moved it
 	function step(q, dt) {
 		const s = stateOf(q); if (dt <= 0) return s.mode !== 'road';
+		if (mine(q) && !q.taxi && !q.wrecked && !c.game.inside) toggles(q, s);
 		if (q.wrecked) { if (s.mode !== 'road') { s.mode = 'road'; q.air = false; } return false; }
 		s.grace -= dt; s.t += dt; s.mix = Math.max(0, s.mix - dt * 2.6); s.off.multiplyScalar(1 - damp(11, dt));
 		const go = driven(q), up = go && keys.has(' '), flip = go && pressed.has('c'), tap = go && pressed.has(' ');
 		if (s.mode === 'road') {
 			if (q.jetD || q.jetB) { jets(q, s, dt); if (q.jetD + q.jetB < .02) q.jetD = q.jetB = 0; }
 			if (!go || c.game.inside) return false;
-			if (tap || flip) { takeOff(q, s, 8); if (flip) trick(q, s); return true; }
+			if (!q.ap) say('modes', `${key('SPACE', '점프')}: 점프 · ${key('I', '날기')}: 날기 켜기·끄기 · ${key('O', '벽')}: 벽 붙기 켜기·끄기`);
+			if ((tap || flip) && (flies() || !q.aloft)) { takeOff(q, s, flies() ? 8 : JUMP); if (flip) trick(q, s); return true; }
 			if (c.offshore(q.pos.x, q.pos.z, q.pos.y) >= -6 && c.groundY(q.pos.x, q.pos.z) <= .01) { takeOff(q, s, 4); say('sea', '물 위에서는 저절로 떠서 날아요'); return true; }
-			const v = q.vel.length(); if (v > 9 && !q.brakeIn && q.gear === 'D') { // straight at a wall: up it goes
+			const v = q.vel.length(); if (sticks() && v > 9 && !q.brakeIn && q.gear === 'D') { // straight at a wall: up it goes
 				const d = new V3(q.vel.x / v, 0, q.vel.y / v), h = cast(q.pos.clone().setY(q.pos.y + 1.6), d, q.V.L / 2 + .6 + v * dt * 2.5);
 				if (h && Math.abs(h.n.y) < .3 && h.n.dot(d) < -.55 && cast(q.pos.clone().setY(q.pos.y + 4), d, h.t + 1)) { s.q.copy(q.obj.quaternion); s.out.copy(s.q); s.cu.copy(Y); grounded(q); h.p.y -= .4; q.air = true; attach(q, s, h, d, v, v * .3); finish(q, s, dt); return true; }
 			}
 			return false;
 		}
 		q.air = true; q.real = false; q.roll = q.pitch = q.tilt = 0; if (q.sus) q.sus.y = q.sus.p = q.sus.r = q.sus.vy = 0; q.drift = 0; q.slip = 0; q.skid = q.gearN = q.rough = undefined; q.slideNow = q.spinNow = 0;
-		if (s.mode === 'wall') onWall(q, s, dt, go, tap, flip); else inAir(q, s, dt, go, up, flip);
+		if (s.mode === 'wall') onWall(q, s, dt, go, tap, flip); else inAir(q, s, dt, go, up, flip, tap);
 		finish(q, s, dt); return true;
 	}
 	function finish(q, s, dt) { // what the rest of the game wants to know about a car
@@ -124,28 +139,45 @@ export function createSkyCar(c) {
 		q.steerA += (q.steer * .4 - q.steerA) * damp(10, dt); jets(q, s, dt); q.sync(dt);
 	}
 
-	function inAir(q, s, dt, go, up, flip) {
-		if (flip) trick(q, s);
+	// a wall it may not hold on to: the nose stops there, and what was left of the speed goes into the metal
+	function bump(q, s, f, dt) {
+		const len = s.v.length(), L = q.V.L / 2 + .15, from = q.pos.clone().addScaledVector(Y, .7), way = s.v.dot(f) < 0 ? f.clone().negate() : f;
+		for (const d of len > 1 ? [s.v.clone().divideScalar(len), way] : [way]) {
+			const R = 1 + (L - 1) * Math.hypot(d.x, d.z), h = cast(from, d, R + len * dt * 1.2); if (!h || h.n.y > .7) continue; const into = -s.v.dot(h.n), gap = h.t - R;
+			if (gap < 0) q.pos.addScaledVector(h.n, Math.min(1.5, gap * h.n.dot(d))); if (into <= 0) continue; // out of the wall, along the way it faces
+			s.v.addScaledVector(h.n, into * 1.2); s.spin = null; if (into > 4) c.crash(q, Math.min(into, 14), { x: h.p.x, z: h.p.z }, { x: h.n.x, z: h.n.z }); return;
+		}
+	}
+	function inAir(q, s, dt, go, up, flip, tap) {
+		if (flip) trick(q, s); s.push = Math.max(0, (s.push || 0) - dt); s.soft = false;
 		const gas = go && q.gear === 'D' ? q.throttle : 0, back = go && q.gear === 'R' ? q.throttle : 0, brk = go ? q.brakeIn || 0 : 0, down = go && keys.has('x'), nos = go && q.nosOn;
 		// the wheel turns the nose, and the thrusters take the speed along
 		const flat = Math.hypot(s.v.x, s.v.z); s.w += ((go ? q.steer : 0) * 2.5 / (1 + flat / 75) - s.w) * damp(7, dt);
-		const da = -s.w * dt; q.a += da; s.v.applyAxisAngle(Y, da);
+		const over = c.offshore(q.pos.x, q.pos.z, q.pos.y) >= -6 && c.groundY(q.pos.x, q.pos.z) <= .01, fall = go && !flies(), skim = fall && over && q.pos.y < c.WATER_Y + 1.6; // skim: it does not sink, even with flying switched off
+		s.skim = skim; const da = -s.w * dt; q.a += da; s.v.applyAxisAngle(Y, da);
 		const f = heading(q.a), r = new V3(-f.z, 0, f.x); let u = s.v.dot(f), side = s.v.dot(r), vy = s.v.y;
 		const top = q.V.speed * (nos ? 1.3 : 1), pull = q.V.acc * (nos ? 1.8 : 1);
-		if (gas > 0) u = u < top ? Math.min(top, u + pull * gas * (1 - .6 * Math.max(0, u) / top) * dt) : Math.max(top, u - 25 * dt); else if (back > 0) u = Math.max(-14, u - 22 * dt); else if (!brk) u *= Math.exp(-.3 * dt);
-		if (brk) u -= Math.sign(u) * Math.min(Math.abs(u), 65 * brk * dt);
+		if (fall && !skim) { if (nos && u < top) u += pull * .5 * dt; } else if (gas > 0) u = u < top ? Math.min(top, u + pull * gas * (1 - .6 * Math.max(0, u) / top) * dt) : Math.max(top, u - 25 * dt); else if (back > 0) u = Math.max(-14, u - 22 * dt); else if (!brk) u *= Math.exp(-.3 * dt);
+		if (brk && (!fall || skim)) u -= Math.sign(u) * Math.min(Math.abs(u), 65 * brk * dt);
 		side *= Math.exp(-2.4 * dt);
-		const over = c.offshore(q.pos.x, q.pos.z, q.pos.y) >= -6 && c.groundY(q.pos.x, q.pos.z) <= .01, cruise = gas > 0 || u > 20 && !brk;
-		const want = !go ? -34 : up ? q.pos.y > TOP ? 0 : nos ? RISE_N : RISE : down ? -DROP : cruise ? 0 : brk ? -16 : -SINK; if (s.grace <= 0 || up) vy += (want - vy) * damp(up ? 3.2 : go ? 2.4 : .9, dt); else vy -= 9 * dt;
+		const cruise = gas > 0 || u > 20 && !brk;
+		const want = !go ? -34 : up ? q.pos.y > TOP ? 0 : nos ? RISE_N : RISE : down ? -DROP : cruise ? 0 : brk ? -16 : -SINK;
+		if (skim) { if (tap) { vy = JUMP; s.push = .5; } else vy -= G * dt; }
+		else if (fall) { // it comes down like any other car, but the thrusters catch it above the ground
+			vy = Math.max(-70, vy - G * dt); const h = q.pos.y - (over ? c.WATER_Y + .7 : c.floorAt(q.pos.x, q.pos.z, q.pos.y));
+			if (vy < -11 && h < (vy * vy - 121) / 90 + 1.5) { vy = Math.min(-11, vy + 55 * dt); s.soft = true; }
+		} else if (s.grace <= 0 || up) vy += (want - vy) * damp(up ? 3.2 : go ? 2.4 : .9, dt); else vy -= 9 * dt;
 		s.v.copy(f).multiplyScalar(u).addScaledVector(r, side); s.v.y = vy;
 		// what lies ahead, and the turn that puts the wheels on it in time
 		const len = s.v.length(), dir = len > .1 ? s.v.clone().divideScalar(len) : f; let plan = null;
-		if (len > 5) {
+		if (!sticks()) { if (len > 5) { const h = cast(q.pos.clone().addScaledVector(Y, .7), dir, 1.3 + len * dt * 1.4); if (h && h.n.y > .7 && !(s.grace > 0 && h.s === s.last)) { attach(q, s, h, dir, len, len * -h.n.dot(dir)); return; } } bump(q, s, f, dt); }
+		else if (len > 5) {
 			const h = cast(q.pos.clone().addScaledVector(Y, .7), dir, clamp(len * .7, 4, 120));
 			if (h && !(s.grace > 0 && h.s === s.last)) {
 				if (h.t < 1.3 + len * dt * 1.4) { attach(q, s, h, dir, len, len * -h.n.dot(dir)); return; }
 				plan = { n: h.n, t: h.t / len };
-				if (!s.flair) { s.flair = true; if (plan.t > .32 && !s.spin) s.spin = { ax: FWD, to: (q.steer < -.1 || s.v.dot(r) < -1 ? -1 : 1) * Math.PI * 2, t: 0, T: Math.min(.8, plan.t * .92) }; }
+				if (fall && q.pos.y + vy * plan.t - G / 2 * plan.t ** 2 < c.floorAt(q.pos.x, q.pos.z, q.pos.y) + .3) plan = null; // a jump that ends before the wall
+				else if (!s.flair) { s.flair = true; if (plan.t > .32 && !s.spin) s.spin = { ax: FWD, to: (q.steer < -.1 || s.v.dot(r) < -1 ? -1 : 1) * Math.PI * 2, t: 0, T: Math.min(.8, plan.t * .92) }; }
 			} else s.flair = false;
 		}
 		q.pos.addScaledVector(s.v, dt);
@@ -178,19 +210,20 @@ export function createSkyCar(c) {
 	function onWall(q, s, dt, go, tap, flip) {
 		if (tap || flip) { kick(q, s, flip); return; }
 		const gas = go && q.gear === 'D' ? q.throttle : 0, back = go && q.gear === 'R' ? q.throttle : 0, brk = go ? Math.max(q.brakeIn || 0, keys.has('x') ? 1 : 0) : 1, nos = go && q.nosOn, top = q.V.speed * (nos ? 1.2 : .9);
-		if (!go && Math.abs(s.n.y) < .7) { s.mode = 'air'; s.v.copy(s.n).multiplyScalar(5); s.grace = .6; q.a = Math.atan2(s.n.x, s.n.z) || q.a; return; } // nobody at the wheel: it lets go
+		if ((!go || !sticks()) && s.n.y < .7) { s.mode = 'air'; s.v.copy(s.n).multiplyScalar(5); if (go) s.v.addScaledVector(s.fwd, s.u * .6); s.grace = .6; s.t = 0; s.w = 0; s.flair = false; s.last = null; s.push = .4; q.a = Math.atan2(s.n.x, s.n.z) || q.a; return; } // nobody at the wheel: it lets go
 		if (gas > 0) { if (s.u < top) s.u = Math.min(top, s.u + q.V.acc * (nos ? 1.7 : 1) * gas * (1 - .6 * Math.max(0, s.u) / top) * dt); } else if (back > 0) s.u = Math.max(-13, s.u - 24 * dt); else s.u -= Math.sign(s.u) * Math.min(Math.abs(s.u), 5 * dt);
 		if (brk) s.u -= Math.sign(s.u) * Math.min(Math.abs(s.u), 55 * brk * dt);
 		const au = Math.abs(s.u), way = s.u < 0 ? -1 : 1, rate = Math.min(2.5, au / 4.5, 90 / Math.max(au, 1)); s.w += ((go ? q.steer : 0) * rate * way - s.w) * damp(12, dt);
 		s.fwd.applyAxisAngle(s.n, -s.w * dt).addScaledVector(s.n, -s.fwd.dot(s.n)).normalize();
 		const go_ = s.fwd.clone().multiplyScalar(way), move = au * dt;
 		const ahead = au > .5 && cast(q.pos.clone().addScaledVector(s.n, .8), go_, q.V.L / 2 + move * 1.5);
+		if (ahead && ahead.n.dot(go_) < -.4 && ahead.n.y < .7 && !sticks()) { if (au > 5) c.crash(q, Math.min(au, 14), { x: ahead.p.x, z: ahead.p.z }, { x: ahead.n.x, z: ahead.n.z }); s.u = -way * Math.min(3, au * .2); return; } // from a roof into a wall
 		if (ahead && ahead.n.dot(go_) < -.4) { const u = s.u, w = way; attach(q, s, ahead, go_, au * .95, au * .15); if (w < 0) { s.fwd.negate(); s.u = u * .95; } return; } // an inner corner
 		const at = q.pos.clone().addScaledVector(go_, move), hold = cast(at.clone().addScaledVector(s.n, .9), s.n.clone().negate(), 2);
 		if (hold && hold.n.dot(s.n) > .5) { q.pos.copy(hold.p); s.last = hold.s; if (hold.n.dot(s.n) < .9999) { s.n.copy(hold.n); s.fwd.copy(along(s.fwd, s.n)).normalize(); } }
 		else if (s.n.y > .9 && Math.abs(c.floorAt(at.x, at.z, at.y + .3) - at.y) < .45) q.pos.set(at.x, c.floorAt(at.x, at.z, at.y + .3), at.z); // a roof that is no plain box
 		else {
-			const h = au < 24 && cast(at.clone().addScaledVector(go_, .7).addScaledVector(s.n, -.8), go_.clone().negate(), 3.5), old = s.n.clone();
+			const h = sticks() && au < 24 && cast(at.clone().addScaledVector(go_, .7).addScaledVector(s.n, -.8), go_.clone().negate(), 3.5), old = s.n.clone();
 			if (h && h.n.dot(go_) > .4) { s.off.add(q.pos).sub(h.p).clampLength(0, 3); q.pos.copy(h.p); s.n.copy(h.n); s.fwd.copy(along(old.negate(), s.n)).normalize().multiplyScalar(way); s.last = h.s; } // round an outer corner
 			else { // over the edge, and on through the air
 				s.v.copy(go_).multiplyScalar(au); if (Math.abs(s.n.y) < .5 && go_.y > .5) { q.a = Math.atan2(-s.n.x, -s.n.z); s.v.y = Math.min(s.v.y + 3, 85); } else if (Math.hypot(s.v.x, s.v.z) > 1) q.a = Math.atan2(s.v.x * way, s.v.z * way);
@@ -219,7 +252,7 @@ export function createSkyCar(c) {
 		o.quaternion.copy(s.out);
 	}
 	function jets(q, s, dt) { // how hard the thrusters push (drawn in pipes.js): from below while they carry it, from the tail while they drive it. Nitro has its own flame
-		const air = s.mode === 'air', me = mine(q), k = damp(12, dt), down = air ? me && keys.has(' ') ? 1 : .5 : 0, back = s.mode !== 'road' && !q.nosOn && q.throttle > 0 ? .7 : 0;
+		const air = s.mode === 'air', me = mine(q), k = damp(12, dt), free = air && me && !flies(), down = s.mode === 'wall' ? s.n.y < .7 ? .4 : 0 : !air ? 0 : free ? s.push > 0 ? 1 : s.soft ? .9 : s.skim ? .6 : 0 : me && keys.has(' ') ? 1 : .55, back = s.mode !== 'road' && !q.nosOn && q.throttle > 0 && !(free && !s.skim) ? .7 : 0;
 		q.jetD = (q.jetD || 0) + (down - (q.jetD || 0)) * k; q.jetB = (q.jetB || 0) + (back - (q.jetB || 0)) * k;
 	}
 
@@ -240,5 +273,5 @@ export function createSkyCar(c) {
 		if (cs.snap || cs.pos.distanceTo(want) > 60) cs.pos.copy(want); else { cs.pos.addScaledVector(vel, dt * Math.max(0, 1 - 22 / Math.max(v, 1))); cs.pos.lerp(want, damp(9, dt)); } cs.snap = false;
 		camera.position.copy(cs.pos).add(shake); camera.up.copy(s.cu); camera.lookAt(piv.addScaledVector(s.cu, .3)); camera.up.set(0, 1, 0);
 	}
-	return { step, pose, wants, look, state: q => q.sky?.mode || 'road' };
+	return { step, pose, wants, look, flies, sticks, state: q => q.sky?.mode || 'road' };
 }

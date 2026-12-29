@@ -177,7 +177,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.31.0 「실제 차 10대」';
+const GAME_VERSION = 'v4.32.0 「실제 차 10대」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -485,7 +485,9 @@ let sirenCar = null; // the closest police car with its siren on
 const sexes = new WeakMap(); // a person's voice matches the body they first showed
 const cabin = createCabin({ get isMobile() { return isMobile; } }); // wipers, raindrops on the windscreen, the lit dashboard and stitched seats (v2.36)
 const pipes = createPipes({ scene, get camera() { return camera; }, get tex() { return flashTex; }, get snd() { return snd; }, cars: () => cars, player: () => player, remotes: () => online?.on ? online.remotes().map(r => r.car) : [],
-	lit: (p, k) => { if (p) { nosLight.position.copy(p); nosLight.intensity = 26 * k * (.8 + rand() * .4); } else nosLight.intensity = 0; } }); // flames from the tailpipes
+	lit: (p, k) => { if (p) { nosLight.position.copy(p); nosLight.intensity = 26 * k * (.8 + rand() * .4); } else nosLight.intensity = 0; },
+	few: 'ontouchstart' in window, ground: (x, z) => SW.offshore(x, z) > 0 ? Math.max(SW.WATER_Y, groundY(x, z)) : groundY(x, z),
+	gas: (p, v, k) => puffs()?.puff(p, v, { size: .75 + k * .5, from: .22, life: .55 + rand() * .45, rise: .3, drag: 2.8, film: [25 + rand() * 5, 35], col: 0xe4eef8, a: .3 + k * .16, in: .03, out: .1, turn: rand() * 6.28, spin: rand() - .5 }) }); // flames from the tailpipes
 // ---------------------------------------------------------------- what speed feels like (speedfx.js), the combo (combo.js), spike strips (spikes.js)
 const speedFx = createSpeedFx({ S, camera, audio, host: $('hud'), ignite: () => { sfxNoise(.5, 'lowpass', 900, .6, .4); sfxTone(70, .3, 'sawtooth', .1); snd.pop(null, 1); } });
 const cine = (kind, t) => { if (player?.dead || slow.on || astra?.active() || uiOpen || modes?.live) return; if (speedFx.cine(kind, t)) sfxTone(kind === 'crash' ? 90 : 150, .5, 'sine', .1); };
@@ -2669,7 +2671,8 @@ const boomCtx = {
 const bombs = createExplosives(boomCtx), dev = createDevItems(boomCtx);
 const skyCar = createSkyCar({
 	S, game, keys, pressed, camera, player: () => player, touch: () => isTouch, floorAt: (x, z, y) => floorY(x, z, y + .3), groundY, offshore: (x, z, y) => SW.offshore(x, z, y), WATER_Y: SW.WATER_Y,
-	raySolids: (o, d, m) => ghost() ? m : raySolids(o, d, m), spark, tone: sfxTone, noise: (...a) => audio.ctx && sfxNoise(...a), thud: sfxThud, shake: v => { game.shake = Math.max(game.shake || 0, v); }, toast,
+	raySolids: (o, d, m) => ghost() ? m : raySolids(o, d, m), spark, tone: sfxTone, noise: (...a) => audio.ctx && sfxNoise(...a), thud: sfxThud, shake: v => { game.shake = Math.max(game.shake || 0, v); }, toast, save,
+	crash: (q, v, at, dir) => q.crash(v, at, dir),
 });
 const devCar = createDevCar(Object.create(boomCtx, Object.getOwnPropertyDescriptors({
 	floorAt: (x, z, y) => SW.offshore(x, z, y) >= -6 ? Math.max(SW.footY(x, z, y + .3), SW.WATER_Y) : floorY(x, z, y + .3),
@@ -3956,7 +3959,7 @@ function updateHUD(dt) {
 	$('escapeBar').hidden = !game.wanted; $('escape').style.width = game.escape * 100 + '%';
 	$('loc').textContent = game.inside ? game.inside.name : districtName(player.pos.x, player.pos.z);
 	$('speedo').hidden = !veh(); if (veh()) { const k = String(headlights.state(veh(), true)); if ($('lampHud').dataset.lamp !== k) $('lampHud').dataset.lamp = $('lampBtn').dataset.lamp = k; } $('controls').hidden = !!veh() || !!game.ride || tut.on || !!game.inside;
-	if (player.car) { $('kmh').textContent = Math.round(Math.abs(player.car.vf) * 3.6); $('gearHud').textContent = player.car.ap || player.car.taxi ? 'A' : (player.car.gear || 'D'); $('carname').textContent = player.car.V.name + (player.car.health < 40 ? ' · 엔진 손상' : '') + (nosOf(player.car.V) ? ` · 니트로 ${Math.round((player.car.nos ?? 1) * 100)}%` : '') + (player.car.V.turbo ? ` · 부스트 ${'▮'.repeat(Math.round((player.car.psi || 0) * 5)).padEnd(5, '▯')}` : '') + (player.car.V.light ? (player.car.V.light === 'bicycle' && !isTouch ? ' · SHIFT 전력 질주' : '') : ` · 연료 ${Math.round(carFuel(player.car) / tankSize(player.car) * 100)}%`) + (snd.station() ? ` · 📻 ${snd.station()}` : ''); }
+	if (player.car) { $('kmh').textContent = Math.round(Math.abs(player.car.vf) * 3.6); $('gearHud').textContent = player.car.ap || player.car.taxi ? 'A' : (player.car.gear || 'D'); $('carname').textContent = player.car.V.name + (player.car.health < 40 ? ' · 엔진 손상' : '') + (nosOf(player.car.V) ? ` · 니트로 ${Math.round((player.car.nos ?? 1) * 100)}%` : '') + (player.car.V.turbo ? ` · 부스트 ${'▮'.repeat(Math.round((player.car.psi || 0) * 5)).padEnd(5, '▯')}` : '') + (player.car.V.light ? (player.car.V.light === 'bicycle' && !isTouch ? ' · SHIFT 전력 질주' : '') : ` · 연료 ${Math.round(carFuel(player.car) / tankSize(player.car) * 100)}%`) + (player.car.V.sky && !isTouch ? ` · 🪽 날기 ${skyCar.flies() ? '켬' : '끔'} [I] · 🧲 벽 ${skyCar.sticks() ? '켬' : '끔'} [O]` : '') + (snd.station() ? ` · 📻 ${snd.station()}` : ''); }
 	const scoped = S.view === 'first' && mouse.right && weapon().scope && !veh() && !game.ride && !player.hands?.R;
 	if (pool.cab) { $('kmh').textContent = Math.round(Math.abs(pool.cab.vf) * 3.6); $('gearHud').textContent = '👥'; $('carname').textContent = `${pool.cab.V.name} · 운전 ${pool.host?.name || ''}`; }
 	const showCross = (veh() ? !isMelee(weapon()) : true) && (S.view === 'third' || isMelee(weapon()) || !mouse.right || !!veh());
@@ -4022,6 +4025,7 @@ function becomeSuper() {
 	MD.WEAPONS.forEach((w, i) => { if (w.dev) { S.weapons[i] = true; S.ammo[i] = { mag: w.cap, res: w.reserve }; } });
 	save(); return '🛠 개발자 전용 무기·옷·차가 켜졌어요! 관리자 화면에서 쓸 수 있어요';
 }
+function plainAgain() { if (!online.plain || !S.admin || superDev()) return; admin.close(); S.admin = S.superDev = false; save(); updateAdminBadge(); }
 function updateAdminBadge() { fitting?.refresh(); $('adminBadge').hidden = $('admBtn').hidden = $('adminOpen').hidden = !S.admin; stripDev(); if (player && !S.weapons[player.weapon]) selectWeapon(0); }
 $('adminOpen').onclick = () => { closePause(); admin.open(); };
 $('codeGo').onclick = async () => {
@@ -4030,7 +4034,7 @@ $('codeGo').onclick = async () => {
 	if (!f) {
 		go.disabled = true; $('codeMsg').textContent = '확인 중…';
 		const k = await whichCode(text).catch(e => console.warn(e)); go.disabled = false;
-		msg = k === 'dev' ? becomeAdmin() : k === 'super' ? becomeSuper() : k === 'link' ? '연결에 문제가 없어요' : '';
+		msg = k === 'dev' ? online.plain && !superDev() ? '' : becomeAdmin() : k === 'super' ? becomeSuper() : k === 'link' ? '연결에 문제가 없어요' : '';
 	}
 	$('codeMsg').textContent = msg || '잘못된 코드예요'; $('codeIn').value = ''; $('codeIn').blur();
 	if (msg) { toast(msg); updateAdminBadge(); }
@@ -4402,7 +4406,7 @@ function devOverlay() {
 	}
 }
 const admin = createAdmin({
-	riders: () => riders, devCar, rescue: () => rescue, boss: () => trips?.boss, seasons: () => seasons, fireworks: () => { if (yearly) yearly.party = 60; },
+	riders: () => riders, devCar, rescue: () => rescue, boss: () => trips?.boss, rank: () => rank, seasons: () => seasons, fireworks: () => { if (yearly) yearly.party = 60; },
 	get shared() { return shared; }, setClock, holdWeather,
 	S, $, game, toast, save, fmt, AR, cars, npcs, CURB, WX, HOUSES, GARAGES, CRIMES, GIG_TYPES, TUNE: TU.TUNE, PAINTS, ATTS, SKILLS, WEAPONS: MD.WEAPONS, VEHICLES: MD.VEHICLES, KIT: MD.KIT, Car,
 	get craft() { return craft; }, get living() { return living; }, get life() { return life; }, get biz() { return biz; }, get modes() { return modes; }, get online() { return online; },
@@ -5536,7 +5540,7 @@ function updateTouchUI() {
 	$('lampBtn').hidden = !!rk; // aircraft and boats have none
 	if (rk && isTouch) wheelUpdate(1 / 60);
 	suitPad(pad); suitButton(); $('detBtn').hidden = !bombs.armed; { const t = astra.active() ? '상승' : S.admin && S.devJet ? '점프·비행' : '점프'; if ($('jetBtn').textContent !== t) $('jetBtn').textContent = t; }
-	{ const d = !!player?.car?.V.dev, y = !!player?.car?.V.sky, k = d ? 'dev' : y ? 'sky' : ''; if ($('hornBtn').dataset.dev !== k) { $('hornBtn').dataset.dev = k; $('hornBtn').textContent = d ? '충격파' : '경적'; $('handBtn').innerHTML = k ? '비행' : '핸드<br>브레이크'; $('sideBtn').innerHTML = y ? '하강' : '사이드<br>브레이크'; $('sideBtn').hidden = !k; } }
+	{ const d = !!player?.car?.V.dev, y = !!player?.car?.V.sky, fl = y && skyCar.flies(), k = d ? 'dev' : y ? fl ? 'sky' : 'hop' : ''; for (const [id, on, t] of [['skyFlyBtn', fl, '날기'], ['skyStickBtn', y && skyCar.sticks(), '벽 붙기']]) { const b = $(id); b.hidden = !y || !!rk; if (b.dataset.on !== (on ? '1' : '0')) { b.dataset.on = on ? '1' : '0'; b.innerHTML = `${t}<br>${on ? '켬' : '끔'}`; } } if ($('hornBtn').dataset.dev !== k) { $('hornBtn').dataset.dev = k; $('hornBtn').textContent = d ? '충격파' : '경적'; $('handBtn').innerHTML = k === 'hop' ? '점프' : k ? '비행' : '핸드<br>브레이크'; $('sideBtn').innerHTML = fl ? '하강' : '사이드<br>브레이크'; $('sideBtn').hidden = !k; } }
 	pad.hidden = !!uiOpen || photo.active || !game.started || !!mouse.pad;
 	padEditor.update();
 	if (player && !game.fight && isMelee(weapon()) && mouse.right && !game.ride && !astra.active()) { mouse.right = false; unAim(); }
@@ -5684,7 +5688,7 @@ const online = createOnline({
 	onWorld: m => shared.receive(m), onRank: (u, m) => rank.onRank(u, m), onPlayerKill: (loot, from) => { rank.add('pvp'); if (loot) { S.cash += loot; toast(`💰 ${from}님에게서 ${fmt(loot)}을 빼앗았습니다`); sfxTone(1320, .12, 'sine', .08); } save(); },
 	onStatus: () => { shared?.onStatus(online.status); showTimeRows(); updateOnlineUI(); fire_('status', online.status); },
 	isAdmin: () => !!S.admin,
-	onBlocked: () => drawBlocked(), onCrowd: () => { drawServers(); pals?.look(); }, onMail: (u, m) => pals?.receive(u, m), muted: u => pals?.muted(u), version: GAME_VERSION.split(' ')[0],
+	isTop: () => superDev(), onBlocked: () => { plainAgain(); drawBlocked(); }, onCrowd: () => { drawServers(); pals?.look(); }, onMail: (u, m) => pals?.receive(u, m), muted: u => pals?.muted(u), version: GAME_VERSION.split(' ')[0],
 	onNetError: text => { chatLine('🌐 네트워크 오류 · ' + text); toast('⚠️ 네트워크 오류'); },
 	showName: r => { const s = modes.tag(r) || netplay.tagStyle(r); names.show(r.id, { text: s.text, color: s.color, x: r.pos.x, y: r.pos.y + r.tagY, z: r.pos.z, range: r.air ? 600 : 260 }); },
 	onEvent: m => airEvent(m) || pool.onEvent(m) || bombs.onEvent(m) || dev.onEvent(m) || devCar.onEvent(m) || astra.onEvent(m) || trips?.cannon.onEvent(m) || crewJob.onEvent(m) || trips?.crew.onEvent(m) || netplay.onEvent(m) || modes.onEvent(m), onGame: (g, m) => g === 'boss' ? trips?.boss.onNet(m) : modes.onGame(g, m),
@@ -5885,7 +5889,7 @@ $('netErrForm').onsubmit = async e => {
 addEventListener('keydown', e => { if (blockedNow) e.stopImmediatePropagation(); }, true);
 setInterval(() => { if (blockedNow) recheckBan(); }, 60e3);
 setInterval(() => { if (!blockedNow) recheckBan(); }, 5 * 60e3);
-door.ready.then(() => { applyOrient(); drawBlocked(); recheckBan(); });
+door.ready.then(() => { applyOrient(); plainAgain(); drawBlocked(); recheckBan(); });
 onlineBus.status.push(st => {
 	if (onlineWant && (st === 'lost' || st === 'fail')) { clearTimeout(onlineRetry); onlineRetry = setTimeout(() => { if (onlineWant && !online.on && !online.blocked && online.status !== 'connecting') goOnline(); }, 5000); }
 });
