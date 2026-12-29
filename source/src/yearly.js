@@ -116,6 +116,7 @@ export function createYearly(c) {
 			const ok = open_(t), b = c.phoneBtn(sc, `${t.f.icon} ${t.f.name}`, `${t.f.hi} · ${dayText(t.to)}까지${t.f.sky ? ' · 저녁 7시 반부터 불꽃놀이' : ''}`, null, ok, () => { if (!open_(t)) return; got()[t.f.id] = t.y; S.cash += t.f.gift; c.toast(`${t.f.icon} ${t.f.name} 선물 ${c.fmt(t.f.gift)}`); [988, 1319, 1568].forEach((f, i) => setTimeout(() => c.tone(f, .22, 'sine', .09), i * 90)); c.save(); app(at); });
 			b.querySelector('em').textContent = ok ? `선물 ${c.fmt(t.f.gift)}` : '받았어요';
 		}
+		const B = c.bell?.(); if (B) { const b = c.phoneBtn(sc, B.title, B.sub, null, true, () => c.guide(B)); b.querySelector('em').textContent = '길 안내'; if (B.live) { const g = c.phoneBtn(sc, '🔔 보신각으로 바로 가기', '행사장 앞 광장으로 한 번에 가요', null, true, () => c.bring()); g.querySelector('em').textContent = '이동'; } }
 		if (running().some(t => t.f.id === 'xmas')) c.phoneBtn(sc, '🎄 크리스마스 놀거리', '선물 레이스, 눈싸움, 숨은 선물 상자', null, true, () => c.open('xmas'));
 		el('p', '', '다가오는 이벤트', sc); for (const t of coming()) { const b = c.phoneBtn(sc, `${t.f.icon} ${t.f.name}`, `${dayText(t.from)}부터 ${dayText(t.to)}까지`, null, false, () => { }); b.querySelector('em').textContent = `D-${t.from - q.n}`; }
 	}

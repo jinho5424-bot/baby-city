@@ -9,6 +9,7 @@ import { SHOPS } from './seoulnames.js';
 import { boardGeo, kitOf } from './seoulhalls.js';
 import { sites as estateSites, estate } from './estates.js';
 import { arena } from './concert.js';
+import { pavilion, SITE as BELL } from './bosingak.js';
 import { sites as railSites, railway } from './railstations.js';
 
 const PI = Math.PI, H = PI / 2, hash = (a, b = 0) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -47,6 +48,7 @@ export const SITES = [
 	{ id: 'gangnam', kind: 'mall', name: '응세계백화점 강남점', x: -11949, z: -9522, a: 69, w: 85, d: 67, levels: 5, words: '백화점 신세계 강남 고속터미널 명품' },
 	{ id: 'myeongdong', kind: 'mall', name: '응세계백화점 본점', x: -14062, z: -15727, a: 20, w: 72, d: 60, levels: 5, words: '백화점 신세계 명동 명품' },
 	{ id: 'olympic', kind: 'arena', name: '올림픽체조경기장', x: -1090, z: -11108, a: 0, w: 124, d: 124, e: '🎤', words: '콘서트장 콘서트 공연장 공연 표 티켓 예매 가수 아이돌 음악 응원봉 KSPO돔 올림픽공원 방이동' },
+	BELL,
 	...estateSites, ...railSites,
 ];
 
@@ -283,6 +285,7 @@ export const PLANS = {
 	},
 	// ---------------------------------------------------------------- a stadium: an oval bowl of seats round the pitch
 	arena,
+	bell: pavilion, // the bell pavilion at Jonggak
 	stadium(h) {
 		h.open = true; h.far = 1700; h.near = 200; const A = h.w / 2, B = h.d / 2, IN = h.track ? .64 : .52, TOP = 24, N = 72, el = (i, k = 1) => [Math.cos(i / N * PI * 2) * A * k, Math.sin(i / N * PI * 2) * B * k], gate = i => i % (N / 4) < 2 || i % (N / 4) > N / 4 - 1; h.yard = [[-24, 24, 45]];
 		h.floors.push([-A, -B, A, B, 1.1, TOP, 'bowl', IN]);
