@@ -36,6 +36,7 @@ import { makeChute } from './eject.js';
 import { hangarShop } from './hangar.js';
 import { createLife, addTattoos } from './life.js';
 import { createFitting } from './fitting.js';
+import { createCarShop } from './carshop.js';
 import * as CU from './custom.js';
 import { createBusiness } from './business.js';
 import { createCityView } from './cityview.js';
@@ -702,7 +703,7 @@ document.addEventListener('pointerlockchange', () => {
 function onEscape() {
 	if (!game.started) return;
 	if (photo.active) { exitPhoto(); return; }
-	if (uiOpen === 'shop') { closeShop(); return; }
+	if (uiOpen === 'shop') { if (!carShop?.back()) closeShop(); return; }
 	if (uiOpen === 'mini') { fun.closeMini(); return; }
 	if (uiOpen === 'phone') { closePhone(); return; }
 	if (uiOpen === 'map') { closeBigMap(); return; }
@@ -737,6 +738,7 @@ let seoul = null; // the real Seoul in the north (seoulview.js)
 let yearly = null; // festivals (yearly.js)
 let trips = null; // things to do in the new districts (trips.js)
 let living = null; // home interiors, fight club, fishing (living.js)
+let carShop = null; // the cards and the 3D page of the car shop (carshop.js)
 let fitting = null; // the clothing shop's preview and character looks (fitting.js)
 let life = null; // clothes, barber/tattoo, stocks (life.js)
 let biz = null; // shops and companies to own (business.js)
@@ -803,6 +805,7 @@ async function buildEverything() {
 		beep: f => sfxTone(f, .12, 'sine', .08), hits: () => tut.hits, rot: () => touchRot, crimePoi: () => world.pois.crime,
 		setUi: v => { uiOpen = v; if (v) document.exitPointerLock?.(); else lockPointer(); },
 	});
+	carShop = createCarShop({ S, $, fmt, save, renderer, isOpen: () => uiOpen === 'shop', buy: buyCar, turn: tdelta, inUse: real => cars.some(q => q.V.real === real) });
 	fitting = createFitting({ S, $, save, toast, renderer, scene, player: () => player, isOpen: () => uiOpen === 'shop', has: k => !trophies || trophies.has(k), how: k => trophies.how(k), suits: () => astra ? suitList() : [], wearSuit: k => astra.toggle(k), buySuit: k => suitBuy(k), money: v => fmt(v) });
 	life = createLife({ S, $, fmt, toast, save, applyLook, fitting: () => useRealModels() ? fitting : null, phonePage, phoneBtn, reopen: k => { const st = $('shopList').scrollTop; openShop(k); $('shopList').scrollTop = st; } });
 	drawStaticMap();
@@ -3507,15 +3510,7 @@ function shopScreen(kind) {
 	if (kind === 'barber') { life.barberShop(list); return; }
 	if (kind === 'tune') { tuneShop(list); return; }
 	if (kind === 'cars') {
-		$('shopTitle').textContent = '응애 모터스 · 자동차 매장'; $('shopSub').textContent = '' + (SE.inSeoul(shopper().x, shopper().z) ? '구매한 차량은 매장 앞 길가에 세워 드려요. 멀리 있을 땐 휴대폰으로 부를 수 있어요.' : '구매한 차량은 매장 주차장에 출고되고, 다음 접속 때도 그 자리에 있습니다.') + '';
-		for (const type of Object.keys(MD.VEHICLES).filter(t => t !== 'police' && !MD.VEHICLES[t].noSale && !MD.VEHICLES[t].retired).sort((a, b) => MD.VEHICLES[a].price - MD.VEHICLES[b].price)) {
-			const V = MD.VEHICLES[type];
-			const b = document.createElement('button'); b.className = 'item';
-			b.innerHTML = `<span class="sw" style="background:${V.color}"></span><span class="d"><strong>${V.name}</strong><small>최고 ${Math.round(V.speed * 3.6)} km/h · 가속 ${V.acc}${V.sky ? ' · 🪽 하늘을 날고 벽을 달려요' : ''}${V.plate ? ` · 🛡️ 총·폭발에 ${Math.round(1 / V.plate)}배 버팀` : ''}</small></span><em>${fmt(V.price)}</em>`;
-			b.disabled = S.cash < V.price;
-			b.onclick = () => { if (S.cash < V.price) return; S.cash -= V.price; S.cars.push(type); { const c = spawnOwned(type, S.cars.length - 1, true); if (SE.inSeoul(shopper().x, shopper().z)) parkAt(c, shopper()); } toast(`${V.name} 구매! ${!SE.inSeoul(shopper().x, shopper().z) && GARAGES.some(g => S.garages?.includes(g.id)) ? '내 차고 앞' : SE.inSeoul(shopper().x, shopper().z) ? '매장 앞 길가' : '매장 주차장'}에서 F로 탑승`); save(); closeShop(); };
-			list.append(b);
-		}
+		carShop.start(); carShop.open(list, SE.inSeoul(shopper().x, shopper().z) ? '구매한 차량은 매장 앞 길가에 세워 드려요. 멀리 있을 땐 휴대폰으로 부를 수 있어요.' : '구매한 차량은 매장 주차장에 출고되고, 다음 접속 때도 그 자리에 있습니다.');
 	} else {
 		$('shopTitle').textContent = '총포사 · 사격장'; $('shopSub').textContent = '무기를 사면 번호 키(가진 순서), Q/E, TAB 또는 휠로 바꿀 수 있습니다. 사격장 안에서 쏘는 건 범죄가 아닙니다.';
 		MD.WEAPONS.forEach((w, i) => {
@@ -3549,6 +3544,11 @@ function shopScreen(kind) {
 		});
 		if (!any) { const p = document.createElement('div'); p.className = 'shopHead'; p.style.opacity = .7; p.textContent = '총을 먼저 사면 파츠를 달 수 있습니다'; list.append(p); }
 	}
+}
+function buyCar(type) {
+	const V = MD.VEHICLES[type], at = shopper(), seoul = SE.inSeoul(at.x, at.z); if (S.cash < V.price) return;
+	S.cash -= V.price; S.cars.push(type); const c = spawnOwned(type, S.cars.length - 1, true); if (seoul) parkAt(c, at);
+	toast(`${V.name} 구매! ${seoul ? '매장 앞 길가' : GARAGES.some(g => S.garages?.includes(g.id)) ? '내 차고 앞' : '매장 주차장'}에서 F로 탑승`); save(); closeShop();
 }
 function closeShop() { $('shop').hidden = true; $('shop').classList.remove('tnSide'); uiOpen = null; lockPointer(); }
 const shopper = () => game.inside?.back || player.pos; // where the buyer is in the city
@@ -5016,7 +5016,7 @@ function drawFrame(now, raw) {
 	pressed.clear(); mouse.clicked = false;
 	devOverlay();
 	showSelfName(); names.place(true);
-	CU.put(player.model, fitting.text(), superDev(), now / 1000, AS); if (uiOpen === 'shop') { fitting.draw(now / 1000); orbitCar(dt); }
+	CU.put(player.model, fitting.text(), superDev(), now / 1000, AS); carShop.draw(now / 1000); if (uiOpen === 'shop') { fitting.draw(now / 1000); orbitCar(dt); }
 	CL.time.value = uiOpen === 'shop' ? now / 1000 % 1000 : game.time % 1000; CL.dusk.value = night.value;
 	guarded('astrapeView', () => astra.frame(uiOpen && !live ? 0 : dt, !!uiOpen));
 	render(dt);
@@ -5868,6 +5868,6 @@ if (isMobile) RD.setCap(3); // bodies falling at the same time
 // feet of someone whose body is on the surface (a developer, here or on another screen) stay up there too; motion.js asks from .3 above
 MO.init({ step: (h, x, z, yaw, side, v) => { if (!treads) return; if (h === player?.model) player.hookT = game.time; const y = SW.footY(x, z, h.position.y + .3); if (h.position.y - y < .4) guarded('treads', () => treads.step(x, y, z, yaw, side, v, h.userData)); }, ground: (x, z, y) => { const g = Math.max(SW.footY(x, z, y), y > .5 ? carFloor(x, z, y) : -9); return g < SW.WATER_Y && y > SW.WATER_Y + .25 && SW.offshore(x, z, y) > 0 ? SW.WATER_Y : g; }, rest: SW.restY, wet: SW.inWater, solids: (x, z, r) => solidsNear(x, z, r + 1).flatMap(s => HS.partsOf(s) || s), cars: (x, z) => { const l = []; for (const c of cars) if (!c.V.bike && Math.abs(c.pos.x - x) < 5 && Math.abs(c.pos.z - z) < 5) l.push({ x: c.pos.x, y: c.pos.y, z: c.pos.z, c: Math.cos(c.a), s: Math.sin(c.a), w: c.V.W / 2, l: c.V.L / 2, h: c.V.H * .62 }); return l; } });
 window.__game = { get campus() { return campus; }, get raids() { return raids; }, get schools() { return schools; }, get town() { return town; }, MN, seoulNow, solidsNear, get sky() { return [sky, stars]; }, puffs, seasons, get yearly() { return yearly; }, get army() { return army; }, get astra() { return astra; }, get shared() { return shared; }, headlights, headL, rescue, get gfx() { return gfx; }, get bullets() { return bullets; }, GP, weather, disasters, pool, DV, carSurface, setWeather, get biz() { return biz; }, HS, HB, occlusion, riders, boarding, bombs, dev, devCar, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, exitCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
-Object.defineProperty(window.__game, 'cullChunks', { get: () => cullChunks });
+Object.defineProperty(window.__game, 'carShop', { get: () => carShop }); Object.defineProperty(window.__game, 'cullChunks', { get: () => cullChunks });
 window.__game.ultra = () => ultra;
 Object.defineProperty(window.__game, 'halls', { get: () => halls }); Object.defineProperty(window.__game, 'stations', { get: () => stations }); Object.defineProperty(window.__game, 'continent', { get: () => continent }); Object.defineProperty(window.__game, 'seoul', { get: () => seoul }); window.__game.SE = SE; Object.defineProperty(window.__game, 'trains', { get: () => trains }); window.__game.layStation = layStation; window.__game.lines = linesAt; window.__craftSpots = craftSpots; window.__life = () => life; window.__living = () => living; window.__fun = () => fun; window.__trips = () => trips;
