@@ -201,6 +201,7 @@ export function createDisasters(c) {
 	return Object.assign(out, {
 		update, car, depth, T, Q,
 		wade: p => clamp(depth(p) / 1.2, 0, 1),
+		spinning: () => !!me9, // a function: Object.assign would freeze a getter
 		sound() { const d = T.on ? Math.hypot(T.x - camera.position.x, T.z - camera.position.z) : 999, near = clamp(1 - d / 230, 0, 1); return { wind: clamp(st.base * 1.1 * (.45 + .6 * st.gust), 0, 1) * .8 + near * .5, howl: clamp(st.base - .3, 0, .7) * .7 * st.gust + near * near * .6, quake: Q.k, rush: near }; },
 		icons: () => T.on ? [{ x: T.x, z: T.z, col: '#9aa4b0', label: '🌪 토네이도', r: 11, area: PULL }] : [],
 		camera() { const k = Q.k; if (k > .02) { const t = game.time; camera.rotateZ((Math.sin(t * 11) + Math.sin(t * 17.3)) * .007 * k); camera.position.y += Math.sin(t * 14.7) * .035 * k; } },
