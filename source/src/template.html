@@ -200,6 +200,7 @@ body.touch #storySay{bottom:auto;top:calc(118px + var(--sat));max-width:calc(46 
 #netInvite{position:fixed;left:50%;transform:translateX(-50%);top:calc(90px + var(--sat));z-index:45;background:#0b2a1cee;border:1px solid #5dff9a88;border-radius:12px;padding:8px 10px;display:flex;gap:8px;align-items:center;font:600 14px system-ui;color:#fff}
 #lock{z-index:100;background:#0c1312;backdrop-filter:none;-webkit-backdrop-filter:none;overflow:auto}#lock .panel{width:min(400px,calc(92 * var(--vw)));margin:auto}body.touch #lock{align-items:flex-start}body.touch #lock .panel{margin:calc(12px + var(--sat)) auto}
 #lockIn{-webkit-text-security:disc;display:block;width:100%;padding:13px;border-radius:8px;border:1px solid #ffffff40;background:#0008;color:#fff;font:600 18px system-ui;user-select:text;-webkit-user-select:text}#lockIn.shown{-webkit-text-security:none}#lockRow{position:relative}#lockRow input{padding-right:104px}#lockEye{position:absolute;right:6px;top:6px;bottom:6px;padding:0 12px;border:0;border-radius:6px;background:#ffffff18;font-size:14px}#lockMsg{min-height:20px;margin:10px 0 0;color:#ffb4a2}
+#acct{z-index:99;background:#0c1312;backdrop-filter:none;-webkit-backdrop-filter:none;overflow:auto}#acct .panel{width:min(420px,calc(92 * var(--vw)));margin:auto}body.touch #acct{align-items:flex-start}body.touch #acct .panel{margin:calc(12px + var(--sat)) auto}#acText{white-space:pre-line}#acForm input{display:block;width:100%;margin:0 0 10px;padding:13px;border-radius:8px;border:1px solid #ffffff40;background:#0008;color:#fff;font:600 17px system-ui;user-select:text;-webkit-user-select:text}#acForm [hidden]{display:none}#acPassRow{position:relative}#acPassRow input{padding-right:104px}#acEye{position:absolute;right:6px;top:6px;bottom:6px;padding:0 12px;border:0;border-radius:6px;background:#ffffff18;color:#fff;font-size:14px}#acMsg{min-height:20px;margin:10px 0 0;color:#ffd9a2}.acctBox{border:1px solid #e7ca7955;border-radius:10px;padding:10px 12px;margin:10px 0}.acctBox p{margin:4px 0 6px}.acWho{overflow-wrap:anywhere}.acBtns{display:flex;flex-wrap:wrap;gap:6px}.acBtns .btn{width:auto;flex:1 1 40%;margin:0;padding:8px 10px;font-size:13px}
 #netInvite button{border:0;border-radius:8px;padding:6px 12px;font:700 14px system-ui;background:#2f9e5c;color:#fff}#netInvite #netInviteNo{background:#555}
 #rank{z-index:22}.rankp{display:flex;flex-direction:column;overflow:hidden;width:min(600px,calc(94 * var(--vw)));height:min(680px,calc(90 * var(--vh)));padding:20px}.rankp h2 small{font-size:12px;opacity:.7}body.touch .rankp .keyHint{display:none}.rankp .xclose{position:absolute;top:10px;right:10px;margin:0}.rankp{position:relative}
 #rkTabs{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 6px}#rkTabs button{border:1px solid #ffffff2e;border-radius:16px;padding:7px 12px;background:#ffffff14;color:#e6ece4;font:700 13px system-ui;cursor:pointer}#rkTabs button.on{background:#e7ca79;color:#1b1b14;border-color:#e7ca79}
@@ -272,7 +273,7 @@ body.touch.trip .objective{display:block!important;left:50%;bottom:calc(8px + va
 body.touch .mapwrap{left:calc(8px + var(--sal));top:calc(8px + var(--sat));bottom:auto}
 body.touch #minimap{width:110px;height:110px}
 /* blurring what lies behind costs a phone another copy of the screen for every button and window */
-body.touch *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}body.touch .glass{background:rgba(14,24,22,.8)}body.touch .overlay:not(#lock){background:rgba(6,12,11,.72)}body.touch:has(.overlay:not([hidden])) :is(#fps,#shield,#toast){visibility:hidden}
+body.touch *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}body.touch .glass{background:rgba(14,24,22,.8)}body.touch .overlay:not(#lock,#acct){background:rgba(6,12,11,.72)}body.touch:has(.overlay:not([hidden])) :is(#fps,#shield,#toast){visibility:hidden}
 #crashNote{border:1px solid #ffb35e80;border-radius:8px;padding:10px 12px;margin-bottom:12px}#crashNote p{margin:6px 0;user-select:text;-webkit-user-select:text}
 body.touch .top{display:none}
 /* touch: no empty stars and "not wanted" line, and other players' lines don't cover the phone or the map */
@@ -463,6 +464,18 @@ body.hudedit .hudIt{outline:2px dashed #ffffff80;outline-offset:2px}body.hudedit
 	<button class="btn" id="lockGo">들어가기</button>
 	<p id="lockMsg" role="status"></p>
 </form></div>
+<div class="overlay" id="acct" hidden><form class="panel glass" id="acForm">
+	<h2 id="acTitle"></h2>
+	<p id="acText"></p>
+	<input id="acMail" name="email" type="email" placeholder="이메일" aria-label="이메일" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="120">
+	<div id="acPassRow"><input id="acPass" name="password" type="password" placeholder="비밀번호" aria-label="비밀번호" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="100"><button type="button" id="acEye">👁 보기</button></div>
+	<button class="btn" id="acGo"></button>
+	<button class="btn" type="button" id="acAlt" hidden></button>
+	<p id="acMsg" role="status"></p>
+	<div id="acLinks"></div>
+	<button class="btn ghost" type="button" id="acGuest" hidden>이번에는 로그인 없이 하기</button>
+	<p class="small" id="acSmall"></p>
+</form></div>
 <div class="overlay" id="intro">
 	<div class="panel glass">
 		<div id="crashNote" role="status" hidden></div>
@@ -480,9 +493,10 @@ body.hudedit .hudIt{outline:2px dashed #ffffff80;outline-offset:2px}body.hudedit
 		<button class="btn" id="start">게임 시작</button>
 		<div class="offBox" hidden><button class="btn ghost" type="button"></button><p class="small" role="status"></p></div>
 		<button class="btn ghost notesBtn">📋 패치노트</button>
+		<div class="acctBox" hidden><b class="acWho"></b><p class="small acNote" role="status"></p><div class="acBtns"><button class="btn ghost acVerify" type="button">확인 메일 다시 보내기</button><button class="btn ghost acPw" type="button">비밀번호 바꾸기</button><button class="btn ghost acOut" type="button">로그아웃</button><button class="btn ghost acDel" type="button">계정 지우기</button></div></div>
 		<button class="btn ghost" id="resetSave">저장 데이터 초기화</button>
 		<div class="loading" id="loading"></div>
-		<p class="small">온라인을 고르면 다른 사람들과 바로 만납니다. 진행 상황은 이 브라우저에 자동 저장됩니다.</p>
+		<p class="small">온라인을 고르면 다른 사람들과 바로 만납니다. 진행 상황은 자동 저장됩니다.</p>
 	</div>
 </div>
 
@@ -552,6 +566,7 @@ body.hudedit .hudIt{outline:2px dashed #ffffff80;outline-offset:2px}body.hudedit
 		<button class="btn ghost" id="respawn">재설정 (캐릭터 리스폰)</button>
 		<button class="btn ghost" id="tutRestart">튜토리얼 다시 하기</button>
 		<button class="btn ghost" id="saveNow">지금 저장</button>
+		<div class="acctBox" hidden><b class="acWho"></b><p class="small acNote" role="status"></p><div class="acBtns"><button class="btn ghost acVerify" type="button">확인 메일 다시 보내기</button><button class="btn ghost acPw" type="button">비밀번호 바꾸기</button><button class="btn ghost acOut" type="button">로그아웃</button><button class="btn ghost acDel" type="button">계정 지우기</button></div></div>
 	</div>
 </div>
 
