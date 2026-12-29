@@ -31,6 +31,19 @@ const EDITS = [
 			return own;
 		}
 		let state = stateMap[ wireframe ];`],
+	// The game puts up thousands of plain boxes when it starts. One made the long way serves as the pattern for all the others
+	["buildPlane( 'z', 'y', 'x', - 1, - 1, depth, height, width, depthSegments, heightSegments, 0 ); // px",
+		`if ( widthSegments === 1 && heightSegments === 1 && depthSegments === 1 && width > 0 && height > 0 && depth > 0 ) {
+			if ( BOX1 === undefined ) { BOX1 = null; const { index, attributes: a } = new BoxGeometry(); BOX1 = [ index.array, a.position.array, a.normal.array, a.uv.array ]; }
+			if ( BOX1 !== null ) {
+				const p = new Float32Array( BOX1[ 1 ] ); for ( let i = 0; i < 72; i += 3 ) { p[ i ] *= width; p[ i + 1 ] *= height; p[ i + 2 ] *= depth; }
+				this.setIndex( new BufferAttribute( new Uint16Array( BOX1[ 0 ] ), 1 ) ); this.setAttribute( 'position', new BufferAttribute( p, 3 ) ); this.setAttribute( 'normal', new BufferAttribute( new Float32Array( BOX1[ 2 ] ), 3 ) ); this.setAttribute( 'uv', new BufferAttribute( new Float32Array( BOX1[ 3 ] ), 2 ) );
+				for ( let k = 0; k < 6; k ++ ) this.addGroup( k * 6, 6, k );
+				return;
+			}
+		}
+		buildPlane( 'z', 'y', 'x', - 1, - 1, depth, height, width, depthSegments, heightSegments, 0 ); // px`],
+	["class BoxGeometry extends BufferGeometry {", "let BOX1;\nclass BoxGeometry extends BufferGeometry {"],
 	// a material thrown away while it is still being prepared (a room left at once) has no program any more
 	["if ( program.isReady() ) {", "if ( ! program || program.isReady() ) {"],
 ];

@@ -6,7 +6,8 @@ const GREEN = '#2f8f4e';
 export function buildStations({ world, box, solid, sign }) {
 	for (const st of STATIONS) {
 		const [px, pz] = st.near || [st.x, st.z]; let best = null, bd = Infinity;
-		const free = (x0, z0, x1, z1) => !world.solids.some(s => s.x1 > x0 && s.x0 < x1 && s.z1 > z0 && s.z0 < z1) && !world.buildings.some(b => b.door.x > x0 - 2.5 && b.door.x < x1 + 2.5 && b.door.z > z0 - 2.5 && b.door.z < z1 + 2.5);
+		const near = world.solids.filter(s => s.x1 > px - 180 && s.x0 < px + 180 && s.z1 > pz - 180 && s.z0 < pz + 180); // no place is looked at further away than 160 m
+		const free = (x0, z0, x1, z1) => !near.some(s => s.x1 > x0 && s.x0 < x1 && s.z1 > z0 && s.z0 < z1) && !world.buildings.some(b => b.door.x > x0 - 2.5 && b.door.x < x1 + 2.5 && b.door.z > z0 - 2.5 && b.door.z < z1 + 2.5);
 		for (const s of SEGS) for (let v = s.a + 14; v < s.b - 14; v += 2) for (const d of [-1, 1]) {
 			const c = s.line + d * (ROAD + 3.3), x = s.h ? v : c, z = s.h ? c : v, e = Math.hypot(x - px, z - pz); if (e > bd || e > 160) continue;
 			const w = s.h ? 3.4 : 1.25, l = s.h ? 1.25 : 3.4; if (![[w, l], [-w, l], [w, -l], [-w, -l]].every(([a, b]) => { const q = surf(x + a, z + b); return q === SURF.WALK || q === SURF.LAND; }) || !free(x - w - .3, z - l - .3, x + w + 2.2, z + l + .3)) continue;

@@ -97,7 +97,7 @@ export function dressCity({ B, boxAt, addInst, solid, rnd, RX, RZ, ROAD, CURB },
 	world.solids.forEach(block);
 	const clear = []; for (const b of world.buildings) clear.push([b.door.x, b.door.z, 2.3]); for (const s of STATIONS) clear.push([s.x, s.z, 1.8]); for (const k in world.pois) if (world.pois[k]?.x != null) clear.push([world.pois[k].x, world.pois[k].z, 3]);
 	for (const L of world.lots) { clear.push([(L.x0 + L.x1) / 2, L.z1 + 1.5, 2.6], [L.x0 + 4, L.z1 + 1.6, 2], [L.x1 - 4, L.z1 + 1.6, 2]); if (L.special === 'dealer') clear.push([L.x0 + 18, L.z0 + 27, 19]); if (L.special === 'gas') clear.push([L.x0 + 15, L.z0 + 21, 14]); if (L.special === 'range') clear.push([L.x0 + 31, L.z0 + 16, 15]); }
-	const free = (x, z, r) => !clear.some(([a, b, q]) => Math.hypot(a - x, b - z) < q + r * .5) && !(grid.get(cellOf(x) * 1000 + cellOf(z)) || []).some(s => x > s.x0 - r && x < s.x1 + r && z > s.z0 - r && z < s.z1 + r);
+	const free = (x, z, r) => !clear.some(c => { const a = c[0] - x, b = c[1] - z, q = c[2] + r * .5; return a < q && a > -q && b < q && b > -q && a * a + b * b < q * q; }) && !(grid.get(cellOf(x) * 1000 + cellOf(z)) || []).some(s => x > s.x0 - r && x < s.x1 + r && z > s.z0 - r && z < s.z1 + r);
 	// put(kind): returns false when the spot is taken. Only pieces with a collision box block people and cars.
 	function put(kind, x, z, ry = 0, s = 1, tint, r = null) {
 		const b = boxOf(kind), q = r ?? (b ? Math.max(b[0], b[1]) * s : .3); if (!free(x, z, q)) return false;
@@ -119,7 +119,7 @@ export function dressCity({ B, boxAt, addInst, solid, rnd, RX, RZ, ROAD, CURB },
 	// ---- buildings: the four faces as [centre along, wall position, direction], fronts first
 	const wallAt = (b, f, t, out) => { const [x, z, ry] = [[b.x0 + t * (b.x1 - b.x0), b.z1 + out, 0], [b.x0 + t * (b.x1 - b.x0), b.z0 - out, Math.PI], [b.x1 + out, b.z0 + t * (b.z1 - b.z0), Math.PI / 2], [b.x0 - out, b.z0 + t * (b.z1 - b.z0), -Math.PI / 2]][f]; return [x, z, ry]; };
 	const lenOf = (b, f) => f < 2 ? b.x1 - b.x0 : b.z1 - b.z0;
-	const isFree = (b, f) => { const [x, z] = wallAt(b, f, .5, 1.1); return !world.solids.some(s => s.kind === 'building' && x > s.x0 - .2 && x < s.x1 + .2 && z > s.z0 - .2 && z < s.z1 + .2); };
+	const houses = world.solids.filter(s => s.kind === 'building'), isFree = (b, f) => { const [x, z] = wallAt(b, f, .5, 1.1); return !houses.some(s => x > s.x0 - .2 && x < s.x1 + .2 && z > s.z0 - .2 && z < s.z1 + .2); };
 	for (const b of world.buildings) {
 		if (!b.floors || b.type === 'church' || b.grand) continue;
 		const N = b.floors, fh = b.fh, front = b.front, len = lenOf(b, front), P = plan(b), low = N < 9, old = ['commercial', 'homes', 'market', 'mall', 'plaza', 'civic', 'garage'].includes(b.special), h = N * fh, seed = seedOf(b);

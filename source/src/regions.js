@@ -87,15 +87,16 @@ export function painted(parts) {
 }
 
 // ---------------------------------------------------------------- ground
-// covers all cells of one kind with as few rectangles as possible
-function rects(kind, x0, z0, x1, z1, skip) {
-	const out = [], used = new Uint8Array((x1 - x0) * (z1 - z0)), W = x1 - x0, ok = (x, z) => surf(x + .5, z + .5) === kind && !used[(z - z0) * W + x - x0] && !(skip && skip(x, z));
-	for (let z = z0; z < z1; z++) for (let x = x0; x < x1; x++) {
-		if (!ok(x, z)) continue;
-		let a = x + 1; while (a < x1 && a - x < 240 && ok(a, z)) a++;
-		let b = z + 1; grow: while (b < z1 && b - z < 240) { for (let q = x; q < a; q++) if (!ok(q, b)) break grow; b++; }
-		for (let w = z; w < b; w++) used.fill(1, (w - z0) * W + x - x0, (w - z0) * W + a - x0);
-		out.push([x, z, a, b]); x = a - 1;
+// covers all cells of the kinds asked for with as few rectangles as possible, in one walk over the map. kinds: { kind: which cells to leave out }
+function rects(kinds, x0, z0, x1, z1) {
+	const W = x1 - x0, lay = new Uint8Array(W * (z1 - z0)), out = {}, NONE = 255; for (const k in kinds) out[k] = [];
+	for (let z = z0, i = 0; z < z1; z++) for (let x = x0; x < x1; x++, i++) { const k = surf(x + .5, z + .5), skip = kinds[k]; lay[i] = !skip || skip(x, z) ? NONE : k; }
+	for (let z = z0, i = 0; z < z1; z++) for (let x = x0; x < x1; x++, i++) {
+		const k = lay[i]; if (k === NONE) continue;
+		let n = 1; while (x + n < x1 && n < 240 && lay[i + n] === k) n++;
+		let b = z + 1; grow: for (let j = i + W; b < z1 && b - z < 240; b++, j += W) for (let q = 0; q < n; q++) if (lay[j + q] !== k) break grow;
+		for (let j = i, w = z; w < b; w++, j += W) lay.fill(NONE, j, j + n);
+		out[k].push([x, z, x + n, b]); x += n - 1; i += n - 1;
 	}
 	return out;
 }
@@ -112,9 +113,10 @@ export function buildRegions(tools) {
 	const outside = (x, z) => x < 748 && z < 520; // the old town draws itself
 
 	B.ground = true; // large and always there: never hidden with its block
-	for (const [x0, z0, x1, z1] of rects(SURF.LAND, MAP.x0, MAP.z0, MAP.x1, MAP.z1, outside)) flat('earth', x0, z0, x1, z1, CURB - .02, 0x86a652);
-	for (const [x0, z0, x1, z1] of rects(SURF.WALK, MAP.x0, MAP.z0, MAP.x1, MAP.z1, outside)) box('walk', x0, -.2, z0, x1, CURB, z1, 0xe6e4de, 3);
-	for (const [x0, z0, x1, z1] of rects(SURF.ROAD, MAP.x0, MAP.z0, MAP.x1, MAP.z1, (x, z) => x < 725 && z < 469)) flat('road', x0, z0, x1, z1, 0, 0xffffff, 8);
+	const R = rects({ [SURF.LAND]: outside, [SURF.WALK]: outside, [SURF.ROAD]: (x, z) => x < 725 && z < 469 }, MAP.x0, MAP.z0, MAP.x1, MAP.z1);
+	for (const [x0, z0, x1, z1] of R[SURF.LAND]) flat('earth', x0, z0, x1, z1, CURB - .02, 0x86a652);
+	for (const [x0, z0, x1, z1] of R[SURF.WALK]) box('walk', x0, -.2, z0, x1, CURB, z1, 0xe6e4de, 3);
+	for (const [x0, z0, x1, z1] of R[SURF.ROAD]) flat('road', x0, z0, x1, z1, 0, 0xffffff, 8);
 	// shores: a strip of sand, then down into the water
 	const sand = (x0, z0, x1, z1) => flat('sand', x0, z0, x1, z1, -.12);
 	const run = 14, drop = 2.2, tilt = Math.atan2(drop, run);
