@@ -79,12 +79,12 @@ export { clamp, smooth, wrap };
 export const turn = (v, to, step) => v + clamp(wrap(to - v), -step, step);
 export const FORT = {
 	id: 'fort', name: '철옹', suit: 'fort', node: '구동핵', hint: '무릎에서 빛나는 구동핵 4개를 부수세요', bodyR: 7.6, nodeR: 1.9, coreR: 2.5, lands: true, leaps: true, make: makeFort,
-	pos: (R, v) => v.set(R.px ?? R.x, HULL_Y + R.y, R.pz ?? R.z),
-	balls(R, M, f) { const x = R.px ?? R.x, z = R.pz ?? R.z; f(x, HULL_Y + R.y, z, 6.8); for (let i = 0; i < 4; i++) for (const y of [2, 5, 8, 11, 14]) f(x + Math.sin(i * HALF) * 11, y + R.y, z + Math.cos(i * HALF) * 11, 1.5); },
+	pos: (R, v) => v.set(R.px ?? R.x, (R.g || 0) + HULL_Y + R.y, R.pz ?? R.z),
+	balls(R, M, f) { const x = R.px ?? R.x, z = R.pz ?? R.z, g = (R.g || 0) + R.y; f(x, HULL_Y + g, z, 6.8); for (let i = 0; i < 4; i++) for (const y of [2, 5, 8, 11, 14]) f(x + Math.sin(i * HALF) * 11, y + g, z + Math.cos(i * HALF) * 11, 1.5); },
 	show(M, R, dt, A) {
 		const gy = A.groundY(R.x, R.z), dead = R.st === 'dying', open = R.open > 0 && R.st === 'fight'; M.g.position.set(R.px, gy + R.y - (dead ? smooth(3.6, 6, R.t) * 22 : 0), R.pz); M.g.rotation.z = dead ? smooth(1, 4.2, R.t) * .16 : 0;
 		M.hull.position.y = HULL_Y - M.sag * 1.7 + Math.sin(A.time * 1.3) * .12; const q = R.to && A.posOf(R.to) || A.at(), a = Math.atan2(q.x - R.px, q.z - R.pz), h = M.hull; if (!dead) { h.rotation.y = turn(h.rotation.y, a, (open ? .25 : .7) * dt); M.keep.rotation.y = turn(M.keep.rotation.y, wrap(a - h.rotation.y), 1.6 * dt); }
-		const el = Math.atan2(q.y + 1 - (HULL_Y + 4.6), Math.max(8, A.flat(q, R))); for (const g of M.guns) { g.rotation.x += (clamp(-el, -1.1, .5) - g.rotation.x) * (1 - Math.exp(-3 * dt)); g.position.z = 1.4 - R.kick; }
+		const el = Math.atan2(q.y + 1 - (gy + HULL_Y + 4.6), Math.max(8, A.flat(q, R))); for (const g of M.guns) { g.rotation.x += (clamp(-el, -1.1, .5) - g.rotation.x) * (1 - Math.exp(-3 * dt)); g.position.z = 1.4 - R.kick; }
 		M.doors.forEach((d, i) => { d.position.x = (i ? -1 : 1) * M.gate * 2.3; d.position.z = 6.75 + M.gate * .1; });
 	},
 	pick(A, { up, far }) { const L = up < 7 ? ['sv', 'sv', 'rk'] : ['rk', 'rk', 'rk']; if (far < 42 && up < 4) L.push('st', 'st'); if (A.R.ph >= 2) L.push('bm', up > 7 ? 'bm' : 'sv'); return L; },

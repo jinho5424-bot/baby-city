@@ -66,7 +66,7 @@ function frame(R, d, pos, quat) { // where a piece is and which way it looks; it
 }
 export const WYRM = {
 	id: 'wyrm', name: '이무쇠', suit: 'wyrm', node: '목의 구동핵', hint: '목 양옆에서 빛나는 구동핵 4개를 부수세요', bodyR: 5, nodeR: 2, coreR: 2.6, rises: true, make, along,
-	begin(R) { R.b = { x: R.x, y: 0, z: R.z, yaw: 0, pitch: 0, h: 16, low: 0, t: 0 }; },
+	begin(R) { R.b = { x: R.x, y: 0, g: R.g || 0, z: R.z, yaw: 0, pitch: 0, h: 16, low: 0, t: 0 }; },
 	pos: (R, v) => along(R, 4, v),
 	balls(R, M, f) { for (let i = 0; i < N; i++) { const r = 2.25 * wide(i); along(R, 2.4 + i * GAP, b_); if (b_.y > (R.b.g || 0) - 1) f(b_.x, b_.y, b_.z, r); } along(R, 0, b_); f(b_.x, b_.y, b_.z, 2.3); },
 	move(A, dt) {

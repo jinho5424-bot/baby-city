@@ -53,7 +53,7 @@ function make() {
 
 export const RAY = {
 	id: 'ray', name: '너울', suit: 'tide', node: '날개 엔진', hint: '날개 밑에서 빛나는 엔진 4개를 부수세요', bodyR: 6.4, nodeR: 2, coreR: 2.6, make,
-	begin(R) { R.b = { x: R.x, y: HIGH, z: R.z, yaw: 0, pitch: 0, roll: 0, a: R0() * 6.28 }; },
+	begin(R) { R.b = { x: R.x, y: (R.g || 0) + HIGH, z: R.z, yaw: 0, pitch: 0, roll: 0, a: R0() * 6.28 }; },
 	pos: (R, v) => v.set(R.b.x, R.b.y + R.y, R.b.z),
 	balls(R, M, f) { const b = R.b, y = b.y + R.y, s = Math.sin(b.yaw), k = Math.cos(b.yaw), up = Math.sin(b.pitch); for (const t of [-4.5, 0, 4]) f(b.x + s * t, y - up * t, b.z + k * t, 2.3); for (const w of [-10.5, -6, 6, 10.5]) f(b.x + k * w - s * 1.5, y + .4 - w * Math.sin(b.roll || 0), b.z - s * w - k * 1.5, 1.5); },
 	// everybody moves it the same way along a path that a cast has set; between those only the owner steers and the others follow

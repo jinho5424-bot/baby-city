@@ -8,6 +8,7 @@
 // Nobody loses anything here: owned cars and things are never touched, and all of it is gone when the raid is over.
 import * as THREE from 'three';
 import { solidsNear, groundY, raySolids } from './world.js';
+import { SEOUL, famous, placeName, siteNear, fetchLand, sheltered, streetLevel, onLevel, inSeoul } from './bossseoul.js'; // where it stands in Seoul
 import { NODES0 as NODES, RX, RZ, neighbors } from './land.js';
 import { FORT, makeGuardKit, createRaidFx } from './bosskit.js';
 import { RAY } from './boss2.js';
@@ -42,7 +43,9 @@ export const DMG = { shell: 26, bomb: 20, mine: 18, swoop: 30, rocket: 15, beam:
 const CHANCE = [40, 27, 18, 10, 5];  // online, out of a hundred: how often each stage comes by itself
 const AGAIN = .3;                    // of the prize for a stage won before
 const hpOf = D => D.cap * D.long, nodeHp = D => D.cap * 3;
-const BEACON = { x: 326, z: 99 }, NEAR = 320, IN = 260, MODEL = 1100;
+const BEACON = { x: 326, z: 99, name: '해오름 광장' }, NEAR = 320, IN = 260, MODEL = 1100;
+export const BEACONS = [BEACON, ...SEOUL.filter(q => q.mark).map(q => ({ x: q.mark[0], z: q.mark[1], name: q.name, site: q }))]; // where one is called up by hand; site: where it then comes down
+const X0 = -34000, X1 = 4500, Z0 = -33000, Z1 = 4500; // everything that others may send about a place lies in here
 
 const ST = ['warn', 'drop', 'fight', 'leap', 'dying'];
 
@@ -52,8 +55,9 @@ export function createBoss(c) {
 	let R = null, M = null, kit = null, fx = null, time = 0, epoch = 0, acts = [], guards = new Map(), hits = new Map(), hitT = 0, sendT = 0, foes = [], bar = null, won = null, lastBoom = 0, sites = null, said = 0, bucket = 0, spill = 0;
 	const P = () => c.player(), at = () => { const p = P(); return p.car ? p.car.pos : p.pos; }, D = () => STAGES[R.stage], K = () => STAGES[R.stage].kind, nm = () => K().name, myId = () => online.on ? online.id : 'me', mine = () => !!R && (!online.on || R.owner === online.id);
 	const v1 = new V3(), v2 = new V3();
+	const km = m => m < 1000 ? `${Math.round(m)}m` : `${(m / 1000).toFixed(1)}km`;
 	const posOf = id => { if (id === myId() || id === 'me') return at(); const r = online.on && online.remotes().find(q => q.id === id); return r ? r.pos : null; };
-	const alive = () => { const L = P().dead || game.inside ? [] : [myId()]; if (online.on) for (const r of online.remotes()) if (!r.s?.d) L.push(r.id); return L; };
+	const alive = () => { const L = P().dead || game.inside || sheltered(at()) ? [] : [myId()]; if (online.on) for (const r of online.remotes()) if (!r.s?.d && !sheltered(r.pos)) L.push(r.id); return L; };
 	const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), about = r => R ? alive().filter(id => flat(posOf(id), R) < r) : [], near = () => !!R && flat(at(), R) < NEAR, dist = p => p.distanceTo(c.camera.position);
 	const loud = (p, far = 400) => clamp(1 - dist(p) / far, 0, 1);
 
@@ -63,16 +67,16 @@ export function createBoss(c) {
 		for (const [i, j] of NODES) { const x = RX[i], z = RZ[j]; if (neighbors(i, j).length < 4 || groundY(x, z) > 1 || groundY(x, z) < -.2) continue; if (solidsNear(x, z, 9.5).some(s => s.h > 7.5 && s.x1 > x - 8.6 && s.x0 < x + 8.6 && s.z1 > z - 8.6 && s.z0 < z + 8.6)) continue; sites.push({ x, z }); }
 		return sites;
 	}
-	const closest = (p, not) => spots().filter(q => !not || flat(q, not) > 20).sort((a, b) => flat(a, p) - flat(b, p))[0] || { x: 354, z: 122 };
-	const PLACES = () => [['near', '내 근처', at()], ['plaza', '해오름 광장', BEACON], ['harbor', '하버 병원 앞', { x: 208, z: 95 }], ['south', '남쪽 호텔 거리', { x: 270, z: 304 }], ['east', '하버 경기장', { x: 550, z: 148 }]];
-	const placeOf = k => closest((PLACES().find(q => q[0] === k) || PLACES()[1])[2]);
+	const closest = (p, not) => inSeoul(p.x, p.z) ? siteNear(p, not) || not || famous(p) : spots().filter(q => !not || flat(q, not) > 20).sort((a, b) => flat(a, p) - flat(b, p))[0] || { x: 354, z: 122 };
+	const PLACES = () => [['near', '내 근처', at()], ...SEOUL.map(q => [q.k, `서울 ${q.name}`, q]), ['plaza', '해오름 광장', BEACON], ['harbor', '하버 병원 앞', { x: 208, z: 95 }], ['south', '남쪽 호텔 거리', { x: 270, z: 304 }], ['east', '하버 경기장', { x: 550, z: 148 }]];
+	const placeOf = k => { const q = SEOUL.find(q => q.k === k); return q || closest((PLACES().find(q => q[0] === k) || PLACES().at(-4))[2]); }; // the places in Seoul were looked at one by one, so they are taken as they are
 
 	// ---------------------------------------------------------------- begin and end
 	function spawn(stage, site, lead) { // nobody may call up a second one
 		if (R) return false; begin({ stage: clamp(stage | 0, 0, LAST), x: site.x, z: site.z }); R.st = 'warn'; R.t = lead; R.owner = online.on ? online.id : 'me'; epoch++; sendT = 0; notice(); return true;
 	}
-	function begin(q) { const d = STAGES[q.stage]; R = { st: 'warn', t: 0, hp: hpOf(d), nodes: [0, 0, 0, 0].map(() => nodeHp(d)), ph: 1, open: 0, doom: 0, need: 0, age: 0, lone: 0, share: {}, to: null, cd: 2, stomp: 6, dying: 0, y: 0, yaw: 0, deaths: 0, owner: null, last: performance.now(), ...q }; bucket = d.cap * HOLD; acts = []; hits.clear(); won = null; d.kind.begin?.(R); build(); }
-	function notice() { const far = Math.round(flat(at(), R)); c.toast(`👹 ${Math.max(1, Math.round(R.t))}초 뒤 ${nm()} 강림 · ${R.stage + 1}단계 「${D().name}」${far > 60 ? ` · ${far}m · 지도에 표시했어요` : ''}`); c.tone(196, 1.2, 'sawtooth', .05); c.tone(147, 1.4, 'sawtooth', .05); c.tell('raidwarn', [`큰 게 와요. ${josa(nm(), '이에요', '예요')}.`]); }
+	function begin(q) { const d = STAGES[q.stage]; R = { st: 'warn', t: 0, hp: hpOf(d), nodes: [0, 0, 0, 0].map(() => nodeHp(d)), ph: 1, open: 0, doom: 0, need: 0, age: 0, lone: 0, share: {}, to: null, cd: 2, stomp: 6, dying: 0, y: 0, yaw: 0, deaths: 0, owner: null, last: performance.now(), ...q }; R.g = onLevel(1e4, () => groundY(R.x, R.z)); fetchLand(R); bucket = d.cap * HOLD; acts = []; hits.clear(); won = null; d.kind.begin?.(R); build(); }
+	function notice() { const far = Math.round(flat(at(), R)), site = placeName(R); c.toast(`👹 ${Math.max(1, Math.round(R.t))}초 뒤 ${site ? site + '에 ' : ''}${nm()} 강림 · ${R.stage + 1}단계 「${D().name}」${far > 60 ? ` · ${km(far)} · 지도에 표시했어요` : ''}`); c.tone(196, 1.2, 'sawtooth', .05); c.tone(147, 1.4, 'sawtooth', .05); c.tell('raidwarn', [`큰 게 와요. ${josa(nm(), '이에요', '예요')}.`]); }
 	function stop(msg) { if (!R) return; const r = R; R = null; ended = epoch; clear(); if (msg && (flat(at(), r) < 900 || !online.on)) c.toast(msg); next = performance.now() + EVERY * 1000; } // the wait for the next one starts here
 	function leave(msg = `${josa(nm(), '이', '가')} 물러갔어요`) { if (!R) return; if (online.on) online.sendGame('boss', { t: 'bye', e: epoch, x: msg }); stop(msg); }
 	function clear() { for (const a of acts) a.end?.(); acts = []; for (const g of guards.values()) g.o?.removeFromParent(); guards.clear(); M?.free(); M = null; kit?.free(); kit = null; fx?.free(); fx = null; foes = []; if (bar) bar.hidden = true; }
@@ -155,7 +159,7 @@ export function createBoss(c) {
 
 	// ---------------------------------------------------------------- hurting the player here. Every game looks only after its own
 	function sting(d, from = null, knock = 0) {
-		const p = P(); if (!R || p.dead || game.inside) return; const s = c.suit(); c.hurt(d * D().hit * (s.on ? 1 + (D().suit * (s.kill ? KILLING : 1) - 1) * (s.take ?? 1) : 1), false, from); if (knock && !s.on) c.knock(knock);
+		const p = P(); if (!R || p.dead || game.inside || sheltered(at())) return; const s = c.suit(); c.hurt(d * D().hit * (s.on ? 1 + (D().suit * (s.kill ? KILLING : 1) - 1) * (s.take ?? 1) : 1), false, from); if (knock && !s.on) c.knock(knock);
 	}
 	const chest = () => { const p = at(); return new V3(p.x, p.y + 1, p.z); };
 	function bang(p, r, big) { // the full fireball only so often: many at once would stop a phone, and flicker
@@ -218,19 +222,20 @@ export function createBoss(c) {
 	function card(a, b, d) { const e = document.createElement('div'); e.className = 'toast glass show'; e.style.cssText = 'top:30%;z-index:30;padding:18px 26px;pointer-events:none'; for (const [t, s] of [[a, 24], [b, 18], [d, 13]]) { const q = document.createElement('div'); q.textContent = t; q.style.cssText = `font-size:${s}px;margin:3px 0`; e.append(q); } document.getElementById('toast').parentElement.append(e); setTimeout(() => e.remove(), 8000); }
 
 	// ---------------------------------------------------------------- once a step
-	function update(dt) {
+	const update = dt => onLevel(streetLevel(at()), () => step(dt)); // in Seoul the ground depends on who asks
+	function step(dt) {
 		time += dt; schedule(dt); if (won && (won.t -= dt) <= 0) prize(); if (!R) return; const d0 = flat(at(), R); R.age += R.st === 'fight' || R.st === 'leap' ? dt : 0;
 		if (d0 < MODEL && !game.inside) { if (!fx) fx = createRaidFx(c.scene, groundY, few); if (!M && R.st !== 'warn') { M = K().make(mob); kit ||= makeGuardKit(); c.scene.add(M.g); M.shown = R.nodes.map(v => v > 0 && !(R.open > 0)); M.shown.forEach((v, i) => M.setNode(i, v)); M.wasOpen = R.open > 0; M.gate = 0; } } else if (d0 > MODEL + 150 && M) { M.free(); M = null; for (const g of guards.values()) { g.o?.removeFromParent(); g.o = null; } kit?.free(); kit = null; }
-		const gy = groundY(R.x, R.z); R.px = R.x; R.pz = R.z; if (R.st === 'fight' || R.st === 'dying') K().move?.(A, dt);
+		const gy = R.g = groundY(R.x, R.z); R.px = R.x; R.pz = R.z; if (R.st === 'fight' || R.st === 'dying') K().move?.(A, dt);
 		if (R.st === 'warn') { const was = R.t; R.t -= dt; if (fx && was > 3 && R.t <= 3) fx.warn(new V3(R.x, gy, R.z), 17, 5.2); if (Math.ceil(R.t) !== Math.ceil(was) && R.t > 0 && R.t < 5 && d0 < 500) c.tone(440, .12, 'square', .04); if (R.t <= 0) { if (mine()) { R.st = 'drop'; R.t = 0; R.sendNow = true; } else R.t = 0; } }
 		else if (R.st === 'drop') { R.t += dt; const k = clamp(R.t / 2.2, 0, 1); R.y = (K().rises ? -30 : 340) * (1 - k) ** 1.6; if (M && K().lands && R0() < dt * 40) for (let i = 0; i < 4; i++) B.flame(new V3(R.x + Math.sin(i * 1.57) * 5, gy + R.y + 10, R.z + Math.cos(i * 1.57) * 5), 3.5, .5, new V3(0, -12, 0)); if (k >= 1) { R.y = 0; if (K().lands) landed(); else { const p = K().pos(R, new V3()); boomGround(new V3(R.x, gy, R.z), 10); fx?.wave(p, 70, 1.5, 6); } R.st = 'fight'; R.cd = 3; if (near()) { c.toast(`👹 ${nm()} · ${R.stage + 1}단계 「${D().name}」 · ${K().hint}`); c.tell('raidin', [`${K().hint}. 다 부수면 심장이 열려요.`]); } } }
-		else if (R.st === 'leap') { R.t += dt; const k = clamp((R.t - .6) / 2.6, 0, 1); R.y = Math.sin(k * Math.PI) * 90 - 2.4 * smooth(0, .5, R.t) * (1 - smooth(.6, .8, R.t)); R.px = R.from.x + (R.to2.x - R.from.x) * smooth(.1, .9, k); R.pz = R.from.z + (R.to2.z - R.from.z) * smooth(.1, .9, k); if (M && k > 0 && k < .5 && R0() < dt * 30) for (let i = 0; i < 4; i++) B.flame(new V3(R.px + Math.sin(i * 1.57) * 9, R.y + 1, R.pz + Math.cos(i * 1.57) * 9), 3, .5, new V3(0, -10, 0)); if (k >= 1) { R.x = R.px = R.to2.x; R.z = R.pz = R.to2.z; R.y = 0; R.st = 'fight'; landed(); } }
-		else if (R.st === 'dying') { R.t += dt; if (M && (R.bt = (R.bt || 0) - dt) <= 0 && R.t < 4) { R.bt = .3; bang(K().pos(R, new V3()).add(new V3((R0() - .5) * 14, (R0() - .5) * 12, (R0() - .5) * 14)), 6 + R0() * 4); } if (R.t > 4.2 && !R.last_) { R.last_ = true; const e = K().pos(R, new V3()); bang(e.clone().setY(Math.max(e.y, 5)), 22, true); boomGround(new V3(e.x, groundY(e.x, e.z), e.z), 14); } if (R.t > 6) { stop(''); if (online.on) next = performance.now() + EVERY * 1000; return; } }
+		else if (R.st === 'leap') { R.t += dt; const k = clamp((R.t - .6) / 2.6, 0, 1); R.y = Math.sin(k * Math.PI) * 90 - 2.4 * smooth(0, .5, R.t) * (1 - smooth(.6, .8, R.t)) + (groundY(R.to2.x, R.to2.z) - gy) * smooth(.1, .9, k); R.px = R.from.x + (R.to2.x - R.from.x) * smooth(.1, .9, k); R.pz = R.from.z + (R.to2.z - R.from.z) * smooth(.1, .9, k); if (M && k > 0 && k < .5 && R0() < dt * 30) for (let i = 0; i < 4; i++) B.flame(new V3(R.px + Math.sin(i * 1.57) * 9, gy + R.y + 1, R.pz + Math.cos(i * 1.57) * 9), 3, .5, new V3(0, -10, 0)); if (k >= 1) { R.x = R.px = R.to2.x; R.z = R.pz = R.to2.z; R.y = 0; R.g = groundY(R.x, R.z); R.st = 'fight'; landed(); } }
+		else if (R.st === 'dying') { R.t += dt; if (M && (R.bt = (R.bt || 0) - dt) <= 0 && R.t < 4) { R.bt = .3; bang(K().pos(R, new V3()).add(new V3((R0() - .5) * 14, (R0() - .5) * 12, (R0() - .5) * 14)), 6 + R0() * 4); } if (R.t > 4.2 && !R.last_) { R.last_ = true; const e = K().pos(R, new V3()); bang(e.clone().setY(Math.max(e.y, gy + 5)), 22, true); boomGround(new V3(e.x, groundY(e.x, e.z), e.z), 14); } if (R.t > 6) { stop(''); if (online.on) next = performance.now() + EVERY * 1000; return; } }
 		if (mine()) { if (R.st === 'fight') think(dt); const n = about(NEAR).length; R.lone = n || R.st !== 'fight' && R.st !== 'leap' ? 0 : R.lone + dt; if (R.lone > LEAVE || R.age > LONGEST) { leave(); return; } if (!online.on && P().dead && !R.wasDead) { R.deaths++; if (R.deaths >= 3) { leave('세 번 쓰러져서 레이드가 끝났어요 · 잃은 건 없어요. 다시 도전하세요'); return; } c.toast(`쓰러졌어요 · 병원에서 돌아가면 이어서 싸울 수 있어요 (${R.deaths}/3)`); } R.wasDead = P().dead; }
 		for (const a of acts.slice()) { if (!acts.includes(a)) continue; a.t += dt; let over = true; try { over = a.tick(dt); } catch (e) { console.error('raid act', e); } if (!R) return; if (over) { a.end?.(); const i = acts.indexOf(a); if (i >= 0) acts.splice(i, 1); } }
 		if (R.st === 'fight' || R.st === 'leap') for (const g of guards.values()) guardTick(g, dt); if (M) show(dt); refresh(); fx?.tick(dt); solid(); town(dt); net(dt); hud();
 	}
-	function landed() { const p = new V3(R.x, groundY(R.x, R.z), R.z); boomGround(p, 12); fx?.wave(p, 60, 1.4, 3); const l = flat(at(), p); if (l < 17 && at().y < 14) sting(DMG.land * (1 - .5 * l / 17), null, 2.6); if (l < 200) B.breakAt(p, 12); }
+	function landed() { const p = new V3(R.x, groundY(R.x, R.z), R.z); boomGround(p, 12); fx?.wave(p, 60, 1.4, 3); const l = flat(at(), p); if (l < 17 && at().y < p.y + 14) sting(DMG.land * (1 - .5 * l / 17), null, 2.6); if (l < 200) B.breakAt(p, 12); }
 	function show(dt) {
 		const gy = groundY(R.x, R.z), open = R.open > 0 && R.st === 'fight', dead = R.st === 'dying'; R.kick = Math.max(0, (R.kick || 0) - dt * 1.6); M.sag = (M.sag || 0) + ((open && !(R.doom > 0) || dead ? 1 : 0) - (M.sag || 0)) * (1 - Math.exp(-4 * dt)); M.gate += ((R.open > 0 ? 1 : 0) - M.gate) * (1 - Math.exp(-5 * dt));
 		K().show(M, R, dt, A); M.core.scale.setScalar((.72 + .28 * M.gate) * (1 + Math.sin(time * 6) * .05 * M.gate + (R.doom > 0 ? (9 - R.doom) * .07 : 0)));
@@ -268,7 +273,7 @@ export function createBoss(c) {
 	function forbid(on) { // admins only (admin.js)
 		if (!online.on) return false; bans()[online.server] = { v: Math.max(Date.now(), ban().v + 1), end: on ? Date.now() + BAN * 1000 : 0 }; c.save(); if (on && R?.st === 'warn') leave('관리자가 보스를 막았어요'); tellTime('ban'); c.toast(on ? '🚫 1시간 동안 보스가 저절로 나오지 않아요' : '✅ 보스 금지를 풀었어요'); return true;
 	}
-	let toldBan = -1e9, where = 0, ended = 0, next = 0, know = false, sub = false, joined = 0, quiet = 0, helloT = 0, tickT = 0; // next: when the next raid comes (performance.now), know: is that time agreed on
+	let toldBan = -1e9, where = 0, ended = 0, next = 0, know = false, sub = false, joined = 0, quiet = 0, helloT = 0, tickT = 0, landT = 0; // next: when the next raid comes (performance.now), know: is that time agreed on
 	const ids = () => [online.id, ...online.remotes().map(r => r.id)].sort(), first = () => ids()[0] === online.id;
 	function schedule(dt) {
 		const now = performance.now(); if (online.on && where !== online.server) { if (where) { if (R) stop(); epoch = ended = next = 0; sub = know = false; } where = online.server; } // every server has a raid and a count of its own
@@ -277,18 +282,20 @@ export function createBoss(c) {
 		if (!know && !R) { if ((helloT -= dt) <= 0) { helloT = 2; online.sendGame('boss', { t: 'hi' }); } if (now - joined > 7000) { know = true; if (!(next > now)) next = now + EVERY * 1000; } return; } // alone, and only the line was lost: the count goes on
 		if (!R) { // whoever is first in the list keeps the time; if that game sleeps, the next one does
 			const L = ids(), rank = L.indexOf(online.id); if ((tickT -= dt) <= 0) { tickT = 5; if (rank === 0) tellTime('q'); }
+			if (now > due() - (NOTICE + 25) * 1000 && (landT -= dt) <= 0) { landT = 12; for (const id of L) { const p = posOf(id); if (p) fetchLand(p); } } // the houses where it may come down
 			if (now > due() - NOTICE * 1000 + rank * 4000) spawn(draw(), pickSite(), NOTICE); return;
 		}
 		if (!mine() && now - R.last > 2800 + Math.max(0, ids().filter(id => id !== R.owner).indexOf(online.id)) * 1100) { R.owner = online.id; epoch++; sendT = 0; } // its game went quiet: this one carries on
 	}
-	function pickSite() { const L = ids(), id = L[R0() * L.length | 0], p = posOf(id) || BEACON, q = closest(p); return flat(q, p) < 700 ? q : closest(BEACON); } // near one of the players, else at the square
+	function pickSite() { const L = ids(), id = L[R0() * L.length | 0], p = posOf(id) || BEACON; if (inSeoul(p.x, p.z)) { const f = famous(p); return flat(f, p) < 900 ? f : siteNear(p) || f; } const q = closest(p); return flat(q, p) < 700 ? q : closest(BEACON); } // near one of the players, else at the square
 	function net(dt) {
 		if (!online.on || !R) return; if (!mine()) { if (hits.size && (hitT -= dt) <= 0) { hitT = .15; online.sendGame('boss', { t: 'h', h: [...hits].map(([k, d]) => [k, Math.round(d)]) }); hits.clear(); } return; }
 		if ((sendT -= dt) > 0 && !R.sendNow) return; R.sendNow = false; sendT = online.remotes().length ? .22 : 1; const D_ = D();
 		online.sendGame('boss', { t: 's', e: epoch, q: [ST.indexOf(R.st), R.stage, R.x, R.z, r1(R.t), r3(R.hp / hpOf(D_)), R.nodes.map(v => r3(v / nodeHp(D_))), R.ph, r1(Math.max(0, R.open)), r1(Math.max(0, R.doom)), R.n || 1, Math.round(R.age)], b: R.b ? [r1(R.b.x), r1(R.b.y), r1(R.b.z), r3(R.b.yaw), r3(R.b.pitch || 0)] : 0, to: R.to, l: R.st === 'leap' ? [R.from.x, R.from.z, R.to2.x, R.to2.z] : 0, g: [...guards.values()].map(g => [g.id, r1(g.p.x), r1(g.p.y), r1(g.p.z), r3(Math.max(0, g.hp) / D_.guard)]) });
 	}
 	const fin = (v, a, b) => Number.isFinite(+v) ? clamp(+v, a, b) : a;
-	function onNet(m) {
+	const onNet = m => onLevel(streetLevel(at()), () => heard(m));
+	function heard(m) {
 		if (!sub || where !== online.server) return; const now = performance.now();
 		if (m.t === 'hi') { if (know && !R) tellTime('q'); else if (know && banned()) tellTime('ban'); return; }
 		if (m.t === 'ban') { hearBan(m); return; }
@@ -297,12 +304,12 @@ export function createBoss(c) {
 		if (m.t === 'bye') { if (R && m.e >= epoch) { know = true; epoch = m.e; stop(String(m.x || '').slice(0, 60)); } return; }
 		if (m.t !== 's' && m.t !== 'c' || !(m.e >= 0)) return; if (m.e < epoch || m.e <= ended || m.e === epoch && R && R.owner !== m.i && R.owner < m.i) return; // an older or losing one, or one that is over
 		if (m.t === 'c') { if (R && m.i === R.owner) run(m); return; }
-		const q = m.q; if (!Array.isArray(q) || q.length < 12) return; const st = ST[q[0]] || 'fight', stage = fin(q[1], 0, LAST) | 0, x = fin(q[2], -500, 4000), z = fin(q[3], -500, 4000), d = STAGES[stage]; if (won && st === 'dying' && !R) return;
+		const q = m.q; if (!Array.isArray(q) || q.length < 12) return; const st = ST[q[0]] || 'fight', stage = fin(q[1], 0, LAST) | 0, x = fin(q[2], X0, X1), z = fin(q[3], Z0, Z1), d = STAGES[stage]; if (won && st === 'dying' && !R) return;
 		if (R && R.owner !== m.i && flat(R, { x, z }) > 5 && R.st === 'warn') { R.x = x; R.z = z; } const fresh = !R; if (fresh) { if (st === 'dying') return; begin({ stage, x, z }); } epoch = m.e; know = true; R.owner = m.i; R.last = now; if (R.stage !== stage) { clear(); begin({ stage, x, z }); R.owner = m.i; R.last = now; }
-		if (fresh) { R.st = st; R.t = fin(q[4], 0, 60); if (st === 'warn') notice(); else if (near()) c.toast(`👹 ${josa(nm(), '과', '와')} 싸우는 중이에요`); } else if (R.st !== st && R.st !== 'dying') { if (st === 'leap' && Array.isArray(m.l)) { R.from = { x: fin(m.l[0], -500, 4000), z: fin(m.l[1], -500, 4000) }; R.to2 = { x: fin(m.l[2], -500, 4000), z: fin(m.l[3], -500, 4000) }; } if (!(R.st === 'fight' && st === 'drop')) { R.st = st; R.t = fin(q[4], 0, 60); } } else if (st === 'warn') R.t = fin(q[4], 0, 60);
-		if (st === 'leap' && !R.to2 && Array.isArray(m.l)) { R.from = { x: +m.l[0], z: +m.l[1] }; R.to2 = { x: +m.l[2], z: +m.l[3] }; } if (st === 'fight') { R.x = x; R.z = z; R.y = 0; } if (R.b && Array.isArray(m.b)) { const b = m.b, o = R.b.net, k = o ? Math.max(.1, (now - o.t) / 1000) : 1, q = { x: fin(b[0], -900, 4500), y: fin(b[1], -200, 2000), z: fin(b[2], -900, 4500), yaw: fin(b[3], -99, 99), pitch: fin(b[4], -3, 3), t: now }; q.vx = o ? (q.x - o.x) / k : 0; q.vy = o ? (q.y - o.y) / k : 0; q.vz = o ? (q.z - o.z) / k : 0; if (Math.hypot(q.vx, q.vy, q.vz) > 150) q.vx = q.vy = q.vz = 0; R.b.net = q; if (fresh) Object.assign(R.b, { x: q.x, y: q.y, z: q.z, yaw: q.yaw }); }
+		if (fresh) { R.st = st; R.t = fin(q[4], 0, 60); if (st === 'warn') notice(); else if (near()) c.toast(`👹 ${josa(nm(), '과', '와')} 싸우는 중이에요`); } else if (R.st !== st && R.st !== 'dying') { if (st === 'leap' && Array.isArray(m.l)) { R.from = { x: fin(m.l[0], X0, X1), z: fin(m.l[1], Z0, Z1) }; R.to2 = { x: fin(m.l[2], X0, X1), z: fin(m.l[3], Z0, Z1) }; } if (!(R.st === 'fight' && st === 'drop')) { R.st = st; R.t = fin(q[4], 0, 60); } } else if (st === 'warn') R.t = fin(q[4], 0, 60);
+		if (st === 'leap' && !R.to2 && Array.isArray(m.l)) { R.from = { x: +m.l[0], z: +m.l[1] }; R.to2 = { x: +m.l[2], z: +m.l[3] }; } if (st === 'fight') { R.x = x; R.z = z; R.y = 0; } if (R.b && Array.isArray(m.b)) { const b = m.b, o = R.b.net, k = o ? Math.max(.1, (now - o.t) / 1000) : 1, q = { x: fin(b[0], X0, X1), y: fin(b[1], -200, 2000), z: fin(b[2], Z0, Z1), yaw: fin(b[3], -99, 99), pitch: fin(b[4], -3, 3), t: now }; q.vx = o ? (q.x - o.x) / k : 0; q.vy = o ? (q.y - o.y) / k : 0; q.vz = o ? (q.z - o.z) / k : 0; if (Math.hypot(q.vx, q.vy, q.vz) > 150) q.vx = q.vy = q.vz = 0; R.b.net = q; if (fresh) Object.assign(R.b, { x: q.x, y: q.y, z: q.z, yaw: q.yaw }); }
 		R.hp = fin(q[5], 0, 1) * hpOf(d); if (Array.isArray(q[6])) R.nodes = [0, 1, 2, 3].map(i => fin(q[6][i], 0, 1) * nodeHp(d)); R.ph = fin(q[7], 1, 3) | 0; R.open = fin(q[8], 0, 30); R.doom = fin(q[9], 0, 12); R.n = fin(q[10], 1, 40); R.age = fin(q[11], 0, 1e4); R.to = m.to;
-		const seen = new Set(); for (const g of (Array.isArray(m.g) ? m.g : []).slice(0, 8)) { const id = g[0] | 0, p = new V3(fin(g[1], -900, 4500), fin(g[2], -5, 2000), fin(g[3], -900, 4500)); seen.add(id); const e = addGuard(id, p); e.hp = fin(g[4], 0, 1) * d.guard; const o = e.net, k = o ? Math.max(.1, (now - o.t) / 1000) : 1; e.net = { p, t: now, v: o ? p.clone().sub(o.p).divideScalar(k) : new V3() }; if (e.net.v.length() > 200) e.net.v.set(0, 0, 0); e.v.copy(e.net.v); } for (const [id, g] of guards) if (!seen.has(id)) { g.o?.removeFromParent(); guards.delete(id); }
+		const seen = new Set(); for (const g of (Array.isArray(m.g) ? m.g : []).slice(0, 8)) { const id = g[0] | 0, p = new V3(fin(g[1], X0, X1), fin(g[2], -5, 2000), fin(g[3], Z0, Z1)); seen.add(id); const e = addGuard(id, p); e.hp = fin(g[4], 0, 1) * d.guard; const o = e.net, k = o ? Math.max(.1, (now - o.t) / 1000) : 1; e.net = { p, t: now, v: o ? p.clone().sub(o.p).divideScalar(k) : new V3() }; if (e.net.v.length() > 200) e.net.v.set(0, 0, 0); e.v.copy(e.net.v); } for (const [id, g] of guards) if (!seen.has(id)) { g.o?.removeFromParent(); guards.delete(id); }
 	}
 	const wait = () => Math.max(0, Math.ceil((due() - performance.now()) / 1000)), mmss = s => `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`;
 
@@ -314,18 +321,18 @@ export function createBoss(c) {
 	function summon(stage, place) { if (R) { c.toast(`${josa(nm(), '이', '가')} 이미 나와 있어요 · 한 번에 하나만 나와요`); return false; } know = true; return spawn(stage, placeOf(place), 6); } // admins, offline and online
 	function dismiss() { if (!R) { c.toast('나와 있는 보스가 없어요'); return; } if (online.on) { R.owner = online.id; epoch++; } leave(`${josa(nm(), '을', '를')} 돌려보냈어요`); }
 	return {
-		smite, spot: () => R && { x: R.x, z: R.z },
-		update, onNet, ray, hurt, closed, start, summon, dismiss, PLACES: () => PLACES().map(([k, n]) => [k, n]), BEACON, spots, owns, begin(q) { clear(); begin(q); },
+		smite, spot: () => R && { x: R.x, z: R.z, y: R.g },
+		update, onNet, ray, hurt, closed, start, summon, dismiss, PLACES: () => PLACES().map(([k, n]) => [k, n]), BEACON, BEACONS, spots, owns, begin(q) { clear(); begin(q); },
 		get foes() { return foes; }, get on() { return !!R && near() && R.st !== 'warn'; }, get state() { return R; }, forbid, get banned() { return banned(); }, mmss, get model() { return M; }, get acts() { return acts; }, get guards() { return guards; },
-		text() { if (!R) return ''; if (R.st === 'warn') return `👹 ${nm()} 강림까지 ${Math.ceil(R.t)}초 · ${Math.round(flat(at(), R))}m`; return near() ? `👹 ${nm()} · ${R.doom > 0 ? '심장을 집중 공격하거나 건물 뒤로' : R.open > 0 ? '열린 심장을 공격하세요' : K().hint}` : ''; },
+		text() { if (!R) return ''; if (R.st === 'warn') return `👹 ${nm()} 강림까지 ${Math.ceil(R.t)}초 · ${km(flat(at(), R))}`; return near() ? `👹 ${nm()} · ${R.doom > 0 ? '심장을 집중 공격하거나 건물 뒤로' : R.open > 0 ? '열린 심장을 공격하세요' : K().hint}` : ''; },
 		icons: () => R ? [{ x: R.b && R.st === 'fight' ? R.b.x : R.x, z: R.b && R.st === 'fight' ? R.b.z : R.z, col: '#ff3a1c', label: nm(), r: 10, area: 17 }] : [],
 		prompt() {
-			if (R || game.inside) return ''; const p = P(); if (p.car || Math.hypot(p.pos.x - BEACON.x, p.pos.z - BEACON.z) > 3.6) return ''; if (online.on) return banned() ? `🚫 관리자가 보스를 막았어요 · ${mmss(banned())} 남음` : `👹 보스 레이드 · 다음 강림까지 ${mmss(wait())}`; const k = top();
-			if (c.pressed.has('f')) { start(k, closest(BEACON)); return ''; } return `<kbd>F</kbd> 👹 레이드 ${k + 1}단계 ${STAGES[k].kind.name} 「${STAGES[k].name}」 · 다른 단계는 폰 > 놀이 > 레이드`;
+			if (R || game.inside) return ''; const p = P(); const b = p.car ? null : BEACONS.find(b => Math.hypot(p.pos.x - b.x, p.pos.z - b.z) < 3.6); if (!b || sheltered(p.pos)) return ''; if (online.on) return banned() ? `🚫 관리자가 보스를 막았어요 · ${mmss(banned())} 남음` : `👹 보스 레이드 · 다음 강림까지 ${mmss(wait())}`; const k = top();
+			if (c.pressed.has('f')) { start(k, b.site || closest(b)); return ''; } return `<kbd>F</kbd> 👹 레이드 ${k + 1}단계 ${STAGES[k].kind.name} 「${STAGES[k].name}」 · 다른 단계는 폰 > 놀이 > 레이드`;
 		},
 		app() {
 			const s = save(), sc = c.phonePage('보스 레이드', '단계마다 다른 보스가 나와요. 빛나는 약점 4개를 부수면 심장이 열려요. 져도 잃는 건 없어요.');
-			if (R) c.phoneBtn(sc, `📍 ${josa(nm(), '이', '가')} 있는 곳`, `${R.stage + 1}단계 · ${Math.round(flat(at(), R))}m · 길 표시`, null, true, () => { c.setWaypoint(null); c.setWaypoint(R.x, R.z); c.closePhone(); });
+			if (R) c.phoneBtn(sc, `📍 ${josa(nm(), '이', '가')} 있는 곳`, `${placeName(R) ? placeName(R) + ' · ' : ''}${R.stage + 1}단계 · ${km(flat(at(), R))} · 길 표시`, null, true, () => { c.setWaypoint(null); c.setWaypoint(R.x, R.z); c.closePhone(); });
 			else if (banned()) c.phoneBtn(sc, `🚫 보스 금지 중 · ${mmss(banned())} 남음`, '관리자가 막았어요 · 끝나면 다시 저절로 나와요', null, false, () => { });
 			else if (online.on) c.phoneBtn(sc, `⏱ 다음 강림까지 ${mmss(wait())}`, `온라인에서는 ${EVERY / 60}분마다 나와요 · ${NOTICE}초 전에 알려 줘요`, null, false, () => { });
 			STAGES.forEach((d, i) => { const ok = i <= s.clear; c.phoneBtn(sc, `${ok ? '👹' : '🔒'} ${i + 1}단계 ${d.kind.name} 「${d.name}」`, ok ? `${d.sub} · 상금 ${c.fmt(Math.round(d.pay * (s.got?.[d.kind.id + (i + 1)] || !i && s.clear ? AGAIN : 1)))}${s.best[i] != null ? ` · 최고 ${mmss(s.best[i])}` : ''}` : `${i}단계를 깨면 열려요`, null, ok && !R && !online.on, () => { c.closePhone(); start(i); }); });

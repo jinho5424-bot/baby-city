@@ -17,7 +17,7 @@ const SOME = 'b110 b153 b172 b261 b272 b340 b441 b461 b501 b606 b651 b710 g2012 
 const V = { L: LEN, W, H: 3.2 };
 
 const s_ = b => Math.sin(b.yaw), c_ = b => Math.cos(b.yaw);
-export function createBuses({ scene, isMobile, cars, signalGreen, addToGrid, removeFromGrid, S, game, pressed, toast, fmt, save, off, night, camera, npcs, hit }) { // hit: { player(speed, vx, vz), person(n, speed, vx, vz), rammed(bus, car, speed) }
+export function createBuses({ scene, isMobile, cars, signalGreen, addToGrid, removeFromGrid, S, game, pressed, toast, fmt, save, off, night, camera, npcs, hit, wall }) { // hit: { player(speed, vx, vz), person(n, speed, vx, vz), rammed(bus, car, speed) }
 	const list = [], MAX = isMobile ? 4 : 8, FAR = isMobile ? 230 : 330, all = [], skins = new Map(), signs = new Map(); let wait = 0, asked = 0;
 	const std = o => new THREE.MeshStandardMaterial(o), trim = std({ vertexColors: true, roughness: .5, metalness: .05 }), glass = std({ color: 0x10161c, roughness: .06, metalness: .4, transparent: true, opacity: .62 }), head = new THREE.MeshBasicMaterial({ color: 0xfff2d2 }), tail = new THREE.MeshBasicMaterial({ color: 0x8a120c }), brake = new THREE.MeshBasicMaterial({ color: 0xff2a18 });
 	let G = null; const fetch = () => geometries('bus').then(g => { G = g; }, () => setTimeout(fetch, 15000)); fetch(); // no buses before their model is here
@@ -77,6 +77,7 @@ export function createBuses({ scene, isMobile, cars, signalGreen, addToGrid, rem
 		const fx = Math.sin(b.yaw ?? 0), fz = Math.cos(b.yaw ?? 0), ahead = (x, z, r, y) => { const dx = x - b.x, dz = z - b.z, a = dx * fx + dz * fz; if (a > 0 && a < 34 && Math.abs(dx * fz - dz * fx) < W / 2 + r && Math.abs(y - b.y) < 4) { room = Math.min(room, a - FRONT - r - 1.6); return true; } };
 		if (!aboard(b)) { b.bell = 0; ahead(player.pos.x, player.pos.z, .5, player.pos.y); } else if (b.bell && (b.bell += dt) > 12 && i < 0) { room = 0; if (b.v < .2) { b.kerb = true; off(); b.kerb = false; toast('🚌 길가에 내려 줬어요'); } } // no stop ahead on this street
 		const free = room, shove = b.push > 0; // a car left across the lane is pushed aside after a while, longer than any red light
+		const big = wall?.(); if (big) ahead(big.x, big.z, 14, big.y); // a raid boss stands in the street
 		if (!shove) for (const c of cars) ahead(c.pos.x, c.pos.z, c.V.L * .45, c.pos.y); for (const o of all) if (o !== b && !(shove && Math.cos(o.yaw - b.yaw) < .5)) ahead(o.rx, o.rz, 3.2, o.y);
 		if (b.v > 2) b.jam = 0; else if (room < free && b.v < .3 && !(b.halt > 0)) { b.jam += dt; if (b.jam > b.sway) { b.sway += 12; b.push = 3; } } if (!b.jam) b.sway = 28;
 		if (b.push > 0) { if ((b.push -= dt) > 0) v = 1.2; } else { // people on foot; those who will not go away are pushed aside slowly

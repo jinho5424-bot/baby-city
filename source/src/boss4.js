@@ -40,7 +40,7 @@ const toll = (A, low) => { const l = A.loud(new V3(A.R.b.x, A.R.b.y, A.R.b.z), 3
 
 export const BELL = {
 	id: 'bell', name: '종지기', suit: 'bell', node: '작은 종', hint: '둘레를 도는 작은 종 4개를 부수세요', bodyR: 6, nodeR: 2.1, coreR: 2.7, make,
-	begin(R) { R.b = { x: R.x, y: 24, z: R.z, yaw: 0, pitch: 0, a: R0() * 6.28, o: 0 }; },
+	begin(R) { R.b = { x: R.x, y: (R.g || 0) + 24, z: R.z, yaw: 0, pitch: 0, a: R0() * 6.28, o: 0 }; },
 	pos: (R, v) => v.set(R.b.x, R.b.y + R.y - 2, R.b.z),
 	balls(R, M, f) { const b = R.b, y = b.y + R.y; f(b.x, y - 3.6, b.z, 3.6); f(b.x, y - 7, b.z, 4.1); f(b.x, y + 2.2, b.z, 3.6); f(b.x, y + 6, b.z, 4.6); for (const s of [-1, 1]) for (const t of [-1, 1]) f(b.x + s * 4.6, y + 5.2, b.z + t * 4.6, 1.7); },
 	move(A, dt) {

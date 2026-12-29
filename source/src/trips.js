@@ -22,13 +22,13 @@ export function createTrips(c) {
 	for (const s of starts) world.landmarks.push({ name: s.name, x: s.x, z: s.z }); world.landmarks.push({ name: '군부대 잠입', x: G.x, z: G.z });
 	for (const s of [...starts, { ...G, red: true }, ...['bump', 'range', 'hoop', 'tower'].map(k => world.fair[k]), T]) c.marker(s.x, groundY(s.x, s.z), s.z, s.red ? 0xff4a3a : 0x4adfff);
 	if (xmas.on) { const [x, z] = [XMAS.x, XMAS.z]; world.landmarks.push({ name: '🎄 크리스마스 레이스', x, z }); c.marker(x, groundY(x, z), z, 0xff3a3a); }
-	world.landmarks.push({ name: '👹 보스 레이드', x: boss.BEACON.x, z: boss.BEACON.z }); c.marker(boss.BEACON.x, groundY(boss.BEACON.x, boss.BEACON.z), boss.BEACON.z, 0xff5a1a);
+	for (const b of boss.BEACONS) { world.landmarks.push({ name: b.site ? `👹 보스 레이드 · ${b.name}` : '👹 보스 레이드', x: b.x, z: b.z }); c.marker(b.x, groundY(b.x, b.z), b.z, 0xff5a1a); }
 	const LIST = () => [
 		...crew.todo(), ...hoods.todo(),
 		...(c.farm?.() ? [['🌱 푸른 농장', `응애마을 · ${c.farm().line()}`, c.farm().spot]] : []),
 		[`🛰 우주 캐논 「${SHOT.name}」`, `응애 우주사령부 · 한 발 ${c.fmt(SHOT.price)}`, cannon.START],
 		...usa.LIST(),
-		['👹 보스 레이드', '단계마다 다른 보스 · 상금과 한정판 슈트', boss.BEACON],
+		...boss.BEACONS.map(b => ['👹 보스 레이드 · ' + b.name, '단계마다 다른 보스 · 상금과 한정판 슈트', b]),
 		...(xmas.on ? [['🎄 산타의 선물 레이스', xmas.state(), XMAS]] : []),
 		['✈️ 여객기 시내 관광', `표 ${c.fmt(500)} · 하늘에서 뛰어내려 표적에 내리면 최대 ${c.fmt(30000)}${S.dropBest == null ? '' : ` · 최고 ${S.dropBest}m`}`, T],
 		['🪖 군부대 잠입', `매우 어려움 · 기밀 서류 ${FILES}개 · 안 들키면 ${c.fmt(QUIET)}${S.raids ? ` · 성공 ${S.raids}번` : ''}`, G],

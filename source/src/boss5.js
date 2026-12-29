@@ -51,7 +51,7 @@ function make() {
 
 export const NIGHT = {
 	id: 'midnight', name: '자정', suit: 'midnight', node: '시간의 핵', hint: '양어깨와 두 손등에서 빛나는 핵 4개를 부수세요', bodyR: 6.5, nodeR: 2.1, coreR: 2.7, make,
-	begin(R) { R.b = { x: R.x, y: 22, z: R.z, yaw: 0, pitch: 0, a: R0() * 6.28, o: 0 }; R.hd = [null, null]; R.sag = 0; },
+	begin(R) { R.b = { x: R.x, y: (R.g || 0) + 22, z: R.z, yaw: 0, pitch: 0, a: R0() * 6.28, o: 0 }; R.hd = [null, null]; R.sag = 0; },
 	pos: (R, v) => v.set(R.b.x, R.b.y + R.y + 1, R.b.z),
 	balls(R, M, f) { const b = R.b, y = b.y + R.y, s = Math.sin(b.yaw), c = Math.cos(b.yaw); f(b.x, y + 1, b.z, 4.2); f(b.x, y - 4.5, b.z, 2.4); f(b.x + s * .4, y + 8, b.z + c * .4, 2.5); for (const k of [-1, 1]) { f(b.x + c * k * 3.6, y + 1.6, b.z - s * k * 3.6, 2.9); f(b.x + c * k * 7.4, y + 3.2, b.z - s * k * 7.4, 3.2); } if (R.st === 'fight') for (const i of [0, 1]) { const o = pose(R, i, P0[i]); f(o.p.x, o.p.y, o.p.z, 2.7); } },
 	move(A, dt) {

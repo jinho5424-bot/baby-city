@@ -183,7 +183,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.44.1 「잘 보이는 새해 전광판」';
+const GAME_VERSION = 'v4.45.0 「서울 보스 레이드」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(account.ready);
@@ -1156,7 +1156,7 @@ function spawnSeoul(car, far, P) { // on one of the streets round about, mostly 
 	const all = edgesNear(P.x, P.z, RING).filter(e => e.k !== undefined && !(SE.E.f[e.k] & SE.F.TUNNEL)), big = all.filter(e => SE.E.c[e.k] < 6), L = big.length > 4 ? [...big, ...big, ...big, ...all.slice(0, big.length)] : all; if (!L.length) return false;
 	for (let tries = 0; tries < 60; tries++) {
 		const e = L[(rand() * L.length) | 0], flip = rand() < .5 && !(SE.E.f[e.k] & SE.F.ONE), a = flip ? e.b : e.a, b = flip ? e.a : e.b, w = SE.wayPoints(a, b); if (w.e !== e.k || w.len < 8) continue; const lane = laneFor(a, b, rand), far0 = w.len * (.15 + rand() * .7), q = SE.along(w, far0), side = SE.shift(w.e, far0, lane), x = q.x - q.dz * side, z = q.z + q.dx * side, dx = q.dx, dz = q.dz, y = q.y, away = Math.hypot(x - P.x, z - P.z);
-		if (away > RING + 60 && tries < 55 || far && away < 70 || cars.some(c => c !== car && Math.hypot(c.pos.x - x, c.pos.z - z) < 10)) continue;
+		if (away > RING + 60 && tries < 55 || far && away < 70 || cars.some(c => c !== car && Math.hypot(c.pos.x - x, c.pos.z - z) < 10) || trips?.boss.closed(x, z)) continue;
 		car.pos.set(x, y, z); car.a = Math.atan2(dx, dz); car.vel.set(dx * 7, dz * 7); car.ai = { from: a, to: b, mode: 'traffic', lane, on: a }; car.health = 100; car.stuck = 0; fxi?.fix(car); return true;
 	}
 	return false;
@@ -5261,7 +5261,7 @@ function step(dt) {
 	camera.getWorldDirection(camFwd);
 	ai.frame(dt);
 	for (const n of [...npcs]) { SE.level.y = n.pos.y; guarded('npc', () => updateNPC(n, dt)); } myLevel();
-	guarded('buses', () => (buses ||= createBuses({ scene, isMobile, cars, signalGreen, addToGrid, removeFromGrid, S, game, pressed, toast, fmt, save, night, camera, npcs, hit: busHits, off: () => outings.off(false) })).update(dt, player, !!game.inside || SP.inSpace(player.pos.x)));
+	guarded('buses', () => (buses ||= createBuses({ scene, isMobile, cars, signalGreen, addToGrid, removeFromGrid, S, game, pressed, toast, fmt, save, night, camera, npcs, hit: busHits, off: () => outings.off(false), wall: () => trips?.boss.on ? trips.boss.spot() : null })).update(dt, player, !!game.inside || SP.inSpace(player.pos.x)));
 	guarded('trains', () => trains?.update(dt, !!game.inside || SP.inSpace(player.pos.x)));
 	guarded('flow', () => flow?.update(dt, night.value, !!game.inside || SP.inSpace(player.pos.x))); myLevel();
 	guarded('crowd', () => { // everybody walking about who is not drawn one by one: the simple figures of crowd.js
