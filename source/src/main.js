@@ -178,7 +178,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.35.0 「뛰어내려!」';
+const GAME_VERSION = 'v4.36.0 「내 맘대로 운전석」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -5526,7 +5526,7 @@ const padEditor = createPadEditor({
 	onScale: s => { const px = mm.clientWidth * s * Math.min(devicePixelRatio || 1, isMobile ? 2 : 3), n = px > 660 ? 800 : px > 440 ? 600 : 400; if (mm.width !== n) { mm.width = mm.height = n; if (game.started && player) drawMinimap(); } },
 	onClose: saved => { uiOpen = null; updateTouchUI(); lockPointer(); toast(saved ? '화면 배치를 저장했습니다' : '화면 배치를 바꾸지 않았습니다'); },
 });
-const openLayout = () => { keys.clear(); uiOpen = 'padedit'; document.exitPointerLock?.(); padEditor.open(); };
+const openLayout = at => { keys.clear(); uiOpen = 'padedit'; document.exitPointerLock?.(); padEditor.open(at); };
 $('padEditBtn').onclick = () => { $('pause').hidden = true; openLayout(); };
 // the player's own keys (menu > 키 배치)
 keymap.init({
@@ -5540,7 +5540,7 @@ function keyHints() { // the lists of keys on the screen and in the menu, and th
 	if (tut.on) stepText();
 }
 const keyPanel = createKeyPanel({
-	$, S, save, touch: () => isTouch, changed: () => { heldKeys.clear(); keys.clear(); keyHints(); }, suit: () => astra.any(), mapSize: v => padEditor.mapSize(v), layout: openLayout,
+	$, S, save, touch: () => isTouch, changed: () => { heldKeys.clear(); keys.clear(); keyHints(); }, suit: () => astra.any(), size: (id, v) => padEditor.hudSize(id, v), layout: openLayout,
 	close: () => { uiOpen = null; lockPointer(); save(); },
 });
 const openKeys = () => { keys.clear(); uiOpen = 'keys'; document.exitPointerLock?.(); keyPanel.open(); };
