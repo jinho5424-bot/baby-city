@@ -37,7 +37,7 @@ const ROOM = /\d호$|^객실|^침실$|^다락|^창고$|실$|라운지$|구내식
 const CITY = { 28: ['주유소', '⛽', '#ff5a5a', 3, '기름 넣는 곳 휘발유 충전 연료 주유 응애주유소'], 66: ['정비소', '🔧', '#e7ca79', 3, '차 고치는 곳 자동차 수리 카센터 튜닝 개조 도색 부릉부릉 정비소'], 64: ['자동차 매장', '🚗', '#ffd23a', 3, '차 사는 곳 자동차 대리점 슈퍼카 응애 모터스'], 65: ['총포사', '🔫', '#ff7a3a', 3, '총 사는 곳 무기 상점 총알 응애 총포사'], 22: ['옷가게', '👕', '#e7a0d0', 4, DRESS], 33: ['미용실', '💇', '#e7a0d0', 4, BEAUTY + ' 바버샵 타투'], 16: ['은행', '🏦', '#ffd76a', 4, '돈 찾는 곳 현금 저금 예금 응애은행'], 51: ['부동산', '🏘', '#9fd7ff', 4, '집 사는 곳 집 구하기 복덕방 아파트'], 67: ['오락실', '🕹', '#c9a0ff', 4, FUN + ' 게임장 볼링 골프 까꿍 오락실'], 18: ['병원·약국', '💊', '#ff8a8a', 4, DOC + ' 약 약국'], 0: ['편의점', '🏪', '#3ad07a', 5, '가게 간식 음료 과자 슈퍼 마트'] };
 
 export function createPlaces(dynamic) { // dynamic(): mapPlaces() of main.js
-	let fixed = null, now = null, at = -1e9, built = -1;
+	let fixed = null, now = null, at = -1e9, built = -1, last = '';
 	const key = (x, z) => Math.round(x) + ',' + Math.round(z);
 	const area = (x, z) => { if (inSeoul(x, z)) return guAt(x, z); const d = districtAt(x, z); if (d) return d[1] + (x < 700 && z > 760 && z < 1080 ? '/강남' : ''); const l = world.lots.find(l => x >= l.x0 - 9 && x <= l.x1 + 9 && z >= l.z0 - 9 && z <= l.z1 + 9); return l ? l.name || SPOT[l.special] || '' : ''; };
 	function build() {
@@ -62,9 +62,10 @@ export function createPlaces(dynamic) { // dynamic(): mapPlaces() of main.js
 	}
 	// everything, the changing places first; a building that mapPlaces() already names is shown once
 	function all() {
-		const t = performance.now(); if (now && t - at < 1500) return now; at = t; if (built !== world.buildings.length) { built = world.buildings.length; fixed = build(); }
+		const t = performance.now(); if (now && t - at < 1500) return now; at = t; let fresh = !now; if (built !== world.buildings.length) { built = world.buildings.length; fixed = build(); fresh = true; }
+		const D = dynamic(), s = D.map(q => q.x + ' ' + q.z + q.label + q.k + q.col).join(); if (!fresh && s === last) return now; last = s; // nothing has moved: the same list, with thousands of places, is still right
 		const byId = new Map(fixed.filter(q => !q.zone).map(q => [q.id, q])), ground = new Map(fixed.filter(q => q.zone).map(q => [q.label, q.words])), out = [], seen = new Set(), marks = new Set();
-		for (const q of dynamic()) { const id = key(q.x, q.z), b = byId.get(id), k = K[q.k] || ['📍', 2, '']; if (q.k === 'mark') marks.add(q.label); if (b) seen.add(id); out.push({ x: q.x, z: q.z, label: q.label, col: q.col, e: b && q.k === 'mark' ? b.e : k[0], tier: q.k === 'garage' && /보유/.test(q.label) ? 2 : k[1], words: `${k[2]} ${b ? `${b.label} ${b.words}` : ''} ${(q.k === 'mark' && ground.get(q.label)) || ''}`, real: b?.real, area: b ? b.area : area(q.x, q.z), floors: b?.floors, k: q.k, id }); }
+		for (const q of D) { const id = key(q.x, q.z), b = byId.get(id), k = K[q.k] || ['📍', 2, '']; if (q.k === 'mark') marks.add(q.label); if (b) seen.add(id); out.push({ x: q.x, z: q.z, label: q.label, col: q.col, e: b && q.k === 'mark' ? b.e : k[0], tier: q.k === 'garage' && /보유/.test(q.label) ? 2 : k[1], words: `${k[2]} ${b ? `${b.label} ${b.words}` : ''} ${(q.k === 'mark' && ground.get(q.label)) || ''}`, real: b?.real, area: b ? b.area : area(q.x, q.z), floors: b?.floors, k: q.k, id }); }
 		for (const q of fixed) if (!(q.zone ? marks.has(q.label) : seen.has(q.id) || marks.has(q.label))) out.push(q);
 		return now = out;
 	}

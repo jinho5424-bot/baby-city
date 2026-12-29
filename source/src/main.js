@@ -18,6 +18,7 @@ import { WebGLPathTracer } from 'three-gpu-pathtracer';
 import * as T from './tex.js';
 import * as MD from './models.js';
 import * as LOD from './perf.js';
+import * as STILL from './still.js';
 import * as MO from './motion.js';
 import * as SW from './swim.js';
 import { obstacle, climbStep } from './climb.js';
@@ -182,7 +183,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.43.0 「보신각 새해맞이」';
+const GAME_VERSION = 'v4.44.0 「가벼운 걸음」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(account.ready);
@@ -229,6 +230,7 @@ T.setAniso(renderer.capabilities.getMaxAnisotropy());
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(S.fov, innerWidth / innerHeight, .08, 4000);
+camera.updateMatrixWorld = function (f) { if (arguments.length) THREE.PerspectiveCamera.prototype.updateMatrixWorld.call(this, f); else this.updateWorldMatrix(false, false); }; // who only asks where the camera is does not move the arms and guns hanging on it
 scene.fog = new THREE.FogExp2(0xbfd1e5, .0009);
 
 // ---- sky, sun, environment
@@ -1447,14 +1449,14 @@ function makePlayer() {
 	const pos = startPlace();
 	player = new Human(playerLook(), pos.x, pos.z); addTattoos(THREE, player.model, S.tattoos);
 	player.yaw = Math.PI / 2; player.car = null; player.weapon = 0; player.fireT = 0; player.reload = 0; player.camYaw = Math.PI / 2; player.camPitch = -.12;
-	const gm = {}; for (const t of GUN_MODELS) { gm[t] = AS.registerGun(MD.makeGun(t, true), t); gm[t].visible = false; player.model.userData.handR.add(gm[t]); gm[t].position.set(0, -.08, .02); gm[t].rotation.set(Math.PI / 2, 0, 0); }
+	const gm = {}; for (const t of GUN_MODELS) { gm[t] = AS.registerGun(MD.makeGun(t, true), t); gm[t].visible = false; LOD.lazy(gm[t]); player.model.userData.handR.add(gm[t]); gm[t].position.set(0, -.08, .02); gm[t].rotation.set(Math.PI / 2, 0, 0); }
 	player.guns = gm;
 	// first-person view model: arms + guns
-	const vm = new THREE.Group(); camera.add(vm); scene.add(camera);
+	const vm = LOD.lazy(new THREE.Group()); camera.add(vm); scene.add(camera);
 	const sleeve = new THREE.MeshStandardMaterial({ color: LOOK_PLAYER.shirt, roughness: .85, normalMap: T.fabric().normalMap });
 	const skin = new THREE.MeshPhysicalMaterial({ color: LOOK_PLAYER.skin, roughness: .55, sheen: .4, sheenColor: new THREE.Color(0xff9a80) });
 	const vmGuns = {};
-	for (const t of GUN_MODELS) { const g = AS.registerGun(MD.makeGun(t, true), t); g.visible = false; vm.add(g); vmGuns[t] = g; g.traverse(o => o.castShadow = false); }
+	for (const t of GUN_MODELS) { const g = LOD.lazy(AS.registerGun(MD.makeGun(t, true), t)); g.visible = false; vm.add(g); vmGuns[t] = g; g.traverse(o => o.castShadow = false); }
 	const armR = makeArm(true, skin, sleeve), armL = makeArm(false, skin, sleeve); vm.add(armR, armL); for (const k in armL.userData.held) vm.add(armL.userData.held[k]);
 	player.hands = GP.hands();
 	player.vm = { group: vm, guns: vmGuns, armR, armL, kick: 0, bob: 0 };
@@ -3337,7 +3339,7 @@ function interactions(dt) {
 }
 function showPrompt(prompt) {
 	const el = $('prompt');
-	if (prompt) { el.innerHTML = hint(prompt); el.hidden = isTouch && !mouse.pad && !!game.fair; } else el.hidden = true; // at the fair the button alone says it, the middle of a phone's screen is for aiming
+	if (prompt) { STILL.html(el, hint(prompt)); el.hidden = isTouch && !mouse.pad && !!game.fair; } else el.hidden = true; // at the fair the button alone says it, the middle of a phone's screen is for aiming
 	// phones: an R-action in the prompt (정비소, 수리 ...) gets its own big on-screen button, also while driving
 	const fb = showPrompt.f ||= document.querySelector('#pad [data-key="f"]'), fl = /<kbd>F<\/kbd>[^·]*(들어가기|나가기|올라가기|내려가기|체포|일으키기|내리기|그만하기|그만두기|스카이다이빙|범퍼카|사격장|농구|망치|잠입|금고 뚫기|밭 갈기|씨 뿌리기|물 주기|잡초 뽑기|수확하기|밭 열기|농장 가게)/.exec(prompt || '');
 	const ft = !fl ? '탑승' : { 들어가기: '입장', 나가기: '나가기', 올라가기: '올라가기', 내려가기: '내려가기', 체포: '체포', 일으키기: '일으키기', 내리기: '내리기', 그만하기: '그만', 그만두기: '그만', '금고 뚫기': '뚫기', 스카이다이빙: '뛰어내리기', '밭 갈기': '밭 갈기', '씨 뿌리기': '씨 뿌리기', '물 주기': '물 주기', '잡초 뽑기': '잡초 뽑기', 수확하기: '수확', '밭 열기': '밭 열기', '농장 가게': '가게' }[fl[1]] || '시작'; const fw = !fl && player.car ? bailSpeed(player.car) ? '뛰어내리기' : '내리기' : ft; if (fb && fb.textContent !== fw) fb.textContent = fw;
@@ -3894,17 +3896,16 @@ function drawMinimap() {
 	mg.scale(s, s); maps.mini(mg, p.x, p.z);
 	mg.setTransform(q0, 0, 0, q0, 0, 0);
 	const toMap = (x, z) => { const dx = (x - p.x) * s, dz = (z - p.z) * s; const c = Math.cos(rot), sn = Math.sin(rot); return [W / 2 + dx * c - dz * sn, Hh / 2 + dx * sn + dz * c]; };
-	const icon = (x, z, col, r = 7, edge = true) => {
+	const icon = (x, z, col, r = 7, edge = true, e) => {
 		let [mx, my] = toMap(x, z);
 		const dx = mx - W / 2, dy = my - Hh / 2, d = Math.hypot(dx, dy), R = W / 2 - 12;
 		if (d > R) { if (!edge) return; mx = W / 2 + dx / d * R; my = Hh / 2 + dy / d * R; }
-		mg.fillStyle = col; mg.strokeStyle = '#000a'; mg.lineWidth = 3;
-		mg.beginPath(); mg.arc(mx, my, r, 0, 7); mg.fill(); mg.stroke();
+		const o = STILL.dot(col, r, q0, e); mg.drawImage(o.c, mx - o.h, my - o.h, o.h * 2, o.h * 2);
 	};
 	const way = navWay(p); nav.draw(mg, way, toMap, 11);
-	for (const q of places.all()) { // shops as points, what people look for often with its picture
-		if (q.zone || q.tier > 3 || Math.abs(q.x - p.x) > 95 || Math.abs(q.z - p.z) > 95) continue; const big = q.tier < 3; icon(q.x, q.z, q.col, big ? 13 : 5, false);
-		if (big) { const [mx, my] = toMap(q.x, q.z); if (Math.hypot(mx - W / 2, my - Hh / 2) < W / 2 - 12) { mg.font = '17px system-ui'; mg.textAlign = 'center'; mg.textBaseline = 'middle'; mg.fillStyle = '#000'; mg.fillText(q.e, mx, my + 1); } }
+	{ const all = places.all(), m = drawMinimap; if (m.all !== all || Math.abs(p.x - m.x) > 15 || Math.abs(p.z - m.z) > 15) { m.all = all; m.x = p.x; m.z = p.z; m.near = all.filter(q => !q.zone && q.tier <= 3 && Math.abs(q.x - p.x) <= 110 && Math.abs(q.z - p.z) <= 110); } }
+	for (const q of drawMinimap.near) { // shops as points, what people look for often with its picture
+		if (Math.abs(q.x - p.x) > 95 || Math.abs(q.z - p.z) > 95) continue; const big = q.tier < 3; icon(q.x, q.z, q.col, big ? 13 : 5, false, big ? q.e : '');
 	}
 	if (S.waypoint) icon(S.waypoint.x, S.waypoint.z, '#ff4fd8', 10, !way?.road.length); // the line shows the way, so no point at the edge
 	if (game.gig) { const st = game.gig.stops[game.gig.i]; icon(st.x, st.z, '#4adfff', 9); }
@@ -3999,7 +4000,7 @@ const hint = html => mouse.pad ? gamepad.label(html) : keymap.kbd(html); // <kbd
 const msgLog = [];
 function toast(msg) { if (!isTouch && !mouse.pad) msg = keymap.say(msg); msgLog.unshift([S.clock, msg]); msgLog.length = Math.min(msgLog.length, 40); const t = $('toast'); t.textContent = msg; t.classList.add('show'); toastT = 3; }
 function updateHUD(dt) {
-	toastT -= dt; if (toastT <= 0) $('toast').classList.remove('show');
+	toastT -= dt; if (toastT <= 0 && $('toast').classList.contains('show')) $('toast').classList.remove('show');
 	const h = Math.floor(S.clock / 60), m = Math.floor(S.clock % 60);
 	$('clock').textContent = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} · ${['일', '월', '화', '수', '목', '금', '토'][today().w]}요일`;
 	$('cash').textContent = fmt(S.cash);
@@ -4049,7 +4050,7 @@ function updateHUD(dt) {
 	if (game.story) obj = `<b>📖 ${story.title}</b>${story.line()}`;
 	if (game.drone || game.ride) obj = game.objOverride || obj;
 	const bt = buffText(); if (bt) obj += `<br><small style="color:#9fe0b0">${bt}</small>`;
-	$('objective').innerHTML = isTouch || mouse.pad ? gamepad.label(obj) : keymap.say(hint(obj)); document.body.classList.toggle('trip', !!trips?.busy || !!game.story);
+	STILL.html($('objective'), isTouch || mouse.pad ? gamepad.label(obj) : keymap.say(hint(obj))); document.body.classList.toggle('trip', !!trips?.busy || !!game.story);
 }
 
 // ================================================================ pause menu & settings

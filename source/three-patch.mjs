@@ -16,6 +16,21 @@ const EDITS = [
 				}`],
 	["textures.setTexture2D( v[ i ] || emptyTexture, units[ i ] );",
 		"textures.setTexture2D( v[ i ] || ( this.type === 0x8b62 ? emptyShadowTexture : emptyTexture ), units[ i ] );"],
+	// Lamps, trees and cars drawn many at a time share one shape between many InstancedMeshes. three.js keeps what it told the graphics chip about
+	// a shape only for the last mesh that used it, so every one of them was told again in every picture. Here each mesh keeps its own.
+	["const state = getBindingState( geometry, program, material );", "const state = getBindingState( geometry, program, material, object );"],
+	["function getBindingState( geometry, program, material ) {", "const MANY = Symbol();\n\tfunction getBindingState( geometry, program, material, object ) {"],
+	["let state = stateMap[ wireframe ];",
+		`if ( object !== undefined && object.isInstancedMesh === true && ! wireframe ) {
+			const many = stateMap[ MANY ] ??= new WeakMap(); let own = many.get( object ); // goes with the shape, the program or the mesh, whichever is thrown away first
+			if ( own === undefined ) {
+				many.set( object, own = createBindingState( createVertexArrayObject() ) );
+				const gone = () => { object.removeEventListener( 'dispose', gone ); if ( many.get( object ) === own ) { many.delete( object ); if ( currentState === own ) reset(); deleteVertexArrayObject( own.object ); } };
+				object.addEventListener( 'dispose', gone );
+			}
+			return own;
+		}
+		let state = stateMap[ wireframe ];`],
 	// a material thrown away while it is still being prepared (a room left at once) has no program any more
 	["if ( program.isReady() ) {", "if ( ! program || program.isReady() ) {"],
 ];
