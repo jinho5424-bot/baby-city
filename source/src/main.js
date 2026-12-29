@@ -816,7 +816,7 @@ async function buildEverything() {
 		boom: boomCtx, addWanted, hideout: () => world.pois.crime, opened: b => { if (game.heist?.bank === b) game.heist.cracked = true; crewJob.opened(b); }, robbed: b => crewJob.robbed(b), suitOn: () => !!astra?.active(), robWhy: () => game.story ? '스토리 미션을 먼저 끝내세요' : modes.live || modes.noCrime() || trips?.xmas.racing || trips?.boss.on ? '지금은 금고를 털 수 없어요' : '',
 		get isTouch() { return isTouch; }, get biz() { return biz; }, isMobile, player: () => player, night: () => night.value, real: useRealModels, tone: sfxTone, thud: sfxThud, swing: snd.swing, blood: bloodPuff,
 		reopen: k => { const st = $('shopList').scrollTop; openShop(k); $('shopList').scrollTop = st; },
-		label: h => hint(h), openApp: id => { openPhone(); phoneApp(id); }, openMini: k => fun.openMini(k), snap: () => { camState.snap = true; },
+		label: h => hint(h), amountBox, inMoney: n => money(n), openApp: id => { openPhone(); phoneApp(id); }, openMini: k => fun.openMini(k), snap: () => { camState.snap = true; },
 		showAvatar: () => { AS.wantAvatarIdx(player.model, S.avatar ?? 0); player.model.visible = true; },
 		houses: () => HOUSES.filter(h => S.houses?.includes(h.id)),
 		addMarker: (pos, col, k) => markers.push(makeMarker(pos, col, k)),
@@ -1790,7 +1790,11 @@ function amountBox(sc, { label, top, acts, hint }) {
 		inp.setSelectionRange(at, at); draw();
 	};
 	inp.onfocus = () => { if (isTouch) sc.scrollTop += (top || f).getBoundingClientRect().top - sc.getBoundingClientRect().top - 10; }; // clear of the on-screen keyboard
-	inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape' && !e.isComposing) closePhone(); }); inp.addEventListener('keyup', e => e.stopPropagation());
+	inp.addEventListener('keydown', e => {
+		const esc = e.key === 'Escape' && !e.isComposing; if (esc && uiOpen === 'shop') { inp.blur(); return; } // onEscape closes the shop window
+		e.stopPropagation(); if (esc) closePhone();
+	});
+	inp.addEventListener('keyup', e => e.stopPropagation());
 	f.append(inp);
 	acts.forEach(([name], i) => { const b = document.createElement('button'); b.textContent = name; b.type = i ? 'button' : 'submit'; if (i) b.onclick = () => run(i); btns.push(b); f.append(b); });
 	f.onsubmit = e => { e.preventDefault(); run(0); };

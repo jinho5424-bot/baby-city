@@ -268,9 +268,17 @@ export function createHome(ctx) {
 		}
 		if (kind === 'safe') {
 			ctx.title('🔒 금고', `금고 ${fmt(S.safe)} · 현금 ${fmt(S.cash)}. 금고 돈은 체포돼도 그대로예요. 내 집 금고는 모두 이어져 있어요.`);
-			const mv = v => { v = Math.floor(v); S.cash -= v; S.safe += v; ctx.tone(v > 0 ? 500 : 800, .1, 'square', .05); ctx.reopen('safe'); };
-			for (const [n, v] of [['$1,000 넣기', 1000], ['$10,000 넣기', 10000], ['$100,000 넣기', 100000], ['현금 전부 넣기', endless(S) ? 0 : S.cash]]) ctx.item(list, '#3ad07a', n, '', null, v >= 1 && S.cash >= v, () => mv(v));
-			for (const [n, v] of [['$1,000 꺼내기', 1000], ['$10,000 꺼내기', 10000], ['$100,000 꺼내기', 100000], ['전부 꺼내기', S.safe]]) ctx.item(list, '#e7ca79', n, '', null, v >= 1 && S.safe >= v, () => mv(-v));
+			const mv = v => { v = Math.trunc(v); S.cash -= v; S.safe += v; save(); ctx.tone(v > 0 ? 500 : 800, .1, 'square', .05); toast(v > 0 ? `금고에 ${fmt(v)} 넣었어요` : `금고에서 ${fmt(-v)} 꺼냈어요`); ctx.reopen('safe'); };
+			ctx.amountBox(list, {
+				label: '금액', acts: [['넣기', () => S.cash, n => mv(n)], ['꺼내기', () => S.safe, n => mv(-n)]],
+				hint: n => {
+					if (!n) return { text: '넣거나 꺼낼 금액을 숫자로 써 주세요' };
+					const put = n <= S.cash, get = n <= S.safe;
+					return put || get ? { text: `${ctx.inMoney(n)} ${put && get ? '넣기 · 꺼내기' : put ? '넣기' : '꺼내기'}` } : { bad: true, text: `현금 ${fmt(S.cash)}, 금고 ${fmt(S.safe)}보다 많아요` };
+				},
+			});
+			ctx.item(list, '#3ad07a', '현금 전부 넣기', '', null, !endless(S) && S.cash >= 1, () => mv(S.cash));
+			ctx.item(list, '#e7ca79', '전부 꺼내기', '', null, S.safe >= 1, () => mv(-S.safe));
 			return true;
 		}
 		if (kind === 'gunrack') { ctx.title('🔫 무기 진열장', '고르면 바로 손에 들어요.'); MD.WEAPONS.forEach((w, i) => { if (S.weapons[i]) ctx.item(list, '#2a2c30', w.name, w.cap ? `탄약 ${S.ammo[i].mag} / ${S.ammo[i].res}` : i ? '근접무기' : '', null, ctx.player().weapon !== i, () => { ctx.selectWeapon(i); ctx.closeShop(); }); }); return true; }
