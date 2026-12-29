@@ -31,7 +31,7 @@ export function createSound(c) {
 	const packs = new Map(); // name -> { buf, busy, used }
 	const live = new Set(); // one-shots playing now
 	const maxLive = () => c.isMobile ? 16 : 32, maxVoices = () => c.isMobile ? 5 : 14;
-	let bus = null, ctx = null, music = null, musicEl = null;
+	let bus = null, ctx = null, music = null, musicEl = null, elG = null, elF = null, hallIn = null; // elG, elF: loudness and dullness of the music element, hallIn: into the echo of the concert hall
 
 	function init() {
 		if (ctx || !audio.ctx) return;
@@ -67,7 +67,7 @@ export function createSound(c) {
 		w.setUint32(24, 8000, true); w.setUint32(28, 16000, true); w.setUint16(32, 2, true); w.setUint16(34, 16, true); w.setUint32(36, 0x64617461); w.setUint32(40, 1600, true);
 		musicEl.src = URL.createObjectURL(new Blob([w], { type: 'audio/wav' }));
 		const pr = musicEl.play(); pr?.catch?.(() => { });
-		try { ctx.createMediaElementSource(musicEl).connect(music); } catch { }
+		try { const src = ctx.createMediaElementSource(musicEl); elG = ctx.createGain(); elF = ctx.createBiquadFilter(); elF.type = 'lowpass'; elF.frequency.value = 20000; src.connect(elG); elG.connect(elF); elF.connect(music); } catch { }
 		musicEl.addEventListener('ended', () => { tune.i++; tune.on = false; });
 	}
 
@@ -469,12 +469,29 @@ export function createSound(c) {
 	function radio() {
 		const p = c.player(), on = tune.st >= 0 && p?.car && !p.dead && ctx.state === 'running' && !document.hidden && (S.volMusic ?? 1) > 0;
 		if (!musicEl) return;
+		if (gigging(on)) return;
 		if (!on) { if (tune.on) { tune.on = false; musicEl.pause(); } return; }
 		if (tune.on) return;
 		tune.on = true;
 		const T = STATIONS[tune.st].tracks, url = assetUrl(BASE + 'r-' + T[tune.i % T.length] + '.mp3');
 		if (!musicEl.src.endsWith(url)) musicEl.src = url;
 		musicEl.play()?.catch?.(() => { });
+	}
+	// ------------------------------------------------------------ the concert hall (concert.js): the same element plays the song of the show, at the place where the show is
+	let show = null, shown = false; // { file, at: seconds into the song, vol, cut: how dull, wet }
+	function gig(q, crowd = 0) { show = q; loop('gig', 'crowd', 'loop', crowd, 1.12, 0, 9000); }
+	function gigging(radioOn) {
+		const on = show && !radioOn && ctx.state === 'running' && !document.hidden && (S.volMusic ?? 1) > 0;
+		if (!on) { if (shown) { shown = false; musicEl.pause(); elG?.gain.setValueAtTime(1, ctx.currentTime); elF?.frequency.setValueAtTime(20000, ctx.currentTime); hallIn?.gain.setValueAtTime(0, ctx.currentTime); } return false; }
+		tune.on = false; const url = assetUrl(BASE + show.file + '.mp3'), t = ctx.currentTime; if (!musicEl.src.endsWith(url)) { musicEl.src = url; shown = false; } if (!shown) { shown = true; elG?.gain.setValueAtTime(0, t); musicEl.play()?.catch?.(() => { shown = false; }); }
+		if (musicEl.readyState > 0 && !musicEl.seeking && Math.abs(musicEl.currentTime - show.at) > .4 && show.at < (musicEl.duration || 1e9) - .5 && t > (gigging.next || 0)) { gigging.next = t + 2; musicEl.currentTime = show.at + .05; } // one try every two seconds: a slow connection needs time
+		if (!hallIn && !lowQ() && elG && ctx.createConvolver) { const sr = ctx.sampleRate, n = Math.floor(sr * 2.4), b = ctx.createBuffer(2, n, sr), v = ctx.createConvolver(); for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); let lp = 0; for (let i = Math.floor(sr * .035); i < n; i++) { lp += (Math.random() * 2 - 1 - lp) * .35; d[i] = lp * Math.exp(-i / sr / .55); } } v.buffer = b; hallIn = ctx.createGain(); hallIn.gain.value = 0; elG.connect(hallIn); hallIn.connect(v); v.connect(music); }
+		elG?.gain.setTargetAtTime(show.vol * 1.25, t, .15); elF?.frequency.setTargetAtTime(show.cut, t, .15); hallIn?.gain.setTargetAtTime(show.cut > 3000 ? .3 : 0, t, .3); return true;
+	}
+	// thousands of people cheering: many voices that slide up and down, and the rush of all the others. Made once
+	let cheerB = null; function roar(vol = 1, len = 1) {
+		if (!ctx || ctx.state !== 'running' || vol < .02) return; if (!cheerB) { const sr = 16000, n = sr * 4; cheerB = ctx.createBuffer(2, n, sr); for (let ch = 0; ch < 2; ch++) { const d = cheerB.getChannelData(ch); let a = 0, b = 0; for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; a += (w - a) * .42; b += (a - b) * .12; d[i] = (a - b) * .5; } for (let k = 0; k < 13; k++) { const f0 = 330 + Math.random() * 420, at = Math.random() * 1.4, l = 1 + Math.random() * 1.6, g = .02 + Math.random() * .035, vib = 4 + Math.random() * 3; let ph = 0; for (let i = Math.floor(at * sr), e = Math.min(n, i + l * sr | 0), s = i; i < e; i++) { const t = (i - s) / (e - s), f = f0 * (1 + .55 * Math.sin(t * Math.PI) + .015 * Math.sin(i / sr * vib * 6.28)); ph += f / sr * 6.2832; d[i] += (Math.sin(ph) + .5 * Math.sin(ph * 2) + .22 * Math.sin(ph * 3)) * g * Math.sin(t * Math.PI); } } } }
+		const s = ctx.createBufferSource(), g = ctx.createGain(), t = ctx.currentTime, v = .5 * vol; s.buffer = cheerB; s.playbackRate.value = .95 + Math.random() * .1; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .35); g.gain.setValueAtTime(v, t + 1.4 * len); g.gain.linearRampToValueAtTime(0, t + 3.7 * len); s.connect(g); g.connect(bus); if (hallIn) { const w = ctx.createGain(); w.gain.value = .25; g.connect(w); w.connect(hallIn); } s.start(t); s.stop(t + 3.9);
 	}
 	function radioNext() {
 		tune.st = tune.st + 1 >= STATIONS.length ? -1 : tune.st + 1; tune.on = false; musicEl?.pause();
@@ -485,5 +502,5 @@ export function createSound(c) {
 	const station = () => tune.st < 0 ? '' : STATIONS[tune.st].name;
 	const info = () => ({ state: ctx?.state, packs: [...packs].map(([n, p]) => n + (p.buf ? '' : '…')), loops: Object.keys(loops), live: live.size, radio: tune.st < 0 ? null : musicEl?.src.split('/').pop(), radioTime: musicEl?.currentTime, gear, rpm });
 
-	return { rpm: () => rpm, gear: () => gear, init, update, volume, pop: (pos, k = 1) => play('supers', 'pop', { vol: .5 * k, pos, ref: 8, max: 120, vary: .12 }), shot, reload, gun, dry, thud, crash, boom, thunder, alarm, at, horn, bell, door, swing, foley, voice, radioNext, station, flying, info, need, has: n => !!packs.get(n)?.buf };
+	return { gig, roar, rpm: () => rpm, gear: () => gear, init, update, volume, pop: (pos, k = 1) => play('supers', 'pop', { vol: .5 * k, pos, ref: 8, max: 120, vary: .12 }), shot, reload, gun, dry, thud, crash, boom, thunder, alarm, at, horn, bell, door, swing, foley, voice, radioNext, station, flying, info, need, has: n => !!packs.get(n)?.buf };
 }

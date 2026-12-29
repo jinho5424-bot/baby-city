@@ -57,6 +57,30 @@ export function tunedV(type, m) {
 }
 export const isTuned = m => Object.entries(m || {}).some(([, v]) => v && typeof v === 'object' ? Object.values(v).some(Boolean) : v);
 
+// ---------------------------------------------------------------- the admin's ready-made car: the dearest option of every part, all in pink
+const PINK = '#e83e8c', BODY = '#ff6fb5', ROSE = '#ffc4e1', BRIGHT = '#ff3ca0', NOT_BIKE = ['turbo', 'drive', 'tyre', 'launch', 'airbrake', 'chute']; // BODY is lighter: the carbon weave darkens it
+const dearest = (prices, ok = () => true) => prices.reduce((b, p, i) => ok(i) && p >= prices[b] ? i : b, 0); // of two at the same price the later one
+export function kitIds(type) { // the body parts this vehicle can wear
+	const V = MD.VEHICLES[type]; if (V.bike) return []; const hyper = V.low || (V.model || type) === 'hyper';
+	return Object.keys(MD.KIT).filter(id => id !== 'glow' && !(MD.KIT[id].noHyper && (hyper || V.real === 'pickup')) && !(id === 'spoiler' && V.ownWing));
+}
+const top = list => dearest(list.map(o => o[1]));
+function pinkSet(type) {
+	const V = MD.VEHICLES[type], o = { parts: {}, kit: {}, look: { fin: top(CL.FINISH), c2: ROSE, lamp: BRIGHT } };
+	for (const P of TUNE) if (!(V.bike && NOT_BIKE.includes(P.id) || P.id === 'drive' && DRIVE[dearest(P.price)] === V.drive)) o.parts[P.id] = dearest(P.price);
+	for (const id of kitIds(type)) o.kit[id] = top(MD.KIT[id].opts);
+	if (!V.bike) Object.assign(o.look, { pat: top(CL.PATTERN), rim: top(CL.RIMS), rc: PINK, cc: BRIGHT, nm: dearest(CL.NEON.map(q => q[1]), i => i !== CL.RAINBOW), nc: BRIGHT, smoke: BRIGHT, kc: PINK, tc: PINK });
+	return o;
+}
+export function pinkCar(type, m) { // the number plate, the height, the flames and the free settings stay as they are
+	const o = pinkSet(type); if (m.drive && !o.parts.drive) delete m.drive;
+	Object.assign(m, o.parts, { color: BODY }); m.kit = o.kit; Object.assign(m.look ||= {}, o.look);
+}
+export function unpink(type, m) { // takes off the looks it put on, and nothing the player chose
+	const L = m.look || {}, o = pinkSet(type).look; if (m.color !== BODY || L.c2 !== ROSE) return;
+	for (const k in o) if (L[k] === o[k]) delete L[k]; delete m.color;
+}
+
 // ---------------------------------------------------------------- the test bench: the car really drives the test, on the same physics as in the city
 const seen = new Map(), HUNDRED = 100 / 3.6;
 export function bench(type, m) {

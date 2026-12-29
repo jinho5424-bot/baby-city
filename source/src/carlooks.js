@@ -1,6 +1,6 @@
 // How a tuned car looks: paint finishes and patterns, wheels and callipers, stance, underglow, lamps, tailpipe flames, plate, body kit.
 // dress(g, V, m) puts it on any vehicle made by makeVehicle(): the player's own (main.js) and other players' (online.js).
-// m is the car's entry in S.carMods: { color, kit, look: { fin, pat, c2, rim, rc, cc, low, nc, nm, lamp, flame, smoke, plate } }. Colours are '#rrggbb', the rest numbers.
+// m is the car's entry in S.carMods: { color, kit, look: { fin, pat, c2, rim, rc, cc, low, nc, nm, lamp, flame, smoke, plate, kc, tc } } (kc: colour of the carbon and metal parts, tc: of the tint). Colours are '#rrggbb', the rest numbers.
 // Lists only ever grow at the end: a look is saved and sent by the place in its list.
 import * as THREE from 'three';
 import * as MD from './models.js';
@@ -11,6 +11,7 @@ export const FINISH = [['유광', 0, '깊은 광택'], ['메탈릭', 15000, '햇
 export const PATTERN = [['없음', 0], ['두 줄', 10000], ['비스듬한 멋', 10000], ['옆 띠', 12000], ['투톤 지붕', 15000], ['불꽃', 40000], ['청해파', 45000], ['위장', 30000], ['체커', 30000], ['번개', 40000], ['그라데이션', 35000], ['호랑이', 50000]];
 export const RIMS = [['순정', 0], ['다섯 살', 8000], ['열 살', 15000], ['갈래 살', 25000], ['그물', 40000], ['터빈', 55000], ['딥 디시', 70000], ['에어로 디스크', 90000], ['꽃살', 120000]];
 export const NEON = [['꺼짐', 0], ['계속 켜기', 5000], ['숨쉬기', 15000], ['무지개', 40000], ['달리는 빛', 40000], ['비트', 25000]];
+export const RAINBOW = 3; // its place in NEON: the one light that takes no colour
 const hex = (v, d = null) => /^#[0-9a-f]{6}$/i.test(v || '') ? v : d, idx = (v, L) => { const n = v | 0; return n > 0 && n < L.length ? n : 0; };
 export const cleanPlate = s => String(s ?? '').replace(/[^0-9A-Za-z가-힣 ]/g, '').trim().slice(0, 8).trim();
 
@@ -170,13 +171,13 @@ export function dress(g, V, m = {}) {
 	}
 	// body kit, wide track and window tint
 	if (L.nm) delete kit.glow; if (u.kitG) { u.kitG.removeFromParent(); u.kitG = null; }
-	const k = MD.buildKit(u.type, kit, u.bodyMat); if (k) { u.body.add(k); u.kitG = k; } u.kitKey = JSON.stringify(kit);
+	const k = MD.buildKit(u.type, kit, u.bodyMat, hex(L.kc), V); if (k) { u.body.add(k); u.kitG = k; } u.kitKey = JSON.stringify(kit);
 	for (const w of u.wheels) { w.x0 ??= w.pivot.position.x; w.pivot.position.x = w.x0 + (kit.wide ? Math.sign(w.x0) * MD.WIDE_TRACK : 0); }
 	const glass = MD.mats().glass;
 	u.body.traverse(o => {
 		if (!o.isMesh) return;
 		o.userData.glass0 ??= (o.material === glass || (o.material.transparent && /glass|window/i.test(o.material.name || ''))) ? o.material : null;
-		if (o.userData.glass0) o.material = MD.tinted(o.userData.glass0, kit.tint | 0);
+		if (o.userData.glass0) o.material = MD.tinted(o.userData.glass0, kit.tint | 0, hex(L.tc));
 	});
 	wheels(u, V, L); glow(u, g, V, L);
 	// stance: closer to the road, the wheels leaning in
@@ -190,7 +191,7 @@ function tailpipes(V, kit) { const f = MD.kitFit.pipes?.(V, kit); return f || (k
 export const smokeOf = c => c.obj.userData.smokeCol ?? 0xdddddd;
 
 // ---------------------------------------------------------------- how a car looks, in a few letters for other players: numbers in base 36, one digit for each part of the kit, colours, plate
-const NUM = [['fin', FINISH], ['pat', PATTERN], ['rim', RIMS], ['nm', NEON]], COL = ['c2', 'rc', 'cc', 'nc', 'lamp'], KITS = Object.keys(MD.KIT);
+const NUM = [['fin', FINISH], ['pat', PATTERN], ['rim', RIMS], ['nm', NEON]], COL = ['c2', 'rc', 'cc', 'nc', 'lamp', 'kc', 'tc'], KITS = Object.keys(MD.KIT);
 export function pack(m) {
 	const L = m?.look || {}, k = m?.kit || {}; const a = NUM.map(([id, list]) => idx(L[id], list).toString(36)).join('') + clamp(L.low | 0, 0, 5) + KITS.map(id => clamp(k[id] | 0, 0, 9)).join('');
 	const c = COL.map(id => (hex(L[id]) || '').slice(1)).join('.'), p = cleanPlate(L.plate); return /[^0]/.test(a) || /[^.]/.test(c) || p ? [a, c, p].join('_') : undefined;

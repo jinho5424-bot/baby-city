@@ -22,8 +22,7 @@ export function fullTune(type) {
 	for (const P of TU.TUNE) if (!P.pick && !(V.bike && NO_BIKE.includes(P.id))) m[P.id] = P.lv.length - 1;
 	if (V.bike) return m;
 	m.tyre = 4; if ((V.drive || 'F') !== 'A') m.drive = 3; // slicks, all four wheels driven
-	const hyper = V.low || (V.model || type) === 'hyper';
-	for (const id in MD.KIT) { const K = MD.KIT[id]; if (id === 'glow' || id === 'tint' || K.noHyper && (hyper || V.real === 'pickup') || id === 'spoiler' && V.ownWing) continue; m.kit[id] = K.opts.length - 1; }
+	for (const id of TU.kitIds(type)) if (id !== 'tint') m.kit[id] = MD.KIT[id].opts.length - 1;
 	let best = 0, t = Infinity; for (let i = 0; i < TU.TUNE.find(P => P.id === 'turbo').lv.length; i++) { const q = TU.bench(type, { ...m, turbo: i }).t100 ?? 99; if (q < t) { t = q; best = i; } } // the blower that is quickest to 100
 	m.turbo = best; return m;
 }
@@ -54,26 +53,25 @@ const wide = (B, q) => Math.max(0, Math.min(100, B[1](q) / B[2] * 100));
 
 export function createCarShop(c) { // c: { S, $, fmt, save, renderer, isOpen(), buy(type), turn(dx, dy): a drag as the player sees it, inUse(real): is such a car in the city }
 	const { S, $ } = c, el = (t, cls, html, up) => { const e = document.createElement(t); if (cls) e.className = cls; if (html != null) e.innerHTML = html; up?.append(e); return e; };
-	let list = null, tab = 'all', at = null, view = null, scroll = 0;
+	let list = null, tab = 'all', at = null, view = null, scroll = 0, sign;
 	const favs = () => S.carFav ||= [], owned = t => S.cars.filter(q => q === t).length;
 	const heart = (t, up) => {
 		const b = el('button', 'csHeart', '♥', up), put = () => { const on = favs().includes(t); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', `${MD.VEHICLES[t].name} 찜하기`); }; put();
 		b.onclick = e => { e.stopPropagation(); const f = favs(), i = f.indexOf(t); if (i < 0) f.push(t); else f.splice(i, 1); put(); c.save(); };
 	};
 
-	function open(to, sub) { list = to; if (sub != null) open.sub = sub; if (at && !MD.VEHICLES[at]) at = null; if (at) page(); else wall(); }
-	function start() { at = null; scroll = 0; } // somebody walks in: from the top
-	function wall() {
-		$('shopTitle').textContent = '응애 모터스 · 자동차 매장'; $('shopSub').textContent = open.sub || ''; list.replaceChildren(); view = null;
+	function open(to, sub) { list = to; open.sub = sub; at = null; scroll = 0; wall(); }
+	function wall(title = '응애 모터스 · 자동차 매장') { // main.js may put the name on the sign of this shop there instead
+		$('shopTitle').textContent = title; $('shopSub').textContent = open.sub || ''; list.replaceChildren(); view = null;
 		const root = el('div', 'cs', null, list), bar = el('div', 'csTabs', null, root), grid = el('div', 'csGrid', null, root);
-		for (const [k, n] of TABS) { const b = el('button', k === tab ? 'on' : '', n, bar); b.onclick = () => { tab = k; scroll = 0; wall(); }; }
+		for (const [k, n] of TABS) { const b = el('button', k === tab ? 'on' : '', n, bar); b.onclick = () => { tab = k; scroll = 0; wall($('shopTitle').textContent); }; }
 		el('span', 'csCash', `내 돈 <b>${c.fmt(S.cash)}</b>`, bar);
 		const T = TABS.find(q => q[0] === tab), show = forSale().filter(t => T[2] ? T[2](MD.VEHICLES[t]) : favs().includes(t));
 		if (!show.length) el('p', 'csNone', '아직 찜한 차가 없어요. 카드의 ♥를 누르면 여기에 모여요.', grid);
 		for (const t of show) {
 			const V = MD.VEHICLES[t], n = owned(t), card = el('div', 'csCard', null, grid), b = el('button', 'csOpen', null, card); b.setAttribute('aria-label', `${V.name} ${c.fmt(V.price)} 자세히 보기`);
 			el('strong', '', V.name, b); const pic = el('span', 'csPic', null, b), im = el('img', '', null, pic); im.alt = ''; im.loading = 'lazy'; im.decoding = 'async'; picture(t, im); if (n) el('i', 'csHave', n > 1 ? `보유 ${n}대` : '보유 중', pic);
-			b.onclick = () => { scroll = list.scrollTop; at = t; page(); };
+			b.onclick = () => { scroll = list.scrollTop; sign = $('shopTitle').textContent; at = t; page(); };
 			const foot = el('div', 'csFoot', `<em class="${S.cash < V.price ? 'far' : ''}">${c.fmt(V.price)}</em>`, card); heart(t, foot);
 		}
 		list.scrollTop = scroll;
@@ -98,7 +96,7 @@ export function createCarShop(c) { // c: { S, $, fmt, save, renderer, isOpen(), 
 		const pay = el('div', 'csBuy', `<div><small>가격</small><strong>${c.fmt(V.price)}</strong></div><div><small>내 돈</small><span>${c.fmt(S.cash)}</span></div>`, R), b = el('button', 'btn', short > 0 ? `${c.fmt(short)} 모자라요` : '구매하기', pay);
 		b.disabled = short > 0; b.onclick = () => { if (S.cash < V.price) return; at = null; c.buy(t); };
 	}
-	function wall0() { at = null; wall(); }
+	function wall0() { at = null; wall(sign); }
 
 	// ---------------------------------------------------------------- the camera: a drag turns it, wheel or two fingers bring it closer
 	const cam = { yaw: .72, toYaw: .72, high: .2, toHigh: .2, far: 1, toFar: 1, idle: 0 }, nearest = y => y + Math.round((cam.yaw - y) / (Math.PI * 2)) * Math.PI * 2;
@@ -165,5 +163,5 @@ export function createCarShop(c) { // c: { S, $, fmt, save, renderer, isOpen(), 
 		if ((cam.idle += dt) > 1.2) cam.toYaw += dt * .3; const k = 1 - Math.exp(-dt * 12); cam.yaw += (cam.toYaw - cam.yaw) * k; cam.high += (cam.toHigh - cam.high) * k; cam.far += (cam.toFar - cam.far) * k;
 		frame(W / H, cam.yaw, cam.high, cam.far); if (view.wait.hidden) shot(view, W, H, 2);
 	}
-	return { open, start, draw, photo, forSale, back() { if (!at || !c.isOpen() || !list?.querySelector('.csPage')) return false; wall0(); return true; } };
+	return { open, draw, photo, forSale, back() { if (!at || !c.isOpen() || !list?.querySelector('.csPage')) return false; wall0(); return true; } };
 }

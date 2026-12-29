@@ -311,6 +311,7 @@ export function pose(h, s, K, owner) {
 	if (s.cower || m.co > .01) { m.co = lerp(m.co || 0, s.cower ? 1 : 0, e(6)); const w = m.co, H = B.head * 3; turnBy(B.spine1, 1, 0, 0, .5 * w); turnBy(B.neck, 1, 0, 0, .5 * w); reach(B.armL, B.foreL, B.handL, P[H] + .07, P[H + 1] + .13, P[H + 2] - .02, 1, -.3, .5, w); reach(B.armR, B.foreR, B.handR, P[H] - .07, P[H + 1] + .13, P[H + 2] - .02, -1, -.3, .5, w); }
 	if (s.phone || m.ph1 > .01) { m.ph1 = lerp(m.ph1 || 0, s.phone ? 1 : 0, e(5)); if (s.phone) m.film = lerp(m.film || 0, s.phone < .8 ? 1 : 0, e(6)); const H = B.head * 3, f = m.film; /* at the ear, or held up in front to film */ turnBy(B.head, 0, 0, 1, .12 * m.ph1 * (1 - f)); reach(B.armR, B.foreR, B.handR, P[H] - lerp(.115, .1, f), P[H + 1] - lerp(.01, .07, f), P[H + 2] + lerp(.035, .42, f), -.6, -1, .15, m.ph1); }
 	if (s.brolly || m.br > .01) { m.br = lerp(m.br || 0, s.brolly ? 1 : 0, e(5)); const sh = P[B.armR * 3 + 1]; reach(B.armR, B.foreR, B.handR, -.16, sh - .27, .26, -1, -1, -.3, m.br); } // an umbrella held up in front of the chest
+	if (s.dance || m.dn > .01) dancing(m, s.dance, e);
 	if (s.hands || m.hw > .01) { // both hands on something in front: a stretcher, a hose, a chest that needs pumping. [half width, height, forward]
 		m.hw = lerp(m.hw || 0, s.hands ? 1 : 0, e(8)); const H = m.hands = s.hands || m.hands; reach(B.armL, B.foreL, B.handL, H[0], H[1], H[2], 1, -1, -.3, m.hw); reach(B.armR, B.foreR, B.handR, -(H[3] ?? H[0]), H[4] ?? H[1], H[5] ?? H[2], -1, -1, -.3, m.hw);
 	}
@@ -339,6 +340,23 @@ export function pose(h, s, K, owner) {
 	m.fist = m.act && /jab|cross|hook/.test(m.act.clip) || s.guard > .2 ? .95 : speed > 3.5 ? .55 : m.die && m.die !== 'done' ? .6 : 0;
 	finish(h, m, K, dt);
 	return true;
+}
+// on a stage or in its crowd (concert.js). d: { b: beats since the start, k: how much 0-1, m: which move (-1 only the body, 6 sings into a microphone in the right hand, 7 cheers, 8 bows), bow }
+function dancing(m, d, e) {
+	m.dn = lerp(m.dn || 0, d ? d.k : 0, e(6)); if (d) m.db = d; const { b, m: move, bow = 0 } = m.db, w = m.dn, f = b - Math.floor(b), n = Math.floor(b), hop = .5 - .5 * Math.cos(b * Math.PI * 2), sway = Math.sin(b * Math.PI), jump = move === 7 ? Math.abs(Math.sin(b * Math.PI)) * .16 * w : 0;
+	const L = [P[B.footL * 3], P[B.footL * 3 + 1], P[B.footL * 3 + 2]], R = [P[B.footR * 3], P[B.footR * 3 + 1], P[B.footR * 3 + 2]], dy = jump - (.03 + .055 * hop) * w, dx = sway * .075 * w; for (let i = 0; i < NB * 3; i += 3) { P[i] += dx; P[i + 1] += dy; }
+	turnBy(B.spine1, 0, 0, 1, -sway * .12 * w); turnBy(B.spine2, 0, 1, 0, Math.sin(b * Math.PI + .6) * .2 * w); turnBy(B.neck, 1, 0, 0, (hop - .4) * .22 * w); if (bow) { turnBy(B.spine1, 1, 0, 0, bow * .7); turnBy(B.spine2, 1, 0, 0, bow * .4); }
+	const wide = move < 0 || move === 8 ? 0 : .07 * w, up = move < 0 || move > 5 ? .02 : .09; reach(B.thighL, B.calfL, B.footL, L[0] + wide, L[1] + jump + up * w * Math.max(0, sway) ** 2, L[2], .15, .1, 1); reach(B.thighR, B.calfR, B.footR, R[0] - wide, R[1] + jump + up * w * Math.max(0, -sway) ** 2, R[2], -.15, .1, 1);
+	if (move < 0) return; const sh = P[B.armL * 3 + 1], q = smooth(0, .4, f), odd = n & 1, a = b * Math.PI, A = m.da ||= [.25, sh - .4, .1, -.25, sh - .4, .1], T = [.22, sh - .28 + .1 * sway, .28, -.22, sh - .28 - .1 * sway, .28], set = (...v) => { for (let i = 0; i < 6; i++) T[i] = v[i]; };
+	if (move === 1) { const u = odd ? 1 - q : q; set(.24 + .1 * (1 - u), lerp(sh - .42, sh + .46, 1 - u), .12, -.24 - .1 * u, lerp(sh - .42, sh + .46, u), .12); }
+	else if (move === 2) set(.24 + sway * .2, sh + .47, .1, -.24 + sway * .2, sh + .47, .1);
+	else if (move === 3) set(.28 + .3 * hop, sh - .04, .22, -.28 - .3 * hop, sh - .04, .22);
+	else if (move === 4) set(.1 + .06 * Math.sin(a), sh - .2 + .13 * Math.sin(a * 2), .32 + .08 * Math.cos(a * 2), -.1 + .06 * Math.sin(a), sh - .2 - .13 * Math.sin(a * 2), .32 - .08 * Math.cos(a * 2));
+	else if (move === 5) { const o = .04 + .26 * Math.sin(f * Math.PI); set(o, sh - .02, .32, -o, sh - .02, .32); }
+	else if (move === 6) { const H = B.head * 3; set(.34 + .1 * sway, sh - .2 + .18 * hop, .3, P[H] - .035, P[H + 1] - .13, P[H + 2] + .17); }
+	else if (move === 7) set(.22 + sway * .05, sh + .44, .1, -.24 + sway * .14, sh + .5, .1);
+	else if (move === 8) set(.25, sh - .52, .05, -.25, sh - .52, .05);
+	const g = e(16); for (let i = 0; i < 6; i++) A[i] = lerp(A[i], T[i], g); const v = clamp(w * 1.6, 0, 1); reach(B.armL, B.foreL, B.handL, A[0], A[1], A[2], 1, -.6, -.2, v); reach(B.armR, B.foreR, B.handR, A[3], A[4], A[5], -1, -.6, -.2, v);
 }
 // flying suit (astrape.js). f: { pitch: 0 upright .. 1.5 flat out, head first, roll, fast 0-1 }
 function flying(m, f, e) {
