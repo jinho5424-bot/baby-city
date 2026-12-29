@@ -568,15 +568,21 @@ function kitMats() {
 	glowTex = new THREE.CanvasTexture(g);
 }
 const kitCache = {};
+// the parts of a kit that are carbon, titanium or black plastic, dyed: the weave stays. The weave's picture is nearly black, so the colour is raised to show
+const dyed = new Map();
+function dyedMats(c) {
+	if (!dyed.has(c)) { const carbon = carbonMat.clone(), ti = tiMat.clone(), blackPlastic = mats().blackPlastic.clone(); carbon.color.set(c).multiplyScalar(38); ti.color.set(c); blackPlastic.color.set(c); dyed.set(c, { carbon, ti, blackPlastic }); }
+	return dyed.get(c);
+}
 // one merged geometry per material for each (body, kit) combination
-export function buildKit(type, kit, bodyMat) {
-	const V = VEHICLES[type], base = V.model || type;
+export function buildKit(type, kit, bodyMat, dye = null, V = VEHICLES[type]) { // V: the car itself, when type is only the body it borrows
+	const base = V.model || type;
 	if (V.bike || !kit) return null;
 	kitMats();
 	const fit = kitFit.fn?.(V), key = (fit ? 'real ' + V.real : base) + JSON.stringify(kit);
 	const P = kitCache[key] ||= fit ? fit(V, kit) : kitParts(base, kit);
 	const m = mats(), g = new THREE.Group(); g.name = 'kit';
-	const pick = { body: bodyMat, carbon: carbonMat, ti: tiMat, blackPlastic: m.blackPlastic, chrome: m.chrome, undercarriage: m.undercarriage };
+	const pick = { body: bodyMat, carbon: carbonMat, ti: tiMat, blackPlastic: m.blackPlastic, chrome: m.chrome, undercarriage: m.undercarriage, ...(dye ? dyedMats(dye) : null) };
 	for (const k in P) { const o = new THREE.Mesh(P[k], pick[k]); o.castShadow = true; o.receiveShadow = true; g.add(o); }
 	if (kit.glow) {
 		const { L, W } = V;
@@ -661,10 +667,10 @@ function kitParts(type, kit) {
 export const WIDE_TRACK = .06;
 // tinted copies of a glass material
 const tintCache = new Map();
-export function tinted(mat, lv) {
+export function tinted(mat, lv, dye = null) { // dye: '#rrggbb' film instead of black
 	if (!lv) return mat;
-	const k = mat.uuid + lv;
-	if (!tintCache.has(k)) { const t = mat.clone(); t.color = new THREE.Color(lv === 2 ? 0x010101 : 0x030405); t.opacity = lv === 2 ? .93 : .8; t.transparent = true; tintCache.set(k, t); }
+	const k = mat.uuid + lv + (dye || '');
+	if (!tintCache.has(k)) { const t = mat.clone(); t.color = new THREE.Color(dye || (lv === 2 ? 0x010101 : 0x030405)); t.opacity = lv === 2 ? .93 : .8; t.transparent = true; tintCache.set(k, t); }
 	return tintCache.get(k);
 }
 

@@ -80,6 +80,7 @@ import { exitsNear, linesAt } from './metronet.js';
 import * as EST from './estates.js';
 import { createSchoolRules, touches } from './schools.js';
 import { createCampus, createRaids } from './campus.js';
+import { createConcert } from './concert.js';
 import { GARAGE, DEALER, FUEL } from './fronts.js';
 import * as SE from './seoulland.js';
 import * as MN from './metronet.js';
@@ -174,7 +175,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.23.0 「서울 학원가」';
+const GAME_VERSION = 'v4.26.0 「진짜 버스」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -784,7 +785,7 @@ async function buildEverything() {
 		hurt: n => { if (!isGod()) S.health = Math.max(1, S.health - n); },
 		placePlayer: q => { player.pos.set(q.x, groundY(q.x, q.z), q.z); player.vel?.set(0, 0, 0); },
 		setSpeedInfo: h => { game.objOverride = h; },
-		peace: () => !!schools?.peace(), safeAt: p => !!schools?.safe(p), provoke: () => schools?.provoke(), mouse, blast, gunRay, boomFx: blastFx, hurtAir: d => hurtPlayer(d), tone: sfxTone, boom: sfxBoom, thud: sfxThud, foley: snd.foley, smoke, flame: fireBlob, smokeTex, flashTex, day: () => 1 - night.value,
+		peace: noFight, safeAt: p => !!(schools?.safe(p) || concert?.safe(p)), provoke: noWay, mouse, blast, gunRay, boomFx: blastFx, hurtAir: d => hurtPlayer(d), tone: sfxTone, boom: sfxBoom, thud: sfxThud, foley: snd.foley, smoke, flame: fireBlob, smokeTex, flashTex, day: () => 1 - night.value,
 		remotes: () => online.on ? online.remotes() : [], myId: () => online.id, emit: m => online.emit(m),
 		attack: () => guard.drop(), nuke: p => dev.nuke(p, MD.WEAPONS.find(w => w.type === 'nuke')),
 		openHangar: t => { hangarAt = t || null; openShop('air'); },
@@ -1251,8 +1252,8 @@ class Human {
 		this.model.rotation.set(0, this.yaw, 0);
 		if (this.shot) { this.shot = false; MO.shot(this); }
 		if (this.gun?.visible) { extra.gun = this.gunType || 'pistol'; if (this.gunType) { extra.twoHand = true; extra.fore = GP.foreEnd(this.gunType); } }
-		const near = this === player || this.model.userData.avOn || this.pos.distanceToSquared(camera.position) < 900;
-		if (near && AS.motion(this.model, { k: this.k, run: this.run, aim: this.aim, punch: this.punch, punchL: this.punchL, guard: this.guard, lean: this.lean, air: !this.onGround, dead: this.dead, fall: this.fall, fallDir: this.fallDir, down: this.down, limp: this.legHits > 0, crouch: this.crouch, handsUp: this.handsUp, cower: this.cower, phone: this.phone, brolly: this.brolly, talk: this.talk, hands: Array.isArray(this.hands) ? this.hands : undefined /* the player's .hands is the gun timeline (gunplay.js), not a place to hold on to */, swim: this.swim, near: this === player || this.pos.distanceToSquared(camera.position) < 100, ...extra }, this)) return;
+		const near = this === player || this.onStage || this.model.userData.avOn || this.pos.distanceToSquared(camera.position) < 900;
+		if (near && AS.motion(this.model, { k: this.k, run: this.run, aim: this.aim, punch: this.punch, punchL: this.punchL, guard: this.guard, lean: this.lean, air: !this.onGround, dead: this.dead, fall: this.fall, fallDir: this.fallDir, down: this.down, limp: this.legHits > 0, crouch: this.crouch, handsUp: this.handsUp, cower: this.cower, phone: this.phone, brolly: this.brolly, talk: this.talk, dance: this.dance, hands: Array.isArray(this.hands) ? this.hands : undefined /* the player's .hands is the gun timeline (gunplay.js), not a place to hold on to */, swim: this.swim, near: this === player || this.pos.distanceToSquared(camera.position) < 100, ...extra }, this)) return;
 		if (this.dead || this.fall > 0) {
 			const f = this.dead ? Math.min(1, this.deadT * 2.5) : Math.sin(Math.min(1, this.fall) * Math.PI);
 			this.model.rotation.x = -f * Math.PI / 2 * (this.fallDir || 1);
@@ -1964,6 +1965,7 @@ function cycleWeapon(dir) {
 }
 function selectWeapon(i) {
 	if (i && schools?.peace()) { schools.provoke(); return; }
+	if (i && concert?.peace()) { concert.refuse(); return; }
 	if (!S.weapons[i] || MD.WEAPONS[i].dev && !superDev()) return;
 	dev.letGo(0);
 	player.weapon = i; player.reload = 0;
@@ -2113,6 +2115,7 @@ function bumpPeople(dt) {
 function knockPlayer(t) { if (!player.swim && !player.dead && !veh() && !guard.on && !game.inside && !isGod() && !astra?.active()) player.fall = Math.max(player.fall, t); }
 function hurtPlayer(d, shot = false, from = null, boom = false) { // boom: an explosion
 	if ((shot || from) && schools?.peace() && !schools.firing) return; // no shots, blows or blasts at a school
+	if ((shot || from) && concert?.peace()) return;
 	if (trips?.cannon.on) return; // the film of the orbital cannon has the camera: nothing happens to the one who fired it
 	if (player.dead || guard.on || S.admin && player.car?.V.dev) return;
 	if (astra.active()) { d = astra.absorb(d, from, boom); if (!(d > 0)) return; shot = false; } // shields, plates; a shot no longer reaches a limb
@@ -2386,6 +2389,7 @@ function updateWeapon(dt, aiming, inCar = false) {
 	if (!inCar && astra.active()) return; // its keys are its own (astrape.js)
 	if (game.fight) return; // the fight club handles punches itself
 	if (schools?.peace()) { if (mouse.clicked) schools.trigger(); else if ((pressed.has('q') || pressed.has('e')) && !inCar || pressed.has('tab') || pressed.has('g')) schools.provoke(); return; }
+	if (concert?.peace()) { if (mouse.clicked && matchMedia('(pointer: fine)').matches === false) concert.refuse(); else if (pressed.has('q') || pressed.has('e') || pressed.has('tab') || pressed.has('g')) concert.refuse(); return; }
 	handleGun(dt, w, am);
 	{ const owned = S.weapons.map((o, i) => o ? i : -1).filter(i => i >= 0);
 	  for (let n = 1; n <= 10; n++) if (pressed.has(String(n % 10)) && owned[n - 1] !== undefined) selectWeapon(owned[n - 1]); }
@@ -2508,6 +2512,7 @@ function shootRay(o, d, maxD) {
 const LETHAL = { head: .99, torso: .94, arm: .06, leg: .12 };
 function impact(h, dir, dmg, byPlayer = false) {
 	if (h.point && schools?.safe(h.point)) { if (byPlayer) schools.provoke(); return; } // a shot from outside does nothing at a school
+	if (h.point && concert?.safe(h.point)) return; // nor at the concert hall
 	if (h.kind === 'world' && h.point && waterShot(h.point, dir)) return; // the water stops it
 	if (h.kind === 'heli') { if (game.heli) { game.heli.hp -= dmg; spark(h.point, dir.clone().multiplyScalar(-3), 0xffd080); sfxThud?.(.3); } return; }
 	if (h.kind === 'npc' && h.npc) skillUp('shooting', .15);
@@ -2608,7 +2613,7 @@ function lastFoe(n) {
 	if (felled.length >= 3 && !npcs.some(o => o !== n && !o.dead && !o.down && isFoe(o) && o.pos.distanceTo(player.pos) < 80)) { felled.length = 0; cine('last'); }
 }
 function killNPC(n, mine = true) { // mine: the player did it
-	if (schools?.safe(n.pos)) { n.hp = 100; n.dead = false; n.fall = Math.min(n.fall || 0, 1); return; }
+	if (schools?.safe(n.pos) || concert?.safe(n.pos)) { n.hp = 100; n.dead = false; n.fall = Math.min(n.fall || 0, 1); return; }
 	n.dead = true; n.deadT = 0; n.k = 0;
 	bloodPool(n); if (mine) lastFoe(n);
 	if (n.mob || !mine) return;
@@ -2620,7 +2625,7 @@ function killNPC(n, mine = true) { // mine: the player did it
 // ---------------------------------------------------------------- explosives (explosives.js) and developer items (devitems.js)
 const bombSfx = { gift: () => { sfxThud(.7); sfxTone(1318, .16, 'sine', .09); sfxTone(1760, .24, 'sine', .07); }, shell40: () => { sfxThud(.9); sfxTone(150, .14, 'triangle', .12); }, rocket: () => { sfxShot('shotgun', .8, 'dbshotgun'); sfxTone(90, .5, 'sawtooth', .06); }, nuke: () => { sfxShot('shotgun', .9, 'dbshotgun'); sfxTone(60, .9, 'sawtooth', .09); }, hole: () => { sfxTone(420, .5, 'sine', .1); sfxTone(55, .8, 'sawtooth', .09); } };
 const boomCtx = {
-	peace: () => !!schools?.peace(), safeAt: p => !!schools?.safe(p), provoke: () => schools?.provoke(), S, scene, camera, cars, npcs, game, keys, mouse, player: () => player, weapon: () => weapon(), get online() { return online; }, shootRay, normalAt: estimateNormal, groundY, floorY, blast, blastFx, hurtPlayer, killNPC, crime, aimRay, muzzle: muzzleWorld, toast, spark,
+	peace: noFight, safeAt: p => !!(schools?.safe(p) || concert?.safe(p)), provoke: noWay, S, scene, camera, cars, npcs, game, keys, mouse, player: () => player, weapon: () => weapon(), get online() { return online; }, shootRay, normalAt: estimateNormal, groundY, floorY, blast, blastFx, hurtPlayer, killNPC, crime, aimRay, muzzle: muzzleWorld, toast, spark,
 	foes: () => foesNow(), hitFoe: (f, d) => hitFoe(f, d), // the raid boss, its weak points and guards, and the army
 	wall: (o, d, max) => raySolids(o, d, max), friendly: r => friendly(r), attack: () => guard.drop(), touch: () => isTouch, blood: bloodPuff,
 	flame: fireBlob, smoke, tone: sfxTone, thud: sfxThud, boom: sfxBoom, glass: p => sfxGlass(clamp(1 - p.distanceTo(camera.position) / 60, 0, .8)), shot: k => bombSfx[k]?.(), nuke: (p, w) => dev.nuke(p, w), hole: (p, w) => dev.hole(p, w), paper: (...a) => trips?.xmas.paper.burst(...a), snow: (p, ghost) => trips?.xmas.snow(p, ghost), wreck: (o, quiet) => { if (o.wrecked) return; guarded('explodeCar', () => explodeCar(o, quiet)); o.wrecked = true; }, breakAt: (p, r) => { fxi.blast(p, r); if (r >= 60) fxi.ruin.wave(p, r * 3.6); }, wave: (p, r) => fxi.ruin.wave(p, r),
@@ -2648,7 +2653,7 @@ const foesNow = () => { const a = trips?.boss.foes || [], b = army?.foes || []; 
 const hitFoe = (f, d) => f.unit ? army.hurt(f, d) : trips.boss.hurt(f, d);
 const armyKit = () => army ||= createArmy({
 	troops: (n, hard) => ai.squad.troops(n, hard),
-	peace: () => !!schools?.peace(), scene, game, cars, camera, phone: isMobile, player: () => player, tracer, toast, smoke, flame: fireBlob, spark, crime, hurt: hurtPlayer, knock: t => knockPlayer(t), scare: (p, r) => scare(p, r, 'blast'), boom: (p, r) => guarded('blastFx', () => blastFx(p, r)),
+	peace: noFight, scene, game, cars, camera, phone: isMobile, player: () => player, tracer, toast, smoke, flame: fireBlob, spark, crime, hurt: hurtPlayer, knock: t => knockPlayer(t), scare: (p, r) => scare(p, r, 'blast'), boom: (p, r) => guarded('blastFx', () => blastFx(p, r)),
 	suit: () => ({ on: !!astra?.active(), kill: !!astra?.killing, ...astra?.tier?.war }), noise: (v, type, f0, dur, q) => audio.ctx && sfxNoise(v, type, f0, q, dur), tone: sfxTone, blocked: () => !!trips?.boss.on || S.admin && S.noWanted,
 	shot: (kind, v, pos) => { if (v < .03) return; if (kind === 'tank') { sfxBoom(v * .7, pos.clone()); sfxTone(62, .5, 'sine', v * .3); } else if (kind === 'rocket') audio.ctx && sfxNoise(v * .3, 'bandpass', 700, .6, .8); else sfxShot('rifle', v * (kind === 'cannon' ? .8 : .6), 'rifle', false, pos.clone()); },
 });
@@ -2908,6 +2913,7 @@ function blastFx(p, r) {
 // explosion at any point: fireball, damage to people and cars nearby (bombs, missiles)
 function blast(p, r = 10, power = 150, mine = false) {
 	if (schools?.safe(p)) { if (mine) schools.provoke(); return; }
+	if (concert?.safe(p)) return;
 	guarded('treads', () => { const w = waterAt(p.x, p.z, Math.min(p.y, SW.WATER_Y) - .01); if (w != null && p.y < w + r * .35 && p.y > w - r * .6) treads.boom(p.x, w, p.z, r); }); // at or just under the water: a column of it
 	guarded('blastFx', () => blastFx(p, r)); // a picture that fails must not stop the damage
 	living?.vault.blast(p, r, power);
@@ -2939,6 +2945,7 @@ function blast(p, r = 10, power = 150, mine = false) {
 // a straight bullet from any point (aircraft cannon)
 function gunRay(o, d, dmg = 40, range = 500) {
 	if (schools?.peace()) { schools.provoke(); return; }
+	if (concert?.peace()) { concert.refuse(); return; }
 	const h = shootRay(o, d, range), end = o.clone().addScaledVector(d, Math.min(h.t, range));
 	tracer(o, end);
 	if (h.t < range) impact(h, d, dmg);
@@ -3218,6 +3225,7 @@ function interactions(dt) {
 		else if (living && !modes.live && (cp = outings.prompt() || living.prompt(near))) prompt = cp;
 		else if (!c && (cp = schools.prompt() || campus?.prompt())) prompt = cp;
 		else if (stations && !c && (cp = stations.prompt())) prompt = cp;
+		else if (!modes.live && !c && (cp = concert.prompt())) prompt = cp;
 		else if (halls && !modes.live && !c && (cp = halls.prompt(p))) { prompt = `<kbd>F</kbd> ${cp.kind === 'estate' ? cp.label + (S.houses?.includes('e_' + cp.id) ? ' · 내 집으로 올라가기' : ' · 입주 상담 받기') : cp.label}`; if (pressed.has('f')) { if (cp.kind === 'lift') { const [x, z] = SE.fromHall(cp.h, cp.to[0], cp.to[2]); p.pos.set(x, cp.h.y + cp.to[1], z); p.vel?.set(0, 0, 0); sfxTone(990, .25, 'sine', .08); setTimeout(() => sfxTone(780, .35, 'sine', .08), 260); } else if (cp.kind === 'estate') { const q = EST.estate(cp.id); if (S.houses?.includes('e_' + q.id)) EST.open(living.home, q); else openShop('estate:' + q.id); } else if (cp.kind === 'hangar') { hangarAt = null; openShop('air'); } else if (cp.kind === 'locker') { sfxTone(420, .1, 'square', .04); toast(['비어 있는 보관함이에요', '우산이 하나 들어 있어요. 누가 두고 갔나 봐요', '잠겨 있어요'][(rand() * 3) | 0]); } else if (cp.kind === 'map') { uiOpen = 'map'; document.exitPointerLock?.(); $('bigmap').hidden = false; drawBigMap(); } else openShop(cp.kind === 'clothes' ? 'clothes' : cp.kind === 'store' ? 'store' : 'hall:' + cp.kind); } }
 		else if (cp = pool.prompt()) prompt = cp;
 		else if (c && c.wrecked) prompt = `${c.V.name} · 완전히 부서졌습니다`;
@@ -3499,6 +3507,7 @@ function shopScreen(kind) {
 	if (kind === 'air') { hangarShop({ $, list, S, fmt, toast, save, craft, type: hangarAt, go: t => { hangarAt = t; openShop('air'); }, chime: () => sfxTone(620, .12, 'sawtooth', .05) }); return; }
 	if (kind.startsWith('estate:')) { estateShop(EST.estate(kind.slice(7)), list); return; }
 	if (kind === 'hall:ticket') { $('shopTitle').textContent = '🚇 ' + (stations.cur ? stationHelp.name(stations.cur.st) : '지하철'); $('shopSub').textContent = '타는 곳과 나가는 곳'; for (const [t, d, col] of stationHelp.list(stations.cur)) { const b = document.createElement('div'); b.className = 'item'; b.innerHTML = `<span class="sw" style="background:${col}"></span><span class="d"><strong>${t}</strong><small>${d}</small></span>`; list.append(b); } return; }
+	if (kind.startsWith('hall:concert')) { concert.shop(kind.slice(5), list, () => openShop(kind)); return; }
 	if (kind.startsWith('hall:')) { hallShop(kind.slice(5), list); return; }
 	if (kind === 'crime') { crimeShop(list); return; }
 	if (kind === 'store') { storeShop(list); return; }
@@ -3840,7 +3849,9 @@ function drawMinimap() {
 		}
 	}
 }
-var campus, raids, schools; // the rules at schools (schools.js), made below
+var campus, raids, concert, schools;
+function noFight() { return !!(schools?.peace() || concert?.peace()); } // a school or the concert hall: no weapon works
+function noWay() { if (schools?.peace()) schools.provoke(); else if (concert?.peace()) concert.refuse(); else if (!concert?.near()) schools?.provoke(); } // the rules at schools (schools.js), made below
 let bigMapView = null;
 function drawBigMap() {
 	const c = $('bigmapCanvas'), g = c.getContext('2d');
@@ -5163,7 +5174,7 @@ function step(dt) {
 		crowd.update(crowdList, game.time);
 	});
 	living.update(dt); continent?.update(player.pos); guarded('seoul', () => seoul?.update(player.pos, dt)); guarded('halls', () => { if (!halls) return; stations?.update(dt); halls.update(dt, performance.timeOrigin / 1000 % 86400 + performance.now() / 1000); if (halls.now) weather.hideAir(); }); world.regions.update(performance.timeOrigin / 1000 % 86400 + performance.now() / 1000, dt, camera.position);
-	guarded('schools', () => { schools.tick(dt); raids?.tick(dt); if (campus) campus.tick(dt); else openCampus(); }); updatePolice(dt); guarded('rescue', () => { rescue.update(dt); for (const n of npcs) if (n.bed) rescue.onBed(n); });
+	guarded('schools', () => { schools.tick(dt); raids?.tick(dt); if (campus) campus.tick(dt); else openCampus(); }); guarded('concert', () => concert.update(dt)); updatePolice(dt); guarded('rescue', () => { rescue.update(dt); for (const n of npcs) if (n.bed) rescue.onBed(n); });
 	for (const tg of world.targets) if (tg.reset > 0) { tg.reset -= dt; if (tg.reset <= 0) { tg.hp = 3; setTarget(tg, true); } }
 	guarded('pipes', () => pipes.update(dt)); // once the cars have moved: the flames stay at the pipes
 	guarded('effects', () => updateEffects(dt));
@@ -5208,7 +5219,7 @@ function stepInside(dt) {
 	showPrompt(living.interact(dt));
 	if (!game.inside) return; // left through the door
 	if (pressed.has('t') && !game.fight) openPhone();
-	living.update(dt); guarded('schools', () => { schools.tick(dt); raids?.tick(dt); if (campus) campus.tick(dt); else openCampus(); }); guarded('boss', () => trips?.boss.update(dt)); guarded('astrape', () => astra.tick(dt));
+	living.update(dt); guarded('concert', () => concert.update(dt, true)); guarded('schools', () => { schools.tick(dt); raids?.tick(dt); if (campus) campus.tick(dt); else openCampus(); }); guarded('boss', () => trips?.boss.update(dt)); guarded('astrape', () => astra.tick(dt));
 	updateEffects(dt);
 	weather.hideAir();
 	living.light({ sun, hemi, scene, renderer, lamps: lampLights, fx: fxLight });
@@ -5746,12 +5757,16 @@ const schoolCtx = {
 schools = createSchoolRules(schoolCtx);
 const fightCtx = { ...schoolCtx, crime, rayHuman: (n, o, d, t) => HB.rayHuman(n.model, n.pos, o, d, t, 1, isTouch ? .05 : .012), revive: n => MO.reset(n), dress: n => { if (useRealModels()) AS.wantAvatar(n.model, true, 0, AS.POLICE); }, room: () => game.inside && player.pos.x > 5000 ? living.bldg.room || {} : null, raised: () => player.weapon > 0 && !player.car && !game.ride && Math.max(player.aim, player.raise || 0) > .5 };
 raids = createRaids(fightCtx);
+concert = createConcert({ // the concert hall in Olympic Park
+	scene, renderer, camera, S, game, npcs, snd, pressed, toast, tone: sfxTone, fmt, save, isMobile, low: isLow, halls: () => halls, player: () => player, real: useRealModels, lod: humanLod, suns: [sun, hemi], black: () => world.materials.dark || world.materials.metal,
+	newHuman: look => { const n = new Human(look, 0, 0); LOD.lazyModel(n.model); return n; }, title: (a, b) => { $('shopTitle').textContent = a; $('shopSub').textContent = b; },
+});
 function openCampus() { const b = world.buildings.find(q => q.name === '응애 고등학교'); if (b) { b.school = { k: 3, gym: 0, empty: true }; b.plan = null; campus = createCampus({ ...fightCtx, b }); } }
 const ai = createAI({
 	get halls() { return halls; }, get stations() { return stations; }, get town() { return town; },
 	AS, makeChute, armyForce: () => army ? army.strength(true) : 1, walkable,
 	rain: () => weather.kind.rain || 0,
-	peace: () => !!schools?.peace(), game, npcs, cars, camera, scene, S, MD, isMobile, player: () => player, gunOut: () => !['fist', 'melee'].includes(weapon().base) && !weapon().season, firstPerson: () => S.view === 'first',
+	peace: noFight, game, npcs, cars, camera, scene, S, MD, isMobile, player: () => player, gunOut: () => !['fist', 'melee'].includes(weapon().base) && !weapon().season, firstPerson: () => S.view === 'first',
 	get rescue() { return rescue; }, ghosts: () => flow?.ghosts() || [], buses: () => buses?.cars() || [], nearestNode, neighbors, nodeXZ, signalGreen, spawnTraffic, placeNPC, civFight, addWanted, npcGun, tracer, muzzleFlash, sfxShot, hurtPlayer, groundY, voice: AIVOICE,
 	horn: v => { if (snd.horn(v)) return; sfxTone(330, .3, 'square', .05 * v); sfxTone(415, .3, 'square', .045 * v); },
 	newHuman: look => { const n = new Human(look, 0, 0); LOD.lazyModel(n.model); return n; },
@@ -5876,7 +5891,7 @@ hookPhoneOnline();
 if (isMobile) RD.setCap(3); // bodies falling at the same time
 // feet of someone whose body is on the surface (a developer, here or on another screen) stay up there too; motion.js asks from .3 above
 MO.init({ step: (h, x, z, yaw, side, v) => { if (!treads) return; if (h === player?.model) player.hookT = game.time; const y = SW.footY(x, z, h.position.y + .3); if (h.position.y - y < .4) guarded('treads', () => treads.step(x, y, z, yaw, side, v, h.userData)); }, ground: (x, z, y) => { const g = Math.max(SW.footY(x, z, y), y > .5 ? carFloor(x, z, y) : -9); return g < SW.WATER_Y && y > SW.WATER_Y + .25 && SW.offshore(x, z, y) > 0 ? SW.WATER_Y : g; }, rest: SW.restY, wet: SW.inWater, solids: (x, z, r) => solidsNear(x, z, r + 1).flatMap(s => HS.partsOf(s) || s), cars: (x, z) => { const l = []; for (const c of cars) if (!c.V.bike && Math.abs(c.pos.x - x) < 5 && Math.abs(c.pos.z - z) < 5) l.push({ x: c.pos.x, y: c.pos.y, z: c.pos.z, c: Math.cos(c.a), s: Math.sin(c.a), w: c.V.W / 2, l: c.V.L / 2, h: c.V.H * .62 }); return l; } });
-window.__game = { get campus() { return campus; }, get buses() { return buses; }, get flow() { return flow; }, get raids() { return raids; }, get schools() { return schools; }, get town() { return town; }, MN, seoulNow, solidsNear, get sky() { return [sky, stars]; }, puffs, seasons, get yearly() { return yearly; }, get army() { return army; }, get astra() { return astra; }, get shared() { return shared; }, headlights, headL, rescue, get gfx() { return gfx; }, get bullets() { return bullets; }, GP, weather, disasters, pool, DV, carSurface, setWeather, get biz() { return biz; }, HS, HB, occlusion, riders, boarding, bombs, dev, devCar, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, exitCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
+window.__game = { get concert() { return concert; }, createConcert, get campus() { return campus; }, get buses() { return buses; }, get flow() { return flow; }, get raids() { return raids; }, get schools() { return schools; }, get town() { return town; }, MN, seoulNow, solidsNear, get sky() { return [sky, stars]; }, puffs, seasons, get yearly() { return yearly; }, get army() { return army; }, get astra() { return astra; }, get shared() { return shared; }, headlights, headL, rescue, get gfx() { return gfx; }, get bullets() { return bullets; }, GP, weather, disasters, pool, DV, carSurface, setWeather, get biz() { return biz; }, HS, HB, occlusion, riders, boarding, bombs, dev, devCar, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, exitCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
 Object.defineProperty(window.__game, 'cullChunks', { get: () => cullChunks });
 window.__game.ultra = () => ultra;
 Object.defineProperty(window.__game, 'halls', { get: () => halls }); Object.defineProperty(window.__game, 'stations', { get: () => stations }); Object.defineProperty(window.__game, 'continent', { get: () => continent }); Object.defineProperty(window.__game, 'seoul', { get: () => seoul }); window.__game.SE = SE; Object.defineProperty(window.__game, 'trains', { get: () => trains }); window.__game.layStation = layStation; window.__game.lines = linesAt; window.__craftSpots = craftSpots; window.__life = () => life; window.__living = () => living; window.__fun = () => fun; window.__trips = () => trips;
