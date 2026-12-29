@@ -50,7 +50,7 @@ export function roofed(x, y, z) { const U = below(x, z, y); if (U) return U; con
 export function clearSite(h) {
 	const m = 8 + (h.flat ? h.more : 0), f = h.flat && h.clear[0], i0 = Math.floor((h.x - h.r - m - S.x0) / STEP), i1 = Math.ceil((h.x + h.r + m - S.x0) / STEP), j0 = Math.floor((h.z - h.r - m - S.z0) / STEP), j1 = Math.ceil((h.z + h.r + m - S.z0) / STEP);
 	for (let j = Math.max(0, j0); j <= Math.min(H - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(W - 1, i1); i++) { const [u, v] = toHall(h, S.x0 + i * STEP, S.z0 + j * STEP), o = f ? Math.max(f[0] - u, u - f[2], f[1] - v, v - f[3]) : Math.max(Math.abs(u) - h.w / 2, Math.abs(v) - h.d / 2), k = j * W + i; if (G[k] < -5) continue; const t = Math.max(0, Math.min(1, 1 - (o - 16) / 40)); if (t > 0) G[k] = Math.round(G[k] + ((h.y - .12) * 10 - G[k]) * t); }
-	for (const e of edgesNear(h.x, h.z, h.r)) { if (E.c[e] > 8 || E.f[e] & F.TUNNEL) continue; for (let i = E.p0[e]; i < E.p0[e + 1] - 1; i++) { const l = Math.hypot(P.x[i + 1] - P.x[i], P.z[i + 1] - P.z[i]); let hit = false; for (let t = 0; t <= l && !hit; t += 4) { const [u, v] = toHall(h, P.x[i] + (P.x[i + 1] - P.x[i]) * t / (l || 1), P.z[i] + (P.z[i + 1] - P.z[i]) * t / (l || 1)); hit = Math.abs(u) < h.w / 2 + 1 && Math.abs(v) < h.d / 2 + 1; } if (hit) { E.c[e] = 9; break; } } }
+	for (const e of edgesNear(h.x, h.z, h.r)) { if (E.c[e] > (h.rails ? 7 : 8) || E.f[e] & F.TUNNEL) continue; for (let i = E.p0[e]; i < E.p0[e + 1] - 1; i++) { const l = Math.hypot(P.x[i + 1] - P.x[i], P.z[i + 1] - P.z[i]); let hit = false; for (let t = 0; t <= l && !hit; t += 4) { const [u, v] = toHall(h, P.x[i] + (P.x[i + 1] - P.x[i]) * t / (l || 1), P.z[i] + (P.z[i + 1] - P.z[i]) * t / (l || 1)); hit = Math.abs(u) < h.w / 2 + 1 && Math.abs(v) < h.d / 2 + 1; } if (hit) { E.c[e] = 9; break; } } }
 }
 
 // ---------------------------------------------------------------- streets
@@ -147,6 +147,7 @@ export function at(x, z, y = level.y) {
 	if (!road && paveAt && paveAt[k] && paved(x, z)) { road = true; walk = false; }
 	const G1 = g + (road ? 0 : walk ? .15 : 0), under = open ? -1e9 : G1; // where the street lies in a cutting there is no ground above it
 	if (bi >= 0 && (best > under || under > y + 1.3) || open && li >= 0) { const low1 = bi < 0; res.y = low1 ? low : best; res.road = low1 ? lr : br; res.walk = !res.road; res.e = low1 ? le : be; res.i = low1 ? li : bi; res.up = true; if (res.walk && E.walk[res.e] > .5) res.y += .15; } else { res.y = G1; res.road = road; res.walk = walk && !road; res.e = e0; res.i = i0; res.up = false; }
+	if (deck.f) { const Y = deck.f(x, z, y); if (Y !== null) { res.y = Y; res.road = res.walk = false; res.e = res.i = -1; res.up = true; return res; } }
 	for (const h of hallsAt(x, z)) { if (h.under && y > h.top) continue; const u = (x - h.x) * h.c + (z - h.z) * h.s, v = -(x - h.x) * h.s + (z - h.z) * h.c; if (Math.abs(u) > h.w / 2 + 12 || Math.abs(v) > h.d / 2 + 12) continue;
 		const pit = h.pit && u > h.pit[0] && u < h.pit[2] && v > h.pit[1] && v < h.pit[3]; let b = pit && !res.up ? -1e9 : res.y > y + 1.3 ? -1e9 : res.y, l = 1e9, f0 = null, found = b > -1e8;
 		for (const f of h.floors) { if (u < f[0] || u > f[2] || v < f[1] || v > f[3]) continue; let bt = 0; if (f[6] === 'bowl') { bt = (Math.hypot(u / f[2], v / f[3]) - f[7]) / (1 - f[7]); if (bt < 0 || bt > 1) continue; } const Y = f[6] === 'bowl' ? f[4] + (f[5] - f[4]) * bt : f[6] ? f[4] + (f[5] - f[4]) * (f[6] === 'x' ? (u - f[0]) / (f[2] - f[0]) : (v - f[1]) / (f[3] - f[1])) : f[4]; if (Y <= y + 1.3) { if (Y > b) { b = Y; f0 = f; } } else if (Y < l) { l = Y; } }
@@ -154,6 +155,7 @@ export function at(x, z, y = level.y) {
 	return res;
 }
 export const forget = () => { mx = NaN; };
+export const deck = { f: null, rail: null }; // the floor of the train the player is in: (x, z, y) -> height or null; rail: the lines of the trains, nothing stands on them (trains.js)
 export const groundAt = (x, z, y) => at(x, z, y).y;
 
 // ---------------------------------------------------------------- the net of streets for whoever drives
@@ -253,6 +255,7 @@ function readChunk(r, i, j) {
 	for (const h of halls) { if (h.under) continue; const R = h.r + (h.clear ? h.more : h.yard ? 45 : 0); if (h.x + R < x0 || h.x - R > x0 + CHUNK || h.z + R < z0 || h.z - R > z0 + CHUNK) continue; // where one of the big buildings stands
 		for (let q = B.length - 1; q >= 0; q--) { const b = B[q]; if (b.x1 < h.x - R || b.x0 > h.x + R || b.z1 < h.z - R || b.z0 > h.z + R) continue; let hit = false; const n = b.p.length, t = (x, z) => { const [u, v] = toHall(h, x, z); return Math.abs(u) < h.w / 2 + (h.gap ?? 3) && Math.abs(v) < h.d / 2 + (h.gap ?? 3) || !!h.clear?.some(q => u > q[0] && v > q[1] && u < q[2] && v < q[3]) || v > 0 && !!h.yard?.some(y => u > y[0] && u < y[1] && v < h.d / 2 + Math.min(y[2], h.road ?? 45)); }; for (let i = 0; i < n && !hit; i += 2) { const j = (i + 2) % n, l = Math.ceil(Math.hypot(b.p[j] - b.p[i], b.p[j + 1] - b.p[i + 1]) / 6); for (let s = 0; s < l && !hit; s++) hit = t(b.p[i] + (b.p[j] - b.p[i]) * s / l, b.p[i + 1] + (b.p[j + 1] - b.p[i + 1]) * s / l); } if (hit) B.splice(q, 1); }
 		for (let q = 0; q < cov.length; q++) { const [u, v] = toHall(h, x0 + q % 200 * 10 + 5, z0 + (q / 200 | 0) * 10 + 5); if (Math.abs(u) < h.w / 2 + 8 && Math.abs(v) < h.d / 2 + 8 || v > 0 && h.yard?.some(y => u > y[0] - 6 && u < y[1] + 6 && v < h.d / 2 + Math.min(y[2], h.road ?? 45))) cov[q] = h.cover ?? COVER.paved; else if (cov[q] !== COVER.paved && h.clear?.some(k => u > k[0] && v > k[1] && u < k[2] && v < k[3])) cov[q] = COVER.field; } }
+	if (deck.rail) deck.rail(B, x0, z0);
 	// land that the map calls nothing in particular and where nothing stands near: grass
 	const near = new Uint8Array(cov.length), mark = (ax, bx, az, bz, m) => { const i0 = Math.max(0, (ax - x0 - m) / 10 | 0), i1 = Math.min(199, (bx - x0 + m) / 10 | 0), j0 = Math.max(0, (az - z0 - m) / 10 | 0), j1 = Math.min(199, (bz - z0 + m) / 10 | 0); for (let q = j0; q <= j1; q++) near.fill(1, q * 200 + i0, q * 200 + i1 + 1); }; for (const b of B) mark(b.x0, b.x1, b.z0, b.z1, 12);
 	for (let k = 0; k < cov.length; k++) if (!cov[k] && !near[k]) cov[k] = COVER.grass;
