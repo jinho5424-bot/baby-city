@@ -23,7 +23,8 @@ import { obstacle, climbStep } from './climb.js';
 import * as SP from './space.js';
 import * as RD from './ragdoll.js';
 import { createBoarding } from './boarding.js';
-import { createCarpool } from './carpool.js';
+import { createCarpool, seatsOf } from './carpool.js';
+import * as DOORS from './cardoors.js';
 import { createSound } from './sound.js';
 import * as AS from './assets.js';
 import { setPhone } from './realair.js';
@@ -1506,8 +1507,8 @@ function endGig(ok) {
 }
 function gigPassenger(on) {
 	const c = player.car;
-	if (on && c && !c.gigPax) { const o = MD.makeOccupant(NPC_LOOKS()); const [sx, sy, sz] = c.obj.userData.seat; o.position.set(-sx, sy, sz - .95); c.obj.userData.body.add(o); c.gigPax = o; }
-	if (!on) for (const k of cars) if (k.gigPax) { k.gigPax.parent?.remove(k.gigPax); k.gigPax = null; }
+	if (on && c && !c.gigPax) { const o = MD.makeOccupant(NPC_LOOKS()); const [sx, sy, sz] = c.obj.userData.seat; o.position.set(-sx, sy, sz - .95); c.obj.userData.body.add(o); c.gigPax = o; DOORS.swing(c.obj.userData, DOORS.doorOf(c.obj.userData, [-sx, sy, sz - .95])); }
+	if (!on) for (const k of cars) if (k.gigPax) { DOORS.swing(k.obj.userData, DOORS.doorOf(k.obj.userData, k.gigPax.position.toArray())); k.gigPax.parent?.remove(k.gigPax); k.gigPax = null; }
 }
 function gigBreakdown(st) {
 	const types = ['hatch', 'sedan', 'suv'], t = types[(rand() * 3) | 0];
@@ -1994,16 +1995,17 @@ function updatePlayerFoot(dt) {
 	const stickOn = (isTouch || touchState.stickId === 'pad') && touchState.stickId !== null;
 	const fwdIn = stickOn ? -touchState.my : (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0), strafe = stickOn ? touchState.mx : (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
 	const stickMag = stickOn ? Math.min(1, Math.hypot(touchState.mx, touchState.my)) : 1;
-	const running = stickOn ? (S.runMode === 'auto' && touchState.stickId !== 'pad' ? stickMag > .92 : keys.has('shift')) : keys.has('shift') && fwdIn >= 0;
+	let running = stickOn ? (S.runMode === 'auto' && touchState.stickId !== 'pad' ? stickMag > .92 : keys.has('shift')) : keys.has('shift') && fwdIn >= 0;
 	const fy = p.camYaw;
 	const f = new V3(Math.sin(fy), 0, Math.cos(fy)), r = new V3(-Math.cos(fy), 0, Math.sin(fy));
 	const wish = f.multiplyScalar(fwdIn).add(r.multiplyScalar(strafe));
 	if (living && !wish.lengthSq()) { const a = living.doors.step(p); if (a) wish.copy(a); } p.wx = wish.x; p.wz = wish.z;
-	const aiming = (mouse.right || S.view === 'first' && !isMelee(weapon())) && !p.dead && !p.swim;
+	const go = boarding.steer(dt, wish.lengthSq() > .09 || pressed.has(' ')); if (go) { wish.set(go.x, 0, go.z); running = go.run; } // round the car to the door
+	const aiming = !go && (mouse.right || S.view === 'first' && !isMelee(weapon())) && !p.dead && !p.swim;
 	game.legHurtT = Math.max(0, (game.legHurtT || 0) - dt); game.armHurtT = Math.max(0, (game.armHurtT || 0) - dt);
 	const speed = (running && !aiming && !game.legHurtT ? 6.2 : aiming ? 2.2 : 2.6) * buffM('spd') * (game.legHurtT ? .55 : 1) * (S.admin && S.devRun ? 3 : 1) * needSpeed() * (running ? 1 + skill('stamina') * .15 : 1) * (running && astra.active() ? 1.5 : 1);
 	if (running && (keys.has('w') || touchState.stickId != null)) skillUp('stamina', dt * .03);
-	if (wish.lengthSq() > 0) wish.normalize().multiplyScalar(stickOn && !running ? Math.max(.35, stickMag) : 1);
+	if (wish.lengthSq() > 0) wish.normalize().multiplyScalar(stickOn && !running && !go ? Math.max(.35, stickMag) : 1);
 	if (p.haul) { haulOut(p, dt); return; }
 	if (p.climb) { climbing(p, dt); return; }
 	const wade = Math.max(SW.wading(p.pos), disasters.wade(p.pos)), pace = p.swim ? (running ? 2.7 * (1 + skill('stamina') * .2) : 1.35) * (S.admin && S.devRun ? 3 : 1) : speed * (1 - .6 * wade);
@@ -2130,7 +2132,7 @@ function nearestCar(max = 3.6) {
 const outings = createOutings({ S, game, player: () => player, pressed, toast, fmt, save, snap: () => { camState.snap = true; }, tone: sfxTone });
 // riding along in another player's car; veh(): what the player sits in, whoever drives
 const pool = createCarpool({
-	online: () => online, player: () => player, game, S, MO, AS, boarding: { cancel: () => boarding.cancel(), ride: (...a) => boarding.ride(...a) }, pressed, toast, knock: t => knockPlayer(t), hurt: d => hurtPlayer(d), tone: f => sfxTone(f, .1, 'triangle', .06),
+	online: () => online, player: () => player, game, S, MO, AS, boarding: { get busy() { return boarding.busy; }, enter: (...a) => boarding.enter(...a), leave: (...a) => boarding.leave(...a), cancel: () => boarding.cancel(), ride: (...a) => boarding.ride(...a) }, pressed, toast, knock: t => knockPlayer(t), hurt: d => hurtPlayer(d), tone: f => sfxTone(f, .1, 'triangle', .06),
 	snap: () => { camState.snap = true; camState.carYawOff = 0; player.vm.group.visible = false; },
 	put: (c, side, z) => {
 		const s = c.V.bike ? 1.1 : c.V.W / 2 + .7, n = Math.sin(c.a), k = Math.cos(c.a); z = Math.max(-c.V.L * .4, z);
@@ -2138,9 +2140,18 @@ const pool = createCarpool({
 	},
 });
 const veh = () => player.car || pool.cab;
-const boarding = createBoarding({ player: () => player, S, MO, AS, V3, groundY, board: c => boardCar(c), evict: (c, at) => evict(c, at) });
+const boarding = createBoarding({ player: () => player, S, MO, AS, V3, groundY, board: c => boardCar(c), evict: (c, at) => evict(c, at), clear: boardClear });
+// room for somebody's feet at x, z; but: the car he walks round
+function boardClear(x, z, y, but) {
+	const q = { pos: new V3(x, y, z) }; Human.prototype.collide.call(q, .28); if (Math.hypot(q.pos.x - x, q.pos.z - z) > .05) return false;
+	return !cars.some(c => c !== but && !c.fly && Math.abs(c.pos.x - x) < 6 && Math.abs(c.pos.z - z) < 6 && Math.abs(c.pos.y - y) < 2 && HB.edgeDist(HS.carPoly(c), x, z).d < .28);
+}
 // F at a car: walk to the door and get in; straight behind the wheel when the body can't be shown doing it
-function enterCar(c, now = false) { if (player.car || boarding.busy) return; if (now || !boarding.enter(c)) boardCar(c); }
+function enterCar(c, now = false) {
+	if (boarding.walking) { boarding.cancel(); if (!now) return; } // F again: changed his mind
+	if (player.car || boarding.busy) return; const cab = c.taxi && seatsOf(c.type, c)[2]; // into a cab one gets behind the driver
+	if (now || !boarding.enter(c, cab ? { seat: cab.at, nearest: true, done: () => boardCar(c) } : null)) boardCar(c);
+}
 // down the beach and into the sea: water stops the car, it goes under and whoever drives floats out
 // developer powers: the sea carries them and the car they drove, walls let them through
 const seaWalk = () => !!(S.admin && S.devWater), ghost = () => !!(S.admin && S.devGhost && !game.inside);
@@ -2197,6 +2208,7 @@ function exitCar(force = false) {
 	if (!force && c.air && c.pos.y > devCar.floorAt(c.pos.x, c.pos.z, c.pos.y) + 1) { toast('땅이나 지붕에 내려앉은 뒤 내리세요'); return; }
 	const f = c.fwd, r = new THREE.Vector2(-f.y, f.x);
 	let side = c.V.bike ? -1.2 : -(c.V.W / 2 + .7) * (c.obj.userData.doorSide || 1); // out of the driver's own door
+	if (c.taxi) { side = c.V.W / 2 + .7; DOORS.swing(c.obj.userData, 'BR'); } // a passenger, out on the pavement's side
 	if (c.V.sky) { const at = k => devCar.floorAt(c.pos.x + r.x * k, c.pos.z + r.y * k, c.pos.y + .5); if (at(side) < c.pos.y - 1.5 && at(-side) > c.pos.y - 1.5) side = -side; } // parked at the edge of a roof: not over the edge
 	player.pos.set(c.pos.x + r.x * side, Math.max(seaFloor(c.pos.x, c.pos.z, c.pos.y), SW.WATER_Y - 1.4), c.pos.z + r.y * side);
 	if (!ghost()) player.collide();
@@ -3213,7 +3225,7 @@ function interactions(dt) {
 		else if (cp = pool.prompt()) prompt = cp;
 		else if (c && c.wrecked) prompt = `${c.V.name} · 완전히 부서졌습니다`;
 		else if (c) {
-			prompt = `<kbd>F</kbd> ${c.police ? '경찰차 탈취' : c.owned || !c.driver ? '탑승' : c.V.light ? '빼앗기' : '차량 탈취'} · ${c.V.name}${c.shared && !c.driver ? ' (공유 · 무료)' : ''}`;
+			prompt = boarding.walking ? '문으로 가는 중 · <kbd>F</kbd> 그만두기' : `<kbd>F</kbd> ${c.police ? '경찰차 탈취' : c.owned || !c.driver ? '탑승' : c.V.light ? '빼앗기' : '차량 탈취'} · ${c.V.name}${c.shared && !c.driver ? ' (공유 · 무료)' : ''}`;
 			if (pressed.has('f')) enterCar(c);
 		}
 		if (game.inside || game.fishing) return; // just walked through a door or cast a line
@@ -5131,6 +5143,7 @@ function step(dt) {
 	}
 	myLevel(); carCollisions(); riders.update();
 	if ((game.tidyT = (game.tidyT || 0) + 1) % 90 === 0) tidyCars();
+	DOORS.update(dt);
 	if (player.car && !game.ride) boarding.drive(player.car, S.view !== 'first' && !player.car.wrecked && !player.car.taxi);
 	if (player.car) pool.seatMine(); // after the car has moved
 	guarded('bombs', () => bombs.update(dt)); guarded('dev', () => dev.update(dt)); guarded('devCar', () => devCar.update(dt)); guarded('boss', () => trips?.boss.update(dt)); guarded('astrape', () => astra.tick(dt));
@@ -5867,7 +5880,7 @@ hookPhoneOnline();
 if (isMobile) RD.setCap(3); // bodies falling at the same time
 // feet of someone whose body is on the surface (a developer, here or on another screen) stay up there too; motion.js asks from .3 above
 MO.init({ step: (h, x, z, yaw, side, v) => { if (!treads) return; if (h === player?.model) player.hookT = game.time; const y = SW.footY(x, z, h.position.y + .3); if (h.position.y - y < .4) guarded('treads', () => treads.step(x, y, z, yaw, side, v, h.userData)); }, ground: (x, z, y) => { const g = Math.max(SW.footY(x, z, y), y > .5 ? carFloor(x, z, y) : -9); return g < SW.WATER_Y && y > SW.WATER_Y + .25 && SW.offshore(x, z, y) > 0 ? SW.WATER_Y : g; }, rest: SW.restY, wet: SW.inWater, solids: (x, z, r) => solidsNear(x, z, r + 1).flatMap(s => HS.partsOf(s) || s), cars: (x, z) => { const l = []; for (const c of cars) if (!c.V.bike && Math.abs(c.pos.x - x) < 5 && Math.abs(c.pos.z - z) < 5) l.push({ x: c.pos.x, y: c.pos.y, z: c.pos.z, c: Math.cos(c.a), s: Math.sin(c.a), w: c.V.W / 2, l: c.V.L / 2, h: c.V.H * .62 }); return l; } });
-window.__game = { get campus() { return campus; }, get raids() { return raids; }, get schools() { return schools; }, get town() { return town; }, MN, seoulNow, solidsNear, get sky() { return [sky, stars]; }, puffs, seasons, get yearly() { return yearly; }, get army() { return army; }, get astra() { return astra; }, get shared() { return shared; }, headlights, headL, rescue, get gfx() { return gfx; }, get bullets() { return bullets; }, GP, weather, disasters, pool, DV, carSurface, setWeather, get biz() { return biz; }, HS, HB, occlusion, riders, boarding, bombs, dev, devCar, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, exitCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
+window.__game = { DOORS, seatsOf, get campus() { return campus; }, get raids() { return raids; }, get schools() { return schools; }, get town() { return town; }, MN, seoulNow, solidsNear, get sky() { return [sky, stars]; }, puffs, seasons, get yearly() { return yearly; }, get army() { return army; }, get astra() { return astra; }, get shared() { return shared; }, headlights, headL, rescue, get gfx() { return gfx; }, get bullets() { return bullets; }, GP, weather, disasters, pool, DV, carSurface, setWeather, get biz() { return biz; }, HS, HB, occlusion, riders, boarding, bombs, dev, devCar, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, exitCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
 Object.defineProperty(window.__game, 'cullChunks', { get: () => cullChunks });
 window.__game.ultra = () => ultra;
 Object.defineProperty(window.__game, 'halls', { get: () => halls }); Object.defineProperty(window.__game, 'stations', { get: () => stations }); Object.defineProperty(window.__game, 'continent', { get: () => continent }); Object.defineProperty(window.__game, 'seoul', { get: () => seoul }); window.__game.SE = SE; Object.defineProperty(window.__game, 'trains', { get: () => trains }); window.__game.layStation = layStation; window.__game.lines = linesAt; window.__craftSpots = craftSpots; window.__life = () => life; window.__living = () => living; window.__fun = () => fun; window.__trips = () => trips;
