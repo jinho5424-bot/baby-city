@@ -118,7 +118,7 @@ export function createAdmin(c) {
 			btn('🎁 전부 다 받기', giveAll, { sub: '돈·무기·차·집·비행기 전부', sure: true });
 			btn('❤️ 완전 회복', heal, { sub: '체력·배고픔·피로·방탄복·차' });
 			btn('💪 능력치 최대', () => { c.maxSkills(); toast('모든 능력치 100'); });
-			btn('🏥 병원에서 다시 시작', () => { if (!me().dead) { onFoot(); c.die('재설정', '병원에서 다시 시작합니다'); } }, { close: true, sure: true });
+			btn('🏠 집에서 다시 시작', () => { if (!me().dead) { onFoot(); c.die('재설정', '집에서 다시 시작합니다'); } }, { close: true, sure: true });
 			sec('돈');
 			if (sup()) btn('♾️ 돈 무한', () => { S.endless = !S.endless; toast(S.endless ? '돈이 무한이에요' : `원래 돈으로 돌아왔어요 · ${fmt(S.cash)}`); }, { on: !!S.endless, sub: S.endless ? '끄면 원래 돈으로 돌아가요' : '무엇을 사도 안 줄어요' });
 			if (!endless(S)) {

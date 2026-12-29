@@ -178,7 +178,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.36.0 「내 맘대로 운전석」';
+const GAME_VERSION = 'v4.37.0 「집에서 눈뜨기」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -1429,8 +1429,9 @@ function humanLod(m, d) {
 function scare(p, r = 30, kind = 'gun') { ai.noise(p, r, kind); if (kind !== 'horn') ai.traffic.scare(p, r * .8); } // everybody in earshot decides for himself (ai.js)
 
 // ================================================================ player
-function startPlace() { // where the game begins: at a station in Seoul, or at home in the old town, where the first lesson takes place too
-	const s = seoul && !$('tutOn').checked && S.startAt !== 'home' && SE.PLACES.stations.find(q => q.name === (S.startAt || '강남')), e = s && MN.exitsNear(s.x, s.z, 260)[0], p = e ? new V3(e.x + e.dx * 5, 0, e.z + e.dz * 5) : s && footNear(s.x, s.z);
+function startPlace() { // where the game begins: at home, or at a station in Seoul. The first lesson takes place in the old town
+	if (S.startAt === 'home' && !$('tutOn').checked) { const h = wakePlace(); return new V3(h.x, h.y ?? groundY(h.x, h.z), h.z); }
+	const s = seoul && !$('tutOn').checked && S.startAt !== 'home' && SE.PLACES.stations.find(q => q.name === S.startAt), e = s && MN.exitsNear(s.x, s.z, 260)[0], p = e ? new V3(e.x + e.dx * 5, 0, e.z + e.dz * 5) : s && footNear(s.x, s.z);
 	return p ? new V3(p.x, groundY(p.x, p.z), p.z) : new V3(38, CURB, 65.2);
 }
 function makePlayer() {
@@ -2159,7 +2160,7 @@ function hurtPlayer(d, shot = false, from = null, boom = false, fell = false) { 
 	if (hit.broke) { toast('방탄복이 부서졌습니다 · 편의점에서 수리하세요'); sfxThud(.8); }
 	S.health = Math.max(0, S.health - d);
 	game.hurt = Math.min(1, game.hurt + d / 40);
-	if (S.health <= 0) die(fell ? fell === true ? '높은 곳에서 떨어졌습니다' : fell : '의식을 잃었습니다', '병원으로 이송됩니다');
+	if (S.health <= 0) die(fell ? fell === true ? '높은 곳에서 떨어졌습니다' : fell : '의식을 잃었습니다', wakeText());
 }
 
 // ---------------------------------------------------------------- entering / leaving cars
@@ -3662,10 +3663,24 @@ function shieldHit(p) {
 	if (game.time - (game.shieldMsgT ?? -9) > 3) { game.shieldMsgT = game.time; toast('🛡 방금 부활한 플레이어는 다치지 않아요'); }
 }
 function updateGuard() {
+	if (game.wokeHome && !game.inside && !player.dead) { game.wokeHome = false; if (online.on) guard.give(); } // nobody is shot on his own doorstep
 	const c = player.car;
 	guard.update(player.dead ? null : { pos: c ? c.pos : player.pos, V: c?.V, show: S.view !== 'first' && !game.inside && !game.ride },
 		online.remotes().filter(r => shielded(r) && !r.s.d).map(r => ({ id: r.id, pos: r.pos, V: r.car?.V })));
 }
+// ---- waking up at home: the home picked in the menu, otherwise the one bought last, otherwise 우리 집, which everybody has
+const BASE_HOME = () => ({ id: 'base', name: '우리 집', x: world.pois.home.x, z: world.pois.home.z });
+const ownHomes = () => [BASE_HOME(), ...(S.houses || []).map(id => HOUSES.find(h => h.id === id)).filter(Boolean)];
+function wakePlace() { const L = ownHomes(); return L.find(h => h.id === S.wakeAt) || L.at(-1); }
+function wakeHome() {
+	const h = wakePlace(); player.pos.set(h.x, h.y ?? groundY(h.x, h.z), h.z); player.vel.set(0, 0, 0);
+	try { if (h.estate) EST.open(living.home, h.estate); else living.home.enter(h.id, h.name, new V3(h.x, 0, h.z + .6)); game.wokeHome = true; } catch (e) { console.error('home', e); if (game.inside) living.forceOut(); } // at the front door, then
+}
+// in the middle of a raid or a job with others one stands up close by, or it would be over
+const wakeNear = () => !!(trips?.busy || trips?.boss.on || modes.live);
+const wakeText = () => wakeNear() ? '근처에서 다시 일어납니다' : tut.on ? '시작한 곳에서 다시 일어납니다' : `${wakePlace().name}에서 깨어납니다`;
+function fillHomes() { const L = ownHomes(), e = $('homeSel'); e.replaceChildren(new Option(`가장 최근에 산 집 (${L.at(-1).name})`, ''), ...L.map(h => new Option(h.name, h.id))); e.value = L.some(h => h.id === S.wakeAt) ? S.wakeAt : ''; }
+$('homeSel').onchange = e => { S.wakeAt = e.target.value; save(); };
 function die(title, sub, arrested = false) {
 	if (player.dead) return;
 	const by = online.on && game.pvp && game.time - game.pvp.t < 4 ? game.pvp : null, looter = by && online.remotes().some(r => r.id === by.id);
@@ -3683,15 +3698,22 @@ function die(title, sub, arrested = false) {
 	$('fadeTitle').textContent = title; $('fadeSub').textContent = loss ? looter ? `${by.name}님이 현금 ${fmt(loss)}을 가져갔습니다` : `${sub} · 현금 -${fmt(loss)}` : fee ? `${sub} · -${fmt(fee)}` : sub;
 	player.fallDir = 1; player.deadT = 0;
 	setTimeout(() => $('fade').classList.add('on'), 600);
-	setTimeout(() => {
+	setTimeout(async () => {
 		S.cash -= fee; S.health = 100; game.wanted = 0; game.heat = 0; game.bust = 0;
 		for (const c of [...cars]) if (c.police) c.remove();
 		living?.forceOut();
-		const sh = SE.inSeoul(player.pos.x, player.pos.z) ? footNear(player.pos.x + 90, player.pos.z + 60) : null, h = sh || (south(player.pos.x, player.pos.z) ? streetCorners().map(([x, z]) => ({ x, z })).reduce((b, q) => Math.hypot(q.x - player.pos.x, q.z - player.pos.z) < Math.hypot(b.x - player.pos.x, b.z - player.pos.z) ? q : b) : arrested ? world.pois.garage : world.pois.hospital);
-		const first = [h.x, h.z + (sh ? 0 : 1.5)], at = online.on ? guard.pickSpot(first, streetCorners()) : first;
-		player.pos.set(at[0], at === first ? sh ? sh.y : CURB : groundY(...at), at[1]); player.vel.set(0, 0, 0); player.dead = false; player.model.rotation.x = 0;
-		if (online.on) { guard.give(); if (at !== first) toast('🛡 근처에 다른 플레이어가 있어서 떨어진 곳에서 깨어났습니다'); }
-		player.camYaw = 0; camState.snap = true;
+		if (tut.on) player.pos.set(38, CURB, 65.2); // next to the practice car
+		else if (!wakeNear()) {
+			const h = wakePlace(); if (seoul && SE.inSeoul(h.x, h.z)) await Promise.race([seoul.ready(h.x, h.z, 200), new Promise(r => setTimeout(r, 8000))]).catch(() => { });
+			wakeHome(); if (online.on) guard.give();
+		} else {
+			const sh = SE.inSeoul(player.pos.x, player.pos.z) ? footNear(player.pos.x + 90, player.pos.z + 60) : null, h = sh || (south(player.pos.x, player.pos.z) ? streetCorners().map(([x, z]) => ({ x, z })).reduce((b, q) => Math.hypot(q.x - player.pos.x, q.z - player.pos.z) < Math.hypot(b.x - player.pos.x, b.z - player.pos.z) ? q : b) : world.pois.hospital);
+			const first = [h.x, h.z + (sh ? 0 : 1.5)], at = online.on ? guard.pickSpot(first, streetCorners()) : first;
+			player.pos.set(at[0], at === first ? sh ? sh.y : CURB : groundY(...at), at[1]);
+			if (online.on) { guard.give(); if (at !== first) toast('🛡 근처에 다른 플레이어가 있어서 떨어진 곳에서 깨어났습니다'); }
+		}
+		player.vel.set(0, 0, 0); player.dead = false; player.model.rotation.x = 0;
+		if (!game.inside) player.camYaw = 0; camState.snap = true;
 		save();
 		$('fade').classList.remove('on'); game.fading = false;
 	}, 3600);
@@ -4017,7 +4039,7 @@ function updateHUD(dt) {
 
 // ================================================================ pause menu & settings
 function openPause() {
-	uiOpen = 'pause'; $('pause').hidden = false; document.exitPointerLock?.();
+	uiOpen = 'pause'; $('pause').hidden = false; fillHomes(); document.exitPointerLock?.();
 	showTimeRows(); $('ridersSel').value = S.riders || 'normal'; $('qPause').value = S.quality; $('realPause').value = S.real || 'auto'; $('viewSel').value = S.view; $('sens').value = S.sens; $('fov').value = S.fov; $('volSfx').value = S.volSfx ?? 1; $('volMusic').value = S.volMusic ?? 1; $('flyInv').value = S.flyInvert ? 'on' : 'off'; $('runMode').value = S.runMode || 'button'; $('wheelSens').value = S.wheelSens || 2.4; $('wheelSensV').textContent = (S.wheelSens || 2.4).toFixed(1); $('orientSel').value = S.orient || 'landscape'; $('autoResSel').value = S.autoRes === false ? 'off' : 'on';
 	$('fpsSel').value = S.showFps ? 'on' : 'off';
 	$('uRTSel').value = S.uRT === false ? 'off' : 'on'; $('uShaftSel').value = S.uShaft === false ? 'off' : 'on'; $('uLensSel').value = S.uLens === false ? 'off' : 'on'; $('uGISel').value = S.uGI === false ? 'off' : 'on'; showUltraRows();
@@ -4480,7 +4502,7 @@ $('driveSel').value = S.driveFeel === 'easy' ? 'easy' : 'real';
 $('steerSel').onchange = e => { S.steerMode = e.target.value; applySteerMode(); if (tut.on) stepText(); save(); };
 $('runMode').onchange = e => { S.runMode = e.target.value; $('runBtn').hidden = S.runMode === 'auto'; save(); };
 $('saveNow').onclick = () => { save(); toast('저장했습니다'); };
-$('respawn').onclick = () => { closePause(); if (player && !player.dead) die('재설정', '병원에서 다시 시작합니다'); };
+$('respawn').onclick = () => { closePause(); if (player && !player.dead) die('재설정', wakeText()); };
 $('tutRestart').onclick = () => { startTutorial(); closePause(); };
 $('shopClose').onclick = closeShop; $('phoneX').onclick = closePhone; $('phone').addEventListener('click', e => { if (e.target.id === 'phone') closePhone(); }); $('shopX').onclick = closeShop;
 function closeBigMap() { if (uiOpen === 'map') { mapAim = null; $('mapFind').hidden = false; $('mapGo').textContent = '길 안내'; endFind(); pickPlace(null); bigMapView = null; mapDrag.on.clear(); $('bigmap').hidden = true; uiOpen = null; lockPointer(); } }
@@ -4584,7 +4606,7 @@ const steps = [
 	{ id: 'end', t: '튜토리얼 완료!', d: 'M 은 큰 지도, ESC 는 메뉴와 그래픽 설정입니다. 시장의 초록 표시에서 배달 일을 받아 돈을 벌어 보세요. 완료 보상이 지급됩니다.', k: ['M', 'ESC'], ok: () => tut.t > 7 },
 ];
 function startTutorial() {
-	story?.stop(); if (SE.inSeoul(player.pos.x, player.pos.z)) devTeleport(38, 65.2, true); // it takes place in the old town
+	story?.stop(); if (game.inside || SE.inSeoul(player.pos.x, player.pos.z)) devTeleport(38, 65.2, true); // it takes place in the old town
 	tut.on = true; tut.i = 0; Object.assign(tut, { look: 0, walk: 0, run: 0, jumps: 0, views: 0, hits: 0, photo: false, t: 0 });
 	if (!tutCar || !cars.includes(tutCar)) {
 		tutCar = new Car('hatch', '#3d7ea6', 0, 0, 0, { owned: true });
@@ -5636,6 +5658,7 @@ function startGame() {
 		updateSky(0);
 		await Promise.race([warmShaders(), new Promise(r => setTimeout(r, isMobile ? 12000 : 6000))]).catch(e => console.warn('shader warm-up', e));
 		setTimeout(warmShaders, 20000); // again once the downloaded models are in
+		if (S.startAt === 'home' && !$('tutOn').checked) wakeHome();
 		$('intro').hidden = true; $('hud').hidden = false;
 		game.started = true; blackbox?.start();
 		if (isMobile) { // the rest of the people and the downloaded models follow once the first pictures are drawn
@@ -5664,7 +5687,7 @@ if (isTouch) document.body.classList.add('touch');
 if (isMobile && !localStorage.getItem(SAVE_KEY)) S.quality = 'low';
 // Retina Macs render a lot of pixels; start them one step lower (still changeable on the start screen / menu)
 else if (!localStorage.getItem(SAVE_KEY) && /Mac/.test(navigator.platform || navigator.userAgent) && devicePixelRatio > 1 && S.quality === 'high') S.quality = 'medium';
-$('qIntro').value = S.quality; $('realIntro').value = S.real || 'auto'; $('whereIntro').value = S.startAt || '강남';
+$('qIntro').value = S.quality; $('realIntro').value = S.real || 'auto'; if (!S.homeSpawn) { S.homeSpawn = 1; S.startAt = 'home'; } $('whereIntro').value = S.startAt || 'home'; // v4.37.0: everybody starts at home, unless another place is picked again
 $('tutOn').checked = !S.tutorialDone;
 requestAnimationFrame(frame);
 
