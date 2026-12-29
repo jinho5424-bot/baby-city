@@ -12,6 +12,7 @@ const ROWS = {
 	sport: { rows: [] }, goldGT: { rows: [] }, hyper: { rows: [] }, hyperEV: { rows: [] }, hyperTrack: { rows: [] },
 	hatch: { rows: [[.82, 2]] }, rally: { rows: [[.82, 2]] }, police: { rows: [[.88, 2]] }, patrol: { rows: [[.88, 2]] },
 	sedan: { rows: [[.78, 3, .14]] }, taxi: { rows: [[.78, 3, .14]] }, luxury: { rows: [[.9, 3]] }, suv: { rows: [[.88, 3]] }, hyeonmu: { rows: [[1.02, 2]] }, bulgasari: { rows: [[.86, 2], [1.70, 2]] },
+	minivan: { rows: [[.95, 3], [1.75, 3]] }, outdoor: { rows: [[.86, 3]] }, citySuv: { rows: [[.84, 3]] }, coupeSuv: { rows: [[.9, 3]] }, bigSuv: { rows: [[.92, 3], [1.75, 2]] }, gwagon: { rows: [[.88, 3]] }, retro: { rows: [[.74, 2, .1]] }, legend: { rows: [[.74, 2, .1]] }, roadster: { rows: [] }, zcoupe: { rows: [] },
 	van: { rows: [[1, 3], [1.9, 3]] }, pickup: { rows: [], bed: 4 }, offroad: { rows: [[.95, 2]], bed: 2 },
 };
 const rowsOf = type => { const V = MD.VEHICLES[type]; return V?.dev ? null : ROWS[type] || ROWS[V?.model] || (V ? V.bike ? { pillion: 1 } : { rows: [] } : null); }; // a new kind of car has two seats until it is listed; the developer's car takes nobody along
