@@ -41,7 +41,7 @@ const wet = (a, b, c, d) => { const n = Math.ceil(Math.hypot(c - a, d - b) / 8);
 // { pts: along the streets, empty when there are none, off: how far the player was from them, end: metres from the last street to the goal }
 // Seoul: the net of seoulland.js; between it and the old town there are only the two gates
 function streetAt(x, z, y) { // the street one is on, not the one with the closest crossing. y: the height, so that a bridge is told from the street under it
-	let b = null, bd = 1e9; for (const e of SE.edgesNear(x, z, 60)) { if (SE.E.c[e] > 7) continue; const w = SE.rightWay(e), s = SE.project(w, x, z).s, q = SE.along(w, s), d = Math.hypot(q.x - x, q.z - z) + (y == null ? SE.E.f[e] & SE.F.TUNNEL ? 15 : 0 : Math.max(0, Math.abs(q.y - y) - 2) * 3); if (d < bd) { bd = d; b = { e, s, len: w.len, a: SE.E.a[e], b: SE.E.b[e], one: !!(SE.E.f[e] & SE.F.ONE) }; } } return bd < 60 ? b : null;
+	let b = null, bd = 1e9; for (const e of SE.edgesNear(x, z, 60)) { if (SE.E.c[e] > 7) continue; const w = SE.rightWay(e), s = SE.project(w, x, z).s, q = SE.along(w, s), d = Math.hypot(q.x - x, q.z - z) + (y == null ? SE.E.f[e] & SE.F.TUNNEL ? 15 : 0 : Math.min(25, Math.max(0, Math.abs(q.y - y) - 2) * 3)); if (d < bd) { bd = d; b = { e, s, len: w.len, a: SE.E.a[e], b: SE.E.b[e], one: !!(SE.E.f[e] & SE.F.ONE) }; } } return bd < 60 ? b : null;
 }
 function crossings(x, z, gx, gz, s, g) { // the crossings one passes, with both ends of the first and the last street
 	const end = q => q.s * 2 < q.len ? q.a : q.b, pair = k => SE.pair(k);
