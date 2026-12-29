@@ -5,11 +5,12 @@ import CODES from './codes.json';
 import { passwordKey, sub, toHex, asKorean } from './doorcrypt.js';
 
 // 'dev', 'super', 'link' or null; reads the keys the way the game password does (English keyboard mode, Caps Lock)
-export async function whichCode(text) {
+export const whichCode = async text => (await readCode(text))?.kind || null;
+export async function readCode(text) { // { kind, key }: the key opens what is sealed for that code (door.js)
 	if (!text.trim() || !globalThis.crypto?.subtle) return null;
 	for (const t of new Set([text, asKorean(text), asKorean(text.toLowerCase())])) {
 		const key = await passwordKey(t, CODES.salt, CODES.rounds);
-		for (const k of ['dev', 'super', 'link']) if (CODES[k] && toHex(await sub(key, k)) === CODES[k]) return k;
+		for (const k of ['dev', 'super', 'link']) if (CODES[k] && toHex(await sub(key, k)) === CODES[k]) return { kind: k, key };
 	}
 	return null;
 }
