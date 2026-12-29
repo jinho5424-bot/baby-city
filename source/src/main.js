@@ -1027,6 +1027,9 @@ class Car {
 			if (s.h < .5 && s.kind !== 'prop' && s.kind !== 'soft') continue;
 			const x = this.pos.x, z = this.pos.z; if (x < (s.bx0 ?? s.x0) - R || x > (s.bx1 ?? s.x1) + R || z < (s.bz0 ?? s.z0) - R || z > (s.bz1 ?? s.z1) + R) continue;
 			A ||= HS.carPoly(this); const P = HS.partsOf(s, mine);
+			if (s.ram && ploughs(this)) { // a bus
+				if (P && P.some(k => HB.overlap(A, k.p, this.vel.x, this.vel.y))) { const v = s.ram(this); if (v > 4) { this.vel.multiplyScalar(.9); jolt(this, v, { x: x + this.fwd.x * this.V.L / 2, z: z + this.fwd.y * this.V.L / 2 }, -this.fwd.x, -this.fwd.y); } } continue;
+			}
 			if (this.air && !P && this.pos.y > s.h + CURB - .35) continue; // flying over it, or parked on its roof
 			const B = P ? P.filter(k => k.y1 > low + .1 && k.y0 < high).map(k => k.p) : [HB.boxPoly(s.x0, s.z0, s.x1, s.z1)];
 			if (fxi && B.some(b => HB.overlap(A, b, this.vel.x, this.vel.y)) && fxi.ram(this, s)) continue; // it broke
@@ -1166,6 +1169,19 @@ function tidyCars() {
 	}
 }
 const aiDrive = (c, dt) => ai.traffic.drive(c, dt); // traffic.js
+// 미친운전 goes through traffic: the other car is thrown aside, its own hardly slows down and is never wrecked by it
+const ploughs = c => c === player?.car && c.ap?.mode === 'wild' && !c.ap.law;
+function plough(c, o, v, at, nx, nz) { // n: from c to o
+	const f = c.fwd, side = Math.sign((o.pos.x - c.pos.x) * -f.y + (o.pos.z - c.pos.z) * f.x) || 1, w = Math.min(18, v * .4) * side;
+	o.vel.x -= f.y * w; o.vel.y += f.x * w; o.a -= side * Math.min(.5, v * .012);
+	o.crash(Math.min(30, v * .7), at, { x: nx, z: nz });
+	jolt(c, v, at, -nx, -nz);
+}
+function jolt(c, v, at, nx, nz) { // what the driver of 미친운전 notices of it. n: the way the metal is pushed
+	c.hitT = 2; fxi?.crash(c, Math.min(9, v * .25), at, { x: nx, z: nz }); c.health = Math.max(Math.min(c.health, 25), c.health - v * .12 * (c.V.armorK || 1)); c.damage = 100 - c.health;
+	game.shake = Math.max(game.shake || 0, Math.min(.35, v / 90)); if (!snd.crash(v * .6)) sfxThud(Math.min(1, v / 25));
+	for (let i = 0; i < 6; i++) spark(new V3(at.x, c.pos.y + .6, at.z), new V3(rand() - .5, rand(), rand() - .5).multiplyScalar(5), 0xffc070);
+}
 function carCollisions() {
 	for (let a = 0; a < cars.length; a++) for (let b = a + 1; b < cars.length; b++) {
 		const A = cars[a], Bc = cars[b]; if (A.fly || Bc.fly) continue;
@@ -1174,19 +1190,20 @@ function carCollisions() {
 			const same = Math.hypot(A.pos.x - Bc.pos.x, A.pos.z - Bc.pos.z) < 1e-3; if (same) A.pos.x -= .05; // two cars on the very same spot part sideways
 			const pa = HS.carPoly(A), pb = HS.carPoly(Bc), hit = HB.overlap(pa, pb, A.vel.x - Bc.vel.x, A.vel.y - Bc.vel.y);
 			if (hit) {
-				const ma = DV.massOf(A.V), mb = DV.massOf(Bc.V), sa = mb / (ma + mb), sb = 1 - sa, nx = -hit.nx, nz = -hit.nz, touch = HB.contact(pa, pb, -nx, -nz); // n points from A to B
+				const ma = DV.massOf(A.V), mb = DV.massOf(Bc.V), pA = ploughs(A), pB = ploughs(Bc), sa = pA ? 0 : pB ? 1 : mb / (ma + mb), sb = 1 - sa, nx = -hit.nx, nz = -hit.nz, touch = HB.contact(pa, pb, -nx, -nz); // n points from A to B
 				A.pos.x -= nx * hit.d * sa; A.pos.z -= nz * hit.d * sa; Bc.pos.x += nx * hit.d * sb; Bc.pos.z += nz * hit.d * sb; // the lighter one gives way
 				const rv = (Bc.vel.x - A.vel.x) * nx + (Bc.vel.y - A.vel.y) * nz;
 				if (rv < 0) {
-					const la = !!A.V.light, lb = !!Bc.V.light, ja = -rv * (la === lb ? 1.3 * sa : la ? 1.2 : .05), jb = -rv * (la === lb ? 1.3 * sb : lb ? 1.2 : .05); // a bicycle hardly slows a car
+					const la = !!A.V.light, lb = !!Bc.V.light, ja = -rv * (pA ? .04 : la === lb ? 1.3 * sa : la ? 1.2 : .05), jb = -rv * (pB ? .04 : la === lb ? 1.3 * sb : lb ? 1.2 : .05); // a bicycle hardly slows a car
 					A.vel.x -= nx * ja; A.vel.y -= nz * ja; Bc.vel.x += nx * jb; Bc.vel.y += nz * jb;
 					if (A.real) DV.knock(A, touch.x, touch.z, -nx, -nz, ja); if (Bc.real) DV.knock(Bc, touch.x, touch.z, nx, nz, jb);
 					if (la || lb) {
 						if (la) riders.hit(A, -rv, Bc, { x: -nx * -rv, y: -nz * -rv }); if (lb) riders.hit(Bc, -rv, A, { x: nx * -rv, y: nz * -rv });
-						if (la !== lb && -rv > 6) (la ? Bc : A).crash(-rv * .2, touch, la ? { x: nx, z: nz } : { x: -nx, z: -nz });
+						if (la !== lb && -rv > 6 && !pA && !pB) (la ? Bc : A).crash(-rv * .2, touch, la ? { x: nx, z: nz } : { x: -nx, z: -nz });
 					} else if (-rv > 4) {
 						const at = touch;
-						A.crash(-rv * .7, at, { x: -nx, z: -nz }); Bc.crash(-rv * .7, at, { x: nx, z: nz });
+						if (pA) plough(A, Bc, -rv, at, nx, nz); else if (pB) plough(Bc, A, -rv, at, -nx, -nz);
+						else { A.crash(-rv * .7, at, { x: -nx, z: -nz }); Bc.crash(-rv * .7, at, { x: nx, z: nz }); }
 						if ((A === player.car && Bc.police) || (Bc === player.car && A.police)) addWanted(0, 'ram');
 						else if ((A === player.car || Bc === player.car) && -rv > 8 && !trips?.rally.on) crime(.6);
 					}
@@ -1853,7 +1870,7 @@ function phoneApp(id) {
 		const sc = phonePage('자율주행', '차를 탄 상태에서 켜세요. 지도에 목적지를 찍으면 그곳까지 갑니다. 핸들·페달을 조작하면 꺼져요. 미친운전은 신호를 무시하고 차의 최대속도로 달려요.');
 		const c = player.car;
 		phoneBtn(sc, c?.ap ? '자율주행 끄기' : '자율주행 켜기', c ? (S.waypoint ? '목적지까지 운전' : '목적지 없음 · 도로를 따라 주행') : '차에 타야 합니다', 0, !!c, () => { if (c.ap) { c.ap = null; toast('자율주행 해제'); } else startAutopilot(); closePhone(); });
-		if (c?.ap?.mode !== 'wild' || c.ap.law) phoneBtn(sc, '🔥 미친운전 켜기', c ? `차의 최대속도 ${Math.round(c.V.speed * 3.6)}km/h로 질주${c.V.nitro ? ' · 부스터' : ''} · 신호 무시` : '차에 타야 합니다', 0, !!c && !c.taxi, () => { startAutopilot(true); closePhone(); });
+		if (c?.ap?.mode !== 'wild' || c.ap.law) phoneBtn(sc, '🔥 미친운전 켜기', c ? `차의 최대속도 ${Math.round(c.V.speed * 3.6)}km/h로 질주${c.V.nitro ? ' · 부스터' : ''} · 사람도 차도 신호도 무시` : '차에 타야 합니다', 0, !!c && !c.taxi, () => { startAutopilot(true); closePhone(); });
 		for (const [v, nm] of [[11, '안전 운전 (40km/h)'], [16, '보통 (58km/h)'], [24, '빠르게 (86km/h)'], ['max', `🚀 최고속력${c ? ` (${Math.round(c.V.speed * 3.6)}km/h${c.V.nitro ? ' + 부스터' : ''})` : ''}`]].reverse()) phoneBtn(sc, nm + ((S.apPace || 'max') === v ? ' ✓' : ''), v === 'max' ? '신호를 지키며 최고속력 · 니트로가 있으면 자동 사용' : '자율주행 속도', 0, true, () => { S.apPace = v; if (c?.ap && !c.taxi && !(c.ap.mode === 'wild' && !c.ap.law)) startAutopilot(); phoneApp('auto'); });
 		phoneBtn(sc, '지도 열고 목적지 찍기', '', 0, true, () => { closePhone(); uiOpen = 'map'; $('bigmap').hidden = false; drawBigMap(); });
 	} else if (id === 'drone') {

@@ -1,8 +1,8 @@
-// "미친운전": the autopilot drives flat out. It picks the route with the fewest corners, takes the racing line,
-// and about 15 times a second tries many ways through the traffic (where on the road, on the gas or on the brakes)
-// and takes the fastest one that doesn't end in somebody's boot.
-// The ordinary autopilot at top speed is the same driver with manners (ap.law): it keeps to the right lane,
-// stops at red lights and leaves people more room.
+// "미친운전": the autopilot drives flat out. It picks the route with the fewest corners, takes the racing line, and
+// brakes for nothing but corners: people, cars and red lights don't count, it goes straight through (plough() in main.js).
+// The ordinary autopilot at top speed is the same driver with manners (ap.law): it keeps to the right lane, stops at red
+// lights, and about 15 times a second tries many ways through the traffic (where on the road, on the gas or on the
+// brakes) and takes the fastest one that doesn't end in somebody's boot.
 import { RX, RZ, ROAD, NODES as ALL, nextNode, neighbors, nearestNode, onStreet } from './world.js';
 import { nodesNear } from './land.js';
 import { inSeoul } from './seoulland.js';
@@ -164,7 +164,7 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute, 
 			out.push({ x, z, vx, vz, L, W, sin: Math.sin(a), cos: Math.cos(a), m });
 		};
 		for (const o of cars) if (o !== k) add(o, o.V.L, o.V.W, o.a, .3);
-		for (const n of npcs) if (!n.dead) add(n, .7, .7, 0, ai.law ? .8 : .35);
+		for (const n of npcs) if (!n.dead) add(n, .7, .7, 0, .8);
 		for (const r of remotes()) if (r.pos) add(r, r.car ? 4.8 : .7, r.car ? 2 : .7, r.car?.a ?? 0, .5);
 		ai.seen = seen; ai.seenT = game.time;
 		return out;
@@ -193,9 +193,10 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute, 
 	}
 
 	function think(k, ai) {
+		if (!ai.law) { ai.lat = 0; ai.gas = true; return; } // whoever is in the way has bad luck
 		const v = Math.max(0, k.vf), H = clamp(v / (k.V.brake || 20) * 1.15, 1.6, 4.2), obs = obstacles(k, ai, v * H + 45), P = ai.path;
 		const here = P[ai.at], off = here.hi + here.lo, mid = off / 2; // middle of the road, seen from the driving line
-		const far = P[Math.min(P.length - 1, ai.at + Math.round(clamp(v * .3, 5, 30) / STEP))], pref = ai.law ? clamp((far.lo + far.hi) / 2 + Math.max(LANE, (far.w || 0) * .45), far.lo, far.hi) : 0;
+		const far = P[Math.min(P.length - 1, ai.at + Math.round(clamp(v * .3, 5, 30) / STEP))], pref = clamp((far.lo + far.hi) / 2 + Math.max(LANE, (far.w || 0) * .45), far.lo, far.hi);
 		let best = null;
 		const lats = new Set([pref, 0, clamp(mid, here.lo, here.hi)]); for (let l = -4; l <= 4; l += .5) lats.add(clamp((pref > 4 ? pref : 0) + l, here.lo, here.hi)); if (ai.lat != null) lats.add(ai.lat);
 		for (const lat of lats) {
@@ -203,7 +204,7 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute, 
 			const a = tryOut(k, ai, obs, lat, 99, H);
 			if (a) {
 				cost += 10 + 14 * (1 - a.t / H);
-				if (ai.law && a.o.L < 1 && a.t < 2) { cost += 30; gas = false; } // somebody on foot: slow down instead of squeezing past
+				if (a.o.L < 1 && a.t < 2) { cost += 30; gas = false; } // somebody on foot: slow down instead of squeezing past
 				if (tryOut(k, ai, obs, lat, .25, H)) { gas = false; const c = tryOut(k, ai, obs, lat, 0, H); cost += 45 + (c ? 40 + c.v * 3 + (1 - c.t / H) * 60 : 0); }
 			}
 			if (!best || cost < best.cost) best = { cost, lat, gas, hit: a };

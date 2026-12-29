@@ -53,7 +53,11 @@ export function createBuses({ scene, isMobile, cars, signalGreen, addToGrid, rem
 	function block(b, near) { // what stops people, cars and bullets
 		if (!near) { if (b.s) { removeFromGrid([b.s]); b.s = null; } return; } if (b.s && Math.hypot(b.sx - b.x, b.sz - b.z) < .04) return; if (b.s) removeFromGrid([b.s]);
 		const s = Math.sin(b.yaw), c = Math.cos(b.yaw), p = [], h = LEN / 2; for (const [u, v] of [[-W / 2, -h], [W / 2, -h], [W / 2, h], [-W / 2, h]]) p.push(b.cx + u * c + v * s, b.cz - u * s + v * c); let A = 0; for (let i = 0, j = 6; i < 8; j = i, i += 2) A += p[j] * p[i + 1] - p[i] * p[j + 1]; const k = prism(A > 0 ? p : [p[6], p[7], p[4], p[5], p[2], p[3], p[0], p[1]], b.y + .2, b.y + 3.2);
-		b.s = { x0: k.x0, z0: k.z0, x1: k.x1, z1: k.z1, h: b.y + 3.2 - CURB, kind: 'wall', parts: [k] }; b.sx = b.x; b.sz = b.z; addToGrid([b.s]);
+		b.s = { x0: k.x0, z0: k.z0, x1: k.x1, z1: k.z1, h: b.y + 3.2 - CURB, kind: 'wall', parts: [k], ram: c => ram(b, c) }; b.sx = b.x; b.sz = b.z; addToGrid([b.s]);
+	}
+	function ram(b, c) { // 미친운전 into a bus: it slides out of the way and stands there for a moment
+		if (b.stun > 2.5) return 0; const f = c.fwd, v = Math.abs(c.vf), rx = -Math.cos(b.yaw), rz = Math.sin(b.yaw), side = Math.sign((b.cx - c.pos.x) * -f.y + (b.cz - c.pos.z) * f.x) || 1;
+		b.shove = Math.max(-1, Math.min(1, (f.x * .6 - f.y * side) * rx + (f.y * .6 + f.x * side) * rz)) * Math.min(14, v * .4); b.stun = 3; b.v *= .3; return v;
 	}
 	function drive(b, dt, player) {
 		const nose = b.t + FRONT, left = b.w.len - b.t; let v = 13.5, room = 1e9; const bar = SE.nextBar(b.w, nose - 1.5); if (bar && signalGreen(bar[1]) !== 'g') room = Math.min(room, bar[0] - nose);
@@ -61,9 +65,10 @@ export function createBuses({ scene, isMobile, cars, signalGreen, addToGrid, rem
 		const fx = Math.sin(b.yaw ?? 0), fz = Math.cos(b.yaw ?? 0), ahead = (x, z, r, y) => { const dx = x - b.x, dz = z - b.z, a = dx * fx + dz * fz; if (a > 0 && a < 34 && Math.abs(dx * fz - dz * fx) < W / 2 + r && Math.abs(y - b.y) < 4) room = Math.min(room, a - FRONT - r - 1.6); };
 		if (!aboard(b)) { b.bell = 0; ahead(player.pos.x, player.pos.z, .5, player.pos.y); } else if (b.bell && (b.bell += dt) > 12 && i < 0) { room = 0; if (b.v < .2) { b.kerb = true; off(); b.kerb = false; toast('🚌 길가에 내려 줬어요'); } } // no stop ahead on this street
 		for (const c of cars) ahead(c.pos.x, c.pos.z, c.V.L * .45, c.pos.y); for (const o of all) if (o !== b) ahead(o.rx, o.rz, 2.4, o.y);
+		if (b.stun > 0) { b.stun -= dt; room = 0; b.o += b.shove * dt; b.shove *= Math.exp(-2.5 * dt); }
 		v = Math.min(v, room <= .3 ? 0 : Math.sqrt(2 * 1.9 * (room - .2))); b.v += Math.max(-7 * dt, Math.min(1.5 * dt, v - b.v)); if (b.v < .02 && v === 0) b.v = 0;
 		b.t += b.v * dt; if (left < .5 || b.t >= b.w.len) { const e = next(b); if (e < 0) return false; const x = b.x, z = b.z; go(b, e); const q = SE.project(b.w, x, z); b.t = Math.max(.01, q.s); b.o = q.side; b.done = -1; b.hold = 0; }
-		const want = SE.shift(b.e, b.t, laneOf(b.e)), k = Math.max(.03, b.v * .14) * dt; b.o += Math.max(-k, Math.min(k, want - b.o)); const q = SE.along(b.w, b.t); b.x = q.x - q.dz * b.o; b.z = q.z + q.dx * b.o; const y0 = SE.groundAt(b.x, b.z, q.y + 1);
+		const want = SE.shift(b.e, b.t, laneOf(b.e)), k = b.stun > 0 ? 0 : Math.max(.03, b.v * .14) * dt; b.o += Math.max(-k, Math.min(k, want - b.o)); const q = SE.along(b.w, b.t); b.x = q.x - q.dz * b.o; b.z = q.z + q.dx * b.o; const y0 = SE.groundAt(b.x, b.z, q.y + 1);
 		let dx = b.x - b.rx, dz = b.z - b.rz; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; b.rx = b.x - dx * BASE; b.rz = b.z - dz * BASE; b.yaw = Math.atan2(dx, dz); const y1 = SE.groundAt(b.rx, b.rz, y0 + 1); b.y = (y0 + y1) / 2; b.cx = b.x + dx * (FRONT - LEN / 2); b.cz = b.z + dz * (FRONT - LEN / 2);
 		b.g.position.set(b.cx, b.y, b.cz); b.g.rotation.set(-Math.atan2(y0 - y1, BASE), b.yaw, 0); b.spin += b.v * dt / .49; for (const a of b.A) a.rotation.x = b.spin; return true;
 	}
