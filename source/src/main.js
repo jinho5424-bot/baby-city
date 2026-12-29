@@ -1087,7 +1087,7 @@ class Car {
 }
 
 // ---------------------------------------------------------------- cars in the air (leap.js) and nitro
-const leaps = c => !c.V.dev && !c.taxi && (c === player?.car || c.police && c.ai?.mode === 'chase' || c.ai?.mode === 'racer');
+const leaps = c => !c.V.dev && !c.taxi && (c.aloft || c === player?.car || c.police && c.ai?.mode === 'chase' || c.ai?.mode === 'racer');
 // the roof a flying car is about to come down on, or the one it stands on
 function roofUnder(c) { let y = -1e9; if (c.aloft || c.air) for (const s of solidsNear(c.pos.x, c.pos.z, .1)) { const t = s.h + CURB; if (s.kind === 'building' && !s.gable && t > y && c.pos.y > t - .6 && c.pos.x > s.x0 && c.pos.x < s.x1 && c.pos.z > s.z0 && c.pos.z < s.z1) y = t; } return y; }
 function leapCar(c, gy, dt, pull) {
