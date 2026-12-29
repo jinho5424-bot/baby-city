@@ -63,7 +63,7 @@ export function createGestures(c) {
 	// ---------------------------------------------------------------- what the player does
 	function insult() {
 		const p = c.player(), A = c.ai(); if (!A || game.inside) return; const L = [];
-		A.near(p.pos.x, p.pos.z, 13, (n, dx, dz) => { if (!A.calm(n) && !n.cop || n.mob || n.down || n.fall > 0 || Math.abs(n.pos.y - p.pos.y) > 2) return; const d = Math.hypot(dx, dz), a = Math.abs(A.wrapA(Math.atan2(dx, dz) - p.yaw)); if (a < 1.2 || d < 3) L.push([d + a * 3, n]); });
+		A.near(p.pos.x, p.pos.z, 13, (n, dx, dz) => { if (!A.calm(n) && !n.cop && !n.mob || n.dead || !n.model.visible || n.down || n.fall > 0 || Math.abs(n.pos.y - p.pos.y) > 2) return; const d = Math.hypot(dx, dz), a = Math.abs(A.wrapA(Math.atan2(dx, dz) - p.yaw)); if (a < 1.2 || d < 3) L.push([d + a * 3, n]); });
 		L.sort((a, b) => a[0] - b[0]); L.slice(0, 3).forEach(([, n], i) => later.push({ t: game.time + .5 + i * .8 + rand() * .3, f: () => { if (!n.dead && n.pos.distanceTo(p.pos) < 25 && A.sees(n.pos.x, n.pos.y + 1.4, n.pos.z, p.pos.x, p.pos.y + 1.4, p.pos.z)) A.insulted(n, !c.peace() && rand() < .7); } }));
 	}
 	function start(id) {

@@ -180,7 +180,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.40.0 「돈 뿌리기와 한국어 욕」';
+const GAME_VERSION = 'v4.40.1 「군인도 한국어로 욕해요」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(account.ready);
@@ -1362,7 +1362,7 @@ function civFight(n, dt) {
 }
 function updateNPC(n, dt) {
 	if (n.bed) return; // on a stretcher: placed after the crew has moved it
-	if (n.mob) { if (n.mob.T.person) ai.feel(n); modes.mobTick(n, dt); n.hpSeen = n.hp; return; } // wanted criminals, soldiers, islanders (mobs.js)
+	if (n.mob) { ai.feelMob(n); modes.mobTick(n, dt); n.hpSeen = n.hp; return; } // wanted criminals, soldiers, islanders (mobs.js)
 	if (n.bike && riders.body(n)) return; // riding an e-scooter or a bicycle (riders.js)
 	if (n.fly) { n.k = 0; n.pose(); n.model.rotation.x = n.tilt || 0; return; } // devitems.js moves it
 	if (n.rest) { // at home at this hour
