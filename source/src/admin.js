@@ -295,7 +295,19 @@ export function createAdmin(c) {
 				const n = r.name, tag = `#${r.id.slice(0, 4)}`;
 				btn(`📍 ${n}에게 가기`, () => teleport(r.pos.x + 2, r.pos.z + 2, n), { close: true, sub: `${tag} · ${Math.round(r.pos.distanceTo(me().pos))}m` });
 				btn(`💸 ${n}에게 $1,000,000`, () => toast(o.pay(r.id, 1e6) ? `${n}님에게 보냈습니다` : '보내지 못했습니다'), { sub: '내 돈은 안 줄어요' });
-				btn(`🚫 ${n} 밴`, () => { if (o.ban(r)) toast(`${n}님을 밴했습니다`); }, { sure: true, off: !o.canBan(r), sub: r.s?.ad ? '관리자는 밴할 수 없어요' : o.canBan(r) ? tag : '구버전 접속' });
+				btn(`🚫 ${n} 밴`, () => { if (o.ban(r)) toast(`${n}님을 밴했습니다`); }, { sure: true, off: !o.canBan(r), sub: r.s?.ad ? o.canBan(r) ? `${tag} · 관리자` : '관리자는 밴할 수 없어요' : o.canBan(r) ? tag : '구버전 접속' });
+			}
+			if (sup() && o.on) {
+				const L = new Map(c.rank().off.map(q => [q.pid, q.name])), P = o.plains(), out = new Set(P.map(q => q.pid)), twin = {};
+				for (const r of list) if (o.pidOf(r)) { if (r.s?.ad) L.set(o.pidOf(r), r.name); else L.delete(o.pidOf(r)); }
+				const rows = [...L].filter(([u]) => !out.has(u) && !o.isBanned(u)); for (const [, n] of rows) twin[n] = (twin[n] || 0) + 1;
+				sec(`관리자 ${rows.length}명`, rows.length ? '접속하지 않은 관리자에게는 다음에 게임을 켤 때 적용돼요.' : '다른 관리자가 없어요.');
+				for (const [u, name] of rows) {
+					const n = twin[name] > 1 ? `${name} #${u.slice(0, 4)}` : name, sub = o.near(u) || o.where(u) ? '지금 접속 중' : '접속 안 함';
+					btn(`👑 ${n} 관리자 권한 빼기`, () => { if (o.setPlain(u, name, true)) toast(`${n}님의 관리자 권한을 뺐습니다`); }, { sure: true, sub: `${sub} · 코드를 다시 넣어도 안 켜져요` });
+					btn(`🚫 ${n} 밴`, () => { if (o.banId(u, name)) toast(`${n}님을 밴했습니다`); }, { sure: true, sub });
+				}
+				if (P.length) { sec('권한을 뺀 사람', '누르면 다시 관리자 코드를 쓸 수 있어요.'); for (const q of P) btn(`${q.name} #${q.pid.slice(0, 4)} 권한 돌려주기`, () => { if (o.setPlain(q.pid, q.name, false)) toast('이제 관리자 코드를 다시 쓸 수 있어요'); }); }
 			}
 			const banned = o.banned(); if (banned.length) { sec('밴 목록', '누르면 풀려요.'); for (const b of banned) btn(`${b.name} 밴 해제`, () => { if (o.unban(b.pid)) toast('밴을 해제했습니다'); }, { off: !o.on }); }
 			sec('모두에게'); const i = el('input'); i.type = 'text'; i.maxLength = 100; i.placeholder = '공지할 말'; row('공지', i);
