@@ -1,6 +1,7 @@
 // The admin screen: everything in the game that can be given, changed or started, in one searchable panel.
 // Each tab is a function that lists its controls from the game's own data tables, so a new car, gun, aircraft or upgrade shows up here by itself.
 // main.js passes in what the controls act on through c; things that are built late (craft, life, living) are getters there.
+import { keymap } from './keymap.js';
 import { SEASONS } from './calendar.js';
 import { CRAFT } from './craft.js';
 import { SUITS } from './custom.js';
@@ -337,6 +338,6 @@ export function createAdmin(c) {
 	find.oninput = () => { armed = null; render(); body.scrollTop = 0; };
 	for (const k of ['keydown', 'keyup']) find.addEventListener(k, e => { if (e.key !== 'Escape') e.stopPropagation(); });
 	$('admX').onclick = close; $('adminBadge').onclick = $('admBtn').onclick = open;
-	addEventListener('keydown', e => { if (e.code !== 'Backquote' || e.repeat || !S.admin || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || !(isOpen || c.uiFree())) return; e.preventDefault(); if (isOpen) close(); else open(); });
+	addEventListener('keydown', e => { if (!keymap.is(e, '`') || e.repeat || !S.admin || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || !(isOpen || c.uiFree())) return; e.preventDefault(); if (isOpen) close(); else open(); });
 	return { open, close, render };
 }

@@ -2,6 +2,7 @@
 import { cops, MAX_STARS } from './cops.js';
 import { createArmy } from './army.js';
 import { createPadEditor } from './padedit.js';
+import { keymap, keyOf, createKeyPanel } from './keymap.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -596,24 +597,14 @@ function sfxMetal(v = .5) { sfxNoise(v * .7, 'bandpass', 700 + rand() * 500, 2.5
 const keys = new Set(), pressed = new Set();
 const mouse = { dx: 0, dy: 0, left: false, right: false, clicked: false, locked: false, lastMove: 0, noLock: false, drag: false };
 let uiOpen = null; // 'pause'|'shop'|'map'|null
-// Use the physical key (e.code) so WASD etc. still work when a Korean (or other) input source is active on macOS,
-// where e.key would be 'ㅈ' instead of 'w'.
-function keyOf(e) {
-	const c = e.code || '';
-	if (/^Key[A-Z]$/.test(c)) return c.slice(3).toLowerCase();
-	if (/^Digit[0-9]$/.test(c)) return c.slice(5);
-	if (/^Numpad[0-9]$/.test(c)) return c.slice(6);
-	if (c === 'Space') return ' ';
-	if (c === 'Tab') return 'tab';
-	if (c === 'Escape') return 'escape';
-	if (c === 'Enter' || c === 'NumpadEnter') return 'enter';
-	if (/^Shift/.test(c)) return 'shift';
-	if (/^Control/.test(c)) return 'control';
-	if (/^Alt/.test(c)) return 'alt';
-	if (/^Meta/.test(c) || c === 'OSLeft' || c === 'OSRight') return 'meta';
-	if (/^Arrow/.test(c)) return c.toLowerCase();
-	return (e.key || '').toLowerCase();
+// The player's own key layout (keymap.js): everything below and in the other files asks for the usual keys, whatever is pressed for them.
+const heldKeys = new Map(); // key that is down -> what it meant when it went down
+function pressKey(p) { // true: it means something
+	const k = heldKeys.get(p) ?? keymap.to(p); if (k == null) return null; heldKeys.set(p, k);
+	if (k === '!left' || k === '!right') { if (!keys.has(k)) { keys.add(k); if (game.started && !uiOpen && !photo.active && !isTouch) { if (k === '!left') mouse.left = mouse.clicked = true; else mouse.right = true; } } return k; }
+	if (!keys.has(k)) pressed.add(k); keys.add(k); return k;
 }
+function releaseKey(p) { const k = heldKeys.get(p) ?? keymap.to(p); heldKeys.delete(p); if (k == null) return; keys.delete(k); if (k === '!left') mouse.left = false; else if (k === '!right') mouse.right = false; }
 // Mouse lock. While playing, the cursor belongs to the game; only ESC (or opening a window) frees it.
 // Browsers refuse a lock request that has no recent click or key press behind it (the town takes seconds to build after
 // "start"), and for about a second after ESC. A refusal is therefore normal: retry while the click still counts, then wait
@@ -649,25 +640,25 @@ function mouseSpike(e) {
 }
 addEventListener('keydown', e => {
 	if (e.isComposing && e.keyCode === 229 && !e.code) return;
-	const k = keyOf(e);
-	if (['tab', ' ', 'arrowup', 'arrowdown'].includes(k) && game.started) e.preventDefault();
-	if (!keys.has(k)) pressed.add(k);
-	keys.add(k);
+	const p = keyOf(e), typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName);
+	if (game.started && (['tab', ' ', 'arrowup', 'arrowdown'].includes(p) || !uiOpen && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && keymap.taken(p))) e.preventDefault();
+	const k = pressKey(p); if (!k) return;
 	if (k === 'escape') { if (!e.repeat) { plock.escT = performance.now(); onEscape(); } }
 	else if (!e.repeat && !mouse.locked && !mouse.noLock && /^([wasd ]|arrow.+)$/.test(k) && wantsLock()) lockPointer();
 });
 addEventListener('keyup', e => {
 	const k = keyOf(e);
-	keys.delete(k);
+	releaseKey(k);
 	// macOS swallows keyup for other keys while Cmd is held, so they would stay "stuck"
-	if (k === 'meta') keys.clear();
+	if (k === 'meta') { keys.clear(); heldKeys.clear(); }
 });
-addEventListener('blur', () => { keys.clear(); mouse.left = mouse.right = mouse.drag = false; });
+addEventListener('blur', () => { keys.clear(); heldKeys.clear(); mouse.left = mouse.right = mouse.drag = false; });
 canvas.addEventListener('mousedown', e => {
 	audioInit();
 	if (!game.started || uiOpen) return;
 	if (photo.active) { photo.drag = true; return; }
 	if (isTouch) return;
+	if (e.button === 1 || e.button > 2) { if (keymap.taken('mouse' + e.button)) { e.preventDefault(); pressKey('mouse' + e.button); } return; }
 	if (!mouse.locked && !mouse.noLock) { lockPointer(); return; }
 	if (mouse.noLock) {
 		lockPointer();
@@ -680,6 +671,7 @@ canvas.addEventListener('mousedown', e => {
 	if (e.button === 2) mouse.right = true;
 });
 addEventListener('mouseup', e => {
+	if (heldKeys.has('mouse' + e.button)) { e.preventDefault(); releaseKey('mouse' + e.button); return; }
 	if (mouse.noLock && mouse.drag && e.button === 0 && mouse.dragDist < 6 && game.started && !uiOpen) mouse.clicked = true;
 	if (e.button === 0) mouse.left = false; if (e.button === 2) mouse.right = false; photo.drag = false; mouse.drag = false;
 });
@@ -713,6 +705,7 @@ function onEscape() {
 	if (uiOpen === 'rank') { rank.close(); return; }
 	if (uiOpen === 'admin') { admin.close(); return; }
 	if (uiOpen === 'padedit') { padEditor.close(false); return; }
+	if (uiOpen === 'keys') { keyPanel.close(); return; }
 	if (uiOpen === 'pause') { if (performance.now() - plock.lostT > 300) closePause(); return; } // the ESC that freed the mouse may arrive as a key too
 	openPause();
 }
@@ -819,7 +812,7 @@ async function buildEverything() {
 		boom: boomCtx, addWanted, hideout: () => world.pois.crime, opened: b => { if (game.heist?.bank === b) game.heist.cracked = true; crewJob.opened(b); }, robbed: b => crewJob.robbed(b), suitOn: () => !!astra?.active(), robWhy: () => game.story ? '스토리 미션을 먼저 끝내세요' : modes.live || modes.noCrime() || trips?.xmas.racing || trips?.boss.on ? '지금은 금고를 털 수 없어요' : '',
 		get isTouch() { return isTouch; }, get biz() { return biz; }, isMobile, player: () => player, night: () => night.value, real: useRealModels, tone: sfxTone, thud: sfxThud, swing: snd.swing, blood: bloodPuff,
 		reopen: k => { const st = $('shopList').scrollTop; openShop(k); $('shopList').scrollTop = st; },
-		label: h => gamepad.label(h), openApp: id => { openPhone(); phoneApp(id); }, openMini: k => fun.openMini(k), snap: () => { camState.snap = true; },
+		label: h => hint(h), openApp: id => { openPhone(); phoneApp(id); }, openMini: k => fun.openMini(k), snap: () => { camState.snap = true; },
 		showAvatar: () => { AS.wantAvatarIdx(player.model, S.avatar ?? 0); player.model.visible = true; },
 		houses: () => HOUSES.filter(h => S.houses?.includes(h.id)),
 		addMarker: (pos, col, k) => markers.push(makeMarker(pos, col, k)),
@@ -1941,6 +1934,8 @@ function phoneApp(id) {
 		for (const [t, m] of msgLog.slice(0, 15)) { const p = document.createElement('div'); p.className = 'phMsg'; p.innerHTML = `<small>${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}</small> `; p.append(m); sc.append(p); }
 	} else if (id === 'cam') { closePhone(); enterPhoto(); }
 	else if (id === 'set') { closePhone(); openPause(); }
+	else if (id === 'keys') { closePhone(); openKeys(); }
+	else if (id === 'lay') { closePhone(); openLayout(); }
 }
 
 // ---------------------------------------------------------------- gun parts (attachments)
@@ -3296,7 +3291,7 @@ function interactions(dt) {
 }
 function showPrompt(prompt) {
 	const el = $('prompt');
-	if (prompt) { el.innerHTML = gamepad.label(prompt); el.hidden = isTouch && !mouse.pad && !!game.fair; } else el.hidden = true; // at the fair the button alone says it, the middle of a phone's screen is for aiming
+	if (prompt) { el.innerHTML = hint(prompt); el.hidden = isTouch && !mouse.pad && !!game.fair; } else el.hidden = true; // at the fair the button alone says it, the middle of a phone's screen is for aiming
 	// phones: an R-action in the prompt (정비소, 수리 ...) gets its own big on-screen button, also while driving
 	const fb = showPrompt.f ||= document.querySelector('#pad [data-key="f"]'), fl = /<kbd>F<\/kbd>[^·]*(들어가기|나가기|올라가기|내려가기|체포|일으키기|내리기|그만하기|그만두기|스카이다이빙|범퍼카|사격장|농구|망치|잠입|금고 뚫기)/.exec(prompt || '');
 	const ft = !fl ? '탑승' : { 들어가기: '입장', 나가기: '나가기', 올라가기: '올라가기', 내려가기: '내려가기', 체포: '체포', 일으키기: '일으키기', 내리기: '내리기', 그만하기: '그만', 그만두기: '그만', '금고 뚫기': '뚫기', 스카이다이빙: '뛰어내리기' }[fl[1]] || '시작'; if (fb && fb.textContent !== ft) fb.textContent = ft;
@@ -3821,16 +3816,16 @@ function setWaypoint(x, z) {
 }
 const mm = $('minimap'), mg = mm.getContext('2d');
 function drawMinimap() {
-	const W = mm.width, Hh = mm.height, s = 2.2; // px per metre on minimap canvas
+	const W = 400, Hh = 400, q0 = mm.width / 400, s = 2.2; // px per metre on minimap canvas
 	const p = player.car ? player.car.pos : game.inside ? game.inside.back : player.pos;
 	const rot = (veh() ? veh().a + camState.carYawOff : player.camYaw) - Math.PI;
-	mg.save();
+	mg.save(); mg.setTransform(q0, 0, 0, q0, 0, 0); // drawn finer when the player has made the map bigger
 	mg.clearRect(0, 0, W, Hh);
 	mg.beginPath(); mg.arc(W / 2, Hh / 2, W / 2, 0, 7); mg.clip();
 	mg.fillStyle = SP.inSpace(p.x) ? '#4a6b3e' : '#1d5466'; mg.fillRect(0, 0, W, Hh);
 	mg.translate(W / 2, Hh / 2); mg.rotate(rot);
 	mg.scale(s, s); maps.mini(mg, p.x, p.z);
-	mg.setTransform(1, 0, 0, 1, 0, 0);
+	mg.setTransform(q0, 0, 0, q0, 0, 0);
 	const toMap = (x, z) => { const dx = (x - p.x) * s, dz = (z - p.z) * s; const c = Math.cos(rot), sn = Math.sin(rot); return [W / 2 + dx * c - dz * sn, Hh / 2 + dx * sn + dz * c]; };
 	const icon = (x, z, col, r = 7, edge = true) => {
 		let [mx, my] = toMap(x, z);
@@ -3864,6 +3859,7 @@ function drawMinimap() {
 	mg.beginPath(); mg.moveTo(0, -14); mg.lineTo(10, 10); mg.lineTo(0, 5); mg.lineTo(-10, 10); mg.closePath(); mg.stroke(); mg.fill();
 	mg.restore();
 	mg.restore();
+	mg.setTransform(q0, 0, 0, q0, 0, 0);
 	// north marker
 	const [nx, ny] = (() => { const c = Math.cos(rot), sn = Math.sin(rot); return [W / 2 + (0 * c - -1 * sn) * (W / 2 - 16), Hh / 2 + (0 * sn + -1 * c) * (W / 2 - 16)]; })();
 	mg.fillStyle = '#e7ca79'; mg.font = '800 22px system-ui'; mg.textAlign = 'center'; mg.textBaseline = 'middle'; mg.fillText('N', nx, ny);
@@ -3932,8 +3928,9 @@ function drawBigMap() {
 
 // ================================================================ HUD
 let toastT = 0;
+const hint = html => mouse.pad ? gamepad.label(html) : keymap.kbd(html); // <kbd>F</kbd> in a hint -> the button of the gamepad, or the player's own key
 const msgLog = [];
-function toast(msg) { msgLog.unshift([S.clock, msg]); msgLog.length = Math.min(msgLog.length, 40); const t = $('toast'); t.textContent = msg; t.classList.add('show'); toastT = 3; }
+function toast(msg) { if (!isTouch && !mouse.pad) msg = keymap.say(msg); msgLog.unshift([S.clock, msg]); msgLog.length = Math.min(msgLog.length, 40); const t = $('toast'); t.textContent = msg; t.classList.add('show'); toastT = 3; }
 function updateHUD(dt) {
 	toastT -= dt; if (toastT <= 0) $('toast').classList.remove('show');
 	const h = Math.floor(S.clock / 60), m = Math.floor(S.clock % 60);
@@ -3985,7 +3982,7 @@ function updateHUD(dt) {
 	if (game.story) obj = `<b>📖 ${story.title}</b>${story.line()}`;
 	if (game.drone || game.ride) obj = game.objOverride || obj;
 	const bt = buffText(); if (bt) obj += `<br><small style="color:#9fe0b0">${bt}</small>`;
-	$('objective').innerHTML = gamepad.label(obj); document.body.classList.toggle('trip', !!trips?.busy || !!game.story);
+	$('objective').innerHTML = isTouch || mouse.pad ? gamepad.label(obj) : keymap.say(hint(obj)); document.body.classList.toggle('trip', !!trips?.busy || !!game.story);
 }
 
 // ================================================================ pause menu & settings
@@ -4576,8 +4573,8 @@ function showStep() {
 function stepText() {
 	const s = steps[tut.i]; if (!s) return;
 	if (mouse.pad) { const [d, ...k] = PAD_TEXT[s.id] || [s.d]; $('tutTitle').textContent = s.t; $('tutText').textContent = d; $('tutKeys').innerHTML = k.map(q => `<kbd>${gamepad.name(q)}</kbd>`).join(' '); return; }
-	$('tutTitle').textContent = s.t; $('tutText').textContent = isTouch ? TOUCH_TEXT[s.id] || s.d : s.d;
-	$('tutKeys').innerHTML = isTouch ? '' : s.k.map(k => `<kbd>${k}</kbd>`).join(' ');
+	$('tutTitle').textContent = s.t; $('tutText').textContent = isTouch ? TOUCH_TEXT[s.id] || s.d : keymap.say(s.d, s.id === 'drive' ? 'drive' : 'foot');
+	$('tutKeys').innerHTML = isTouch ? '' : s.k.map(k => `<kbd>${keymap.word(k, s.id === 'drive' ? 'drive' : 'foot')}</kbd>`).join(' ');
 }
 const TUT_PAY = 1500000;
 function updateTutorial(dt) {
@@ -4857,7 +4854,7 @@ function flyPhoto(dt) {
 function renderPhoto(dt = 1 / 60) {
 	if (photo.fly) { flyPhoto(dt); if (photo.fly.rebuild) return; }
 	const pt = photo.tracer, f = photo.fly, alt = f ? Math.round(camera.position.y - Math.max(0, groundY(camera.position.x, camera.position.z))) : 0;
-	const how = mouse.pad ? `${gamepad.name('LS')} 이동 · ${gamepad.name('R2')}/${gamepad.name('L2')} 상승·하강 · ${gamepad.name('A')} 사진 · ${gamepad.name('X')} 녹화 · ${gamepad.name('B')} 종료` : isTouch ? '조이스틱 이동 · 화면 드래그 시점' : 'WASD 이동 · E/Q 상승·하강 · Shift 빠르게 · 휠 속도 · 드래그 시점';
+	const how = mouse.pad ? `${gamepad.name('LS')} 이동 · ${gamepad.name('R2')}/${gamepad.name('L2')} 상승·하강 · ${gamepad.name('A')} 사진 · ${gamepad.name('X')} 녹화 · ${gamepad.name('B')} 종료` : isTouch ? '조이스틱 이동 · 화면 드래그 시점' : keymap.say('WASD 이동 · E/Q 상승·하강 · Shift 빠르게 · 휠 속도 · 드래그 시점');
 	let info;
 	if (photo.trace && pt && photo.ptScene) {
 		photoSamples(dt);
@@ -5388,7 +5385,7 @@ addEventListener('touchstart', () => setTouchMode(true), { capture: true, passiv
 addEventListener('keydown', e => {
 	if (!isTouch || e.repeat || e.isComposing || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName)) return;
 	if (touchState.stickId !== null || touchState.lookId !== null || wheel.id !== null) return; // a finger is still steering
-	if (/^(Key[WASD]|Arrow(Up|Down|Left|Right))$/.test(e.code)) setTouchMode(false);
+	if (/^([wasd]|arrow.+)$/.test(keymap.to(keyOf(e)))) setTouchMode(false);
 }, true);
 let touchReady = false;
 function setupTouch() {
@@ -5494,10 +5491,30 @@ function goFullscreen() {
 }
 // player-made control layout (menu > 버튼 위치 바꾸기)
 const padEditor = createPadEditor({
-	$, rot: () => touchRot, getLayout: () => S.padLayout, setLayout: l => { S.padLayout = l; save(); }, suit: () => astra.any(),
-	onClose: saved => { uiOpen = null; updateTouchUI(); toast(saved ? '버튼 배치를 저장했습니다' : '버튼 배치를 바꾸지 않았습니다'); },
+	$, rot: () => touchRot, getLayout: () => S.padLayout, setLayout: l => { S.padLayout = l; save(); }, suit: () => astra.any(), touch: () => isTouch, admin: () => !!S.admin,
+	onScale: s => { const px = mm.clientWidth * s * Math.min(devicePixelRatio || 1, isMobile ? 2 : 3), n = px > 660 ? 800 : px > 440 ? 600 : 400; if (mm.width !== n) { mm.width = mm.height = n; if (game.started && player) drawMinimap(); } },
+	onClose: saved => { uiOpen = null; updateTouchUI(); lockPointer(); toast(saved ? '화면 배치를 저장했습니다' : '화면 배치를 바꾸지 않았습니다'); },
 });
-$('padEditBtn').onclick = () => { closePause(); keys.clear(); uiOpen = 'padedit'; padEditor.open(); };
+const openLayout = () => { keys.clear(); uiOpen = 'padedit'; document.exitPointerLock?.(); padEditor.open(); };
+$('padEditBtn').onclick = () => { $('pause').hidden = true; openLayout(); };
+// the player's own keys (menu > 키 배치)
+keymap.init({
+	S, mode: () => game.drone || game.ride ? 'fly' : player?.car ? 'drive' : astra?.active() ? 'suit' : 'foot',
+	extra: () => { const T = SUIT_T[superDev() ? SUIT_ID : SUIT_BUY]; return Object.entries(astra.SKILLS).filter(([id, k]) => k[0] && !T.off.has(id)).map(([, k]) => [k[0], k[2]]); },
+	shows: k => k === '`' ? !!S.admin : k === 'u' ? astra.any() : true,
+});
+function keyHints() { // the lists of keys on the screen and in the menu, and the keys named on buttons
+	for (const e of document.querySelectorAll('#controls kbd,#pause .ctrl-grid kbd,#suitKeys kbd')) { e.dataset.k ??= e.textContent; e.textContent = keymap.word(e.dataset.k, e.closest('#suitKeys') ? 'suit' : e.closest('[data-m]')?.dataset.m || 'foot'); }
+	for (const e of [$('adminBadge'), ...document.querySelectorAll('#photoBar button,.keyHint,#net h2 small')]) { const t = e.dataset.k ??= /\[(.)\]/.exec(e.textContent)?.[1] || ''; if (t) e.textContent = e.textContent.replace(/\[[^\]]+\]/, `[${keymap.word(t, 'foot')}]`); }
+	if (tut.on) stepText();
+}
+const keyPanel = createKeyPanel({
+	$, S, save, touch: () => isTouch, changed: () => { heldKeys.clear(); keys.clear(); keyHints(); }, suit: () => astra.any(), mapSize: v => padEditor.mapSize(v), layout: openLayout,
+	close: () => { uiOpen = null; lockPointer(); save(); },
+});
+const openKeys = () => { keys.clear(); uiOpen = 'keys'; document.exitPointerLock?.(); keyPanel.open(); };
+$('keysBtn').onclick = () => { $('pause').hidden = true; openKeys(); }; $('padKeysBtn').onclick = () => { padEditor.close(true); openKeys(); };
+keyHints();
 // the suit's own buttons (.sk in the template): shown while it can fight, the round ones fill up again as a skill comes back
 let skBtns = null, suitMore = false;
 // ⚡ at the top right: puts the flying suit on and off, for whoever has one, wherever the U key would
@@ -5831,7 +5848,7 @@ function updateOnlineUI() {
 	const b = $('onBadge'); if (b) { b.hidden = !on; b.textContent = `🌐 ${online.name} · ${online.server}서버 ${online.players().length + 1}명`; }
 	drawServers();
 }
-addEventListener('keydown', e => { if (keyOf(e) === 'enter' && game.started && !uiOpen && !photo.active && online.on && !player.dead && !game.drone && !game.fight && !/INPUT|TEXTAREA|BUTTON|SELECT/.test(document.activeElement?.tagName)) { e.preventDefault(); quickChat(); } });
+addEventListener('keydown', e => { if (keymap.is(e, 'enter') && game.started && !uiOpen && !photo.active && online.on && !player.dead && !game.drone && !game.fight && !/INPUT|TEXTAREA|BUTTON|SELECT/.test(document.activeElement?.tagName)) { e.preventDefault(); quickChat(); } });
 // one world for everyone, with three servers to choose from: auto-connect to the chosen one at game start, no room code
 const WORLD_ROOM = 'world';
 let onlineWant = false, onlineRetry = 0;
