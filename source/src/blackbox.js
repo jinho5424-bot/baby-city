@@ -29,7 +29,7 @@ export function createBlackbox(c) {
 		const code = L('p', [`${n.v} · ${n.q} · ${n.s}초 · ${n.px} · ${n.m}`, n.at, '누른 것: ' + (n.acts?.join(' > ') || '없음'), n.lost ? '그래픽 멈춤' : '페이지가 꺼짐', ...(n.errors || [])].join('\n')); code.className = 'small'; code.style.whiteSpace = 'pre-wrap';
 		box.append(L('b', `지난번에 게임이 갑자기 꺼졌어요${n.n ? ` (연속 ${n.n + 1}번)` : ''}`), code, b); box.hidden = false;
 	}
-	return { start() { from = performance.now(); note(false); clearInterval(timer); timer = setInterval(() => { if (!document.hidden) note(false); }, 3000); } };
+	return { low: !!crashes && /^low/.test(last.q || ''), start() { from = performance.now(); note(false); clearInterval(timer); timer = setInterval(() => { if (!document.hidden) note(false); }, 3000); } };
 }
 
 // ---------------------------------------------------------------- pictures that already are on the graphics chip

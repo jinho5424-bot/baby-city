@@ -83,15 +83,15 @@ const partCache = new Map();
 let humanMat = null;
 const IDENT = new THREE.Matrix4();
 function partGeo(o) {
-	const m = o.matrix, key = o.geometry.uuid + m.elements.map(e => Math.round(e * 1e3)).join();
-	if (!partCache.has(key)) partCache.set(key, reduce([{ geo: o.geometry, matrix: m }], .012, .16, .06));
+	const m = o.matrix, head = o.parent.name === 'head' || o.userData.face, key = o.geometry.uuid + m.elements.map(e => Math.round(e * 1e3)).join();
+	if (!partCache.has(key)) partCache.set(key, reduce([{ geo: o.geometry, matrix: m }], head ? .007 : .012, head ? .4 : .16, .06));
 	return partCache.get(key);
 }
 function buildHumanFar(root) {
 	const u = root.userData, joints = [], items = [];
 	let n = 0;
-	for (const o of u.all) {
-		const g = partGeo(o); if (!g) continue;
+	for (const o of [...u.all, ...u.det.filter(o => o.parent === u.head)]) { // with eyes, brows and lips: nobody is without a face
+		if (o.parent === u.head) o.userData.face = true; const g = partGeo(o); if (!g) continue;
 		let j = joints.indexOf(o.parent); if (j < 0) j = joints.push(o.parent) - 1;
 		items.push([g, j, o.material.color]); n += g.attributes.position.count;
 	}
