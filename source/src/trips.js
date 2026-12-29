@@ -25,6 +25,7 @@ export function createTrips(c) {
 	world.landmarks.push({ name: '👹 보스 레이드', x: boss.BEACON.x, z: boss.BEACON.z }); c.marker(boss.BEACON.x, groundY(boss.BEACON.x, boss.BEACON.z), boss.BEACON.z, 0xff5a1a);
 	const LIST = () => [
 		...crew.todo(), ...hoods.todo(),
+		...(c.farm?.() ? [['🌱 푸른 농장', `응애마을 · ${c.farm().line()}`, c.farm().spot]] : []),
 		[`🛰 우주 캐논 「${SHOT.name}」`, `응애 우주사령부 · 한 발 ${c.fmt(SHOT.price)}`, cannon.START],
 		...usa.LIST(),
 		['👹 보스 레이드', '단계마다 다른 보스 · 상금과 한정판 슈트', boss.BEACON],

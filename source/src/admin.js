@@ -10,6 +10,7 @@ import { TIERS, CLOUD } from './suits.js';
 import { NAME as NANO_NAME, ID as NANO, GRAIN } from './nanosuit.js';
 import { MILITARY, PAINTS as AIR_PAINTS, upgradesFor } from './military.js';
 import { FISH, RODS } from './fishing.js';
+import { CROPS, UPS, farmOf } from './farm.js';
 import { FIGHTERS } from './fight.js';
 import { STOCKS, CLOTHES, TATTOOS } from './life.js';
 import { endless } from './purse.js';
@@ -225,6 +226,14 @@ export function createAdmin(c) {
 			sec('주식'); const k = c.life.market();
 			btn('📈 전부 2배로', () => { for (const s of STOCKS) k.px[s.id] = Math.min(1e6, Math.round(k.px[s.id] * 200) / 100); toast('모든 주식이 2배가 됐어요'); }); btn('📉 전부 반값', () => { for (const s of STOCKS) k.px[s.id] = Math.max(.5, Math.round(k.px[s.id] * 50) / 100); toast('모든 주식이 반값이 됐어요'); });
 			for (const s of STOCKS) btn(`${s.name} 100주`, () => { k.hold[s.id] += 100; toast(`${s.name} 100주를 받았습니다`); }, { sub: `$${k.px[s.id].toFixed(2)} · ${k.hold[s.id]}주 보유` });
+			const D = c.living?.farm?.dev; if (D) {
+				const f = farmOf(S), T = c.living.farm; sec('농장', '응애마을 푸른 농장. 온라인이어도 내 밭만 바뀌어요.');
+				btn('📍 농장으로 가기', () => teleport(T.spot.x, T.spot.z + 3, '푸른 농장'), { close: true }); btn('🟫 밭 전부 열기', () => { D.all(); toast('밭 12칸을 모두 열었어요'); });
+				btn('🌱 바로 다 자라게', () => { D.ripen(); toast('심은 작물이 모두 다 자랐어요'); }); btn('💧 물 가득', () => { D.wet(); toast('밭마다 물을 채웠어요'); }); btn('⏩ 한 시간 지나게', () => { D.skip(60); toast('농장의 한 시간이 지났어요'); });
+				btn('🌿 잡초 나게', () => D.weeds()); btn('🌾 비료 +20', () => { f.fert += 20; }, { sub: `지금 ${f.fert}포대` }); btn('🧺 창고에 100개씩', () => { for (const q of CROPS) f.bag[q.id] = (f.bag[q.id] || 0) + 100; toast('농장 가게에서 파세요'); });
+				btn('🧹 밭 비우기', () => D.clear(), { sure: true }); for (const [k, U] of Object.entries(UPS)) slider(U.name, () => f.up[k] | 0, v => D.up(k, v), 0, U.price.length, 1, v => `${v}/${U.price.length}`);
+				sec('농장에 심기', '열린 밭 모두에 심어요.'); for (const q of CROPS) btn(`${q.icon} ${q.name}`, () => { D.sow(q.id); toast(`${q.name}을(를) 심었어요`); });
+			}
 			sec('낚시·격투장');
 			RODS.forEach((r, i) => { if (r) btn(r.name, () => { S.rod = i; }, { on: S.rod === i }); });
 			btn('🪱 미끼 +50', () => { S.bait += 50; }, { sub: `지금 ${S.bait}개` });
@@ -285,7 +294,7 @@ export function createAdmin(c) {
 			sec('일자리'); for (const g of c.GIG_TYPES) btn(g.title, () => { if (!busy()) c.startGig(g.id); }, { close: true, sub: g.car ? '차에 타고 시작' : '' }); btn('배달', () => { if (!busy()) c.startJob(); }, { close: true });
 			btn('🛑 하던 일 전부 취소', c.cancelJobs);
 			sec('가게 바로 열기', '어디서든 열려요.');
-			for (const [k, t] of [['cars', '자동차 매장'], ['guns', '총포사'], ['store', '응애24'], ['homes', '부동산·사업'], ['clothes', '의류 매장'], ['barber', '미용실·타투'], ['crime', '뒷골목 브로커'], ['air', '공군기지 격납고'], ['fishshop', '낚시점'], ['arcade', '볼링·골프']]) btn(t, () => c.openShop(k), { close: true });
+			for (const [k, t] of [['cars', '자동차 매장'], ['guns', '총포사'], ['store', '응애24'], ['homes', '부동산·사업'], ['clothes', '의류 매장'], ['barber', '미용실·타투'], ['crime', '뒷골목 브로커'], ['air', '공군기지 격납고'], ['fishshop', '낚시점'], ['farmshop', '농장 가게'], ['arcade', '볼링·골프']]) btn(t, () => c.openShop(k), { close: true });
 			btn('정비소', () => c.openShop('tune'), { close: true, off: me().car?.ownIdx == null, sub: '내 차에 타고 있을 때' });
 		},
 		net() {
