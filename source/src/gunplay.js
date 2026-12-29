@@ -24,6 +24,7 @@ export const GUNS = {
 	launcher40: { kind: 'drum', T: 3.4, E: 0, fore: [0, -.05, .34] },
 	rocket: { tip: [0, .068, .42], kind: 'rocket', T: 2.8, E: 0, fore: [0, .045, .19] },
 	nuke: { kind: 'rocket', T: 1, E: 0, fore: [0, .0, .1] },
+	moneygun: { kind: 'rocket', T: 1, E: 0, fore: [.012, -.05, -.03] },
 	gift: { kind: 'rocket', T: 1.7, E: 0, fore: [0, .0, .16] },
 	blackhole: { kind: 'rocket', T: 2, E: 0, fore: [0, .0, .16] },
 };

@@ -14,7 +14,7 @@ const THROW = [
 	{ straps: 64, foil: 500, r: 1, R: 22, up: 6.5, wide: 1.5, high: 9, ring: 6, life: 44 },
 ];
 
-// c: { S, $, game, scene, MO, save, toast, fmt, isMobile, player(), ai(), keymap, pressed, mouse, groundY, level(y), raySolids, phonePage, phoneBtn, closePhone, touch(), snap(), peace(), online(), clap(), free(), low(p): is there a ceiling, noise(vol, type, f, q, sec), roar(vol, len), camera, npcs, placeNPC }
+// c: { S, $, game, scene, MO, save, toast, fmt, isMobile, player(), ai(), keymap, pressed, mouse, groundY, level(y), raySolids, phonePage, phoneBtn, closePhone, touch(), snap(), peace(), online(), clap(), free(), low(p): is there a ceiling, foot(): where the player, or his car, stands, noise(vol, type, f, q, sec), roar(vol, len), camera, npcs, placeNPC }
 export function createGestures(c) {
 	const { S, $, game, MO, pressed } = c, rand = Math.random;
 	const sum = () => Math.min(SUMS.length - 1, Math.max(0, S.gestSum | 0)), later = [], givers = new Map();
@@ -23,6 +23,27 @@ export function createGestures(c) {
 
 	// ---------------------------------------------------------------- the notes: a made-up banknote, all of them in one draw call
 	const cash = createCash(c), mob = createCashMob(c, cash); let wads = null, popT = 0, wide = 0;
+
+	// ---------------------------------------------------------------- the money gun (models.js: moneygun): streams of notes while the trigger is held
+	const GUN = [{ rate: 40, R: 24, wide: .1 }, { rate: 250, R: 30, wide: .14 }, { rate: 1500, R: 38, wide: .19 }, { rate: 6000, R: 45, wide: .26 }], jets = new Map(); // notes a second
+	let broke = 0;
+	function jetOf(who, o, mine) { let J = jets.get(who); if (!J) jets.set(who, J = { o, mine, until: 0, acc: 0, spent: 0, call: .15, calls: 0, saved: 0, came: 0, at: new V3(), yaw: 0, pitch: 0, level: 0 }); return J; }
+	function shoot(at, d) { // every few hundredths of a second while the trigger is held; false: out of money
+		if (S.cash < 100) { if (game.time > broke) { broke = game.time + 1.5; c.toast('💸 돈이 다 떨어졌어요'); c.noise(.05, 'bandpass', 700, 2, .05); } return false; }
+		const J = jetOf('me', c.player(), true); J.until = game.time + .11; J.at.copy(at); J.yaw = Math.atan2(d.x, d.z); J.pitch = Math.asin(Math.max(-1, Math.min(1, d.y))); J.level = sum(); return true;
+	}
+	function jet(dt) {
+		for (const [who, J] of jets) {
+			const G = GUN[J.level], on = game.time < J.until; if (!on) { if (game.time > J.until + .5) { if (J.mine && J.spent) { c.save(); c.toast(`🍼 ${c.fmt(J.spent)} 발사 · 지폐 ${(J.spent / 100).toLocaleString('en-US')}장${J.came > 3 ? ` · 시민 ${J.came}명이 달려와요!` : ''}`); } jets.delete(who); } continue; }
+			const foot = J.mine ? c.foot() : J.o.pos, low = J.mine && !!game.inside || c.low(foot);
+			if (!J.place || J.low !== low || J.place.at.distanceToSquared(J.at) > 1) { J.low = low; J.place = cash.place(J.at.clone(), foot.y, low, J.place); }
+			J.acc += G.rate * Math.min(dt, .1); let n = Math.floor(J.acc); J.acc -= n; if (J.mine) { n = Math.min(n, Math.floor(S.cash / 100)); S.cash -= n * 100; J.spent += n * 100; if (game.time - J.saved > 3) { J.saved = game.time; c.save(); } }
+			if (n) cash.jet(J.place, J.at, J.yaw, J.pitch, n, low ? Math.min(14, G.R) : G.R, G.wide, 24 + J.level * 5, dt);
+			if ((J.hum = (J.hum || 0) - dt) <= 0) { const q = J.at.distanceTo(c.camera.position); J.hum = .07; if (q < 50) { const v = (.045 + J.level * .02) / (1 + q * .06); c.noise(v, 'highpass', 3000 + rand() * 1800, .7, .12); c.noise(v * 1.2, 'bandpass', 420 + J.level * 90 + rand() * 60, 5, .1); } } // paper, and the little motor
+			if (!low && (J.call -= dt) <= 0) { J.call = 1.4; const l = Math.min(G.R * .5, J.place.reach(J.yaw)); J.came = Math.max(J.came, mob.call(foot, J.level, new V3(J.at.x + Math.sin(J.yaw) * l, foot.y, J.at.z + Math.cos(J.yaw) * l), !J.calls++)); }
+		}
+	}
+	const power = () => { S.gestSum = (sum() + 1) % SUMS.length; c.save(); c.toast(`🍼 머니건 세기 · ${powerText()}`); }, powerText = () => `1초에 ${c.fmt(GUN[sum()].rate * 100)}`;
 
 	// ---------------------------------------------------------------- somebody throws: { left: notes still in the hand, straps: still to go up, gap: seconds between two strokes }
 	const STROKE = .24, STROKES = 11; // the right hand strokes off the wad this often (motion.js)
@@ -49,7 +70,7 @@ export function createGestures(c) {
 		}
 		for (; wads && w < 4; w++) wads[w].visible = false;
 		wide += ((big > 1 && !game.inside ? big * 1.1 : 0) - wide) * (1 - Math.exp(-dt * (big ? 2.5 : 1.2))); if (wide < .01) wide = 0; // the camera steps back to take it all in
-		mob.update(dt); cash.update(dt); const q = c.player(); if (q) c.level(q.pos.y);
+		jet(dt); mob.update(dt); cash.update(dt); const q = c.player(); if (q) c.level(q.pos.y);
 	}
 
 	// ---------------------------------------------------------------- what the player does
@@ -80,7 +101,7 @@ export function createGestures(c) {
 	function app() {
 		const sc = c.phonePage('모션', '걸어 다닐 때 쓰는 동작이에요. 뿌린 돈은 돌아오지 않아요.');
 		for (const [id, icon, name] of LIST) c.phoneBtn(sc, `${icon} ${name}`, id === 'money' ? `한 번에 ${c.fmt(SUMS[sum()])} · 시민들이 주워 가요` : '', null, true, () => { c.closePhone(); start(id); });
-		c.phoneBtn(sc, '💰 한 번에 뿌릴 돈', c.fmt(SUMS[sum()]), null, true, () => { more(); app(); });
+		c.phoneBtn(sc, '💰 한 번에 뿌릴 돈', `${c.fmt(SUMS[sum()])} · 머니건은 ${powerText()}`, null, true, () => { more(); app(); });
 	}
 
 	// every frame, before the player moves: keys, and whatever ends a gesture early
@@ -100,10 +121,11 @@ export function createGestures(c) {
 	}
 
 	// ---------------------------------------------------------------- other players: [which, a number that changes with each, sum]
-	const net = () => { const g = now(); return g ? [IDS.indexOf(g.id), count, sum()] : undefined; };
+	const net = () => { const g = now(), J = jets.get('me'); return J && game.time < J.until + .15 ? [20, 0, J.level, Math.round(J.pitch * 100) / 100] : g ? [IDS.indexOf(g.id), count, sum()] : undefined; };
 	function remote(r, m) {
-		const q = m.ge; if (Array.isArray(q) && IDS[q[0]]) { if (r.gestN !== q[1]) { r.gestN = q[1]; r.gest = { id: IDS[q[0]], at: game.time }; if (IDS[q[0]] === 'money') giver(r.id, r, Math.min(3, Math.max(0, q[2] | 0)), false); } } else { r.gestN = 0; if (r.gest) r.gest = null; }
+		const q = m.ge; if (Array.isArray(q) && q[0] === 20) { const J = jetOf(r.id, r, false), g = r.guns?.moneygun?.userData.muzzle; J.until = game.time + .3; J.level = Math.min(3, Math.max(0, q[2] | 0)); J.yaw = r.yaw; J.pitch = Math.max(-1.5, Math.min(1.5, +q[3] || 0)); if (g && r.model.visible) { g.updateWorldMatrix(true, false); J.at.setFromMatrixPosition(g.matrixWorld); } if (!g || J.at.distanceToSquared(r.pos) > 9) J.at.set(r.pos.x + Math.sin(r.yaw) * .6, r.pos.y + 1.35, r.pos.z + Math.cos(r.yaw) * .6); }
+		if (Array.isArray(q) && IDS[q[0]]) { if (r.gestN !== q[1]) { r.gestN = q[1]; r.gest = { id: IDS[q[0]], at: game.time }; if (IDS[q[0]] === 'money') giver(r.id, r, Math.min(3, Math.max(0, q[2] | 0)), false); } } else { r.gestN = 0; if (r.gest) r.gest = null; }
 		return MO.gestNow(r.gest, game.time);
 	}
-	return { input, app, start, stop, net, remote, get busy() { return !!now(); }, get wide() { return wide; }, get cash() { return cash; }, get mob() { return mob; }, get open() { return open; } };
+	return { input, app, start, stop, shoot, power, powerText, net, remote, get busy() { return !!now(); }, get wide() { return wide; }, get cash() { return cash; }, get mob() { return mob; }, get open() { return open; } };
 }

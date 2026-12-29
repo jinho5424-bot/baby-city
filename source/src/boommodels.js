@@ -2,6 +2,20 @@
 // barrel along +z, hand at the origin, returns where the muzzle is. h = the shape helpers of models.js.
 const HALF = Math.PI / 2;
 export const BOOM_MODELS = {
+	moneygun(p, h) { // 응애(BaBy): a feeding bottle lying on its side that has learned to spit banknotes. Our own shape and colours
+		p.add('toyMint', h.rbox(.036, .125, .052, .016), [0, -.058, -.052], [-.25, 0, 0]); for (let i = 0; i < 4; i++) p.add('toyCream', h.rbox(.0385, .007, .0545, .003), [0, -.032 - i * .018, -.0585 + i * .0045], [-.25, 0, 0]); // grip
+		p.add('toyYellow', h.ring(.024, .0045), [0, -.014, .022], [0, HALF, 0]); p.add('toyLilac', h.rbox(.01, .026, .008, .003), [0, -.012, .016], [.3, 0, 0]); // trigger
+		h.bar(p, 'toyMint', .046, .25, .055, .052, 0, 28); p.add('toyMint', h.sph(.046, 24, 14), [0, .052, -.07]); // the bottle
+		for (let i = 0; i < 5; i++) for (const s of [-1, 1]) p.add('toyCream', h.box(.002, i % 2 ? .012 : .02, .003), [s * .0465, .052, -.04 + i * .012]); // the marks for the milk
+		p.add('toyCream', h.rbox(.104, .054, .13, .016), [0, .05, .085]); for (const s of [-1, 1]) p.add('babyTag', h.plane(.126, .05), [s * .0525, .05, .085], [0, s * HALF, 0]); // the badge
+		p.add('toyYellow', h.cyl(.055, .055, .03, 28), [0, .052, .185], [HALF, 0, 0]); for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; p.add('toyYellow', h.box(.008, .008, .031), [Math.cos(a) * .055, .052 + Math.sin(a) * .055, .185], [0, 0, a]); } // the screw ring
+		p.add('toyMint', h.rbox(.112, .058, .07, .014), [0, .052, .23]); p.add('gunBlack', h.box(.094, .026, .004), [0, .052, .2645]); // the mouth
+		for (const s of [-1, 1]) p.add('rubber', h.cyl(.0085, .0085, .09, 14), [0, .052 + s * .014, .262], [0, 0, HALF]); p.add('cashEdge', h.box(.084, .003, .05), [0, .052, .275], [.06, 0, 0]); p.add('cashEdge', h.box(.084, .002, .04), [.003, .054, .29], [-.12, .08, 0]); // rollers, and the next notes
+		p.add('toyYellow', h.rbox(.1, .012, .14, .005), [0, .1, .06]); p.add('cashEdge', h.box(.076, .058, .165), [0, .136, .06]); p.add('toyYellow', h.box(.078, .06, .02), [0, .136, .06]); // the money
+		p.add('toyClear', h.rbox(.096, .08, .19, .014), [0, .142, .06]); p.add('toyLilac', h.rbox(.1, .014, .194, .006), [0, .186, .06]); p.add('toyYellow', h.sph(.012, 14, 10), [0, .197, .06]); // the see-through box and its lid
+		p.add('toyLilac', h.cyl(.036, .036, .01, 26), [0, .052, -.12], [HALF, 0, 0], [1.25, 1, 1]); p.add('toyCream', h.cyl(.014, .014, .02, 18), [0, .052, -.125], [HALF, 0, 0]); p.add('toyYellow', h.ring(.024, .0045), [0, .034, -.142], [.35, 0, 0]); // a dummy at the back
+		return [0, .052, .31];
+	},
 	grenade(p, h) {
 		p.add('olive', h.sph(.034, 18, 14), [0, 0, 0], [0, 0, 0], [1, 1.15, 1]);
 		for (let i = -2; i <= 2; i++) p.add('gunBlack', h.cyl(.0345 * Math.cos(i * .42), .0345 * Math.cos(i * .42), .0025, 18), [0, i * .0135, 0]);

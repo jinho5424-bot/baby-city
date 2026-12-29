@@ -184,7 +184,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.49.1 「지하철역 앞도 부드럽게」';
+const GAME_VERSION = 'v4.50.0 「응애(BaBy) 머니건」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(account.ready);
@@ -1286,7 +1286,7 @@ class Human {
 			this.model.rotation.x = -f * Math.PI / 2 * (this.fallDir || 1);
 			this.model.position.y += f * .15;
 		}
-		MD.poseHuman(this.model, { t: this.walkT, k: this.k, run: this.run, aim: this.aim, pitch: extra.pitch, twoHand: extra.twoHand, yield: extra.yield, punch: this.punch, punchL: this.punchL, guard: this.guard, lean: this.lean, air: !this.onGround, sit: extra.sit, crouch: this.crouch, handsUp: this.handsUp, cower: this.cower, phone: this.phone, brolly: this.brolly });
+		MD.poseHuman(this.model, { t: this.walkT, k: this.k, run: this.run, aim: extra.aim ?? this.aim, pitch: extra.pitch, twoHand: extra.twoHand, yield: extra.yield, punch: this.punch, punchL: this.punchL, guard: this.guard, lean: this.lean, air: !this.onGround, sit: extra.sit, crouch: this.crouch, handsUp: this.handsUp, cower: this.cower, phone: this.phone, brolly: this.brolly });
 		if (this.model.userData.rig) AS.syncAvatar(this.model);
 	}
 }
@@ -1993,7 +1993,7 @@ function refreshAtts() {
 }
 const isMelee = w => w.base === 'fist' || w.base === 'melee';
 const handEmpty = () => weapon().base === 'throw' && S.ammo[player.weapon].mag <= 0; // the grenade has just left the hand
-for (const A of ATTS) { const ok = A.ok; A.ok = w => !w.proj && !w.beam && ok(w); } // no scopes on grenades
+for (const A of ATTS) { const ok = A.ok; A.ok = w => !w.proj && !w.beam && !w.cash && ok(w); } // no scopes on grenades
 function cycleWeapon(dir) {
 	const owned = S.weapons.map((o, i) => o ? i : -1).filter(i => i >= 0);
 	const idx = owned.indexOf(player.weapon);
@@ -2474,6 +2474,7 @@ function updateWeapon(dt, aiming, inCar = false) {
 	if (game.inside && !campus?.inside && !raids?.inside) return; // no shooting at home or underground
 	if (game.inside && (w.proj || w.beam)) { if (mouse.clicked) toast('실내에서는 폭발물을 쓸 수 없어요'); return; }
 	if (pressed.has('r') && w.cap && am.mag < w.cap && am.res > 0 && !(p.reload > 0)) startReload(w, am);
+	if (pressed.has('r') && w.cash) gestures.power();
 	if (pressed.has('g')) bombs.detonate();
 	if (inCar && (isMelee(weapon()) || w.beam)) return; // no punching out of the window
 	const trigger = w.auto ? mouse.left : mouse.clicked;
@@ -2481,6 +2482,7 @@ function updateWeapon(dt, aiming, inCar = false) {
 	const late = p.hands.then && !(p.reload > 0); if (late) p.hands.then = false;
 	if (!(trigger || late) || p.fireT > 0 || p.reload > 0 || !(mouse.locked || mouse.noLock || mouse.pad)) return;
 	if (isMelee(w)) { p.fireT = w.rate; p.punch = 1; guard.drop(); melee(w); return; }
+	if (w.cash) { p.fireT = w.rate; if (gestures.shoot(muzzleWorld(w), aimRay().d)) { if (p.hands.cyc > .4) GP.fired(p.hands, w.type); p.vm.kick = .22; } return; } // the money gun
 	if (w.beam) { p.fireT = w.rate; dev.use(w); return; }
 	if (game.armHurtT > 0) { p.fireT = .3; return; }
 	if (am.mag <= 0) { if (am.res > 0) startReload(w, am); else { toast(w.base === 'throw' ? `${w.name}을(를) 다 썼습니다 · 총포사에서 구매` : '탄약이 없습니다 · 사격장에서 구매'); if (!snd.dry()) sfxTone(120, .05, 'square', .05); } p.fireT = .3; return; }
@@ -3413,6 +3415,9 @@ function buffText() {
 }
 function storeShop(list) {
 	$('shopTitle').textContent = '응애24 편의점'; $('shopSub').textContent = '먹으면 바로 효과가 납니다. 방탄복은 비쌀수록 튼튼하고, 부서져도 수리할 수 있어요.';
+	{ const i = MD.WEAPONS.findIndex(w => w.cash), w = MD.WEAPONS[i], own = S.weapons[i], b = document.createElement('button'); b.className = 'item'; // the money gun
+	  b.innerHTML = `<span class="sw" style="background:#7fd8c0"></span><span class="d"><strong>🍼 ${w.name}${own ? ' · 가지고 있어요' : ''}</strong><small>${w.desc}</small></span><em>${own ? '손에 들기' : fmt(w.price)}</em>`; b.disabled = !own && S.cash < w.price;
+	  b.onclick = () => { if (!S.weapons[i]) { if (S.cash < w.price) return; S.cash -= w.price; S.weapons[i] = true; toast(`🍼 ${w.name} 장착! 누르고 있으면 돈이 날아가요`); sfxTone(660, .08, 'sine', .08); sfxTone(990, .14, 'sine', .08); save(); } selectWeapon(i); reopenStore(); }; list.append(b); }
 	for (const it of STORE_ITEMS) {
 		const b = document.createElement('button'); b.className = 'item';
 		b.innerHTML = `<span class="sw" style="background:#3ad07a"></span><span class="d"><strong>${it.name}</strong><small>${it.d}</small></span><em>${fmt(it.price)}</em>`;
@@ -3634,7 +3639,7 @@ function shopScreen(kind) {
 	} else {
 		$('shopTitle').textContent = '총포사 · 사격장'; $('shopSub').textContent = '무기를 사면 번호 키(가진 순서), Q/E, TAB 또는 휠로 바꿀 수 있습니다. 사격장 안에서 쏘는 건 범죄가 아닙니다.';
 		MD.WEAPONS.forEach((w, i) => {
-			if (!i || w.dev || w.limited && !S.weapons[i] || w.season) return;
+			if (!i || w.dev || w.limited && !S.weapons[i] || w.season || w.cash) return;
 			if (w.proj && !w.limited && !MD.WEAPONS[i - 1].proj) { const h = document.createElement('div'); h.className = 'shopHead'; h.textContent = '💣 폭발물'; list.append(h); }
 			const owned = S.weapons[i], mel = w.base === 'melee';
 			if (owned && mel) return; // nothing to refill
@@ -4047,7 +4052,7 @@ function updateHUD(dt) {
 	$('cash').textContent = fmt(S.cash);
 	const w = weapon(), am = S.ammo[player.weapon];
 	$('wname').textContent = player.car ? player.car.V.name : w.name;
-	$('ammo').textContent = player.car ? `차체 ${Math.round(player.car.health)}%` : w.cap ? (player.reload > 0 ? (GP.spec(w.type)?.kind === 'shells' ? `재장전 ${am.mag}` : '재장전…') : `${am.mag} / ${am.res}`) : '—';
+	$('ammo').textContent = player.car ? `차체 ${Math.round(player.car.health)}%` : w.cap ? (player.reload > 0 ? (GP.spec(w.type)?.kind === 'shells' ? `재장전 ${am.mag}` : '재장전…') : `${am.mag} / ${am.res}`) : w.cash ? gestures.powerText() : '—';
 	if (astra.active()) { $('wname').textContent = astra.tier.name; $('ammo').textContent = `에너지 ${Math.round(astra.state.energy)}`; }
 	$('hp').style.width = S.health + '%'; $('hpv').textContent = Math.round(S.health);
 	$('armorBox').hidden = !S.vest;
@@ -4425,7 +4430,7 @@ function updateGangs() {
 	}
 	if (!t || story?.beat(t.id)) return; // they gave up in the story
 	// gang members get aggressive when you walk around armed near them
-	const armedOut = !player.car && weapon().base !== 'fist';
+	const armedOut = !player.car && weapon().base !== 'fist' && !weapon().cash;
 	for (const n of npcs) if (n.gang === t.id && !n.dead && !n.hostile && n.pos.distanceTo(player.pos) < (armedOut ? 18 : 8)) n.hostile = 25;
 }
 function gangKill(n) {
@@ -5839,7 +5844,7 @@ function airEvent(m) {
 }
 var gestures = createGestures({ // making it rain, the finger and the rest
 	S, $, game, scene, MO, save, toast, fmt, isMobile, player: () => player, ai: () => ai, keymap, pressed, mouse, groundY, level: y => { SE.level.y = y; }, raySolids, phonePage, phoneBtn, closePhone, touch: () => isTouch, touched: () => updateTouchUI(),
-	snap: () => { camState.snap = true; }, peace: () => !!schools?.peace(), online: () => online, clap: () => sfxNoise(.12, 'bandpass', 1500, 1.2, .05), noise: sfxNoise, roar: (v, l) => snd.roar?.(v, l), camera, npcs, placeNPC, low: p => !!SE.roofed(p.x, p.y + 1, p.z),
+	snap: () => { camState.snap = true; }, peace: () => !!schools?.peace(), online: () => online, clap: () => sfxNoise(.12, 'bandpass', 1500, 1.2, .05), noise: sfxNoise, roar: (v, l) => snd.roar?.(v, l), camera, npcs, placeNPC, low: p => !!SE.roofed(p.x, p.y + 1, p.z), foot: () => veh() ? veh().pos : player.pos,
 	free: () => !player.dead && !player.car && !game.ride && !game.drone && !game.fight && !game.fishing && !game.farming && !game.hiding && !game.seat && !pool.cab && !player.swim && !(player.fall > 0) && !player.climb && !astra.active() && !craft?.eject.on && !boarding.busy && !uiOpen,
 });
 const airState = () => { const u = game.ride; return u && u.D.kind !== 'boat' ? [u.type, +u.pitch.toFixed(2), +u.roll.toFixed(2), S.craftMods?.[u.type]?.color || '', +(u.thr || 0).toFixed(1), ...craft.state] : undefined; };
@@ -5951,7 +5956,7 @@ const ai = createAI({
 	get halls() { return halls; }, get stations() { return stations; }, get town() { return town; },
 	AS, makeChute, armyForce: () => army ? army.strength(true) : 1, walkable,
 	rain: () => weather.kind.rain || 0,
-	peace: noFight, game, npcs, cars, camera, scene, S, MD, isMobile, player: () => player, gunOut: () => !['fist', 'melee'].includes(weapon().base) && !weapon().season, firstPerson: () => S.view === 'first',
+	peace: noFight, game, npcs, cars, camera, scene, S, MD, isMobile, player: () => player, gunOut: () => !['fist', 'melee'].includes(weapon().base) && !weapon().season && !weapon().cash, firstPerson: () => S.view === 'first',
 	get rescue() { return rescue; }, ghosts: () => flow?.ghosts() || [], buses: () => buses?.cars() || [], nearestNode, neighbors, nodeXZ, signalGreen, spawnTraffic, placeNPC, civFight, addWanted, npcGun, tracer, muzzleFlash, sfxShot, hurtPlayer, groundY, voice: AIVOICE,
 	horn: v => { if (snd.horn(v)) return; sfxTone(330, .3, 'square', .05 * v); sfxTone(415, .3, 'square', .045 * v); },
 	newHuman: look => { const n = new Human(look, 0, 0); LOD.lazyModel(n.model); return n; },

@@ -72,12 +72,13 @@ export function createCash(c) {
 
 	// ---------------------------------------------------------------- the ground round one throw, measured once per half metre, and the walls round it
 	// floor: how high the thrower stands. flat: indoors, everything lies on that floor
-	function place(at, floor, flat) {
-		const h = new Map(), W = 60, wall = new Float32Array(W).fill(-1);
+	// near: the last throw from about here; what was measured for it still holds
+	function place(at, floor, flat, near) {
+		const keep = near && !flat && !near.flat && Math.abs(near.floor - floor) < .25 && near.h.size < 30000, h = keep ? near.h : new Map(), W = 60, wall = new Float32Array(W).fill(-1);
 		const exact = (x, z) => { if (flat) return floor; c.level(floor + 1); let g = c.groundY(x, z); if (!Number.isFinite(g)) g = floor; if (floor - g > .5) { ray.set(x, floor + .4, z); if (c.raySolids(ray, DOWN, 1) < .8) return floor; } return Math.min(g, floor + 2.2 + .3 * Math.hypot(x - at.x, z - at.z)); }; // on a roof it stays up there
 		const at2 = (i, j) => { const k = i * 1e5 + j; let v = h.get(k); if (v === undefined) h.set(k, v = exact(i / 2, j / 2)); return v; };
 		return {
-			at, floor, flat,
+			at, floor, flat, h,
 			y(x, z) { if (flat) return floor; const X = x * 2, Z = z * 2, i = Math.floor(X), j = Math.floor(Z), a = at2(i, j), b = at2(i + 1, j), d = at2(i, j + 1), e = at2(i + 1, j + 1); if (Math.max(a, b, d, e) - Math.min(a, b, d, e) > .1) return exact(x, z); const u = X - i, v = Z - j; return (a * (1 - u) + b * u) * (1 - v) + (d * (1 - u) + e * u) * v; }, // a kerb is measured on the spot
 			reach(a) { const i = (Math.floor(a / TAU * W) % W + W) % W; if (wall[i] < 0) { const q = (i + .5) / W * TAU; ray.set(at.x, floor + 1.1, at.z); dir.set(Math.sin(q), 0, Math.cos(q)); wall[i] = Math.max(.3, c.raySolids(ray, dir, 48) - .3); } return wall[i]; },
 		};
@@ -101,6 +102,11 @@ export function createCash(c) {
 	// n notes away from p in direction yaw. shape: { R how far, r how near, up, wide: how far to the sides, over: seconds they leave in }
 	function fan(G, p, yaw, n, shape, life) {
 		begin(p); const i = head; for (let k = 0; k < n; k++) { const a = yaw + (rand() + rand() - 1) * shape.wide, d = shape.r + (shape.R - shape.r) * Math.pow(rand(), .8); note(G, p, .9 + rand() * shape.up, G.at.x + Math.sin(a) * d, G.at.z + Math.cos(a) * d, life, false, rand() * (shape.over || .05)); } upload(i, n);
+	}
+	// the money gun: a tight stream in direction (yaw, pitch), notes leaving over the last dt seconds
+	function jet(G, p, yaw, pitch, n, R, wide, life, dt) {
+		begin(p); const i = head, far = R * Math.max(.25, Math.cos(pitch)), up = Math.sin(pitch), hit = up < -.15 ? Math.max(1, (p.y - G.floor) / (-up - .15)) : 1e9; // aimed at the ground, there it goes; a little downwards still carries far
+		for (let k = 0; k < n; k++) { const a = yaw + (rand() + rand() - 1) * wide, d = Math.min(far * (.18 + .82 * Math.sqrt(rand())), hit + 1 + rand() * 9); note(G, p, Math.min(G.flat ? 1.5 : 30, up * 15 * (.7 + rand() * .3) + .6 + rand() * 2.6), G.at.x + Math.sin(a) * d, G.at.z + Math.cos(a) * d, life, rand() < .03, -rand() * dt); } upload(i, n);
 	}
 	const spot = (R, f) => { const a = rand() * TAU, d = Math.sqrt(rand()) * R; return f(Math.sin(a) * d, Math.cos(a) * d); };
 	function foil(G, p, n, R, up, life = 3) { begin(p); const i = head; for (let k = 0; k < n; k++) spot(R, (x, z) => note(G, p, 1 + rand() * up, p.x + x, p.z + z, life, true)); upload(i, n); }
@@ -127,5 +133,5 @@ export function createCash(c) {
 		const on = clock < busy; mesh.visible = on; mesh.geometry.instanceCount = on ? top : 0; if (!on) piles.clear(); else if ((sweep -= dt) <= 0) { sweep = 2; for (const [k, C] of piles) { const L = C.ids; let w = 0; for (let q = 0; q < L.length; q += 2) if (gen[L[q]] === L[q + 1] && gone[L[q]] > clock) { L[w++] = L[q]; L[w++] = L[q + 1]; } L.length = w; C.n = w / 2; if (!w) piles.delete(k); } }
 	}
 	let sweep = 2;
-	return { place, fan, foil, strap, pile, take, left, update, get stack() { return ready().stack; }, get on() { return !!mesh?.visible; }, get count() { return top; }, get cap() { return CAP; }, get clock() { return clock; }, get flying() { return flying.length; }, get mesh() { return mesh; }, get piles() { return piles; }, now: () => epoch + clock };
+	return { place, fan, jet, foil, strap, pile, take, left, update, get stack() { return ready().stack; }, get on() { return !!mesh?.visible; }, get count() { return top; }, get cap() { return CAP; }, get clock() { return clock; }, get flying() { return flying.length; }, get mesh() { return mesh; }, get piles() { return piles; }, now: () => epoch + clock };
 }

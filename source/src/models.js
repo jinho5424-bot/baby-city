@@ -44,6 +44,15 @@ export const shapes = { Parts, box, rbox, cyl };
 
 // ---------------------------------------------------------------- shared materials
 const M = {};
+// the name on the money gun: our own lettering, round and bouncing, every letter in its own colour like a nursery mobile
+function babyTag() {
+	const k = document.createElement('canvas'); k.width = 512; k.height = 192; const g = k.getContext('2d'); g.fillStyle = '#fff3d8'; g.fillRect(0, 0, 512, 192);
+	g.fillStyle = 'rgba(127,216,192,.45)'; for (let i = 0; i < 26; i++) { g.beginPath(); g.arc((i * 83) % 512, (i * 47 + 12) % 192, 5 + i % 3 * 2, 0, 7); g.fill(); }
+	g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; const L = [...'응애(BaBy)'], W = [98, 98, 38, 68, 58, 68, 58, 38], C = ['#2b3a67', '#e8742f', '#7a5cc7', '#1f8f78', '#2b3a67', '#e8742f', '#7a5cc7', '#7a5cc7']; let x = 256 - W.reduce((a, b) => a + b) / 2;
+	L.forEach((c, i) => { g.save(); g.translate(x + W[i] / 2, 98 + (i % 2 ? 8 : -6)); g.rotate((i % 2 ? 1 : -1) * .07); g.font = `800 ${i < 2 ? 104 : 96}px system-ui`; g.lineWidth = 16; g.strokeStyle = '#ffffff'; g.strokeText(c, 0, 0); g.lineWidth = 5; g.strokeStyle = C[i]; g.strokeText(c, 0, 0); g.fillStyle = C[i]; g.fillText(c, 0, 0); g.restore(); x += W[i]; });
+	const t = new THREE.CanvasTexture(k); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+function cashEdge() { const k = document.createElement('canvas'); k.width = 64; k.height = 64; const g = k.getContext('2d'); g.fillStyle = '#cfe0c0'; g.fillRect(0, 0, 64, 64); g.fillStyle = 'rgba(63,107,69,.5)'; for (let y = 1; y < 64; y += 3) g.fillRect(0, y, 64, 1.2); const t = new THREE.CanvasTexture(k); t.colorSpace = THREE.SRGBColorSpace; return t; }
 export function mats() {
 	if (M.ready) return M;
 	const scr = T.scratches();
@@ -84,6 +93,8 @@ export function mats() {
 	M.bottle = new THREE.MeshPhysicalMaterial({ color: 0x3f6b2c, roughness: .08, transparent: true, opacity: .8, clearcoat: 1 });
 	M.xmasGreen = new THREE.MeshPhysicalMaterial({ color: 0x0c5a2a, roughness: .3, clearcoat: .8 }); M.xmasRed = new THREE.MeshPhysicalMaterial({ color: 0xb3101a, roughness: .28, clearcoat: 1 });
 	M.fur = new THREE.MeshStandardMaterial({ color: 0xf4f1ec, roughness: 1 });
+	{ const toy = (color, o) => new THREE.MeshPhysicalMaterial({ color, roughness: .32, clearcoat: .7, ...o }); M.toyMint = toy(0x7fd8c0); M.toyCream = toy(0xfff3d8); M.toyLilac = toy(0xb9a2ea); M.toyClear = toy(0xeafcff, { roughness: .05, transparent: true, opacity: .26, depthWrite: false }); } // the money gun
+	M.babyTag = new THREE.MeshPhysicalMaterial({ map: babyTag(), roughness: .4, clearcoat: .6 }); M.cashEdge = new THREE.MeshStandardMaterial({ map: cashEdge(), roughness: .85 });
 	M.toyYellow = new THREE.MeshPhysicalMaterial({ color: 0xf2b90f, roughness: .3, clearcoat: .8 });
 	M.neon = new THREE.MeshStandardMaterial({ color: 0x0a2a3a, emissive: 0x35c8ff, emissiveIntensity: 2.4 });
 	M.ember = new THREE.MeshStandardMaterial({ color: 0x3a0f05, emissive: 0xff6a1e, emissiveIntensity: 3 });
@@ -731,6 +742,8 @@ export const WEAPONS = [
 	// limited editions: won in an event (xmas.js), never sold or handed out by a code; they stay in the save. New weapons go below: saves go by the place in this list
 	{ name: '선물 대포', type: 'gift', base: 'launcher', proj: 'gift', cap: 12, reserve: 60, rate: .32, auto: true, reloadT: 1.7, dmg: 190, blast: 8, range: 220, price: 0, recoil: .1, limited: true, desc: '한정판 · 선물 상자가 날아가 폭죽과 함께 터져요' },
 	{ name: '눈덩이', type: 'snowball', base: 'throw', proj: 'snow', cap: 1, reserve: 99, rate: .3, auto: true, reloadT: .3, dmg: 0, blast: 0, range: 45, price: 0, limited: true, season: true, desc: '맞으면 시민들이 눈싸움을 받아 줘요' },
+	// not a weapon at all: throws the player's own money (gestures.js). cash: sold at the convenience store, needs no ammunition, frightens nobody
+	{ name: '응애(BaBy) 머니건', type: 'moneygun', base: 'pistol', cash: true, cap: 0, reserve: 0, rate: .05, auto: true, dmg: 0, range: 45, price: 30000, desc: '누르고 있으면 내 돈이 45m까지 날아가요 · R로 세기 바꾸기' },
 ];
 // one hand holds it: no left hand on the barrel
 export const oneHanded = base => base === 'pistol' || base === 'melee' || base === 'throw';
@@ -991,7 +1004,7 @@ export function makeGun(type, moving = false) {
 		for (let i = 0; i < 7; i++) p.add('trim', box(.034, .04, .006), [0, 0, -.14 + i * .03], [0, 0, .7]);
 		muzzle = [0, 0, .8];
 	} else if (BOOM_MODELS[type]) {
-		muzzle = BOOM_MODELS[type](p, { box, rbox, cyl, sph, bar, pistolGrip, ring: (r, t) => new THREE.TorusGeometry(r, t, 8, 20) });
+		muzzle = BOOM_MODELS[type](p, { plane: (w, h) => new THREE.PlaneGeometry(w, h), box, rbox, cyl, sph, bar, pistolGrip, ring: (r, t) => new THREE.TorusGeometry(r, t, 8, 20) });
 	} else {
 		return null;
 	}
