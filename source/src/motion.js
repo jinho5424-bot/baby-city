@@ -311,7 +311,7 @@ export function pose(h, s, K, owner) {
 	if (s.cower || m.co > .01) { m.co = lerp(m.co || 0, s.cower ? 1 : 0, e(6)); const w = m.co, H = B.head * 3; turnBy(B.spine1, 1, 0, 0, .5 * w); turnBy(B.neck, 1, 0, 0, .5 * w); reach(B.armL, B.foreL, B.handL, P[H] + .07, P[H + 1] + .13, P[H + 2] - .02, 1, -.3, .5, w); reach(B.armR, B.foreR, B.handR, P[H] - .07, P[H + 1] + .13, P[H + 2] - .02, -1, -.3, .5, w); }
 	if (s.phone || m.ph1 > .01) { m.ph1 = lerp(m.ph1 || 0, s.phone ? 1 : 0, e(5)); if (s.phone) m.film = lerp(m.film || 0, s.phone < .8 ? 1 : 0, e(6)); const H = B.head * 3, f = m.film; /* at the ear, or held up in front to film */ turnBy(B.head, 0, 0, 1, .12 * m.ph1 * (1 - f)); reach(B.armR, B.foreR, B.handR, P[H] - lerp(.115, .1, f), P[H + 1] - lerp(.01, .07, f), P[H + 2] + lerp(.035, .42, f), -.6, -1, .15, m.ph1); }
 	if (s.brolly || m.br > .01) { m.br = lerp(m.br || 0, s.brolly ? 1 : 0, e(5)); const sh = P[B.armR * 3 + 1]; reach(B.armR, B.foreR, B.handR, -.16, sh - .27, .26, -1, -1, -.3, m.br); } // an umbrella held up in front of the chest
-	{ const d = s.dance || shuffle(s.gest); if (d || m.dn > .01) dancing(m, d, e); } if (s.gest || m.gq > .01) gesture(m, s.gest, K, e); else m.hs = m.gh = null;
+	{ const d = s.dance || shuffle(s.gest); if (d || m.dn > .01) dancing(m, d, e); } if (s.gest || m.gsw > .01) gesture(m, s.gest, K, e); else m.hs = m.gsh = null;
 	if (s.hands || m.hw > .01) { // both hands on something in front: a stretcher, a hose, a chest that needs pumping. [half width, height, forward]
 		m.hw = lerp(m.hw || 0, s.hands ? 1 : 0, e(8)); const H = m.hands = s.hands || m.hands; reach(B.armL, B.foreL, B.handL, H[0], H[1], H[2], 1, -1, -.3, m.hw); reach(B.armR, B.foreR, B.handR, -(H[3] ?? H[0]), H[4] ?? H[1], H[5] ?? H[2], -1, -1, -.3, m.hw);
 	}
@@ -353,7 +353,7 @@ function shuffle(g) { // two of them are moves of the dancers on the stage
 // turn a hand: where its fingers point (f) and where its palm faces (p), in the body's space
 function palm(K, right, fx, fy, fz, px, py, pz, w) {
 	const inv = right ? K.handInv : K.offInv; if (!inv) return; const l = Math.hypot(fx, fy, fz); fx /= l; fy /= l; fz /= l;
-	const d = px * fx + py * fy + pz * fz; px -= fx * d; py -= fy * d; pz -= fz * d; const n = Math.hypot(px, py, pz) || 1; px /= n; py /= n; pz /= n;
+	const d = px * fx + py * fy + pz * fz; px -= fx * d; py -= fy * d; pz -= fz * d; const n = Math.hypot(px, py, pz) || 1; px /= n; py /= n; pz /= n; if (right) [px, py, pz] = [py * fz - pz * fy, pz * fx - px * fz, px * fy - py * fx]; // the gun hand is measured a quarter turn round
 	const k = right ? 1 : -1, xx = px * k, xy = py * k, xz = pz * k, yx = -fx, yy = -fy, yz = -fz, zx = xy * yz - xz * yy, zy = xz * yx - xx * yz, zz = xx * yy - xy * yx; // the three axes of the hand
 	const t = xx + yy + zz; let q; if (t > 0) { const s = Math.sqrt(t + 1) * 2; q = [(yz - zy) / s, (zx - xz) / s, (xy - yx) / s, s / 4]; }
 	else if (xx > yy && xx > zz) { const s = Math.sqrt(1 + xx - yy - zz) * 2; q = [s / 4, (yx + xy) / s, (zx + xz) / s, (yz - zy) / s]; }
@@ -362,7 +362,7 @@ function palm(K, right, fx, fy, fz, px, py, pz, w) {
 	const o = [0, 0, 0, 1]; qmul(o, 0, q, 0, inv, 0); setRot(right ? B.handR : B.handL, o, w);
 }
 function gesture(m, g, K, e) {
-	m.gq = lerp(m.gq || 0, g ? 1 : 0, e(16)); if (g) m.gl = g; m.hs = m.gh = null; const { id, t } = m.gl, w = m.gq * envelope(id, t), sh = (P[B.armL * 3 + 1] + P[B.armR * 3 + 1]) / 2; if (w < .01 || id === 'dance' || id === 'bow') return;
+	m.gsw = lerp(m.gsw || 0, g ? 1 : 0, e(16)); if (g) m.gst = g; m.hs = m.gsh = null; const { id, t } = m.gst, w = m.gsw * envelope(id, t), sh = (P[B.armL * 3 + 1] + P[B.armR * 3 + 1]) / 2; if (w < .01 || id === 'dance' || id === 'bow') return;
 	const R = (x, y, z) => reach(B.armR, B.foreR, B.handR, x, sh + y, z, -1, -.7, -.15, w), L = (x, y, z) => reach(B.armL, B.foreL, B.handL, x, sh + y, z, 1, -.7, -.15, w);
 	if (id === 'fuck') { const up = smooth(.05, .3, t), jab = Math.max(0, Math.sin((t - .35) * 8)) * .05 * up; turnBy(B.spine2, 0, 1, 0, .16 * w); turnBy(B.head, 1, 0, 0, -.1 * w); R(-.3, lerp(-.3, .1, up) + jab, .36 + jab * .6); palm(K, true, .05, 1, .06, .12, 0, -1, w); }
 	else if (id === 'money') { // a wad on the left palm, the right hand strokes one note after another off it
@@ -372,10 +372,10 @@ function gesture(m, g, K, e) {
 	else if (id === 'clap') { const o = .035 + .13 * Math.abs(Math.sin(t * 9)); R(-o, -.13, .34); L(o, -.13, .34); palm(K, true, .12, .7, .75, 1, 0, 0, w); palm(K, false, -.12, .7, .75, -1, 0, 0, w); }
 	else if (id === 'thumb') { const k = Math.sin(Math.min(1, t / .45) * Math.PI) * .04; R(-.2, -.06 + k, .42); palm(K, true, .25, .05, 1, 1, 0, -.2, w); }
 	else if (id === 'cheer') { const k = Math.abs(Math.sin(t * 7)) * .07; R(-.27, .38 + k, .06); L(.27, .38 + k, .06); palm(K, true, -.1, 1, 0, 0, 0, 1, w); palm(K, false, .1, 1, 0, 0, 0, 1, w); }
-	if (w > .35) m.hs = id; m.gh = [P[B.handL * 3], P[B.handL * 3 + 1], P[B.handL * 3 + 2], P[B.handR * 3], P[B.handR * 3 + 1], P[B.handR * 3 + 2]];
+	if (w > .35) m.hs = id; m.gsh = [P[B.handL * 3], P[B.handL * 3 + 1], P[B.handL * 3 + 2], P[B.handR * 3], P[B.handR * 3 + 1], P[B.handR * 3 + 2]];
 }
 // where the hands are in the world during a gesture: [left x y z, right x y z]
-export function gestHands(h) { const g = h.userData.mo?.gh; if (!g) return null; const c = Math.cos(h.rotation.y), s = Math.sin(h.rotation.y), o = h.position, at = i => [o.x + g[i] * c + g[i + 2] * s, o.y + g[i + 1], o.z - g[i] * s + g[i + 2] * c]; return [...at(0), ...at(3)]; }
+export function gestHands(h) { const g = h.userData.mo?.gsh; if (!g) return null; const c = Math.cos(h.rotation.y), s = Math.sin(h.rotation.y), o = h.position, at = i => [o.x + g[i] * c + g[i + 2] * s, o.y + g[i + 1], o.z - g[i] * s + g[i + 2] * c]; return [...at(0), ...at(3)]; }
 // on a stage or in its crowd (concert.js). d: { b: beats since the start, k: how much 0-1, m: which move (-1 only the body, 6 sings into a microphone in the right hand, 7 cheers, 8 bows), bow }
 function dancing(m, d, e) {
 	m.dn = lerp(m.dn || 0, d ? d.k : 0, e(6)); if (d) m.db = d; const { b, m: move, bow = 0 } = m.db, w = m.dn, f = b - Math.floor(b), n = Math.floor(b), hop = .5 - .5 * Math.cos(b * Math.PI * 2), sway = Math.sin(b * Math.PI), jump = move === 7 ? Math.abs(Math.sin(b * Math.PI)) * .16 * w : 0;
