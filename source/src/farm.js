@@ -2,7 +2,7 @@
 // Plants grow in real time, also while the game is off, but only as long as there is water in the ground. S.farm keeps it all:
 // { t: when it was last worked out (ms), seed: crop sown next, plots: [{ on: opened, s: 0 wild 1 tilled 2 sown, c: crop, g: minutes grown, w: minutes of
 // water left, weed, wa: how far grown when the next weeds come, f: fertilised }], up: { spr, gh, tr }, fert: bags left, bag: { crop: pieces }, dex: { crop: harvested }, sold }.
-// Every player has a farm of his own; others on the server see theirs, not this one.
+// Every player has a farm of his own, all in this one place: one sees the own fields, or those of a friend picked at the board (farmpals.js).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as MD from './models.js';
@@ -11,6 +11,7 @@ import { world, groundY, buildGrid } from './world.js';
 import { kit, cyl } from './home.js';
 import { now, SEASONS } from './calendar.js';
 import { WX } from './weather.js';
+import { createFarmPals, share } from './farmpals.js';
 
 const V3 = THREE.Vector3, TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t;
@@ -131,12 +132,13 @@ export function createFarm(ctx) {
 	const { scene, S, game, toast, fmt, save, keys, pressed, mouse } = ctx, L = world.farm; if (!L) return null;
 	const F = () => farmOf(S), X0 = L.x0 + 2, Z0 = L.z0 + 15, Y = groundY(X0 + 5, Z0 + 5) + .02; F();
 	const at = i => ({ x: X0 + PW / 2 + (i % COLS) * (PW + GAP), z: Z0 + PD / 2 + rowOf(i) * (PD + GAP) }), shop = { x: L.x0 + 25, z: L.z0 + 8.4, name: '농장 가게', col: '#8fdc5a' }, yard = { x: L.x0 + 34, z: L.z0 + 7 };
-	const wet = i => rowOf(i) < (F().up.spr | 0), room = i => wet(i) ? SPR_TANK : TANK, raining = () => (WX[S.weather]?.rain || 0) > 0;
+	const V = () => pals.farm || F(), board = { x: L.x0 + 19.6, z: L.z0 + 12.2 }; // V: the fields one sees, F: the own ones
+	const wet = (i, f = F()) => rowOf(i) < (f.up.spr | 0), room = (i, f) => wet(i, f) ? SPR_TANK : TANK, raining = () => (WX[S.weather]?.rain || 0) > 0;
 	let work = null, hud = null, armed = -1, armT = 0;
 
 	// ------------------------------------------------ time
-	function catchUp() { const f = F(), t = now(), min = clamp((t - f.t) / 6e4, 0, 60 * 24 * 60); f.t = t; const s = ctx.season(); for (let i = 0; i < PLOTS; i++) { grow(f, i, min, s); if (f.plots[i].s === 2 && (raining() || wet(i))) f.plots[i].w = room(i); } }
-	const left = i => { const P = F().plots[i]; return (cropById(P.c).min - P.g) / speed(F(), i, ctx.season()); };
+	function catchUp(f = F()) { const t = now(), min = clamp((t - f.t) / 6e4, 0, 60 * 24 * 60); f.t = t; const s = ctx.season(); for (let i = 0; i < PLOTS; i++) { grow(f, i, min, s); if (f.plots[i].s === 2 && (raining() || wet(i, f))) f.plots[i].w = room(i, f); } }
+	const left = i => { const P = V().plots[i]; return (cropById(P.c).min - P.g) / speed(V(), i, ctx.season()); };
 	const span = m => { const n = Math.ceil(m - .01); return m < 1 ? '1분 안' : n < 60 ? `${n}분` : `${Math.floor(n / 60)}시간${n % 60 ? ` ${n % 60}분` : ''}`; };
 
 	// ------------------------------------------------ what the hands do. Each returns what it did, for the message
@@ -148,21 +150,22 @@ export function createFarm(ctx) {
 		fert(P) { const f = F(); if (!f.fert || P.f) return false; f.fert--; P.f = 1; },
 		crop(P, i) { const f = F(), c = cropById(P.c), n = Math.round(c.n * (P.f ? FERT_MORE : 1)); f.bag[c.id] = (f.bag[c.id] || 0) + n; f.dex[c.id] = (f.dex[c.id] || 0) + n; f.plots[i] = { on: true, s: 0 }; return n; },
 	};
-	const can = { till: P => P.on && P.s === 0, sow: P => P.on && P.s === 1, crop: ripe };
+	const can = { till: P => P.on && P.s === 0, sow: P => P.on && P.s === 1, crop: ripe }, young = P => P.s === 2 && !ripe(P), may = (act, P) => act in can ? can[act](P) : young(P) && (act !== 'weed' || !!P.weed); // with friends in the field a plot may change while one is at it
+	const help = (act, i) => { const P = F().plots[i], c = P.c; if (!may(act, P)) return false; const n = DO[act](P, i); return n === false ? false : { c, n: n | 0 }; };
 	function begin(act, i) {
 		const f = F(), p = ctx.player(), c = cropById(f.seed);
 		if (act === 'sow' && S.cash < c.seed) { toast(`씨앗 값 ${fmt(c.seed)}이 모자라요`); return; }
-		work = game.farming = { act, i, t: 0, n: 0, all: 0 }; keys.delete('f'); mouse.left = false; p.vel.set(0, 0, 0); if (!can[act] || !f.up.tr) { const q = at(i), d = Math.hypot(q.x - p.pos.x, q.z - p.pos.z); if (d > .4) p.yaw = Math.atan2(q.x - p.pos.x, q.z - p.pos.z); return; }
+		work = game.farming = { act, i, t: 0, n: 0, all: 0, of: pals.farm ? pals.visit : null }; keys.delete('f'); mouse.left = false; p.vel.set(0, 0, 0); if (!can[act] || !f.up.tr || work.of) { const q = at(i), d = Math.hypot(q.x - p.pos.x, q.z - p.pos.z); if (d > .4) p.yaw = Math.atan2(q.x - p.pos.x, q.z - p.pos.z); return; }
 		// the tractor does every plot of the row that wants it, from the end that is closer
 		const todo = f.plots.map((P, k) => k).filter(k => rowOf(k) === rowOf(i) && can[act](f.plots[k])), dir = p.pos.x < (at(todo[0]).x + at(todo.at(-1)).x) / 2 ? 1 : -1; if (dir < 0) todo.reverse();
 		work.row = { todo, dir, z: at(i).z, x: at(todo[0]).x - dir * (PW / 2 + .6), end: at(todo.at(-1)).x + dir * (PW / 2 + .6), back: p.pos.clone() };
 	}
 	function finish(i) {
-		const w = work, P = F().plots[i], r = DO[w.act](P, i); if (r === false) return; w.all++; if (r) { w.n += r; w.c = P.c; }
+		const w = work, P = F().plots[i], c = P.c; if (w.of) pals.wish(w.act, i); else { const r = may(w.act, P) && DO[w.act](P, i); if (r === false) return; w.all++; if (r) { w.n += r; w.c = c; } }
 		ctx.tone({ till: 150, sow: 520, water: 700, weed: 240, fert: 460, crop: 880 }[w.act], .1, w.act === 'till' || w.act === 'weed' ? 'triangle' : 'sine', .07); draw(i);
 	}
 	function stop() {
-		if (!work) return; const w = work, p = ctx.player(); work = game.farming = null; p.crouch = 0; p.aim = 0; if (hud) hud.hidden = true; if (tools) for (const k in tools) tools[k].visible = false; if (drops) drops.visible = false;
+		if (!work) return; const w = work, p = ctx.player(); work = game.farming = null; p.crouch = 0; p.aim = 0; if (hud) hud.hidden = true; putAway('me');
 		if (w.row) { p.pos.set(clamp(w.row.x, X0 + 1, L.x1 - 3), Y, w.row.z + PD / 2 + .7); p.yaw = Math.PI; p.vel.set(0, 0, 0); park(); }
 		if (w.all) { if (w.act === 'crop') { const c = cropById(w.c); toast(`${c.icon} ${c.name} ${w.n}개 수확! 농장 가게에서 ${fmt(w.n * c.per)}에 팔 수 있어요`); ctx.tone(1320, .2, 'sine', .08); } save(); }
 	}
@@ -173,7 +176,7 @@ export function createFarm(ctx) {
 	function update(dt) { // while the hands are busy, instead of the prompts
 		if (!work) return false; const p = ctx.player(), w = work; w.t += dt;
 		const moved = !w.row && (ctx.touchState.stickId !== null && Math.hypot(ctx.touchState.mx, ctx.touchState.my) > .5 || ['w', 'a', 's', 'd'].some(k => keys.has(k))) && w.t > .15;
-		if (p.dead || p.car || game.inside || moved) { stop(); return false; }
+		if (p.dead || p.car || game.inside || moved || w.of && pals.visit !== w.of) { stop(); return false; }
 		pressed.delete('f'); pressed.delete('r'); p.vel.set(0, 0, 0); p.k = p.run = 0; for (const t in p.guns) p.guns[t].visible = false;
 		const seen = () => { p.model.userData.head.visible = S.view !== 'first'; ctx.showAvatar(); };
 		if (w.row) {
@@ -182,7 +185,7 @@ export function createFarm(ctx) {
 			if ((w.puff = (w.puff || 0) + dt) > .16) { w.puff = 0; ctx.tone(62 + Math.random() * 14, .12, 'sawtooth', .035); }
 			if ((R.x - R.end) * R.dir >= 0) stop(); return true;
 		}
-		const secs = WORK[w.act][0], k = w.t / secs, low = ['sow', 'weed', 'crop', 'fert'].includes(w.act); p.crouch = low ? Math.min(1, w.t * 5, (secs - w.t) * 5 + .2) : 0; p.aim = low ? 0 : .7; p.pose({ pitch: w.act === 'till' ? -.35 + Math.sin(w.t * 8) * .35 : -.45, twoHand: w.act === 'till' }); seen(); hold(p, w);
+		const secs = WORK[w.act][0], k = w.t / secs, low = ['sow', 'weed', 'crop', 'fert'].includes(w.act); p.crouch = low ? Math.min(1, w.t * 5, (secs - w.t) * 5 + .2) : 0; p.aim = low ? 0 : .7; p.pose({ pitch: w.act === 'till' ? -.35 + Math.sin(w.t * 8) * .35 : -.45, twoHand: w.act === 'till' }); seen(); hold('me', p, w);
 		if (w.act === 'till' && Math.floor(w.t * 1.27) > (w.hit | 0)) { w.hit = Math.floor(w.t * 1.27); ctx.thud(.12); } if (w.act === 'water' && (w.puff = (w.puff || 0) + dt) > .09) { w.puff = 0; ctx.tone(1500 + Math.random() * 1400, .03, 'sine', .012); }
 		bar(clamp(k, 0, 1)); if (k >= 1) { finish(w.i); stop(); } return true;
 	}
@@ -194,7 +197,8 @@ export function createFarm(ctx) {
 	}
 	function prompt(near) {
 		if (near(shop, 2.6)) { if (pressed.has('f')) { pressed.delete('f'); ctx.openShop('farmshop'); } return '<kbd>F</kbd> 농장 가게 · 수확물 팔기와 업그레이드'; }
-		const i = nearest(); if (i < 0) return ''; const f = F(), P = f.plots[i], hit = pressed.has('f'), alt = pressed.has('r'), row = f.up.tr ? ' (트랙터로 한 줄)' : '', go = act => { if (hit) { pressed.delete('f'); begin(act, i); } };
+		if (near(board, 1.5)) { const v = pals.visit; if (pressed.has('f')) { pressed.delete('f'); ctx.openShop('farmwho'); return ''; } if (v && pressed.has('r')) { pressed.delete('r'); pals.home('🌱 내 밭으로 돌아왔어요'); return ''; } return v ? `<kbd>F</kbd> 다른 밭 고르기 · <kbd>R</kbd> 내 밭으로 돌아가기` : '<kbd>F</kbd> 친구 밭 가기 · 지금은 내 밭이에요'; }
+		const i = nearest(); if (i < 0) return ''; if (pals.farm) return guest(i); const f = F(), P = f.plots[i], hit = pressed.has('f'), alt = pressed.has('r'), row = f.up.tr ? ' (트랙터로 한 줄)' : '', go = act => { if (hit) { pressed.delete('f'); begin(act, i); } };
 		if (!P.on) { // two presses, because it costs money
 			const pay = PLOT_PRICE[i], sure = armed === i && game.time < armT; if (hit) { pressed.delete('f'); if (S.cash < pay) toast(`밭을 여는 데 ${fmt(pay)}이 필요해요`); else if (sure) { S.cash -= pay; open(i); armed = -1; toast('🌱 새 밭이 생겼어요! 이제 갈 수 있어요'); ctx.tone(660, .12, 'sine', .1); ctx.tone(990, .25, 'sine', .1); save(); } else { armed = i; armT = game.time + 4; } }
 			return sure ? `<kbd>F</kbd> 밭 열기 ${fmt(pay)} · 한 번 더 누르면 사요` : `<kbd>F</kbd> 밭 열기 ${fmt(pay)}`;
@@ -208,6 +212,13 @@ export function createFarm(ctx) {
 		if (P.w < room(i) * .85) { go('water'); return `<kbd>F</kbd> 물 주기 · ${state} · ${time}${P.w > 0 ? ` · 물 ${span(P.w)} 남음` : ''}${more}`; }
 		return `${state} · ${time} · ${raining() ? '비가 물을 줘요' : `물 ${span(P.w)} 남음`}${more}`;
 	}
+	function guest(i) { // in a friend's field: no money, no seeds, but every other hand is welcome
+		const f = V(), P = f.plots[i], n = `${pals.visit.n}님의 밭`, hit = pressed.has('f'), go = act => { if (hit) { pressed.delete('f'); begin(act, i); } };
+		if (pals.busy(i)) { pressed.delete('f'); return `${n} · 잠깐만요…`; } if (!P.on) return `${n} · 아직 안 연 칸이에요`; if (P.s === 0) { go('till'); return `<kbd>F</kbd> 밭 갈아 주기 · ${n}`; } if (P.s === 1) return `${n} · 갈아 둔 칸이에요 · 씨는 주인이 골라서 뿌려요`;
+		const c = cropById(P.c), state = `${c.icon} ${c.name} ${Math.floor(P.g / c.min * 100)}%`; if (ripe(P)) { go('crop'); return `<kbd>F</kbd> 같이 수확하기 · ${c.icon} ${c.name} · 나는 덤으로 ${share(c)}개 · ${n}`; }
+		if (P.weed) { go('weed'); return `<kbd>F</kbd> 잡초 뽑아 주기 · ${state} · ${n}`; } if (P.w < room(i, f) * .85) { go('water'); return `<kbd>F</kbd> 물 주기 · ${state} · ${P.w > 0 ? `물 ${span(P.w)} 남음` : '목말라요'} · ${n}`; }
+		return `${state} · ${P.w > 0 ? `${span(left(i))} 뒤 수확` : '목말라요'} · ${n}`;
+	}
 	function open(i) { F().plots[i].on = true; draw(i); }
 
 	// ------------------------------------------------ the stall
@@ -220,8 +231,17 @@ export function createFarm(ctx) {
 			const on = f.seed === c.id, now = c.at.includes(s); ctx.item(list, c.col, `${c.icon} ${c.name}${now ? ' · 지금 제철' : ''}${on ? ' · 골랐어요' : ''}`, `${c.at.map(q => SEASONS[q].name).join('·')} · ${span(c.min / (now ? SEASON : 1))} 걸림 · 한 칸에 ${c.n}개, 모두 ${fmt(c.n * c.per)}`, null, true, () => { f.seed = c.id; toast(`${c.icon} 이제 ${c.name} 씨를 뿌려요`); if (kind === 'farmseed') ctx.closeShop(); else ctx.reopen(kind); }, `씨앗 ${fmt(c.seed)}`);
 		}
 	}
+	const stateOf = f => { const on = f.plots.filter(P => P.on), n = on.filter(ripe).length, dry = on.filter(P => young(P) && P.w <= 0).length, weedy = on.filter(P => young(P) && P.weed).length, up = on.filter(young).length; return [n && `다 자란 밭 ${n}칸`, dry && `목마른 밭 ${dry}칸`, weedy && `잡초 난 밭 ${weedy}칸`, up && `자라는 중 ${up}칸`].filter(Boolean).join(' · ') || '아직 심은 게 없어요'; };
+	const WHO = '🧑‍🌾 누구 밭에 갈까요?';
+	function who(list) {
+		const L = pals.list(), v = pals.visit, there = L.filter(q => q.r), away = L.filter(q => !q.r && q.v); ctx.title(WHO, '친구 밭에서는 밭 갈기, 물 주기, 잡초 뽑기, 수확을 도울 수 있어요. 수확물은 모두 주인 것이고, 도운 사람은 4분의 1만큼 덤으로 받아요.');
+		ctx.item(list, '#8fdc5a', `🏡 내 밭${v ? '' : ' · 지금 여기'}`, stateOf(F()), null, true, () => { ctx.closeShop(); pals.home('🌱 내 밭으로 돌아왔어요'); }, v ? '돌아가기' : '보는 중');
+		for (const q of there) { const f = pals.peekAt(q.u), on = v?.u === q.u; ctx.item(list, '#e0a83a', `🧑‍🌾 ${q.n}님의 밭${on ? ' · 지금 여기' : ''}`, f ? stateOf(f) : '밭을 살펴보는 중이에요', null, !on, () => { ctx.closeShop(); pals.go(q.u); }, on ? '보는 중' : '가기'); }
+		for (const q of away) ctx.item(list, '#7a8288', `${q.n}님`, `${q.v}서버에 있거나 아직 연결하는 중이에요 · 폰 > 친구에서 따라갈 수 있어요`, null, false, () => { }, '—');
+		if (!there.length) ctx.head(list, !ctx.net()?.on ? '온라인에 접속하면 친구 밭에 갈 수 있어요' : L.length ? '같은 서버에 있는 친구가 아직 없어요' : '폰 > 친구에서 친구를 추가하면 서로의 밭에 갈 수 있어요');
+	}
 	function page(kind, list) {
-		if (kind !== 'farmshop' && kind !== 'farmseed') return false; const f = F(), s = SEASONS[ctx.season()];
+		if (kind === 'farmwho') { who(list); return true; } if (kind !== 'farmshop' && kind !== 'farmseed') return false; const f = F(), s = SEASONS[ctx.season()];
 		if (kind === 'farmseed') { ctx.title('🌱 무엇을 심을까요?', `지금은 ${s.icon} ${s.name}이에요. 제철 작물은 40% 빨리 자라요. 씨앗 값은 뿌릴 때 한 칸씩 내요.`); seeds(list, kind); return true; }
 		const have = CROPS.filter(c => f.bag[c.id] > 0), total = have.reduce((a, c) => a + f.bag[c.id] * c.per, 0); ctx.title('🌱 푸른 농장 가게', `밭을 갈고 씨를 뿌린 뒤 물을 주세요. 게임을 꺼도 물이 남은 만큼 자라요. 지금은 ${s.icon} ${s.name}이에요.`);
 		const sell = L => { const v = L.reduce((a, c) => a + f.bag[c.id] * c.per, 0); for (const c of L) delete f.bag[c.id]; S.cash += v; f.sold += v; toast(`🧺 농작물 판매 · +${fmt(v)}`); ctx.tone(1320, .2, 'sine', .1); ctx.reopen('farmshop'); };
@@ -235,10 +255,10 @@ export function createFarm(ctx) {
 	}
 
 	// ------------------------------------------------ what one sees
-	const G = new THREE.Group(), cells = [], extra = new THREE.Group(); let tractor = null, tools = null, drops = null, spray = null; G.name = 'farm'; G.add(extra); scene.add(G);
+	const G = new THREE.Group(), cells = [], extra = new THREE.Group(); let tractor = null, spray = null, plank = null; G.name = 'farm'; G.add(extra); scene.add(G);
 	const mesh = (g, m) => { const o = new THREE.Mesh(g, m); o.receiveShadow = o.castShadow = true; return o; };
 	function draw(i) {
-		const P = F().plots[i], C = cells[i], q = at(i), s = stageOf(P), thirsty = s >= 0 && s < 4 && P.w <= 0, key = [P.on, P.s, P.c, s, P.weed, P.w > 0, thirsty].join(); if (C.key === key) return; C.key = key;
+		const P = V().plots[i], C = cells[i], q = at(i), s = stageOf(P), thirsty = s >= 0 && s < 4 && P.w <= 0, key = [P.on, P.s, P.c, s, P.weed, P.w > 0, thirsty].join(); if (C.key === key) return; C.key = key;
 		C.soil.geometry = earth(P.on ? P.s ? 2 : 1 : 0); C.soil.material = P.s === 2 && P.w > 0 ? material('wet', { color: 0x8c8078, roughness: .55 }) : material('soil', { roughness: 1 });
 		C.plant.visible = s >= 0; if (s >= 0) { C.plant.geometry = plants(P.c, s); C.plant.material = thirsty ? material('dry', { color: 0xd8b878 }) : material('leaf', { roughness: .7 }); }
 		C.weed.visible = !P.on || P.s === 0 || !!P.weed;
@@ -247,39 +267,72 @@ export function createFarm(ctx) {
 	}
 	function park() { if (tractor) { tractor.position.set(yard.x, Y, yard.z); tractor.rotation.y = .35; } }
 	function build() { // the things that were bought
-		extra.traverse(o => { if (o.isMesh && o !== spray) o.geometry.dispose(); }); extra.clear(); spray = null; const f = F(), w = X0 + COLS * PW + (COLS - 1) * GAP, long = w - X0 + 1, pts = [];
+		extra.traverse(o => { if (o.isMesh && o !== spray) o.geometry.dispose(); }); extra.clear(); spray = null; const f = V(), w = X0 + COLS * PW + (COLS - 1) * GAP, long = w - X0 + 1, pts = [];
 		for (let r = 0; r < (f.up.spr | 0); r++) { const z = at(r * COLS).z + PD / 2 + .35, k = kit(); k.add('blue', cyl(.035, .035, long, 8), 0, .06, 0, 0, 0, Math.PI / 2); for (let i = 0; i < COLS; i++) { const x = at(i).x - (X0 + w) / 2; k.add('metal', cyl(.02, .02, .7, 8), x, .38, 0).add('black', cyl(.05, .035, .09, 10), x, .76, 0); for (let n = 0; n < 26; n++) pts.push([x + (X0 + w) / 2, z, n / 26]); } const g = k.build(); g.position.set((X0 + w) / 2, Y, z); extra.add(g); }
 		if (pts.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pts.length * 3), 3)); spray = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xd8efff, size: .07, transparent: true, opacity: .7, depthWrite: false })); spray.frustumCulled = false; spray.userData.pts = pts; extra.add(spray); }
 		for (let r = 0; r < (f.up.gh | 0); r++) {
 			const z = at(r * COLS).z, x = (X0 + w) / 2, rad = PD / 2 + .15, k = kit(), n = 13; for (let i = 0; i < n; i++) k.add('metal', new THREE.TorusGeometry(rad, .03, 5, 20, Math.PI), -long / 2 + long * i / (n - 1), 0, 0, 0, Math.PI / 2); for (const a of [0, .8, -.8]) k.add('metal', cyl(.02, .02, long, 6), 0, Math.cos(a) * rad, Math.sin(a) * rad, 0, 0, Math.PI / 2);
 			const g = k.build(), film = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, long, 28, 1, true, 0, Math.PI).rotateZ(Math.PI / 2), M.film ||= new THREE.MeshStandardMaterial({ color: 0xeaf6f8, roughness: .25, transparent: true, opacity: .2, side: THREE.DoubleSide, depthWrite: false })); film.renderOrder = 2; g.add(film); g.position.set(x, Y, z); extra.add(g);
 		}
-		if (f.up.tr && !tractor) { tractor = tractorModel(); G.add(tractor); park(); } if (tractor) tractor.visible = !!f.up.tr;
+		if (f.up.tr && !tractor) { tractor = tractorModel(); G.add(tractor); park(); } if (tractor) tractor.visible = !!f.up.tr; name();
 		G.updateMatrixWorld(true);
 	}
-	function hold(p, w) { // the tool in the hands
-		if (!tools) {
+	const kits = new Map(); // who -> his tools: 'me', or somebody else in the field
+	function putAway(who) { const q = kits.get(who); if (q) { for (const k in q.tools) q.tools[k].visible = false; q.drops.visible = false; if (q.tractor) q.tractor.visible = false; } }
+	function hold(who, p, w) { // the tool in the hands
+		let q = kits.get(who); if (!q) {
 			const hoe = kit().add('wood', cyl(.018, .022, 1.35, 8), 0, .1, 0).add('metal', new THREE.BoxGeometry(.2, .02, .16), 0, -.56, .08).build(), can = kit().add('blue', cyl(.12, .13, .24, 16), 0, 0, 0).add('metal', cyl(.02, .025, .34, 8), 0, .04, .24, 1).add('metal', cyl(.05, .025, .05, 10), 0, .14, .39, 1).add('metal', new THREE.TorusGeometry(.1, .012, 6, 16, Math.PI), 0, .12, 0, 0, Math.PI / 2).build();
-			tools = { till: hoe, water: can }; for (const k in tools) scene.add(tools[k]); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(40 * 3), 3)); drops = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xc8e6ff, size: .035, transparent: true, opacity: .85, depthWrite: false })); drops.frustumCulled = false; scene.add(drops);
+			q = { tools: { till: hoe, water: can } }; for (const k in q.tools) scene.add(q.tools[k]); kits.set(who, q); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(40 * 3), 3)); q.drops = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xc8e6ff, size: .035, transparent: true, opacity: .85, depthWrite: false })); q.drops.frustumCulled = false; scene.add(q.drops);
 		}
-		const f = new V3(Math.sin(p.yaw), 0, Math.cos(p.yaw)), h = p.pos.clone().addScaledVector(f, .5); for (const k in tools) tools[k].visible = k === w.act; drops.visible = w.act === 'water';
+		const { tools, drops } = q, f = new V3(Math.sin(p.yaw), 0, Math.cos(p.yaw)), h = p.pos.clone().addScaledVector(f, .5); for (const k in tools) tools[k].visible = k === w.act; drops.visible = w.act === 'water';
 		if (w.act === 'till') { const a = Math.max(0, Math.sin(w.t * 8)); tools.till.position.copy(h); tools.till.position.y += .78 + a * .4; tools.till.rotation.set(-.5 - a * .9, p.yaw, 0, 'YXZ'); }
 		if (w.act === 'water') { const o = tools.water; o.position.copy(h); o.position.y += .95; o.rotation.set(.75, p.yaw + Math.sin(w.t * 3) * .4, 0, 'YXZ'); o.updateMatrixWorld(true); const s = new V3(0, .14, .4).applyMatrix4(o.matrixWorld), A = drops.geometry.attributes.position; for (let i = 0; i < 40; i++) { const t = (w.t * 2.2 + i / 40) % 1, a = o.rotation.y + Math.sin(i * 7.3) * .3, v = .55 + (i % 5) * .08; A.setXYZ(i, s.x + Math.sin(a) * v * t, Math.max(Y, s.y - t * t * 1.1), s.z + Math.cos(a) * v * t); } A.needsUpdate = true; }
 	}
+	// the others who are working in the field: their tools, and the tractor under them. m.fm is what net() gives in their game
+	function others(near) {
+		const here = new Set(), t = performance.now(); let riding = false;
+		if (near) for (const r of ctx.remotes()) {
+			const m = r.s?.fm; if (!Array.isArray(m) || r.hid || r.car || r.air || Math.hypot(r.pos.x - ctx.camera.position.x, r.pos.z - ctx.camera.position.z) > 90) continue; here.add(r.id);
+			const a = r.farm ||= {}; if (a.act !== m[0] || a.i !== m[1]) { a.act = m[0]; a.i = m[1]; a.t0 = t; } hold(r.id, r, { act: a.act, t: (t - a.t0) / 1000 });
+			const q = kits.get(r.id); if (a.act === 'tr') { if (!q.tractor) { q.tractor = tractorModel(); scene.add(q.tractor); } q.tractor.visible = true; q.tractor.position.set(r.pos.x + Math.sin(r.yaw) * .35, Y, r.pos.z + Math.cos(r.yaw) * .35); q.tractor.rotation.y = r.yaw; if (pals.farm && pals.visit.sid === r.id) riding = true; } else if (q.tractor) q.tractor.visible = false;
+		}
+		for (const [k, q] of kits) if (k !== 'me' && !here.has(k)) { putAway(k); kits.delete(k); for (const o of [...Object.values(q.tools), q.drops, q.tractor]) if (o) { scene.remove(o); o.traverse(m => m.geometry?.dispose()); } q.drops.material.dispose(); }
+		if (tractor && !work?.row) tractor.visible = !!V().up.tr && !riding;
+	}
+	const net = () => work ? [work.row ? 'tr' : work.act, work.i] : undefined;
+	// how somebody at work stands, for online.js: he bends down to sow, weed, pick and spread
+	function pose(r, m) { const a = Array.isArray(m.fm) ? m.fm[0] : null; r.bend = (r.bend || 0) + ((['sow', 'weed', 'crop', 'fert'].includes(a) ? 1 : 0) - (r.bend || 0)) * .15; if (a === 'tr') return { sit: true }; if (!a && r.bend < .02) return null; const t = (performance.now() - (r.farm?.t0 || 0)) / 1000; return { crouch: r.bend, pitch: a === 'till' ? -.35 + Math.sin(t * 8) * .35 : -.45, twoHand: a === 'till' }; }
+	function name() { // whose fields these are, on the board
+		const t = pals.farm ? `${pals.visit.n}님의 밭` : '내 밭'; if (!plank || plank.userData.t === t) return; plank.userData.t = t; const M = plank.material; M.map?.dispose(); M.map = M.emissiveMap = T.signTexture(t, '#d9c494', pals.farm ? '#a5401f' : '#2f5a2a', 512, 128); M.needsUpdate = true;
+	}
+	function setBoard() { // two posts, a plank under a little roof, an arrow and two pots of flowers
+		const y = groundY(board.x, board.z), k = kit(), box = (a, b, c) => new THREE.BoxGeometry(a, b, c), z = -.9; for (const s of [-1, 1]) { k.add('wood', cyl(.055, .065, 2.1, 10), s * 1.05, 1.05, z).add('dark', cyl(.17, .13, .26, 14), s * 1.42, .13, z + .1); for (let i = 0; i < 9; i++) { const a = i * 2.4, r = .03 + i * .012; k.add('green', cyl(.006, .008, .2, 5), s * 1.42 + Math.cos(a) * r, .33, z + .1 + Math.sin(a) * r).add('gloss:' + ['#f2c62e', '#e8609a', '#f4f4f4'][i % 3], new THREE.SphereGeometry(.032, 8, 6), s * 1.42 + Math.cos(a) * r * 1.5, .43 + (i % 3) * .03, z + .1 + Math.sin(a) * r * 1.5); } }
+		k.add('wood', box(2.3, .66, .05), 0, 1.5, z).add('wood', box(1.5, .28, .04), 0, .98, z + .01); for (const s of [-1, 1]) k.add('green', box(2.6, .035, .3), 0, 2.13, z + s * .12, s * .5);
+		const g = new THREE.Group(); g.add(k.build()); plank = mesh(new THREE.PlaneGeometry(2.1, .525), new THREE.MeshStandardMaterial({ roughness: .8, emissive: 0xffffff, emissiveIntensity: .03 })); plank.position.set(0, 1.5, z + .03); g.add(plank); const low = mesh(new THREE.PlaneGeometry(1.42, .222), new THREE.MeshStandardMaterial({ map: T.signTexture('친구 밭 가기', '#6d4a2c', '#f4f7d8', 512, 80), roughness: .8 })); low.position.set(0, .98, z + .035); g.add(low);
+		g.position.set(board.x, y, board.z); G.add(g); world.solids.push({ x0: board.x - 1.15, x1: board.x + 1.15, z0: board.z + z - .08, z1: board.z + z + .08, h: 2.1, kind: 'prop' });
+	}
+	const mid = { x: (L.x0 + L.x1) / 2, z: (L.z0 + L.z1) / 2 }, away = q => Math.hypot(q.x - mid.x, q.z - mid.z);
+	const pals = createFarmPals({
+		online: () => ctx.net?.(), pals: () => ctx.pals?.(), mine: () => { catchUp(); return F(); }, help, now, player: () => ctx.player(), toast, tone: ctx.tone, save, dist: away,
+		show: all => { if (pals.farm) catchUp(pals.farm); for (let i = 0; i < PLOTS; i++) draw(i); if (all) build(); }, menu: () => { if (ctx.shopOpen?.() && ctx.$('shopTitle').textContent === WHO) ctx.reopen('farmwho'); },
+	});
+	const met = new Map(); // a friend who is at the farm, too: say once in a while how to get into his field
+	function meet() { const p = ctx.player(); if (!p || p.dead || pals.visit || away(p.pos) > 32) return; for (const q of pals.list()) if (q.r && away(q.r.pos) < 32 && performance.now() - (met.get(q.u) ?? -1e9) > 9e5) { met.set(q.u, performance.now()); toast(`🧑‍🌾 ${q.n}님도 농장에 있어요 · 「친구 밭 가기」 팻말에서 서로의 밭에 갈 수 있어요`); return; } }
 	function setup() {
 		const y = groundY(shop.x, shop.z), g = new THREE.Group(), k = kit(), box = (a, b, c) => new THREE.BoxGeometry(a, b, c); // the stall: a counter under a striped roof, with crates in front
 		k.add('wood', box(4, 2.4, .08), 0, 1.2, -3.2).add('wood', box(.08, 2.4, 1.6), -1.96, 1.2, -2.4).add('wood', box(.08, 2.4, 1.6), 1.96, 1.2, -2.4).add('dark', box(4, .95, .4), 0, .48, -1.5); for (let i = 0; i < 8; i++) k.add(i % 2 ? 'white' : 'green', box(.56, .06, 2.8), -1.96 + i * .56, 2.55, -2.15, .3);
 		const heap = [['#7cc24a', .1], ['#d8372a', .07], ['#e07f1f', .13], ['#b98d55', .07], ['#f2c62e', .06]]; heap.forEach(([c, r], i) => { const x = -1.56 + i * .78; k.add('wood', box(.68, .24, .5), x, 1.06, -1.5); for (let n = 0; n < 12; n++) k.add('gloss:' + c, new THREE.SphereGeometry(r, 8, 6), x + ((n % 4) - 1.5) * .15, 1.2 + (n > 7 ? .06 : 0), -1.62 + Math.floor((n % 8) / 4) * .22); });
 		g.add(k.build()); const tx = T.signTexture('푸른 농장 가게', '#24502a', '#f4f7d8'), sg = new THREE.Mesh(new THREE.BoxGeometry(3.4, .66, .08), new THREE.MeshStandardMaterial({ map: tx, emissiveMap: tx, emissive: 0xffffff, emissiveIntensity: .35, roughness: .6 })); sg.position.set(0, 2.98, -.95); g.add(sg); g.position.set(shop.x, y, shop.z); G.add(g);
-		world.solids.push({ x0: shop.x - 2, x1: shop.x + 2, z0: shop.z - 3.25, z1: shop.z - 1.28, h: 2.6, kind: 'prop' }); buildGrid(); ctx.addMarker(new V3(shop.x, y, shop.z), 0x8fdc5a, 'farm');
+		world.solids.push({ x0: shop.x - 2, x1: shop.x + 2, z0: shop.z - 3.25, z1: shop.z - 1.28, h: 2.6, kind: 'prop' }); setBoard(); buildGrid(); ctx.addMarker(new V3(shop.x, y, shop.z), 0x8fdc5a, 'farm');
 		for (let i = 0; i < PLOTS; i++) { const q = at(i), C = { soil: mesh(earth(0), material('soil', { roughness: 1 })), plant: mesh(undefined, material('leaf', { roughness: .7 })), weed: mesh(weeds(), material('leaf')) }; C.soil.castShadow = false; for (const o of [C.soil, C.plant, C.weed]) { o.position.set(q.x, Y, q.z); G.add(o); } cells.push(C); }
 		catchUp(); for (let i = 0; i < PLOTS; i++) draw(i); build();
 	}
 	let tick = 0, told = null;
 	function live() { // every frame, wherever the player is
 		const c = ctx.camera.position, seen = !game.inside && Math.hypot((L.x0 + L.x1) / 2 - c.x, (L.z0 + L.z1) / 2 - c.z) < 190; if (seen && !G.visible) tick = 0; G.visible = seen;
+		pals.frame(); others(seen);
 		if (tick++ % 30 === 0) {
-			catchUp(); if (seen) for (let i = 0; i < PLOTS; i++) draw(i);
+			catchUp(); if (pals.farm) catchUp(pals.farm); meet(); if (seen) for (let i = 0; i < PLOTS; i++) draw(i);
 			const n = F().plots.filter(ripe).length; if (told != null && n > told && !work) toast(`🌱 푸른 농장에 다 자란 밭이 ${n}칸 있어요`); told = n;
 		}
 		if (spray && G.visible) { // half a minute on, half a minute off
@@ -289,7 +342,7 @@ export function createFarm(ctx) {
 	const line = () => { const f = F(), on = f.plots.filter(P => P.on), n = on.filter(ripe).length, dry = on.filter(P => P.s === 2 && !ripe(P) && P.w <= 0).length, up = on.filter(P => P.s === 2 && !ripe(P)).length; return n ? `다 자란 밭 ${n}칸 · 수확하러 가세요` : dry ? `목마른 밭 ${dry}칸` : up ? `자라는 중 ${up}칸` : '밭을 갈고 씨를 뿌려 돈 벌기'; };
 	setup();
 	return {
-		prompt, update, live, stop, shop: page, line, spot: shop, at, get work() { return work; }, begin, catchUp,
+		prompt, update, live, stop, shop: page, line, spot: shop, at, net, pose, pals, onEvent: pals.onEvent, board, get work() { return work; }, begin, catchUp,
 		// for the admin screen
 		dev: {
 			all() { for (const P of F().plots) P.on = true; this.show(); }, ripen() { for (const P of F().plots) if (P.s === 2) { P.g = cropById(P.c).min; P.weed = 0; } this.show(); }, wet() { F().plots.forEach((P, i) => { if (P.s === 2) P.w = room(i); }); this.show(); },
