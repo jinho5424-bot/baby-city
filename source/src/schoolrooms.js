@@ -21,20 +21,20 @@ export function schoolPlan(b, N) {
 	}
 	return out;
 }
-const nameOf = (t, spec, n, i) => t === 'class' ? spec.uni ? `${n}0${i + 1} 강의실` : `${spec.g}학년 ${i + 1}반` : (spec.uni ? UNI : NAMES)[t];
+const nameOf = (t, spec, n, i) => spec.names ? spec.names(i) : t === 'class' ? spec.uni ? `${n}0${i + 1} 강의실` : `${spec.g}학년 ${i + 1}반` : (spec.uni ? UNI : NAMES)[t];
 
 export function* schoolFloor(q) {
 	const { k, w, d, h, n, spec, wall, put, taken, solids, cx, sign, seat, stand } = q, z0 = -d / 2, zc = d / 2 - 2.5, GAP = 1.1, snap = v => Math.round((v - .95) / 1.9) * 1.9 + .95;
 	const hole = (x0, z0_, x1, z1, y) => solids.push({ x0: cx + x0, z0: z0_, x1: cx + x1, z1, h: y, kind: 'prop' }), busy = (x0, a, x1, b) => taken.push([x0, a, x1, b]);
-	const small = w < 18, c = small ? .95 : 2.85, sides = w < 11 ? [w > 9 ? -1 : 0] : [-1, 1]; let ix = 0;
-	busy(-w / 2, zc - .1, w / 2, d / 2); busy(-c, z0, c, d / 2);
+	const open = !!spec.open, small = w < 18, c = open ? -w / 2 : small ? .95 : 2.85, sides = open ? [1] : w < 11 ? [w > 9 ? -1 : 0] : [-1, 1]; let ix = 0; // open: no street door on this floor of an academy, so the rooms take the whole front
+	busy(-w / 2, zc - .1, w / 2, d / 2); if (!open) busy(-c, z0, c, d / 2);
 	const rooms = [], hang = [[-2, d / 2, PI, Math.max(4, w - 9), 3.4]]; if (!small) hang.push([c - .06, z0 + 2.6, -H, 4]);
-	for (const s of sides) { if (!s) continue; const L = w / 2 - c; let m = Math.max(1, Math.round(L / 8.2)); const cafe = s > 0 && spec.special?.[1] === 'cafe'; if (cafe) m = 1; let a = c; for (let i = 0; i < m; i++) { const b = i === m - 1 ? w / 2 : snap(c + L * (i + 1) / m); rooms.push({ s, a, b, x0: Math.min(s * a, s * b), x1: Math.max(s * a, s * b), t: spec.special ? spec.special[(s > 0 ? 1 : 0) + i * 2] || 'class' : 'class' }); a = b; } }
+	for (const s of sides) { if (!s) continue; const L = w / 2 - c; let m = Math.max(1, Math.round(L / 8.2)); const cafe = s > 0 && spec.special?.[1] === 'cafe'; if (cafe) m = 1; let a = c; for (let i = 0; i < m; i++) { const b = i === m - 1 ? w / 2 : snap(c + L * (i + 1) / m), rt = spec.special ? spec.special[(s > 0 ? 1 : 0) + i * 2] || 'class' : 'class'; rooms.push({ s, a, b, x0: Math.min(s * a, s * b), x1: Math.max(s * a, s * b), t: spec.names && rt !== 'class' && b - a < 5 && rt !== 'computer' && rt !== 'piano' ? 'class' : rt }); a = b; } }
 	for (const r of rooms) {
 		yield;
 		const { s, x0, x1 } = r, W = x1 - x0, door = s > 0 ? x0 + 1.15 : x1 - 1.15, name = nameOf(r.t, spec, n, ix++), i0 = x0 + .08, i1 = x1 - .08;
 		// the wall towards the hall or the next room, and the one along the corridor: a door, windows above the desks
-		wall(s * r.a, z0, s * r.a, zc); const p = (a, b) => { if (b - a < .15) return; wall(a, zc, b, zc, 0, 1.02); wall(a, zc, b, zc, 2.12); const m = Math.max(1, Math.round((b - a) / 1.4)); k.add('glass', slab(b - a, 1.1, .012), (a + b) / 2, 1.57, zc); for (let i = 0; i <= m; i++) k.add('white', box(.06, 1.12, .1, .006), a + (b - a) * i / m, 1.57, zc); k.add('white', box(b - a, .05, .18, .006), (a + b) / 2, 1.03, zc).add('white', box(b - a, .05, .14, .006), (a + b) / 2, 2.11, zc); solids.push({ x0: cx + a, x1: cx + b, z0: zc - .06, z1: zc + .06, h: 9, kind: 'building' }); };
+		if (s * r.a > -w / 2 + .1) wall(s * r.a, z0, s * r.a, zc); const p = (a, b) => { if (b - a < .15) return; wall(a, zc, b, zc, 0, 1.02); wall(a, zc, b, zc, 2.12); const m = Math.max(1, Math.round((b - a) / 1.4)); k.add('glass', slab(b - a, 1.1, .012), (a + b) / 2, 1.57, zc); for (let i = 0; i <= m; i++) k.add('white', box(.06, 1.12, .1, .006), a + (b - a) * i / m, 1.57, zc); k.add('white', box(b - a, .05, .18, .006), (a + b) / 2, 1.03, zc).add('white', box(b - a, .05, .14, .006), (a + b) / 2, 2.11, zc); solids.push({ x0: cx + a, x1: cx + b, z0: zc - .06, z1: zc + .06, h: 9, kind: 'building' }); };
 		p(x0, door - GAP / 2); p(door + GAP / 2, x1); wall(door - GAP / 2, zc, door + GAP / 2, zc, 2.15);
 		for (const e of [-1, 1]) k.add('wood', box(.07, 2.15, .2, .006), door + e * GAP / 2, 1.07, zc); k.add('wood', box(GAP, .07, .2, .006), door, 2.15, zc).add('wood', box(1.05, 2.06, .04, .006), door + s * GAP, 1.05, zc - .1).add('glass', slab(.5, .6, .05), door + s * GAP, 1.6, zc - .1).add('dark', slab(GAP, .012, .09), door, .006, zc); // a sliding door, open
 		sign(name, door, 2.42, zc + .075, .95, '#f4f1e6', '#23402f', 0); busy(door - .75, zc - 1.2, door + .75, zc); busy(door + s * GAP - .6, zc - .25, door + s * GAP + .6, zc); q.doors.push(door);
@@ -47,6 +47,9 @@ export function* schoolFloor(q) {
 			for (let z = z0 + .6, i = 0; z + .5 < zc - .3; z += .95, i++) put('cabinet', back + s * .03, z, s > 0 ? 3 : 1);
 			k.add('dark', box(.03, .5, .8, .004), s * r.b - s * .06, 2.2, mz).add('gloss:#f1ead2', slab(.01, .42, .72), s * r.b - s * .08, 2.2, mz);
 		} else if (r.t === 'teachers') { for (let x = i0 + 1.9; x + 1.1 < i1; x += 2.5) for (let z = z0 + 1.1; z + .9 < zc - 1.3; z += 2) { put('steeldesk', x, z, 0); } put('copier', s * (r.b - .55), z0 + .6, 0); put('cooler', s * (r.b - .5), zc - .5, 2); stand(s * (r.a + 1), mz, s * H, true); stand(s * (r.b - 1), mz + 1, 2, true); }
+		else if (r.t === 'art') { blackboard(); for (let x = r.a + 3, i = 0; x + .7 < r.b - .3; x += 1.7) for (let z = z0 + 1; z + .7 < zc - 1; z += 1.6, i++) { put('easel', s * x, z, face, i); seat3(s * x + s * .75, z, yaw); } }
+		else if (r.t === 'piano') { for (let x = r.a + 1.5; x + 1 < r.b; x += 2.3) { put('piano', s * x, z0 + .75, 0); if (depth > 5.6) put('piano', s * x, z0 + 3.2, 0); } stand(s * (r.a + .7), mz + 1, 0, true); }
+		else if (r.t === 'dance') { const l = Math.floor((W - .6) / 2.4); for (let i = 0; i < l; i++) k.add('metal', box(2.3, 1.95, .03, .004), (x0 + x1) / 2 + (i - (l - 1) / 2) * 2.4, 1.05, zc - .1); for (let i = 0; i < 6; i++) { const x = s * (r.a + 1.4 + i % 3 * (W - 2.8) / 2), z = z0 + 1.4 + (i / 3 | 0) * 1.6; stand(x, z, 0, i === 1); } }
 		else if (r.t === 'health') { for (let z = z0 + 1.3; z + 1 < zc - 1; z += 2) put('hospitalbed', s * r.b - s * 1.2, z, s > 0 ? 3 : 1); put('medshelf', s * (r.a + 1.1), z0 + .3, 0); put('waitrow', s * (r.a + .45), mz, s > 0 ? 1 : 3); stand(s * (r.a + 1.8), z0 + 1.4, 0, true); }
 		else if (r.t === 'science') { blackboard(); for (let x = r.a + 3.2; x + .9 < r.b - .5; x += 2.3) for (let z = z0 + 1.5; z + 1 < zc - 1.2; z += 2.3) { put('labtable', s * x, z, 1); seat3(s * x + s * .85, z, yaw); } }
 		else if (r.t === 'music') { blackboard(); put('piano', s * (r.a + 2.9), z0 + .75, 0); for (let x = r.a + 3.6; x + 1 < r.b; x += 1.5) for (let z = z0 + 2.8; z + 1 < zc - 1; z += 2.4) put('pew', s * x, z, face === 1 ? 3 : 1); }
