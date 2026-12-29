@@ -177,7 +177,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.31.0 「점프하는 삼족오」';
+const GAME_VERSION = 'v4.31.1 「살짝 손질」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -4025,6 +4025,7 @@ function becomeSuper() {
 	MD.WEAPONS.forEach((w, i) => { if (w.dev) { S.weapons[i] = true; S.ammo[i] = { mag: w.cap, res: w.reserve }; } });
 	save(); return '🛠 개발자 전용 무기·옷·차가 켜졌어요! 관리자 화면에서 쓸 수 있어요';
 }
+function plainAgain() { if (!online.plain || !S.admin || superDev()) return; admin.close(); S.admin = S.superDev = false; save(); updateAdminBadge(); }
 function updateAdminBadge() { fitting?.refresh(); $('adminBadge').hidden = $('admBtn').hidden = $('adminOpen').hidden = !S.admin; stripDev(); if (player && !S.weapons[player.weapon]) selectWeapon(0); }
 $('adminOpen').onclick = () => { closePause(); admin.open(); };
 $('codeGo').onclick = async () => {
@@ -4033,7 +4034,7 @@ $('codeGo').onclick = async () => {
 	if (!f) {
 		go.disabled = true; $('codeMsg').textContent = '확인 중…';
 		const k = await whichCode(text).catch(e => console.warn(e)); go.disabled = false;
-		msg = k === 'dev' ? becomeAdmin() : k === 'super' ? becomeSuper() : k === 'link' ? '연결에 문제가 없어요' : '';
+		msg = k === 'dev' ? online.plain && !superDev() ? '' : becomeAdmin() : k === 'super' ? becomeSuper() : k === 'link' ? '연결에 문제가 없어요' : '';
 	}
 	$('codeMsg').textContent = msg || '잘못된 코드예요'; $('codeIn').value = ''; $('codeIn').blur();
 	if (msg) { toast(msg); updateAdminBadge(); }
@@ -4405,7 +4406,7 @@ function devOverlay() {
 	}
 }
 const admin = createAdmin({
-	riders: () => riders, devCar, rescue: () => rescue, boss: () => trips?.boss, seasons: () => seasons, fireworks: () => { if (yearly) yearly.party = 60; },
+	riders: () => riders, devCar, rescue: () => rescue, boss: () => trips?.boss, rank: () => rank, seasons: () => seasons, fireworks: () => { if (yearly) yearly.party = 60; },
 	get shared() { return shared; }, setClock, holdWeather,
 	S, $, game, toast, save, fmt, AR, cars, npcs, CURB, WX, HOUSES, GARAGES, CRIMES, GIG_TYPES, TUNE: TU.TUNE, PAINTS, ATTS, SKILLS, WEAPONS: MD.WEAPONS, VEHICLES: MD.VEHICLES, KIT: MD.KIT, Car,
 	get craft() { return craft; }, get living() { return living; }, get life() { return life; }, get biz() { return biz; }, get modes() { return modes; }, get online() { return online; },
@@ -5687,7 +5688,7 @@ const online = createOnline({
 	onWorld: m => shared.receive(m), onRank: (u, m) => rank.onRank(u, m), onPlayerKill: (loot, from) => { rank.add('pvp'); if (loot) { S.cash += loot; toast(`💰 ${from}님에게서 ${fmt(loot)}을 빼앗았습니다`); sfxTone(1320, .12, 'sine', .08); } save(); },
 	onStatus: () => { shared?.onStatus(online.status); showTimeRows(); updateOnlineUI(); fire_('status', online.status); },
 	isAdmin: () => !!S.admin,
-	onBlocked: () => drawBlocked(), onCrowd: () => { drawServers(); pals?.look(); }, onMail: (u, m) => pals?.receive(u, m), muted: u => pals?.muted(u), version: GAME_VERSION.split(' ')[0],
+	isTop: () => superDev(), onBlocked: () => { plainAgain(); drawBlocked(); }, onCrowd: () => { drawServers(); pals?.look(); }, onMail: (u, m) => pals?.receive(u, m), muted: u => pals?.muted(u), version: GAME_VERSION.split(' ')[0],
 	onNetError: text => { chatLine('🌐 네트워크 오류 · ' + text); toast('⚠️ 네트워크 오류'); },
 	showName: r => { const s = modes.tag(r) || netplay.tagStyle(r); names.show(r.id, { text: s.text, color: s.color, x: r.pos.x, y: r.pos.y + r.tagY, z: r.pos.z, range: r.air ? 600 : 260 }); },
 	onEvent: m => airEvent(m) || pool.onEvent(m) || bombs.onEvent(m) || dev.onEvent(m) || devCar.onEvent(m) || astra.onEvent(m) || trips?.cannon.onEvent(m) || crewJob.onEvent(m) || trips?.crew.onEvent(m) || netplay.onEvent(m) || modes.onEvent(m), onGame: (g, m) => g === 'boss' ? trips?.boss.onNet(m) : modes.onGame(g, m),
@@ -5888,7 +5889,7 @@ $('netErrForm').onsubmit = async e => {
 addEventListener('keydown', e => { if (blockedNow) e.stopImmediatePropagation(); }, true);
 setInterval(() => { if (blockedNow) recheckBan(); }, 60e3);
 setInterval(() => { if (!blockedNow) recheckBan(); }, 5 * 60e3);
-door.ready.then(() => { applyOrient(); drawBlocked(); recheckBan(); });
+door.ready.then(() => { applyOrient(); plainAgain(); drawBlocked(); recheckBan(); });
 onlineBus.status.push(st => {
 	if (onlineWant && (st === 'lost' || st === 'fail')) { clearTimeout(onlineRetry); onlineRetry = setTimeout(() => { if (onlineWant && !online.on && !online.blocked && online.status !== 'connecting') goOnline(); }, 5000); }
 });
