@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { carTop } from './shapes.js';
 import * as MD from './models.js';
+import * as DOORS from './cardoors.js';
 
 // seats per vehicle, the driver's included. rows: how far each row of seats is behind the driver, how many fit and how much lower they sit; bed: people in the back of a truck
 const ROWS = {
@@ -44,7 +45,7 @@ export function createCarpool(ctx) {
 	// ---- the driver's side
 	function taken() {
 		const s = new Set([0]); for (const r of aboard(ctx.online().id)) { s.add(r.s.rd[1]); grants.delete(r.id); }
-		for (const [id, g] of grants) if (now() - g.t > 3000) grants.delete(id); else s.add(g.seat);
+		for (const [id, g] of grants) if (now() - g.t > 13000) grants.delete(id); else s.add(g.seat);
 		return s;
 	}
 	function asked(m) {
@@ -54,15 +55,18 @@ export function createCarpool(ctx) {
 		const s = taken(), all = seatsOf(c.type, c), free = all.findIndex((q, i) => !s.has(i) && !(c.gigPax && i === 2));
 		if (free < 0) return no('full');
 		grants.set(m.i, { seat: free, t: now() }); o.emit({ t: 'cpok', to: m.i, s: free });
-		toast(`🚗 ${m.n}님이 ${all[free].name}에 탔습니다 (${s.size + 1}/${all.length}명)`);
+		toast(`🚗 ${m.n}님이 ${all[free].name}에 탑니다 (${s.size + 1}/${all.length}명)`);
 	}
 	// the driver was thrown out: 'boom' = the car blew up, 'fall' = the bike went over
 	function spill(how) { if (ctx.online().on && (aboard(ctx.online().id).length || grants.size)) ctx.online().emit({ t: 'cpev', k: how }); }
 
 	// ---- the passenger's side
-	function board(host, seat) {
-		const r = remote(host), p = ctx.player(); if (!r?.car || p.dead || p.car || busy() || !seatsOf(r.s?.c?.t, r.car)[seat]) return;
-		if (r.pos.distanceTo(p.pos) > 14) return;
+	function board(host, seat, on = false) {
+		const r = remote(host), p = ctx.player(), q = r?.car && seatsOf(r.s?.c?.t, r.car)[seat], no = () => ctx.online().emit({ t: 'cpx', to: host }); if (!q || p.dead || p.car || busy() || r.pos.distanceTo(p.pos) > 14) return no();
+		if (!q.open && !on && !ctx.boarding.busy) { // first to the door of that seat
+			const cab = r.car, key = r.carKey, u = cab.obj.userData, still = () => remote(host)?.car === cab && remote(host).carKey === key;
+			if (ctx.boarding.enter(cab, { seat: q.at, near: () => ctx.online().emit({ t: 'cpdr', h: host, s: seat }), off: () => { no(); toast('같이 타기를 그만뒀어요'); }, done: () => still() ? board(host, seat, true) : no() })) return;
+		}
 		ctx.boarding.cancel(); ride = { host, seat, cab: r.car, key: r.carKey, last: r.pos.clone() };
 		p.pos.copy(r.pos); p.vel.set(0, 0, 0); p.camPitch = -.12; ctx.snap(true); ctx.tone(220);
 		toast(`🚗 ${r.name}님의 ${r.car.V.name} · ${seatsOf(r.s.c.t, r.car)[seat].name}에 탔습니다`);
@@ -73,10 +77,12 @@ export function createCarpool(ctx) {
 		ride = null; p.model.visible = true; p.model.rotation.set(0, cab.a, 0); p.yaw = p.camYaw = cab.a; ctx.put(cab, at[0] > .05 ? 1 : -1, at[2]); ctx.snap(false);
 	}
 	function jump() {
-		const { cab } = ride, sp = cab.vf || 0, a = cab.a; leave(); if (Math.abs(sp) < 6) return;
+		const { cab, host, seat } = ride, sp = cab.vf || 0, a = cab.a; if (Math.abs(sp) < 6) { ctx.online().emit({ t: 'cpdr', h: host, s: seat }); flap(host, seat); } leave(); if (Math.abs(sp) < 6) return;
 		const p = ctx.player(); p.vel.set(Math.sin(a) * sp * .6, 2, Math.cos(a) * sp * .6); p.onGround = false;
 		MO.bodyHit(p, null, new THREE.Vector3(Math.sin(a) * sp, 0, Math.cos(a) * sp), Math.min(12, Math.abs(sp) * .6)); ctx.knock(2.4); ctx.hurt(Math.min(60, (Math.abs(sp) - 6) * 2));
 	}
+	// a door opens and shuts by itself for whoever gets in or out there
+	function flap(host, seat) { const cab = cabOf(host), q = cab && seatsOf(typeOf(host, cab), cab)[seat]; if (q && !q.open && !cab.V.bike) DOORS.swing(cab.obj.userData, DOORS.doorOf(cab.obj.userData, q.at)); }
 	// is the seat still there?
 	function check() {
 		if (!ride) return false; const p = ctx.player(), r = remote(ride.host);
@@ -126,8 +132,9 @@ export function createCarpool(ctx) {
 			let best = null, bd = 3.2; for (const r of o.remotes()) if (r.car && !r.s?.d && Math.abs(r.pos.y - p.pos.y) < 2) { const d = Math.hypot(r.pos.x - p.pos.x, r.pos.z - p.pos.z) - r.car.V.W / 2; if (d < bd) { bd = d; best = r; } }
 			if (!best) return ''; const n = seatCount(best.s.c.t), in_ = aboard(best.id).length + 1, who = `${esc(best.name)}님의 ${best.car.V.name} (${in_}/${n}명)`;
 			if (n < 2) return ''; if (in_ >= n) return `${who} · 자리가 없어요`; if (Math.abs(best.s.c.vf || 0) > 4) return `${who} · 멈추면 탈 수 있어요`;
+			if (pressed.has('f') && ctx.boarding.busy) { pressed.delete('f'); ctx.boarding.cancel(); return ''; }
 			if (pressed.has('f') && !ask) { pressed.delete('f'); ask = { host: best.id, t: now() }; o.emit({ t: 'cpin', to: best.id }); }
-			return ask ? `${who} · 타는 중…` : `<kbd>F</kbd> 같이 타기 · ${who}`;
+			return ask || ctx.boarding.busy ? `${who} · 타는 중…` : `<kbd>F</kbd> 같이 타기 · ${who}`;
 		},
 		onEvent(m) {
 			const mine = m.to === ctx.online().id;
@@ -137,6 +144,8 @@ export function createCarpool(ctx) {
 				if (m.t === 'cpok') board(m.i, m.s | 0); else toast({ fast: '차가 멈추면 탈 수 있어요', full: '자리가 없어요' }[m.why] || '지금은 탈 수 없어요');
 				return true;
 			}
+			if (m.t === 'cpx') { if (mine) grants.delete(m.i); return true; }
+			if (m.t === 'cpdr') { flap(m.h, m.s | 0); return true; }
 			if (m.t !== 'cpev') return false;
 			if (ride?.host === m.i) {
 				const p = ctx.player(), a = ride.cab.a, sp = ride.cab.vf || 0, boom = m.k === 'boom'; leave();

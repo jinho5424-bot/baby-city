@@ -220,7 +220,7 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute, 
 	}
 	function drive(k, dt) {
 		const ai = k.ap, wp = S.waypoint;
-		const there = !wp && ai.wpx != null && (ai.fin || ai.path[ai.at].left < 60); if (there) ai.fin = true; // the map clears the pin shortly before the finish: carry on to the end
+		const there = !wp && ai.wpx != null && (ai.fin || ai.path[ai.at].left < 60 || Math.hypot(ai.wpx - k.pos.x, ai.wpz - k.pos.z) < 80); if (there) ai.fin = true; // the map clears the pin shortly before the finish: carry on to the end
 		if (!ai.path || !there && (ai.wpx !== wp?.x || ai.wpz !== wp?.z)) plan(k, ai);
 		// stuck: back out, then look for a new way
 		if (ai.back > 0) {
