@@ -12,7 +12,7 @@ const ROWS = [
 	['j', '스토리 미션', ALL], ['l', '리더보드', ALL], ['k', '온라인 창', ALL], ['p', '포토 모드', ALL], ['z', '슬로우 모션 (오프라인)', NOSUIT], ['`', '관리자 화면', ALL],
 	[' ', '점프', ['foot']], ['r', '장전 · 다른 행동', ['foot']], ['e', '다음 무기', ['foot']], ['q', '이전 무기', ['foot']], ['g', '리모컨 폭탄 터뜨리기', ['foot', 'drive']],
 	['tab', '무기 바꾸기', ['foot', 'drive']], ['x', '그만하기 · 취소', ['foot']], ['u', '슈트 입기 · 벗기', ['foot', 'suit']],
-	[' ', '핸드브레이크 · 날기 (나는 차)', ['drive']], ['e', '기어 올리기', ['drive']], ['q', '기어 내리기', ['drive']], ['h', '경적', ['drive']], ['b', '전조등', ['drive']], ['y', '라디오', ['drive']],
+	[' ', '핸드브레이크 · 점프와 상승 (나는 차)', ['drive']], ['e', '기어 올리기', ['drive']], ['q', '기어 내리기', ['drive']], ['h', '경적', ['drive']], ['b', '전조등', ['drive']], ['y', '라디오', ['drive']],
 	['c', '윌리 (이륜차) · 공중제비 (나는 차)', ['drive']], ['x', '하강 · 사이드 브레이크 (나는 차)', ['drive']], ['i', '날기 켜고 끄기 (나는 차)', ['drive']], ['o', '벽에 붙기 켜고 끄기 (나는 차)', ['drive']], ['r', '주유 · 정비소', ['drive']],
 	[' ', '상승', ['fly']], ['c', '하강', ['fly']], ['x', '미사일 · 로켓 · 폭탄', ['fly']], ['b', '융단폭격', ['fly']], ['g', '플레어', ['fly']],
 	[' ', '날기 · 상승', ['suit']], ['c', '하강', ['suit']],
@@ -89,7 +89,7 @@ export const keymap = {
 	say(text, m = mode()) {
 		if (!S.keys || !text) return text;
 		return String(text).replace(/W·A·S·D/g, () => this.word('WASD', m)).replace(/(?<![\w.$'"-])(WASD|SPACE|SHIFT|Shift|TAB|ENTER|[A-Z]\/[A-Z]|[A-Z])(?= ?키|를|을|로|으로| 를| 을| 로| 는| 은)/g, t => this.word(t, m))
-			.replace(/((?:^|[·:,(>] ?))(WASD|SPACE|SHIFT|Shift|TAB|[A-Z]\/[A-Z]|[A-Z]·[A-Z]|[A-Z])(?= [가-힣])/g, (_, a, t) => a + t.split('·').map(q => this.word(q, m)).join('·'));
+			.replace(/((?:^|[·:,(>] ?))(WASD|SPACE|SHIFT|Shift|TAB|[A-Z]\/[A-Z]|[A-Z]·[A-Z]|[A-Z])(?=:? [가-힣])/g, (_, a, t) => a + t.split('·').map(q => this.word(q, m)).join('·'));
 	},
 };
 
