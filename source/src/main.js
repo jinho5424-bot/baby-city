@@ -103,6 +103,7 @@ import { createPipes } from './pipes.js';
 import * as TU from './tuning.js';
 import * as CL from './carlooks.js';
 import { patchSky, updateSky as updateSkyFx, moonPhase } from './skyfx.js';
+import { account } from './account.js';
 import { initOffline, assetUrl } from './offline.js';
 import { fastAO, finalGrade, createFpsMeter, soundBloom } from './post.js';
 import { createImpact } from './impact.js';
@@ -172,16 +173,16 @@ function load() {
 function superDev() { return !!(S.admin && S.superDev); }
 function isGod() { return !!(superDev() && S.god); }
 function stripDev() { MD.WEAPONS.forEach((w, i) => { if (w.dev && !superDev()) S.weapons[i] = false; }); if (!superDev()) { S.devJet = S.god = S.endless = false; if (S.devSuit !== SUIT_BUY && !(S.devSuit === SUIT_ADM && S.admin)) S.devSuit = null; } }
-function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...purse.save(), health: Math.max(30, S.health) })); } catch { } }
+function save() { if (account.frozen) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...purse.save(), health: Math.max(30, S.health) })); } catch { } }
 load();
 const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen > 돈
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.33.1 「조용한 정비」';
+const GAME_VERSION = 'v4.34.0 「이메일 로그인」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
-initOffline(door.ready);
+initOffline(account.ready);
 // home-screen web apps (iOS) keep serving a cached copy: check the live version on launch and whenever the app comes back
 function checkUpdate() {
 	if (!/^https?:/.test(location.protocol)) return;
@@ -445,7 +446,7 @@ addEventListener('resize', () => fitView());
 let touchRot = 0;
 function applyOrient() {
 	if (!isTouch) return;
-	const devPortrait = innerHeight > innerWidth, want = isMobile && door.open ? S.orient || 'landscape' : 'auto'; // the password is typed upright; never turn a laptop's picture sideways
+	const devPortrait = innerHeight > innerWidth, want = isMobile && door.open && account.open ? S.orient || 'landscape' : 'auto'; // the password is typed upright; never turn a laptop's picture sideways
 	const rot = want === 'landscape' && devPortrait ? 90 : want === 'portrait' && !devPortrait ? -90 : 0;
 	if (rot === touchRot && document.body.dataset.o === want) return;
 	touchRot = rot; document.body.dataset.o = want;
@@ -4539,7 +4540,7 @@ function fitFind() { // keeps box and answers clear of the on-screen keyboard, a
 	el.addEventListener('click', open);
 }
 let wiped = false; // the save was deleted: don't write it again on the way out
-$('resetSave').onclick = () => { if (confirm('저장 데이터를 지우고 처음부터 시작할까요?')) { wiped = true; localStorage.removeItem(SAVE_KEY); location.reload(); } };
+$('resetSave').onclick = () => { if (confirm('저장 데이터를 지우고 처음부터 시작할까요?')) { wiped = true; localStorage.removeItem(SAVE_KEY); account.sync().finally(() => location.reload()); } };
 
 // ================================================================ tutorial
 const steps = [
@@ -5907,6 +5908,7 @@ addEventListener('keydown', e => { if (blockedNow) e.stopImmediatePropagation();
 setInterval(() => { if (blockedNow) recheckBan(); }, 60e3);
 setInterval(() => { if (!blockedNow) recheckBan(); }, 5 * 60e3);
 door.ready.then(() => { applyOrient(); plainAgain(); drawBlocked(); recheckBan(); });
+account.ready.then(applyOrient);
 onlineBus.status.push(st => {
 	if (onlineWant && (st === 'lost' || st === 'fail')) { clearTimeout(onlineRetry); onlineRetry = setTimeout(() => { if (onlineWant && !online.on && !online.blocked && online.status !== 'connecting') goOnline(); }, 5000); }
 });
@@ -5923,6 +5925,7 @@ $('modeSel').onchange = () => {
 };
 addEventListener('pagehide', () => { if (game.started && !wiped) save(); if (online.on) online.leave(true); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && game.started && !wiped) save(); }); // phones often close a page without another word
+account.start({ save: () => { if (game.started && !wiped) save(); }, stop: () => { uiOpen = 'moved'; keys.clear(); onlineWant = false; clearTimeout(onlineRetry); online.leave(); }, toast }); // after the two savers above
 updateOnlineUI();
 // public hooks for other in-game systems (phone messages / bank): window.eungaeOnline
 window.eungaeOnline = {
