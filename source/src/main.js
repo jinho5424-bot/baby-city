@@ -178,7 +178,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.33.1 「조용한 정비」';
+const GAME_VERSION = 'v4.33.2 「관리자 프리패스」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -4023,7 +4023,7 @@ function becomeSuper() {
 	save(); return '🛠 개발자 전용 무기·옷·차가 켜졌어요! 관리자 화면에서 쓸 수 있어요';
 }
 function plainAgain() { if (!online.plain || !S.admin || superDev()) return; admin.close(); S.admin = S.superDev = false; save(); updateAdminBadge(); }
-function updateAdminBadge() { fitting?.refresh(); $('adminBadge').hidden = $('admBtn').hidden = $('adminOpen').hidden = !S.admin; stripDev(); if (player && !S.weapons[player.weapon]) selectWeapon(0); }
+function updateAdminBadge() { door.keep(superDev() ? 'super' : S.admin ? 'dev' : null); fitting?.refresh(); $('adminBadge').hidden = $('admBtn').hidden = $('adminOpen').hidden = !S.admin; stripDev(); if (player && !S.weapons[player.weapon]) selectWeapon(0); }
 $('adminOpen').onclick = () => { closePause(); admin.open(); };
 $('codeGo').onclick = async () => {
 	const go = $('codeGo'), text = $('codeIn').value; if (go.disabled || !text.trim()) return;
@@ -5906,7 +5906,7 @@ $('netErrForm').onsubmit = async e => {
 addEventListener('keydown', e => { if (blockedNow) e.stopImmediatePropagation(); }, true);
 setInterval(() => { if (blockedNow) recheckBan(); }, 60e3);
 setInterval(() => { if (!blockedNow) recheckBan(); }, 5 * 60e3);
-door.ready.then(() => { applyOrient(); plainAgain(); drawBlocked(); recheckBan(); });
+door.ready.then(() => { applyOrient(); if (door.code === 'super') becomeSuper(); else if (door.code === 'dev') becomeAdmin(); updateAdminBadge(); plainAgain(); drawBlocked(); recheckBan(); });
 onlineBus.status.push(st => {
 	if (onlineWant && (st === 'lost' || st === 'fail')) { clearTimeout(onlineRetry); onlineRetry = setTimeout(() => { if (onlineWant && !online.on && !online.blocked && online.status !== 'connecting') goOnline(); }, 5000); }
 });

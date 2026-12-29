@@ -12,4 +12,4 @@ if (!password) { console.error('no password given'); process.exit(1); }
 const salt = toHex(crypto.getRandomValues(new Uint8Array(16))), rounds = 600000;
 const world = toHex(await sha(await passwordKey(password, salt, rounds)));
 fs.writeFileSync(new URL('../src/door.json', import.meta.url), JSON.stringify({ salt, rounds, world }) + '\n');
-console.log('ok: src/door.json');
+console.log('ok: src/door.json. Now run set-codes, or the codes no longer open the game without the password');
