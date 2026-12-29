@@ -16,12 +16,13 @@ function rise(c, gy, ground, v) {
 }
 // one frame. gy: the ground under the car, ground(x, z), pull: how fast it settles on it. Returns { hit, t, m, h } in the frame it lands, else null
 export function step(c, dt, gy, ground, pull) {
-	const q = c.lift ||= { vy: 0, t: 0, x: 0, z: 0, top: 0, last: 0 }, v = c.vel.length(), slope = v > 2 ? rise(c, gy, ground, v) : 0, climb = slope * v;
-	if (Math.abs(c.pos.y - gy) > 60 || dt <= 0) { c.pos.y = gy; q.vy = q.t = 0; c.aloft = false; return null; } // set down somewhere else
+	const q = c.lift ||= { vy: 0, t: 0, x: 0, z: 0, top: 0, px: NaN, pz: NaN }, v = c.vel.length(), slope = v > 2 ? rise(c, gy, ground, v) : 0, climb = slope * v;
+	const far = !(Math.hypot(c.pos.x - q.px, c.pos.z - q.pz) < v * dt * 2 + 12); q.px = c.pos.x; q.pz = c.pos.z; // it did not drive here. The height says nothing: below a cliff there may be a hundred metres of air
+	if (far || gy - c.pos.y > 60 || dt <= 0) { c.pos.y = gy; q.vy = q.t = 0; c.aloft = false; return null; } // set down somewhere else
 	q.vy -= G * dt; let y = c.pos.y + q.vy * dt, land = null;
 	if (y <= gy + .004) {
 		const hit = climb - q.vy; if (c.aloft) land = { hit: Math.max(0, hit), t: q.t, m: Math.hypot(c.pos.x - q.x, c.pos.z - q.z), h: q.top - gy };
-		y = c.aloft || gy < c.pos.y ? gy : Math.min(gy, y + (gy - y) * ease(pull, dt)); q.vy = climb; q.t = 0; c.aloft = false;
+		y = c.aloft || gy < c.pos.y ? gy : clamp(y + (gy - y) * ease(pull, dt), gy - .16, gy); q.vy = climb; q.t = 0; c.aloft = false;
 	} else if (y - gy > DROOP) {
 		if (!c.aloft) { c.aloft = true; q.t = 0; q.x = c.pos.x; q.z = c.pos.z; q.top = y; q.told = false; }
 		q.t += dt; q.top = Math.max(q.top, y);

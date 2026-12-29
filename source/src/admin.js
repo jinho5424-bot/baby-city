@@ -12,6 +12,7 @@ import { FISH, RODS } from './fishing.js';
 import { FIGHTERS } from './fight.js';
 import { STOCKS, CLOTHES, TATTOOS } from './life.js';
 import { endless } from './purse.js';
+import { kitIds, pinkCar, unpink } from './tuning.js';
 import { BUSINESSES } from './business.js';
 import { VESTS } from './armor.js';
 import { AMOUNT } from './riders.js';
@@ -187,10 +188,12 @@ export function createAdmin(c) {
 			if (own.length) btn('🗑 내 차 관리', () => c.phone('mycar'), { close: true });
 			sec('지금 타고 있는 차', car ? car.V.name : '차에 타면 여기서 고치고 튜닝할 수 있어요.'); if (!car) return;
 			btn('🔧 고치기', () => { c.fixCar(car); toast('수리 완료'); }); btn('⛽ 가득 주유', () => { car.fuel = c.tankSize(car); car.dryWarn = car.lowWarn = false; car.nos = 1; if (car.ownIdx != null) (S.carFuel ||= {})[car.ownIdx] = car.fuel; toast('연료·니트로 가득'); });
-			if (car.ownIdx == null) { btn('📋 이 차를 내 차로', () => { S.cars.push(car.type); car.ownIdx = S.cars.length - 1; car.owned = true; if (/^#/.test(car.color)) (S.carMods ||= {})[car.ownIdx] = { color: car.color }; c.applyTune(car); toast(`${car.V.name}은(는) 이제 내 차예요`); }, { off: !forSale(car.type), sub: '그러면 튜닝도 돼요' }); return; }
+			const mine = () => { S.cars.push(car.type); car.ownIdx = S.cars.length - 1; car.owned = true; if (/^#/.test(car.color)) (S.carMods ||= {})[car.ownIdx] = { color: car.color }; };
+			if (!car.V.light) btn('💗 개발자 차 세팅', () => { if (car.ownIdx == null) mine(); pinkCar(car.type, (S.carMods ||= {})[car.ownIdx] ||= {}); c.applyTune(car); toast('개발자 차 세팅 완료'); }, { off: car.ownIdx == null && !forSale(car.type), sub: car.ownIdx == null ? '제일 비싼 부품 전부 · 전부 핑크 · 내 차가 돼요' : '제일 비싼 부품 전부 · 전부 핑크' });
+			if (car.ownIdx == null) { btn('📋 이 차를 내 차로', () => { mine(); c.applyTune(car); toast(`${car.V.name}은(는) 이제 내 차예요`); }, { off: !forSale(car.type), sub: '그러면 튜닝도 돼요' }); return; }
 			if (car.V.light) return;
 			const m = (S.carMods ||= {})[car.ownIdx] ||= {}, kit = m.kit ||= {}, hyper = V[car.type].low || (V[car.type].model || car.type) === 'hyper', kits = Object.keys(c.KIT).filter(id => !(c.KIT[id].noHyper && hyper || id === 'spoiler' && V[car.type].ownWing));
-			btn('🏁 풀튠', () => { for (const q of c.TUNE) m[q.id] = q.lv.length - 1; c.applyTune(car); toast('풀튠 완료'); }); btn('순정으로', () => { for (const q of c.TUNE) delete m[q.id]; m.kit = {}; c.applyTune(car); toast('순정으로 되돌렸습니다'); }, { sure: true });
+			btn('🏁 풀튠', () => { for (const q of c.TUNE) m[q.id] = q.lv.length - 1; c.applyTune(car); toast('풀튠 완료'); }); btn('순정으로', () => { unpink(car.type, m); for (const q of c.TUNE) delete m[q.id]; m.kit = {}; c.applyTune(car); toast('순정으로 되돌렸습니다'); }, { sure: true });
 			sec('튜닝 단계'); for (const q of c.TUNE) slider(q.name, () => m[q.id] || 0, v => { m[q.id] = v; c.applyTune(car); }, 0, q.lv.length - 1, 1, v => `${v}/${q.lv.length - 1}`);
 			sec('바디킷·도색'); for (const id of kits) select(c.KIT[id].name, c.KIT[id].opts.map((o, i) => [i, o[0]]), () => kit[id] | 0, v => { if (+v) kit[id] = +v; else delete kit[id]; c.applyTune(car); });
 			for (const [col, nm] of c.PAINTS) btn(nm, () => { m.color = col; c.applyTune(car); }, { on: m.color === col });

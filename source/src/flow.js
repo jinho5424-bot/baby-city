@@ -14,7 +14,7 @@ const keyOf = (a, b) => a[0] >= SE.OFF || b[0] >= SE.OFF ? 1e13 + a[0] * 262144 
 const laneKey = (a, b, l) => keyOf(a, b) + (a[0] >= SE.OFF ? (Math.round((l + 12) / 1.6) & 15) / 16 : l > 4 ? .5 : 0); // the two lanes of a highway are queues of their own
 const _view = new THREE.Frustum(), _ball = new THREE.Sphere(undefined, 3.2);
 export function createFlow(o) {
-	const { scene, cars, Car, player, camera, signalGreen, rand, types, palette, total, realCap, rIn, rFar, onReal, vehicles, sample, drawMax = 160, share = () => 1 } = o; const home = []; // home: cars that are not on the road at this hour
+	const { scene, cars, Car, player, camera, signalGreen, rand, types, palette, total, realCap, rIn, rFar, onReal, vehicles, sample, drawMax = 160, share = () => 1, buses = () => [] } = o; const home = []; // home: cars that are not on the road at this hour
 	const ghosts = [], buckets = new Map(), pool = new Map(), looks = new Map(), N = Math.max(1, total);
 	let realN = 0, tick = 0, reach = rFar + 60; // reach: how far these cars are drawn; shorter while too many are in the picture at once
 
@@ -148,6 +148,7 @@ export function createFlow(o) {
 		for (const c of cars) { const ai = c.ai; if (!ai?.from || !ai?.to || Math.abs(c.pos.x - P.x) > rFar + 60 || Math.abs(c.pos.z - P.z) > rFar + 60) continue;
 			const A = xz(ai.from), B = xz(ai.to), d = B.sub(A).normalize(); let s = (c.pos.x - A.x) * d.x + (c.pos.z - A.y) * d.y, side = -(c.pos.x - A.x) * d.y + (c.pos.z - A.y) * d.x; if (SE.isK(ai.from) && SE.isK(ai.to)) { const q = SE.project(SE.wayPoints(ai.from, ai.to), c.pos.x, c.pos.z); s = q.s; side = q.side; }
 			if (Math.abs(side - (ai.lane || LANE)) > 2.4) continue; const e = { s, vf: Math.max(0, c.vel.x * d.x + c.vel.y * d.y), V: c.V, real: true }; obst.push(e); put(laneKey(ai.from, ai.to, ai.lane || LANE), e); }
+		for (const b of buses()) { const A = SE.pair(SE.E.a[b.e]), B = SE.pair(SE.E.b[b.e]), e = { s: b.t, vf: b.vf, V: b.V, real: true }; for (const k of new Set([-1.6, 0, 1.6].map(d => laneKey(A, B, b.o + d)))) put(k, e); } // nobody drives into a city bus
 		for (const b of buckets.values()) b.sort((p, q) => p.s - q.s);
 		inside.clear(); for (const g of ghosts) if (g.turn) { const n = g.to[0] * 1000 + g.to[1]; let l = inside.get(n); if (!l) inside.set(n, l = []); l.push(g); }
 		const lightOf = (axis) => signalGreen(axis);

@@ -37,6 +37,7 @@ import { makeChute } from './eject.js';
 import { hangarShop } from './hangar.js';
 import { createLife, addTattoos } from './life.js';
 import { createFitting } from './fitting.js';
+import { createCarShop } from './carshop.js';
 import * as CU from './custom.js';
 import { createBusiness } from './business.js';
 import { createCityView } from './cityview.js';
@@ -81,6 +82,7 @@ import { exitsNear, linesAt } from './metronet.js';
 import * as EST from './estates.js';
 import { createSchoolRules, touches } from './schools.js';
 import { createCampus, createRaids } from './campus.js';
+import { createConcert } from './concert.js';
 import { GARAGE, DEALER, FUEL } from './fronts.js';
 import * as SE from './seoulland.js';
 import * as MN from './metronet.js';
@@ -175,7 +177,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.23.0 「서울 학원가」';
+const GAME_VERSION = 'v4.28.0 「문 열고 타기」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -703,7 +705,7 @@ document.addEventListener('pointerlockchange', () => {
 function onEscape() {
 	if (!game.started) return;
 	if (photo.active) { exitPhoto(); return; }
-	if (uiOpen === 'shop') { closeShop(); return; }
+	if (uiOpen === 'shop') { if (!carShop?.back()) closeShop(); return; }
 	if (uiOpen === 'mini') { fun.closeMini(); return; }
 	if (uiOpen === 'phone') { closePhone(); return; }
 	if (uiOpen === 'map') { closeBigMap(); return; }
@@ -738,6 +740,7 @@ let seoul = null; // the real Seoul in the north (seoulview.js)
 let yearly = null; // festivals (yearly.js)
 let trips = null; // things to do in the new districts (trips.js)
 let living = null; // home interiors, fight club, fishing (living.js)
+let carShop = null; // the cards and the 3D page of the car shop (carshop.js)
 let fitting = null; // the clothing shop's preview and character looks (fitting.js)
 let life = null; // clothes, barber/tattoo, stocks (life.js)
 let biz = null; // shops and companies to own (business.js)
@@ -785,7 +788,7 @@ async function buildEverything() {
 		hurt: n => { if (!isGod()) S.health = Math.max(1, S.health - n); },
 		placePlayer: q => { player.pos.set(q.x, groundY(q.x, q.z), q.z); player.vel?.set(0, 0, 0); },
 		setSpeedInfo: h => { game.objOverride = h; },
-		peace: () => !!schools?.peace(), safeAt: p => !!schools?.safe(p), provoke: () => schools?.provoke(), mouse, blast, gunRay, boomFx: blastFx, hurtAir: d => hurtPlayer(d), tone: sfxTone, boom: sfxBoom, thud: sfxThud, foley: snd.foley, smoke, flame: fireBlob, smokeTex, flashTex, day: () => 1 - night.value,
+		peace: noFight, safeAt: p => !!(schools?.safe(p) || concert?.safe(p)), provoke: noWay, mouse, blast, gunRay, boomFx: blastFx, hurtAir: d => hurtPlayer(d), tone: sfxTone, boom: sfxBoom, thud: sfxThud, foley: snd.foley, smoke, flame: fireBlob, smokeTex, flashTex, day: () => 1 - night.value,
 		remotes: () => online.on ? online.remotes() : [], myId: () => online.id, emit: m => online.emit(m),
 		attack: () => guard.drop(), nuke: p => dev.nuke(p, MD.WEAPONS.find(w => w.type === 'nuke')),
 		openHangar: t => { hangarAt = t || null; openShop('air'); },
@@ -804,6 +807,7 @@ async function buildEverything() {
 		beep: f => sfxTone(f, .12, 'sine', .08), hits: () => tut.hits, rot: () => touchRot, crimePoi: () => world.pois.crime,
 		setUi: v => { uiOpen = v; if (v) document.exitPointerLock?.(); else lockPointer(); },
 	});
+	carShop = createCarShop({ S, $, fmt, save, renderer, isOpen: () => uiOpen === 'shop', buy: buyCar, turn: tdelta, inUse: real => cars.some(q => q.V.real === real) });
 	fitting = createFitting({ S, $, save, toast, renderer, scene, player: () => player, isOpen: () => uiOpen === 'shop', has: k => !trophies || trophies.has(k), how: k => trophies.how(k), suits: () => astra ? suitList() : [], wearSuit: k => astra.toggle(k), buySuit: k => suitBuy(k), money: v => fmt(v) });
 	life = createLife({ S, $, fmt, toast, save, applyLook, fitting: () => useRealModels() ? fitting : null, phonePage, phoneBtn, reopen: k => { const st = $('shopList').scrollTop; openShop(k); $('shopList').scrollTop = st; } });
 	drawStaticMap();
@@ -1024,8 +1028,8 @@ class Car {
 		const R = Math.hypot(this.V.L, this.V.W) / 2 + .2, low = this.pos.y + .25, high = this.pos.y + this.V.H, mine = this === player?.car;
 		const list = solidsNear(this.pos.x, this.pos.z, R); if (mine && !this.ap && this.V.L > 2) for (const s of HS.softNear(this.pos.x, this.pos.z, R)) if (s.big) list.push(s);
 		let A = null;
-		const push = (B, at) => {
-			const o = HB.overlap(A, B, this.vel.x, this.vel.y); if (!o) return; const { d, nx: ux, nz: uz } = o, v = -(this.vel.x * ux + this.vel.y * uz), c = at(B, ux, uz);
+		const push = (B, at, s) => { // s.mv: the wall is a bus and moves itself
+			const mx = s.mv?.x || 0, mz = s.mv?.z || 0, o = HB.overlap(A, B, this.vel.x - mx, this.vel.y - mz); if (!o) return; const { d, nx: ux, nz: uz } = o, v = -((this.vel.x - mx) * ux + (this.vel.y - mz) * uz), c = at(B, ux, uz); if (v > 0) s.hit?.(v, this, -ux, -uz);
 			hx += c.x; hz += c.z; hn++; this.pos.x += ux * d; this.pos.z += uz * d; A = HS.carPoly(this);
 			if (v > 0) { if (v > hit) { hit = v; nx = ux; nz = uz; } this.vel.x += ux * v * 1.25; this.vel.y += uz * v * 1.25; if (this.real) DV.knock(this, c.x, c.z, ux, uz, v * 1.25); }
 		}, at = (B, x, z) => HB.contact(A, B, x, z);
@@ -1036,7 +1040,7 @@ class Car {
 			if (this.air && !P && this.pos.y > s.h + CURB - .35) continue; // flying over it, or parked on its roof
 			const B = P ? P.filter(k => k.y1 > low + .1 && k.y0 < high).map(k => k.p) : [HB.boxPoly(s.x0, s.z0, s.x1, s.z1)];
 			if (fxi && B.some(b => HB.overlap(A, b, this.vel.x, this.vel.y)) && fxi.ram(this, s)) continue; // it broke
-			for (const b of B) push(b, at);
+			for (const b of B) push(b, at, s);
 		}
 		if (hit > 4) {
 			const at = { x: hx / hn, z: hz / hn }; this.crash(hit, at, { x: nx, z: nz }, Math.min(1.6, .8 + hn * .25));
@@ -1087,7 +1091,7 @@ class Car {
 }
 
 // ---------------------------------------------------------------- cars in the air (leap.js) and nitro
-const leaps = c => !c.V.dev && !c.taxi && (c === player?.car || c.police && c.ai?.mode === 'chase' || c.ai?.mode === 'racer');
+const leaps = c => !c.V.dev && !c.taxi && (c.aloft || c === player?.car || c.police && c.ai?.mode === 'chase' || c.ai?.mode === 'racer');
 // the roof a flying car is about to come down on, or the one it stands on
 function roofUnder(c) { let y = -1e9; if (c.aloft || c.air) for (const s of solidsNear(c.pos.x, c.pos.z, .1)) { const t = s.h + CURB; if (s.kind === 'building' && !s.gable && t > y && c.pos.y > t - .6 && c.pos.x > s.x0 && c.pos.x < s.x1 && c.pos.z > s.z0 && c.pos.z < s.z1) y = t; } return y; }
 function leapCar(c, gy, dt, pull) {
@@ -1119,6 +1123,14 @@ const nodeXZ = (i, j) => new THREE.Vector2(RX[i], RZ[j]);
 // traffic lives in a ring round the player; whoever falls behind comes back in on another street
 const RING = 300;
 let buses = null; // the city buses in Seoul (citybus.js)
+const busHits = { // what a bus does to whoever it touches
+	player(sp, vx, vz) {
+		const p = player; if (ghost() || game.seat || game.inside || p.fall > 0 || game.time - (p.lastHit || 0) < .8) return; p.lastHit = game.time;
+		MO.bodyHit(p, null, new V3(vx, 0, vz), Math.min(14, sp)); if (sp > 5) { knockPlayer(2.6); if (p.fall > 0) p.toss = { x: vx * .9, z: vz * .9 }; } hurtPlayer(sp * 2.6); p.vel.set(vx * .8, 3.2, vz * .8); p.onGround = false; sfxThud(.9); game.shake = Math.min(.8, sp / 14);
+	},
+	person(n, sp, vx, vz) { if (n.hitT && game.time - n.hitT < .9) return; n.hitT = game.time; n.hp -= sp * 6; sfxThud(.6); n.fallDir = 1; MO.bodyHit(n, null, new V3(vx, 0, vz), Math.min(14, sp)); if (n.hp <= 0) killNPC(n, false); else n.fall = 2.6; },
+	rammed(b, c, v) { if (c === player.car && v > 8 && c.vel.length() > b.v && game.time - (b.told ?? -9) > 2 && !trips?.rally.on) { b.told = game.time; crime(.6); } },
+};
 let trains = null; // the high-speed trains (trains.js)
 function signalGreen(axis, ahead = 0) { // ahead: what it will show in so many seconds
 	const t = (game.time + ahead) % 26;
@@ -1244,8 +1256,8 @@ class Human {
 		this.model.rotation.set(0, this.yaw, 0);
 		if (this.shot) { this.shot = false; MO.shot(this); }
 		if (this.gun?.visible) { extra.gun = this.gunType || 'pistol'; if (this.gunType) { extra.twoHand = true; extra.fore = GP.foreEnd(this.gunType); } }
-		const near = this === player || this.model.userData.avOn || this.pos.distanceToSquared(camera.position) < 900;
-		if (near && AS.motion(this.model, { k: this.k, run: this.run, aim: this.aim, punch: this.punch, punchL: this.punchL, guard: this.guard, lean: this.lean, air: !this.onGround, dead: this.dead, fall: this.fall, fallDir: this.fallDir, down: this.down, limp: this.legHits > 0, crouch: this.crouch, handsUp: this.handsUp, cower: this.cower, phone: this.phone, brolly: this.brolly, talk: this.talk, hands: Array.isArray(this.hands) ? this.hands : undefined /* the player's .hands is the gun timeline (gunplay.js), not a place to hold on to */, swim: this.swim, near: this === player || this.pos.distanceToSquared(camera.position) < 100, ...extra }, this)) return;
+		const near = this === player || this.onStage || this.model.userData.avOn || this.pos.distanceToSquared(camera.position) < 900;
+		if (near && AS.motion(this.model, { k: this.k, run: this.run, aim: this.aim, punch: this.punch, punchL: this.punchL, guard: this.guard, lean: this.lean, air: !this.onGround, dead: this.dead, fall: this.fall, fallDir: this.fallDir, down: this.down, limp: this.legHits > 0, crouch: this.crouch, handsUp: this.handsUp, cower: this.cower, phone: this.phone, brolly: this.brolly, talk: this.talk, dance: this.dance, hands: Array.isArray(this.hands) ? this.hands : undefined /* the player's .hands is the gun timeline (gunplay.js), not a place to hold on to */, swim: this.swim, near: this === player || this.pos.distanceToSquared(camera.position) < 100, ...extra }, this)) return;
 		if (this.dead || this.fall > 0) {
 			const f = this.dead ? Math.min(1, this.deadT * 2.5) : Math.sin(Math.min(1, this.fall) * Math.PI);
 			this.model.rotation.x = -f * Math.PI / 2 * (this.fallDir || 1);
@@ -1957,6 +1969,7 @@ function cycleWeapon(dir) {
 }
 function selectWeapon(i) {
 	if (i && schools?.peace()) { schools.provoke(); return; }
+	if (i && concert?.peace()) { concert.refuse(); return; }
 	if (!S.weapons[i] || MD.WEAPONS[i].dev && !superDev()) return;
 	dev.letGo(0);
 	player.weapon = i; player.reload = 0;
@@ -1986,7 +1999,8 @@ function ripples(p, dt, wade) {
 	const k = clamp(v / 2.7, 0, 1); waterFx.stroke(p.pos.x + Math.sin(p.yaw) * .35 * k, p.pos.z + Math.cos(p.yaw) * .35 * k, k); if (v > .6 && p === player) sfxSplash(.05 + k * .1, true);
 }
 function updatePlayerFoot(dt) {
-	if (player.fall > 0) { const p = player; p.fall -= dt; p.vel.set(0, 0, 0); p.k = p.run = p.aim = p.punch = 0; p.onGround = true; pressed.delete(' '); p.pose(); p.model.userData.head.visible = S.view !== 'first'; AS.wantAvatarIdx(p.model, S.avatar ?? 0); p.model.visible = true; return; }
+	if (player.fall > 0) { const p = player; p.fall -= dt; p.vel.set(0, 0, 0); const T = p.toss; if (T) { // thrown by a bus: slides on, and is pushed along in front of it, never under it
+		p.pos.x += T.x * dt; p.pos.z += T.z * dt; const k = Math.exp(-3 * dt); T.x *= k; T.z *= k; if (!ghost()) p.collide(); const y = Math.max(seaFloor(p.pos.x, p.pos.z, p.pos.y), carFloor(p.pos.x, p.pos.z, p.pos.y)); if (Math.abs(p.pos.y - y) < 1) p.pos.y = y; if (p.fall <= 0) p.toss = null; } p.k = p.run = p.aim = p.punch = 0; p.onGround = true; pressed.delete(' '); p.pose(); p.model.userData.head.visible = S.view !== 'first'; AS.wantAvatarIdx(p.model, S.avatar ?? 0); p.model.visible = true; return; }
 	if (game.hiding || game.fishing) { player.vel?.set(0, 0, 0); return; }
 	const p = player;
 	if (pool.check()) { updateWeapon(dt, false, true); return; } // a passenger can shoot out of the window, like the driver
@@ -2106,6 +2120,7 @@ function bumpPeople(dt) {
 function knockPlayer(t) { if (!player.swim && !player.dead && !veh() && !guard.on && !game.inside && !isGod() && !astra?.active()) player.fall = Math.max(player.fall, t); }
 function hurtPlayer(d, shot = false, from = null, boom = false) { // boom: an explosion
 	if ((shot || from) && schools?.peace() && !schools.firing) return; // no shots, blows or blasts at a school
+	if ((shot || from) && concert?.peace()) return;
 	if (trips?.cannon.on) return; // the film of the orbital cannon has the camera: nothing happens to the one who fired it
 	if (player.dead || guard.on || S.admin && player.car?.V.dev) return;
 	if (astra.active()) { d = astra.absorb(d, from, boom); if (!(d > 0)) return; shot = false; } // shields, plates; a shot no longer reaches a limb
@@ -2389,6 +2404,7 @@ function updateWeapon(dt, aiming, inCar = false) {
 	if (!inCar && astra.active()) return; // its keys are its own (astrape.js)
 	if (game.fight) return; // the fight club handles punches itself
 	if (schools?.peace()) { if (mouse.clicked) schools.trigger(); else if ((pressed.has('q') || pressed.has('e')) && !inCar || pressed.has('tab') || pressed.has('g')) schools.provoke(); return; }
+	if (concert?.peace()) { if (mouse.clicked && matchMedia('(pointer: fine)').matches === false) concert.refuse(); else if (pressed.has('q') || pressed.has('e') || pressed.has('tab') || pressed.has('g')) concert.refuse(); return; }
 	handleGun(dt, w, am);
 	{ const owned = S.weapons.map((o, i) => o ? i : -1).filter(i => i >= 0);
 	  for (let n = 1; n <= 10; n++) if (pressed.has(String(n % 10)) && owned[n - 1] !== undefined) selectWeapon(owned[n - 1]); }
@@ -2511,6 +2527,7 @@ function shootRay(o, d, maxD) {
 const LETHAL = { head: .99, torso: .94, arm: .06, leg: .12 };
 function impact(h, dir, dmg, byPlayer = false) {
 	if (h.point && schools?.safe(h.point)) { if (byPlayer) schools.provoke(); return; } // a shot from outside does nothing at a school
+	if (h.point && concert?.safe(h.point)) return; // nor at the concert hall
 	if (h.kind === 'world' && h.point && waterShot(h.point, dir)) return; // the water stops it
 	if (h.kind === 'heli') { if (game.heli) { game.heli.hp -= dmg; spark(h.point, dir.clone().multiplyScalar(-3), 0xffd080); sfxThud?.(.3); } return; }
 	if (h.kind === 'npc' && h.npc) skillUp('shooting', .15);
@@ -2611,7 +2628,7 @@ function lastFoe(n) {
 	if (felled.length >= 3 && !npcs.some(o => o !== n && !o.dead && !o.down && isFoe(o) && o.pos.distanceTo(player.pos) < 80)) { felled.length = 0; cine('last'); }
 }
 function killNPC(n, mine = true) { // mine: the player did it
-	if (schools?.safe(n.pos)) { n.hp = 100; n.dead = false; n.fall = Math.min(n.fall || 0, 1); return; }
+	if (schools?.safe(n.pos) || concert?.safe(n.pos)) { n.hp = 100; n.dead = false; n.fall = Math.min(n.fall || 0, 1); return; }
 	n.dead = true; n.deadT = 0; n.k = 0;
 	bloodPool(n); if (mine) lastFoe(n);
 	if (n.mob || !mine) return;
@@ -2623,7 +2640,7 @@ function killNPC(n, mine = true) { // mine: the player did it
 // ---------------------------------------------------------------- explosives (explosives.js) and developer items (devitems.js)
 const bombSfx = { gift: () => { sfxThud(.7); sfxTone(1318, .16, 'sine', .09); sfxTone(1760, .24, 'sine', .07); }, shell40: () => { sfxThud(.9); sfxTone(150, .14, 'triangle', .12); }, rocket: () => { sfxShot('shotgun', .8, 'dbshotgun'); sfxTone(90, .5, 'sawtooth', .06); }, nuke: () => { sfxShot('shotgun', .9, 'dbshotgun'); sfxTone(60, .9, 'sawtooth', .09); }, hole: () => { sfxTone(420, .5, 'sine', .1); sfxTone(55, .8, 'sawtooth', .09); } };
 const boomCtx = {
-	peace: () => !!schools?.peace(), safeAt: p => !!schools?.safe(p), provoke: () => schools?.provoke(), S, scene, camera, cars, npcs, game, keys, mouse, player: () => player, weapon: () => weapon(), get online() { return online; }, shootRay, normalAt: estimateNormal, groundY, floorY, blast, blastFx, hurtPlayer, killNPC, crime, aimRay, muzzle: muzzleWorld, toast, spark,
+	peace: noFight, safeAt: p => !!(schools?.safe(p) || concert?.safe(p)), provoke: noWay, S, scene, camera, cars, npcs, game, keys, mouse, player: () => player, weapon: () => weapon(), get online() { return online; }, shootRay, normalAt: estimateNormal, groundY, floorY, blast, blastFx, hurtPlayer, killNPC, crime, aimRay, muzzle: muzzleWorld, toast, spark,
 	foes: () => foesNow(), hitFoe: (f, d) => hitFoe(f, d), // the raid boss, its weak points and guards, and the army
 	wall: (o, d, max) => raySolids(o, d, max), friendly: r => friendly(r), attack: () => guard.drop(), touch: () => isTouch, blood: bloodPuff,
 	flame: fireBlob, smoke, tone: sfxTone, thud: sfxThud, boom: sfxBoom, glass: p => sfxGlass(clamp(1 - p.distanceTo(camera.position) / 60, 0, .8)), shot: k => bombSfx[k]?.(), nuke: (p, w) => dev.nuke(p, w), hole: (p, w) => dev.hole(p, w), paper: (...a) => trips?.xmas.paper.burst(...a), snow: (p, ghost) => trips?.xmas.snow(p, ghost), wreck: (o, quiet) => { if (o.wrecked) return; guarded('explodeCar', () => explodeCar(o, quiet)); o.wrecked = true; }, breakAt: (p, r) => { fxi.blast(p, r); if (r >= 60) fxi.ruin.wave(p, r * 3.6); }, wave: (p, r) => fxi.ruin.wave(p, r),
@@ -2651,7 +2668,7 @@ const foesNow = () => { const a = trips?.boss.foes || [], b = army?.foes || []; 
 const hitFoe = (f, d) => f.unit ? army.hurt(f, d) : trips.boss.hurt(f, d);
 const armyKit = () => army ||= createArmy({
 	troops: (n, hard) => ai.squad.troops(n, hard),
-	peace: () => !!schools?.peace(), scene, game, cars, camera, phone: isMobile, player: () => player, tracer, toast, smoke, flame: fireBlob, spark, crime, hurt: hurtPlayer, knock: t => knockPlayer(t), scare: (p, r) => scare(p, r, 'blast'), boom: (p, r) => guarded('blastFx', () => blastFx(p, r)),
+	peace: noFight, scene, game, cars, camera, phone: isMobile, player: () => player, tracer, toast, smoke, flame: fireBlob, spark, crime, hurt: hurtPlayer, knock: t => knockPlayer(t), scare: (p, r) => scare(p, r, 'blast'), boom: (p, r) => guarded('blastFx', () => blastFx(p, r)),
 	suit: () => ({ on: !!astra?.active(), kill: !!astra?.killing, ...astra?.tier?.war }), noise: (v, type, f0, dur, q) => audio.ctx && sfxNoise(v, type, f0, q, dur), tone: sfxTone, blocked: () => !!trips?.boss.on || S.admin && S.noWanted,
 	shot: (kind, v, pos) => { if (v < .03) return; if (kind === 'tank') { sfxBoom(v * .7, pos.clone()); sfxTone(62, .5, 'sine', v * .3); } else if (kind === 'rocket') audio.ctx && sfxNoise(v * .3, 'bandpass', 700, .6, .8); else sfxShot('rifle', v * (kind === 'cannon' ? .8 : .6), 'rifle', false, pos.clone()); },
 });
@@ -2911,6 +2928,7 @@ function blastFx(p, r) {
 // explosion at any point: fireball, damage to people and cars nearby (bombs, missiles)
 function blast(p, r = 10, power = 150, mine = false) {
 	if (schools?.safe(p)) { if (mine) schools.provoke(); return; }
+	if (concert?.safe(p)) return;
 	guarded('treads', () => { const w = waterAt(p.x, p.z, Math.min(p.y, SW.WATER_Y) - .01); if (w != null && p.y < w + r * .35 && p.y > w - r * .6) treads.boom(p.x, w, p.z, r); }); // at or just under the water: a column of it
 	guarded('blastFx', () => blastFx(p, r)); // a picture that fails must not stop the damage
 	living?.vault.blast(p, r, power);
@@ -2942,6 +2960,7 @@ function blast(p, r = 10, power = 150, mine = false) {
 // a straight bullet from any point (aircraft cannon)
 function gunRay(o, d, dmg = 40, range = 500) {
 	if (schools?.peace()) { schools.provoke(); return; }
+	if (concert?.peace()) { concert.refuse(); return; }
 	const h = shootRay(o, d, range), end = o.clone().addScaledVector(d, Math.min(h.t, range));
 	tracer(o, end);
 	if (h.t < range) impact(h, d, dmg);
@@ -3114,7 +3133,7 @@ function updateCamera(dt) {
 		const piv = p.pos.clone().add(new V3(0, 1.55 + (p.onGround ? 0 : 0), 0));
 		const right = new V3(-Math.cos(yaw), 0, Math.sin(yaw));
 		const chute = craft?.eject.open, shoulder = game.fight ? 1 : chute ? 0 : lerp(.45, .7, aim), dist = game.fight ? 3 : chute ? 12 : game.seat?.on ? game.seat.r.cam || 5 : game.fair ? game.fair.cam : lerp(3.4, 2.1, aim); // far enough back to see the parachute
-		if (chute) piv.y += 2.4; const fast = astra.flying ? astra.speed : 0, far = astra.flying ? 1.2 + Math.min(1.8, fast * .022) + Math.min(2.4, fast * .002) : 0; camState.far = lerp(camState.far || 0, far, 1 - Math.exp(-3 * dt));
+		if (chute) piv.y += 2.4; if (game.seat?.on) piv.y += game.seat.r.rise || 0; const fast = astra.flying ? astra.speed : 0, far = astra.flying ? 1.2 + Math.min(1.8, fast * .022) + Math.min(2.4, fast * .002) : 0; camState.far = lerp(camState.far || 0, far, 1 - Math.exp(-3 * dt));
 		const pivS = piv.clone().addScaledVector(right, shoulder);
 		const back = look.clone().negate();
 		const reach = dist + camState.far, d = trains?.on ? trains.ray(pivS, back, reach) : game.seat?.on || ghost() ? reach + .25 : raySolids(pivS, back, reach);
@@ -3221,6 +3240,7 @@ function interactions(dt) {
 		else if (living && !modes.live && (cp = outings.prompt() || living.prompt(near))) prompt = cp;
 		else if (!c && (cp = schools.prompt() || campus?.prompt())) prompt = cp;
 		else if (stations && !c && (cp = stations.prompt())) prompt = cp;
+		else if (!modes.live && !c && (cp = concert.prompt())) prompt = cp;
 		else if (halls && !modes.live && !c && (cp = halls.prompt(p))) { prompt = `<kbd>F</kbd> ${cp.kind === 'estate' ? cp.label + (S.houses?.includes('e_' + cp.id) ? ' · 내 집으로 올라가기' : ' · 입주 상담 받기') : cp.label}`; if (pressed.has('f')) { if (cp.kind === 'lift') { const [x, z] = SE.fromHall(cp.h, cp.to[0], cp.to[2]); p.pos.set(x, cp.h.y + cp.to[1], z); p.vel?.set(0, 0, 0); sfxTone(990, .25, 'sine', .08); setTimeout(() => sfxTone(780, .35, 'sine', .08), 260); } else if (cp.kind === 'estate') { const q = EST.estate(cp.id); if (S.houses?.includes('e_' + q.id)) EST.open(living.home, q); else openShop('estate:' + q.id); } else if (cp.kind === 'hangar') { hangarAt = null; openShop('air'); } else if (cp.kind === 'locker') { sfxTone(420, .1, 'square', .04); toast(['비어 있는 보관함이에요', '우산이 하나 들어 있어요. 누가 두고 갔나 봐요', '잠겨 있어요'][(rand() * 3) | 0]); } else if (cp.kind === 'map') { uiOpen = 'map'; document.exitPointerLock?.(); $('bigmap').hidden = false; drawBigMap(); } else openShop(cp.kind === 'clothes' ? 'clothes' : cp.kind === 'store' ? 'store' : 'hall:' + cp.kind); } }
 		else if (cp = pool.prompt()) prompt = cp;
 		else if (c && c.wrecked) prompt = `${c.V.name} · 완전히 부서졌습니다`;
@@ -3502,6 +3522,7 @@ function shopScreen(kind) {
 	if (kind === 'air') { hangarShop({ $, list, S, fmt, toast, save, craft, type: hangarAt, go: t => { hangarAt = t; openShop('air'); }, chime: () => sfxTone(620, .12, 'sawtooth', .05) }); return; }
 	if (kind.startsWith('estate:')) { estateShop(EST.estate(kind.slice(7)), list); return; }
 	if (kind === 'hall:ticket') { $('shopTitle').textContent = '🚇 ' + (stations.cur ? stationHelp.name(stations.cur.st) : '지하철'); $('shopSub').textContent = '타는 곳과 나가는 곳'; for (const [t, d, col] of stationHelp.list(stations.cur)) { const b = document.createElement('div'); b.className = 'item'; b.innerHTML = `<span class="sw" style="background:${col}"></span><span class="d"><strong>${t}</strong><small>${d}</small></span>`; list.append(b); } return; }
+	if (kind.startsWith('hall:concert')) { concert.shop(kind.slice(5), list, () => openShop(kind)); return; }
 	if (kind.startsWith('hall:')) { hallShop(kind.slice(5), list); return; }
 	if (kind === 'crime') { crimeShop(list); return; }
 	if (kind === 'store') { storeShop(list); return; }
@@ -3519,15 +3540,7 @@ function shopScreen(kind) {
 	if (kind === 'barber') { life.barberShop(list); return; }
 	if (kind === 'tune') { tuneShop(list); return; }
 	if (kind === 'cars') {
-		$('shopTitle').textContent = '응애 모터스 · 자동차 매장'; $('shopSub').textContent = '' + (SE.inSeoul(shopper().x, shopper().z) ? '구매한 차량은 매장 앞 길가에 세워 드려요. 멀리 있을 땐 휴대폰으로 부를 수 있어요.' : '구매한 차량은 매장 주차장에 출고되고, 다음 접속 때도 그 자리에 있습니다.') + '';
-		for (const type of Object.keys(MD.VEHICLES).filter(t => t !== 'police' && !MD.VEHICLES[t].noSale && !MD.VEHICLES[t].retired).sort((a, b) => MD.VEHICLES[a].price - MD.VEHICLES[b].price)) {
-			const V = MD.VEHICLES[type];
-			const b = document.createElement('button'); b.className = 'item';
-			b.innerHTML = `<span class="sw" style="background:${V.color}"></span><span class="d"><strong>${V.name}</strong><small>최고 ${Math.round(V.speed * 3.6)} km/h · 가속 ${V.acc}${V.sky ? ' · 🪽 하늘을 날고 벽을 달려요' : ''}${V.plate ? ` · 🛡️ 총·폭발에 ${Math.round(1 / V.plate)}배 버팀` : ''}</small></span><em>${fmt(V.price)}</em>`;
-			b.disabled = S.cash < V.price;
-			b.onclick = () => { if (S.cash < V.price) return; S.cash -= V.price; S.cars.push(type); { const c = spawnOwned(type, S.cars.length - 1, true); if (SE.inSeoul(shopper().x, shopper().z)) parkAt(c, shopper()); } toast(`${V.name} 구매! ${!SE.inSeoul(shopper().x, shopper().z) && GARAGES.some(g => S.garages?.includes(g.id)) ? '내 차고 앞' : SE.inSeoul(shopper().x, shopper().z) ? '매장 앞 길가' : '매장 주차장'}에서 F로 탑승`); save(); closeShop(); };
-			list.append(b);
-		}
+		carShop.open(list, SE.inSeoul(shopper().x, shopper().z) ? '구매한 차량은 매장 앞 길가에 세워 드려요. 멀리 있을 땐 휴대폰으로 부를 수 있어요.' : '구매한 차량은 매장 주차장에 출고되고, 다음 접속 때도 그 자리에 있습니다.');
 	} else {
 		$('shopTitle').textContent = '총포사 · 사격장'; $('shopSub').textContent = '무기를 사면 번호 키(가진 순서), Q/E, TAB 또는 휠로 바꿀 수 있습니다. 사격장 안에서 쏘는 건 범죄가 아닙니다.';
 		MD.WEAPONS.forEach((w, i) => {
@@ -3561,6 +3574,11 @@ function shopScreen(kind) {
 		});
 		if (!any) { const p = document.createElement('div'); p.className = 'shopHead'; p.style.opacity = .7; p.textContent = '총을 먼저 사면 파츠를 달 수 있습니다'; list.append(p); }
 	}
+}
+function buyCar(type) {
+	const V = MD.VEHICLES[type], at = shopper(), seoul = SE.inSeoul(at.x, at.z); if (S.cash < V.price) return;
+	S.cash -= V.price; S.cars.push(type); const c = spawnOwned(type, S.cars.length - 1, true); if (seoul) parkAt(c, at);
+	toast(`${V.name} 구매! ${seoul ? '매장 앞 길가' : GARAGES.some(g => S.garages?.includes(g.id)) ? '내 차고 앞' : '매장 주차장'}에서 F로 탑승`); save(); closeShop();
 }
 function closeShop() { $('shop').hidden = true; $('shop').classList.remove('tnSide'); uiOpen = null; lockPointer(); }
 const shopper = () => game.inside?.back || player.pos; // where the buyer is in the city
@@ -3843,7 +3861,9 @@ function drawMinimap() {
 		}
 	}
 }
-var campus, raids, schools; // the rules at schools (schools.js), made below
+var campus, raids, concert, schools;
+function noFight() { return !!(schools?.peace() || concert?.peace()); } // a school or the concert hall: no weapon works
+function noWay() { if (schools?.peace()) schools.provoke(); else if (concert?.peace()) concert.refuse(); else if (!concert?.near()) schools?.provoke(); } // the rules at schools (schools.js), made below
 let bigMapView = null;
 function drawBigMap() {
 	const c = $('bigmapCanvas'), g = c.getContext('2d');
@@ -5028,7 +5048,7 @@ function drawFrame(now, raw) {
 	pressed.clear(); mouse.clicked = false;
 	devOverlay();
 	showSelfName(); names.place(true);
-	CU.put(player.model, fitting.text(), superDev(), now / 1000, AS); if (uiOpen === 'shop') { fitting.draw(now / 1000); orbitCar(dt); }
+	CU.put(player.model, fitting.text(), superDev(), now / 1000, AS); carShop.draw(now / 1000); if (uiOpen === 'shop') { fitting.draw(now / 1000); orbitCar(dt); }
 	CL.time.value = uiOpen === 'shop' ? now / 1000 % 1000 : game.time % 1000; CL.dusk.value = night.value;
 	guarded('astrapeView', () => astra.frame(uiOpen && !live ? 0 : dt, !!uiOpen));
 	render(dt);
@@ -5157,7 +5177,7 @@ function step(dt) {
 	camera.getWorldDirection(camFwd);
 	ai.frame(dt);
 	for (const n of [...npcs]) { SE.level.y = n.pos.y; guarded('npc', () => updateNPC(n, dt)); } myLevel();
-	guarded('buses', () => (buses ||= createBuses({ scene, isMobile, cars, signalGreen, addToGrid, removeFromGrid, S, game, pressed, toast, fmt, save, night, off: () => outings.off(false) })).update(dt, player, !!game.inside || SP.inSpace(player.pos.x)));
+	guarded('buses', () => (buses ||= createBuses({ scene, isMobile, cars, signalGreen, addToGrid, removeFromGrid, S, game, pressed, toast, fmt, save, night, camera, npcs, hit: busHits, off: () => outings.off(false) })).update(dt, player, !!game.inside || SP.inSpace(player.pos.x)));
 	guarded('trains', () => trains?.update(dt, !!game.inside || SP.inSpace(player.pos.x)));
 	guarded('flow', () => flow?.update(dt, night.value, !!game.inside || SP.inSpace(player.pos.x))); myLevel();
 	guarded('crowd', () => { // everybody walking about who is not drawn one by one: the simple figures of crowd.js
@@ -5167,7 +5187,7 @@ function step(dt) {
 		crowd.update(crowdList, game.time);
 	});
 	living.update(dt); continent?.update(player.pos); guarded('seoul', () => seoul?.update(player.pos, dt)); guarded('halls', () => { if (!halls) return; stations?.update(dt); halls.update(dt, performance.timeOrigin / 1000 % 86400 + performance.now() / 1000); if (halls.now) weather.hideAir(); }); world.regions.update(performance.timeOrigin / 1000 % 86400 + performance.now() / 1000, dt, camera.position);
-	guarded('schools', () => { schools.tick(dt); raids?.tick(dt); if (campus) campus.tick(dt); else openCampus(); }); updatePolice(dt); guarded('rescue', () => { rescue.update(dt); for (const n of npcs) if (n.bed) rescue.onBed(n); });
+	guarded('schools', () => { schools.tick(dt); raids?.tick(dt); if (campus) campus.tick(dt); else openCampus(); }); guarded('concert', () => concert.update(dt)); updatePolice(dt); guarded('rescue', () => { rescue.update(dt); for (const n of npcs) if (n.bed) rescue.onBed(n); });
 	for (const tg of world.targets) if (tg.reset > 0) { tg.reset -= dt; if (tg.reset <= 0) { tg.hp = 3; setTarget(tg, true); } }
 	guarded('pipes', () => pipes.update(dt)); // once the cars have moved: the flames stay at the pipes
 	guarded('effects', () => updateEffects(dt));
@@ -5212,7 +5232,7 @@ function stepInside(dt) {
 	showPrompt(living.interact(dt));
 	if (!game.inside) return; // left through the door
 	if (pressed.has('t') && !game.fight) openPhone();
-	living.update(dt); guarded('schools', () => { schools.tick(dt); raids?.tick(dt); if (campus) campus.tick(dt); else openCampus(); }); guarded('boss', () => trips?.boss.update(dt)); guarded('astrape', () => astra.tick(dt));
+	living.update(dt); guarded('concert', () => concert.update(dt, true)); guarded('schools', () => { schools.tick(dt); raids?.tick(dt); if (campus) campus.tick(dt); else openCampus(); }); guarded('boss', () => trips?.boss.update(dt)); guarded('astrape', () => astra.tick(dt));
 	updateEffects(dt);
 	weather.hideAir();
 	living.light({ sun, hemi, scene, renderer, lamps: lampLights, fx: fxLight });
@@ -5534,7 +5554,7 @@ function startGame() {
 		// ten times the traffic: the rest drive as a flow further off and swap with real cars near the player (flow.js)
 		try {
 			const flowN = Math.round((isMobile ? 140 : 260) * DENSITY()) - nTraffic;
-			flow = createFlow({ scene, cars, Car, player: () => player, camera, signalGreen, rand, types: MIX.flow(flowN, t => MD.VEHICLES[t]), drawMax: isMobile ? 45 : 160, palette, vehicles: MD.VEHICLES, total: flowN, share: () => carsOut(S.clock, S.day),
+			flow = createFlow({ scene, cars, Car, player: () => player, camera, signalGreen, rand, types: MIX.flow(flowN, t => MD.VEHICLES[t]), drawMax: isMobile ? 45 : 160, palette, vehicles: MD.VEHICLES, total: flowN, share: () => carsOut(S.clock, S.day), buses: () => buses?.cars() || [],
 				sample: t => { const o = MD.makeVehicle(t, MD.VEHICLES[t].color); AS.registerCar(o); return o; },
 				realCap: Math.round((isMobile ? 24 : 44) * Math.min(1, DENSITY())), rIn: isMobile ? 85 : 115, rFar: isMobile ? 240 : 340, onReal: c => fxi?.fix(c) });
 		} catch (e) { console.error('flow', e); flow = null; }
@@ -5750,13 +5770,17 @@ const schoolCtx = {
 schools = createSchoolRules(schoolCtx);
 const fightCtx = { ...schoolCtx, crime, rayHuman: (n, o, d, t) => HB.rayHuman(n.model, n.pos, o, d, t, 1, isTouch ? .05 : .012), revive: n => MO.reset(n), dress: n => { if (useRealModels()) AS.wantAvatar(n.model, true, 0, AS.POLICE); }, room: () => game.inside && player.pos.x > 5000 ? living.bldg.room || {} : null, raised: () => player.weapon > 0 && !player.car && !game.ride && Math.max(player.aim, player.raise || 0) > .5 };
 raids = createRaids(fightCtx);
+concert = createConcert({ // the concert hall in Olympic Park
+	scene, renderer, camera, S, game, npcs, snd, pressed, toast, tone: sfxTone, fmt, save, isMobile, low: isLow, halls: () => halls, player: () => player, real: useRealModels, lod: humanLod, suns: [sun, hemi], black: () => world.materials.dark || world.materials.metal,
+	newHuman: look => { const n = new Human(look, 0, 0); LOD.lazyModel(n.model); return n; }, title: (a, b) => { $('shopTitle').textContent = a; $('shopSub').textContent = b; },
+});
 function openCampus() { const b = world.buildings.find(q => q.name === '응애 고등학교'); if (b) { b.school = { k: 3, gym: 0, empty: true }; b.plan = null; campus = createCampus({ ...fightCtx, b }); } }
 const ai = createAI({
 	get halls() { return halls; }, get stations() { return stations; }, get town() { return town; },
 	AS, makeChute, armyForce: () => army ? army.strength(true) : 1, walkable,
 	rain: () => weather.kind.rain || 0,
-	peace: () => !!schools?.peace(), game, npcs, cars, camera, scene, S, MD, isMobile, player: () => player, gunOut: () => !['fist', 'melee'].includes(weapon().base) && !weapon().season, firstPerson: () => S.view === 'first',
-	get rescue() { return rescue; }, ghosts: () => flow?.ghosts() || [], nearestNode, neighbors, nodeXZ, signalGreen, spawnTraffic, placeNPC, civFight, addWanted, npcGun, tracer, muzzleFlash, sfxShot, hurtPlayer, groundY, voice: AIVOICE,
+	peace: noFight, game, npcs, cars, camera, scene, S, MD, isMobile, player: () => player, gunOut: () => !['fist', 'melee'].includes(weapon().base) && !weapon().season, firstPerson: () => S.view === 'first',
+	get rescue() { return rescue; }, ghosts: () => flow?.ghosts() || [], buses: () => buses?.cars() || [], nearestNode, neighbors, nodeXZ, signalGreen, spawnTraffic, placeNPC, civFight, addWanted, npcGun, tracer, muzzleFlash, sfxShot, hurtPlayer, groundY, voice: AIVOICE,
 	horn: v => { if (snd.horn(v)) return; sfxTone(330, .3, 'square', .05 * v); sfxTone(415, .3, 'square', .045 * v); },
 	newHuman: look => { const n = new Human(look, 0, 0); LOD.lazyModel(n.model); return n; },
 });
@@ -5880,7 +5904,7 @@ hookPhoneOnline();
 if (isMobile) RD.setCap(3); // bodies falling at the same time
 // feet of someone whose body is on the surface (a developer, here or on another screen) stay up there too; motion.js asks from .3 above
 MO.init({ step: (h, x, z, yaw, side, v) => { if (!treads) return; if (h === player?.model) player.hookT = game.time; const y = SW.footY(x, z, h.position.y + .3); if (h.position.y - y < .4) guarded('treads', () => treads.step(x, y, z, yaw, side, v, h.userData)); }, ground: (x, z, y) => { const g = Math.max(SW.footY(x, z, y), y > .5 ? carFloor(x, z, y) : -9); return g < SW.WATER_Y && y > SW.WATER_Y + .25 && SW.offshore(x, z, y) > 0 ? SW.WATER_Y : g; }, rest: SW.restY, wet: SW.inWater, solids: (x, z, r) => solidsNear(x, z, r + 1).flatMap(s => HS.partsOf(s) || s), cars: (x, z) => { const l = []; for (const c of cars) if (!c.V.bike && Math.abs(c.pos.x - x) < 5 && Math.abs(c.pos.z - z) < 5) l.push({ x: c.pos.x, y: c.pos.y, z: c.pos.z, c: Math.cos(c.a), s: Math.sin(c.a), w: c.V.W / 2, l: c.V.L / 2, h: c.V.H * .62 }); return l; } });
-window.__game = { DOORS, seatsOf, get campus() { return campus; }, get raids() { return raids; }, get schools() { return schools; }, get town() { return town; }, MN, seoulNow, solidsNear, get sky() { return [sky, stars]; }, puffs, seasons, get yearly() { return yearly; }, get army() { return army; }, get astra() { return astra; }, get shared() { return shared; }, headlights, headL, rescue, get gfx() { return gfx; }, get bullets() { return bullets; }, GP, weather, disasters, pool, DV, carSurface, setWeather, get biz() { return biz; }, HS, HB, occlusion, riders, boarding, bombs, dev, devCar, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, exitCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
-Object.defineProperty(window.__game, 'cullChunks', { get: () => cullChunks });
+window.__game = { DOORS, seatsOf, get concert() { return concert; }, createConcert, get campus() { return campus; }, get buses() { return buses; }, get flow() { return flow; }, get raids() { return raids; }, get schools() { return schools; }, get town() { return town; }, MN, seoulNow, solidsNear, get sky() { return [sky, stars]; }, puffs, seasons, get yearly() { return yearly; }, get army() { return army; }, get astra() { return astra; }, get shared() { return shared; }, headlights, headL, rescue, get gfx() { return gfx; }, get bullets() { return bullets; }, GP, weather, disasters, pool, DV, carSurface, setWeather, get biz() { return biz; }, HS, HB, occlusion, riders, boarding, bombs, dev, devCar, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, exitCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
+Object.defineProperty(window.__game, 'carShop', { get: () => carShop }); Object.defineProperty(window.__game, 'cullChunks', { get: () => cullChunks });
 window.__game.ultra = () => ultra;
 Object.defineProperty(window.__game, 'halls', { get: () => halls }); Object.defineProperty(window.__game, 'stations', { get: () => stations }); Object.defineProperty(window.__game, 'continent', { get: () => continent }); Object.defineProperty(window.__game, 'seoul', { get: () => seoul }); window.__game.SE = SE; Object.defineProperty(window.__game, 'trains', { get: () => trains }); window.__game.layStation = layStation; window.__game.lines = linesAt; window.__craftSpots = craftSpots; window.__life = () => life; window.__living = () => living; window.__fun = () => fun; window.__trips = () => trips;
