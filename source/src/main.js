@@ -1051,7 +1051,7 @@ class Car {
 		if (this.V.dev) { if (this === player.car) { game.shake = Math.min(.6, v / 40); sfxThud(Math.min(.7, v / 40)); } return; } // nothing dents it
 		if (this.V.light) { riders.hit(this, v, null, dir ? { x: -dir.x * v * .6, y: -dir.z * v * .6 } : { x: this.vel.x, y: this.vel.y }); return; }
 		this.hitT = 2; if (at && fxi) fxi.crash(this, v, at, dir, wide);
-		this.health = Math.max(0, this.health - v * 2.4 * (this.V.armorK || 1));
+		this.health = Math.max(ploughs(this) ? Math.min(this.health, 15) : 0, this.health - v * 2.4 * (this.V.armorK || 1)); // 미친운전 doesn't end in a wall
 		this.damage = 100 - this.health;
 		rescue.crashed(this, v);
 		if (this === player.car) { if (v > 5) combo.lose(); if (v > 17) cine('crash'); game.shake = Math.min(1, v / 20); if (!snd.crash(v)) sfxThud(Math.min(1, v / 18)); }
@@ -2830,7 +2830,7 @@ function explodeCar(c, quiet = false) { // quiet: one of very many at once, with
 		else if (d < 40) n.flee = 8;
 	}
 	for (const o of cars) {
-		if (o === c || o.wrecked) continue;
+		if (o === c || o.wrecked || ploughs(o)) continue; // 미친운전 is gone before the car it hit blows up
 		const d = Math.hypot(o.pos.x - c.pos.x, o.pos.z - c.pos.z);
 		if (d < 7) { o.health = Math.max(0, o.health - 75 * (1 - d / 7)); const k = (7 - d) * 1.5 / Math.max(d, .5) * (o.V.plate ? .2 : 1); o.vel.x += (o.pos.x - c.pos.x) * k; o.vel.y += (o.pos.z - c.pos.z) * k; if (mine && o.health <= 0) o.shotByPlayer = true; }
 	}
