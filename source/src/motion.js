@@ -243,7 +243,8 @@ export function pose(h, s, K, owner) {
 	if (owner?.wound && owner.wound !== m.wo) { m.wo = owner.wound; m.wt = clock; const q = m.wo.point; m.ws = q && (q.x - px) * Math.cos(yaw) - (q.z - pz) * Math.sin(yaw) < 0 ? -1 : 1; }
 	// ---- lying: dead, knocked over, or shot in the legs
 	const want = s.dead || s.fall > 0 || s.down;
-	if (m.rag && Math.hypot(px - m.x, pz - m.z) > 1.5 && clock > m.t0 + .05) { RD.drop(m.rag); m.rag = null; m.up = 0; m.first = true; } // moved elsewhere: a new life
+	const far = Math.hypot(px - m.x, pz - m.z), leap = Math.hypot(px - (m.cx ?? px), pz - (m.cz ?? pz)); m.cx = px; m.cz = pz; // another player's place comes from his own game, where the body may lie a few steps off: only a leap is a new life, or he would stand up and die again and again
+	if (m.rag && far > 1.5 && (leap > 1.5 || far > 20) && clock > m.t0 + .05) { RD.drop(m.rag); m.rag = null; m.up = 0; m.first = true; } // moved elsewhere: a new life
 	if (!s.dead) m.die = null;
 	else if (!m.rag && m.die !== 'done') { m.die ||= howToDie(m, s, owner); if (m.die !== 'done' && (m.die.t += dt) >= m.die.len) m.die = 'done'; }
 	if (m.pain) m.pain = Math.max(m.die && m.die !== 'done' ? .9 : 0, m.pain - dt * .35);
@@ -594,7 +595,7 @@ function swimming(m, s, dt, speed, e) {
 // a few failing steps with the hands on the wound, sinking to the knees, or a recorded collapse; then the weight takes over (startFall)
 function howToDie(m, s, owner) {
 	const hit = m.hit && clock - m.hit.t < .35 ? m.hit : null, r = Math.random(), head = owner?.wound?.fatal && m.wo === owner.wound && owner.wound.zone === 'head'; m.lastDie = null;
-	if (!data || m.first || s.fall > 0 || s.down || s.air || s.swim || s.fp || m.up > 0 || m.crouch > .4 || m.kn > .3 || m.sw > .1 || head || hit && (hit.power > 4.2 || hit.h > 1.42) || r < .02) return 'done';
+	if (!data || m.first || s.fall > 0 || s.down || s.air || s.swim || s.fp || s.quick || m.up > 0 || m.crouch > .4 || m.kn > .3 || m.sw > .1 || head || hit && (hit.power > 4.2 || hit.h > 1.42) || r < .02) return 'done';
 	const h = hit ? clamp(hit.h, .95, 1.28) : 1.2, x = hit ? clamp(hit.side, -.16, .16) : 0, on = 1 + Math.random() * 2; // seconds on the feet
 	const d = { t: 0, on, len: on, h, x, sag: 0, arms: 1, one: Math.random() < .35, vx: m.vx * .75 + (hit ? hit.x * .42 : 0), vz: m.vz * .75 + (hit ? hit.z * .42 : 0), px: hit ? hit.x / hit.power : 0, pz: hit ? hit.z / hit.power : 0, tx: 0, tz: 0, next: .4, spin: 0 };
 	if (r < .27) { d.clip = 'death'; d.from = .34; d.len = on + .46 + Math.random() * .12; }

@@ -1272,7 +1272,7 @@ class Human {
 		if (this.shot) { this.shot = false; MO.shot(this); }
 		if (this.gun?.visible) { extra.gun = this.gunType || 'pistol'; if (this.gunType) { extra.twoHand = true; extra.fore = GP.foreEnd(this.gunType); } }
 		const near = this === player || this.onStage || this.model.userData.avOn || this.pos.distanceToSquared(camera.position) < 900;
-		if (near && AS.motion(this.model, { k: this.k, run: this.run, aim: this.aim, punch: this.punch, punchL: this.punchL, guard: this.guard, lean: this.lean, air: !this.onGround, dead: this.dead, fall: this.fall, fallDir: this.fallDir, down: this.down, limp: this.legHits > 0, crouch: this.crouch, handsUp: this.handsUp, cower: this.cower, phone: this.phone, brolly: this.brolly, talk: this.talk, dance: this.dance, gest: MO.gestNow(this.gest, game.time), hands: Array.isArray(this.hands) ? this.hands : undefined /* the player's .hands is the gun timeline (gunplay.js), not a place to hold on to */, swim: this.swim, near: this === player || this.pos.distanceToSquared(camera.position) < 100, ...extra }, this)) return;
+		if (near && AS.motion(this.model, { k: this.k, run: this.run, aim: this.aim, punch: this.punch, punchL: this.punchL, guard: this.guard, lean: this.lean, air: !this.onGround, dead: this.dead, quick: this === player /* the picture goes black soon: no staggering before the fall */, fall: this.fall, fallDir: this.fallDir, down: this.down, limp: this.legHits > 0, crouch: this.crouch, handsUp: this.handsUp, cower: this.cower, phone: this.phone, brolly: this.brolly, talk: this.talk, dance: this.dance, gest: MO.gestNow(this.gest, game.time), hands: Array.isArray(this.hands) ? this.hands : undefined /* the player's .hands is the gun timeline (gunplay.js), not a place to hold on to */, swim: this.swim, near: this === player || this.pos.distanceToSquared(camera.position) < 100, ...extra }, this)) return;
 		if (this.dead || this.fall > 0) {
 			const f = this.dead ? Math.min(1, this.deadT * 2.5) : Math.sin(Math.min(1, this.fall) * Math.PI);
 			this.model.rotation.x = -f * Math.PI / 2 * (this.fallDir || 1);
@@ -3705,7 +3705,7 @@ function die(title, sub, arrested = false) {
 	const fee = arrested ? Math.min(S.cash, 500 + game.wanted * 200) : 0;
 	$('fadeTitle').textContent = title; $('fadeSub').textContent = loss ? looter ? `${by.name}님이 현금 ${fmt(loss)}을 가져갔습니다` : `${sub} · 현금 -${fmt(loss)}` : fee ? `${sub} · -${fmt(fee)}` : sub;
 	player.fallDir = 1; player.deadT = 0;
-	setTimeout(() => $('fade').classList.add('on'), 600);
+	setTimeout(() => $('fade').classList.add('on'), 1300); // after the fall
 	setTimeout(async () => {
 		S.cash -= fee; S.health = 100; game.wanted = 0; game.heat = 0; game.bust = 0;
 		for (const c of [...cars]) if (c.police) c.remove();
@@ -5304,7 +5304,7 @@ function step(dt) {
 }
 // inside a home or the fight club: the city stands still and is not drawn
 function stepInside(dt) {
-	if (!player.dead) updatePlayerFoot(dt * astra.pace());
+	if (!player.dead) updatePlayerFoot(dt * astra.pace()); else { player.deadT += dt; player.k = 0; player.pose(); }
 	showPrompt(living.interact(dt));
 	if (!game.inside) return; // left through the door
 	if (pressed.has('t') && !game.fight) openPhone();

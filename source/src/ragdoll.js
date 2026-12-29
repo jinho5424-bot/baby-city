@@ -39,7 +39,7 @@ const headF = p => { const s = mid(p, 2, 3), h = at(p, 4); return basis([h[0] - 
 const slerpish = (a, b, t) => { const s = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0 ? -t : t, o = a.map((v, i) => v * (1 - t) + b[i] * s), l = Math.hypot(...o); return o.map(v => v / l); };
 
 export function make(h, P, W, K, vel, hit, clock) {
-	if (live.length >= cap) { let old = live[0]; for (const r of live) if (r.age > old.age) old = r; old.asleep = true; live.splice(live.indexOf(old), 1); } // the oldest one just stays as it lies
+	if (live.length >= cap) { let old = null; for (const r of live) if (!upright(r) && r.age > 1 && (!old || r.age > old.age)) old = r; if (old) { old.asleep = true; live.splice(live.indexOf(old), 1); } } // the oldest one just stays as it lies; whoever is still going over falls to the end, or he would stand there dead
 	const c = Math.cos(h.rotation.y), s = Math.sin(h.rotation.y), Y = yawQ(h.rotation.y), scale = h.scale.x || 1;
 	const R = { p: new Float64Array(N * 3), o: new Float64Array(N * 3), g: new Float64Array(N), len: [], age: 0, still: 0, acc: 0, asleep: false, n: [], rel: {}, alive: 0, scale, floor: h.position.y, solids: [] };
 	JOINT.forEach((b, i) => { let x = P[b * 3], y = P[b * 3 + 1], z = P[b * 3 + 2]; if (i === 4) { const u = rotV(quat(W, 5), [.1, 0, 0]); x += u[0]; y += u[1]; z += u[2]; } x *= scale; y *= scale; z *= scale; R.p[i * 3] = h.position.x + x * c + z * s; R.p[i * 3 + 1] = h.position.y + y; R.p[i * 3 + 2] = h.position.z - x * s + z * c; });
@@ -56,13 +56,15 @@ export function make(h, P, W, K, vel, hit, clock) {
 	R.calm = hit.power < 5; push(R, null, hit, h); live.push(R); return R;
 }
 export function push(R, point, hit) {
-	wake(R); if (hit.power > 5) R.calm = false; const y = point ? point.y : R.floor + hit.h * R.scale;
+	wake(R); if (hit.power > 5) R.calm = false; R.lift = Math.max(R.lift || 0, 1.5, hit.power > 5 ? (Math.max(0, hit.y) + hit.power * .28) * 1.3 + 1 : 0); const y = point ? point.y : R.floor + hit.h * R.scale;
 	for (let i = 0; i < N; i++) {
 		const d = point ? Math.hypot(R.p[i * 3] - point.x, R.p[i * 3 + 1] - point.y, R.p[i * 3 + 2] - point.z) : Math.abs(R.p[i * 3 + 1] - y), big = Math.min(1, Math.max(0, (hit.power - 4) / 4));
 		const k = (.3 + .6 * big) + (.75 - .5 * big) * Math.exp(-(d * d) / .11);
 		R.o[i * 3] -= hit.x * k * H; R.o[i * 3 + 1] -= (hit.y + big * hit.power * .28) * k * H; R.o[i * 3 + 2] -= hit.z * k * H;
 	}
 }
+// the head still far above the feet: not lying, whatever the joints say
+export const upright = R => R.p[13] - Math.min(R.p[34], R.p[37]) > .95 * R.scale;
 function wake(R) { if (R.asleep) { R.asleep = false; if (!R.gone) live.push(R); } R.still = 0; R.age = Math.min(R.age, 3); }
 // a wounded person writhes: knees and hands pull in
 export function squirm(R, much = 1) {
@@ -81,10 +83,11 @@ function ache(R) {
 export function drop(R) { const i = live.indexOf(R); if (i >= 0) live.splice(i, 1); R.gone = true; }
 
 export function step(dt, ctx) {
+	const few = live.length > cap + 2;
 	for (let q = live.length - 1; q >= 0; q--) {
-		const R = live[q]; R.acc = Math.min(R.acc + dt, .1);
+		const R = live[q]; R.acc = Math.min(R.acc + dt, .1); R.few = few;
 		if (R.acc >= H && ctx) { // the ground and walls near it are looked up once per frame
-			for (let i = 0; i < N; i++) R.g[i] = (ctx.rest || ctx.ground)(R.p[i * 3], R.p[i * 3 + 2], R.p[i * 3 + 1] + .15);
+			const rest = ctx.rest || ctx.ground; for (let i = 0; i < N; i++) { const x = R.p[i * 3], y = R.p[i * 3 + 1], z = R.p[i * 3 + 2]; R.g[i] = rest(x, z, y + .15); if (R.g[i] > y && R.g[i] > R.floor + .4) R.g[i] = rest(x, z, y - .2); } // beside a counter, below its top: not lifted onto it
 			R.wet = !!ctx.wet?.(R.p[0], R.p[2]);
 			R.solids = ctx.solids(R.p[0], R.p[2], 2); R.cars = ctx.cars ? ctx.cars(R.p[0], R.p[2]) : [];
 		}
@@ -99,15 +102,16 @@ function pair(p, a, b, d, k) { // move a and b along their line so that they are
 // out of a wall or a car: moves the joint, but passes on only a little speed, so nobody is shot out of a tight spot
 function shove(p, o, j, x, z) { const l = Math.hypot(x, z), k = l > .012 ? 1 - .012 / l : 0; p[j] += x; p[j + 2] += z; o[j] += x * k; o[j + 2] += z * k; }
 function sim(R) {
-	const p = R.p, o = R.o, S = R.scale; R.age += H; let fast = 0;
+	const p = R.p, o = R.o, S = R.scale; R.age += H; R.lift = Math.max(1.5, R.lift + G * H); let fast = 0;
 	if (R.ache) { ache(R); R.still = 0; }
 	if (R.wet) for (let i = 0; i < N * 3; i += 3) if (p[i + 1] < -.2) for (let k = 0; k < 3; k++) o[i + k] += (p[i + k] - o[i + k]) * .05; // water is thick
 	for (let i = 0; i < N * 3; i += 3) {
 		let vx = (p[i] - o[i]) * .996, vy = (p[i + 1] - o[i + 1]) * .998, vz = (p[i + 2] - o[i + 2]) * .996; const v = Math.hypot(vx, vy, vz), max = 24 * H; if (v > max) { vx *= max / v; vy *= max / v; vz *= max / v; }
 		if (R.calm && i > 26 && vy > .7 * H) vy = .7 * H; // legs are heavy: they don't kick up unless a car or blast does it
+		if (vy > R.lift * H) vy = R.lift * H; // nothing but the blow itself throws a body up, however tight the spot it is squeezed into
 		if (v > fast) fast = v; o[i] = p[i]; o[i + 1] = p[i + 1]; o[i + 2] = p[i + 2]; p[i] += vx; p[i + 1] += vy + G * H * H; p[i + 2] += vz;
 	}
-	for (let it = 0; it < 7; it++) {
+	for (let it = R.few ? 3 : 0; it < 7; it++) { // many at once: less exact
 		for (let k = 0; k < LINKS.length; k++) { const [a, b, lo, hi, st] = LINKS[k], L = R.len[k]; if (lo === hi) pair(p, a, b, L, st); else { const l = Math.hypot(p[a * 3] - p[b * 3], p[a * 3 + 1] - p[b * 3 + 1], p[a * 3 + 2] - p[b * 3 + 2]); if (l < L * lo) pair(p, a, b, L * lo, st); else if (l > L * hi) pair(p, a, b, L * hi, st); } }
 		for (const [a, b, d] of APART) { const x = p[a * 3] - p[b * 3], y = p[a * 3 + 1] - p[b * 3 + 1], z = p[a * 3 + 2] - p[b * 3 + 2]; if (x * x + y * y + z * z < d * d * S * S) pair(p, a, b, d * S, .5); }
 		if (it % 2 === 0) hinges(R);
@@ -116,12 +120,19 @@ function sim(R) {
 			const j = i * 3, r = RAD[i] * S, g = R.g[i] + r;
 			if (p[j + 1] < g) { p[j + 1] = g; const f = it === 6 ? .55 : 0; if (f) { o[j] += (p[j] - o[j]) * f; o[j + 2] += (p[j + 2] - o[j + 2]) * f; } o[j + 1] = g; /* no bounce, and no launch out of a kerb */ }
 			if (it & 2) continue; // walls and cars every other round
-			for (const s of R.solids) if (s.p) { if (p[j + 1] < s.y1 && p[j + 1] > s.y0 - r && p[j] > s.x0 - r && p[j] < s.x1 + r && p[j + 2] > s.z0 - r && p[j + 2] < s.z1 + r) { const e = edgeDist(s.p, p[j], p[j + 2]); if (e.d < r && e.d > -.6) { if (p[j + 1] > s.y1 - .12) p[j + 1] = s.y1; else shove(p, o, j, e.nx * (r - e.d), e.nz * (r - e.d)); } } } else if (p[j + 1] < s.h + .1 && p[j] > s.x0 - r && p[j] < s.x1 + r && p[j + 2] > s.z0 - r && p[j + 2] < s.z1 + r) { const a = p[j] - s.x0 + r, b = s.x1 + r - p[j], c = p[j + 2] - s.z0 + r, d = s.z1 + r - p[j + 2], m = Math.min(a, b, c, d); if (m > .6) continue; if (m === a) shove(p, o, j, -a, 0); else if (m === b) shove(p, o, j, b, 0); else if (m === c) shove(p, o, j, 0, -c); else shove(p, o, j, 0, d); }
+			for (const s of R.solids) if (s.p) { if (p[j + 1] < s.y1 && p[j + 1] > s.y0 - r && p[j] > s.x0 - r && p[j] < s.x1 + r && p[j + 2] > s.z0 - r && p[j + 2] < s.z1 + r) { const e = edgeDist(s.p, p[j], p[j + 2]); if (e.d < r && e.d > -.6) { if (p[j + 1] > s.y1 - .12) p[j + 1] = o[j + 1] = s.y1; /* no launch off a counter */ else shove(p, o, j, e.nx * (r - e.d), e.nz * (r - e.d)); } } } else if (p[j + 1] < s.h + .1 && p[j] > s.x0 - r && p[j] < s.x1 + r && p[j + 2] > s.z0 - r && p[j + 2] < s.z1 + r) { const a = p[j] - s.x0 + r, b = s.x1 + r - p[j], c = p[j + 2] - s.z0 + r, d = s.z1 + r - p[j + 2], m = Math.min(a, b, c, d); if (m > .6) continue; if (m === a) shove(p, o, j, -a, 0); else if (m === b) shove(p, o, j, b, 0); else if (m === c) shove(p, o, j, 0, -c); else shove(p, o, j, 0, d); }
 			// cars: out through the nearest side, and carried along if it is moving
-			for (const c of R.cars) { const x = p[j] - c.x, z = p[j + 2] - c.z, lx = x * c.c - z * c.s, lz = x * c.s + z * c.c, w = c.w + r, l = c.l + r; if (Math.abs(lx) > w || Math.abs(lz) > l || p[j + 1] > c.y + c.h) continue; let ox = 0, oz = 0; if (p[j + 1] > c.y + c.h - .25) { p[j + 1] = c.y + c.h; continue; } if (w - Math.abs(lx) < l - Math.abs(lz)) ox = (lx < 0 ? -w : w) - lx; else oz = (lz < 0 ? -l : l) - lz; shove(p, o, j, (ox * c.c + oz * c.s) * .5, (-ox * c.s + oz * c.c) * .5); }
+			for (const c of R.cars) { const x = p[j] - c.x, z = p[j + 2] - c.z, lx = x * c.c - z * c.s, lz = x * c.s + z * c.c, w = c.w + r, l = c.l + r; if (Math.abs(lx) > w || Math.abs(lz) > l || p[j + 1] > c.y + c.h) continue; let ox = 0, oz = 0; if (p[j + 1] > c.y + c.h - .25) { p[j + 1] = o[j + 1] = c.y + c.h; continue; } if (w - Math.abs(lx) < l - Math.abs(lz)) ox = (lx < 0 ? -w : w) - lx; else oz = (lz < 0 ? -l : l) - lz; shove(p, o, j, (ox * c.c + oz * c.s) * .5, (-ox * c.s + oz * c.c) * .5); }
 		}
 	}
-	R.still = fast < .1 * H * 2.2 ? R.still + H : 0; if (R.still > .4 || R.age > 5) R.asleep = true;
+	R.still = fast < .1 * H * 2.2 ? R.still + H : 0; if (R.still > .4 || R.age > 5) { if (upright(R) && (R.tries = (R.tries || 0) + 1) < 12) buckle(R); else R.asleep = true; }
+}
+// come to rest on the feet, against a wall or in a gap: the knees give way and the body slides down
+function buckle(R) {
+	const p = R.p, o = R.o, c = mid(p, 0, 1), s = mid(p, 2, 3), f = norm(cross(sub(p, 0, 1), [s[0] - c[0], s[1] - c[1], s[2] - c[2]])), a = Math.random() * 6.28, x = Math.sin(a) * .9 * H, z = Math.cos(a) * .9 * H;
+	for (const i of [9, 10]) for (let k = 0; k < 3; k++) o[i * 3 + k] -= f[k] * 2.2 * H; // knees forward
+	for (const i of [0, 1, 2, 3, 4]) { o[i * 3] -= x; o[i * 3 + 1] += 1.2 * H; o[i * 3 + 2] -= z; }
+	R.still = 0; R.age = Math.min(R.age, 4);
 }
 // knees only bend back, elbows only bend forward
 function hinges(R) {
