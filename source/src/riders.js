@@ -69,7 +69,7 @@ export function createRiders(c) {
 			n.hp -= v * 5 * (by ? 1 : .35); c.bloodPuff(n.pos.clone().setY(n.pos.y + 1), 5);
 			if (n.hp <= 0) { n.hp = 0; const g = game.noBlame; game.noBlame = !mine || fault; c.killNPC(n); game.noBlame = g; }
 		}
-		if (mine) { if (fault) c.toast(`📹 블랙박스 판정 · ${name(k)} 과실 100% · 수배 없음`); else c.crime(1.2); }
+		if (mine) { if (fault) c.toast(`📹 블랙박스 판정 · ${name(k)} 과실 100% · 수배 없음`); else c.crime(1.2, k.pos); }
 		return true;
 	}
 	const name = k => k.type === 'kick' ? '킥라니' : '자라니';

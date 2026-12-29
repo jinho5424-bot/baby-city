@@ -39,6 +39,7 @@ export const world = {
 	lamps: [],     // positions of lamp heads
 	targets: [],   // shooting range targets
 	signals: null, // traffic light materials
+	signalPoles: [], // where the traffic lights stand, for the street cameras (eyes.js)
 	farm: null,    // the lot of 푸른 농장 (farm.js)
 	water: null,
 	districtAt: null,
@@ -199,7 +200,7 @@ export async function buildWorld(scene, env) {
 	const inst = {}; // instanced props: key -> [matrix]
 	const addInst = (key, x, y, z, ry = 0, s = 1) => {
 		const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(s, s, s));
-		(inst[key] ||= []).push(m);
+		(inst[key] ||= []).push(m); if (key === 'signal') world.signalPoles.push({ x, y, z, ry }); // some carry a camera (eyes.js)
 	};
 	const solid = (x0, z0, x1, z1, h, kind = 'building') => { const s = { x0: Math.min(x0, x1), z0: Math.min(z0, z1), x1: Math.max(x0, x1), z1: Math.max(z0, z1), h, kind }; world.solids.push(s); return s; };
 

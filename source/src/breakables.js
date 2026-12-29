@@ -231,6 +231,7 @@ export function createBreakables({ scene, fx, mobile, smoke, sound, player }) {
 		smashPanes(p, r, v, max = 6) { let n = 0; for (const q of paneAt(p, r)) if (n < max && breakPane(q, v)) n++; return n; },
 		propAt(p, r = .12) { let best = null; near(p.x, p.z, 1, q => { const K = q.K, w = q.key === 'bench' ? 1 : K.r; if (p.y < K.h + .3 && Math.hypot(q.x - p.x, q.z - p.z) < w + r) best = q; }); return best; },
 		// the prop whose model stands exactly here
+		fallen: (x, z) => { for (const p of down) if (Math.abs(p.x - x) < .3 && Math.abs(p.z - z) < .3) return true; return false; },
 		at(key, x, z) { let b = null; if (KIND[key]) near(x, z, .1, q => { if (q.key === key && Math.abs(q.x - x) < .02 && Math.abs(q.z - z) < .02) b = q; }); return b; },
 		shot(p, point, dir, dmg) {
 			p.hp -= dmg / 30; const wood = p.K.mat === 'wood';

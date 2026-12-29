@@ -85,6 +85,7 @@ import { exitsNear, linesAt } from './metronet.js';
 import * as EST from './estates.js';
 import { createSchoolRules, touches } from './schools.js';
 import { createCampus, createRaids } from './campus.js';
+import { createEyes } from './eyes.js';
 import { createConcert } from './concert.js';
 import { createBosingak } from './bosingak.js';
 import { GARAGE, DEALER, FUEL } from './fronts.js';
@@ -183,7 +184,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.48.0 「진짜 돈벼락」';
+const GAME_VERSION = 'v4.49.0 「목격자」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(account.ready);
@@ -1437,7 +1438,7 @@ function humanLod(m, d) {
 	if (u.farMesh) u.farMesh.castShadow = !!ws;
 	if (u.lodS !== ws) { u.lodS = ws; for (const o of u.all) o.castShadow = !!ws; for (const o of u.det) o.castShadow = false; }
 }
-function scare(p, r = 30, kind = 'gun') { ai.noise(p, r, kind); if (kind !== 'horn') ai.traffic.scare(p, r * .8); } // everybody in earshot decides for himself (ai.js)
+function scare(p, r = 30, kind = 'gun') { if (kind !== 'horn' && r > 12) eyes.heard(p, r); ai.noise(p, r, kind); if (kind !== 'horn') ai.traffic.scare(p, r * .8); } // everybody in earshot decides for himself (ai.js)
 
 // ================================================================ player
 function startPlace() { // where the game begins: at home, or at a station in Seoul. The first lesson takes place in the old town
@@ -2578,6 +2579,7 @@ function shootRay(o, d, maxD) {
 	}
 	if (game.heli) { const h = HS.rayObject(game.heli.m, o, d, best.t); if (h) best = { t: h.t, kind: 'heli' }; }
 	for (const L of [trips?.boss, army, campus, raids]) { const h = L?.ray(o, d, best.t); if (h) best = { t: h.t, kind: 'npc', npc: h.foe }; } // the raid boss and its guards (boss.js), the army (army.js)
+	if (!room) { const h = eyes.ray(o, d, best.t); if (h) best = { t: h.t, kind: 'cctv', cctv: h.cam }; }
 	best.point = o.clone().addScaledVector(d, best.t); best.from = o;
 	return best;
 }
@@ -2588,6 +2590,7 @@ function impact(h, dir, dmg, byPlayer = false) {
 	if (h.point && concert?.safe(h.point)) return; // nor at the concert hall
 	if (h.kind === 'world' && h.point && waterShot(h.point, dir)) return; // the water stops it
 	if (h.kind === 'heli') { if (game.heli) { game.heli.hp -= dmg; spark(h.point, dir.clone().multiplyScalar(-3), 0xffd080); sfxThud?.(.3); } return; }
+	if (h.kind === 'cctv') { if (byPlayer) eyes.hit(h.cctv); else spark(h.point, dir.clone().multiplyScalar(-3), 0xffd080); return; }
 	if (h.kind === 'npc' && h.npc) skillUp('shooting', .15);
 	if (h.npc?.foe) { hitFoe(h.npc, dmg); spark(h.point, dir.clone().multiplyScalar(-4), 0xffd080); return; }
 	if (h.kind === 'prop') { fxi.br.shot(h.prop, h.point, dir, dmg); return; }
@@ -2692,7 +2695,7 @@ function killNPC(n, mine = true) { // mine: the player did it
 	if (n.mob || !mine) return;
 	rank.add('npc');
 	gangKill(n);
-	if (!n.coopGang && !game.noBlame) crime(1.5);
+	if (!n.coopGang && !game.noBlame) crime(1.5, n);
 }
 
 // ---------------------------------------------------------------- explosives (explosives.js) and developer items (devitems.js)
@@ -2727,7 +2730,7 @@ const foesNow = () => { const a = trips?.boss.foes || [], b = army?.foes || []; 
 const hitFoe = (f, d) => f.unit ? army.hurt(f, d) : trips.boss.hurt(f, d);
 const armyKit = () => army ||= createArmy({
 	troops: (n, hard) => ai.squad.troops(n, hard),
-	peace: noFight, scene, game, cars, camera, phone: isMobile, player: () => player, tracer, toast, smoke, flame: fireBlob, spark, crime, hurt: hurtPlayer, knock: t => knockPlayer(t), scare: (p, r) => scare(p, r, 'blast'), boom: (p, r) => guarded('blastFx', () => blastFx(p, r)),
+	peace: noFight, scene, game, cars, camera, phone: isMobile, player: () => player, tracer, toast, smoke, flame: fireBlob, spark, crime: v => crime(v, SEEN), hurt: hurtPlayer, knock: t => knockPlayer(t), scare: (p, r) => scare(p, r, 'blast'), boom: (p, r) => guarded('blastFx', () => blastFx(p, r)),
 	suit: () => ({ on: !!astra?.active(), kill: !!astra?.killing, ...astra?.tier?.war }), noise: (v, type, f0, dur, q) => audio.ctx && sfxNoise(v, type, f0, q, dur), tone: sfxTone, blocked: () => !!trips?.boss.on || S.admin && S.noWanted,
 	shot: (kind, v, pos) => { if (v < .03) return; if (kind === 'tank') { sfxBoom(v * .7, pos.clone()); sfxTone(62, .5, 'sine', v * .3); } else if (kind === 'rocket') audio.ctx && sfxNoise(v * .3, 'bandpass', 700, .6, .8); else sfxShot('rifle', v * (kind === 'cannon' ? .8 : .6), 'rifle', false, pos.clone()); },
 });
@@ -2735,29 +2738,49 @@ const updateArmy = dt => { let seen = false; if (army || game.wanted >= 6) guard
 // The first star comes at once; every star after it takes twenty times as much as it once did. So what counts towards the next star, and what cools off again, is a twentieth from then on.
 // Only stars that a job, a mission or an alarm sets come straight away (addWanted without a reason).
 const RISE = 20, rise = v => game.wanted ? v / RISE : v;
-function crime(amount) {
+// who: the victim or the place, if that is not where the player is; SEEN: nobody has to have seen it (an alarm, a guard, the army)
+const SEEN = { seen: true };
+function crime(amount, who) {
 	if (modes.noCrime() || story?.quiet() || trips?.xmas.racing || trips?.boss.on || trips?.crew.quiet) return; // the road is closed for the Christmas race; nobody calls the police on somebody who fights the boss
 	ai.near(player.pos.x, player.pos.z, 14, n => { if (n.armed && !n.armHurt && !n.down && !n.cop && !n.mob && n.hp >= 60) n.hostile = Math.max(n.hostile || 0, 14); });
+	const saw = who === SEEN ? { me: true } : eyes ? eyes.deed(amount, who?.pos || who) : { me: true }; if (saw) count(amount, saw); // eyes.js: a report may follow
+}
+// a deed that the police know of. me: somebody saw who it was, so the search is on again
+function count(amount, saw) {
 	game.heat += rise(amount);
 	game.crimeFlash = 1;
-	game.lastSeen = game.time; game.unseen = 0;
+	if (saw.me) { game.lastSeen = game.time; game.unseen = 0; }
 	if (game.heat >= 1 && game.wanted === 0) addWanted(1);
 	else if (game.heat >= 3 + game.wanted * 3 && game.wanted < topStars()) addWanted(1);
 }
-function callOff() { game.wanted = 0; game.heat = 0; for (const c of [...cars]) if (c.police && c !== player.car) { c.ai && (c.ai.mode = 'idle'); c.siren = false; } }
+function callOff() { game.wanted = 0; game.heat = 0; eyes?.clear(); for (const c of [...cars]) if (c.police && c !== player.car) { c.ai && (c.ai.mode = 'idle'); c.siren = false; } }
 const topStars = () => game.story ? 5 : MAX_STARS; // no army in the middle of a story mission
+let called = null; // the report that is getting through right now (eyes.js)
 function addWanted(n, why) {
 	if (S.admin && S.noWanted || modes.noCrime() || trips?.xmas.racing || trips?.boss.on || trips?.crew.quiet) return;
+	if (why === 'theft' && n < 2) { const saw = eyes ? eyes.deed(3 * n) : { me: true }; if (saw) count(3 * n, saw); return; } // a stolen car: only if somebody saw it (a police car: its own crew did)
+	if (why) eyes?.sighted(); else if (!called) eyes?.knowAll(); // officers saw it themselves; an alarm tells them who to look for
 	if (why) { game.heat += rise(why === 'ram' || why === 'shoot-police' ? .7 : 3 * n); n = !game.wanted || game.heat >= 3 + game.wanted * 3 ? 1 : 0; } // a stolen car or a downed helicopter once was a whole star, 3 heat
 	const before = game.wanted;
 	game.wanted = clamp(game.wanted + n, 0, Math.max(before, topStars()));
 	if (!why && game.wanted > before) game.heat = Math.max(game.heat, game.wanted * 3); // an alarm's stars: the next one is as far away as after any other
 	// someone has to call it in and a unit has to drive over: no instant police
 	if (!before && game.wanted) game.dispatchAt = game.time + (bigJobOn() ? 4 + rand() * 4 : game.heist || game.story ? 30 + rand() * 20 : 12 + rand() * 8);
-	if (game.wanted > before) { game.crimeFlash = 1.5; game.escape = 0; toast('수배 ' + '★'.repeat(game.wanted)); }
+	if (game.wanted > before) { game.crimeFlash = 1.5; game.escape = 0; toast('수배 ' + '★'.repeat(game.wanted) + (called ? called.by === 'cam' ? ' · CCTV를 보고 신고했어요' : ' · 목격자가 신고했어요' : '')); }
 	game.lastSeen = game.time; game.unseen = 0;
 }
 // seconds out of sight until the whole search is called off: every star goes at once. Story missions wait on it, so there it is a quarter.
+const eyes = createEyes({
+	game, npcs, cars, scene, mobile: isMobile, player: () => player, ride: () => veh() || game.ride || null, ai: () => ai, night: () => night.value, poles: () => world.signalPoles, fallen: (x, z) => !!fxi?.br.fallen(x, z), toast, spark, tone: (f, d, v) => sfxTone(f, d, 'sine', v),
+	suit: () => !!astra?.active(), armed: () => !['fist', 'melee'].includes(weapon().base) && !weapon().season && player.aim > .5, off: () => !!(S.admin && S.noWanted),
+	paint: v => String((v.ownIdx != null && S.carMods?.[v.ownIdx]?.color) || (typeof v.color === 'number' ? '#' + v.color.toString(16).padStart(6, '0') : v.color) || ''),
+	look: lookNow, star: r => { called = r; game.heat = Math.max(1, game.heat); try { addWanted(1); game.scene = { x: r.x, z: r.z }; } finally { called = null; } },
+});
+// what somebody would tell the police about the player's clothes (eyes.js differs())
+function lookNow() {
+	if (useRealModels()) { const L = S.looks?.[S.avatar ?? 0] || {}, C = L.c || {}, W = L.w || {}, id = k => [].concat(W[k] || '')[0] || ''; return { body: 'r' + (S.avatar ?? 0), top: C.top || '', bottom: C.bottom || '', hair: C.hair || '', long: false, hat: id('hat'), face: id('glasses') + id('chin'), suit: S.eventSuit || S.admin && S.superDev && S.devSuit || '' }; }
+	const L = playerLook(); return { body: 'p', top: L.jacket || L.shirt || '', bottom: L.pants || '', hair: L.hair || '', long: !!L.longHair, hat: L.hat ? L.hat + (L.hatColor || '') : '', face: '', suit: S.eventSuit || '' };
+}
 const LOSE = 20, loseTime = () => (7 + game.wanted * 3) * LOSE * (game.story ? .25 : 1) * (game.hiding ? .35 : 1) / (1 + (craft?.stealth || 0) * .6);
 const bigJobOn = () => !!(game.heist?.big || trips?.hot); // a big mission: the police come at once and hit harder
 const force = () => cops(game.wanted, isMobile, !!game.story, bigJobOn());
@@ -2768,35 +2791,35 @@ function updatePolice(dt) {
 	if (police.length < want && game.time > (game.dispatchAt || 0) && (game.time - (game.lastCop || 0)) > F.gap && cars.filter(c => c.police).length < want + 8) {
 		game.lastCop = game.time;
 		// units drive in from far away
-		const cand = [];
-		for (const max of [220, 420]) if (!cand.length) for (const [i, j] of nodesNear(player.pos.x, player.pos.z, max)) { const d = Math.hypot(RX[i] - player.pos.x, RZ[j] - player.pos.z); if (d > 120 && d < max) cand.push([i, j]); } // out in the country the streets lie farther apart
+		const cand = [], from = game.trail && Math.hypot(game.trail.x - player.pos.x, game.trail.z - player.pos.z) < 260 ? game.trail : player.pos; // round the place they are sent to
+		for (const max of [220, 420]) if (!cand.length) for (const [i, j] of nodesNear(from.x, from.z, max)) { const d = Math.hypot(RX[i] - from.x, RZ[j] - from.z); if (d > 120 && d < max && (from === player.pos || Math.hypot(RX[i] - player.pos.x, RZ[j] - player.pos.z) > 110)) cand.push([i, j]); } // out in the country the streets lie farther apart
 		if (cand.length) {
 			const [i, j] = cand[(rand() * cand.length) | 0];
 			const c = new Car('police', MD.VEHICLES.police.color, RX[i], RZ[j], 0, { ai: { mode: 'chase', node: [i, j] }, driver: 'npc' });
-			c.a = Math.atan2(player.pos.x - c.pos.x, player.pos.z - c.pos.z);
+			c.a = Math.atan2(from.x - c.pos.x, from.z - c.pos.z);
 			c.siren = true;
 		}
 	}
-	const armed = updateArmy(dt);
+	const armed = updateArmy(dt), masked = game.masked = eyes.masked(dt); // masked: whoever sees the player does not know that this is the one
 	if (!game.wanted) {
 		if (game.heli) updateHeli(dt);
 		for (const c of police) { if (c.pos.distanceTo(camera.position) > 90) c.remove(); else { c.ai.mode = 'idle'; c.siren = false; c.throttle = 0; c.hand = true; } }
 		for (const c of cars) if (c.police && c.ai?.mode === 'idle' && !c.wrecked && !c.parked && c.occ.length && !c.block) { const at = nearestNode(c.pos.x, c.pos.z), nb = neighbors(...at); c.ai = { mode: 'traffic', from: at, to: nb[(rand() * nb.length) | 0], beat: true }; } // everybody is back in: drive off
 		for (const c of cars.filter(c => c.police && (c.ai?.mode === 'idle' || c.ai?.beat))) if (c.pos.distanceTo(camera.position) > 90) c.remove();
-		game.escape = game.unseen = 0; game.trail = game.lastAt = null;
+		game.escape = game.unseen = 0; game.trail = game.lastAt = game.scene = null;
 		return;
 	}
 	for (const c of cars) if (c.police && c.ai?.beat) c.ai = { mode: 'chase' }; // a unit still nearby turns round
 	// visibility & escape
-	let seen = ai.squad.seesPlayer(), nearest = Infinity;
+	let seen = !masked && ai.squad.seesPlayer(), nearest = Infinity;
 	for (const c of cars) if (c.police && c.block && !c.wrecked && !c.parked && c.ai?.mode === 'idle' && c.pos.distanceTo(player.pos) < 60) ai.squad.getOut(c); // road block: the crew waits behind the car
 	for (const c of police) {
 		const d = c.pos.distanceTo(player.pos); nearest = Math.min(nearest, d);
 		if (d < 55 && !c.parked) {
 			if ((c.eyeT = (c.eyeT || 0) - dt) <= 0) { c.eyeT = .2; c.eye = ai.sees(c.pos.x, c.pos.y + 1.3, c.pos.z, player.pos.x, player.pos.y + 1.3, player.pos.z); }
-			if (c.eye) seen = true;
+			if (c.eye && !masked) seen = true;
 		}
-		if (ai.squad.patrol(c, d, c.eye && d < 55)) continue; // the officers are out of the car (squad.js)
+		if (ai.squad.patrol(c, d, c.eye && !masked && d < 55) || masked) continue; // the officers are out of the car (squad.js)
 		// officers shoot at a player on foot
 		if (!player.dead && !schools?.peace() && !game.ride && c.occ.length && (player.car ? game.wanted >= 3 && d < 32 : game.wanted >= 2 && d < 30 && Math.abs(c.vf) < 3)) { // out of the window, too, while the player drives
 			c.shootT = (c.shootT || 1 + rand()) - dt;
@@ -2811,16 +2834,23 @@ function updatePolice(dt) {
 		}
 	}
 	if (updateHeli(dt) || armed) seen = true;
-	updateRoadblocks();
+	if (!masked) updateRoadblocks();
 	if (game.hiding) seen = false;
-	if (seen) game.lastSeen = game.time;
+	if (seen) { game.lastSeen = game.time; game.scene = null; eyes.sighted(); }
 	// police are still on the way: you can't lose a tail that hasn't arrived yet. A glimpse only sets the count back a little, it does not start it over
 	const need = loseTime(), coming = game.time < (game.dispatchAt || 0) + 15;
-	game.unseen = coming ? 0 : clamp((game.unseen || 0) + (seen ? -dt * 3 : dt), 0, need);
+	game.unseen = coming ? 0 : clamp((game.unseen || 0) + (seen ? -dt * 3 : masked ? dt * eyes.FAST : dt), 0, need);
 	game.escape = game.unseen / need; game.sighted = seen;
 	// out of sight for a while: they comb the streets round the last place anyone saw the player, wider and wider, instead of knowing where the player is
-	if (seen || coming || !game.lastAt) { game.lastAt = { x: player.pos.x, z: player.pos.z }; game.trail = null; }
-	else if (game.time - game.lastSeen > 12 && (!game.trail || game.time > game.trail.t)) { const a = rand() * 6.28, R = (30 + Math.min(150, game.unseen * .9)) * (.5 + rand() * .5); game.trail = { x: game.lastAt.x + Math.cos(a) * R, z: game.lastAt.z + Math.sin(a) * R, t: game.time + 11 }; }
+	// a star that somebody phoned in sends them to where it happened, not to where the player is by now
+	const at = player.pos, there = coming && game.scene;
+	if (seen || coming && !there && !masked) { game.lastAt = { x: at.x, z: at.z }; game.trail = null; }
+	else {
+		if (there && !game.sceneOn) game.trail = null; game.lastAt = there ? { x: there.x, z: there.z } : game.lastAt || { x: at.x, z: at.z };
+		if ((there || masked || game.time - game.lastSeen > 12) && (!game.trail || game.time > game.trail.t)) { const a = rand() * 6.28, R = (30 + Math.min(150, game.unseen * .9)) * (.5 + rand() * .5) * (there ? .15 : 1); game.trail = { x: game.lastAt.x + Math.cos(a) * R, z: game.lastAt.z + Math.sin(a) * R, t: game.time + 11 }; }
+		const cam = !masked && !coming && !game.hiding && eyes.spotted(dt); if (cam) { game.lastAt = { x: at.x, z: at.z }; game.trail = { x: at.x, z: at.z, t: game.time + 14 }; toast('📹 CCTV에 잡혔어요 · 경찰이 이쪽으로 와요'); }
+	}
+	game.sceneOn = !!there;
 	if (game.escape >= 1 && !crewJob.hold()) { did('escape', game.wanted); game.wanted = game.heat = game.unseen = game.escape = 0; game.lastSeen = game.time; toast('수배가 전부 해제되었습니다'); }
 	game.heat = Math.max(0, game.heat - rise(dt * .02));
 }
@@ -2888,7 +2918,7 @@ function explodeCar(c, quiet = false) { // quiet: one of very many at once, with
 	c.throttle = 0; c.hand = true; c.siren = false; c.steer = 0;
 	if (c.ai) c.ai.mode = 'idle';
 	c.vel.multiplyScalar(.3);
-	if (quiet) { if (c.shotByPlayer) crime(2); return; }
+	if (quiet) { if (c.shotByPlayer) crime(2, c); return; }
 	// blast: player, pedestrians, other cars (they can chain-explode)
 	const dP = Math.hypot(player.pos.x - c.pos.x, player.pos.z - c.pos.z);
 	const mine = c.shotByPlayer || c === player.car;
@@ -2907,7 +2937,7 @@ function explodeCar(c, quiet = false) { // quiet: one of very many at once, with
 	}
 	game.shake = Math.max(game.shake || 0, clamp(1.3 - dP / 35, 0, 1));
 	sfxBoom(clamp(1 - dP / 150, .12, 1), p);
-	if (c.shotByPlayer || c === player.car) { if (c.police) addWanted(1, 'shoot-police'); else if (!c.owned) crime(2); }
+	if (c.shotByPlayer || c === player.car) { if (c.police) addWanted(1, 'shoot-police'); else if (!c.owned) crime(2, c); }
 }
 // ---------------------------------------------------------------- water and soft ground (treads.js)
 const rainNow = () => (WX[S.weather]?.rain || 0) > 0 && !game.inside && !halls?.now;
@@ -3014,7 +3044,7 @@ function blast(p, r = 10, power = 150, mine = false) {
 		for (const o of online.remotes()) { const d = o.pos.distanceTo(p) - (o.air ? 3 : 0); if (d < r && !o.s?.d && !friendly(o)) { online.hit(o, power * .6 * (1 - Math.max(0, d) / r), !!o.car, true); if (shielded(o)) shieldHit(o.pos); else game.hitMark = .2; } }
 	}
 	scare(p, r * 5, 'blast');
-	if (hit) crime(1.5);
+	if (hit) crime(1.5, p);
 }
 // a straight bullet from any point (aircraft cannon)
 function gunRay(o, d, dmg = 40, range = 500) {
@@ -3924,6 +3954,7 @@ function drawMinimap() {
 	for (const c of cars) if (c.rescue) icon(c.pos.x, c.pos.z, Math.floor(game.time * 3) % 2 ? '#ff5a30' : '#ffffff', 6);
 	for (const c of cars) if (c.police && c.ai?.mode === 'chase') icon(c.pos.x, c.pos.z, Math.floor(game.time * 4) % 2 ? '#ff3030' : '#3060ff', 6);
 	for (const f of army?.foes || []) icon(f.pos.x, f.pos.z, '#ff9a1a', f.unit.kind === 'tank' ? 8 : 6);
+	eyes.map(mg, toMap, icon);
 	if (game.job) icon(game.job.target.x, game.job.target.z, '#ff9a3a', 9);
 	if (game.heist) icon(game.heist.target.x, game.heist.target.z, '#d23cff', 9);
 	if (tutMarker?.group.visible) icon(tutMarker.pos.x, tutMarker.pos.z, '#4ad0ff', 9);
@@ -4026,9 +4057,10 @@ function updateHUD(dt) {
 	game.crimeFlash = Math.max(0, game.crimeFlash - dt);
 	$('stars').textContent = '★'.repeat(game.wanted) + '☆'.repeat(Math.max(0, MAX_STARS - game.wanted));
 	$('stars').classList.toggle('flash', game.crimeFlash > 0 && Math.floor(game.time * 6) % 2 === 0);
-	document.querySelector('.stats').classList.toggle('calm', !game.wanted);
-	$('wantedText').textContent = game.wanted ? (!game.sighted && game.unseen > 2 ? (t => `시야에서 벗어남 · 해제까지 ${t / 60 | 0}:${String(t % 60).padStart(2, '0')}`)(Math.ceil(loseTime() - game.unseen)) : `경찰 수배 ${game.wanted}단계`) : '수배 없음';
-	$('escapeBar').hidden = !game.wanted; $('escape').style.width = game.escape * 100 + '%';
+	const calls = !game.wanted && eyes.pending, mmss = t => `${t / 60 | 0}:${String(t % 60).padStart(2, '0')}`;
+	document.querySelector('.stats').classList.toggle('calm', !game.wanted && !calls);
+	$('wantedText').textContent = calls ? `${calls.men ? `📞 목격자 ${calls.men}명 · 신고까지` : '📹 CCTV 확인 중 ·'} ${calls.left}초` : !game.wanted ? '수배 없음' : game.masked ? eyes.doubt > .12 ? '경찰이 의심하고 있어요!' : `못 알아보는 중 · 해제까지 ${mmss(Math.ceil((loseTime() - game.unseen) / eyes.FAST))}` : !game.sighted && game.unseen > 2 ? `시야에서 벗어남 · 해제까지 ${mmss(Math.ceil(loseTime() - game.unseen))}` : `경찰 수배 ${game.wanted}단계`;
+	$('escapeBar').hidden = !game.wanted && !calls; $('escape').style.width = (calls ? calls.part : game.masked && eyes.doubt > .12 ? eyes.doubt : game.escape) * 100 + '%'; $('escape').style.background = calls || game.masked && eyes.doubt > .12 ? '#ff9a3a' : '#9fd7c9';
 	$('loc').textContent = game.inside ? game.inside.name : districtName(player.pos.x, player.pos.z);
 	$('speedo').hidden = !veh(); if (veh()) { const k = String(headlights.state(veh(), true)); if ($('lampHud').dataset.lamp !== k) $('lampHud').dataset.lamp = $('lampBtn').dataset.lamp = k; } $('controls').hidden = !!veh() || !!game.ride || tut.on || !!game.inside;
 	if (player.car) { $('kmh').textContent = Math.round(Math.abs(player.car.vf) * 3.6); $('gearHud').textContent = player.car.ap || player.car.taxi ? 'A' : (player.car.gear || 'D'); $('carname').textContent = player.car.V.name + (player.car.health < 40 ? ' · 엔진 손상' : '') + (nosOf(player.car.V) ? ` · 니트로 ${Math.round((player.car.nos ?? 1) * 100)}%` : '') + (player.car.V.turbo ? ` · 부스트 ${'▮'.repeat(Math.round((player.car.psi || 0) * 5)).padEnd(5, '▯')}` : '') + (player.car.V.light ? (player.car.V.light === 'bicycle' && !isTouch ? ' · SHIFT 전력 질주' : '') : ` · 연료 ${Math.round(carFuel(player.car) / tankSize(player.car) * 100)}%`) + (player.car.V.sky && !isTouch ? ` · 🪽 날기 ${skyCar.flies() ? '켬' : '끔'} [I] · 🧲 벽 ${skyCar.sticks() ? '켬' : '끔'} [O]` : '') + (snd.station() ? ` · 📻 ${snd.station()}` : ''); }
@@ -4050,7 +4082,8 @@ function updateHUD(dt) {
 	else if (game.job) obj = `<b>배달 업무</b>${game.job.target.name}까지 이동하세요 · 보수 ${fmt(game.job.pay)}`;
 	else if (game.wanted && crewJob.waiting) obj = `<b>경찰 추격</b>나는 따돌렸어요. ${crewJob.waiting}님도 따돌리면 별이 함께 사라져요.`;
 	else if (game.wanted >= 6) obj = `<b>🪖 군대 출동${army?.level ? ` · ${army.level + 1}단계` : ''}</b>전투기 ${army?.downs || 0}대 격추${army?.next ? ` · ${army.next}대면 군대가 더 세져요` : ' · 군대 총출동'}. 빨간 조준선이 보이면 비키고, 건물 뒤로 숨으세요.`;
-	else if (game.wanted) obj = `<b>경찰 추격</b>경찰의 시야에서 벗어나 숨으세요. 미니맵의 깜박이는 점이 경찰입니다.`;
+	else if (calls) obj = `<b>신고하는 중</b>머리 위에 표시가 뜬 사람이 전화를 끝내면 수배가 붙어요. 겨누면 겁을 먹고 그만둬요. CCTV는 쏘면 부서져요.`;
+	else if (game.wanted) obj = `<b>경찰 추격</b>${eyes.wantedFor() ? `경찰이 아는 것: ${eyes.wantedFor()}. ` : ''}${game.masked ? '지금 모습은 경찰이 몰라요. 가까이 가거나 총을 겨누면 들켜요.' : '눈을 피한 뒤 옷이나 차를 바꾸면 못 알아봐요. 미니맵의 깜박이는 점이 경찰입니다.'}`;
 	else obj = `<b>자유 탐험</b>J 키나 폰의 📖 스토리에서 ${story?.finished ? '미션을 다시 하거나' : '미션을 이어서 하거나'}, 시장에서 배달 일을 받아 보세요.`;
 	if (game.inside) obj = game.inside.kind === 'home' ? `<b>${game.inside.name}</b>R로 가구를 사서 꾸미세요. 가구 앞에서 F로 사용, R로 옮기기.` : game.inside.kind === 'bldg' ? `<b>${game.inside.name}</b>안쪽 계단과 엘리베이터로 다른 층과 옥상에 갈 수 있어요.` : '<b>지하 격투장</b>베팅 책상에서 상대를 고르고 철창 안에서 싸우세요.';
 	if (game.inside) obj = living.vault.hud() || obj;
@@ -4317,7 +4350,7 @@ function updateHeli(dt) {
 	if (h.leave && h.pos.distanceTo(player.pos) > 300) { if (u.pool) scene.remove(u.pool); scene.remove(m); h.dead = true; game.heli = null; return false; }
 	// can it see you? (a roof between you and it hides you)
 	const toP = player.pos.clone().add(new V3(0, 1, 0)).sub(h.pos), dist = toP.length();
-	const seen = !h.leave && dist < 120 && raySolids(h.pos, toP.normalize(), dist) >= dist - 1.5 && !game.hiding;
+	const seen = !h.leave && dist < 120 && raySolids(h.pos, toP.normalize(), dist) >= dist - 1.5 && !game.hiding && !game.masked;
 	if (seen && game.wanted >= 3 && !player.dead && !schools?.peace() && (h.shootT -= dt) <= 0) {
 		h.shot = ((h.shot || 0) + 1) % 4; h.shootT = h.shot ? .22 : 1.6 + rand() * 1.2; const F = force(); // four rounds, then a pause
 		tracer(h.pos.clone().add(new V3(0, -1, 0)), player.pos.clone().add(new V3((rand() - .5) * 1.5, 1, (rand() - .5) * 1.5)));
@@ -5281,7 +5314,7 @@ function step(dt) {
 		crowd.update(crowdList, game.time);
 	});
 	living.update(dt); continent?.update(player.pos); guarded('seoul', () => seoul?.update(player.pos, dt)); guarded('halls', () => { if (!halls) return; stations?.update(dt); halls.update(dt, performance.timeOrigin / 1000 % 86400 + performance.now() / 1000); if (halls.now) weather.hideAir(); }); world.regions.update(performance.timeOrigin / 1000 % 86400 + performance.now() / 1000, dt, camera.position);
-	guarded('schools', () => { schools.tick(dt); raids?.tick(dt); if (campus) campus.tick(dt); else openCampus(); }); guarded('concert', () => concert.update(dt)); guarded('bosingak', () => bosing.update(dt)); updatePolice(dt); guarded('rescue', () => { rescue.update(dt); for (const n of npcs) if (n.bed) rescue.onBed(n); });
+	guarded('schools', () => { schools.tick(dt); raids?.tick(dt); if (campus) campus.tick(dt); else openCampus(); }); guarded('concert', () => concert.update(dt)); guarded('bosingak', () => bosing.update(dt)); guarded('eyes', () => eyes.update(dt, camera, false)); updatePolice(dt); guarded('rescue', () => { rescue.update(dt); for (const n of npcs) if (n.bed) rescue.onBed(n); });
 	for (const tg of world.targets) if (tg.reset > 0) { tg.reset -= dt; if (tg.reset <= 0) { tg.hp = 3; setTarget(tg, true); } }
 	guarded('pipes', () => pipes.update(dt)); // once the cars have moved: the flames stay at the pipes
 	guarded('effects', () => updateEffects(dt));
@@ -5897,7 +5930,7 @@ const schoolCtx = {
 	newHuman: look => { const n = new Human(look, 0, 0); LOD.lazyModel(n.model); return n; },
 };
 schools = createSchoolRules(schoolCtx);
-const fightCtx = { ...schoolCtx, crime, rayHuman: (n, o, d, t) => HB.rayHuman(n.model, n.pos, o, d, t, 1, isTouch ? .05 : .012), revive: n => MO.reset(n), dress: n => { if (realPeople()) AS.wantAvatar(n.model, true, 0, AS.POLICE); }, room: () => game.inside && player.pos.x > 5000 ? living.bldg.room || {} : null, raised: () => player.weapon > 0 && !player.car && !game.ride && Math.max(player.aim, player.raise || 0) > .5 };
+const fightCtx = { ...schoolCtx, crime: v => crime(v, SEEN), rayHuman: (n, o, d, t) => HB.rayHuman(n.model, n.pos, o, d, t, 1, isTouch ? .05 : .012), revive: n => MO.reset(n), dress: n => { if (realPeople()) AS.wantAvatar(n.model, true, 0, AS.POLICE); }, room: () => game.inside && player.pos.x > 5000 ? living.bldg.room || {} : null, raised: () => player.weapon > 0 && !player.car && !game.ride && Math.max(player.aim, player.raise || 0) > .5 };
 raids = createRaids(fightCtx);
 concert = createConcert({ // the concert hall in Olympic Park
 	scene, renderer, camera, S, game, npcs, snd, pressed, toast, tone: sfxTone, fmt, save, isMobile, low: isLow, halls: () => halls, player: () => player, real: realPeople, lod: humanLod, suns: [sun, hemi], black: () => world.materials.dark || world.materials.metal,
@@ -6045,7 +6078,7 @@ hookPhoneOnline();
 if (isMobile) RD.setCap(3); // bodies falling at the same time
 // feet of someone whose body is on the surface (a developer, here or on another screen) stay up there too; motion.js asks from .3 above
 MO.init({ step: (h, x, z, yaw, side, v) => { if (!treads) return; if (h === player?.model) player.hookT = game.time; const y = SW.footY(x, z, h.position.y + .3); if (h.position.y - y < .4) guarded('treads', () => treads.step(x, y, z, yaw, side, v, h.userData)); }, ground: (x, z, y) => { const g = Math.max(SW.footY(x, z, y), y > .5 ? carFloor(x, z, y) : -9); return g < SW.WATER_Y && y > SW.WATER_Y + .25 && SW.offshore(x, z, y) > 0 ? SW.WATER_Y : g; }, rest: SW.restY, wet: SW.inWater, solids: (x, z, r) => solidsNear(x, z, r + 1).flatMap(s => HS.partsOf(s) || s), cars: (x, z) => { const l = []; for (const c of cars) if (!c.V.bike && Math.abs(c.pos.x - x) < 5 && Math.abs(c.pos.z - z) < 5) l.push({ x: c.pos.x, y: c.pos.y, z: c.pos.z, c: Math.cos(c.a), s: Math.sin(c.a), w: c.V.W / 2, l: c.V.L / 2, h: c.V.H * .62 }); return l; } });
-window.__game = { gestures, DOORS, seatsOf, get concert() { return concert; }, get bosing() { return bosing; }, get yearly() { return yearly; }, createConcert, get campus() { return campus; }, get buses() { return buses; }, get flow() { return flow; }, get raids() { return raids; }, get schools() { return schools; }, get town() { return town; }, MN, seoulNow, solidsNear, get sky() { return [sky, stars]; }, puffs, seasons, get yearly() { return yearly; }, get army() { return army; }, get astra() { return astra; }, get shared() { return shared; }, headlights, headL, rescue, get gfx() { return gfx; }, get bullets() { return bullets; }, GP, weather, disasters, pool, DV, carSurface, setWeather, get biz() { return biz; }, HS, HB, occlusion, riders, boarding, bombs, dev, devCar, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, exitCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
+window.__game = { gestures, eyes, crime, addWanted, DOORS, seatsOf, get concert() { return concert; }, get bosing() { return bosing; }, get yearly() { return yearly; }, createConcert, get campus() { return campus; }, get buses() { return buses; }, get flow() { return flow; }, get raids() { return raids; }, get schools() { return schools; }, get town() { return town; }, MN, seoulNow, solidsNear, get sky() { return [sky, stars]; }, puffs, seasons, get yearly() { return yearly; }, get army() { return army; }, get astra() { return astra; }, get shared() { return shared; }, headlights, headL, rescue, get gfx() { return gfx; }, get bullets() { return bullets; }, GP, weather, disasters, pool, DV, carSurface, setWeather, get biz() { return biz; }, HS, HB, occlusion, riders, boarding, bombs, dev, devCar, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, exitCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
 Object.defineProperty(window.__game, 'carShop', { get: () => carShop }); Object.defineProperty(window.__game, 'cullChunks', { get: () => cullChunks });
 window.__game.ultra = () => ultra;
 Object.defineProperty(window.__game, 'halls', { get: () => halls }); Object.defineProperty(window.__game, 'stations', { get: () => stations }); Object.defineProperty(window.__game, 'continent', { get: () => continent }); Object.defineProperty(window.__game, 'seoul', { get: () => seoul }); window.__game.SE = SE; Object.defineProperty(window.__game, 'trains', { get: () => trains }); window.__game.layStation = layStation; window.__game.lines = linesAt; window.__craftSpots = craftSpots; window.__life = () => life; window.__living = () => living; window.__fun = () => fun; window.__trips = () => trips;

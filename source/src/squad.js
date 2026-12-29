@@ -96,7 +96,7 @@ export function createSquad(A) {
 		// eyes
 		if ((f.losT -= dt) <= 0) {
 			f.losT = .22 + rand() * .12;
-			f.sees = d < 55 && !game.hiding && !game.inside && A.sees(n.pos.x, n.pos.y + 1.5, n.pos.z, t.x, t.y + 1.2, t.z);
+			f.sees = d < 55 && !(n.cop && game.masked) && !game.hiding && !game.inside && A.sees(n.pos.x, n.pos.y + 1.5, n.pos.z, t.x, t.y + 1.2, t.z);
 			if (f.sees) { b.x = t.x; b.z = t.z; b.t = game.time; }
 		}
 		if (c.peace?.()) { // at a school nobody shoots: officers run up and catch him
@@ -104,7 +104,7 @@ export function createSquad(A) {
 			f.st = 'think'; f.t = .1; n.aim = 0; n.crouch = 0; n.run = 1; if (d > 1.1) A.go(n, t.x, t.z, 5.4, dt); else { n.k = 0; n.run = 0; A.face(n, t.x, t.z, dt); } return true;
 		}
 		const known = game.time - b.t;
-		if (b.t < 0 || known > 60) { b.x = t.x; b.z = t.z; b.t = game.time - 2; } // starts the hunt with a rough idea
+		if (b.t < 0 || known > 60) { const o = n.cop && game.trail || t; b.x = o.x; b.z = o.z; b.t = game.time - 2; } // starts the hunt with a rough idea
 		const lookYaw = Math.atan2(b.x - n.pos.x, b.z - n.pos.z);
 		if (known > 3.5 && f.st !== 'search' && f.st !== 'move') { f.st = 'search'; f.t = 13; f.spot = null; if (rand() < .4) A.say(n, n.cop ? rand() < .4 ? 'swear' : 'cop_lost' : 'taunt'); }
 		if (n.legHits && f.st === 'think') f.slow = .4;
@@ -282,7 +282,7 @@ export function createSquad(A) {
 	function patrol(car, d, clear) {
 		if (car.parked) return true;
 		const p = c.player();
-		const h = !p.car && c.halls?.nav.inside(p.pos), q = h && SE.toHall(h, car.pos.x, car.pos.z); if (h && !p.dead && !game.hiding && Math.abs(car.vf) < 3.5 && (h.under ? p.hallDoor && Math.hypot(car.pos.x - p.hallDoor.x, car.pos.z - p.hallDoor.z) < 45 : Math.max(Math.abs(q[0]) - h.w / 2, Math.abs(q[1]) - h.d / 2) < 48)) return getOut(car); // the player is indoors: in they go
+		const h = !p.car && !game.masked && c.halls?.nav.inside(p.pos), q = h && SE.toHall(h, car.pos.x, car.pos.z); if (h && !p.dead && !game.hiding && Math.abs(car.vf) < 3.5 && (h.under ? p.hallDoor && Math.hypot(car.pos.x - p.hallDoor.x, car.pos.z - p.hallDoor.z) < 45 : Math.max(Math.abs(q[0]) - h.w / 2, Math.abs(q[1]) - h.d / 2) < 48)) return getOut(car); // the player is indoors: in they go
 		if (p.car || p.dead || game.ride || game.hiding || game.inside || d > 27 || Math.abs(car.vf) > 2.5 || !clear) return false;
 		return getOut(car);
 	}

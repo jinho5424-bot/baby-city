@@ -434,7 +434,7 @@ export function createAI(c) {
 		else if (!n.cop) { relax(n); m.film = false; setAct(n, 'watch', 2.6); }
 		say(n, 'swear', true); if (back && !n.aim) n.gest = { id: 'fuck', at: game.time + .25 };
 	}
-	const A = { c, grab, calm, insulted, near, sees, say, go, step, face, relax, reset, rejoin, target, mind, noise, feel, feelMob, live, stride, frame, isGang, clamp, wrapA, rand, solidsNear, groan, lastNoise: () => lastNoise };
+	const A = { c, grab, calm, insulted, near, sees, say, setAct, go, step, face, relax, reset, rejoin, target, mind, noise, feel, feelMob, live, stride, frame, isGang, clamp, wrapA, rand, solidsNear, groan, lastNoise: () => lastNoise };
 	const squad = A.squad = createSquad(A), traffic = A.traffic = createTraffic(A);
 	return A;
 }
