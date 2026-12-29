@@ -1,7 +1,7 @@
 // Flames from the tailpipes of cars that crackle (V.pops): when the driver lifts off at high revs, or snatches the next gear, unburnt
 // fuel goes off in the hot pipes. A handful of sprites, reused; nothing at all while no such car is near.
 // While nitro burns (c.nosOn) every car has a steady jet from its pipes: blue-white at the root, orange at the tip (one instanced mesh for all).
-// ctx: { scene, camera, tex, snd, cars(), player(), remotes(), lit(position, power) }
+// ctx: { scene, camera, tex, snd, cars(), player(), remotes(), lit(position, power), gas(p, v, power): a puff of cold gas }
 import * as THREE from 'three';
 const WHITE = new THREE.Color(2.4, 2.4, 2.4);
 const JET = 13, CARS = 5, PIPES = 4, MAX = JET * CARS * PIPES + 180;
@@ -32,12 +32,24 @@ export function createPipes(ctx) {
 	}
 	// the thrusters of a car that flies (skycar.js): c.jetD from below, c.jetB from the tail, 0 to 1
 	const FEET = [[-.62, .2, 1.02], [.62, .2, 1.02], [-.62, .2, -1.02], [.62, .2, -1.02]];
-	function thrust(c) {
+	const p1 = new THREE.Vector3(), v1 = new THREE.Vector3();
+	function gas(c, dt, far) { // the white clouds of it. Over the ground they roll away to all sides
+		const n0 = (c.gasT || 0) + dt * (ctx.few ? 22 : 48) * (.4 + .6 * c.jetD) * (far ? .4 : 1); let n = Math.min(4, n0 | 0); c.gasT = n0 % 1; const body = c.obj.userData.body, vy = c.sky ? c.vy || 0 : 0; d0.set(0, -1, 0).transformDirection(body.matrixWorld);
+		while (n-- > 0) {
+			const a = FEET[Math.random() * 4 | 0], back = Math.random() * dt; p1.set(...a).applyMatrix4(body.matrixWorld).addScaledVector(d0, .35 + Math.random() * .5); p1.x -= c.vel.x * back; p1.z -= c.vel.y * back;
+			v1.set(c.vel.x * .75, vy * .75, c.vel.y * .75).addScaledVector(d0, 9 + Math.random() * 5); const low = p1.y - ctx.ground(p1.x, p1.z);
+			if (low < 2.6 && d0.y < -.5) { const w = Math.random() * 6.28, k = 5 + Math.random() * 4; v1.set(c.vel.x * .6 + Math.cos(w) * k, .3, c.vel.y * .6 + Math.sin(w) * k); p1.y -= Math.max(0, low - .25) * Math.random(); }
+			else if (c.sky?.mode === 'wall') { p1.set(...a).applyMatrix4(body.matrixWorld); v1.set(Math.random() - .5, Math.random() - .5, Math.random() - .5); v1.addScaledVector(d0, -v1.dot(d0) - .15).normalize().multiplyScalar(5 + Math.random() * 3); v1.x += c.vel.x * .5; v1.y += vy * .5; v1.z += c.vel.y * .5; } // pressed against a wall it comes out at the sides
+			ctx.gas(p1, v1, c.jetD);
+		}
+	}
+	function thrust(c, dt) {
 		const body = c.obj.userData.body; body.updateWorldMatrix(true, false);
 		for (const [k, at, y, z] of [[c.jetD, FEET, -1, 0], [c.jetB, plain(c.V), 0, -1]]) if (k > .04) for (const a of at) {
-			d0.set(0, y, z).transformDirection(body.matrixWorld); const len = k * (1.15 + Math.random() * .35);
-			for (let i = 0; i < 9; i++) { const t = i / 8, b = (.75 + .5 * Math.cos(t * 17)) * (.45 + k * .55); q0.set(...a).applyMatrix4(body.matrixWorld).addScaledVector(d0, .05 + t * len); jets.puff(q0, (.3 + k * .1) * (1 - t * .7) * (.85 + Math.random() * .3), .25 * (1 - t) * b, 1.4 * (1 - t) * b, 2.6 * (1 - t * .6) * b); }
+			d0.set(0, y, z).transformDirection(body.matrixWorld); const len = k * ((y ? 1.6 : 1.15) + Math.random() * .4);
+			for (let i = 0; i < 9; i++) { const t = i / 8, b = (.75 + .5 * Math.cos(t * 17)) * (.45 + k * .55); q0.set(...a).applyMatrix4(body.matrixWorld).addScaledVector(d0, .05 + t * len); jets.puff(q0, (.3 + k * (y ? .18 : .1)) * (1 - t * .7) * (.85 + Math.random() * .3), .25 * (1 - t) * b, 1.4 * (1 - t) * b, 2.6 * (1 - t * .6) * b); }
 		}
+		if (dt > 0 && c.jetD > .2 && ctx.gas) { const d = c.obj.position.distanceToSquared(ctx.camera.position); if (d < 14400) gas(c, dt, d > 2500); }
 	}
 	const pool = [], state = new WeakMap(), p = new THREE.Vector3(), back = new THREE.Vector3(); let i = 0;
 	function sprite() {
@@ -60,7 +72,7 @@ export function createPipes(ctx) {
 			for (const s of pool) if (s.visible) { const u = s.userData; u.life -= dt; if (u.life <= 0) { s.visible = false; continue; } s.material.opacity = u.life / u.max; s.position.x += u.car.vel.x * dt; s.position.z += u.car.vel.y * dt; }
 			const me = ctx.player()?.car; let lit = 0, room = CARS; jets.begin();
 			for (const list of [me ? [me] : [], ctx.cars(), ctx.remotes?.() || []]) for (const c of list) { if (!c?.obj || !room || c === me && list.length !== 1 || c.V.dev || c.V.light || !c.nosOn && !(heat.get(c) > .03) || c !== me && c.obj.position.distanceToSquared(ctx.camera.position) > 14400) continue; const k = jet(c, dt); room--; if (c === me) lit = k; }
-			for (const list of [ctx.cars(), ctx.remotes?.() || []]) for (const c of list) if (c?.obj && !c.wrecked && (c.jetD > .04 || c.jetB > .04) && c.obj.position.distanceToSquared(ctx.camera.position) < 40000) thrust(c);
+			for (const list of [ctx.cars(), ctx.remotes?.() || []]) for (const c of list) if (c?.obj && !c.wrecked && (c.jetD > .04 || c.jetB > .04) && c.obj.position.distanceToSquared(ctx.camera.position) < 40000) thrust(c, dt);
 			jets.end(); if (me) ctx.lit?.(lit > .05 ? q0.set(0, .45, -me.V.L / 2 - .9).applyMatrix4(me.obj.matrixWorld) : null, lit);
 			for (const c of ctx.cars()) {
 				if (!(c.V.pops && c.obj.userData.cabI?.pipes || c.obj.userData.pipesAt) || c.wrecked || !c.driver && c !== me) continue;
