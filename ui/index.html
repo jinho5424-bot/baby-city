@@ -1,0 +1,4 @@
+<!doctype html><meta charset="utf-8"><title>button layout test</title><style>body{margin:0;background:#555;font:12px system-ui;color:#fff}#g{display:flex;flex-wrap:wrap;gap:8px}iframe{border:0;display:block}</style><div id="g"></div><pre id="log"></pre><script>
+const q=new URLSearchParams(location.search),L=(q.get('l')||'').split(',').filter(Boolean),out=[];addEventListener('message',e=>{out.push(e.data);document.getElementById('log').textContent=out.map(o=>`${o.old?'OLD':'new'} ${o.s} ${o.w}x${o.h} n=${o.n} bad=[${o.bad.join(' ')}] ids=${o.ids}`).join('\n');});
+for(const c of L){const[v,s,bg,w,h]=c.split('.');const f=document.createElement('iframe');f.width=w||852;f.height=h||393;f.src=`${v}.html?s=${s}&bg=${bg}`;document.getElementById('g').append(f);}
+</script>
