@@ -82,6 +82,8 @@ for name in names:
     data = {}
     for (node, k), L in chunks.items():
         data[node, k] = [np.concatenate([c[i] for c in L]) for i in range(3)]
+    for key, (P, N, I) in list(data.items()):
+        if key[1] in cfg.get('flip', []): data[key] = [P[:, ::-1], -N[:, ::-1], I]                 # modelled inside out
     for (node, k), (P, N, I) in list(data.items()):  # only the outer skin of the windows, so the view from the driver's seat stays clear
         if k == 'glass':
             c = P.mean(1); c[:, 2] *= .55; c[:, 1] -= .75; keep = (N.mean(1) * c).sum(1) > 0; data[node, k] = [P[keep], N[keep], I[keep]]
@@ -115,11 +117,50 @@ for name in names:
             if hit or (max(d) < .3 and key[1] == 'trim' and (c[2] > zmax - .5 or c[2] < zmin + .5) and any(m in ('Chrome', 'Chrome_Satin', 'Metal', 'Black_Gloss', 'Aluminium', 'Steel') for m in mn)):
                 head['removed'].append([bool(hit), key[1], sorted(mn), int(s.sum()), c.round(2).tolist(), d.round(3).tolist()])
         data[key] = [P[keep], N[keep], I[keep]]
+    for bx, by, bz, z in cfg.get('flat', []):  # embossed lettering: pressed flat to the height z
+        P, N, I = data['body', 'paint']; hit = np.all([(P[..., a] >= lo) & (P[..., a] <= hi) for a, (lo, hi) in enumerate((bx, by, bz))], 0)
+        P[hit, 2] = z; N[hit] = [0, 0, np.sign(z)]
     for x, y, z, r in cfg.get('disc', []):  # plain cap where an emblem left a hole
         t = np.linspace(0, 2 * np.pi, 25); q = np.stack([x + r * np.cos(t), y + r * np.sin(t), np.full(25, z)], 1)
         T = np.stack([np.broadcast_to([x, y, z], (24, 3)), q[:-1], q[1:]], 1).astype(np.float32); P, N, I = data['body', 'trim']
         c = next(i for i, m in enumerate(pal) if m[0] == 'Black_Plastic')
         data['body', 'trim'] = [np.concatenate([P, T]), np.concatenate([N, np.broadcast_to(np.float32([0, 0, 1]), T.shape)]), np.concatenate([I, np.full(24, c, I.dtype)])]
+    for hw, y, z, h in cfg.get('bars', []):  # plain grille bars where an emblem took them along
+        X, Y, Zz = (-hw, hw), (y - h, y + h), (z - .06, z); T, M = [], []
+        for q, n in (([(0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1)], (0, 0, 1)), ([(0, 1, 1), (1, 1, 1), (1, 1, 0), (0, 1, 0)], (0, 1, 0)), ([(0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1)], (0, -1, 0))):
+            c = [(X[i], Y[j], Zz[k]) for i, j, k in q]; T += [[c[0], c[1], c[2]], [c[0], c[2], c[3]]]; M += [[n] * 3] * 2
+        c = next(i for i, m in enumerate(pal) if m[0] == 'Metal'); P, N, I = data['body', 'trim']
+        data['body', 'trim'] = [np.concatenate([P, np.float32(T)]), np.concatenate([N, np.float32(M)]), np.concatenate([I, np.full(len(T), c, I.dtype)])]
+    def extra(key, P, N, I):
+        if key in data: P, N, I = [np.concatenate([a, b]) for a, b in zip(data[key], (P, N, I))]
+        data[key] = [P, N, I]
+    if cfg.get('line'):  # the source has no inside of the roof and pillars: the bodywork again, seen from within
+        dark = ['Lining', .03, .031, .034, 0, .85]; pal.append(dark); zf, zr = loc('Grp_Wheel_0_1')[2], loc('Grp_Wheel_1_1')[2]
+        for nd in ('body', 'door'):
+            P, N, I = data[nd, 'paint']
+            if cfg.get('black_roof') and (nd, 'trim') in data:                 # pillars and roof are not painted on this one
+                Q = data[nd, 'trim']; k = (Q[0].mean(1)[:, 1] > .95) & ((N3 := Q[1].mean(1))[:, 1] * .8 + np.abs(N3[:, 0]) * .6 > .3); P, N, I = [np.concatenate([a, b[k]]) for a, b in zip((P, N, I), Q)]
+            c = P.mean(1); k = (c[:, 2] < zf - cfg['line']) & (c[:, 2] > zr - .75) & (c[:, 1] > .28)
+            extra(('cabin' if nd == 'body' else nd, 'trim'), (P[k] - N[k] * .014)[:, ::-1].astype(np.float32), -N[k][:, ::-1], np.full(int(k.sum()), len(pal) - 1, I.dtype))
+    if cfg.get('tubs'):  # the rear wheels would show in the cabin: a box over each
+        x, y, z = loc('Grp_Wheel_1_1'); X, Y, Z = (x - .17, x + .02), (.12, y * 2 + .06), (z - y - .06, z + y + .06); T, M = [], []
+        for q, n in (([(0, 0, 0), (0, 0, 1), (0, 1, 1), (0, 1, 0)], (-1, 0, 0)), ([(0, 1, 0), (0, 1, 1), (1, 1, 1), (1, 1, 0)], (0, 1, 0)), ([(0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1)], (0, 0, 1))):
+            c = [(X[i], Y[j], Z[k]) for i, j, k in q]
+            for t in ([c[0], c[1], c[2]], [c[0], c[2], c[3]]): T += [t, t[::-1]]; M += [[n] * 3, [tuple(-v for v in n)] * 3]
+        T, M = np.float32(T), np.float32(M); m = np.float32([-1, 1, 1])
+        extra(('cabin', 'trim'), np.concatenate([T, T[:, ::-1] * m]), np.concatenate([M, M[:, ::-1] * m]), np.full(len(T) * 2, len(pal) - 1, np.int32))
+    if cfg.get('borrow'):  # dashboard and steering wheel of another car of ours, put in front of this driver
+        b = cfg['borrow']; H = json.load(open(os.path.join(OUT, b['from'] + '.json'))); mv = np.float32(loc('Grp_Eyepoint_0')) - np.float32(H['at']['eye']) * [np.sign(b['x']), 1, 1] + np.float32(b.get('move', [0, 0, 0]))
+        for nd in b['parts']:
+            n = next(p['tris'] for p in H['parts'] if p['node'] == nd and p['mat'] == 'trim'); raw = np.fromfile(os.path.join(OUT, f"{b['from']}.{nd}.trim.bin"), '<f4')
+            P, N, I = raw[:n * 9].reshape(-1, 3, 3).copy(), raw[n * 9:n * 18].reshape(-1, 3, 3).copy(), raw[n * 18:n * 19].astype(np.int32)
+            k = P.mean(1)[:, 2] > (b.get('from_z', -9) if nd == 'cabin' else -9); P, N, I = P[k], N[k], I[k]
+            if b['x'] < 0: P, N = P[:, ::-1] * np.float32([-1, 1, 1]), N[:, ::-1] * np.float32([-1, 1, 1])
+            if nd == 'cabin': P[..., 0] *= abs(b['x']); P[..., 1:] += mv[1:]
+            else: P += mv
+            at = {i: len(pal) + j for j, i in enumerate(np.unique(I))}; pal += [H['palette'][i] for i in at]
+            extra((nd, 'trim'), P.astype(np.float32), N.astype(np.float32), np.array([at[i] for i in I], np.int32))
+        head['steer'] = (np.float32(H['at']['steer']) * [np.sign(b['x']), 1, 1] + mv).tolist()
     # ambient occlusion for the parts that share the trim palette (cabin, wheel wells, underside, grille)
     occ = np.concatenate([d[0] for (nd, k), d in data.items() if nd in ('body', 'door', 'cabin') and k in ('trim', 'paint')])
     bvh = BVHTree.FromPolygons(occ.reshape(-1, 3).tolist(), np.arange(len(occ) * 3).reshape(-1, 3).tolist())
@@ -171,6 +212,8 @@ for name in names:
     head['fit'] = m
     head['size'] = [ext.min(0).tolist(), ext.max(0).tolist()]
     head['at'] = {k: loc(n) for k, n in dict(wF='Grp_Wheel_0_1', wF2='Grp_Wheel_0_0', wR='Grp_Wheel_1_1', wR2='Grp_Wheel_1_0', steer='Grp_Steering_Wheel', eye='Grp_Eyepoint_0', door='Grp_' + door, plateF='Grp_License_Plate_0', plateR='Grp_License_Plate_1', seat='Grp_Seat_0_1' if cfg.get('door', 'L') == 'L' else 'Grp_Seat_0_0', headL='Grp_Light_Low_Beam_Left_0', tailL='Grp_Light_Tail_Left_0').items()}
+    if 'steer' in head: head['at']['steer'] = head.pop('steer')
+    head['at'].update(cfg.get('at', {}))    # points that are missing or wrong in the source
     json.dump(head, open(os.path.join(OUT, name + '.json'), 'w'))
     print(name, {f"{p['node']}.{p['mat']}": p['tris'] for p in head['parts']}, 'size', (ext.max(0) - ext.min(0)).round(2), 'z', zmin.round(2), zmax.round(2))
     print('  fit', {k: v for k, v in m.items() if k not in ('top', 'hood')}, 'hood', m.get('hood', {}).get('z'), 'roof', m['roof'])
