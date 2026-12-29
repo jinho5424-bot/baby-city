@@ -36,6 +36,7 @@ const hash = s => { let h = 7; for (const ch of s) h = (h * 31 + ch.charCodeAt(0
 export const cleanRoom = s => (s || '').trim().replace(/[#+/\s]+/g, '-').slice(0, 24) || '광장';
 
 // ---- bans: one retained message per banned browser on <room>/b/<pid>; the newest timestamp wins, b:0 lifts it
+// f:1 holds for everybody, a:1 leaves the browser without the tools of the developer code; both come from ctx.isTop() only
 const PID_RE = /^[a-z0-9]{8,32}$/, PID_KEY = 'eungaecity_pid', BAN_KEY = 'eungaecity_bans';
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { } } };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -56,7 +57,7 @@ export function createOnline(ctx) {
 	const bans = new Map(), pidOf = new Map(); // pid -> { b, t, n }, session id -> pid
 	try { for (const [u, v] of Object.entries(JSON.parse(store.get(BAN_KEY)) || {})) if (PID_RE.test(u) && v && Number.isFinite(v.t)) bans.set(u, v); } catch { }
 	let attempt = 0, errShown = false, staleBan = false; // staleBan: the room may still hold a ban of this browser that has been lifted here
-	const isBanned = u => !!bans.get(u)?.b;
+	const isBanned = u => !!bans.get(u)?.b, isTop = () => !!ctx.isTop?.(), exempt = () => isTop() || !!ctx.isAdmin?.() && !bans.get(pid)?.f;
 	// who is on which server: everyone says it on <room>/n, whatever server they are on. Browser id -> { n: name, v: server, t: when we heard it }
 	const crowd = new Map();
 	const srv = v => Number.isInteger(+v) && +v >= 1 && +v <= SERVERS ? +v : 1;
@@ -71,7 +72,7 @@ export function createOnline(ctx) {
 	const sayHere = () => pub(root + 'n', { u: pid, n: name, v: server, b: good().map(L => L.k), a: document.hidden ? 1 : undefined, g: ctx.version, i: id });
 	document.addEventListener('visibilitychange', () => { if (online()) { hereT = HERE; sayHere(); } }); // a phone in the pocket stops the game: friends see that
 	// This browser may not play at all, online or offline. It stays quiet until the password is in, because a lifted ban can't be read before that.
-	const blocked = () => isBanned(pid) && door.open && !ctx.isAdmin?.();
+	const blocked = () => isBanned(pid) && door.open && !exempt();
 	const netError = text => { if (!errShown) { errShown = true; ctx.onNetError?.(text); } };
 	const myLook = () => ({ shirt: SHIRTS[hash(name) % SHIRTS.length] });
 
@@ -141,26 +142,30 @@ export function createOnline(ctx) {
 		else if (m.t === 'shot') { const s = remotes.get(m.i); if (s) s.flash = true; const a = new V3(...m.a), b = new V3(...m.b); ctx.shotFx?.(a, b, m.w, a.distanceTo(ctx.camera.position)); }
 	}
 
+	const record = m => { const q = { b: m.b ? 1 : 0, t: m.t, n: String(m.n || '').slice(0, 12) }; if (m.b && m.f) q.f = 1; if (m.a) q.a = 1; return q; };
 	function applyBan(u, m) {
 		if (!PID_RE.test(u) || !Number.isFinite(m.t)) return;
 		const cur = bans.get(u); if (cur && cur.t >= m.t) { if (u === pid && m.b && !cur.b) staleBan = true; return; }
-		bans.set(u, { b: m.b ? 1 : 0, t: m.t, n: String(m.n || '').slice(0, 12) });
+		bans.set(u, record(m));
 		store.set(BAN_KEY, JSON.stringify(Object.fromEntries(bans)));
 		if (u === pid) ctx.onBlocked?.();
+		if (u === pid && m.a && isTop() && online()) { checkSelf(); return; }
 		if (!m.b) return;
 		if (u === pid) { if (links.length) checkSelf(); }
 		else for (const r of [...remotes.values()]) if (pidOf.get(r.id) === u) { ctx.onChat?.(`🌐 ${r.name}님이 나갔습니다`); dropRemote(r); }
 	}
-	function setBan(u, n, b) {
+	function setBan(u, n, b, { f = 0, a = bans.get(u)?.a } = {}) {
 		if (!online() || !ctx.isAdmin?.() || !PID_RE.test(u || '')) return false;
-		const m = { b: b ? 1 : 0, t: Math.max(Date.now(), (bans.get(u)?.t || 0) + 1), n };
+		const cur = bans.get(u); if (!isTop() && (f || cur?.f || !a !== !cur?.a)) return false;
+		const m = record({ b, f, a, t: Math.max(Date.now(), (cur?.t || 0) + 1), n });
 		pubKept(root + 'b/' + u, m); applyBan(u, m);
 		return true;
 	}
 	// a banned player only ever sees an ordinary network error; admins can't be locked out
 	function checkSelf() {
+		if (isTop()) { if (isBanned(pid) || bans.get(pid)?.a) setBan(pid, name, false, { a: 0 }); return; }
 		if (!isBanned(pid)) return;
-		if (ctx.isAdmin?.()) { setBan(pid, name, false); return; }
+		if (exempt()) { setBan(pid, name, false); return; }
 		closeAll();
 		for (const r of [...remotes.values()]) dropRemote(r);
 		status = 'lost'; netError('연결이 끊겼습니다 · 다시 접속 중…'); ctx.onStatus?.();
@@ -170,7 +175,7 @@ export function createOnline(ctx) {
 	async function relink(rm) {
 		await door.ready;
 		if (!isBanned(pid)) return;
-		const m = { b: 0, t: Math.max(Date.now(), (bans.get(pid)?.t || 0) + 1), n: bans.get(pid)?.n || '' };
+		const m = record({ ...bans.get(pid), b: 0, t: Math.max(Date.now(), (bans.get(pid)?.t || 0) + 1) });
 		applyBan(pid, m); staleBan = true;
 		await recheck(rm);
 	}
@@ -254,7 +259,7 @@ export function createOnline(ctx) {
 		while (performance.now() < until && !L.seen.has(root + 'b/' + pid)) await sleep(50);
 		if (stale()) { c.close(); return false; }
 		if (!c.connected) { lastErr = 'closed'; again(); return false; }
-		if (isBanned(pid) && !ctx.isAdmin?.()) { checkSelf(); return false; }
+		if (isBanned(pid) && !exempt()) { checkSelf(); return false; }
 		if (staleBan) { staleBan = false; pubKept(root + 'b/' + pid, bans.get(pid)); pub(root + 'b/' + pid, bans.get(pid), { retain: true, only: L }); }
 		L.up = true; L.upAt = performance.now();
 		c.subscribe(at + 's'); c.subscribe(at + 'e'); c.subscribe(root + 'r/+'); c.subscribe(root + 'n'); c.subscribe(root + 'm/' + pid + '/+'); for (const g of games) c.subscribe(at + 'g/' + g);
@@ -431,11 +436,15 @@ export function createOnline(ctx) {
 		// money transfer to another online player (caller deducts own cash first)
 		pay: (toName, amt, memo = '') => { const r = [...remotes.values()].find(r => r.name === toName || r.id === toName); if (!r || !online() || !(amt > 0)) return false; emit({ t: 'pay', to: r.id, amt: Math.floor(amt), memo }); return true; },
 		dm: (toName, text) => { const r = [...remotes.values()].find(r => r.name === toName || r.id === toName); if (!r || !online()) return false; emit({ t: 'dm', to: r.id, x: String(text).slice(0, 200) }); return true; },
-		// admin moderation (r = one of remotes()); canBan is false for admins and for old clients that send no browser id
-		canBan: r => PID_RE.test(pidOf.get(r.id) || '') && !r.s?.ad,
-		ban: r => setBan(pidOf.get(r.id), r.name, true),
+		// admin moderation (r = one of remotes()); canBan is false for admins (unless isTop) and for old clients that send no browser id
+		canBan: r => PID_RE.test(pidOf.get(r.id) || '') && (!r.s?.ad || isTop()),
+		ban: r => setBan(pidOf.get(r.id), r.name, true, { f: r.s?.ad ? 1 : 0 }),
 		unban: u => setBan(u, bans.get(u)?.n || '', false),
-		banned: () => [...bans].filter(([, v]) => v.b).map(([u, v]) => ({ pid: u, name: v.n || '???' })),
+		get plain() { return !!bans.get(pid)?.a; }, // without the tools of the developer code, whatever is typed
+		banId: (u, n) => setBan(u, n, true, { f: 1 }),
+		setPlain: (u, n, on) => setBan(u, n, isBanned(u), { f: bans.get(u)?.f || 0, a: on ? 1 : 0 }),
+		plains: () => isTop() ? [...bans].filter(([, v]) => v.a).map(([u, v]) => ({ pid: u, name: v.n || '???' })) : [],
+		banned: () => [...bans].filter(([, v]) => v.b && (!v.f || isTop())).map(([u, v]) => ({ pid: u, name: v.n || '???' })),
 		remoteIdByName: n => [...remotes.values()].find(r => r.name === n)?.id,
 	};
 }

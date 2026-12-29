@@ -88,5 +88,6 @@ export function createRank(c) {
 		close() { $('rank').hidden = true; c.close(); },
 		add(k, n = 1) { st[k] += n; },
 		get table() { return table(); },
+		get off() { return [...all].filter(([u, r]) => r.ad && u !== online.pid).map(([u, r]) => ({ pid: u, name: r.n })); }, // on no board
 	};
 }
