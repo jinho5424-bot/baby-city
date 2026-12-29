@@ -183,7 +183,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.45.0 「서울 보스 레이드」';
+const GAME_VERSION = 'v4.46.0 「서울 경찰과 도둑」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(account.ready);
@@ -844,7 +844,7 @@ async function buildEverything() {
 	trips = createTrips({
 		farm: () => living?.farm,
 		wet: () => wetGrip(),
-		scene, camera, S, game, player: () => player, keys, pressed, mouse, touchState, isTouch: () => isTouch, view: () => S.view, toast, fmt, save, setWaypoint, phonePage, phoneBtn, closePhone, openPhone, setUi: v => { uiOpen = v; if (v) { keys.clear(); mouse.left = mouse.right = false; document.exitPointerLock?.(); } else lockPointer(); }, blocked: blockedWhy, crime: n => addWanted(n), hideout: id => modes.locals.hideout(id), raidHideout: (id, more) => modes.locals.raidAt(id, more), copsNear: r => copsNear(r), crimePoi: () => world.pois.crime, dealerGone: id => modes.locals.dealerGone(id),
+		scene, camera, S, game, player: () => player, keys, pressed, mouse, touchState, isTouch: () => isTouch, view: () => S.view, toast, fmt, save, setWaypoint, phonePage, phoneBtn, closePhone, openPhone, setUi: v => { uiOpen = v; if (v) { keys.clear(); mouse.left = mouse.right = false; document.exitPointerLock?.(); } else lockPointer(); }, blocked: blockedWhy, crime: n => addWanted(n), hideout: id => modes.locals.hideout(id), raidHideout: (id, more) => modes.locals.raidAt(id, more), copsNear: r => copsNear(r), calm: () => callOff(), VEHICLES: MD.VEHICLES, travel: (q, title, text, then) => carryTo(q, title, text, then), crimePoi: () => world.pois.crime, dealerGone: id => modes.locals.dealerGone(id),
 		cars, Car, board: c => boardCar(c), spawnTraffic, online, army: () => modes.locals.army, alarm: g => modes.locals.alarm(g), eject: () => craft.eject, raySolids, aimRay, tracer, night: () => night.value,
 		tone: sfxTone, thud: sfxThud, sfx: f => sfxTone(f, .16, 'sine', .1), shotSound: at => sfxShot('pistol', .35, 'pistol', true, at), snap: () => { camState.snap = true; }, shake: v => { game.shake = Math.max(game.shake || 0, v); },
 		marker: (x, y, z, col) => { const m = makeMarker(new V3(x, y, z), col, 'trip'); markers.push(m); return m; }, ui: () => uiOpen, chat: t => chatLine(t),
@@ -2736,7 +2736,7 @@ const updateArmy = dt => { let seen = false; if (army || game.wanted >= 6) guard
 // Only stars that a job, a mission or an alarm sets come straight away (addWanted without a reason).
 const RISE = 20, rise = v => game.wanted ? v / RISE : v;
 function crime(amount) {
-	if (modes.noCrime() || story?.quiet() || trips?.xmas.racing || trips?.boss.on) return; // the road is closed for the Christmas race; nobody calls the police on somebody who fights the boss
+	if (modes.noCrime() || story?.quiet() || trips?.xmas.racing || trips?.boss.on || trips?.crew.quiet) return; // the road is closed for the Christmas race; nobody calls the police on somebody who fights the boss
 	ai.near(player.pos.x, player.pos.z, 14, n => { if (n.armed && !n.armHurt && !n.down && !n.cop && !n.mob && n.hp >= 60) n.hostile = Math.max(n.hostile || 0, 14); });
 	game.heat += rise(amount);
 	game.crimeFlash = 1;
@@ -2747,7 +2747,7 @@ function crime(amount) {
 function callOff() { game.wanted = 0; game.heat = 0; for (const c of [...cars]) if (c.police && c !== player.car) { c.ai && (c.ai.mode = 'idle'); c.siren = false; } }
 const topStars = () => game.story ? 5 : MAX_STARS; // no army in the middle of a story mission
 function addWanted(n, why) {
-	if (S.admin && S.noWanted || modes.noCrime() || trips?.xmas.racing || trips?.boss.on) return;
+	if (S.admin && S.noWanted || modes.noCrime() || trips?.xmas.racing || trips?.boss.on || trips?.crew.quiet) return;
 	if (why) { game.heat += rise(why === 'ram' || why === 'shoot-police' ? .7 : 3 * n); n = !game.wanted || game.heat >= 3 + game.wanted * 3 ? 1 : 0; } // a stolen car or a downed helicopter once was a whole star, 3 heat
 	const before = game.wanted;
 	game.wanted = clamp(game.wanted + n, 0, Math.max(before, topStars()));
@@ -3689,6 +3689,16 @@ function updateGuard() {
 const BASE_HOME = () => ({ id: 'base', name: '우리 집', x: world.pois.home.x, z: world.pois.home.z });
 const ownHomes = () => [BASE_HOME(), ...(S.houses || []).map(id => HOUSES.find(h => h.id === id)).filter(Boolean)];
 function wakePlace() { const L = ownHomes(); return L.find(h => h.id === S.wakeAt) || L.at(-1); }
+// to another part of Seoul behind a dark screen, once that place stands (chase.js); then: called on the spot, before the screen opens
+async function carryTo(q, title, text, then) {
+	for (let i = 0; i < 40 && (player.dead || game.fading); i++) await new Promise(r => setTimeout(r, 200));
+	game.fading = true; $('fadeTitle').textContent = title; $('fadeSub').textContent = text; $('fade').classList.add('on'); await new Promise(r => setTimeout(r, 450));
+	try {
+		const u = game.ride; if (u) { craft.leave(true); craft.respawn(u.type); } craft?.eject.end(); endDrone(); if (player.car) exitCar(true); outings.off(); living?.forceOut(); trains?.leave?.();
+		const put = () => { player.pos.set(q.x, q.y + .05, q.z); player.vel.set(0, 0, 0); player.yaw = player.camYaw = q.a || 0; player.fall = 0; SE.level.y = q.y + 1; camState.snap = true; };
+		put(); if (seoul && SE.inSeoul(q.x, q.z)) await Promise.race([seoul.ready(q.x, q.z, 200), new Promise(r => setTimeout(r, 6000))]); put(); then?.(); if (online.on) guard.give();
+	} catch (e) { console.error('carryTo', e); } $('fade').classList.remove('on'); game.fading = false;
+}
 function wakeHome() {
 	const h = wakePlace(); player.pos.set(h.x, h.y ?? groundY(h.x, h.z), h.z); player.vel.set(0, 0, 0);
 	try { if (h.estate) EST.open(living.home, h.estate); else living.home.enter(h.id, h.name, new V3(h.x, 0, h.z + .6)); game.wokeHome = true; } catch (e) { console.error('home', e); if (game.inside) living.forceOut(); } // at the front door, then
@@ -3918,7 +3928,7 @@ function drawMinimap() {
 	if (game.heist) icon(game.heist.target.x, game.heist.target.z, '#d23cff', 9);
 	if (tutMarker?.group.visible) icon(tutMarker.pos.x, tutMarker.pos.z, '#4ad0ff', 9);
 	for (const q of [...modes.icons(), ...trips.icons(), ...story.icons(), ...trophies.icons(), ...(daily?.icons() || []), ...disasters.icons()]) { if (q.area) { const [ax, ay] = toMap(q.x, q.z); mg.fillStyle = q.col + '40'; mg.strokeStyle = q.col; mg.lineWidth = 3; mg.beginPath(); mg.arc(ax, ay, q.area * s, 0, 7); mg.fill(); mg.stroke(); } icon(q.x, q.z, q.col, q.r, !q.near); }
-	if (online.on) for (const r of online.remotes()) { const q = r.inn ? r.tgt : r.pos; icon(q.x, q.z, netplay.sameCrew(r) ? '#5dff9a' : '#38e8ff', 6); }
+	if (online.on) for (const r of online.remotes()) { if (trips.crew.chase.hidden(r)) continue; const q = r.inn ? r.tgt : r.pos; icon(q.x, q.z, trips.crew.chase.tint(r) || (netplay.sameCrew(r) ? '#5dff9a' : '#38e8ff'), 6); }
 	// player arrow
 	mg.save(); mg.translate(W / 2, Hh / 2);
 	const pa = veh() ? veh().a : player.yaw;
@@ -3969,7 +3979,7 @@ function drawBigMap() {
 	if (game.heist) icon(game.heist.target.x, game.heist.target.z, '#d23cff', '의뢰 목표');
 	{ const q = biz.alarm(); if (q) icon(q.x, q.z, q.col, '🚨 강도', 8); }
 	if (game.job) icon(game.job.target.x, game.job.target.z, '#ff9a3a', '배달지');
-	if (online.on) for (const r of online.remotes()) { const q = r.inn ? r.tgt : r.pos; icon(q.x, q.z, netplay.sameCrew(r) ? '#5dff9a' : '#38e8ff', r.name); }
+	if (online.on) for (const r of online.remotes()) { if (trips.crew.chase.hidden(r)) continue; const q = r.inn ? r.tgt : r.pos; icon(q.x, q.z, trips.crew.chase.tint(r) || (netplay.sameCrew(r) ? '#5dff9a' : '#38e8ff'), r.name); }
 	drawPlaces(g, [...items, ...places.all().filter(q => shown(q, step)), ...local(...maps.from(0, 0), ...maps.from(cw, chh), k)].filter(q => !q.zone || !q.plain || step > 3).sort((a, b) => (b.top ? 1 : 0) - (a.top ? 1 : 0) || a.tier - b.tier || (b.zone && b.z > 2010 ? 1 : 0) - (a.zone && a.z > 2010 ? 1 : 0)), toM, k, cw, chh);
 	{ // player arrow, north-up
 		const [mx, my] = toM(p.x, p.z), a = veh() ? veh().a : player.yaw;
@@ -5783,7 +5793,7 @@ const online = createOnline({
 	isAdmin: () => !!S.admin,
 	isTop: () => superDev(), onBlocked: () => { plainAgain(); drawBlocked(); }, onCrowd: () => { drawServers(); pals?.look(); }, onMail: (u, m) => pals?.receive(u, m), muted: u => pals?.muted(u), version: GAME_VERSION.split(' ')[0],
 	onNetError: text => { chatLine('🌐 네트워크 오류 · ' + text); toast('⚠️ 네트워크 오류'); },
-	showName: r => { const s = modes.tag(r) || netplay.tagStyle(r); names.show(r.id, { text: s.text, color: s.color, x: r.pos.x, y: r.pos.y + r.tagY, z: r.pos.z, range: r.air ? 600 : 260 }); },
+	showName: r => { const t = trips?.crew.chase.tag(r), s = t || modes.tag(r) || netplay.tagStyle(r); names.show(r.id, { text: s.text, color: s.color, x: r.pos.x, y: r.pos.y + r.tagY, z: r.pos.z, range: t?.range || (r.air ? 600 : 260) }); },
 	onEvent: m => airEvent(m) || bosing?.note(m) || pool.onEvent(m) || bombs.onEvent(m) || dev.onEvent(m) || devCar.onEvent(m) || astra.onEvent(m) || trips?.cannon.onEvent(m) || crewJob.onEvent(m) || trips?.crew.onEvent(m) || living?.farm?.onEvent(m) || netplay.onEvent(m) || modes.onEvent(m), onGame: (g, m) => g === 'boss' ? trips?.boss.onNet(m) : modes.onGame(g, m),
 	shotFx: (a, b, base, d) => { if (d > 220) return; tracer(a, b); muzzleFlash(a, b.clone().sub(a).normalize()); sfxShot(base === 'fist' || base === 'melee' ? 'pistol' : base, clamp(1 - d / 150, .08, .8), base === 'fist' || base === 'melee' ? 'pistol' : base, false, a); },
 });
@@ -5838,7 +5848,7 @@ var pals = createFriends({
 onlineBus.status.push(st => pals.onStatus(st));
 let wasOn = false;
 onlineBus.status.push(st => { if (st === 'on' && !wasOn) guard.joined(); wasOn = st === 'on'; });
-const friendly = r => netplay.sameCrew(r) || pool.mate(r); // no friendly fire inside a crew or a car
+const friendly = r => netplay.sameCrew(r) || pool.mate(r) || !!trips?.crew.chase.mate(r); // no friendly fire inside a crew, a car or a game of cops and robbers
 // crop of the city map around a point, for the phone; extra(g) can draw on top with g.to(x, z) in pixels and g.k pixels per metre
 function drawMapCrop(cv, x, z, radius, extra) {
 	const g = cv.getContext('2d'), W = cv.width, H = cv.height, k = Math.min(W, H) / 2 / radius, to = (a, b) => [W / 2 + (a - x) * k, H / 2 + (b - z) * k];
@@ -5879,7 +5889,7 @@ const schoolCtx = {
 	game, npcs, S, scene, player: () => player, toast, tone: sfxTone, addWanted, stretches: SE.stretches, groundY, walkable: (x, z) => { const k = x > 5000 ? -1 : surf(x, z); return k !== SURF.WATER && k !== SURF.PIER && !solidsNear(x, z, .5).some(s => !s.off && x > s.x0 - .4 && x < s.x1 + .4 && z > s.z0 - .4 && z < s.z1 + .4); }, // a school yard is neither street nor pavement
 	
 	place: () => { if (game.inside && player.pos.x > 5000) { const b = game.inside.back; return b && { x: b.x, z: b.z, up: 0 }; } const o = game.ride || player.car || player, q = o.pos; return SE.inSeoul(q.x, q.z) && !SE.below(q.x, q.z, q.y) ? { x: q.x, z: q.z, up: q.y - SE.terrain(q.x, q.z) } : null; },
-	crimeOff: () => modes.noCrime() || !!trips?.boss.on || S.admin && S.noWanted, quiet: () => bombs.quiet?.(),
+	crimeOff: () => modes.noCrime() || !!trips?.boss.on || !!trips?.crew.quiet || S.admin && S.noWanted, quiet: () => bombs.quiet?.(),
 	npcGun, pressed, go: (...a) => ai.go(...a), sees: (a, b) => { const o = a.clone().setY(a.y + 1.45), d = b.clone().setY(b.y + 1.2).sub(o), l = d.length(); return raySolids(o, d.normalize(), l) > l - .6; },
 	shoot: (n, dmg) => { const p = player, from = n.pos.clone().setY(n.pos.y + 1.4), to = p.pos.clone().add(new V3((rand() - .5) * .5, 1.1 + rand() * .4, (rand() - .5) * .5)), d = to.clone().sub(from).normalize(); n.shot = true; tracer(from, to); muzzleFlash(from.clone().addScaledVector(d, .5), d); sfxShot('pistol', 1, 'pistol', false, from); if (!dmg) return; if (p.car) p.car.health = Math.max(0, p.car.health - 8); hurtPlayer(p.car ? dmg / 2 : dmg, !p.car, n.pos); if (dmg > 30 && !p.car && !game.ride && !p.dead) { MO.bodyHit(p, null, d.clone(), 8); knockPlayer(2.6); } },
 	tackle: (n, d) => { sfxThud(.7); MO.bodyHit(player, null, d, 7); knockPlayer(2.2); hurtPlayer(6, false, n.pos); },
