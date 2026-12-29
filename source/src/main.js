@@ -180,7 +180,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.40.2 「슈트는 건물 안에서도」';
+const GAME_VERSION = 'v4.40.3 「슈트는 건물 안에서도」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(account.ready);
@@ -1769,7 +1769,7 @@ function suitApp() {
 	const L = suitList(), T = L.find(q => q.on), sc = phonePage(T ? `⚡ ${T.name} (베타)` : '⚡ 비행 슈트 (베타)', `에너지는 비행과 번개에, ${GRAIN}는 방패·드론·칼날·수리에 써요. 둘 다 저절로 차요.`);
 	for (const q of L) phoneBtn(sc, q.have ? `${q.name} ${q.on ? '벗기' : '입기'}` : `${q.name} 사기 · ${fmt(q.price)}`, q.have ? (isTouch ? '오른쪽 위 ⚡ 변신 버튼으로도 입고 벗어요' : 'U 키로도 입고 벗어요') : q.note, null, q.have || S.cash >= q.price, () => { if (q.have) { astra.toggle(q.id); closePhone(); } else if (suitBuy(q.id)) suitApp(); });
 	if (!L.some(q => q.have)) return; const top = T || L.find(q => q.have), off = top.off;
-	if (superDev() && !top.lite) { const sw = (k, t, n, f) => phoneBtn(sc, `${t}: ${S[k] !== false ? '켜짐' : '꺼짐'}`, n, null, true, () => { S[k] = S[k] === false; f?.(); suitApp(); }); sw('aide', astra.aide.name, '슈트를 벗어도 옆에서 알려 주는 인공지능 비서예요', () => astra.aide.hush()); if (S.aide !== false) { sw('aideVoice', '음성', astra.aide.speaks ? '끄면 자막만 나와요' : '이 기기에는 한국어 음성이 없어 자막만 나와요', () => astra.aide.hush()); sw('aideAim', '자동 조준', '위험한 적을 스스로 골라 겨눠요'); sw('aideSlow', '자동 시간 감속', '위험한 순간에 시간을 늦춰요'); sw('aideDodge', '자동 회피', '총알과 달려드는 차를 대신 피해요'); } }
+	if (superDev() && !top.lite) { const sw = (k, t, n, f) => phoneBtn(sc, `${t}: ${S[k] !== false ? '켜짐' : '꺼짐'}`, n, null, true, () => { S[k] = S[k] === false; f?.(); suitApp(); }); sw('aide', astra.aide.name, '슈트를 벗어도 옆에서 알려 주는 인공지능 비서예요', () => astra.aide.hush()); if (S.aide !== false) { sw('aideVoice', '음성', '끄면 자막만 나와요', () => astra.aide.hush()); sw('aideAim', '자동 조준', '위험한 적을 스스로 골라 겨눠요'); sw('aideSlow', '자동 시간 감속', '위험한 순간에 시간을 늦춰요'); sw('aideDodge', '자동 회피', '총알과 달려드는 차를 대신 피해요'); } }
 	const row = (k, t, n) => { const b = phoneBtn(sc, t, n, null, true, () => { }); b.querySelector('em').textContent = k; b.style.pointerEvents = 'none'; }; if (!isTouch) { row('SPACE', '날기 · 상승', '땅에서 누르면 떠올라요'); row('C', '하강 · 착륙', ''); row('SHIFT', '가속', '누르고 있으면 계속 빨라져요'); row('S', '급정지', ''); }
 	for (const id in astra.SKILLS) { if (off.has(id)) continue; const [, k, t, m, e, g, cd] = astra.SKILLS[id], cs = v => Math.round(v * top.cost * 10) / 10, cl = Math.round(cd * top.cool * 10) / 10; row(isTouch ? m : k, t, [e && `에너지 ${cs(e)}`, g && `입자 ${Math.round(g * Math.min(1.4, top.cost) * 10) / 10}`, cl >= 1 && `${cl}초마다`].filter(Boolean).join(' · ')); }
 	if (superDev() && !top.lite) { row('⚡', `만뢰 개방 · 궁극기 ${astra.OPEN}%`, `쿨타임과 소모가 사라지고 스킬이 바뀌어요. ${astra.SHUT}% 아래로 내려가면 닫혀요`); for (const id in astra.NAMES) row(isTouch ? astra.SKILLS[id][3] : astra.SKILLS[id][1], astra.NAMES[id][0], `${astra.SKILLS[id][2]} 대신`); }
@@ -5725,6 +5725,7 @@ function handleRemote(r, gun, type, reloading, dt) {
 }
 const suitRoom = () => game.inside.kind === 'home' || !!campus?.inside || !!raids?.inside;
 astra = createAstrape(Object.create(boomCtx, Object.getOwnPropertyDescriptors({
+	lane: () => snd.lane(),
 	AS, pressed, mobile: isMobile, el: $('hud'), save, body: p => { AS.wantAvatarIdx(p.model, S.avatar ?? 0); AR.showVest(p.model, 0); }, bounds: { x0: MAP.x0 - 3200, x1: MAP.x1 + 3200, z0: MAP.z0 - 3200, z1: MAP.z1 + 3200 },
 	carry: (o, car, at) => dev.carry(o, car, at), free_: (o, v) => dev.free(o, v),
 	airs: () => { const L = craft ? craft.standing() : []; if (game.heli) L.push(game.heli); return L; }, airWreck: u => craft.wreck(u), snap: () => { camState.snap = true; }, wet: (x, z) => rainNow() || [[0, 0], [14, 0], [-14, 0], [0, 14], [0, -14]].some(q => SW.offshore(x + q[0], z + q[1], 0) > 0), airDown: u => craft.setDown(u),

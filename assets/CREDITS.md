@@ -122,7 +122,7 @@ Everything was trimmed, levelled and converted to MP3; some effects are layered 
 | reload.mp3 — reload sounds | sound 210102, GrayJoy | CC0 | https://freesound.org/s/210102/ |
 | reload.mp3 — reload sounds | sound 773860, MrGungus | CC0 | https://freesound.org/s/773860/ |
 
-**All spoken lines** (`v-*.mp3`) are machine-generated Korean speech, not recordings of people: made with [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) (Supertone Inc., model under the BigScience Open RAIL-M License) by `source/tools/sound/korean.py`, then processed. `crowd.mp3` was mixed from the earlier English lines, generated with Kokoro-82M (hexgrad, Apache License 2.0) through kokoro-onnx (MIT).
+**All spoken lines** (`v-*.mp3`, `n.bin`) are machine-generated Korean speech, not recordings of people: made with [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) (Supertone Inc., model under the BigScience Open RAIL-M License) by `source/tools/sound/korean.py` and `lines.py`, then processed. `crowd.mp3` was mixed from the earlier English lines, generated with Kokoro-82M (hexgrad, Apache License 2.0) through kokoro-onnx (MIT).
 
 **Live data** (asked while playing, nothing is stored here): weather measured at Gimpo Airport from the [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu/); weather of Seoul from [Open-Meteo.com](https://open-meteo.com/), CC BY 4.0; earthquakes from the U.S. Geological Survey, public domain.
 

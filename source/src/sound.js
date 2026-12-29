@@ -499,5 +499,5 @@ export function createSound(c) {
 	const station = () => tune.st < 0 ? '' : STATIONS[tune.st].name;
 	const info = () => ({ state: ctx?.state, packs: [...packs].map(([n, p]) => n + (p.buf ? '' : '…')), loops: Object.keys(loops), live: live.size, radio: tune.st < 0 ? null : musicEl?.src.split('/').pop(), radioTime: musicEl?.currentTime, gear, rpm });
 
-	return { gig, roar, rpm: () => rpm, gear: () => gear, init, update, volume, pop: (pos, k = 1) => play('supers', 'pop', { vol: .5 * k, pos, ref: 8, max: 120, vary: .12 }), shot, reload, gun, dry, thud, crash, boom, thunder, alarm, at, horn, bell, door, swing, foley, voice, radioNext, station, flying, info, need, has: n => !!packs.get(n)?.buf };
+	return { lane: () => ctx?.state === 'running' ? ctx : null, gig, roar, rpm: () => rpm, gear: () => gear, init, update, volume, pop: (pos, k = 1) => play('supers', 'pop', { vol: .5 * k, pos, ref: 8, max: 120, vary: .12 }), shot, reload, gun, dry, thud, crash, boom, thunder, alarm, at, horn, bell, door, swing, foley, voice, radioNext, station, flying, info, need, has: n => !!packs.get(n)?.buf };
 }

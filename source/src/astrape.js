@@ -86,7 +86,7 @@ export function createAstrape(c) {
 	let fell = 0; function took(o, v) { // a takedown gives strength back: at most a few a second count, and none that the ultimate itself brings down
 		if (o.took_ === time || fell > 5) return; o.took_ = time; fell++; v *= T_.back; if (ultS) v *= .25; else gain(v); energy = Math.min(100, energy + v * 2.2); grain = Math.min(100, grain + v * 1.2); S.health = Math.min(100, S.health + v * 1.1); if (W && fell < 4) { const e = chest(o); flow.to(() => e, q => q.copy(me().pos).add(new V3(0, 1.1, 0)), few(16), { life: .35, area: .4, bend: .5 }); }
 	}
-	const aide = createAide({ S, right: () => right() && !(T_.lite && want()), touch: c.touch, tone: c.tone, el: c.el });
+	const aide = createAide({ S, right: () => right() && !(T_.lite && want()), touch: c.touch, tone: c.tone, lane: c.lane, el: c.el });
 	const active = () => !!W && want() && W.front > FULL * .8 && !me().dead && c.free();
 	const say = t => { if (time - warnT > 1.6 || !t.startsWith('!')) { warnT = time; c.toast(t.replace(/^!/, '')); } };
 	const at = (t, f) => later.push({ t, f });
@@ -380,13 +380,14 @@ export function createAstrape(c) {
 
 	// ---------------------------------------------------------------- the assistant: picks the enemy, dodges, warns. Its voice is in bronte.js
 	const SIDE = ['앞', '오른쪽 앞', '오른쪽', '오른쪽 뒤', '뒤', '왼쪽 뒤', '왼쪽', '왼쪽 앞'];
+	const far = d => clamp(d > 100 ? Math.round(d / 10) * 10 : Math.round(d / 5) * 5, 5, 400); // the distances there is a recording of
 	const sideOf = q => { const p = me(), w = p.camYaw - Math.atan2(q.x - p.pos.x, q.z - p.pos.z); return SIDE[Math.round((((w % 6.2832) + 6.2832) % 6.2832) / .7854) % 8]; };
 	let wasT = null, low = 0, aideT = 0, lastHp = 100, lastWanted = 0, met = new Map(), hello = 0, attackT = -99;
 	function assess() { // the most dangerous one; it stays with him until he is down
 		if (!aide.on() || !active()) { tgt = null; return; } const cold = kill.on;
 		if (tgt && gone_(tgt)) { aide.say('down', cold ? ['제거.', '다음.', '하나 지웠어요.'] : ['제압했어요. 다음으로 가요.', '한 명 끝났어요.', '표적 정리됐어요.'], { gap: 5 }); tgt = null; }
 		const all = auto.on && kill.on; let best = null, bs = all ? -60 : 12; for (const m of marks) { if (gone_(m.o) || m.o.owned || m.threat < 2 && !(all && m.kind !== 'player') || m.kind === 'player' && !foePlayer(m.o)) continue; const v = m.threat * 22 - m.d * .45 + (m.o === tgt ? 16 : 0) + (m.o === focus ? 10 : 0) + (m.clear ? 12 : -14) + (m.kind === 'player' ? 14 : 0) + (m.o.boss ? 18 : 0) - (m.kind === 'car' ? 8 : 0); if (v > bs) { bs = v; best = m; } }
-		const o = best?.o || null; if (o !== tgt) { tgt = o; if (o && o !== wasT) { const d = Math.round(best.d / 5) * 5; aide.say('target', cold ? [`표적. ${sideOf(o.pos)}, ${d}미터.`, `${sideOf(o.pos)}. 지웁니다.`] : [`${sideOf(o.pos)}, ${best.name}, ${d}미터.`, `${best.name} 조준했어요. ${sideOf(o.pos)}.`, `다음 표적은 ${sideOf(o.pos)} ${best.name}예요.`], { p: 2, gap: 6 }); wasT = o; } }
+		const o = best?.o || null; if (o !== tgt) { tgt = o; if (o && o !== wasT) { const d = far(best.d), nm = { car: o.police ? best.name : '차량', player: '플레이어', air: o === game.heli ? best.name : '항공기' }[best.kind] || best.name, two = f => ({ t: f(best.name), v: f(nm) }); aide.say('target', cold ? [`표적. ${sideOf(o.pos)}, ${d}미터.`, `${sideOf(o.pos)}. 지웁니다.`] : [two(n => `${sideOf(o.pos)}, ${n}, ${d}미터.`), two(n => `${n} 조준했어요. ${sideOf(o.pos)}.`), two(n => `다음 표적, ${sideOf(o.pos)}, ${n}.`)], { p: 2, gap: 6 }); wasT = o; } }
 	}
 	function warned(from) { attackT = time; if (!from) return; const s = sideOf(from); if (s.includes('뒤')) aide.say('behind', kill.on ? ['뒤.', '등 뒤에 있어요.'] : ['뒤에서 공격해요!', '등 뒤 조심하세요!', `${s}에서 쏴요!`], { p: 3, gap: 7 }); }
 	// a quick step to the side. Never into a wall or off a roof, and to the side the player is already going
@@ -409,11 +410,11 @@ export function createAstrape(c) {
 		if (game.wanted > lastWanted) aide.say('wanted', game.wanted > 3 ? [`수배 ${game.wanted}단계예요. 크게 몰려와요.`] : [`경찰이 쫓아와요. 수배 ${game.wanted}단계예요.`, `수배 ${game.wanted}단계. 경찰을 조심하세요.`], { p: 2, gap: 14 }); else if (!game.wanted && lastWanted) aide.say('clear', ['수배가 풀렸어요.', '경찰을 따돌렸어요.'], { p: 2, gap: 10 }); lastWanted = game.wanted;
 		if (S.health < 30 && lastHp >= 30) aide.say('hp', on ? ['체력이 위험해요. 9번으로 수리하세요.', '많이 다쳤어요. 수리가 필요해요.'] : ['체력이 얼마 없어요. 치료하세요.', '많이 다쳤어요. 병원에 들르세요.'], { p: 3, gap: 25 }); else if (!on && S.health < lastHp - 12) aide.say('hit', ['공격받고 있어요!', '누가 공격해요. 피하세요!'], { p: 3, gap: 20 }); lastHp = S.health;
 		if (p.car && !p.car.V.dev && p.car.health < 35) aide.say('carhp', ['차가 곧 터져요. 내리세요!', '차가 많이 부서졌어요.'], { p: 3, gap: 30 }); if (p.car && p.car.fuel < 8) aide.say('fuel', ['연료가 얼마 안 남았어요.', '주유소에 들르는 게 좋겠어요.'], { gap: 120 });
-		if (c.online?.on) for (const r of c.online.remotes()) { if (gone_(r)) continue; const d = r.pos.distanceTo(P); if (d < 70 && time - (met.get(r.id) ?? -1e9) > 180 && aide.say('player', [`근처에 ${r.name}님이 있어요. 체력 ${Math.round(r.hp ?? 100)}.`, `${r.name}님이 ${Math.round(d / 5) * 5}미터 앞이에요.`.replace('앞', sideOf(r.pos))], { p: 2, gap: 20 })) { met.set(r.id, time); break; } }
+		if (c.online?.on) for (const r of c.online.remotes()) { if (gone_(r)) continue; const d = r.pos.distanceTo(P); if (d < 70 && time - (met.get(r.id) ?? -1e9) > 180 && aide.say('player', [{ t: `근처에 ${r.name}님이 있어요. 체력 ${Math.round(r.hp ?? 100)}.`, v: `근처에 플레이어가 있어요. 체력 ${clamp(Math.round((r.hp ?? 100) / 5) * 5, 5, 100)}.` }, { t: `${sideOf(r.pos)}, ${far(d)}미터에 ${r.name}님이 있어요.`, v: `${sideOf(r.pos)}, ${far(d)}미터에 플레이어가 있어요.` }], { p: 2, gap: 20 })) { met.set(r.id, time); break; } }
 		if (!on) { let b = null, bd = 40; for (const n of npcs) if (!n.dead && n.hostile > 0 && !n.cop) { const d = n.pos.distanceTo(P); if (d < bd) { bd = d; b = n; } } if (b) aide.say('foe', [`${sideOf(b.pos)}에 무장한 사람이 있어요.`, `조심하세요. ${sideOf(b.pos)}, ${Math.max(5, Math.round(bd / 5) * 5)}미터에 적이에요.`], { p: 2, gap: 30 }); return; }
 		if (energy < 20 && !infE()) aide.say('energy', ['에너지가 부족해요.', '에너지 20퍼센트 아래예요. 잠깐 쉬어요.'], { p: 2, gap: 22 }); if (sh.type && sh.hp / sh.max < .25) aide.say('shield', ['방패가 곧 깨져요.', '방패가 얼마 못 버텨요.'], { p: 2, gap: 18 });
 		if (ult >= 100 && !low) { low = 1; aide.say('ult', kill.on ? [`${ULT[1]}. 준비됐어요.`] : [`${ULT[0]}, 준비됐어요.`, '궁극기를 쓸 수 있어요.'], { p: 2, gap: 5 }); } else if (ult < 100) low = 0;
-		if (count.threat > 4) aide.say('many', ['적이 많아요. 드론과 유도탄을 쓰세요.', `적이 ${count.threat}명이에요. 넓게 쓸어요.`], { p: 2, gap: 40 }); if (!count.threat && time - attackT > 8 && time - attackT < 9) aide.say('calm', ['주변이 조용해졌어요.', '더는 적이 없어요.'], { gap: 40 });
+		if (count.threat > 4) aide.say('many', ['적이 많아요. 드론과 유도탄을 쓰세요.', { t: `적이 ${count.threat}명이에요. 넓게 쓸어요.`, v: count.threat > 40 ? '적이 아주 많아요. 넓게 쓸어요.' : null }], { p: 2, gap: 40 }); if (!count.threat && time - attackT > 8 && time - attackT < 9) aide.say('calm', ['주변이 조용해졌어요.', '더는 적이 없어요.'], { gap: 40 });
 	}
 
 	// ---------------------------------------------------------------- flight. Takes over updatePlayerFoot() while in the air or dashing; true when it did
