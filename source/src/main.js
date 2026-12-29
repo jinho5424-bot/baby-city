@@ -183,7 +183,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.47.0 「빠른 시작」';
+const GAME_VERSION = 'v4.48.0 「진짜 돈벼락」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(account.ready);
@@ -3192,7 +3192,7 @@ function updateCamera(dt) {
 		const piv = p.pos.clone().add(new V3(0, 1.55 + (p.onGround ? 0 : 0), 0));
 		const right = new V3(-Math.cos(yaw), 0, Math.sin(yaw));
 		const chute = craft?.eject.open, shoulder = game.fight ? 1 : chute ? 0 : lerp(.45, .7, aim), dist = game.fight ? 3 : chute ? 12 : game.seat?.on ? game.seat.r.cam || 5 : game.fair ? game.fair.cam : lerp(3.4, 2.1, aim); // far enough back to see the parachute
-		if (chute) piv.y += 2.4; if (game.seat?.on) piv.y += game.seat.r.rise || 0; const fast = astra.flying ? astra.speed : 0, far = astra.flying ? 1.2 + Math.min(1.8, fast * .022) + Math.min(2.4, fast * .002) : 0; camState.far = lerp(camState.far || 0, far, 1 - Math.exp(-3 * dt));
+		if (chute) piv.y += 2.4; if (game.seat?.on) piv.y += game.seat.r.rise || 0; const fast = astra.flying ? astra.speed : 0, far = astra.flying ? 1.2 + Math.min(1.8, fast * .022) + Math.min(2.4, fast * .002) : gestures?.wide || 0; camState.far = lerp(camState.far || 0, far, 1 - Math.exp(-3 * dt));
 		const pivS = piv.clone().addScaledVector(right, shoulder);
 		const back = look.clone().negate();
 		const reach = dist + camState.far, d = trains?.on ? trains.ray(pivS, back, reach) : game.seat?.on || ghost() ? reach + .25 : raySolids(pivS, back, reach);
@@ -5806,7 +5806,7 @@ function airEvent(m) {
 }
 var gestures = createGestures({ // making it rain, the finger and the rest
 	S, $, game, scene, MO, save, toast, fmt, isMobile, player: () => player, ai: () => ai, keymap, pressed, mouse, groundY, level: y => { SE.level.y = y; }, raySolids, phonePage, phoneBtn, closePhone, touch: () => isTouch, touched: () => updateTouchUI(),
-	snap: () => { camState.snap = true; }, peace: () => !!schools?.peace(), online: () => online, clap: () => sfxNoise(.12, 'bandpass', 1500, 1.2, .05),
+	snap: () => { camState.snap = true; }, peace: () => !!schools?.peace(), online: () => online, clap: () => sfxNoise(.12, 'bandpass', 1500, 1.2, .05), noise: sfxNoise, roar: (v, l) => snd.roar?.(v, l), camera, npcs, placeNPC, low: p => !!SE.roofed(p.x, p.y + 1, p.z),
 	free: () => !player.dead && !player.car && !game.ride && !game.drone && !game.fight && !game.fishing && !game.farming && !game.hiding && !game.seat && !pool.cab && !player.swim && !(player.fall > 0) && !player.climb && !astra.active() && !craft?.eject.on && !boarding.busy && !uiOpen,
 });
 const airState = () => { const u = game.ride; return u && u.D.kind !== 'boat' ? [u.type, +u.pitch.toFixed(2), +u.roll.toFixed(2), S.craftMods?.[u.type]?.color || '', +(u.thr || 0).toFixed(1), ...craft.state] : undefined; };

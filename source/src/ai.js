@@ -357,12 +357,8 @@ export function createAI(c) {
 			const turn = Math.floor((game.time + (h.avSeed || 0) * .37) / 3.5) % (m.ring || 2); n.talk = turn === (m.seat || 0) ? 1 : 0; n.phone = 0;
 			return;
 		}
-		if (m.act === 'grab') { // money on the pavement (gestures.js): run there, bend down, on to the next note
-			const b = m.grab; if (done || !b) { m.grab = null; relax(n); n.run = 0; m.act = 'walk'; return; }
-			if (Math.hypot(b.p.x - n.pos.x, b.p.z - n.pos.z) > .7) { go(n, b.p.x, b.p.z, 3.9, dt); n.run = 1; n.crouch = 0; m.pick = 0; return; }
-			face(n, b.p.x, b.p.z, dt); n.crouch = 1; if ((m.pick += dt) < .7) return;
-			b.gone = true; m.pick = 0; n.crouch = 0; if (rand() < .35) say(n, 'money'); m.grab = m.nextNote(n); if (!m.grab && rand() < .5) n.gest = { id: 'cheer', at: game.time };
-			return;
+		if (m.act === 'grab') { // free money (cashmob.js says what each of them does)
+			if (done || !m.rush || !m.rush(n, m, dt, A)) { m.rush = null; relax(n); n.run = 0; m.act = 'walk'; } return;
 		}
 		if (m.act === 'aid') {
 			const w = m.help, gone = !w || !(w.down || w.dead) || done;
@@ -427,9 +423,9 @@ export function createAI(c) {
 		}
 	}
 
-	// free money: whoever is calm goes for it. next(n) gives the nearest note nobody else is after
-	function grab(n, next) { const m = mind(n), b = next(n); if (!b) return false; relax(n); m.nextNote = next; m.grab = b; m.pick = 0; setAct(n, 'grab', 14 + rand() * 6); return true; }
-	const calm = n => !n.dead && !n.down && !(n.fall > 0) && !n.mob && !n.bike && !n.fly && !n.held && !n.bed && !n.waitHelp && !(n.flee > 0) && !(n.hostile > 0) && n.model.visible;
+	// free money: whoever is calm goes for it. rush(n, m, dt, A) moves him, until it says false
+	function grab(n, rush, sec) { const m = mind(n); if (!rush) return false; relax(n); m.rush = rush; setAct(n, 'grab', sec); return true; }
+	const calm = (n, unseen) => !n.dead && !n.down && !(n.fall > 0) && !n.mob && !n.bike && !n.fly && !n.held && !n.bed && !n.waitHelp && !(n.flee > 0) && !(n.hostile > 0) && (unseen || n.model.visible);
 	// shown the finger: turns round, swears, and may show it back
 	function insulted(n, back) {
 		if (n.mob) { say(n, 'swear', true); return; } // soldiers and the like stay at their post
