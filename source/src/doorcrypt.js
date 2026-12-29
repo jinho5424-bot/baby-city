@@ -41,6 +41,15 @@ export function asKorean(text) {
 	flush();
 	return out;
 }
+// the world key sealed for a code: whoever types the code gets in without the password, and nobody can read either out of it
+const box = async (codeKey, use) => crypto.subtle.importKey('raw', await sub(codeKey, 'door'), 'AES-GCM', false, [use]);
+export async function sealWorld(codeKey, world) {
+	const iv = crypto.getRandomValues(new Uint8Array(12)), ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await box(codeKey, 'encrypt'), world));
+	return toHex(iv) + toHex(ct);
+}
+export async function openWorld(codeKey, hex) {
+	const b = fromHex(hex); try { return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, await box(codeKey, 'decrypt'), b.slice(12))); } catch { return null; }
+}
 // slow on purpose, so that guessing from the hash in door.json takes longer
 export async function passwordKey(password, saltHex, rounds) {
 	const k = await crypto.subtle.importKey('raw', enc.encode(tidy(password)), 'PBKDF2', false, ['deriveBits']);
