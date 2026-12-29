@@ -95,7 +95,7 @@ export function createGamepad(c) { // c: { S, $, game, toast, save, keys, presse
 	const asking = () => { for (const [q, y, n] of [['askBar', 'askYes', 'askNo'], ['netInvite', 'netInviteYes', 'netInviteNo']]) if ($(q) && !$(q).hidden) return [$(y), $(n)]; return null; };
 
 	// ---------------------------------------------------------------- windows: a frame that walks over the buttons
-	const IDS = { pause: 'pause', shop: 'shop', phone: 'phone', map: 'bigmap', net: 'net', rank: 'rank', admin: 'admin', mini: 'mini' };
+	const IDS = { pause: 'pause', shop: 'shop', phone: 'phone', map: 'bigmap', net: 'net', rank: 'rank', admin: 'admin', mini: 'mini', keys: 'keyset' };
 	const overlay = () => { for (const id of ['netErr', 'notes']) { const e = $(id); if (e && !e.hidden) return e; } return null; };
 	const root = () => overlay() || (game.started ? $(IDS[c.ui()] || '') : $('lock') && !$('lock').hidden ? $('lock') : $('intro'));
 	let cur = null, last = null, rootWas = null, goT = 0, dir = '';

@@ -1,5 +1,6 @@
 // Things to do on the continent: 응애버스 between the cities, flights to 응애비앤비, toll gates with 하이패스, raids on four hideouts,
 // four sports in 스포츠 시티, shady bags, and the telescope of the observatory. trips.js is the only file that talks to it.
+import { keymap } from './keymap.js';
 import { did } from './daily.js';
 import * as THREE from 'three';
 import * as MD from './models.js';
@@ -219,7 +220,7 @@ export function createAmerica(c) {
 
 	// ---------------------------------------------------------------- the big telescope
 	const ob = PADS.find(p => p.id === 'observatory'), eye = { x: (ob.x0 + ob.x1) / 2, z: ob.z0 + 66 }; c.marker(eye.x, ob.y + CURB, eye.z, 0x9a7aff); let sky = null;
-	const skyKey = e => { if (!/^(Escape|KeyF)$/.test(e.code)) return; e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) look(); };
+	const skyKey = e => { if (e.code !== 'Escape' && !keymap.is(e, 'f')) return; e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) look(); };
 	function look() { // drawn once per target, turned slowly
 		if (sky) { sky.el.remove(); removeEventListener('keydown', skyKey, true); sky = null; c.setUi(null); return; } const el = document.createElement('div'); el.style.cssText = 'position:fixed;inset:0;z-index:40;background:#000;display:grid;place-items:center'; const cv = document.createElement('canvas'), n = cv.width = cv.height = Math.min(innerWidth, innerHeight) * Math.min(2, devicePixelRatio); cv.style.cssText = `width:${Math.min(innerWidth, innerHeight)}px;height:${Math.min(innerWidth, innerHeight)}px`;
 		const tip = document.createElement('div'); tip.style.cssText = 'position:absolute;bottom:18px;left:0;right:0;text-align:center;color:#dfe6ff;font:600 16px sans-serif;text-shadow:0 1px 4px #000'; const b = (t, f) => { const q = document.createElement('button'); q.textContent = t; q.style.cssText = 'margin:0 6px;padding:9px 16px;border:0;border-radius:9px;background:#2a3a6a;color:#fff;font:600 15px sans-serif'; q.onclick = f; return q; };
