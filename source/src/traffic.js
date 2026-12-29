@@ -126,7 +126,7 @@ export function createTraffic(A) {
 				}
 				// whatever is in front
 				let lead = null, gap = 1e9;
-				for (const list of [cars, c.ghosts?.() || NONE]) for (const o of list) { // real cars, and the flow of cars further off (flow.js)
+				for (const list of [cars, c.ghosts?.() || NONE, c.buses?.() || NONE]) for (const o of list) { // real cars, and the flow of cars further off (flow.js)
 					if (o === k) continue;
 					const ox = o.pos.x - px, oz = o.pos.z - pz; if (ox > 26 || ox < -26 || oz > 26 || oz < -26) continue;
 					const a = ox * sin + oz * cos; if (a < .5) continue;
