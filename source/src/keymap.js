@@ -94,10 +94,10 @@ export const keymap = {
 };
 
 // ---------------------------------------------------------------- the window
-// c: { $, S, save, toast, touch(), changed(), layout(): opens the screen editor, mapSize(v?): reads or sets how big the small map is, suit(): has a suit, close() }
+// c: { $, S, save, toast, touch(), changed(), layout(tab?): opens the screen editor, size(id, v?): reads or sets how big the small map ('map') or the speedometer ('speed') is, suit(): has a suit, close() }
 export function createKeyPanel(c) {
 	const { $, S } = c, el = (t, cls, txt) => { const e = document.createElement(t); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
-	const list = $('ksList'), tabs = $('ksTabs'), msg = $('ksMsg'); let tab = 'all', wait = null, sure = 0;
+	const list = $('ksList'), tabs = $('ksTabs'), msg = $('ksMsg'); const SIZES = [['ksMap', 'map'], ['ksSpeed', 'speed']]; let tab = 'all', wait = null, sure = 0;
 	const tabOf = r => r[2].length > 2 ? 'all' : null, inTab = (r, t) => t === 'all' ? !!tabOf(r) : !tabOf(r) && r[2].includes(t);
 	const say = (t, bad) => { msg.textContent = t; msg.classList.toggle('bad', !!bad); };
 	function draw() {
@@ -112,7 +112,7 @@ export function createKeyPanel(c) {
 			b.onclick = () => { if (wait?.b === b) return; stop(); wait = { r, b }; b.classList.add('wait'); b.textContent = '키를 누르세요'; say('바꿀 키를 누르세요. ESC를 누르면 그대로 둬요.'); };
 			row.append(b); list.append(row);
 		}
-		list.scrollTop = top; const v = Math.round(c.mapSize() * 100); $('ksMap').value = v; $('ksMapV').textContent = v + '%'; $('ksReset').textContent = '키 모두 기본값으로'; sure = 0;
+		list.scrollTop = top; for (const [e, id] of SIZES) { const v = Math.round(c.size(id) * 100); $(e).value = v; $(e + 'V').textContent = v + '%'; } $('ksReset').textContent = '키 모두 기본값으로'; sure = 0;
 	}
 	function stop() { if (!wait) return; wait = null; draw(); }
 	function done() { c.save(); c.changed(); draw(); }
@@ -124,10 +124,9 @@ export function createKeyPanel(c) {
 	}
 	addEventListener('keydown', e => { if (!wait || $('keyset').hidden) return; e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) take(keyOf(e)); }, true);
 	addEventListener('mousedown', e => { if (!wait || ![1, 3, 4].includes(e.button)) return; e.preventDefault(); e.stopImmediatePropagation(); take('mouse' + e.button); }, true);
-	$('ksMap').oninput = e => { const v = +e.target.value; c.mapSize(v / 100); $('ksMapV').textContent = v + '%'; };
-	$('ksMap').onchange = () => c.save();
-	$('ksLayout').onclick = () => { stop(); $('keyset').hidden = true; c.layout(); };
+	for (const [e, id] of SIZES) { $(e).oninput = () => { const v = +$(e).value; c.size(id, v / 100); $(e + 'V').textContent = v + '%'; }; $(e).onchange = () => c.save(); }
+	for (const [e, at] of [['ksLayout', 'foot'], ['ksDrive', 'drive']]) $(e).onclick = () => { stop(); $('keyset').hidden = true; c.layout(at); };
 	$('ksReset').onclick = () => { if (performance.now() - sure > 4000) { sure = performance.now(); $('ksReset').textContent = '한 번 더 누르면 기본값으로 돌아가요'; return; } stop(); keymap.reset(); done(); say('키를 모두 기본값으로 되돌렸어요'); };
 	const close = () => { stop(); $('keyset').hidden = true; c.close(); }; $('ksX').onclick = $('ksDone').onclick = close;
-	return { open() { say(c.touch() ? '키보드를 연결했을 때 쓰는 키예요. 화면 버튼은 위의 「화면에서 직접 바꾸기」에서 옮기세요.' : '바꾸고 싶은 키를 누른 다음 새 키를 누르세요.'); $('keyset').hidden = false; draw(); list.scrollTop = 0; }, close };
+	return { open() { say(c.touch() ? '키보드를 연결했을 때 쓰는 키예요. 화면 버튼은 위의 「걷기 화면」과 「운전 화면」에서 옮기세요.' : '바꾸고 싶은 키를 누른 다음 새 키를 누르세요.'); $('keyset').hidden = false; draw(); list.scrollTop = 0; }, close };
 }

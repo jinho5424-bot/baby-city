@@ -3,7 +3,7 @@
 // A position is kept as [ax, dx, ay, dy, scale]: the centre as a pixel offset from the nearest edge or the middle
 // (ax, ay = 0, .5 or 1), so the layout survives a change of window size.
 const MODES = [['foot', '걷기'], ['drive', '운전'], ['fly', '비행'], ['suit', '슈트'], ['more', '슈트 스킬']]; // the last two only for whoever has the suit
-const MIN = .6, MAX = 1.8;
+const MIN = .6, MAX = 1.8, HUDMIN = .4;
 // The rest of the screen, on phones and computers: the map, the status box and so on. They are saved apart from the buttons, in a slot
 // ending in _hud, as [ax, dx, ay, dy, scale] of the edge (or middle) nearest to them, so a box that grows with its text stays in its corner.
 // They are moved with the CSS properties translate and scale, which leave the transform of the stylesheet alone.
@@ -55,7 +55,7 @@ export function createPadEditor({ $, getLayout, setLayout, rot, suit, touch, adm
 	const seen = el => el.getClientRects().length > 0;
 	function placeHud(it, at, s) { // at(w, h): where its top left corner should be
 		const W = screen.clientWidth, H = screen.clientHeight, st = it.el.style; st.translate = ''; st.scale = ''; const n = box(it.el); if (!n.w || !n.h) return;
-		s = clamp(Math.min(s, W * .96 / n.w, H * .96 / n.h), .3, it.max); st.scale = s; const b = box(it.el), [l, t] = at(b.w, b.h), x = clamp(l, 0, Math.max(0, W - b.w)), y = clamp(t, 0, Math.max(0, H - b.h));
+		s = clamp(Math.min(s, W * .96 / n.w, H * .96 / n.h), HUDMIN, it.max); st.scale = s; const b = box(it.el), [l, t] = at(b.w, b.h), x = clamp(l, 0, Math.max(0, W - b.w)), y = clamp(t, 0, Math.max(0, H - b.h));
 		st.translate = `${(x - b.l).toFixed(1)}px ${(y - b.t).toFixed(1)}px`; Object.assign(it, { x: x + b.w / 2, y: y + b.h / 2, w: b.w / 2, h: b.h / 2, s });
 	}
 	function applyHud() {
@@ -120,7 +120,7 @@ export function createPadEditor({ $, getLayout, setLayout, rot, suit, touch, adm
 	}
 	function resize(d) {
 		if (!sel) return;
-		grow(sel, clamp(Math.round((sel.s + d) * 10) / 10, MIN, sel.max || MAX)); keep(sel); select(sel);
+		grow(sel, clamp(Math.round((sel.s + d) * 10) / 10, sel.hud ? HUDMIN : MIN, sel.max || MAX)); keep(sel); select(sel);
 	}
 	// pointer position in game-view coordinates (the page may be rotated 90° on phones)
 	const toUi = e => rot() === 90 ? [e.clientY, innerWidth - e.clientX] : rot() === -90 ? [innerHeight - e.clientY, e.clientX] : [e.clientX, e.clientY];
@@ -168,12 +168,12 @@ export function createPadEditor({ $, getLayout, setLayout, rot, suit, touch, adm
 	};
 	$('padCancel').onclick = () => close(false); $('padSave').onclick = () => close(true);
 
-	function open() {
+	function open(at) { // at: the tab to begin with, or else what the player is doing
 		draft = structuredClone(getLayout() || {});
 		pad.dataset.was = pad.className; pad.classList.add('editing'); pad.hidden = !touch();
 		ed.hidden = false; bar.style.translate = '';
 		for (const b of $('padTabs').children) b.hidden = b.dataset.m === 'fly' ? !touch() : (b.dataset.m === 'suit' || b.dataset.m === 'more') && !(touch() && suit?.());
-		setMode(mode0()); select(hud[0]); // the map, what people come to change most
+		setMode(at || mode0()); select(hud.find(i => i.id === (editMode === 'drive' ? 'speed' : 'map'))); // the map, what people come to change most
 	}
 	const mode0 = () => /flying/.test(pad.dataset.was) ? 'fly' : /driving/.test(pad.dataset.was) ? 'drive' : /suited/.test(pad.dataset.was) ? 'suit' : 'foot';
 	function close(keep) {
@@ -183,10 +183,14 @@ export function createPadEditor({ $, getLayout, setLayout, rot, suit, touch, adm
 		pad.className = pad.dataset.was; sig = ''; samples(false);
 		onClose(keep);
 	}
-	// the size of the map alone, for the slider in the key window
-	function mapSize(v) {
-		if (v === undefined) return hudLayout()?.map?.[4] || 1; const L = structuredClone(getLayout() || {}), it = hud[0]; if (!seen(it.el)) return 1; applyHud();
-		const b = box(it.el); Object.assign(it, { x: b.l + b.w / 2, y: b.t + b.h / 2, w: b.w / 2, h: b.h / 2 }); grow(it, clamp(v, MIN, it.max)); draft = L; storeHud(it); it.s = L[hudSlot()].map[4]; if (Math.abs(v - 1) < .03 && !getLayout()?.[hudSlot()]?.map) delete L[hudSlot()].map; draft = null; setLayout(L); applyHud(); return it.s;
+	// the size of one thing alone, for the sliders in the key window; the speedometer is hidden while on foot
+	function hudSize(id, v) {
+		const it = hud.find(i => i.id === id), was = getLayout()?.[hudSlot()]?.[id]; if (v === undefined) return was?.[4] || 1;
+		const L = structuredClone(getLayout() || {}), off = it.el.hidden; it.el.hidden = false; if (!seen(it.el)) { it.el.hidden = off; return 1; }
+		applyHud(); const b = box(it.el); Object.assign(it, { x: b.l + b.w / 2, y: b.t + b.h / 2, w: b.w / 2, h: b.h / 2 }); grow(it, clamp(v, HUDMIN, it.max)); draft = L; storeHud(it); draft = null;
+		const p = L[hudSlot()][id]; if (was) { p[0] = was[0]; p[2] = was[2]; const W = screen.clientWidth, H = screen.clientHeight; p[1] = Math.round(it.x - it.w + p[0] * it.w * 2 - p[0] * W); p[3] = Math.round(it.y - it.h + p[2] * it.h * 2 - p[2] * H); }
+		else if (Math.abs(v - 1) < .03) delete L[hudSlot()][id];
+		setLayout(L); it.el.hidden = off; applyHud(); return p[4];
 	}
-	return { open, close, update, mapSize };
+	return { open, close, update, hudSize };
 }

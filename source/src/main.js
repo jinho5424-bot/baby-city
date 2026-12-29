@@ -178,7 +178,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.36.0 「집에서 눈뜨기」';
+const GAME_VERSION = 'v4.37.0 「집에서 눈뜨기」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(door.ready);
@@ -5548,7 +5548,7 @@ const padEditor = createPadEditor({
 	onScale: s => { const px = mm.clientWidth * s * Math.min(devicePixelRatio || 1, isMobile ? 2 : 3), n = px > 660 ? 800 : px > 440 ? 600 : 400; if (mm.width !== n) { mm.width = mm.height = n; if (game.started && player) drawMinimap(); } },
 	onClose: saved => { uiOpen = null; updateTouchUI(); lockPointer(); toast(saved ? '화면 배치를 저장했습니다' : '화면 배치를 바꾸지 않았습니다'); },
 });
-const openLayout = () => { keys.clear(); uiOpen = 'padedit'; document.exitPointerLock?.(); padEditor.open(); };
+const openLayout = at => { keys.clear(); uiOpen = 'padedit'; document.exitPointerLock?.(); padEditor.open(at); };
 $('padEditBtn').onclick = () => { $('pause').hidden = true; openLayout(); };
 // the player's own keys (menu > 키 배치)
 keymap.init({
@@ -5562,7 +5562,7 @@ function keyHints() { // the lists of keys on the screen and in the menu, and th
 	if (tut.on) stepText();
 }
 const keyPanel = createKeyPanel({
-	$, S, save, touch: () => isTouch, changed: () => { heldKeys.clear(); keys.clear(); keyHints(); }, suit: () => astra.any(), mapSize: v => padEditor.mapSize(v), layout: openLayout,
+	$, S, save, touch: () => isTouch, changed: () => { heldKeys.clear(); keys.clear(); keyHints(); }, suit: () => astra.any(), size: (id, v) => padEditor.hudSize(id, v), layout: openLayout,
 	close: () => { uiOpen = null; lockPointer(); save(); },
 });
 const openKeys = () => { keys.clear(); uiOpen = 'keys'; document.exitPointerLock?.(); keyPanel.open(); };
@@ -5687,7 +5687,7 @@ if (isTouch) document.body.classList.add('touch');
 if (isMobile && !localStorage.getItem(SAVE_KEY)) S.quality = 'low';
 // Retina Macs render a lot of pixels; start them one step lower (still changeable on the start screen / menu)
 else if (!localStorage.getItem(SAVE_KEY) && /Mac/.test(navigator.platform || navigator.userAgent) && devicePixelRatio > 1 && S.quality === 'high') S.quality = 'medium';
-$('qIntro').value = S.quality; $('realIntro').value = S.real || 'auto'; if (!S.homeSpawn) { S.homeSpawn = 1; S.startAt = 'home'; } $('whereIntro').value = S.startAt || 'home'; // v4.36.0: everybody starts at home, unless another place is picked again
+$('qIntro').value = S.quality; $('realIntro').value = S.real || 'auto'; if (!S.homeSpawn) { S.homeSpawn = 1; S.startAt = 'home'; } $('whereIntro').value = S.startAt || 'home'; // v4.37.0: everybody starts at home, unless another place is picked again
 $('tutOn').checked = !S.tutorialDone;
 requestAnimationFrame(frame);
 
