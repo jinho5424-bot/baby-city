@@ -85,11 +85,12 @@ const farBus = () => {
 	put('far.trim', one([pod(1.235, 1.3, 2.46, -5.7, 5.8, D, 0), pod(1.12, 1.0, 2.9, 5.7, 5.86, D, 0), pod(1.1, 1.8, 2.8, -5.9, -5.7, D, 0), at(pod(.02, .33, 2.42, 4.2, 5.5, D, 0), -1.255), at(pod(.02, .33, 2.42, -.3, 1, D, 0), -1.255), ...wheels]), true);
 	put('far.head', one([-1, 1].map(s => at(pod(.16, .6, .75, 5.8, 5.88, K, 0), s * .98)))); put('far.tail', one([-1, 1].map(s => at(pod(.07, .55, 1.05, -5.93, -5.85, K, 0), s * 1.16))));
 };
+const grille = pod(.02, .59, 1.2, -5.57, -4.33, [.02, .022, .025], 0); for (let i = 0; i < grille.pos.length; i += 3) grille.pos[i] -= 1.23; // in place of the slats
 const LV = { _hi: [9000, 9000, 9000, 1400, 900, 3600, .0006], '': [3600, 4200, 2600, 500, 260, 900, .002],  };
 for (const [k, [paint, out, inn, glass, lamp, wheel, err]] of Object.entries(LV)) {
 	const name = s => s + k, grid = k ? .0004 : .002, S = sets;
 	put(name('body.paint'), level(weld(S['body.paint'].out, grid), paint, err));
-	const trim = level(weld(k ? S['body.trim'].out : big(S['body.trim'].out.filter(p => !/Engine Grill|Lights Rim|Dials/.test(p.par))), k ? grid : .005, null, k ? 6 : 1.4), out, err); console.log(k, 'trim outside', trim.idx.length / 3); join(trim, level(weld(S['body.trim'].in, k ? .003 : .008), inn, err * 2, true));
+	const trim = level(weld(k ? S['body.trim'].out : [...big(S['body.trim'].out.filter(p => !/Engine Grill|Lights Rim|Dials/.test(p.par))), grille], k ? grid : .005, null, k ? 6 : 1.4), out, err); console.log(k, 'trim outside', trim.idx.length / 3); join(trim, level(weld(S['body.trim'].in, k ? .003 : .008), inn, err * 2, true));
 	put(name('body.trim'), trim, true); put(name('body.glass'), level(weld(S['body.glass'].out, grid), glass, err));
 	for (const l of ['head', 'tail']) put(name('body.' + l), level(weld(S['body.' + l].out, grid), lamp, .001, true, true));
 	for (const w of ['wheelF', 'wheelR']) put(name(w + '.trim'), level(weld(S[w + '.trim'].out, k ? .001 : .004, axle[w]), wheel, err, true), true);

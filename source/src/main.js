@@ -1120,8 +1120,8 @@ const RING = 300;
 let buses = null; // the city buses in Seoul (citybus.js)
 const busHits = { // what a bus does to whoever it touches
 	player(sp, vx, vz) {
-		const p = player; if (ghost() || game.seat || game.inside || game.time - (p.lastHit || 0) < .8) return; p.lastHit = game.time;
-		MO.bodyHit(p, null, new V3(vx, 0, vz), Math.min(14, sp)); if (sp > 5) knockPlayer(2.6); hurtPlayer(sp * 2.6); p.vel.set(vx * .8, 3.2, vz * .8); p.onGround = false; sfxThud(.9); game.shake = Math.min(.8, sp / 14);
+		const p = player; if (ghost() || game.seat || game.inside || p.fall > 0 || game.time - (p.lastHit || 0) < .8) return; p.lastHit = game.time;
+		MO.bodyHit(p, null, new V3(vx, 0, vz), Math.min(14, sp)); if (sp > 5) { knockPlayer(2.6); if (p.fall > 0) p.toss = { x: vx * .9, z: vz * .9 }; } hurtPlayer(sp * 2.6); p.vel.set(vx * .8, 3.2, vz * .8); p.onGround = false; sfxThud(.9); game.shake = Math.min(.8, sp / 14);
 	},
 	person(n, sp, vx, vz) { if (n.hitT && game.time - n.hitT < .9) return; n.hitT = game.time; n.hp -= sp * 6; sfxThud(.6); n.fallDir = 1; MO.bodyHit(n, null, new V3(vx, 0, vz), Math.min(14, sp)); if (n.hp <= 0) killNPC(n, false); else n.fall = 2.6; },
 	rammed(b, c, v) { if (c === player.car && v > 8 && c.vel.length() > b.v && game.time - (b.told ?? -9) > 2 && !trips?.rally.on) { b.told = game.time; crime(.6); } },
@@ -1993,7 +1993,8 @@ function ripples(p, dt, wade) {
 	const k = clamp(v / 2.7, 0, 1); waterFx.stroke(p.pos.x + Math.sin(p.yaw) * .35 * k, p.pos.z + Math.cos(p.yaw) * .35 * k, k); if (v > .6 && p === player) sfxSplash(.05 + k * .1, true);
 }
 function updatePlayerFoot(dt) {
-	if (player.fall > 0) { const p = player; p.fall -= dt; p.vel.set(0, 0, 0); p.k = p.run = p.aim = p.punch = 0; p.onGround = true; pressed.delete(' '); p.pose(); p.model.userData.head.visible = S.view !== 'first'; AS.wantAvatarIdx(p.model, S.avatar ?? 0); p.model.visible = true; return; }
+	if (player.fall > 0) { const p = player; p.fall -= dt; p.vel.set(0, 0, 0); const T = p.toss; if (T) { // thrown by a bus: slides on, and is pushed along in front of it, never under it
+		p.pos.x += T.x * dt; p.pos.z += T.z * dt; const k = Math.exp(-3 * dt); T.x *= k; T.z *= k; if (!ghost()) p.collide(); const y = Math.max(seaFloor(p.pos.x, p.pos.z, p.pos.y), carFloor(p.pos.x, p.pos.z, p.pos.y)); if (Math.abs(p.pos.y - y) < 1) p.pos.y = y; if (p.fall <= 0) p.toss = null; } p.k = p.run = p.aim = p.punch = 0; p.onGround = true; pressed.delete(' '); p.pose(); p.model.userData.head.visible = S.view !== 'first'; AS.wantAvatarIdx(p.model, S.avatar ?? 0); p.model.visible = true; return; }
 	if (game.hiding || game.fishing) { player.vel?.set(0, 0, 0); return; }
 	const p = player;
 	if (pool.check()) { updateWeapon(dt, false, true); return; } // a passenger can shoot out of the window, like the driver
@@ -3110,7 +3111,7 @@ function updateCamera(dt) {
 		const piv = p.pos.clone().add(new V3(0, 1.55 + (p.onGround ? 0 : 0), 0));
 		const right = new V3(-Math.cos(yaw), 0, Math.sin(yaw));
 		const chute = craft?.eject.open, shoulder = game.fight ? 1 : chute ? 0 : lerp(.45, .7, aim), dist = game.fight ? 3 : chute ? 12 : game.seat?.on ? game.seat.r.cam || 5 : game.fair ? game.fair.cam : lerp(3.4, 2.1, aim); // far enough back to see the parachute
-		if (chute) piv.y += 2.4; const fast = astra.flying ? astra.speed : 0, far = astra.flying ? 1.2 + Math.min(1.8, fast * .022) + Math.min(2.4, fast * .002) : 0; camState.far = lerp(camState.far || 0, far, 1 - Math.exp(-3 * dt));
+		if (chute) piv.y += 2.4; if (game.seat?.on) piv.y += game.seat.r.rise || 0; const fast = astra.flying ? astra.speed : 0, far = astra.flying ? 1.2 + Math.min(1.8, fast * .022) + Math.min(2.4, fast * .002) : 0; camState.far = lerp(camState.far || 0, far, 1 - Math.exp(-3 * dt));
 		const pivS = piv.clone().addScaledVector(right, shoulder);
 		const back = look.clone().negate();
 		const reach = dist + camState.far, d = trains?.on ? trains.ray(pivS, back, reach) : game.seat?.on || ghost() ? reach + .25 : raySolids(pivS, back, reach);
