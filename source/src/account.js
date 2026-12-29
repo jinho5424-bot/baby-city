@@ -8,7 +8,7 @@
 import { door } from './door.js';
 import CFG from './account.json';
 
-const ME = 'eungae-account', SAVE = 'eungae-realistic-v4', PALS = 'eungaecity_friends', PID = 'eungaecity_pid', BANS = 'eungaecity_bans', STASH = 'eungae-stash-';
+const ME = 'eungae-account', SAVE = 'eungae-realistic-v4', PALS = 'eungaecity_friends', PID = 'eungaecity_pid', BANS = 'eungaecity_bans', STASH = 'eungae-stash-', CODE = 'eungae-code';
 const EVERY = 60e3, WAIT = 9000, PASS_MIN = 8;
 const AUTH = CFG.auth || 'https://identitytoolkit.googleapis.com', TOKEN = CFG.token || 'https://securetoken.googleapis.com', STORE = CFG.store || 'https://firestore.googleapis.com';
 const $ = id => document.getElementById(id);
@@ -104,6 +104,7 @@ async function settle() {
 }
 
 export const account = {
+	code: null, // the kind of code typed on the password screen before that reload
 	on: !!CFG.apiKey, frozen: false, // frozen: nothing may be saved here any more
 	get open() { return !this.on || here; },
 	// hooks: { save(): write the running game to the browser, stop(): it goes on elsewhere, toast(text) }
@@ -171,7 +172,9 @@ const choose = (cloud, local) => new Promise(done => {
 });
 let letIn = null;
 async function enter() { // signed in: fetch the account and go on
-	if (await settle()) { account.frozen = true; location.reload(); return new Promise(() => { }); }
+	if (await settle()) {
+		if (door.code) try { door.keep(door.code); sessionStorage.setItem(CODE, door.code); } catch { } // a code typed instead of the password counts after the reload, too
+		account.frozen = true; location.reload(); return new Promise(() => { }); }
 	here = true; hide(); draw(); letIn();
 }
 function entry(name, note) {
@@ -198,6 +201,7 @@ function entry(name, note) {
 	if (matchMedia('(pointer: fine)').matches) $('acMail').focus();
 }
 
+try { account.code = sessionStorage.getItem(CODE); sessionStorage.removeItem(CODE); } catch { }
 account.ready = (async () => {
 	await door.ready;
 	if (!account.on) return;

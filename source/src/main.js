@@ -179,7 +179,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.34.0 「이메일 로그인」';
+const GAME_VERSION = 'v4.35.0 「이메일 로그인」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(account.ready);
@@ -2058,7 +2058,8 @@ function updatePlayerFoot(dt) {
 	if (swims && !wet) { if (fall < -2) { waterFx.splash(p.pos.x, p.pos.z, Math.min(1, -fall / 12)); sfxSplash(Math.min(1, .3 - fall / 14)); } if (!game.swamHint) { game.swamHint = true; toast(isTouch ? '스틱으로 헤엄쳐요 · 달리기로 더 빨리 · 부두 옆에서 점프로 올라가기' : 'W·A·S·D로 헤엄쳐요 · SHIFT 빠르게 · 부두 옆에서 SPACE로 올라가기'); } }
 	const onSea = floor === SW.WATER_Y && p.pos.y <= floor + .01 && seaWalk();
 	ripples(p, dt, onSea && Math.hypot(p.vel.x, p.vel.z) > .3 ? .1 : wade);
-	if (p.pos.y <= floor) { p.pos.y = floor; p.vel.y = 0; p.onGround = true; }
+	p.top = p.onGround || wet ? prevY : Math.max(p.top ?? prevY, prevY); // the highest point since the feet left the ground
+	if (p.pos.y <= floor) { p.pos.y = floor; p.vel.y = 0; p.onGround = true; if (!swims && fall < -9) landHard(p, Math.min(fall * fall / 32, p.top - floor), fall); }
 	else if (!swims && p.pos.y - floor > .3) p.onGround = false;
 	if (!ghost() && !trains?.on) { if (!p.swim && !game.fight) bumpPeople(dt); p.collide(); collideRoof(p.pos, .32); } // in a train only its own walls count
 	// push from cars & get hit
@@ -2133,7 +2134,16 @@ function bumpPeople(dt) {
 }
 // off the feet: no control until the body has rolled up again (seconds)
 function knockPlayer(t) { if (!player.swim && !player.dead && !veh() && !guard.on && !game.inside && !isGod() && !astra?.active()) player.fall = Math.max(player.fall, t); }
-function hurtPlayer(d, shot = false, from = null, boom = false) { // boom: an explosion
+// a drop of h metres: fine up to 3.5 m (a storey), then 9 health for every metre more; full health is gone at about 14.5 m
+function landHard(p, h, vy) {
+	if (h < 3.5 || p.dead || guard.on || ghost() || seaWalk() || S.admin && (S.devJump || S.devJet) || astra.active() || disasters.spinning() || isGod()) return; // the tornado does its own damage
+	const wade = Math.max(SW.wading(p.pos), disasters.wade(p.pos)), d = (4 + (h - 3.5) * 9) * (1 - .5 * Math.min(1, wade));
+	sfxThud(clamp(h / 9, .4, 1)); game.shake = Math.max(game.shake || 0, clamp(h / 12, .25, 1));
+	if (d > 25) MO.bodyHit(p, null, new V3(p.vel.x, vy * .3, p.vel.z), Math.min(14, -vy * .5));
+	hurtPlayer(d, false, null, false, true); if (p.dead) return;
+	if (d > 25) { p.vel.set(0, 0, 0); knockPlayer(2.6); game.legHurtT = Math.max(game.legHurtT || 0, 10); toast('높은 곳에서 떨어져 다리를 다쳤습니다 · 절뚝거립니다'); }
+}
+function hurtPlayer(d, shot = false, from = null, boom = false, fell = false) { // boom: an explosion, fell: from a height, where a vest is no help
 	if ((shot || from) && schools?.peace() && !schools.firing) return; // no shots, blows or blasts at a school
 	if ((shot || from) && concert?.peace()) return;
 	if (trips?.cannon.on) return; // the film of the orbital cannon has the camera: nothing happens to the one who fired it
@@ -2146,11 +2156,11 @@ function hurtPlayer(d, shot = false, from = null, boom = false) { // boom: an ex
 	if (shot && !veh()) { const a = rand() * 6.28, dir = from ? player.pos.clone().sub(from) : new V3(Math.sin(a), 0, Math.cos(a)), l = dir.length() || 1, y = player.pos.y + .7 + rand() * .75; MO.bodyHit(player, new V3(player.pos.x + dir.z / l * (rand() - .5) * .4, y, player.pos.z - dir.x / l * (rand() - .5) * .4), dir, 2.2); }
 	if (shot && !AR.blocksLimb(S, rand())) { const r = rand(); if (r < .2) { game.armHurtT = 5; toast('팔에 맞았습니다 · 잠시 총을 못 씁니다'); } else if (r < .4) { game.legHurtT = 14; toast('다리에 맞았습니다 · 절뚝거립니다'); } }
 	d *= buffM('tough');
-	const hit = AR.soak(S, d); d = hit.d;
+	const hit = fell ? { d } : AR.soak(S, d); d = hit.d;
 	if (hit.broke) { toast('방탄복이 부서졌습니다 · 편의점에서 수리하세요'); sfxThud(.8); }
 	S.health = Math.max(0, S.health - d);
 	game.hurt = Math.min(1, game.hurt + d / 40);
-	if (S.health <= 0) die('의식을 잃었습니다', '병원으로 이송됩니다');
+	if (S.health <= 0) die(fell ? '높은 곳에서 떨어졌습니다' : '의식을 잃었습니다', '병원으로 이송됩니다');
 }
 
 // ---------------------------------------------------------------- entering / leaving cars
@@ -4024,7 +4034,7 @@ function becomeSuper() {
 	save(); return '🛠 개발자 전용 무기·옷·차가 켜졌어요! 관리자 화면에서 쓸 수 있어요';
 }
 function plainAgain() { if (!online.plain || !S.admin || superDev()) return; admin.close(); S.admin = S.superDev = false; save(); updateAdminBadge(); }
-function updateAdminBadge() { fitting?.refresh(); $('adminBadge').hidden = $('admBtn').hidden = $('adminOpen').hidden = !S.admin; stripDev(); if (player && !S.weapons[player.weapon]) selectWeapon(0); }
+function updateAdminBadge() { if (account.open) door.keep(superDev() ? 'super' : S.admin ? 'dev' : null); fitting?.refresh(); $('adminBadge').hidden = $('admBtn').hidden = $('adminOpen').hidden = !S.admin; stripDev(); if (player && !S.weapons[player.weapon]) selectWeapon(0); }
 $('adminOpen').onclick = () => { closePause(); admin.open(); };
 $('codeGo').onclick = async () => {
 	const go = $('codeGo'), text = $('codeIn').value; if (go.disabled || !text.trim()) return;
@@ -5907,8 +5917,8 @@ $('netErrForm').onsubmit = async e => {
 addEventListener('keydown', e => { if (blockedNow) e.stopImmediatePropagation(); }, true);
 setInterval(() => { if (blockedNow) recheckBan(); }, 60e3);
 setInterval(() => { if (!blockedNow) recheckBan(); }, 5 * 60e3);
-door.ready.then(() => { applyOrient(); plainAgain(); drawBlocked(); recheckBan(); });
-account.ready.then(applyOrient);
+door.ready.then(() => { applyOrient(); drawBlocked(); recheckBan(); });
+account.ready.then(() => { applyOrient(); const k = door.code || account.code; if (k === 'super') becomeSuper(); else if (k === 'dev') becomeAdmin(); updateAdminBadge(); plainAgain(); drawBlocked(); }); // the code belongs to the save that signing in brought
 onlineBus.status.push(st => {
 	if (onlineWant && (st === 'lost' || st === 'fail')) { clearTimeout(onlineRetry); onlineRetry = setTimeout(() => { if (onlineWant && !online.on && !online.blocked && online.status !== 'connecting') goOnline(); }, 5000); }
 });
