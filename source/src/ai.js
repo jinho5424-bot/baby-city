@@ -53,7 +53,7 @@ export function createAI(c) {
 		if (!c.voice.fn || game.time < (n.sayT || 0) && !force) return;
 		if (talk >= 2 && !force) return;
 		const p = c.player(); if (!p || (n.pos.x - p.pos.x) ** 2 + (n.pos.z - p.pos.z) ** 2 > 1600) return;
-		n.sayT = game.time + 2.5 + rand() * 2.5; talk++;
+		n.sayT = game.time + 2.5 + rand() * 2.5; talk++; if (kind === 'swear' && n.mind && !n.gest && !(n.aim > 0) && !n.gun?.visible && calm(n) && rand() < .3) n.gest = { id: 'fuck', at: game.time + .1 }; if (n.gest && game.time - n.gest.at > 5) n.gest = null;
 		try { const w = c.voice.fn(n, kind); if (n.model) n.model.userData.talkT = performance.now() / 1000 + (typeof w === 'string' && w ? .5 + w.length * .11 : 1.3); /* a driver is heard, not seen */ } catch (e) { console.warn('voice', e); }
 	}
 	const groan = (n, last) => say(n, last ? 'death' : 'hurt', true); // somebody dying slowly: moans, then the last breath
@@ -354,6 +354,13 @@ export function createAI(c) {
 			const turn = Math.floor((game.time + (h.avSeed || 0) * .37) / 3.5) % (m.ring || 2); n.talk = turn === (m.seat || 0) ? 1 : 0; n.phone = 0;
 			return;
 		}
+		if (m.act === 'grab') { // money on the pavement (gestures.js): run there, bend down, on to the next note
+			const b = m.grab; if (done || !b) { m.grab = null; relax(n); n.run = 0; m.act = 'walk'; return; }
+			if (Math.hypot(b.p.x - n.pos.x, b.p.z - n.pos.z) > .7) { go(n, b.p.x, b.p.z, 3.9, dt); n.run = 1; n.crouch = 0; m.pick = 0; return; }
+			face(n, b.p.x, b.p.z, dt); n.crouch = 1; if ((m.pick += dt) < .7) return;
+			b.gone = true; m.pick = 0; n.crouch = 0; if (rand() < .35) say(n, 'money'); m.grab = m.nextNote(n); if (!m.grab && rand() < .5) n.gest = { id: 'cheer', at: game.time };
+			return;
+		}
 		if (m.act === 'aid') {
 			const w = m.help, gone = !w || !(w.down || w.dead) || done;
 			if (gone || game.time - lastNoise.t < 1) { if (w) w.aid = Math.max(0, (w.aid || 1) - 1); m.help = null; relax(n); m.act = 'walk'; return; }
@@ -417,7 +424,17 @@ export function createAI(c) {
 		}
 	}
 
-	const A = { c, near, sees, say, go, step, face, relax, reset, rejoin, target, mind, noise, feel, live, stride, frame, isGang, clamp, wrapA, rand, solidsNear, groan, lastNoise: () => lastNoise };
+	// free money: whoever is calm goes for it. next(n) gives the nearest note nobody else is after
+	function grab(n, next) { const m = mind(n), b = next(n); if (!b) return false; relax(n); m.nextNote = next; m.grab = b; m.pick = 0; setAct(n, 'grab', 14 + rand() * 6); return true; }
+	const calm = n => !n.dead && !n.down && !(n.fall > 0) && !n.mob && !n.bike && !n.fly && !n.held && !n.bed && !n.waitHelp && !(n.flee > 0) && !(n.hostile > 0) && n.model.visible;
+	// shown the finger: turns round, swears, and may show it back
+	function insulted(n, back) {
+		const m = mind(n), t = target(); m.tx = t.x; m.tz = t.z;
+		if (isGang(n)) { if (n.armed && !n.armHurt && back) n.hostile = Math.max(n.hostile || 0, 14); }
+		else if (!n.cop) { relax(n); m.film = false; setAct(n, 'watch', 2.6); }
+		say(n, 'swear', true); if (back && !n.aim) n.gest = { id: 'fuck', at: game.time + .25 };
+	}
+	const A = { c, grab, calm, insulted, near, sees, say, go, step, face, relax, reset, rejoin, target, mind, noise, feel, live, stride, frame, isGang, clamp, wrapA, rand, solidsNear, groan, lastNoise: () => lastNoise };
 	const squad = A.squad = createSquad(A), traffic = A.traffic = createTraffic(A);
 	return A;
 }

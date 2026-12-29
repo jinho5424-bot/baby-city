@@ -187,13 +187,16 @@ function alive(h, R) {
 	const u = h.userData; if (R.soft) R.soft.visible = !!u.lodD && !light && !u.noHair;
 	if (R.face) face(R.face, u, u.ps);
 }
+// fingers during a gesture (motion.js): how far index, middle, ring and little finger are bent (0-1), and the thumb's angle
+const SHAPES = { fuck: [1.12, 0, 1.12, 1.15, .75], thumb: [1.12, 1.12, 1.12, 1.12, -.25], money: [.25, .3, .5, .6, .3], wave: [.05, .03, .05, .08, 0], clap: [.08, .05, .08, .1, 0], cheer: [.05, .03, .05, .08, 0] }, LSHAPES = { money: [.35, .35, .4, .45], wave: null, clap: SHAPES.clap, cheer: SHAPES.cheer };
 function fingers(R, m) {
 	// loose while walking, half closed while running, fists in a fight, and everybody's hands hang a little differently
 	const holding = !!R.handM?.children.some(c => c.visible), fist = m?.fist || 0, own = .22 + ((m?.r || 0) * 5 % 1) * .2, want = Math.max(own, fist), left = m?.leftGrip > .4 && m.gun ? 1 : want;
 	const go = (now, to) => now === undefined || Math.abs(to - now) < .03 ? to : now + (to - now) * .25; const a = go(R.fa, holding ? 1 : want), b = go(R.fb, left);
-	if (R.fkey === 1 && a === R.fa && b === R.fb) return; R.fkey = 1; R.fa = a; R.fb = b;
+	const hs = m?.hs || '', SR = SHAPES[hs], SL = LSHAPES[hs]; if (R.fkey === 1 && a === R.fa && b === R.fb && hs === R.fs) return; R.fkey = 1; R.fa = a; R.fb = b; R.fs = hs;
+	if (SR) for (const [i, f] of R.fingers.entries()) { f.b.quaternion.copy(f.q0).multiply(f.thumb ? _q.setFromAxisAngle(AX_T, SR[4]) : _q.setFromAxisAngle(AX_F, f.curl * FCURL * SR[i / 3 | 0])); f.b.updateMatrix(); } else
 	for (const [i, f] of R.fingers.entries()) { f.b.quaternion.copy(f.q0).multiply(f.thumb ? _q.setFromAxisAngle(AX_T, holding ? TUNE.thumb : a * .4) : _q.setFromAxisAngle(AX_F, f.curl * FCURL * (holding ? 1 : a * (.8 + (i / 3 | 0) * .13)))); f.b.updateMatrix(); }
-	for (const [i, f] of R.off.entries()) { f.b.quaternion.copy(f.q0).multiply(_q.setFromAxisAngle(AX_F, f.curl * FCURL * (b === 1 ? 1 : b * (.8 + (i / 3 | 0) * .13)))); f.b.updateMatrix(); }
+	for (const [i, f] of R.off.entries()) { f.b.quaternion.copy(f.q0).multiply(_q.setFromAxisAngle(AX_F, f.curl * FCURL * (SL ? SL[i / 3 | 0] : b === 1 ? 1 : b * (.8 + (i / 3 | 0) * .13)))); f.b.updateMatrix(); }
 }
 // the stand-in's joints: straight limbs, mirrored (its gun hand is on the other side)
 const stand = { K: null, pre: null };

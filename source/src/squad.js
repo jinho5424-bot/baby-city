@@ -106,7 +106,7 @@ export function createSquad(A) {
 		const known = game.time - b.t;
 		if (b.t < 0 || known > 60) { b.x = t.x; b.z = t.z; b.t = game.time - 2; } // starts the hunt with a rough idea
 		const lookYaw = Math.atan2(b.x - n.pos.x, b.z - n.pos.z);
-		if (known > 3.5 && f.st !== 'search' && f.st !== 'move') { f.st = 'search'; f.t = 13; f.spot = null; if (rand() < .4) A.say(n, n.cop ? 'cop_lost' : 'taunt'); }
+		if (known > 3.5 && f.st !== 'search' && f.st !== 'move') { f.st = 'search'; f.t = 13; f.spot = null; if (rand() < .4) A.say(n, n.cop ? rand() < .4 ? 'swear' : 'cop_lost' : 'taunt'); }
 		if (n.legHits && f.st === 'think') f.slow = .4;
 		const run = 4.3 * (f.slow || 1);
 		// badly hurt: fall back once and shout for help
@@ -114,7 +114,7 @@ export function createSquad(A) {
 			f.fell = true; const k = findCover(n, b.x, b.z, { min: d + 2, max: d + 26, like: d + 12, reach: 22 });
 			if (k) { f.cover = k; f.st = 'move'; f.t = 7; b.shooters.delete(n); }
 			if (n.gang) { let k = 0; A.near(n.pos.x, n.pos.z, 45, o => { if (o.gang === n.gang && !(o.hostile > 0) && k < 3) { o.hostile = 25; k++; } }); }
-			A.say(n, n.cop ? 'cop_cover' : 'swear');
+			A.say(n, n.cop && rand() < .5 ? 'cop_cover' : 'swear');
 		}
 		f.t -= dt;
 		switch (f.st) {
@@ -125,7 +125,7 @@ export function createSquad(A) {
 				const flank = b.n >= 2 && f.bold > .62 && b.shooters.size > 0;
 				f.cover = findCover(n, b.x, b.z, flank ? { side: b.bear, reach: 24, like: 12 } : { like: f.push ? Math.max(8, d - 6) : n.cop ? 16 : 13, not: f.push && f.last });
 				f.push = false; f.last = f.cover;
-				if (f.cover) { f.st = 'move'; f.t = 8; if (n.cop && rand() < .5) A.say(n, 'cop_cover'); }
+				if (f.cover) { f.st = 'move'; f.t = 8; if (n.cop && rand() < .5) A.say(n, rand() < .4 ? 'swear' : 'cop_cover'); }
 				else { f.st = 'open'; f.t = 2 + rand() * 1.5; f.dir = rand() < .5 ? -1 : 1; }
 				break;
 			}
@@ -144,7 +144,7 @@ export function createSquad(A) {
 				if (f.t > 0) break;
 				// does it still hide me? the player may have walked round
 				if (!cuts(k.s, k.x, k.z, b.x, b.z) || d < 4.5 || d > 38 || k.s.car && Math.hypot(k.s.car.vel.x, k.s.car.vel.y) > 1) { f.cover = null; f.st = 'think'; f.t = 0; break; }
-				if (mayFire && b.shooters.size < maxShoot(b)) { b.shooters.add(n); f.st = 'peek'; f.t = 3.2; f.shots = 1 + (rand() * 3 | 0); f.gap = .45 + rand() * .3; if (!n.cop && rand() < .25) A.say(n, 'taunt'); }
+				if (mayFire && b.shooters.size < maxShoot(b)) { b.shooters.add(n); f.st = 'peek'; f.t = 3.2; f.shots = 1 + (rand() * 3 | 0); f.gap = .45 + rand() * .3; if (rand() < .25) A.say(n, n.cop ? 'swear' : 'taunt'); }
 				else f.t = .3 + rand() * .3;
 				break;
 			}

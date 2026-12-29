@@ -201,16 +201,16 @@ export function createSound(c) {
 	const door = shut => ok(play('car', shut ? 'close' : 'open', { vol: .7 }));
 
 	// ------------------------------------------------------------ voices
-	// Everyone keeps one voice for life. Screams, groans, death cries and most men's swearing are recordings of
-	// real people (swear_a … swear_e, one person each); the other English lines are synthetic speech.
+	// Everyone keeps one voice for life. Screams, groans and death cries are recordings of real people; everything
+	// said in words is synthetic Korean speech (tools/sound/korean.py).
 	const talk = new WeakMap();
 	const hash = n => Math.abs((n.avSeed | 0) * 2654435761 % 9973 | 0);
 	const voiceOf = (n, cop) => { const L = cop ? COPS : c.sexOf(n) === 'f' ? WOMEN : MEN; return 'v-' + L[hash(n) % L.length]; };
 	const FALL = { driver: 'swear', taunt: 'swear', surrender: 'hurt', call: 'hurt' };
 	function voice(n, kind) {
 		if (!ctx || !n?.pos || (S.volSfx ?? 1) <= 0) return null;
-		if (kind === 'hit') kind = c.sexOf(n) === 'f' ? 'hurt' : 'swear'; // women's swearing is synthetic: struck, they cry out and curse afterwards
-		if (n.mob && kind !== 'death') kind = 'hurt'; // wanted criminals, soldiers and islanders cry out but do not talk
+		if (kind === 'hit') kind = c.sexOf(n) === 'f' && !n.mob ? 'hurt' : 'swear'; // struck, women cry out and curse afterwards
+		if (n.mob && !n.mob.T?.person && kind !== 'death') kind = 'hurt'; // animals and the like do not talk; criminals, soldiers and islanders swear
 		const was = talk.get(n), now = ctx.currentTime;
 		if (was && was.end > now) { if (kind !== 'death') return null; hush(was); }
 		const f = c.sexOf(n) === 'f', far = { pos: n.pos, ref: 3.5, max: 55, vary: 0 };
@@ -218,10 +218,8 @@ export function createSound(c) {
 		if (kind === 'scream' || kind === 'death' || kind === 'hurt') r = human(kind, f, n, far);
 		else {
 			const cop = kind.startsWith('cop_') || n.police || n.cop, v = voiceOf(n, cop), k = CLIPS[v][kind] ? kind : FALL[kind];
-			const real = k === 'swear' && !f && !cop && hash(n) % 8 < 5 ? 'swear_' + 'abcde'[hash(n) % 8] : '';
-			if (real) r = play('human', real, { ...far, vol: 1.05, must: true });
-			else if (CLIPS[v][k]) r = play(v, k, { ...far, vol: 1.1, must: true });
-			if (r === null && !real && !packs.get(v)?.buf) { // the voice is still loading: a real cry first, the words right after it
+			if (CLIPS[v][k]) r = play(v, k, { ...far, vol: 1.1, must: true });
+			if (r === null && !packs.get(v)?.buf) { // the voice is still loading: a real cry first, the words right after it
 				if (k === 'swear' || k === 'surrender') r = human('hurt', f, n, far);
 				if (r) { const cry = r; let tries = 0; const wait = setInterval(() => {
 					if (++tries > 12 || n.dead || talk.get(n) !== cry) return clearInterval(wait);
