@@ -71,6 +71,9 @@ export function createAI(c) {
 		if (!n.armed || n.armHurt) { relax(n); m.act = 'walk'; n.flee = Math.max(n.flee, 8); }
 	}
 
+	// wanted criminals, soldiers, guards, islanders (mobs.js): they think for themselves, but they feel and curse like anybody
+	function feelMob(n) { feel(n); if (n.curse && game.time > n.curse) { n.curse = 0; if (!n.dead) say(n, 'swear'); } }
+
 	// ---------------------------------------------------------------- noises: everybody in earshot decides for himself
 	// kind: 'gun' | 'blast' | 'horn' | 'crash'
 	let lastNoise = { t: -9, x: 0, z: 0, r: 0 };
@@ -429,12 +432,13 @@ export function createAI(c) {
 	const calm = n => !n.dead && !n.down && !(n.fall > 0) && !n.mob && !n.bike && !n.fly && !n.held && !n.bed && !n.waitHelp && !(n.flee > 0) && !(n.hostile > 0) && n.model.visible;
 	// shown the finger: turns round, swears, and may show it back
 	function insulted(n, back) {
+		if (n.mob) { say(n, 'swear', true); return; } // soldiers and the like stay at their post
 		const m = mind(n), t = target(); m.tx = t.x; m.tz = t.z;
 		if (isGang(n)) { if (n.armed && !n.armHurt && back) n.hostile = Math.max(n.hostile || 0, 14); }
 		else if (!n.cop) { relax(n); m.film = false; setAct(n, 'watch', 2.6); }
 		say(n, 'swear', true); if (back && !n.aim) n.gest = { id: 'fuck', at: game.time + .25 };
 	}
-	const A = { c, grab, calm, insulted, near, sees, say, go, step, face, relax, reset, rejoin, target, mind, noise, feel, live, stride, frame, isGang, clamp, wrapA, rand, solidsNear, groan, lastNoise: () => lastNoise };
+	const A = { c, grab, calm, insulted, near, sees, say, go, step, face, relax, reset, rejoin, target, mind, noise, feel, feelMob, live, stride, frame, isGang, clamp, wrapA, rand, solidsNear, groan, lastNoise: () => lastNoise };
 	const squad = A.squad = createSquad(A), traffic = A.traffic = createTraffic(A);
 	return A;
 }

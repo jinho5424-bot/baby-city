@@ -210,7 +210,6 @@ export function createSound(c) {
 	function voice(n, kind) {
 		if (!ctx || !n?.pos || (S.volSfx ?? 1) <= 0) return null;
 		if (kind === 'hit') kind = c.sexOf(n) === 'f' && !n.mob ? 'hurt' : 'swear'; // struck, women cry out and curse afterwards
-		if (n.mob && !n.mob.T?.person && kind !== 'death') kind = 'hurt'; // animals and the like do not talk; criminals, soldiers and islanders swear
 		const was = talk.get(n), now = ctx.currentTime;
 		if (was && was.end > now) { if (kind !== 'death') return null; hush(was); }
 		const f = c.sexOf(n) === 'f', far = { pos: n.pos, ref: 3.5, max: 55, vary: 0 };
