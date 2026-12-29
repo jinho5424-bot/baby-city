@@ -29,7 +29,8 @@ function figure() {
 	}
 	add(cyl(.05, .055, .1), M(0, 1.58, 0), 0, 0); // neck
 	add(new THREE.SphereGeometry(.105, 10, 8), M(0, 1.7, .01, .88, 1.1, 1), 0, 0); // head
-	add(new THREE.SphereGeometry(.113, 10, 6, 0, Math.PI * 2, 0, Math.PI * .55), M(0, 1.715, -.012, .9, 1.08, 1.02), 3, 0); // hair on top
+	add(new THREE.SphereGeometry(.113, 10, 6, 0, Math.PI * 2, 0, Math.PI * .55).rotateX(-.38), M(0, 1.712, -.008, .93, 1.1, 1.04), 3, 0); // hair on top, down to the neck behind
+	for (const s of [-1, 1]) add(new THREE.SphereGeometry(.013, 5, 4), M(s * .035, 1.71, .108, 1.2, .8, .5), 3, 0); // eyes, as dark as the hair
 	add(new THREE.BoxGeometry(.2, .32, .07), M(0, 1.56, -.085), 6, 0); // long hair down the back
 	add(new THREE.ConeGeometry(.56, .24, 12, 1, true), M(.12, 2.1, .12), 7, 0); add(new THREE.CylinderGeometry(.008, .008, .95, 4), M(.12, 1.6, .12), 7, 0); // an umbrella, folded away when dry
 	const g = new THREE.BufferGeometry();
@@ -76,7 +77,8 @@ export function createCrowd(scene, max) {
 			for (let j = 0; j < n; j++) {
 				const p = list[j], L = p.model.userData.look || {}, s = p.avSeed ?? j, i = j * 4;
 				m4.compose(v.set(p.pos.x, p.pos.y, p.pos.z), q.setFromAxisAngle(up, p.yaw || 0), one); im.setMatrixAt(j, m4);
-				const W = att.aWalk.array; W[i] = (s * 1.618) % 6.283; W[i + 1] = Math.min(1, (p.k ?? 1) * 1.5); W[i + 2] = .93 + (s * .37 % 1) * .13 * (L.short ? .6 : 1); W[i + 3] = .85 + (s * .71 % 1) * .3;
+				const W = att.aWalk.array; W[i] = (s * 1.618) % 6.283; W[i + 1] = Math.min(1, (p.k ?? 1) * 1.5); W[i + 2] = p.model.scale.x; // as tall as close up
+				 W[i + 3] = .85 + (s * .71 % 1) * .3;
 				lin(L.skin, att.aSkin, i); att.aSkin.array[i + 3] = p.brolly ? 1 : 0; lin(L.shirt, att.aTop, i); lin(L.pants, att.aBot, i); lin(L.hair, att.aHair, i);
 				att.aTop.array[i + 3] = (s * .53 % 1) < .55 ? 0 : 1; att.aBot.array[i + 3] = (s * .29 % 1) < .5 ? .07 : .85; att.aHair.array[i + 3] = L.longHair ? 1 : 0; // sleeves, dark or white trainers, long hair
 			}

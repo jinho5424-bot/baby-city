@@ -289,7 +289,7 @@ export function createBuildings(ctx, home) {
 		k.put(q, x, 0, z, Math.PI);
 	}
 	function person(x, z, yaw, seed, look) {
-		const e = new ctx.Human(look || { shirt: MD.SHIRTS[seed % MD.SHIRTS.length], pants: MD.PANTS[seed % MD.PANTS.length], skin: MD.SKINS[(seed >> 3) % MD.SKINS.length], hair: MD.HAIRS[(seed >> 5) % MD.HAIRS.length] }, CX + x, z);
+		const e = new ctx.Human(look || { shirt: MD.SHIRTS[seed % MD.SHIRTS.length], pants: MD.PANTS[seed % MD.PANTS.length], skin: MD.SKINS[(seed >> 3) % MD.SKINS.length], hair: MD.HAIRS[(seed >> 5) % MD.HAIRS.length], longHair: !!(seed >> 2 & 1), woman: !!(seed >> 2 & 1), town: true, inside: true }, CX + x, z);
 		e.pos.y = 0; e.yaw = yaw; e.seed = seed % 100000; e.model.userData.indoor = true; room.crowd.add(e.model); e.pose(); room.people.push(e); return e;
 	}
 	// a floor of a school: rooms from schoolrooms.js, pupils at the desks, teachers

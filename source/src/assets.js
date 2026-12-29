@@ -15,6 +15,7 @@ import * as LK from './looks.js';
 import * as SW from './sway.js';
 import * as FB from './finebody.js';
 import { makeFace, face } from './face.js';
+import * as ST from './styles.js';
 
 export const BASE = 'assets/';
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -292,7 +293,8 @@ function handRestore(h, R) {
 
 const setProcVisible = (h, on) => showHuman(h, on ? 'near' : 'none');
 // give (or take back) a realistic body; seed is any integer (picked mod the loaded set). bodies = a test on the number, or a team (POLICE, ARMY)
-let lastRig = 0;
+let lastRig = 0, allIn = false;
+const live = []; // how many people wear each body now
 export function wantAvatar(h, on, seed = 0, bodies = null) {
 	const u = h.userData;
 	if (on && !u.rig) {
@@ -300,17 +302,17 @@ export function wantAvatar(h, on, seed = 0, bodies = null) {
 		if (Array.isArray(bodies)) { const i = bodies[Math.abs(seed | 0) % bodies.length]; if (!tpl[i]) { person?.(i); return; } from = [i]; }
 		else from = ready.filter(bodies ? i => citizen(i) && bodies(i) : citizen);
 		if (!from.length) return;
-		const idx = from[Math.abs(seed | 0) % from.length];
+		const idx = Array.isArray(bodies) ? from[0] : ST.choose(from, live, PEOPLE, u, seed); if (!allIn && !bodies && live[idx] > 0) { u.body = undefined; return; } // still loading: the first bodies to arrive are not handed to the whole street, the simple stand-in waits
 		const free = pool.get(idx);
 		if (!(free && free.length)) { const now = performance.now(); if (now - lastRig < 60) return; lastRig = now; } // building a body takes a few ms: never several in one frame
 		const rig = free && free.length ? free.pop() : makeRig(tpl[idx]);
-		rig.idx = idx; LK.colour(rig.wear, rig.info, PEOPLE[idx], u.look, seed);
-		h.add(rig.av); u.rig = rig; u.avOn = true; handMirror(h, rig);
+		rig.idx = idx; if (u.look?.town && !light) LK.scalp(rig.info, rig.av); LK.colour(rig.wear, rig.info, PEOPLE[idx], u.look, seed); live[idx] = (live[idx] || 0) + 1;
+		h.add(rig.av); u.rig = rig; u.avOn = true; handMirror(h, rig); ST.apply(h, PEOPLE[idx], seed, light);
 		setProcVisible(h, false);
 		syncAvatar(h);
 	} else if (!on && u.rig) {
 		detail(h, false); tintRig(h, null); const rig = u.rig; h.remove(rig.av); handRestore(h, rig); u.rig = null; u.avOn = false;
-		if (!pool.has(rig.idx)) pool.set(rig.idx, []);
+		live[rig.idx]--; if (!pool.has(rig.idx)) pool.set(rig.idx, []);
 		pool.get(rig.idx).push(rig);
 		setProcVisible(h, true);
 	}
@@ -337,13 +339,31 @@ export function wantAvatarIdx(h, idx, load = false) {
 	const rig = makeRig(tpl[idx]); rig.idx = -1 - idx; // never pooled with NPC bodies
 	h.add(rig.av); u.rig = rig; u.avOn = true; handMirror(h, rig); setProcVisible(h, false); syncAvatar(h);
 }
+// only some of the bodies fit into memory at a time: now and then one that nobody wears makes room for one that has not been seen yet
+let swapping = false; const seen = new Set();
+export async function swap() {
+	if (swapping) return false; swapping = true;
+	try {
+		const busy = new Set(allRigs.filter(r => r.idx < 0 || r.av.parent).map(r => r.src)), old = ready.filter(i => citizen(i) && !(live[i] > 0) && tpl[i] && !busy.has(tpl[i].gltf.scene));
+		for (const i of ready) seen.add(i); let next = CITIZENS.filter(i => !tpl[i] && !people1[i]); const fresh = next.filter(i => !seen.has(i)); if (fresh.length) next = fresh; else seen.clear();
+		if (!old.length || !next.length) return false;
+		// women and men stay in balance, and so do the bald
+		const out = old[0], like = next.filter(i => isWoman(i) === isWoman(out) && (!ST.bald(PEOPLE[i]) || Math.random() < .3)); if (!like.length) return false;
+		retire(out); await person(like[Math.random() * like.length | 0]); return true;
+	} finally { swapping = false; }
+}
+function retire(i) {
+	const T = tpl[i], done = new Set(), drop = o => { if (o && !done.has(o)) { done.add(o); o.dispose(); } }; tpl[i] = null; people1[i] = null; pending.delete(i); ready.splice(ready.indexOf(i), 1); status.people--;
+	const gone = r => r.traverse(o => { if (!o.isMesh) return; for (const g of [o.geometry, o.userData.lo, o.userData.full]) if (g) { drop(g); drop(FB.made(g)); } for (const m of [].concat(o.material)) { for (const k in m) if (m[k]?.isTexture) drop(m[k]); drop(m); } if (o.skeleton) o.skeleton.dispose(); });
+	for (const r of pool.get(i) || []) { ST.strip(r); gone(r.av); const k = allRigs.indexOf(r); if (k >= 0) allRigs.splice(k, 1); } pool.delete(i); gone(T.gltf.scene);
+}
 const pending = new Set(), people1 = [];
 let person = null; // loads one body, once
 // drop a body for good (player outfit rebuilds): held items go back to the stand-in hand
 export function releaseAvatar(h) {
 	const u = h.userData, rig = u.rig; if (!rig) return;
 	h.remove(rig.av); handRestore(h, rig); u.rig = null; u.avOn = false; setProcVisible(h, true);
-	const i = allRigs.indexOf(rig); if (i >= 0) allRigs.splice(i, 1);
+	if (rig.idx >= 0) live[rig.idx]--; const i = allRigs.indexOf(rig); if (i >= 0) allRigs.splice(i, 1);
 }
 // loads one body on demand (clothing shop); false when it could not be fetched
 export async function ensureBody(i) { await person?.(i); return !!tpl[i]; }
@@ -663,19 +683,20 @@ export async function swapTextures(world) {
 
 // ================================================================ start
 export function start(opts = {}) {
-	if (status.started) return; status.started = true; enabled = true;
+	if (status.started) return; status.started = true; enabled = !opts.lite;
 	aniso = opts.aniso || 4; light = !!opts.light;
 	status.peopleTotal = PEOPLE.length;
 	const people = async () => {
-		// shuffle so each visit shows a different mix first
-		const order = [...CITIZENS].sort(() => Math.random() - .5);
-		const first = opts.player ?? 0; const at = order.indexOf(first); if (at >= 0) order.splice(at, 1); order.unshift(first);
+		// each visit shows a different mix first (styles.js)
+		const order = ST.order(CITIZENS, PEOPLE), first = opts.player ?? 0; const at = order.indexOf(first); if (at >= 0) order.splice(at, 1); order.unshift(first);
 		order.length = Math.min(order.length, opts.people || order.length);
-		for (const i of order) await person(i);
+		for (const i of order) await person(i); allIn = true;
+		if (order.length < CITIZENS.length) setInterval(() => { if (!document.hidden) swap().catch(e => console.warn('swap', e)); }, light ? 90000 : 35000);
 	};
 	person = i => people1[i] ||= (async () => {
 			try {
 				const gl = await load('people/' + PEOPLE[i] + '.glb');
+				if (opts.lite) gl.scene.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) { m.normalMap?.dispose(); m.normalMap = null; if (m.name !== 'body') shrink(m.map, 256); } }); // about 3 MB a body
 				if (light) shrinkAll(gl.scene, 512);
 				gl.scene.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) { if (m.map) m.map.anisotropy = aniso; shrink(m.roughnessMap, m.name === 'head' || light ? 256 : 512); } });
 				if (light) release(gl.scene);
@@ -683,5 +704,5 @@ export function start(opts = {}) {
 			} catch (e) { status.failed++; people1[i] = null; console.warn('avatar', PEOPLE[i], e); }
 	})();
 	MO.load(BASE + 'anims/').catch(e => { status.failed++; console.warn('motion', e); }); people();
-	loadGuns();
+	if (!opts.lite) loadGuns();
 }

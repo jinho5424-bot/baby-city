@@ -4,6 +4,7 @@
 // The maps come from source/tools/people (roughnessMap: G roughness; body R upper / B lower clothes, both = shoes, alpha = skin; head R eyes / B skin).
 import * as THREE from 'three';
 import * as SW from './sway.js';
+import { clothes, hairOf } from './styles.js';
 import { NANO_GLSL, NANO_D, YEL_GLSL } from './nanoglsl.js';
 
 // how the clothes of a body may change. suit = jacket and trousers match, keep = never (uniforms), top / bottom = only that half
@@ -20,7 +21,8 @@ const rnd = (s, k) => { const x = Math.sin((s + 1) * 12.9898 + k * 78.233) * 437
 const pick = (a, r) => a[Math.floor(r * a.length) % a.length];
 
 const HEAD = /* glsl */`
-uniform vec4 uTop, uBot, uShoe, uHairC, uHairF; uniform vec3 uSkinB, uSkinF, uGlowT, uGlowB, uGlowS, uGlowH; uniform float uGlow, uSuit, uSuitT; uniform vec3 uSuitA, uSuitG; float pLine = 0.; float pNano = 0., pHot = 0.; vec3 pNanoE = vec3(0.);
+#define PFRONT 1.
+uniform vec4 uTop, uBot, uShoe, uHairC, uHairF, uPat; uniform vec3 uPatC; uniform vec3 uSkinB, uSkinF, uGlowT, uGlowB, uGlowS, uGlowH; uniform float uGlow, uSuit, uSuitT; uniform vec3 uSuitA, uSuitG; float pLine = 0.; float pNano = 0., pHot = 0.; vec3 pNanoE = vec3(0.);
 #ifndef PERSON_BODY
 uniform vec4 uNano;
 #endif
@@ -57,6 +59,20 @@ float pFold(vec3 q, float shirt, float pants, out float s) {
 	s = (pStripe(y - .585, .0032) * (1. - arm) + pStripe(x - .123, .0028) * step(.7, y) + leg * pStripe(q.z, .0024) * step(.05, x)) * (shirt + pants);
 	return h - s * .8;
 }
+// a second colour in the cloth: how much of it is at this spot of the body standing at rest (q as in pFold). uPat: kind, how fine, how strong, size of a print (see styles.js)
+float pBand(float v, float w) { float e = fwidth(v) + 1e-4, f = abs(fract(v) - .5); return (1. - smoothstep(w * .5 - e, w * .5 + e, f)) * (1. - smoothstep(.35, .8, e)) + w * smoothstep(.35, .8, e); }
+float pPattern(vec3 q) {
+	float k = uPat.x, x = abs(q.x), arm = smoothstep(.108, .118, x) * step(.68, q.y), along = mix(q.y, x, step(.5, arm)), round = mix(q.x, q.z, step(.5, arm)) + q.z * (1. - step(.5, arm)) * .6, s = 0.;
+	if (k < 1.5) s = pBand(along * uPat.y * 2., .42);
+	else if (k < 2.5) { float a = pBand(along * uPat.y * 2., .45), b = pBand(round * uPat.y * 2., .45), c = pBand(along * uPat.y * 2. + .5, .07) + pBand(round * uPat.y * 2. + .5, .07); s = (a + b) * .42 + c * .3; }
+	else if (k < 3.5) s = arm;
+	else if (k < 4.5) s = smoothstep(.722, .726, q.y);
+	else if (k < 5.5) s = (1. - arm) * (pStripe(q.y - .7, .02) + pStripe(q.y - .665, .004)) + arm * pStripe(x - .2, .018);
+	else if (k < 6.5) { vec2 p = vec2(q.x, q.y - .715) * uPat.w; float r = length(p), face = step(0., q.z * PFRONT); s = face * (1. - arm) * (pStripe(r - .036, .0045) + step(abs(p.x), .022) * (pStripe(p.y - .01, .004) + pStripe(p.y + .01, .004)) + step(abs(p.x), .05) * step(p.y, -.045) * step(-.058, p.y) * step(.3, fract(p.x * 70.))); }
+	else if (k < 7.5) { vec2 p = vec2(round, along) * uPat.y * 2.; p.x += .5 * mod(floor(p.y), 2.); float e = max(fwidth(p.x), fwidth(p.y)), l1 = length(dFdx(p)), l2 = length(dFdy(p)), stretch = max(l1, l2) / max(1e-5, min(l1, l2)); p = fract(p) - .5; e = min(e, .6); s = (1. - smoothstep(.2 - e * .5, .2 + e * .5, length(p))) * (1. - smoothstep(2.4, 4., stretch)); }
+	else s = pBand(round * uPat.y * 2., .1);
+	return clamp(s, 0., 1.) * uPat.z;
+}
 #endif
 vec3 dye(vec3 c, vec4 d, float k) { if (d.a <= 0.) return c; float l = dot(c, vec3(.2126, .7152, .0722)) * d.a; return mix(c, d.rgb * min(pow(l, .85), 2.6), k); }
 `;
@@ -75,6 +91,7 @@ const patch = U => s => {
 					float ink = dot(diffuseColor.rgb, vec3(.33)); pLine = pLines(vSuit) * (.75 + .25 * sin(uSuitT * 2.2 + vSuit.y * 9.));
 					diffuseColor.rgb = uSuitA * (.8 + .5 * smoothstep(0., .4, ink)) * (1. - .55 * seam) * (1. - pLine);
 				} else diffuseColor.rgb = dye(dye(dye(diffuseColor.rgb, uTop, pMap.r), uBot, pMap.b), uShoe, pShoe) * mix(vec3(1.), uSkinB, clamp(2. - 2. * pMap.a, 0., 1.));
+				if (uPat.x > 0. && uSuit <= 0.) { float l = dot(diffuseColor.rgb, vec3(.2126, .7152, .0722)) / max(.02, dot(uTop.rgb, vec3(.2126, .7152, .0722))); diffuseColor.rgb = mix(diffuseColor.rgb, uPatC * clamp(l, .35, 1.5), pPattern(vBodyQ) * pMap.r); } // the folds stay
 				if (uNano.x > 0.) { // the undersuit of 아스트라페 (nanosuit.js): dark woven metal with lightning in it, closing grain by grain
 					float d = nDist(vNano, uNanoB), k = nCover(vNano, d, uNano.x);
 					if (k > -.02) pHot = (1. - smoothstep(0., .05, abs(k))) * (.25 + 3. * step(.78, nH(floor(vNano * 330.) + floor(uNano.z * 18.))));
@@ -182,7 +199,7 @@ const softHair = (o, U) => {
 };
 const NOSWAY = () => ({ uSwI: { value: new THREE.Vector3() }, uSwH: { value: new THREE.Vector3() }, uSwS: { value: new THREE.Vector3() }, uSwP: { value: new THREE.Vector3() }, uSwM: { value: new THREE.Matrix4() }, uSwK: { value: 0 } });
 export function own(av, woman) {
-	const v3 = () => ({ value: new THREE.Vector3() }), U = { ...SW.uniforms(), uGlowT: v3(), uGlowB: v3(), uGlowS: v3(), uGlowH: v3(), uGlow: { value: 0 }, uSuit: { value: 0 }, uSuitT: { value: 0 }, uSuitA: v3(), uSuitG: v3(), uSuitM: { value: new THREE.Matrix4() }, uNano: { value: new THREE.Vector4() }, uNanoH: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uNanoM: { value: new THREE.Matrix4() }, uNanoB: { value: new THREE.Vector2() }, uTop: { value: new THREE.Vector4() }, uBot: { value: new THREE.Vector4() }, uShoe: { value: new THREE.Vector4() }, uSkinB: { value: new THREE.Vector3(1, 1, 1) }, uSkinF: { value: new THREE.Vector3(1, 1, 1) }, uHairC: { value: new THREE.Vector4() }, uHairF: { value: new THREE.Vector4() } }, done = new Map();
+	const v3 = () => ({ value: new THREE.Vector3() }), U = { ...SW.uniforms(), uGlowT: v3(), uGlowB: v3(), uGlowS: v3(), uGlowH: v3(), uGlow: { value: 0 }, uSuit: { value: 0 }, uSuitT: { value: 0 }, uSuitA: v3(), uSuitG: v3(), uSuitM: { value: new THREE.Matrix4() }, uNano: { value: new THREE.Vector4() }, uNanoH: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uNanoM: { value: new THREE.Matrix4() }, uNanoB: { value: new THREE.Vector2() }, uTop: { value: new THREE.Vector4() }, uBot: { value: new THREE.Vector4() }, uPat: { value: new THREE.Vector4() }, uPatC: v3(), uShoe: { value: new THREE.Vector4() }, uSkinB: { value: new THREE.Vector3(1, 1, 1) }, uSkinF: { value: new THREE.Vector3(1, 1, 1) }, uHairC: { value: new THREE.Vector4() }, uHairF: { value: new THREE.Vector4() } }, done = new Map();
 	av.traverse(o => { if (!o.isMesh) return; if (!done.has(o.material)) done.set(o.material, fit(o.material.clone(), o.isSkinnedMesh ? { ...U, ...(SW.measure(o, woman) || NOSWAY()) } : { ...U, ...NOSWAY() })); o.material = done.get(o.material); });
 	let hair = null; av.traverse(o => { if (o.isSkinnedMesh && o.material.name === 'hair') hair = o; });
 	return { U, hair, soft: hair && softHair(hair, hair.material.look) };
@@ -193,6 +210,7 @@ const skin = (u, hex, mean) => { if (!hex || !mean) return u.value.set(1, 1, 1);
 // chosen colours: { top, bottom, shoes, hair, skin }, each a hex colour, or nothing for the colour in the photo.
 // glow: { top, bottom, shoes, hair } the same way (nothing = no light), glowPower: how bright (default 1)
 export function paint(U, info, w = {}) {
+	U.uPat.value.set(0, 0, 0, 1);
 	set(U.uTop, w.top, info.T); set(U.uBot, w.bottom, info.B); set(U.uShoe, w.shoes, info.F); set(U.uHairC, w.hair, info.H); set(U.uHairF, w.scalp && w.hair, info.S); skin(U.uSkinB, w.skin, info.skin); skin(U.uSkinF, w.skin, info.face);
 	const g = w.glow, lit = (u, hex) => { if (hex) { c.set(hex); u.value.set(c.r, c.g, c.b); } else u.value.set(0, 0, 0); };
 	U.uGlow.value = g ? w.glowPower ?? 1 : 0; if (g) { lit(U.uGlowT, g.top); lit(U.uGlowB, g.bottom); lit(U.uGlowS, g.shoes); lit(U.uGlowH, g.hair); }
@@ -213,5 +231,9 @@ export function colour(U, info, name, look, seed = 0) {
 	else if (k === 'office') { top = pick(OFFICE, rnd(seed, 2)); bot = look.pants; }
 	else { if (free || k === 'top') top = look.shirt; if (free || k === 'bottom') bot = look.pants; }
 	if (k !== 'keep' && info.H) hair = info.H[0] > .06 || OWN_HAIR.test(name) ? null : pick(HAIR, rnd(seed, 3)); // grey, blond and red heads stay as they are
-	paint(U, info, { top, bottom: bot, hair });
+	if (!look?.town || k === 'keep') return paint(U, info, { top, bottom: bot, hair });
+	// citizens: shoes, hair and patterns of their own (styles.js); hair painted on the head is dyed with the rest
+	const C = clothes(look, /Female/.test(name), seed), tone = info.H && info.H[0] > .06 || /Male_Adult_0[35]$/.test(name) ? null : hairOf(seed);
+	paint(U, info, { top, bottom: bot, hair: tone, scalp: !!info.S, shoes: k === 'suit' ? null : C.shoes });
+	if (C.pat && (free || k === 'top') && info.T) { U.uPat.value.set(...C.pat, .85 + rnd(seed, 7) * .5); c.set(C.patC); U.uPatC.value.set(c.r * .8, c.g * .8, c.b * .8); }
 }

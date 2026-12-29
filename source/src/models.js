@@ -1096,7 +1096,7 @@ function humanGeos() {
 	HG.iris = M([[cyl(.008, .008, .003, 14), [-.038, .02, .1095], [Math.PI / 2, 0, 0]], [cyl(.008, .008, .003, 14), [.038, .02, .1095], [Math.PI / 2, 0, 0]]]);
 	HG.brows = M([[rbox(.042, .009, .012, .003), [-.04, .052, .102], [0, 0, .1]], [rbox(.042, .009, .012, .003), [.04, .052, .102], [0, 0, -.1]]]);
 	HG.lips = M([[ell(.026, .007, .012), [0, -.05, .1]], [ell(.024, .008, .011), [0, -.062, .098]]]);
-	HG.hairTop = new THREE.SphereGeometry(.122, 28, 16, 0, Math.PI * 2, 0, Math.PI * .5); // stops above the ears: the face and its outline stay open HG.hairTop.scale(.95, 1.12, 1.05);
+	HG.hairTop = new THREE.SphereGeometry(.122, 28, 16, 0, Math.PI * 2, 0, Math.PI * .55).rotateX(-.16); // stops above the ears: the face and its outline stay open HG.hairTop.scale(.95, 1.12, 1.05);
 	// long hair: a curtain falling behind the head to the shoulders, broken into locks, with a strand on each side framing the face.
 	// (it used to be one capsule round the back of the head and the neck, which from a distance read as a head scarf)
 	const curtain = new THREE.CylinderGeometry(.12, .14, .36, 26, 1, true, Math.PI * .55, Math.PI * .9); curtain.scale(1, 1, .92);

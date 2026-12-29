@@ -172,14 +172,27 @@ export const EARS = [
 	['phones', '헤드폰', (D, c) => { const g = new THREE.Group(), m = std({ color: c, roughness: .4 }), k = std({ color: 0x17181a, roughness: .9 }), x = D.ear + .012, T = D.top - D.eyeY + .016, P = []; for (let i = 0; i <= 12; i++) { const a = Math.PI * i / 12; P.push([-Math.cos(a) * x * (1 + .06 * Math.sin(a)), -.008 + Math.sin(a) ** .8 * T, D.cz + .004]); } g.add(new THREE.Mesh(tube(P, .0055, 48), m)); for (const s of [-1, 1]) for (const [r, d, o, q] of [[.031, .014, .006, k], [.028, .012, .017, m]]) { const e = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d, 28), q); e.rotation.z = Math.PI / 2; e.scale.z = .85; e.position.set(s * (D.ear + o - .002), -.014, D.cz + .004); g.add(e); } return g; }],
 	['studs', '귀걸이', (D, c) => { const g = new THREE.Group(), m = std({ color: c, metalness: 1, roughness: .15 }); for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.TorusGeometry(.007, .0011, 8, 22), m); e.position.set(s * (D.ear - .004), -.046, D.cz + .016); e.rotation.y = Math.PI / 2; g.add(e); } return g; }],
 ];
+// a KF94 mask, for the people of the town (styles.js): from the bridge of the nose to under the chin, with loops round the ears
+const kf = (D, c) => {
+	const g = new THREE.Group(), m = std({ color: c, roughness: .95 }), n = 28, rows = 12, pos = [], idx = [], A = 1.18;
+	for (let j = 0; j <= rows; j++) for (let i = 0; i <= n; i++) {
+		const u = i / n * 2 - 1, t = j / rows, f = Math.cos(u * Math.PI / 2), a = u * A, hi = -.05 + .03 * f ** 1.5, lo = -.072 - .05 * f ** .6, nose = Math.exp(-((u / .3) ** 2)), out = .003 + f * (.004 + .01 * Math.sin(Math.min(1, t * 1.1) * Math.PI) + .017 * nose * (1 - t * .75)) - (t > .7 ? (t - .7) * .09 * f : 0);
+		pos.push(Math.sin(a) * (D.rx * .93 + out * .5), hi + (lo - hi) * t, D.cz + (D.front - D.cz) * Math.cos(a) ** .8 + out);
+	}
+	for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + n + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+	const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); q.setIndex(idx); q.computeVertexNormals(); g.add(new THREE.Mesh(q, m));
+	const e = Math.sin(A) * D.rx * .93, z = D.cz + (D.front - D.cz) * Math.cos(A) ** .8 + .006; for (const s of [-1, 1]) g.add(new THREE.Mesh(tube([[s * e, -.054, z], [s * (D.ear + .001), -.02, D.cz + .02], [s * (D.ear + .001), -.045, D.cz + .004], [s * e, -.073, z]], .0011, 16), m));
+	return g;
+};
+const TOWN = [['mask', '', [['kf', '', kf]], '#f3f3f1']]; // not for sale, so not in WORN: a look is sent by the places in that list
 export const WORN = [['hat', '모자', HATS, '#24324a'], ['glasses', '안경', GLASSES, '#16171a'], ['ears', '귀', EARS, '#d8d8dc'], ['chin', '수염', CHIN, '#f4f1ec']];
 
 // put on what is listed, e.g. { hat: ['cap', '#b03030'] }; rebuilds only what changed
 export function dress(h, w = {}) {
 	const R = h.userData.rig; if (!R) return;
-	const key = WORN.map(([k]) => (w[k] || []).join()).join('|'); if (R.wornKey === key) return; R.wornKey = key;
+	const ALL = [...WORN, ...TOWN], key = ALL.map(([k]) => (w[k] || []).join()).join('|'); if (R.wornKey === key) return; R.wornKey = key;
 	R.worn?.traverse(o => { if (o.material?.from) o.material.dispose(); }); R.worn?.parent?.remove(R.worn); R.worn = null;
-	const list = WORN.flatMap(([k, , L]) => { const d = L.find(q => q[0] === w[k]?.[0]); return d ? [[d, w[k][1], k]] : []; }); const hat = list.find(q => q[2] === 'hat')?.[0][0]; trim(R, hat && !OVER_HAIR.has(hat)); if (!list.length) return;
+	const list = ALL.flatMap(([k, , L]) => { const d = L.find(q => q[0] === w[k]?.[0]); return d ? [[d, w[k][1], k]] : []; }); const hat = list.find(q => q[2] === 'hat')?.[0][0]; trim(R, hat && !OVER_HAIR.has(hat)); if (!list.length) return;
 	const r = restOf(R.src), D = headSize(r), g = new THREE.Group(), box = new THREE.Group(); for (const [d, c] of list) g.add(item(R.src, D, d, c || '#222222'));
 	g.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
 	g.position.set(r.head.x, r.eyeY, r.head.z); if (r.fwd < 0) g.rotation.y = Math.PI;

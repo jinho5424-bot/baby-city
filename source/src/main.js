@@ -40,6 +40,7 @@ import { createLife, addTattoos } from './life.js';
 import { createFitting } from './fitting.js';
 import { createCarShop } from './carshop.js';
 import * as CU from './custom.js';
+import * as ST from './styles.js';
 import { createBusiness } from './business.js';
 import { createCityView } from './cityview.js';
 import { createLiving } from './living.js';
@@ -180,7 +181,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.40.4 「서서 죽지 않기」';
+const GAME_VERSION = 'v4.41.1 「서서 죽지 않기」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(account.ready);
@@ -726,6 +727,8 @@ const tut = { on: false, i: 0, look: 0, walk: 0, run: 0, jumps: 0, views: 0, hit
 // ================================================================ world build (deferred until start so the intro paints first)
 // realistic people/weapons/props are downloaded on demand; low-end machines keep the light procedural models
 const useRealModels = () => (S.real || 'auto') === 'on' || ((S.real || 'auto') === 'auto' && !isLow());
+// low quality (what phones start with): real people all the same, a few at a time and with small pictures, but no real weapons, props and walls
+const litePeople = () => !useRealModels() && (S.real || 'auto') === 'auto' && S.quality === 'low' && !S.plainPeople, realPeople = () => useRealModels() || litePeople();
 let fun = null; // minigames + big heist (fun.js)
 let story = null; // story missions (story.js)
 let trophies = null; // achievements and golden bottles (trophies.js)
@@ -757,12 +760,12 @@ async function buildEverything() {
 		AS.start({ aniso: Math.min(isMobile ? 4 : 8, renderer.capabilities.getMaxAnisotropy()), player: S.avatar ?? 0, light: isMobile, people: isMobile ? 8 : S.quality === 'medium' ? 14 : 24 });
 		AS.swapProps(scene, world).then(() => { chunkObjs = null; continent?.redo(); seoul?.redo(); HS.refresh(); });
 		AS.swapTextures(world);
-	}
+	} else if (litePeople()) AS.start({ aniso: 2, player: S.avatar ?? 0, light: true, lite: true, people: isMobile ? 6 : 10 });
 	HS.attach(world, scene);
 	marks = DV.createMarks(scene, isMobile ? 300 : 900);
 	buildGrid(); continent = startContinent(); seoul = startSeoul(); if (seoul) halls = createHalls({ scene, world, M: world.materials, isMobile, addToGrid, removeFromGrid, player: () => player || { pos: new V3(9e3, 0, 0) }, night, npcs, camera, spawnCar: hallCar, inside: () => game.inside?.back, guard: (h, at) => ai?.squad.guard(h, at) });
-	if (halls) halls.stations = stations = createStations({ halls, S, game, toast, fmt, save, npcs, addToGrid, removeFromGrid, root: seoul.root, pressed, exitsNear, player: () => player, Human, isMobile, tone: sfxTone, real: useRealModels, snap: () => { camState.snap = true; }, still: () => { render(0); return renderer.domElement; }, settle: n => placeNPC(n, player.pos) });
-	if (seoul && halls) guarded('trains', () => { trains = createTrains({ scene, S, game, isMobile, player: () => player, camState, cars, toast, fmt, save, tone: sfxTone, pressed, night, Human, real: useRealModels, hurt: d => hurtPlayer(d), wreck: (c, vx, vz) => { c.vel.set(vx, vz); if (!c.wrecked) explodeCar(c); } }); });
+	if (halls) halls.stations = stations = createStations({ halls, S, game, toast, fmt, save, npcs, addToGrid, removeFromGrid, root: seoul.root, pressed, exitsNear, player: () => player, Human, isMobile, tone: sfxTone, real: realPeople, snap: () => { camState.snap = true; }, still: () => { render(0); return renderer.domElement; }, settle: n => placeNPC(n, player.pos) });
+	if (seoul && halls) guarded('trains', () => { trains = createTrains({ scene, S, game, isMobile, player: () => player, camState, cars, toast, fmt, save, tone: sfxTone, pressed, night, Human, real: realPeople, hurt: d => hurtPlayer(d), wreck: (c, vx, vz) => { c.vel.set(vx, vz); if (!c.wrecked) explodeCar(c); } }); });
 	gfx = createGunFx({ scene, camera, night, groundY, floorY, mobile: isMobile, sound: (key, p, vol) => snd.gun(key, p, vol) });
 	const _bl = { dir: new V3(), col: new THREE.Color(), amb: new THREE.Color(), night: 0 };
 	const airLight = () => { const n = night.value; _bl.night = n; _bl.dir.copy(sun.position).sub(sun.target.position).normalize(); _bl.col.copy(sun.color).multiplyScalar(clamp(sun.intensity / 3.2, 0, 1.25) * (1 - n * .9)); _bl.amb.setRGB(.62 - .575 * n, .64 - .57 * n, .68 - .56 * n); return _bl; };
@@ -814,7 +817,7 @@ async function buildEverything() {
 		cityView: createCityView({ scene, renderer, sun, lamps: lampLights, night, cars, light: isMobile || isLow() }),
 		renderer, sun, hemi, scene, camera, S, $, game, npcs, keys, pressed, mouse, touchState, toast, fmt, save, Human, phonePage, phoneBtn, setWaypoint, sleep, openShop, closeShop, closePhone, skill, skillUp, buffM, selectWeapon,
 		boom: boomCtx, addWanted, hideout: () => world.pois.crime, opened: b => { if (game.heist?.bank === b) game.heist.cracked = true; crewJob.opened(b); }, robbed: b => crewJob.robbed(b), suitOn: () => !!astra?.active(), robWhy: () => game.story ? '스토리 미션을 먼저 끝내세요' : modes.live || modes.noCrime() || trips?.xmas.racing || trips?.boss.on ? '지금은 금고를 털 수 없어요' : '',
-		get isTouch() { return isTouch; }, get biz() { return biz; }, isMobile, player: () => player, night: () => night.value, real: useRealModels, tone: sfxTone, thud: sfxThud, swing: snd.swing, blood: bloodPuff,
+		get isTouch() { return isTouch; }, get biz() { return biz; }, isMobile, player: () => player, night: () => night.value, real: realPeople, tone: sfxTone, thud: sfxThud, swing: snd.swing, blood: bloodPuff,
 		reopen: k => { const st = $('shopList').scrollTop; openShop(k); $('shopList').scrollTop = st; },
 		label: h => hint(h), amountBox, inMoney: n => money(n), openApp: id => { openPhone(); phoneApp(id); }, openMini: k => fun.openMini(k), snap: () => { camState.snap = true; },
 		showAvatar: () => { AS.wantAvatarIdx(player.model, S.avatar ?? 0); player.model.visible = true; },
@@ -1294,7 +1297,8 @@ const EMS_LOOK = {
 // denim from washed-out light to raw indigo, athleisure in muted colours, office shirts in white and pale blue, a few bright ones
 const WEAR = ['#16171a', '#1d1e22', '#f1f0ec', '#e7e5df', '#8e9093', '#a7a8aa', '#5f6164', '#1f2a44', '#24324f', '#3e4f3a', '#5b6347', '#c4b090', '#a8875c', '#7a5b3c', '#dfe6ee', '#b9cbe0', '#7d97b8', '#6b2a2e', '#8f3b2f', '#c9a227', '#2f6f6a', '#d9c6b4', '#b5b8a1', '#43484f', '#5c3d52', ...MD.SHIRTS],
 	LEGS = ['#3b5675', '#4f6c8f', '#6f8daf', '#233249', '#1a2433', '#16171a', '#26282c', '#3a3c40', '#7c7f84', '#c2ae8c', '#a6936f', '#4c5240', '#5d4a3a', '#e6e2d8', ...MD.PANTS];
-const NPC_LOOKS = () => ({ skin: MD.SKINS[(rand() * 5) | 0], hair: MD.HAIRS[(rand() * rand() * 5) | 0], shirt: WEAR[(rand() * WEAR.length) | 0], pants: LEGS[(rand() * LEGS.length) | 0], longHair: rand() > .6, hat: rand() > .8 ? 'cap' : null, hatColor: ['#b03030', '#2a4a8a', '#e0c050'][(rand() * 3) | 0], short: rand() > .5 });
+const sex = woman => ({ woman, longHair: woman, town: true }); // town: dressed by styles.js
+const NPC_LOOKS = () => ({ skin: MD.SKINS[(rand() * 5) | 0], hair: MD.HAIRS[(rand() * rand() * 5) | 0], shirt: WEAR[(rand() * WEAR.length) | 0], pants: LEGS[(rand() * LEGS.length) | 0], ...sex(rand() > .5), hat: rand() > .85 ? 'cap' : null, hatColor: ['#7d2626', '#1f2a44', '#17181b', '#e4e0d4', '#4a5238'][(rand() * 5) | 0], short: rand() > .5 });
 const CIV_AMMO = 3;
 function placeNPC(n, near) {
 	n.rest = false;
@@ -5629,6 +5633,7 @@ function startGame() {
 	if (isTouch && !matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches && !navigator.standalone) goFullscreen();
 	else if (isTouch) lockOrient();
 	S.quality = $('qIntro').value; S.real = $('realIntro').value; S.startAt = $('whereIntro').value;
+	if (blackbox?.low && !S.plainPeople) S.plainPeople = 1; // the game broke off on this phone although it was at its lightest: back to the simple figures
 	S.onlineName = $('introName').value.trim().slice(0, 12) || S.onlineName;
 	S.onlineMode = $('modeIntro').value; $('modeSel').value = S.onlineMode;
 	$('loading').textContent = '마을을 짓는 중… (텍스처와 모델을 생성합니다)';
@@ -5660,7 +5665,7 @@ function startGame() {
 		MIX.LOT.forEach((t, i) => { const c = new Car(t, MD.VEHICLES[t].color, L.x + 22 + i * 2.8 + 1.4, L.z, Math.PI, {}); c.hand = true; c.forSale = true; });
 		S.cars.forEach((t, i) => MD.VEHICLES[t] && spawnOwned(t, i)); // a car type from another version must not stop the game from starting
 		if (S.waypoint) { const { x, z } = S.waypoint; S.waypoint = null; setWaypoint(x, z); }
-		const addPerson = i => { const late = (i * .618) % 1 > peopleOut(S.clock, S.day); const n = new Human(NPC_LOOKS(), 0, 0); n.avSeed = i * 7 + 3; LOD.lazyModel(n.model); n.model.traverse(o => { if (o.geometry && o.geometry.parameters?.radius < .03) o.visible = false; }); n.rank = (i * .618) % 1; placeNPC(n); if (late) { n.rest = true; n.pos.x += 600; n.model.visible = false; } npcs.push(n); };
+		const addPerson = i => { const late = (i * .618) % 1 > peopleOut(S.clock, S.day); const n = new Human(NPC_LOOKS(), 0, 0); n.avSeed = i * 7 + 3; n.model.scale.setScalar(ST.sizeOf(n.avSeed)); LOD.lazyModel(n.model); n.model.traverse(o => { if (o.geometry && o.geometry.parameters?.radius < .03) o.visible = false; }); n.rank = (i * .618) % 1; placeNPC(n); if (late) { n.rest = true; n.pos.x += 600; n.model.visible = false; } npcs.push(n); };
 		let have = isMobile ? 40 : nPeople; for (let i = 0; i < have; i++) addPerson(i);
 		riders.start();
 		// set initial camera
@@ -5749,7 +5754,7 @@ const online = createOnline({
 	handle: handleRemote,
 	cabOf: id => pool.cabOf(id), sit: (r, cab) => cab !== player.car && pool.sit(r.model, cab, pool.typeOf(r.s.rd[0], cab), r.s.rd[1]), aboard: r => !!pool.cab && pool.host === r, mate: r => pool.mate(r), carrying: () => pool.carrying(), exposed: r => pool.exposed(r),
 	moved: dt => { if (pool.cab && pool.follow()) { updateCamera(dt); disasters.camera(); } },
-	scene, camera, makeCraft, ride: (k, h) => boarding.ride(k, h), avDist: () => useRealModels() ? avDist() : 0, makeChute, airTick: (r, dt) => craft?.remote(r, dt), airGone: o => craft?.dropFx(o),
+	scene, camera, makeCraft, ride: (k, h) => boarding.ride(k, h), avDist: () => realPeople() ? avDist() : 0, makeChute, airTick: (r, dt) => craft?.remote(r, dt), airGone: o => craft?.dropFx(o),
 	seen: (key, v) => living?.seen(key, v) || null, gest: (r, m) => gestures.remote(r, m),
 	getLocal: () => { const p = player, c = p?.car, rk = !c && p && living?.inRoom(); const q = c ? c.pos : game.inside ? game.inside.back : game.seat?.on && game.seat.r.air ? new V3(game.seat.r.x, CURB, game.seat.r.z) : p?.pos; return p ? { p: [q.x, q.y, q.z], yaw: p.yaw, k: p.k, run: p.run, aim: Math.max(p.aim, p.raise || 0), ground: p.onGround && !p.climb, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, x: { rm: rk ? [rk[0], ...rk.slice(1).map(v => Math.round(v * 100) / 100)] : undefined, ry: rk && !game.inside ? Math.round((p.yaw - living.doors.cur.F.a) * 100) / 100 : undefined, av: S.armor > 0 ? S.vest : 0, bd: S.avatar ?? 0, lk: fitting?.net(), as: astra?.net(), iv: [Math.round(purse.own()), Math.round(S.vest ? S.armor : 0), S.vest ? AR.VESTS[S.vest].max : 0, game.wanted | 0], pn: p.punch > .05 ? r1(p.punch) : undefined, rl: p.reload > 0 ? 1 : undefined, fl: p.fall > 0 ? r1(p.fall) : undefined, ...netplay.stateExtra(), ...modes.stateExtra(), ge: gestures.net(), rd: pool.state(), sp: guard.on && !p.dead ? 1 : undefined, sw: p.swim && !p.dead ? 1 : undefined, cr: airState(), ch: craft?.eject.open ? 1 : undefined }, car: c ? { lamp: c.lightsOut ? 0 : c.lamp, pedal: c.V.light && c.throttle > 0, type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, tu: c.ownIdx != null ? CL.pack(S.carMods?.[c.ownIdx]) : undefined, a: c.a, vf: c.vf, steer: c.steerA, siren: c.siren, wh: c.wh, q: netPose(c) } : null } : { p: [0, 0, 0] }; },
 	onHit: (dmg, from, inCar, fromId, push, boom) => {
@@ -5878,10 +5883,10 @@ const schoolCtx = {
 	newHuman: look => { const n = new Human(look, 0, 0); LOD.lazyModel(n.model); return n; },
 };
 schools = createSchoolRules(schoolCtx);
-const fightCtx = { ...schoolCtx, crime, rayHuman: (n, o, d, t) => HB.rayHuman(n.model, n.pos, o, d, t, 1, isTouch ? .05 : .012), revive: n => MO.reset(n), dress: n => { if (useRealModels()) AS.wantAvatar(n.model, true, 0, AS.POLICE); }, room: () => game.inside && player.pos.x > 5000 ? living.bldg.room || {} : null, raised: () => player.weapon > 0 && !player.car && !game.ride && Math.max(player.aim, player.raise || 0) > .5 };
+const fightCtx = { ...schoolCtx, crime, rayHuman: (n, o, d, t) => HB.rayHuman(n.model, n.pos, o, d, t, 1, isTouch ? .05 : .012), revive: n => MO.reset(n), dress: n => { if (realPeople()) AS.wantAvatar(n.model, true, 0, AS.POLICE); }, room: () => game.inside && player.pos.x > 5000 ? living.bldg.room || {} : null, raised: () => player.weapon > 0 && !player.car && !game.ride && Math.max(player.aim, player.raise || 0) > .5 };
 raids = createRaids(fightCtx);
 concert = createConcert({ // the concert hall in Olympic Park
-	scene, renderer, camera, S, game, npcs, snd, pressed, toast, tone: sfxTone, fmt, save, isMobile, low: isLow, halls: () => halls, player: () => player, real: useRealModels, lod: humanLod, suns: [sun, hemi], black: () => world.materials.dark || world.materials.metal,
+	scene, renderer, camera, S, game, npcs, snd, pressed, toast, tone: sfxTone, fmt, save, isMobile, low: isLow, halls: () => halls, player: () => player, real: realPeople, lod: humanLod, suns: [sun, hemi], black: () => world.materials.dark || world.materials.metal,
 	newHuman: look => { const n = new Human(look, 0, 0); LOD.lazyModel(n.model); return n; }, title: (a, b) => { $('shopTitle').textContent = a; $('shopSub').textContent = b; },
 });
 function openCampus() { const b = world.buildings.find(q => q.name === '응애 고등학교'); if (b) { b.school = { k: 3, gym: 0, empty: true }; b.plan = null; campus = createCampus({ ...fightCtx, b }); } }

@@ -68,5 +68,6 @@ export function fineOf(g) {
 	if (!queue.includes(g)) { queue.push(g); pump(); }
 	return null;
 }
+export const made = g => fine.get(g);
 // meshes of one avatar that get the finer copy: body and head. Hair cards and glasses stay as they are
 export const wants = o => o.isSkinnedMesh && !o.userData.soft && !o.userData.full && /^(body|head)$/.test(o.material?.name || '');
