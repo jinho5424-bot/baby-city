@@ -118,6 +118,17 @@ export const VEHICLES = {
 	suv: { model: 'hatch', name: '패밀리 SUV', price: 4800, real: 'suv', wing: 'roof', L: 4.53, W: 1.84, H: 1.63, wb: 2.67, wr: 0.36, speed: 45, acc: 9.5, grip: 6, color: '#5d6a73', mass: 1650, drive: 'A', off: 0.1 },
 	van: { model: 'hatch', name: '화물 밴', price: 4200, real: 'van', wing: 'roof', L: 6.08, W: 2.02, H: 2.54, wb: 3.67, wr: 0.37, speed: 64.8, acc: 10, grip: 5, color: '#e6e7e4', mass: 2300, drive: 'R' },
 	taxi: { model: 'sedan', name: '택시', price: 0, noSale: true, taxi: true, real: 'sedan', wing: 'trunk', L: 4.60, W: 1.84, H: 1.46, wb: 2.70, wr: 0.33, speed: 46, acc: 10, grip: 6.5, color: '#e0662a', mass: 1540, drive: 'F' },
+	// everyday and sporty cars after real ones (tools/cars/cars.json says which); the makers' badges are off
+	minivan: { model: 'hatch', name: '레트로 승합차', price: 2600, real: 'minivan', wing: 'roof', L: 4.32, W: 1.69, H: 1.84, wb: 2.24, wr: .345, speed: 38, acc: 8, grip: 5.2, color: '#c9ced2', mass: 1440, drive: 'R' },
+	retro: { model: 'sedan', name: '80년대 쿠페', price: 3900, real: 'retro', wing: 'trunk', L: 4.32, W: 1.70, H: 1.27, wb: 2.45, wr: .307, speed: 50, acc: 10.5, grip: 6.6, color: '#b01e22', mass: 1050, drive: 'F' },
+	outdoor: { model: 'hatch', name: '아웃도어 SUV', price: 6500, real: 'outdoor', wing: 'roof', L: 4.32, W: 1.78, H: 1.68, wb: 2.67, wr: .339, speed: 46, acc: 9.8, grip: 6.2, color: '#8a5a2b', mass: 1280, drive: 'A', off: .18 },
+	citySuv: { model: 'hatch', name: '전기 콤팩트 SUV', price: 14000, real: 'citySuv', wing: 'roof', L: 4.24, W: 1.85, H: 1.58, wb: 2.65, wr: .36, speed: 50, acc: 14, grip: 7, color: '#d9c74a', mass: 1850, drive: 'A', off: .05 },
+	coupeSuv: { model: 'hatch', name: '쿠페형 SUV', price: 24000, real: 'coupeSuv', wing: 'roof', L: 4.74, W: 1.88, H: 1.64, wb: 2.86, wr: .37, speed: 60, acc: 13, grip: 7.4, color: '#23406e', mass: 1735, drive: 'A', off: .08 },
+	bigSuv: { model: 'hatch', name: '대형 7인승 SUV', price: 32000, real: 'bigSuv', wing: 'roof', L: 5.04, W: 1.97, H: 1.75, wb: 2.99, wr: .393, speed: 61, acc: 12.5, grip: 7.2, color: '#e9eaec', mass: 2070, drive: 'A', off: .1 },
+	roadster: { model: 'sedan', name: '오픈카 로드스터', price: 52000, real: 'roadster', wing: 'trunk', L: 4.18, W: 1.85, H: 1.33, wb: 2.51, wr: .33, speed: 67, acc: 15, grip: 8.4, color: '#a8141c', mass: 1395, drive: 'A', snd: 'sport' },
+	zcoupe: { model: 'sedan', name: '와인딩 쿠페', price: 62000, real: 'zcoupe', ownWing: true, wing: 'trunk', L: 4.35, W: 1.89, H: 1.34, wb: 2.66, wr: .372, speed: 69, acc: 15.5, grip: 8.6, color: '#c96a12', mass: 1450, drive: 'R', snd: 'sport' },
+	legend: { model: 'sedan', name: '90년대 레전드 GT', price: 95000, real: 'legend', ownWing: true, wing: 'trunk', L: 4.52, W: 1.82, H: 1.33, wb: 2.62, wr: .33, speed: 74, acc: 17, grip: 9, color: '#4a4f57', mass: 1430, drive: 'A', snd: 'v6t' },
+	gwagon: { model: 'hatch', name: '각진 럭셔리 SUV', price: 140000, real: 'gwagon', wing: 'roof', L: 4.70, W: 1.80, H: 1.95, wb: 2.85, wr: .388, speed: 60, acc: 14, grip: 7, color: '#0c0d0f', mass: 2455, drive: 'A', off: .24, snd: 'v8' },
 	// 119: only come when something happened (rescue.js)
 	ambulance: { model: 'hatch', name: '119 구급차', price: 0, noSale: true, ems: 'medic', real: 'ambulance', L: 6.35, W: 2.1, H: 2.43, wb: 3.77, wr: .355, speed: 40, acc: 8, grip: 6, color: '#f4f4f2', mass: 4600, drive: 'R' },
 	firetruck: { model: 'hatch', name: '119 소방차', price: 0, noSale: true, ems: 'fire', real: 'firetruck', L: 7.86, W: 2.66, H: 3.56, wb: 4.65, wr: .531, speed: 32, acc: 6.5, grip: 5.5, color: '#b3161a', mass: 13500, drive: 'R' },

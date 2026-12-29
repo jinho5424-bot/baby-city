@@ -1,6 +1,7 @@
 // Step 2 of building assets/cars: raw triangles from extract.py -> three detail levels -> compact .glb files.
 //   npm i --no-save @gltf-transform/core @gltf-transform/extensions @gltf-transform/functions
-//   node tools/cars/build.mjs <raw dir>        (run in source/, after extract.py)
+//   node tools/cars/build.mjs <raw dir> [name ...]        (run in source/, after extract.py)
+// With names only those cars are built: their colours go to the end of the palette and every other car stays as it is.
 // <name>.glb holds the medium and far levels (all a phone needs), <name>_hi.glb the full one.
 // Everything that is not paint, glass or a lamp shares one material: uv.x picks a swatch in src/carpalette.json, COLOR_0 is ambient occlusion.
 import fs from 'fs';
@@ -18,7 +19,8 @@ const quiet = { debug() { }, info() { }, warn: console.warn, error: console.erro
 const io = new NodeIO().setLogger(quiet).registerExtensions([EXTMeshoptCompression, KHRMeshQuantization]).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
 
 // ---- shared palette
-const palette = [], palKey = new Map();
+const only = process.argv.slice(3), IDX = 'src/carindex.json', PAL = 'src/carpalette.json';
+const palette = only.length ? JSON.parse(fs.readFileSync(PAL)) : [], palKey = new Map(palette.map((c, i) => [JSON.stringify(c), i]));
 const swatch = ([name, r, g, b, m, ro]) => {
 	// very dark or mirror-like Blender values look wrong in the game's lighting: keep them in a sane range
 	const lum = Math.max(r, g, b), lift = lum < .012 ? .012 - lum : 0, c = [r + lift, g + lift, b + lift].map(v => Math.min(.92, v));
@@ -82,9 +84,9 @@ function tyre({ R, ri, x0, x1, sw }, p, seg, both) {
 }
 const join = (a, b) => { const k = a.pal.length; for (const f of ['pos', 'nor', 'pal', 'ao']) a[f].push(...b[f]); a.idx.push(...b.idx.map(i => i + k)); return a; };
 
-const index = {};
+const index = only.length ? JSON.parse(fs.readFileSync(IDX)) : {};
 let total = 0;
-for (const name in CARS) {
+for (const name of only.length ? only : Object.keys(CARS)) {
 	const head = JSON.parse(fs.readFileSync(path.join(RAW, name + '.json')));
 	const S = head.palette.map(swatch), raw = load(name, head).map(p => ({ ...p, S, names: head.palette.map(q => q[0]) })), at = head.at;
 	const pivot = { wheelF: at.wF, wheelR: at.wR, door: at.door, steer: at.steer };
@@ -155,6 +157,7 @@ for (const name in CARS) {
 	index[name] = { size: head.size.map(r), fit: head.fit, ...Object.fromEntries(Object.entries(at).filter(([, v]) => v).map(([k, v]) => [k, r(v)])) };
 	console.log(name.padEnd(8), sizes.map(s => (s / 1024).toFixed(0) + 'KB').join(' + '), 'mid', JSON.stringify(lo.stat), 'hi', JSON.stringify(hi.stat));
 }
-fs.writeFileSync('src/carpalette.json', JSON.stringify(palette));
-fs.writeFileSync('src/carindex.json', '{\n' + Object.entries(index).map(([k, v]) => `${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n') + '\n}\n');
+if (palette.length > 256) throw new Error('the palette holds 256 colours, not ' + palette.length);
+fs.writeFileSync(PAL, JSON.stringify(palette));
+fs.writeFileSync(IDX, '{\n' + Object.entries(index).map(([k, v]) => `${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n') + '\n}\n');
 console.log('palette', palette.length, 'total', (total / 1024).toFixed(0) + 'KB');
