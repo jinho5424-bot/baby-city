@@ -4,7 +4,7 @@
 // ctx: { scene, camera, tex, snd, cars(), player(), remotes(), lit(position, power) }
 import * as THREE from 'three';
 const WHITE = new THREE.Color(2.4, 2.4, 2.4);
-const JET = 13, CARS = 5, PIPES = 4, MAX = JET * CARS * PIPES;
+const JET = 13, CARS = 5, PIPES = 4, MAX = JET * CARS * PIPES + 180;
 function createJets(scene) {
 	const geo = new THREE.InstancedBufferGeometry(), quad = new THREE.PlaneGeometry(1, 1); geo.index = quad.index; geo.setAttribute('position', quad.attributes.position); geo.setAttribute('uv', quad.attributes.uv);
 	const at = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4), col = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); at.setUsage(THREE.DynamicDrawUsage); col.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('at', at); geo.setAttribute('col', col);
@@ -30,6 +30,15 @@ export function createPipes(ctx) {
 		}
 		return k;
 	}
+	// the thrusters of a car that flies (skycar.js): c.jetD from below, c.jetB from the tail, 0 to 1
+	const FEET = [[-.62, .2, 1.02], [.62, .2, 1.02], [-.62, .2, -1.02], [.62, .2, -1.02]];
+	function thrust(c) {
+		const body = c.obj.userData.body; body.updateWorldMatrix(true, false);
+		for (const [k, at, y, z] of [[c.jetD, FEET, -1, 0], [c.jetB, plain(c.V), 0, -1]]) if (k > .04) for (const a of at) {
+			d0.set(0, y, z).transformDirection(body.matrixWorld); const len = k * (1.15 + Math.random() * .35);
+			for (let i = 0; i < 9; i++) { const t = i / 8, b = (.75 + .5 * Math.cos(t * 17)) * (.45 + k * .55); q0.set(...a).applyMatrix4(body.matrixWorld).addScaledVector(d0, .05 + t * len); jets.puff(q0, (.3 + k * .1) * (1 - t * .7) * (.85 + Math.random() * .3), .25 * (1 - t) * b, 1.4 * (1 - t) * b, 2.6 * (1 - t * .6) * b); }
+		}
+	}
 	const pool = [], state = new WeakMap(), p = new THREE.Vector3(), back = new THREE.Vector3(); let i = 0;
 	function sprite() {
 		if (pool.length < 18) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: ctx.tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })); s.visible = false; s.name = 'pipe flame'; s.userData.life = 0; ctx.scene.add(s); pool.push(s); return s; }
@@ -51,6 +60,7 @@ export function createPipes(ctx) {
 			for (const s of pool) if (s.visible) { const u = s.userData; u.life -= dt; if (u.life <= 0) { s.visible = false; continue; } s.material.opacity = u.life / u.max; s.position.x += u.car.vel.x * dt; s.position.z += u.car.vel.y * dt; }
 			const me = ctx.player()?.car; let lit = 0, room = CARS; jets.begin();
 			for (const list of [me ? [me] : [], ctx.cars(), ctx.remotes?.() || []]) for (const c of list) { if (!c?.obj || !room || c === me && list.length !== 1 || c.V.dev || c.V.light || !c.nosOn && !(heat.get(c) > .03) || c !== me && c.obj.position.distanceToSquared(ctx.camera.position) > 14400) continue; const k = jet(c, dt); room--; if (c === me) lit = k; }
+			for (const list of [ctx.cars(), ctx.remotes?.() || []]) for (const c of list) if (c?.obj && !c.wrecked && (c.jetD > .04 || c.jetB > .04) && c.obj.position.distanceToSquared(ctx.camera.position) < 40000) thrust(c);
 			jets.end(); if (me) ctx.lit?.(lit > .05 ? q0.set(0, .45, -me.V.L / 2 - .9).applyMatrix4(me.obj.matrixWorld) : null, lit);
 			for (const c of ctx.cars()) {
 				if (!(c.V.pops && c.obj.userData.cabI?.pipes || c.obj.userData.pipesAt) || c.wrecked || !c.driver && c !== me) continue;

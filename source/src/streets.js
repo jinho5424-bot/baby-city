@@ -1,6 +1,7 @@
 // What makes each neighbourhood look like itself: shop signs for the floors above (the same tenants you find inside), billboards,
 // banners, posters, worn asphalt, wires, balconies, and the clutter on the pavement. Every sign in town is one texture and every
 // stain another, merged per 120 m block, so a whole street of them is two draws.
+import { POLITICS } from './politics.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { plan, seedOf } from './floorplan.js';
@@ -41,12 +42,12 @@ function atlas(size, list) {
 const board = (bg, fg, text, sub) => (g, w, h) => { g.fillStyle = bg; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 3; g.strokeRect(3, 3, w - 6, h - 6); g.fillStyle = fg; fit(g, text, w / 2, h * (sub ? .4 : .53), w * .86, h * (sub ? .42 : .62)); if (sub) fit(g, sub, w / 2, h * .78, w * .8, h * .2, 700); };
 const tall = (bg, fg, text) => (g, w, h) => { g.fillStyle = bg; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 3; g.strokeRect(3, 3, w - 6, h - 6); g.fillStyle = fg; const s = [...text], q = Math.min(w * .78, (h - 16) / s.length); s.forEach((t, i) => fit(g, t, w / 2, h / 2 + (i - (s.length - 1) / 2) * q, w * .8, q * .88)); };
 const ADS = [ // [headline, line, colours, picture]
-	['응애콜라', '한 모금에 시원하게', ['#7a0a10', '#e8202a'], 'drops'], ['응애24', '24시간 언제나 가까이', ['#0a3a22', '#1d9a56'], 'sun'], ['하버뱅크', '모을수록 커지는 연 4.5%', ['#0a1a3a', '#2a6ad0'], 'bars'], ['HARBOR MOTORS', '바람보다 먼저', ['#101216', '#5a6472'], 'road'],
-	['응애폰 PRO', '주머니 속 도시', ['#1a0a3a', '#8a3ad0'], 'rings'], ['바다시장', '오늘 잡아 오늘 팝니다', ['#06283a', '#1a9ab8'], 'waves'], ['별빛게임즈', '이번 주말, 신작 공개', ['#0a0a22', '#d02a8a'], 'stars'], ['하버 항공', '구름 위로 30분', ['#1a4a8a', '#8ac8f0'], 'sun'],
+	['응애콜라', '한 모금에 시원하게', ['#7a0a10', '#e8202a'], 'drops'], ['응애24', '24시간 언제나 가까이', ['#0a3a22', '#1d9a56'], 'sun'], ['응애은행', '돈 찾을 땐 가까운 응애은행', ['#0a1a3a', '#2a6ad0'], 'bars'], ['HARBOR MOTORS', '바람보다 먼저', ['#101216', '#5a6472'], 'road'],
+	['응애폰', '서울 응애폰 매장에서 만나요', ['#1a0a3a', '#8a3ad0'], 'rings'], ['수산시장', '오늘 잡아 오늘 팝니다', ['#06283a', '#1a9ab8'], 'waves'], ['오락실', '볼링도 스크린 골프도 한 판 $20', ['#0a0a22', '#d02a8a'], 'stars'], ['국제선 터미널', '비행기 타고 떠나는 여행', ['#1a4a8a', '#8ac8f0'], 'sun'],
 ];
 const adArt = { drops: (g, w, h) => { for (let i = 0; i < 40; i++) { g.globalAlpha = .12 + i % 5 * .05; g.beginPath(); g.arc(i * 97 % w, i * 61 % h, 4 + i * 7 % 22, 0, 7); g.fill(); } }, sun: (g, w, h) => { g.globalAlpha = .25; for (let i = 5; i; i--) { g.beginPath(); g.arc(w * .82, h * .3, i * h * .13, 0, 7); g.fill(); } }, bars: (g, w, h) => { g.globalAlpha = .28; for (let i = 0; i < 12; i++) g.fillRect(w * .06 + i * w * .075, h - (i + 2) * h * .06, w * .05, h); }, road: (g, w, h) => { g.globalAlpha = .3; g.beginPath(); g.moveTo(w * .46, h * .35); g.lineTo(w * .54, h * .35); g.lineTo(w * .95, h); g.lineTo(w * .05, h); g.fill(); }, rings: (g, w, h) => { g.globalAlpha = .3; g.strokeStyle = g.fillStyle; g.lineWidth = 5; for (let i = 1; i < 9; i++) { g.beginPath(); g.arc(w * .85, h * .75, i * h * .11, 0, 7); g.stroke(); } }, waves: (g, w, h) => { g.globalAlpha = .22; for (let r = 0; r < 5; r++) { g.beginPath(); g.moveTo(0, h); for (let x = 0; x <= w; x += 8) g.lineTo(x, h * (.55 + r * .1) + Math.sin(x * .03 + r * 2) * h * .05); g.lineTo(w, h); g.fill(); } }, stars: (g, w, h) => { for (let i = 0; i < 110; i++) { g.globalAlpha = .3 + i % 6 * .1; g.fillRect(i * 131 % w, i * 79 % h, 1.5 + i % 3, 1.5 + i % 3); } } };
 const ad = ([t, s, [a, b], art]) => (g, w, h) => { const q = g.createLinearGradient(0, 0, w, h); q.addColorStop(0, a); q.addColorStop(1, b); g.fillStyle = q; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.save(); adArt[art](g, w, h); g.restore(); g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 10; fit(g, t, w / 2, h * .43, w * .86, h * .3); fit(g, s, w / 2, h * .73, w * .8, h * .12, 700); };
-const BANNERS = [['축 개업 · 전 메뉴 반값', '#d8281e'], ['하버시티 여름 축제', '#1d5fae'], ['상가 임대 · 즉시 입주', '#f2c21a'], ['안전 운전! 어린이가 먼저', '#1d7a46'], ['신규 회원 3개월 무료', '#6a2a8a'], ['쓰레기를 버리지 맙시다', '#f4f1e8']];
+const BANNERS = [...POLITICS.map(([say, who, bg]) => [`${say}  ${who}`, bg]), ['안전 운전! 어린이가 먼저', '#1d7a46'], ['쓰레기를 버리지 맙시다', '#f4f1e8']];
 const MENUS = [['오늘의 메뉴', '국밥 · 냉면'], ['커피', '아메리카노 $4'], ['1+1', '오늘만!'], ['생맥주', '시원하게 한 잔'], ['점심 특선', '11시–2시'], ['영업중', '어서 오세요']];
 const POSTERS = [['LIVE', '#1a1a2a', '#ff4a8a'], ['영화제', '#e8c23a', '#20202a'], ['전시', '#e8e4da', '#b8281e'], ['구인', '#f4f1e8', '#1d5fae'], ['춤 배우기', '#c83a6a', '#fff4e0'], ['실종견', '#fbfbf4', '#20242a']];
 const NAMES = ['수학학원', '당구장', '바른치과', '스터디카페', 'PC방', '원룸', '태권도', '노래방', '한의원', '미용실', '부동산', '헬스장', '피아노학원', '2층카페', '법무사'];
