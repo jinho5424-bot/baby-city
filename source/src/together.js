@@ -12,7 +12,7 @@ import { near, foot } from './hoods.js';
 import { dayOf } from './daily.js';
 
 export const VAULT = 600000, WIN = 50000, DRAW = 30000, LOSS = 15000, GOALS = 3, FULL = 3; // for each player; points to win; matches a day at the full prize
-const RING = 9, BEAT = 1, SEND = .5, GONE = 8, HOLD = 14, KEEP = 60, MATCH = 300, LONG = 900, MOST = 8; // seconds: both locks held, one match, one robbery
+const RING = 9, BEAT = 1, SEND = .5, GONE = 8, HOLD = 10, KEEP = 60, MATCH = 300, LONG = 900, MOST = 8; // seconds: both locks held, one match, one robbery
 const uid = () => Math.random().toString(36).slice(2, 10), num = (v, a, b) => Number.isFinite(+v) ? Math.max(a, Math.min(b, +v)) : a, text = (v, n) => String(v ?? '').replace(/[<>&"'`]/g, '').slice(0, n);
 const TEAM = [['빨강', '#ff5a4a', 0xff4a3a], ['파랑', '#5aa0ff', 0x3a8aff]];
 
@@ -86,7 +86,7 @@ export function createTogether(c) {
 		if (G.im) return; let b = null, bd = 1e9; for (const p of L) { const d = Math.hypot(p.x - G.x, p.z - G.z); if (!p.dead && !p.off && d < (p.car ? 5 : 2.6) && d < bd) { b = p; bd = d; } } if (b) { G.by = b.id; G.im = 2.5; }
 	}
 	function end(r) { G.ph = 'done'; G.end = r; G.t = 0; }
-	let last = '';
+	let last = '', alarm = ''; // the robbery whose alarm has rung: quiet until the locks are half open
 
 	// ---------------------------------------------------------------- what one sees
 	let bag = null, posts = []; const mk = {};
@@ -103,7 +103,6 @@ export function createTogether(c) {
 	}
 	function news() { // what changed since the last look: words, stars, money
 		const s = [G.ph, G.by, G.sc.join()].join('|'); if (s === G.seen) return; const [ph, by, sc] = (G.seen || '||').split('|'), first = !G.seen; G.seen = s;
-		if (G.ph === 'lock' && first) c.crime(Math.max(0, 3 - game.wanted));
 		if (G.ph === 'gold' && ph !== 'gold') { c.crime(Math.max(0, 5 - game.wanted)); c.toast('🏦 금고가 열렸어요! 가운데 금괴 가방을 들고 보라색 표시까지!'); c.sfx(1320); c.setWaypoint(null); c.setWaypoint(...G.to); }
 		if (G.ph === 'play' && ph !== 'play') { c.toast('💼 시작! 가방을 잡으세요'); c.sfx(1040); }
 		if (!first && G.sc.join() !== sc) { c.toast(`💼 ${TEAM[0][0]} ${G.sc[0]} : ${G.sc[1]} ${TEAM[1][0]}`); c.sfx(1180); }
@@ -121,6 +120,7 @@ export function createTogether(c) {
 		if (G) {
 			if ((beatT -= dt) < 0) { beatT = BEAT; const q = mine(); online.emit({ t: 'tgme', c: q.cops ? 1 : 0, o: q.off ? 1 : 0 }); }
 			if (host()) decide(dt); else { G.t -= dt; if (performance.now() - G.heard > GONE * 1000) { if (G.ph === 'done') { last = G.id; G = null; hide(); return; } const ids = online.remotes().map(r => r.id), rest = G.who.map(w => w[0]).filter(i => i !== G.host && (i === me() || ids.includes(i))).sort(); if (rest[0] === me()) { const old = G.host; G.host = me(); out(old); c.chat('🤝 진행하던 사람이 나가서 이어받았어요'); } else if (performance.now() - G.heard > GONE * 3000) { stop('연결이 끊겨서 끝났어요'); return; } } else if (G.ph === 'done' && G.t < -5) { last = G.id; G = null; hide(); return; } }
+			if (G?.ph === 'lock' && G.p >= .5 && alarm !== G.id) { alarm = G.id; c.crime(Math.max(0, 2 - game.wanted)); c.toast('🚨 경보가 울렸어요! 조금만 더 버티세요!'); c.sfx(520); }
 			if (G) news();
 		}
 		draw();
