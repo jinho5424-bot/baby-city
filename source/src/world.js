@@ -39,6 +39,7 @@ export const world = {
 	lamps: [],     // positions of lamp heads
 	targets: [],   // shooting range targets
 	signals: null, // traffic light materials
+	farm: null,    // the lot of 푸른 농장 (farm.js)
 	water: null,
 	districtAt: null,
 	labels: [],    // for the minimap
@@ -653,6 +654,7 @@ export async function buildWorld(scene, env) {
 			case 'farm': {
 				lotSurface(L, 'grass', 0xd5d39a);
 				building({ x0: L.x0 + 2, z0: L.z0 + 2, x1: L.x0 + 16, z1: L.z0 + 11, floors: 1, fh: 5, color: '#b55a42', mat: 'woodProp', roof: 'gable', roofColor: 0x5a5a5a, shop: null, front: 0, name: '농장 창고', type: 'barn' });
+				if (name === '푸른 농장') { world.farm = L; for (let m = 0; m < 2 * 8 * 12 * 2; m++) rnd(); break; } // its beds are real ones (farm.js); as many numbers are drawn as before, so the rest of the town stays as it was
 				for (let a = 0; a < 2; a++) for (let b = 0; b < 8; b++) {
 					const x0 = L.x0 + 2 + a * 20, z0 = L.z0 + 14 + b * 2.6;
 					B.add('lot', planeAt(x0, z0, x0 + 17, z0 + 1.6, CURB + .02, 2), 0x6b4a2a);

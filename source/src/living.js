@@ -1,4 +1,4 @@
-// Off-duty life: home interiors, fight club and fishing. This file finds their places in town, opens and closes
+// Off-duty life: home interiors, fight club, fishing and the farm. This file finds their places in town, opens and closes
 // the indoor rooms, and routes prompts, shops and phone pages; each feature lives in its own module.
 import * as THREE from 'three';
 import * as T from './tex.js';
@@ -6,6 +6,7 @@ import { world, groundY, buildGrid, solidsNear } from './world.js';
 import { createHome, kit } from './home.js';
 import { createFight } from './fight.js';
 import { createFishing } from './fishing.js';
+import { createFarm } from './farm.js';
 import { createBuildings } from './buildings.js';
 import { createMetro } from './metro.js';
 import { createDoors } from './doors.js';
@@ -33,6 +34,7 @@ export function createLiving(base) {
 	const fishing = createFishing(ctx); ctx.pier = fishing.pier; const vault = ctx.vault = createVault(ctx);
 	const home = createHome(ctx), fight = createFight(ctx), bldg = createBuildings(ctx, home), metro = createMetro(ctx);
 	const doors = ctx.doors = createDoors(ctx, bldg, { home: home.street, openZone, letGo, mirror: K => reflections(base.renderer, K) });
+	let farm = null; // made with the other places in town
 	const rooms = { home, fight, bldg, metro }, room = () => rooms[game.inside.kind];
 
 	// ------------------------------------------------ places in town
@@ -61,7 +63,7 @@ export function createLiving(base) {
 			sg.position.set(k === 'fish' ? 0 : -.7, k === 'fish' ? 2.75 : 2.35, k === 'fish' ? -.75 : -.75); g.add(sg);
 			g.position.set(s.x, y, s.z); g.updateMatrixWorld(true); scene.add(g); s.group = g; base.addMarker(new V3(s.x, y, s.z), s.hex, k);
 		}
-		buildGrid();
+		buildGrid(); try { farm = createFarm(ctx); } catch (e) { console.error('farm', e); }
 	}
 
 	// ------------------------------------------------ indoor rooms
@@ -135,21 +137,22 @@ export function createLiving(base) {
 			if (pressed.has('f')) { if (k === 'fight') { if (game.wanted) toast('수배 중에는 들여보내 주지 않아요'); else fight.enter(new V3(spots.fight.x, 0, spots.fight.z + .8)); } else base.openShop('fishshop'); }
 			return t;
 		}
-		return metro.prompt() || fishing.prompt();
+		return farm?.prompt(near) || metro.prompt() || fishing.prompt();
 	}
 	const interact = dt => { return room().interact(dt); };
 	function shop(kind, list) {
 		if (kind === 'fishshop') { fishing.shop(list); return true; }
+		if (farm?.shop(kind, list)) return true;
 		return game.inside ? room().shop(kind, list) : false;
 	}
 	let tick = 0;
 	function update(dt) {
-		vault.update(dt); doors.update(dt);
+		vault.update(dt); doors.update(dt); farm?.live();
 		if (!game.inside && (tick = (tick + 1) % 30) === 0) for (const k in spots) spots[k].group.visible = Math.hypot(spots[k].x - camera.position.x, spots[k].z - camera.position.z) < 160;
 	}
 	return {
-		placeSpots, spots, homePrompt, prompt, enterPrompt: bldg.enterPrompt, roofPrompt: bldg.roofPrompt, interact, shop, update, leave, roomKey, inRoom, seen, light, home, fight, fishing, bldg, metro, vault,
-		doors, forceOut() { doors.drop(); fishing.stop(); if (game.inside) leave(); },
-		places: () => Object.values(spots).map((s, i) => ({ x: s.x, z: s.z, col: s.col, label: s.name, k: ['fight', 'fish'][i] })),
+		placeSpots, spots, homePrompt, prompt, enterPrompt: bldg.enterPrompt, roofPrompt: bldg.roofPrompt, interact, shop, update, leave, roomKey, inRoom, seen, light, home, fight, fishing, bldg, metro, vault, get farm() { return farm; },
+		doors, forceOut() { doors.drop(); fishing.stop(); farm?.stop(); if (game.inside) leave(); },
+		places: () => [...Object.values(spots).map((s, i) => ({ x: s.x, z: s.z, col: s.col, label: s.name, k: ['fight', 'fish'][i] })), ...(farm ? [{ x: farm.spot.x, z: farm.spot.z, col: farm.spot.col, label: farm.spot.name, k: 'farm' }] : [])],
 	};
 }

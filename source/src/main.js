@@ -179,7 +179,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.35.0 「이메일 로그인」';
+const GAME_VERSION = 'v4.39.0 「이메일 로그인」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(account.ready);
@@ -735,7 +735,7 @@ let halls = null; // the big buildings in it that one can walk into (seoulhalls.
 let seoul = null; // the real Seoul in the north (seoulview.js)
 let yearly = null; // festivals (yearly.js)
 let trips = null; // things to do in the new districts (trips.js)
-let living = null; // home interiors, fight club, fishing (living.js)
+let living = null; // home interiors, fight club, fishing, the farm (living.js)
 let carShop = null; // the cards and the 3D page of the car shop (carshop.js)
 let fitting = null; // the clothing shop's preview and character looks (fitting.js)
 let life = null; // clothes, barber/tattoo, stocks (life.js)
@@ -809,7 +809,7 @@ async function buildEverything() {
 	drawStaticMap();
 	// markers
 	setupUnderworld();
-	living = createLiving({ carCare, shopOpen: () => uiOpen === 'shop', canSurrender: () => !game.heist && !game.story && !trips?.hot, surrender: () => { callOff(); toast('벌금을 내고 수배가 풀렸어요'); }, alarm: () => schools?.angry > 0, moreDoors: (p, r) => p.x < 5000 ? seoul?.doorsNear(p, r) : null,
+	living = createLiving({ season: () => seasons.id(), carCare, shopOpen: () => uiOpen === 'shop', canSurrender: () => !game.heist && !game.story && !trips?.hot, surrender: () => { callOff(); toast('벌금을 내고 수배가 풀렸어요'); }, alarm: () => schools?.angry > 0, moreDoors: (p, r) => p.x < 5000 ? seoul?.doorsNear(p, r) : null,
 		cityView: createCityView({ scene, renderer, sun, lamps: lampLights, night, cars, light: isMobile || isLow() }),
 		renderer, sun, hemi, scene, camera, S, $, game, npcs, keys, pressed, mouse, touchState, toast, fmt, save, Human, phonePage, phoneBtn, setWaypoint, sleep, openShop, closeShop, closePhone, skill, skillUp, buffM, selectWeapon,
 		boom: boomCtx, addWanted, hideout: () => world.pois.crime, opened: b => { if (game.heist?.bank === b) game.heist.cracked = true; crewJob.opened(b); }, robbed: b => crewJob.robbed(b), suitOn: () => !!astra?.active(), robWhy: () => game.story ? '스토리 미션을 먼저 끝내세요' : modes.live || modes.noCrime() || trips?.xmas.racing || trips?.boss.on ? '지금은 금고를 털 수 없어요' : '',
@@ -834,6 +834,7 @@ async function buildEverything() {
 	});
 	biz.place(doorsteps);
 	trips = createTrips({
+		farm: () => living?.farm,
 		wet: () => wetGrip(),
 		scene, camera, S, game, player: () => player, keys, pressed, mouse, touchState, isTouch: () => isTouch, view: () => S.view, toast, fmt, save, setWaypoint, phonePage, phoneBtn, closePhone, openPhone, setUi: v => { uiOpen = v; if (v) { keys.clear(); mouse.left = mouse.right = false; document.exitPointerLock?.(); } else lockPointer(); }, blocked: blockedWhy, crime: n => addWanted(n), hideout: id => modes.locals.hideout(id), raidHideout: (id, more) => modes.locals.raidAt(id, more), copsNear: r => copsNear(r), crimePoi: () => world.pois.crime, dealerGone: id => modes.locals.dealerGone(id),
 		cars, Car, board: c => boardCar(c), spawnTraffic, online, army: () => modes.locals.army, alarm: g => modes.locals.alarm(g), eject: () => craft.eject, raySolids, aimRay, tracer, night: () => night.value,
@@ -1430,8 +1431,9 @@ function humanLod(m, d) {
 function scare(p, r = 30, kind = 'gun') { ai.noise(p, r, kind); if (kind !== 'horn') ai.traffic.scare(p, r * .8); } // everybody in earshot decides for himself (ai.js)
 
 // ================================================================ player
-function startPlace() { // where the game begins: at a station in Seoul, or at home in the old town, where the first lesson takes place too
-	const s = seoul && !$('tutOn').checked && S.startAt !== 'home' && SE.PLACES.stations.find(q => q.name === (S.startAt || '강남')), e = s && MN.exitsNear(s.x, s.z, 260)[0], p = e ? new V3(e.x + e.dx * 5, 0, e.z + e.dz * 5) : s && footNear(s.x, s.z);
+function startPlace() { // where the game begins: at home, or at a station in Seoul. The first lesson takes place in the old town
+	if (S.startAt === 'home' && !$('tutOn').checked) { const h = wakePlace(); return new V3(h.x, h.y ?? groundY(h.x, h.z), h.z); }
+	const s = seoul && !$('tutOn').checked && S.startAt !== 'home' && SE.PLACES.stations.find(q => q.name === S.startAt), e = s && MN.exitsNear(s.x, s.z, 260)[0], p = e ? new V3(e.x + e.dx * 5, 0, e.z + e.dz * 5) : s && footNear(s.x, s.z);
 	return p ? new V3(p.x, groundY(p.x, p.z), p.z) : new V3(38, CURB, 65.2);
 }
 function makePlayer() {
@@ -1660,7 +1662,7 @@ function phoneClock() { const h = Math.floor(S.clock / 60), m = Math.floor(S.clo
 let phoneFrom = null; // the group the open page belongs to: its way back leads there
 const phoneTiles = createPhoneHome({
 	screen: () => { phoneChatOpen = null; chatQuick = false; const sc = $('phScreen'); sc.replaceChildren(); sc.scrollTop = 0; return sc; }, page: t => { phoneFrom = null; return phonePage(t); }, open: id => phoneApp(id), toast,
-	has: id => id === 'full' ? canFull() : id === 'xmas' ? !!(trips?.xmas.on || trips?.xmas.won) : true, name: () => '비행 슈트', busy: () => !!(game.ride || game.fishing),
+	has: id => id === 'full' ? canFull() : id === 'xmas' ? !!(trips?.xmas.on || trips?.xmas.won) : true, name: () => '비행 슈트', busy: () => !!(game.ride || game.fishing || game.farming),
 	unread: id => id === 'pal' ? unreadSum(['req']) : id === 'msg' ? unreadSum(Object.keys(unread).filter(k => k !== 'req')) : id === 'daily' ? daily?.unread || 0 : id === 'cal' ? yearly?.unread || 0 : id === 'bill' ? upkeep.due : 0, clock: phoneClock, date: () => `${seasons.info.icon} ${dateText()}${seoulNow.on ? ` · 서울 ${seoulNow.temp()}` : ''}`, line: () => fmt(S.cash) + (daily ? ' · ' + daily.line : ''),
 });
 function phoneHome() {
@@ -2015,8 +2017,8 @@ function ripples(p, dt, wade) {
 }
 function updatePlayerFoot(dt) {
 	if (player.fall > 0) { const p = player; p.fall -= dt; p.vel.set(0, 0, 0); const T = p.toss; if (T) { // thrown by a bus: slides on, and is pushed along in front of it, never under it
-		p.pos.x += T.x * dt; p.pos.z += T.z * dt; const k = Math.exp(-3 * dt); T.x *= k; T.z *= k; if (!ghost()) p.collide(); const y = Math.max(seaFloor(p.pos.x, p.pos.z, p.pos.y), carFloor(p.pos.x, p.pos.z, p.pos.y)); if (Math.abs(p.pos.y - y) < 1) p.pos.y = y; if (p.fall <= 0) p.toss = null; } p.k = p.run = p.aim = p.punch = 0; p.onGround = true; pressed.delete(' '); p.pose(); p.model.userData.head.visible = S.view !== 'first'; AS.wantAvatarIdx(p.model, S.avatar ?? 0); p.model.visible = true; return; }
-	if (game.hiding || game.fishing) { player.vel?.set(0, 0, 0); return; }
+		p.pos.x += T.x * dt; p.pos.z += T.z * dt; const k = Math.exp(-3 * dt); T.x *= k; T.z *= k; if (!ghost()) p.collide(); const y = Math.max(seaFloor(p.pos.x, p.pos.z, p.pos.y), carFloor(p.pos.x, p.pos.z, p.pos.y)); if (Math.abs(p.pos.y - y) < 1) p.pos.y = y; else if (p.pos.y > y) { p.fall = 0; p.toss = null; p.top = p.pos.y; p.vel.set(T.x, 0, T.z); p.onGround = false; return; } /* over an edge: falls */ if (p.fall <= 0) p.toss = null; } p.k = p.run = p.aim = p.punch = 0; p.onGround = true; pressed.delete(' '); p.pose(); p.model.userData.head.visible = S.view !== 'first'; AS.wantAvatarIdx(p.model, S.avatar ?? 0); p.model.visible = true; return; }
+	if (game.hiding || game.fishing || game.farming) { player.vel?.set(0, 0, 0); return; }
 	const p = player;
 	if (pool.check()) { updateWeapon(dt, false, true); return; } // a passenger can shoot out of the window, like the driver
 	if (outings.update(dt) || trips?.hold(dt) || boarding.update(dt)) return;
@@ -2143,7 +2145,7 @@ function landHard(p, h, vy) {
 	hurtPlayer(d, false, null, false, true); if (p.dead) return;
 	if (d > 25) { p.vel.set(0, 0, 0); knockPlayer(2.6); game.legHurtT = Math.max(game.legHurtT || 0, 10); toast('높은 곳에서 떨어져 다리를 다쳤습니다 · 절뚝거립니다'); }
 }
-function hurtPlayer(d, shot = false, from = null, boom = false, fell = false) { // boom: an explosion, fell: from a height, where a vest is no help
+function hurtPlayer(d, shot = false, from = null, boom = false, fell = false) { // boom: an explosion, fell: from a height or out of a moving car (then the words for it), where a vest is no help
 	if ((shot || from) && schools?.peace() && !schools.firing) return; // no shots, blows or blasts at a school
 	if ((shot || from) && concert?.peace()) return;
 	if (trips?.cannon.on) return; // the film of the orbital cannon has the camera: nothing happens to the one who fired it
@@ -2160,7 +2162,7 @@ function hurtPlayer(d, shot = false, from = null, boom = false, fell = false) { 
 	if (hit.broke) { toast('방탄복이 부서졌습니다 · 편의점에서 수리하세요'); sfxThud(.8); }
 	S.health = Math.max(0, S.health - d);
 	game.hurt = Math.min(1, game.hurt + d / 40);
-	if (S.health <= 0) die(fell ? '높은 곳에서 떨어졌습니다' : '의식을 잃었습니다', '병원으로 이송됩니다');
+	if (S.health <= 0) die(fell ? fell === true ? '높은 곳에서 떨어졌습니다' : fell : '의식을 잃었습니다', wakeText());
 }
 
 // ---------------------------------------------------------------- entering / leaving cars
@@ -2237,15 +2239,16 @@ function boardCar(c) {
 	if (c.forSale && !c.owned) { c.forSale = false; c.stolen = true; addWanted(1, 'theft'); toast('전시 차량을 훔쳤습니다'); }
 	c.parked = c.crewless = false; c.crew = null;
 	c.ai = null; c.driver = 'player'; c.siren = false; game.lastCar = c; c.gear = 'D';
-	player.car = c; player.model.visible = false; boarding.cancel();
+	player.car = c; c.loose = false; player.model.visible = false; boarding.cancel();
 	player.vm.group.visible = false;
 	if (!snd.has('car')) sfxTone(220, .1, 'triangle', .06);
 }
 function exitCar(force = false) {
 	const c = player.car; if (!c) return;
 	c.sprint = false; if (force && c.V.light) pool.spill('fall');
-	if (!force && Math.abs(c.vf) > 6) { toast('속도를 줄인 뒤 내리세요'); return; }
-	if (!force && c.air && c.pos.y > devCar.floorAt(c.pos.x, c.pos.z, c.pos.y) + 1) { toast('땅이나 지붕에 내려앉은 뒤 내리세요'); return; }
+	const sp = bailSpeed(c), bail = !force && sp > 0; // out of the moving car: it hurts
+	if (!force && bail && c.V.sky && skyCar.state(c) !== 'road') { toast('땅에 내려온 뒤 내리세요'); return; }
+	if (!force && (c.V.sky || c.V.dev || !bail) && c.air && c.pos.y > devCar.floorAt(c.pos.x, c.pos.z, c.pos.y) + 1) { toast('땅이나 지붕에 내려앉은 뒤 내리세요'); return; }
 	const f = c.fwd, r = new THREE.Vector2(-f.y, f.x);
 	let side = c.V.bike ? -1.2 : -(c.V.W / 2 + .7) * (c.obj.userData.doorSide || 1); // out of the driver's own door
 	if (c.taxi) { side = c.V.W / 2 + .7; DOORS.swing(c.obj.userData, 'BR'); } // a passenger, out on the pavement's side
@@ -2255,7 +2258,23 @@ function exitCar(force = false) {
 	player.vel.set(0, 0, 0);
 	c.driver = null; c.throttle = 0; c.hand = true; c.steer = 0; c.ap = null;
 	player.car = null; player.model.visible = true; player.yaw = c.a; player.camYaw = c.a; camState.carYawOff = 0; camState.snap = force;
-	if (!force) boarding.leave(c);
+	if (bail) bailOut(c, sp, r.multiplyScalar(Math.sign(side))); else if (!force) boarding.leave(c);
+}
+// m/s at which getting out is a jump; 0 = slow enough to step out
+function bailSpeed(c) { const v = Math.max(Math.abs(c.vf), c.vel.length()); return v > 6 && !c.taxi ? v : 0; }
+const bailHurt = v => 6 + (v - 6) * 2.3; // 40 km/h: 18, 60: 31, 100: 56, 150: 88; full health is gone at about 170
+// r: away from the car. The player rolls along the road, the car goes on without a driver
+function bailOut(c, sp, r) {
+	const p = player, d = bailHurt(sp), k = Math.min(1, 20 / sp) * .85, vx = c.vel.x * k + r.x * 2.6, vz = c.vel.y * k + r.y * 2.6;
+	c.brakeIn = 0; c.nosOn = false; c.sprint = false; if (c.V.light) c.fallen = true; else if (!c.V.bike) { c.loose = true; c.hand = false; }
+	if (!c.V.bike) DOORS.swing(c.obj.userData, DOORS.doorOf(c.obj.userData, c.obj.userData.seat || [.35, .6, 0]));
+	p.pos.y = Math.max(p.pos.y, c.pos.y); p.top = p.pos.y; p.lastHit = game.time; p.vel.set(vx, 1.5, vz); p.onGround = false; p.yaw = Math.atan2(vx, vz); // his own car does not hit him on the way out
+	if (guard.on || isGod() || astra.active() || p.swim) return;
+	MO.bodyHit(p, null, new V3(vx, 0, vz), Math.min(14, 3 + sp * .4)); knockPlayer(2.6); if (p.fall > 0) p.toss = { x: vx, z: vz };
+	sfxThud(clamp(sp / 25, .5, 1)); game.shake = Math.max(game.shake || 0, clamp(sp / 35, .25, .9));
+	hurtPlayer(d, false, null, false, '달리는 차에서 뛰어내렸습니다'); if (p.dead) return;
+	if (d > 25) game.legHurtT = Math.max(game.legHurtT || 0, 10);
+	toast(`달리는 ${c.V.bike || c.V.light ? '탈것' : '차'}에서 뛰어내려 다쳤습니다${d > 25 ? ' · 절뚝거립니다' : ''}`);
 }
 
 function startAutopilot(flatOut = false) {
@@ -3274,7 +3293,7 @@ function interactions(dt) {
 			prompt = boarding.walking ? '문으로 가는 중 · <kbd>F</kbd> 그만두기' : `<kbd>F</kbd> ${c.police ? '경찰차 탈취' : c.owned || !c.driver ? '탑승' : c.V.light ? '빼앗기' : '차량 탈취'} · ${c.V.name}${c.shared && !c.driver ? ' (공유 · 무료)' : ''}`;
 			if (pressed.has('f')) enterCar(c);
 		}
-		if (game.inside || game.fishing) return; // just walked through a door or cast a line
+		if (game.inside || game.fishing || game.farming) return; // just walked through a door, cast a line or took up the hoe
 		if (!p.car && !uiOpen && !game.hiding && !modes.live) prompt = living.enterPrompt(prompt);
 		if (game.inside) return;
 	}
@@ -3307,8 +3326,8 @@ function showPrompt(prompt) {
 	const el = $('prompt');
 	if (prompt) { el.innerHTML = hint(prompt); el.hidden = isTouch && !mouse.pad && !!game.fair; } else el.hidden = true; // at the fair the button alone says it, the middle of a phone's screen is for aiming
 	// phones: an R-action in the prompt (정비소, 수리 ...) gets its own big on-screen button, also while driving
-	const fb = showPrompt.f ||= document.querySelector('#pad [data-key="f"]'), fl = /<kbd>F<\/kbd>[^·]*(들어가기|나가기|올라가기|내려가기|체포|일으키기|내리기|그만하기|그만두기|스카이다이빙|범퍼카|사격장|농구|망치|잠입|금고 뚫기)/.exec(prompt || '');
-	const ft = !fl ? '탑승' : { 들어가기: '입장', 나가기: '나가기', 올라가기: '올라가기', 내려가기: '내려가기', 체포: '체포', 일으키기: '일으키기', 내리기: '내리기', 그만하기: '그만', 그만두기: '그만', '금고 뚫기': '뚫기', 스카이다이빙: '뛰어내리기' }[fl[1]] || '시작'; if (fb && fb.textContent !== ft) fb.textContent = ft;
+	const fb = showPrompt.f ||= document.querySelector('#pad [data-key="f"]'), fl = /<kbd>F<\/kbd>[^·]*(들어가기|나가기|올라가기|내려가기|체포|일으키기|내리기|그만하기|그만두기|스카이다이빙|범퍼카|사격장|농구|망치|잠입|금고 뚫기|밭 갈기|씨 뿌리기|물 주기|잡초 뽑기|수확하기|밭 열기|농장 가게)/.exec(prompt || '');
+	const ft = !fl ? '탑승' : { 들어가기: '입장', 나가기: '나가기', 올라가기: '올라가기', 내려가기: '내려가기', 체포: '체포', 일으키기: '일으키기', 내리기: '내리기', 그만하기: '그만', 그만두기: '그만', '금고 뚫기': '뚫기', 스카이다이빙: '뛰어내리기', '밭 갈기': '밭 갈기', '씨 뿌리기': '씨 뿌리기', '물 주기': '물 주기', '잡초 뽑기': '잡초 뽑기', 수확하기: '수확', '밭 열기': '밭 열기', '농장 가게': '가게' }[fl[1]] || '시작'; const fw = !fl && player.car ? bailSpeed(player.car) ? '뛰어내리기' : '내리기' : ft; if (fb && fb.textContent !== fw) fb.textContent = fw;
 	const ab = $('actBtn');
 	if (ab) {
 		const m = prompt && prompt.match(/<kbd>R<\/kbd>\s*([^·<]+)/);
@@ -3646,10 +3665,24 @@ function shieldHit(p) {
 	if (game.time - (game.shieldMsgT ?? -9) > 3) { game.shieldMsgT = game.time; toast('🛡 방금 부활한 플레이어는 다치지 않아요'); }
 }
 function updateGuard() {
+	if (game.wokeHome && !game.inside && !player.dead) { game.wokeHome = false; if (online.on) guard.give(); } // nobody is shot on his own doorstep
 	const c = player.car;
 	guard.update(player.dead ? null : { pos: c ? c.pos : player.pos, V: c?.V, show: S.view !== 'first' && !game.inside && !game.ride },
 		online.remotes().filter(r => shielded(r) && !r.s.d).map(r => ({ id: r.id, pos: r.pos, V: r.car?.V })));
 }
+// ---- waking up at home: the home picked in the menu, otherwise the one bought last, otherwise 우리 집, which everybody has
+const BASE_HOME = () => ({ id: 'base', name: '우리 집', x: world.pois.home.x, z: world.pois.home.z });
+const ownHomes = () => [BASE_HOME(), ...(S.houses || []).map(id => HOUSES.find(h => h.id === id)).filter(Boolean)];
+function wakePlace() { const L = ownHomes(); return L.find(h => h.id === S.wakeAt) || L.at(-1); }
+function wakeHome() {
+	const h = wakePlace(); player.pos.set(h.x, h.y ?? groundY(h.x, h.z), h.z); player.vel.set(0, 0, 0);
+	try { if (h.estate) EST.open(living.home, h.estate); else living.home.enter(h.id, h.name, new V3(h.x, 0, h.z + .6)); game.wokeHome = true; } catch (e) { console.error('home', e); if (game.inside) living.forceOut(); } // at the front door, then
+}
+// in the middle of a raid or a job with others one stands up close by, or it would be over
+const wakeNear = () => !!(trips?.busy || trips?.boss.on || modes.live);
+const wakeText = () => wakeNear() ? '근처에서 다시 일어납니다' : tut.on ? '시작한 곳에서 다시 일어납니다' : `${wakePlace().name}에서 깨어납니다`;
+function fillHomes() { const L = ownHomes(), e = $('homeSel'); e.replaceChildren(new Option(`가장 최근에 산 집 (${L.at(-1).name})`, ''), ...L.map(h => new Option(h.name, h.id))); e.value = L.some(h => h.id === S.wakeAt) ? S.wakeAt : ''; }
+$('homeSel').onchange = e => { S.wakeAt = e.target.value; save(); };
 function die(title, sub, arrested = false) {
 	if (player.dead) return;
 	const by = online.on && game.pvp && game.time - game.pvp.t < 4 ? game.pvp : null, looter = by && online.remotes().some(r => r.id === by.id);
@@ -3667,15 +3700,22 @@ function die(title, sub, arrested = false) {
 	$('fadeTitle').textContent = title; $('fadeSub').textContent = loss ? looter ? `${by.name}님이 현금 ${fmt(loss)}을 가져갔습니다` : `${sub} · 현금 -${fmt(loss)}` : fee ? `${sub} · -${fmt(fee)}` : sub;
 	player.fallDir = 1; player.deadT = 0;
 	setTimeout(() => $('fade').classList.add('on'), 600);
-	setTimeout(() => {
+	setTimeout(async () => {
 		S.cash -= fee; S.health = 100; game.wanted = 0; game.heat = 0; game.bust = 0;
 		for (const c of [...cars]) if (c.police) c.remove();
 		living?.forceOut();
-		const sh = SE.inSeoul(player.pos.x, player.pos.z) ? footNear(player.pos.x + 90, player.pos.z + 60) : null, h = sh || (south(player.pos.x, player.pos.z) ? streetCorners().map(([x, z]) => ({ x, z })).reduce((b, q) => Math.hypot(q.x - player.pos.x, q.z - player.pos.z) < Math.hypot(b.x - player.pos.x, b.z - player.pos.z) ? q : b) : arrested ? world.pois.garage : world.pois.hospital);
-		const first = [h.x, h.z + (sh ? 0 : 1.5)], at = online.on ? guard.pickSpot(first, streetCorners()) : first;
-		player.pos.set(at[0], at === first ? sh ? sh.y : CURB : groundY(...at), at[1]); player.vel.set(0, 0, 0); player.dead = false; player.model.rotation.x = 0;
-		if (online.on) { guard.give(); if (at !== first) toast('🛡 근처에 다른 플레이어가 있어서 떨어진 곳에서 깨어났습니다'); }
-		player.camYaw = 0; camState.snap = true;
+		if (tut.on) player.pos.set(38, CURB, 65.2); // next to the practice car
+		else if (!wakeNear()) {
+			const h = wakePlace(); if (seoul && SE.inSeoul(h.x, h.z)) await Promise.race([seoul.ready(h.x, h.z, 200), new Promise(r => setTimeout(r, 8000))]).catch(() => { });
+			wakeHome(); if (online.on) guard.give();
+		} else {
+			const sh = SE.inSeoul(player.pos.x, player.pos.z) ? footNear(player.pos.x + 90, player.pos.z + 60) : null, h = sh || (south(player.pos.x, player.pos.z) ? streetCorners().map(([x, z]) => ({ x, z })).reduce((b, q) => Math.hypot(q.x - player.pos.x, q.z - player.pos.z) < Math.hypot(b.x - player.pos.x, b.z - player.pos.z) ? q : b) : world.pois.hospital);
+			const first = [h.x, h.z + (sh ? 0 : 1.5)], at = online.on ? guard.pickSpot(first, streetCorners()) : first;
+			player.pos.set(at[0], at === first ? sh ? sh.y : CURB : groundY(...at), at[1]);
+			if (online.on) { guard.give(); if (at !== first) toast('🛡 근처에 다른 플레이어가 있어서 떨어진 곳에서 깨어났습니다'); }
+		}
+		player.vel.set(0, 0, 0); player.dead = false; player.model.rotation.x = 0;
+		if (!game.inside) player.camYaw = 0; camState.snap = true;
 		save();
 		$('fade').classList.remove('on'); game.fading = false;
 	}, 3600);
@@ -4001,7 +4041,7 @@ function updateHUD(dt) {
 
 // ================================================================ pause menu & settings
 function openPause() {
-	uiOpen = 'pause'; $('pause').hidden = false; document.exitPointerLock?.();
+	uiOpen = 'pause'; $('pause').hidden = false; fillHomes(); document.exitPointerLock?.();
 	showTimeRows(); $('ridersSel').value = S.riders || 'normal'; $('qPause').value = S.quality; $('realPause').value = S.real || 'auto'; $('viewSel').value = S.view; $('sens').value = S.sens; $('fov').value = S.fov; $('volSfx').value = S.volSfx ?? 1; $('volMusic').value = S.volMusic ?? 1; $('flyInv').value = S.flyInvert ? 'on' : 'off'; $('runMode').value = S.runMode || 'button'; $('wheelSens').value = S.wheelSens || 2.4; $('wheelSensV').textContent = (S.wheelSens || 2.4).toFixed(1); $('orientSel').value = S.orient || 'landscape'; $('autoResSel').value = S.autoRes === false ? 'off' : 'on';
 	$('fpsSel').value = S.showFps ? 'on' : 'off';
 	$('uRTSel').value = S.uRT === false ? 'off' : 'on'; $('uShaftSel').value = S.uShaft === false ? 'off' : 'on'; $('uLensSel').value = S.uLens === false ? 'off' : 'on'; $('uGISel').value = S.uGI === false ? 'off' : 'on'; showUltraRows();
@@ -4464,7 +4504,7 @@ $('driveSel').value = S.driveFeel === 'easy' ? 'easy' : 'real';
 $('steerSel').onchange = e => { S.steerMode = e.target.value; applySteerMode(); if (tut.on) stepText(); save(); };
 $('runMode').onchange = e => { S.runMode = e.target.value; $('runBtn').hidden = S.runMode === 'auto'; save(); };
 $('saveNow').onclick = () => { save(); toast('저장했습니다'); };
-$('respawn').onclick = () => { closePause(); if (player && !player.dead) die('재설정', '병원에서 다시 시작합니다'); };
+$('respawn').onclick = () => { closePause(); if (player && !player.dead) die('재설정', wakeText()); };
 $('tutRestart').onclick = () => { startTutorial(); closePause(); };
 $('shopClose').onclick = closeShop; $('phoneX').onclick = closePhone; $('phone').addEventListener('click', e => { if (e.target.id === 'phone') closePhone(); }); $('shopX').onclick = closeShop;
 function closeBigMap() { if (uiOpen === 'map') { mapAim = null; $('mapFind').hidden = false; $('mapGo').textContent = '길 안내'; endFind(); pickPlace(null); bigMapView = null; mapDrag.on.clear(); $('bigmap').hidden = true; uiOpen = null; lockPointer(); } }
@@ -4568,7 +4608,7 @@ const steps = [
 	{ id: 'end', t: '튜토리얼 완료!', d: 'M 은 큰 지도, ESC 는 메뉴와 그래픽 설정입니다. 시장의 초록 표시에서 배달 일을 받아 돈을 벌어 보세요. 완료 보상이 지급됩니다.', k: ['M', 'ESC'], ok: () => tut.t > 7 },
 ];
 function startTutorial() {
-	story?.stop(); if (SE.inSeoul(player.pos.x, player.pos.z)) devTeleport(38, 65.2, true); // it takes place in the old town
+	story?.stop(); if (game.inside || SE.inSeoul(player.pos.x, player.pos.z)) devTeleport(38, 65.2, true); // it takes place in the old town
 	tut.on = true; tut.i = 0; Object.assign(tut, { look: 0, walk: 0, run: 0, jumps: 0, views: 0, hits: 0, photo: false, t: 0 });
 	if (!tutCar || !cars.includes(tutCar)) {
 		tutCar = new Car('hatch', '#3d7ea6', 0, 0, 0, { owned: true });
@@ -5172,7 +5212,7 @@ function step(dt) {
 		else if (craft?.eject.on) { craft.eject.step(dt); showPrompt(craft.eject.open ? '낙하산 · 이동 키로 내릴 곳을 고르세요' : '<kbd>SPACE</kbd> 낙하산 펴기'); }
 		else {
 			if (player.car) updatePlayerCar(dt); else updatePlayerFoot(dt * astra.pace());
-			if (game.fishing) { living.fishing.update(dt); showPrompt(''); } else interactions(dt);
+			if (game.fishing) { living.fishing.update(dt); showPrompt(''); } else if (game.farming) { living.farm.update(dt); showPrompt(''); } else interactions(dt);
 			if (game.inside) { updateCamera(dt); updateHUD(dt); return; } // walked through a door this frame
 		}
 		if (pressed.has('t') && !game.drone) openPhone();
@@ -5182,7 +5222,7 @@ function step(dt) {
 		SE.level.y = c.pos.y; // each on its own level: over the bridge or under it
 		if (c.ai) {
 			guarded('carAI', () => { if (c.ai.mode === 'rider') riders.drive(c, dt); else if (c.ai.mode === 'racer') c.ai.drive(dt); else if (c.ai.mode === 'idle') { c.throttle = 0; c.hand = true; } else aiDrive(c, dt); });
-		} else if (c !== player.car) { c.throttle = 0; c.steer = 0; c.hand = true; }
+		} else if (c !== player.car) { c.throttle = 0; c.steer = 0; if (c.loose && (c.driver || c.wrecked || c.vel.length() < 3)) c.loose = false; c.hand = !c.loose; if (c.loose) runOverPeople(c, dt); } // loose: its driver jumped out, it rolls on
 		if (c.pos.distanceTo(player.pos) < 300 || c === player.car || c.ai?.mode === 'racer') { if (c.V.dev) { c.health = 100; for (let n = devCar.steps(c, dt), i = 0; i < n; i++) { c.update(dt / n); if (n > 2 && c === player.car && !c.air) runOverPeople(c, dt / n); } } else c.update(dt); } else if (!SP.inSpace(player.pos.x) && c.ai?.mode === 'traffic' && !c.police && c !== game.heist?.van && !c.owned && !c.story && c.pos.distanceTo(player.pos) > RING + 130 && rand() < dt) spawnTraffic(c, true);
 		else c.obj.visible = false; // too far to be updated, so nothing would ever hide it
 		if (c.V.light) { if (c.health <= 0) { c.health = 100; if (c === player.car) riders.hit(c, 9, c, { x: c.vel.x, y: c.vel.y }); else if (c.riders) riders.unseat(c, { x: c.vel.x, y: c.vel.y }, 6); c.fallen = c !== player.car; } continue; } // nothing on it can explode
@@ -5510,7 +5550,7 @@ const padEditor = createPadEditor({
 	onScale: s => { const px = mm.clientWidth * s * Math.min(devicePixelRatio || 1, isMobile ? 2 : 3), n = px > 660 ? 800 : px > 440 ? 600 : 400; if (mm.width !== n) { mm.width = mm.height = n; if (game.started && player) drawMinimap(); } },
 	onClose: saved => { uiOpen = null; updateTouchUI(); lockPointer(); toast(saved ? '화면 배치를 저장했습니다' : '화면 배치를 바꾸지 않았습니다'); },
 });
-const openLayout = () => { keys.clear(); uiOpen = 'padedit'; document.exitPointerLock?.(); padEditor.open(); };
+const openLayout = at => { keys.clear(); uiOpen = 'padedit'; document.exitPointerLock?.(); padEditor.open(at); };
 $('padEditBtn').onclick = () => { $('pause').hidden = true; openLayout(); };
 // the player's own keys (menu > 키 배치)
 keymap.init({
@@ -5524,7 +5564,7 @@ function keyHints() { // the lists of keys on the screen and in the menu, and th
 	if (tut.on) stepText();
 }
 const keyPanel = createKeyPanel({
-	$, S, save, touch: () => isTouch, changed: () => { heldKeys.clear(); keys.clear(); keyHints(); }, suit: () => astra.any(), mapSize: v => padEditor.mapSize(v), layout: openLayout,
+	$, S, save, touch: () => isTouch, changed: () => { heldKeys.clear(); keys.clear(); keyHints(); }, suit: () => astra.any(), size: (id, v) => padEditor.hudSize(id, v), layout: openLayout,
 	close: () => { uiOpen = null; lockPointer(); save(); },
 });
 const openKeys = () => { keys.clear(); uiOpen = 'keys'; document.exitPointerLock?.(); keyPanel.open(); };
@@ -5620,6 +5660,7 @@ function startGame() {
 		updateSky(0);
 		await Promise.race([warmShaders(), new Promise(r => setTimeout(r, isMobile ? 12000 : 6000))]).catch(e => console.warn('shader warm-up', e));
 		setTimeout(warmShaders, 20000); // again once the downloaded models are in
+		if (S.startAt === 'home' && !$('tutOn').checked) wakeHome();
 		$('intro').hidden = true; $('hud').hidden = false;
 		game.started = true; blackbox?.start();
 		if (isMobile) { // the rest of the people and the downloaded models follow once the first pictures are drawn
@@ -5648,7 +5689,7 @@ if (isTouch) document.body.classList.add('touch');
 if (isMobile && !localStorage.getItem(SAVE_KEY)) S.quality = 'low';
 // Retina Macs render a lot of pixels; start them one step lower (still changeable on the start screen / menu)
 else if (!localStorage.getItem(SAVE_KEY) && /Mac/.test(navigator.platform || navigator.userAgent) && devicePixelRatio > 1 && S.quality === 'high') S.quality = 'medium';
-$('qIntro').value = S.quality; $('realIntro').value = S.real || 'auto'; $('whereIntro').value = S.startAt || '강남';
+$('qIntro').value = S.quality; $('realIntro').value = S.real || 'auto'; if (!S.homeSpawn) { S.homeSpawn = 1; S.startAt = 'home'; } $('whereIntro').value = S.startAt || 'home'; // v4.37.0: everybody starts at home, unless another place is picked again
 $('tutOn').checked = !S.tutorialDone;
 requestAnimationFrame(frame);
 
@@ -5682,7 +5723,7 @@ astra = createAstrape(Object.create(boomCtx, Object.getOwnPropertyDescriptors({
 		const m = r.s || {}, v = Array.isArray(m.iv) ? m.iv.map(Number) : null, ok = (i, hi) => v && Number.isFinite(v[i]) ? clamp(v[i], 0, hi) : null, w = MD.WEAPONS.find(q => q.type === m.w), T = r.car ? r.car.V?.name : r.air ? '항공기' : null;
 		return { money: ok(0, 1e13), armor: ok(1, 9999) ?? (m.av ? `Lv.${m.av | 0}` : 0), armorMax: ok(2, 9999), wanted: ok(3, 6), weapon: w?.name || '맨손', car: T, speed: r.vel.length(), state: m.sp ? '지금은 무적' : m.sw ? '수영 중' : m.ad ? '관리자' : '' };
 	},
-	free: () => !veh() && !game.ride && !game.inside && !game.fight && !game.seat && !game.fair && !game.hiding && !game.fishing && !game.drone && !craft?.eject.on && !boarding.busy && !modes.live && !SP.inSpace(player.pos.x) && !(player.fall > 0),
+	free: () => !veh() && !game.ride && !game.inside && !game.fight && !game.seat && !game.fair && !game.hiding && !game.fishing && !game.farming && !game.drone && !craft?.eject.on && !boarding.busy && !modes.live && !SP.inSpace(player.pos.x) && !(player.fall > 0),
 	move: () => { const st = (isTouch || touchState.stickId === 'pad') && touchState.stickId !== null; return { f: st ? -touchState.my : (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0), s: st ? touchState.mx : (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0), run: keys.has('shift') || st && S.runMode === 'auto' && touchState.stickId !== 'pad' && Math.hypot(touchState.mx, touchState.my) > .92 }; },
 	floorAt: (x, z, y) => Math.max(SW.offshore(x, z, y) >= -6 ? Math.max(seaFloor(x, z, y), SW.WATER_Y) : seaFloor(x, z, y), carFloor(x, z, y)), roof: collideRoof, prepare: p => HS.prepare(p.pos.x, p.pos.z, 130),
 	impact: (h, d, dmg) => impact(h, d, dmg, true), hitFx: k => fxi.feedback.hit(k), scare: (p, r) => scare(p, r, 'blast'), noise: (v, type, f, dur, q) => audio.ctx && sfxNoise(v, type, f, q, dur), thunder: () => snd.thunder(), rain: () => rainNow() ? 1 : 0, night: () => night.value, attack: fired => { if (fired) guard.drop(); },
