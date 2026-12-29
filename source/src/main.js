@@ -5303,9 +5303,10 @@ function step(dt) {
 	}
 }
 // inside a home or the fight club: the city stands still and is not drawn
+let roomAsks = '';
 function stepInside(dt) {
 	if (!player.dead) updatePlayerFoot(dt * astra.pace());
-	showPrompt(living.interact(dt));
+	{ const was = living.home?.ghost, now = living.interact(dt); if (astra.active() && !game.fight) { if (was) ['r', 'x'].forEach(k => pressed.delete(k)); for (const m of (roomAsks + (now || '')).matchAll(/<kbd>([A-Z])<\/kbd>/g)) pressed.delete(m[1].toLowerCase()); } roomAsks = now || ''; showPrompt(now); } // a key the room asks for is not also a skill of the suit
 	if (!game.inside) return; // left through the door
 	if (pressed.has('t') && !game.fight) openPhone();
 	living.update(dt); guarded('concert', () => concert.update(dt, true)); guarded('schools', () => { schools.tick(dt); raids?.tick(dt); if (campus) campus.tick(dt); else openCampus(); }); guarded('boss', () => trips?.boss.update(dt)); guarded('astrape', () => astra.tick(dt));
@@ -5722,6 +5723,7 @@ function handleRemote(r, gun, type, reloading, dt) {
 	if (GP.handle(h, type, dt, name => { if (!['load', 'magdrop', 'dump'].includes(name)) snd.gun(name, r.pos, .8); })) h.done = true;
 	GP.move(gun, type, h.o, { kick: h.kick, spin: h.spin, plain: !r.model.userData.rig }); return h.o;
 }
+const suitRoom = () => game.inside.kind === 'home' || !!campus?.inside || !!raids?.inside;
 astra = createAstrape(Object.create(boomCtx, Object.getOwnPropertyDescriptors({
 	AS, pressed, mobile: isMobile, el: $('hud'), save, body: p => { AS.wantAvatarIdx(p.model, S.avatar ?? 0); AR.showVest(p.model, 0); }, bounds: { x0: MAP.x0 - 3200, x1: MAP.x1 + 3200, z0: MAP.z0 - 3200, z1: MAP.z1 + 3200 },
 	carry: (o, car, at) => dev.carry(o, car, at), free_: (o, v) => dev.free(o, v),
@@ -5730,7 +5732,12 @@ astra = createAstrape(Object.create(boomCtx, Object.getOwnPropertyDescriptors({
 		const m = r.s || {}, v = Array.isArray(m.iv) ? m.iv.map(Number) : null, ok = (i, hi) => v && Number.isFinite(v[i]) ? clamp(v[i], 0, hi) : null, w = MD.WEAPONS.find(q => q.type === m.w), T = r.car ? r.car.V?.name : r.air ? '항공기' : null;
 		return { money: ok(0, 1e13), armor: ok(1, 9999) ?? (m.av ? `Lv.${m.av | 0}` : 0), armorMax: ok(2, 9999), wanted: ok(3, 6), weapon: w?.name || '맨손', car: T, speed: r.vel.length(), state: m.sp ? '지금은 무적' : m.sw ? '수영 중' : m.ad ? '관리자' : '' };
 	},
-	free: () => !veh() && !game.ride && !game.inside && !game.fight && !game.seat && !game.fair && !game.hiding && !game.fishing && !game.farming && !game.drone && !craft?.eject.on && !boarding.busy && !modes.live && !SP.inSpace(player.pos.x) && !(player.fall > 0),
+	// rooms: the suit works at home and wherever guns do (campus.js), not in places for children
+	room: () => { const R = game.inside && suitRoom() ? living.bldg.room : null; return [...(game.inside?.kind === 'bldg' && R?.people || []), ...(raids?.foes || []), ...(campus?.foes || [])].filter(n => !n.out && !n.gone && !!game.inside === n.pos.x > 5000); },
+	loud: () => { if (game.inside) raids?.shot(); }, peace: () => noFight() || !!game.inside && !suitRoom(),
+	provoke: () => { if (noFight()) noWay(); else if (game.time - (game.suitNo ?? -9) > 2.5) { game.suitNo = game.time; toast('여기서는 슈트 무기를 쓸 수 없어요'); } },
+	groundY: (x, z) => x > 5000 && game.inside ? 0 : groundY(x, z), breakAt: (p, r) => { if (!game.inside) boomCtx.breakAt(p, r); },
+	free: () => !veh() && !game.ride && (!game.inside || /^(home|bldg)$/.test(game.inside.kind)) && !game.fight && !game.seat && !game.fair && !game.hiding && !game.fishing && !game.farming && !game.drone && !craft?.eject.on && !boarding.busy && !modes.live && !SP.inSpace(player.pos.x) && !(player.fall > 0),
 	move: () => { const st = (isTouch || touchState.stickId === 'pad') && touchState.stickId !== null; return { f: st ? -touchState.my : (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0), s: st ? touchState.mx : (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0), run: keys.has('shift') || st && S.runMode === 'auto' && touchState.stickId !== 'pad' && Math.hypot(touchState.mx, touchState.my) > .92 }; },
 	floorAt: (x, z, y) => Math.max(SW.offshore(x, z, y) >= -6 ? Math.max(seaFloor(x, z, y), SW.WATER_Y) : seaFloor(x, z, y), carFloor(x, z, y)), roof: collideRoof, prepare: p => HS.prepare(p.pos.x, p.pos.z, 130),
 	impact: (h, d, dmg) => impact(h, d, dmg, true), hitFx: k => fxi.feedback.hit(k), scare: (p, r) => scare(p, r, 'blast'), noise: (v, type, f, dur, q) => audio.ctx && sfxNoise(v, type, f, q, dur), thunder: () => snd.thunder(), rain: () => rainNow() ? 1 : 0, night: () => night.value, attack: fired => { if (fired) guard.drop(); },
