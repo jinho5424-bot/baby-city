@@ -77,6 +77,11 @@ export function geometries(file) {
 	return files.get(file);
 }
 
+// a car that was only looked at (carshop.js): its geometry leaves the memory again. Whatever still uses it simply uploads it once more
+export function release(file) {
+	for (const f of [file, file + '_hi']) { const p = files.get(f); if (!p) continue; files.delete(f); p.then(G => { for (const k in G) G[k].dispose(); }, () => { }); }
+}
+
 export function register(g) {
 	const u = g.userData, I = INDEX[u.V.real];
 	if (BIKES.usable(u.V)) return BIKES.register(g);

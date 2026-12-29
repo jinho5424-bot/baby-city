@@ -1,6 +1,7 @@
 // Car damage that works on any car model: metal near the hit is pushed in, long flat panels are cut finer first, windows break one
 // side at a time. The first dent gives the car its own copy of just the meshes that were touched; repairing hands the shared ones back.
 import * as THREE from 'three';
+import { slam } from './cardoors.js';
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _m = new THREE.Matrix4(), _inv = new THREE.Matrix4(), _s = new THREE.Sphere();
 export const isGlass = m => !Array.isArray(m) && m.name !== 'car lens' && (m.transmission > 0 || m.transparent && m.opacity < .95 && m.opacity > .02) && !(m.emissiveIntensity > 0 && m.emissive?.getHex());
@@ -102,6 +103,7 @@ function push(g, p, d, r, depth, seed) {
 	return any;
 }
 function applyDent(car, mesh, D, fine) {
+	slam(car.obj.userData); // a door that stands open is cut out of the body: the body has to be whole again first
 	const M = toBody(car, mesh), geo = mesh.geometry; if (!geo.attributes?.position) return false;
 	if (!geo.boundingSphere) geo.computeBoundingSphere();
 	_s.copy(geo.boundingSphere).applyMatrix4(M); if (_s.center.distanceTo(D.p) > _s.radius + D.r) return false;
@@ -117,6 +119,7 @@ const wearOf = car => car.wear ||= { dents: [], total: 0, zones: {}, out: new Se
 
 // p, d in body space (metres; +z is the front). Returns true when something moved.
 export function dent(car, p, d, depth, r, fine = .16) {
+	slam(car.obj.userData);
 	const w = wearOf(car), z = [p.x, p.y, p.z].map(v => Math.round(v / .7)).join();
 	const left = .38 - (w.zones[z] || 0); depth = Math.min(depth, left); if (depth < .008 || w.dents.length > 40) return false; // a car does not get flatter forever
 	w.zones[z] = (w.zones[z] || 0) + depth;

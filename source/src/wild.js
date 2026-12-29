@@ -1,8 +1,8 @@
-// "미친운전": the autopilot drives flat out. It picks the route with the fewest corners, takes the racing line,
-// and about 15 times a second tries many ways through the traffic (where on the road, on the gas or on the brakes)
-// and takes the fastest one that doesn't end in somebody's boot.
-// The ordinary autopilot at top speed is the same driver with manners (ap.law): it keeps to the right lane,
-// stops at red lights and leaves people more room.
+// "미친운전": the autopilot drives flat out. It picks the route with the fewest corners, takes the racing line, and
+// brakes for nothing but corners: people, cars and red lights don't count, it goes straight through (plough() in main.js).
+// The ordinary autopilot at top speed is the same driver with manners (ap.law): it keeps to the right lane, stops at red
+// lights, and about 15 times a second tries many ways through the traffic (where on the road, on the gas or on the
+// brakes) and takes the fastest one that doesn't end in somebody's boot.
 import { RX, RZ, ROAD, NODES as ALL, nextNode, neighbors, nearestNode, onStreet } from './world.js';
 import { nodesNear } from './land.js';
 import { inSeoul } from './seoulland.js';
@@ -125,7 +125,7 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute, 
 			goal = ai.roam;
 		}
 		const free = inSeoul(k.pos.x, k.pos.z) || inSeoul(goal.x, goal.z), corner = (ai.law ? CORNER_LAW : CORNER) * grip(k); let pts;
-		if (free) { pts = streets(k.pos.x, k.pos.z, goal.x, goal.z).pts; if (pts.length < 2) pts = [[k.pos.x, k.pos.z], [goal.x, goal.z]]; ai.path = bendy(pts, k, k.V.speed * 1.5, !!wp, corner, ai); }
+		if (free) { pts = streets(k.pos.x, k.pos.z, goal.x, goal.z, null, k.pos.y).pts; if (pts.length < 2) pts = [[k.pos.x, k.pos.z], [goal.x, goal.z]]; ai.path = bendy(pts, k, k.V.speed * 1.5, !!wp, corner, ai); }
 		else { pts = route(k, goal); ai.path = line(pts, k, k.V.speed * 1.5, !!wp, corner); ai.stops = ai.law ? stops(pts, ai.path) : []; }
 		 ai.at = 0; ai.planT = game.time; ai.wpx = wp?.x; ai.wpz = wp?.z; ai.lat = null; ai.thinkT = 0;
 		onRoute?.(pts);
@@ -164,7 +164,7 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute, 
 			out.push({ x, z, vx, vz, L, W, sin: Math.sin(a), cos: Math.cos(a), m });
 		};
 		for (const o of cars) if (o !== k) add(o, o.V.L, o.V.W, o.a, .3);
-		for (const n of npcs) if (!n.dead) add(n, .7, .7, 0, ai.law ? .8 : .35);
+		for (const n of npcs) if (!n.dead) add(n, .7, .7, 0, .8);
 		for (const r of remotes()) if (r.pos) add(r, r.car ? 4.8 : .7, r.car ? 2 : .7, r.car?.a ?? 0, .5);
 		ai.seen = seen; ai.seenT = game.time;
 		return out;
@@ -193,9 +193,10 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute, 
 	}
 
 	function think(k, ai) {
+		if (!ai.law) { ai.lat = 0; ai.gas = true; return; } // whoever is in the way has bad luck
 		const v = Math.max(0, k.vf), H = clamp(v / (k.V.brake || 20) * 1.15, 1.6, 4.2), obs = obstacles(k, ai, v * H + 45), P = ai.path;
 		const here = P[ai.at], off = here.hi + here.lo, mid = off / 2; // middle of the road, seen from the driving line
-		const far = P[Math.min(P.length - 1, ai.at + Math.round(clamp(v * .3, 5, 30) / STEP))], pref = ai.law ? clamp((far.lo + far.hi) / 2 + Math.max(LANE, (far.w || 0) * .45), far.lo, far.hi) : 0;
+		const far = P[Math.min(P.length - 1, ai.at + Math.round(clamp(v * .3, 5, 30) / STEP))], pref = clamp((far.lo + far.hi) / 2 + Math.max(LANE, (far.w || 0) * .45), far.lo, far.hi);
 		let best = null;
 		const lats = new Set([pref, 0, clamp(mid, here.lo, here.hi)]); for (let l = -4; l <= 4; l += .5) lats.add(clamp((pref > 4 ? pref : 0) + l, here.lo, here.hi)); if (ai.lat != null) lats.add(ai.lat);
 		for (const lat of lats) {
@@ -203,7 +204,7 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute, 
 			const a = tryOut(k, ai, obs, lat, 99, H);
 			if (a) {
 				cost += 10 + 14 * (1 - a.t / H);
-				if (ai.law && a.o.L < 1 && a.t < 2) { cost += 30; gas = false; } // somebody on foot: slow down instead of squeezing past
+				if (a.o.L < 1 && a.t < 2) { cost += 30; gas = false; } // somebody on foot: slow down instead of squeezing past
 				if (tryOut(k, ai, obs, lat, .25, H)) { gas = false; const c = tryOut(k, ai, obs, lat, 0, H); cost += 45 + (c ? 40 + c.v * 3 + (1 - c.t / H) * 60 : 0); }
 			}
 			if (!best || cost < best.cost) best = { cost, lat, gas, hit: a };
@@ -219,11 +220,11 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute, 
 	}
 	function drive(k, dt) {
 		const ai = k.ap, wp = S.waypoint;
-		const there = !wp && ai.wpx != null && (ai.fin || ai.path[ai.at].left < 60); if (there) ai.fin = true; // the map clears the pin shortly before the finish: carry on to the end
+		const there = !wp && ai.wpx != null && (ai.fin || ai.path[ai.at].left < 60 || Math.hypot(ai.wpx - k.pos.x, ai.wpz - k.pos.z) < 80); if (there) ai.fin = true; // the map clears the pin shortly before the finish: carry on to the end
 		if (!ai.path || !there && (ai.wpx !== wp?.x || ai.wpz !== wp?.z)) plan(k, ai);
 		// stuck: back out, then look for a new way
 		if (ai.back > 0) {
-			ai.back -= dt; if (edge(k, ai, -1)) ai.back = 0;
+			ai.back -= dt; if (ai.law && edge(k, ai, -1)) ai.back = 0;
 			k.throttle = -1; k.steer = ai.backSteer; k.nosOn = false;
 			if (ai.back <= 0) { k.steer = 0; plan(k, ai); } return;
 		}
@@ -231,7 +232,7 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute, 
 		const dist = i => (P[i].x - k.pos.x) ** 2 + (P[i].z - k.pos.z) ** 2;
 		{ let b = ai.at, bd = dist(b); for (let i = ai.at + 1; i < Math.min(P.length, ai.at + 14); i++) { const d = dist(i); if (d < bd) { bd = d; b = i; } } ai.at = b; }
 		let p = P[ai.at];
-		if (!wp && !there && p.left < ahead(k) && game.time - ai.planT > 1 || Math.sqrt(dist(ai.at)) > (ai.joined ? Math.max(8, (p.w || 0) + 4) : 60) && !(p.w && game.time - ai.planT < 2)) { ai.joined = false; plan(k, ai); P = ai.path; p = P[0]; }
+		if (!(k.aloft && !ai.law) && (!wp && !there && p.left < ahead(k) && game.time - ai.planT > 1 || Math.sqrt(dist(ai.at)) > (ai.joined ? Math.max(8, (p.w || 0) + 4) : 60) && !(p.w && game.time - ai.planT < 2))) { ai.joined = false; plan(k, ai); P = ai.path; p = P[0]; }
 		ai.err = -(k.pos.x - p.x) * p.dz + (k.pos.z - p.z) * p.dx;
 		if (Math.abs(ai.err) < Math.max(4, p.w || 0)) ai.joined = true;
 		if (ai.wpx != null && p.left < 5 && Math.abs(k.vf) < 4) { ai.done = true; k.throttle = 0; k.nosOn = false; return; }
@@ -241,12 +242,16 @@ export function createWild({ cars, npcs, S, game, rand, horn, remotes, onRoute, 
 		const v = Math.max(0, k.vf), look = clamp(v * .3, 5, 30), q = P[Math.min(P.length - 1, ai.at + Math.round(look / STEP))], lat = clamp(ai.lat, q.lo, q.hi);
 		const last = q === P.at(-1) ? look : 0, tx = q.x - q.dz * lat + q.dx * last, tz = q.z + q.dx * lat + q.dz * last;
 		const diff = wrapA(Math.atan2(tx - k.pos.x, tz - k.pos.z) - k.a), reach = Math.max(4, Math.hypot(tx - k.pos.x, tz - k.pos.z));
+		if (k.aloft && !ai.law && v > 5) { // off a hilltop or a ramp the flight bends along with the road, or it would end in a house
+			const have = Math.atan2(k.vel.x, k.vel.y), g = clamp(wrapA(Math.atan2(tx - k.pos.x, tz - k.pos.z) - have), -1.4 * dt, 1.4 * dt), s = Math.sin(g), c = Math.cos(g), { x, y } = k.vel;
+			k.vel.set(x * c + y * s, y * c - x * s); k.a += wrapA(have + g - k.a) * (1 - Math.exp(-6 * dt)); k.steer = 0; k.throttle = 1; k.nosOn = false; ai.still = 0; return;
+		}
 		const lock = (k.V.bike ? .5 : .6) / (1 + v * .035), bend = Math.abs(diff) > 1.5 ? Math.sign(diff) : 2 * Math.sin(diff) / reach;
 		k.steer = clamp(-Math.atan(bend * k.V.wb) / lock, -1, 1);
 		// speed: as fast as the line allows
 		let want = P[Math.min(P.length - 1, ai.at + Math.round(v * .06 / STEP))].v;
 		if (Math.abs(diff) > .7) want = Math.min(want, 6); // still turning round, in several goes if the street is too narrow
-		if (Math.abs(diff) > 1.1 && v < 8 && edge(k, ai, 1)) { ai.back = 1; ai.backSteer = Math.sign(diff); }
+		if (Math.abs(diff) > 1.1 && v < 8 && ai.law && edge(k, ai, 1)) { ai.back = 1; ai.backSteer = Math.sign(diff); }
 		if (!ai.joined) want = Math.min(want, 9);
 		want = Math.min(want, ai.cap);
 		if (!ai.gas) want = 0;

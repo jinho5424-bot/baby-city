@@ -57,10 +57,14 @@ export function createBuses({ scene, isMobile, cars, signalGreen, addToGrid, rem
 	function block(b, near) { // what stops people, cars and bullets
 		if (!near) { if (b.s) { removeFromGrid([b.s]); b.s = null; } return; } if (b.s && Math.hypot(b.sx - b.x, b.sz - b.z) < .04 && Math.random() > .03) return; /* now and then all the same: the grid may have been laid out anew */ if (b.s) removeFromGrid([b.s]);
 		const s = Math.sin(b.yaw), c = Math.cos(b.yaw), p = [], h = LEN / 2; for (const [u, v] of [[-W / 2, -h], [W / 2, -h], [W / 2, h], [-W / 2, h]]) p.push(b.cx + u * c + v * s, b.cz - u * s + v * c); let A = 0; for (let i = 0, j = 6; i < 8; j = i, i += 2) A += p[j] * p[i + 1] - p[i] * p[j + 1]; const k = prism(A > 0 ? p : [p[6], p[7], p[4], p[5], p[2], p[3], p[0], p[1]], b.y + .2, b.y + 3.2);
-		b.s = { x0: k.x0, z0: k.z0, x1: k.x1, z1: k.z1, h: b.y + 3.2 - CURB, kind: 'wall', parts: [k], mv: b.mv, hit: (v, c, nx, nz) => struck(b, v, c, nx, nz) }; b.sx = b.x; b.sz = b.z; addToGrid([b.s]);
+		b.s = { x0: k.x0, z0: k.z0, x1: k.x1, z1: k.z1, h: b.y + 3.2 - CURB, kind: 'wall', parts: [k], mv: b.mv, ram: c => ram(b, c), hit: (v, c, nx, nz) => struck(b, v, c, nx, nz) }; b.sx = b.x; b.sz = b.z; addToGrid([b.s]);
 	}
 	function struck(b, v, c, nx, nz) { // a car ran into it, or it into a car: the big thing sways, and stops if it was bad
 		if (v < 1.5) return; const s = s_(b), k = c_(b), k1 = Math.min(1, v / 25) * Math.min(1.4, c.V.L / 4.5); b.rockV += (nx * k - nz * s) * k1 * .9; b.dipV += (nx * s + nz * k) * k1 * .35; b.v *= 1 - .6 * Math.min(1, v / 18); if (v > 5) b.halt = Math.max(b.halt, 3 + Math.min(5, v * .2)); hit.rammed(b, c, v);
+	}
+	function ram(b, c) { // 미친운전 doesn't stop for a bus: it slides out of the way. Returns how hard it was hit, 0 while it is still sliding from the last time
+		if (b.slide > .2) return 0; const f = c.fwd, v = Math.abs(c.vf), side = Math.sign((b.cx - c.pos.x) * -f.y + (b.cz - c.pos.z) * f.x) || 1;
+		struck(b, v, c, f.x, f.y); b.slide = 1.2; b.slideV = Math.max(-1, Math.min(1, -(f.x * .6 - f.y * side) * c_(b) + (f.y * .6 + f.x * side) * s_(b))) * Math.min(14, v * .4); return v;
 	}
 	function touch(b, player) { // whoever is in front of it when it cannot stop in time
 		if (b.v < 3) return; const s = s_(b), c = c_(b), at = (q, r) => { const dx = q.x - b.cx, dz = q.z - b.cz, a = dx * s + dz * c; return a > LEN / 2 - .9 && a < LEN / 2 + r && Math.abs(dx * c - dz * s) < W / 2 + r * .6 && q.y > b.y - 1 && q.y < b.y + 2.7; };
@@ -82,7 +86,7 @@ export function createBuses({ scene, isMobile, cars, signalGreen, addToGrid, rem
 		if ((b.halt -= dt) > 0) room = 0;
 		v = Math.min(v, room <= .3 ? 0 : Math.sqrt(2 * 1.9 * (room - .2))); const v0 = b.v; b.v += Math.max(-7 * dt, Math.min(1.5 * dt, v - b.v)); if (b.v < .02 && v === 0) b.v = 0;
 		b.t += b.v * dt; if (left < .5 || b.t >= b.w.len) { const e = next(b); if (e < 0) return false; const x = b.x, z = b.z; go(b, e); const q = SE.project(b.w, x, z); b.t = Math.max(.01, q.s); b.o = q.side; b.done = -1; b.hold = 0; }
-		const want = SE.shift(b.e, b.t, laneOf(b.e)), k = Math.max(.03, b.v * .14) * dt; b.o += Math.max(-k, Math.min(k, want - b.o)); const q = SE.along(b.w, b.t); b.x = q.x - q.dz * b.o; b.z = q.z + q.dx * b.o; const y0 = SE.groundAt(b.x, b.z, q.y + 1);
+		const want = SE.shift(b.e, b.t, laneOf(b.e)), k = b.slide > 0 ? 0 : Math.max(.03, b.v * .14) * dt; if (b.slide > 0) { b.slide -= dt; b.o += b.slideV * dt; b.slideV *= Math.exp(-2.5 * dt); } b.o += Math.max(-k, Math.min(k, want - b.o)); const q = SE.along(b.w, b.t); b.x = q.x - q.dz * b.o; b.z = q.z + q.dx * b.o; const y0 = SE.groundAt(b.x, b.z, q.y + 1);
 		let dx = b.x - b.rx, dz = b.z - b.rz; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; b.rx = b.x - dx * BASE; b.rz = b.z - dz * BASE; b.yaw = Math.atan2(dx, dz); const y1 = SE.groundAt(b.rx, b.rz, y0 + 1); b.y = (y0 + y1) / 2; b.cx = b.x + dx * (FRONT - LEN / 2); b.cz = b.z + dz * (FRONT - LEN / 2);
 		b.mv.x = dx * b.v; b.mv.z = dz * b.v; const Q = b.car; Q.pos.x = b.cx; Q.pos.y = b.y; Q.pos.z = b.cz; Q.vel.x = b.mv.x; Q.vel.y = b.mv.z; Q.vf = b.v; Q.a = b.yaw; Q.ai.queue = b.v < 1; Q.e = b.e; Q.t = b.t + FRONT - LEN / 2; Q.o = b.o;
 		b.rockV += (-60 * b.rock - 5 * b.rockV) * dt; b.rock += b.rockV * dt; b.dipV += ((v0 - b.v) / Math.max(dt, .001) * .12 - 60 * b.dip - 7 * b.dipV) * dt; b.dip += b.dipV * dt; b.body.rotation.set(b.dip, 0, b.rock); const stop = b.v < v0 - .01 || b.v < .1; if (stop !== b.stop) { b.stop = stop; for (const o of b.tails) o.material = stop ? brake : tail; }

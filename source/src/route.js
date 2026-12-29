@@ -40,17 +40,30 @@ function drive(A, B) { // A, B: points from onto()
 const wet = (a, b, c, d) => { const n = Math.ceil(Math.hypot(c - a, d - b) / 8); for (let i = 1; i < n; i++) if (!isLand(a + (c - a) * i / n, b + (d - b) * i / n)) return true; return false; };
 // { pts: along the streets, empty when there are none, off: how far the player was from them, end: metres from the last street to the goal }
 // Seoul: the net of seoulland.js; between it and the old town there are only the two gates
-function seoulLeg(x, z, gx, gz) { // along the streets of Seoul, from and to places in it
-	const A = SE.nearest(x, z), B = SE.nearest(gx, gz), P0 = SE.path(A, B, 140000), pts = [];
-	for (let i = 1; i < P0.length; i++) { const w = SE.wayPoints(SE.pair(P0[i - 1]), SE.pair(P0[i])); for (const [a, b] of w.p) if (!pts.length || Math.hypot(pts.at(-1)[0] - a, pts.at(-1)[1] - b) > .5) pts.push([a, b, w.hw]); if (pts.length) pts.at(-1)[3] = SE.N.sig[P0[i]] > 0; } // x, z, half the width, traffic lights here?
-	 if (!pts.length) pts.push([SE.N.x[A[0] - SE.OFF], SE.N.z[A[0] - SE.OFF]]);
-	const trim = (L, X, Z) => { while (L.length > 1) { const [a, b] = L[0], [c, d] = L[1], n = (c - a) ** 2 + (d - b) ** 2, t = Math.max(0, Math.min(1, ((X - a) * (c - a) + (Z - b) * (d - b)) / (n || 1))); if (t >= 1 && L.length > 2) L.shift(); else { L[0] = [a + (c - a) * t, b + (d - b) * t, L[1][2]]; break; } } }; // both ends lie beside where one is, not at the last crossing
-	trim(pts, x, z); pts.reverse(); trim(pts, gx, gz); return pts.reverse();
+function streetAt(x, z, y) { // the street one is on, not the one with the closest crossing. y: the height, so that a bridge is told from the street under it
+	let b = null, bd = 1e9; for (const e of SE.edgesNear(x, z, 60)) { if (SE.E.c[e] > 7) continue; const w = SE.rightWay(e), s = SE.project(w, x, z).s, q = SE.along(w, s), d = Math.hypot(q.x - x, q.z - z) + (y == null ? SE.E.f[e] & SE.F.TUNNEL ? 15 : 0 : Math.min(25, Math.max(0, Math.abs(q.y - y) - 2) * 3)); if (d < bd) { bd = d; b = { e, s, len: w.len, a: SE.E.a[e], b: SE.E.b[e], one: !!(SE.E.f[e] & SE.F.ONE) }; } } return bd < 60 ? b : null;
 }
-export function plan(x, z, gx, gz, wall) {
+function crossings(x, z, gx, gz, s, g) { // the crossings one passes, with both ends of the first and the last street
+	const end = q => q.s * 2 < q.len ? q.a : q.b, pair = k => SE.pair(k);
+	if (s && g && s.e === g.e && (!s.one || g.s >= s.s)) return g.s >= s.s ? [s.a, s.b] : [s.b, s.a];
+	const L = SE.path(s ? pair(s.one ? s.b : end(s)) : SE.nearest(x, z), g ? pair(g.one ? g.a : end(g)) : SE.nearest(gx, gz), 140000);
+	if (s) { const o = L[0] === s.a ? s.b : s.a; if (L[1] !== o) L.unshift(o); } if (g && (L.at(-1) === g.a || L.at(-1) === g.b)) { const o = L.at(-1) === g.a ? g.b : g.a; if (L.at(-2) !== o) L.push(o); }
+	return L;
+}
+function seoulLeg(x, z, gx, gz, y) { // along the streets of Seoul, from and to places in it
+	const s = streetAt(x, z, y), g = streetAt(gx, gz), P0 = crossings(x, z, gx, gz, s, g), pts = [];
+	for (let i = 1; i < P0.length; i++) { const w = SE.wayPoints(SE.pair(P0[i - 1]), SE.pair(P0[i])); for (const [a, b] of w.p) if (!pts.length || Math.hypot(pts.at(-1)[0] - a, pts.at(-1)[1] - b) > .5) pts.push([a, b, w.hw]); if (pts.length) pts.at(-1)[3] = SE.N.sig[P0[i]] > 0; } // x, z, half the width, traffic lights here?
+	 if (!pts.length) pts.push([SE.N.x[P0[0]], SE.N.z[P0[0]]]);
+	const trim = (L, X, Z, far) => { // both ends lie beside where one is, not at the last crossing: the closest spot of the first street, which may bend like a hairpin
+		let b = null, bd = 1e9, l = 0; for (let i = 1; i < L.length && l < far; i++) { const [a, o] = L[i - 1], [c, d] = L[i], n = (c - a) ** 2 + (d - o) ** 2, t = Math.max(0, Math.min(1, ((X - a) * (c - a) + (Z - o) * (d - o)) / (n || 1))), q = [a + (c - a) * t, o + (d - o) * t, L[i][2]], r = Math.hypot(q[0] - X, q[1] - Z); if (r < bd - .01) { bd = r; b = [i, q]; } l += Math.sqrt(n); }
+		if (b) L.splice(0, b[0], b[1]);
+	};
+	trim(pts, x, z, s ? s.len + .5 : 200); pts.reverse(); trim(pts, gx, gz, g ? g.len + .5 : 200); return pts.reverse();
+}
+export function plan(x, z, gx, gz, wall, y) {
 	const direct = Math.hypot(gx - x, gz - z); if (direct < 30) return { pts: [], off: 0 };
 	const here = SE.inSeoul(x, z), there = SE.inSeoul(gx, gz); if (here || there) {
-		let pts; if (here && there) pts = seoulLeg(x, z, gx, gz); else { const c = here ? gx : x, k = [...SE.GATES.keys()].sort((a, b) => Math.abs(SE.N.x[a] - c) - Math.abs(SE.N.x[b] - c))[0]; if (k === undefined) return { pts: [], off: 0 }; const X = SE.N.x[k], Z = SE.N.z[k], south = here ? plan(X, 18, gx, gz, wall) : plan(x, z, X, 18, wall); pts = here ? [...seoulLeg(x, z, X, Z), [X, 18], ...south.pts] : [...south.pts, [X, 18], ...seoulLeg(X, Z, gx, gz)]; }
+		let pts; if (here && there) pts = seoulLeg(x, z, gx, gz, y); else { const c = here ? gx : x, k = [...SE.GATES.keys()].sort((a, b) => Math.abs(SE.N.x[a] - c) - Math.abs(SE.N.x[b] - c))[0]; if (k === undefined) return { pts: [], off: 0 }; const X = SE.N.x[k], Z = SE.N.z[k], south = here ? plan(X, 18, gx, gz, wall) : plan(x, z, X, 18, wall); pts = here ? [...seoulLeg(x, z, X, Z, y), [X, 18], ...south.pts] : [...south.pts, [X, 18], ...seoulLeg(X, Z, gx, gz)]; }
 		return pts.length > 1 ? { pts, off: Math.hypot(pts[0][0] - x, pts[0][1] - z), end: Math.hypot(pts.at(-1)[0] - gx, pts.at(-1)[1] - gz) } : { pts: [], off: 0 };
 	}
 	const A = onto(x, z, wall), B = onto(gx, gz, wall); if (A.d + B.d > direct || A.d > 260 || wet(x, z, A.x, A.z)) return { pts: [], off: 0 };
