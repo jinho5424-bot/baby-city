@@ -25,9 +25,16 @@ function kept(x, z) { for (const a of [-1, 0, 1]) for (const c of [-1, 0, 1]) fo
 export const DEALER = 64, GUNS = 65, GARAGE = 66, ARCADE = 67, FUEL = 28;
 
 // the walls of a house with shops: [{ x, z, nx, nz, l, m, parts: [{ x1, z1, x2, z2, x, z, s, own }] }], or null for a house without any (it has an ordinary door)
+// thousands of shops in 2 km, looked up by squares of 40 m; in the order of the map
+function shopsIn(b) {
+	const c = chunkIJ(b.c / 100 | 0, b.c % 100), L = c?.real.shops; if (!L?.length) return []; let g = c.shopAt; const at = v => Math.floor(v / FINE);
+	if (!g || g.n !== L.length) { g = c.shopAt = new Map(); g.n = L.length; L.forEach((q, n) => { const k = at(q[0]) * 1e5 + at(q[1]), l = g.get(k); l ? l.push(n) : g.set(k, [n]); }); }
+	const out = []; for (let i = at(b.x0 - 3); i <= at(b.x1 + 3); i++) for (let j = at(b.z0 - 3); j <= at(b.z1 + 3); j++) for (const n of g.get(i * 1e5 + j) || []) { const q = L[n]; if (q[0] > b.x0 - 3 && q[0] < b.x1 + 3 && q[1] > b.z0 - 3 && q[1] < b.z1 + 3) out.push(n); }
+	return out.sort((a, b) => a - b).map(n => L[n]);
+}
 export function shopWalls(b) {
 	if (b.from > 1) return null;
-	const left = (chunkIJ(b.c / 100 | 0, b.c % 100)?.real.shops || []).filter(q => q[0] > b.x0 - 3 && q[0] < b.x1 + 3 && q[1] > b.z0 - 3 && q[1] < b.z1 + 3); // the shops that are really here
+	const left = shopsIn(b); // the shops that are really here
 	if (![KIND.shop, KIND.mall, KIND.office, KIND.hotel].includes(b.k) && !([KIND.villa, KIND.house].includes(b.k) && (left.length || b.k === KIND.villa && hash(b.id, 3) < .13))) return null;
 	const out = [], p = b.p, n = p.length;
 	for (let i = 0, j = n - 2, k = 0; i < n; j = i, i += 2, k++) {

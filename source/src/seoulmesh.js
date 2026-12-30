@@ -54,19 +54,23 @@ const HARD = new Set([0, 9, 11, 12]);
 const cuts = (x0, z0) => { const L = []; for (const e of edgesNear(x0 + TILE / 2, z0 + TILE / 2, TILE / 2 + 20)) if (E.f[e] & F.RAISED) for (let i = E.p0[e]; i < E.p0[e + 1] - 1; i++) if (P.d[i] < -.25 || P.d[i + 1] < -.25) L.push(i); return L; };
 // is there no ground here, because a street runs in a cutting below?
 const hole = (L, x, z, g, m = .3) => { for (const i of L) { const e = P.e[i], ax = P.x[i], az = P.z[i], dx = P.x[i + 1] - ax, dz = P.z[i + 1] - az, w = E.hw[e] + E.walk[e] + m, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)); if ((ax + dx * t - x) ** 2 + (az + dz * t - z) ** 2 > w * w) continue; const Y = pointY(i) * (1 - t) + pointY(i + 1) * t; if (Y < g - .3 && !(E.f[e] & F.TUNNEL && g > Y + 5.6)) return true; } return false; };
-export function ground(soft, hard, x0, z0) {
+// ground and streets are laid in small bites (yield), so that a tile never holds up a picture
+export function* ground(soft, hard, x0, z0) {
 	const I = Math.round((x0 - S.x0) / STEP), J = Math.round((z0 - S.z0) / STEP), n = CELLS, L = cuts(x0, z0), cut = new Set();
 	for (const i of L) { const w = E.hw[P.e[i]] + 4, a = Math.min(P.x[i], P.x[i + 1]) - w, b = Math.max(P.x[i], P.x[i + 1]) + w, c = Math.min(P.z[i], P.z[i + 1]) - w, d = Math.max(P.z[i], P.z[i + 1]) + w; for (let j = Math.max(0, Math.floor((c - z0) / STEP)); j <= Math.min(n - 1, Math.floor((d - z0) / STEP)); j++) for (let k = Math.max(0, Math.floor((a - x0) / STEP)); k <= Math.min(n - 1, Math.floor((b - x0) / STEP)); k++) cut.add(j * n + k); }
 	const H = SE.halls.filter(h => Math.abs(h.x - x0 - TILE / 2) < TILE / 2 + h.r && Math.abs(h.z - z0 - TILE / 2) < TILE / 2 + h.r && !h.open), under = (x, z) => H.some(h => { const [u, v] = SE.toHall(h, x, z); return Math.abs(u) < h.w / 2 - 1 && Math.abs(v) < h.d / 2 - 1; });
 	if (H.length) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let c = 0; for (let v = 0; v < 5; v++) for (let u = 0; u < 5; u++) if (under(x0 + (i + u / 4) * STEP, z0 + (j + v / 4) * STEP)) c++; if (c) cut.add(j * n + i); }
+	yield;
 	for (let j = 0; j < n; j++) if (z0 + (j + 1) * STEP > S.z1 + 1) for (let i = 0; i < n; i++) cut.add(j * n + i); // south of the border lies the old town
 	const col = [], kind = [], ids = [new Map(), new Map()], nor = (i, j) => { const gx = (cornerY(i + 1, j) - cornerY(i - 1, j)) / 40, gz = (cornerY(i, j + 1) - cornerY(i, j - 1)) / 40, l = 1 / Math.hypot(gx, 1, gz); return [-gx * l, l, -gz * l]; };
 	for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { let r = 0, g = 0, b = 0, h = 0; const x = x0 + i * STEP, z = z0 + j * STEP, X = q => Math.max(x0 + .5, Math.min(x0 + TILE - .5, x + q)), Z = q => Math.max(z0 + .5, Math.min(z0 + TILE - .5, z + q)); for (const [u, v] of [[-5, -5], [5, -5], [-5, 5], [5, 5]]) { const k = coverAt(X(u), Z(v)), c = TINT[k] || TINT[0]; r += c[0]; g += c[1]; b += c[2]; } const k = .9 + .2 * hash(I + i, J + j); col.push([Math.min(255, r / 4 * k), Math.min(255, g / 4 * k), Math.min(255, b / 4 * k)]); }
+	yield; let slow = 0;
 	for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+		if (i === 0 && j % 5 === 0 || slow > 11) { slow = 0; yield; }
 		let h = 0; for (const [u, v] of [[5, 5], [15, 5], [5, 15], [15, 15]]) if (HARD.has(coverAt(x0 + i * STEP + u, z0 + j * STEP + v))) h++; const b = h > 1 ? 1 : 0, B = b ? hard : soft, s = b ? 4 : 5;
 		const vert = (u, v) => { const k = v * (n + 1) + u, m = ids[b]; let q = m.get(k); if (q === undefined) { const c = col[k]; m.set(k, q = B.v(x0 + u * STEP, cornerY(I + u, J + v), z0 + v * STEP, ...nor(I + u, J + v), (u * STEP - TILE / 2) / s, (v * STEP - TILE / 2) / s, ...c)); } return q; };
 		if (!cut.has(j * n + i)) { const a = vert(i, j), q = vert(i + 1, j), c = vert(i, j + 1), d = vert(i + 1, j + 1); B.t(a, c, q); B.t(q, c, d); continue; }
-		const M = 8, w = STEP / M, c = col[j * (n + 1) + i], N0 = nor(I + i, J + j); for (let v = 0; v < M; v++) for (let u = 0; u < M; u++) { const x = x0 + i * STEP + u * w, z = z0 + j * STEP + v * w; if (z + w / 2 > S.z1 || H.length && under(x + w / 2, z + w / 2) || hole(L, x + w / 2, z + w / 2, terrain(x + w / 2, z + w / 2), 1)) continue; const p = [[x, z], [x + w, z], [x, z + w], [x + w, z + w]].map(([X, Z]) => B.v(X, terrain(X, Z), Z, ...N0, (X - B.ox) / s, (Z - B.oz) / s, ...c)); B.t(p[0], p[2], p[1]); B.t(p[1], p[2], p[3]); }
+		slow++; const M = 8, w = STEP / M, c = col[j * (n + 1) + i], N0 = nor(I + i, J + j); for (let v = 0; v < M; v++) for (let u = 0; u < M; u++) { const x = x0 + i * STEP + u * w, z = z0 + j * STEP + v * w; if (z + w / 2 > S.z1 || H.length && under(x + w / 2, z + w / 2) || hole(L, x + w / 2, z + w / 2, terrain(x + w / 2, z + w / 2), 1)) continue; const p = [[x, z], [x + w, z], [x, z + w], [x + w, z + w]].map(([X, Z]) => B.v(X, terrain(X, Z), Z, ...N0, (X - B.ox) / s, (Z - B.oz) / s, ...c)); B.t(p[0], p[2], p[1]); B.t(p[1], p[2], p[3]); }
 	}
 	// a hem hangs down all round, so that no gap shows towards the coarse ground of the distance
 	for (let k = 0; k < n; k++) for (const [a, b, c, d] of [[k + 1, 0, k, 0], [k, n, k + 1, n], [0, k, 0, k + 1], [n, k + 1, n, k]]) { const xa = x0 + a * STEP, za = z0 + b * STEP, xb = x0 + c * STEP, zb = z0 + d * STEP, ya = cornerY(I + a, J + b), yb = cornerY(I + c, J + d), q = col[b * (n + 1) + a]; if (H.length) { let some = false; for (let i = 0; i <= 8; i++) some ||= under(xa + (xb - xa) * i / 8, za + (zb - za) * i / 8); if (some) { for (let i = 0; i < 8; i++) { const f = (u, v, t) => u + (v - u) * t, A = i / 8, C = (i + 1) / 8, m = (A + C) / 2; if (!under(f(xa, xb, m), f(za, zb, m))) soft.wall(f(xa, xb, C), f(za, zb, C), f(xa, xb, A), f(za, zb, A), f(ya, yb, C) - 9, f(ya, yb, C), f(ya, yb, A) - 9, f(ya, yb, A), 0, 1, 0, 2, 0, 2, q); } continue; } } soft.wall(xb, zb, xa, za, yb - 9, yb, ya - 9, ya, 0, 4, 0, 2, 0, 2, q); }
@@ -113,9 +117,10 @@ function clear(w, o0, o1, i0, u0, i1, u1, mid) {
 	if (!bad) return all; const L = []; for (let i = 0; i < n; i++) if (free[i]) { let j = i; while (j + 1 < n && free[j + 1]) j++; const p = a + (b - a) * i / n, q = a + (b - a) * (j + 1) / n; if (q - p > (mid ? 12 : 1.6)) L.push([i ? p : i0, i ? p : u0, j === n - 1 ? i1 : q, j === n - 1 ? u1 : q]); i = j; } return L;
 }
 // near: also kerbs. B: { road, walk, conc, light, gravel, steel }
-export function streets(B, x0, z0, size, near) {
-	const inside = (x, z) => x >= x0 && x < x0 + size && z >= z0 && z < z0 + size, seen = new Set(), rails = [];
+export function* layStreets(B, x0, z0, size, near) {
+	const inside = (x, z) => x >= x0 && x < x0 + size && z >= z0 && z < z0 + size, seen = new Set(), rails = []; let bite = 0;
 	for (const e of edgesNear(x0 + size / 2, z0 + size / 2, size / 2 + 45)) {
+		if (++bite % 5 === 0) yield;
 		if (E.len[e] < .3) continue; const w = lineOf(e), c = E.c[e]; if (c > 8) continue;
 		if (c === 8) { if (E.f[e] & F.TUNNEL) continue; band(B.gravel, w, -2.4, 2.4, 0, 0, w.len, w.len, .05, [150, 144, 136], 3, inside); for (const o of [-.75, .75]) band(B.steel, w, o - .06, o + .06, 0, 0, w.len, w.len, .16, [150, 128, 110], 3, inside); if (w.up) deck(B, w, inside, rails, near); continue; }
 		band(B.road, w, -w.hw, w.hw, 0, 0, w.len, w.len, .02, roadTint(e), 8, inside);
@@ -124,8 +129,9 @@ export function streets(B, x0, z0, size, near) {
 				for (const f of clear(w, s * (w.hw + wide * .25), s * (w.hw + wide * .8), i0, o0, i1, o1, mid)) band(mid && wide < 1.2 ? B.conc : B.walk, w, s * w.hw, s * (w.hw + wide), f[0], f[1], f[2], f[3], .15, PAVE, 4, inside, !near ? null : (p, q, y0, y1) => { const put = (ax, az, bx, bz, ya, yb) => { if (s < 0) [ax, az, bx, bz, ya, yb] = [bx, bz, ax, az, yb, ya]; const l = Math.hypot(bx - ax, bz - az); B.conc.wall(ax, az, bx, bz, ya - .05, ya + .15, yb - .05, yb + .15, 0, l / 4, 0, .05, 0, .05, KERB); }; if (y0 === y0) put(p[0], p[1], q[0], q[1], y0, y1); else along(p[0], p[1], q[0], q[1], (ax, az, bx, bz) => put(ax, az, bx, bz, terrain(ax, az), terrain(bx, bz))); }); } }
 		for (const q of E.f[e] & F.ISLE ? SE.ISLES.get(e).at : []) island(B, w, SE.ISLES.get(e), q, inside, rails, near);
 		for (const k of [E.a[e], E.b[e]]) if (!seen.has(k) && inside(N.x[k], N.z[k])) { seen.add(k); let r = 0, cl = 9; for (let i = N.first[k]; i < N.first[k + 1]; i++) if (E.c[N.list[i]] < 8) { r = Math.max(r, E.hw[N.list[i]]); cl = Math.min(cl, E.c[N.list[i]]); } const p = []; for (let i = 0; i < 10; i++) p.push(N.x[k] + Math.cos(i * .6283) * r, N.z[k] + Math.sin(i * .6283) * r); if (N.d[k]) B.road.flat(p, terrain(N.x[k], N.z[k]) + N.d[k] + .015, cl === 7 ? ALLEY : ASPH, 8); else drape(B.road, p, .015, cl === 7 ? ALLEY : ASPH, 8); }
-		if (w.up) deck(B, w, inside, rails, near);
+		if (w.up) { yield; deck(B, w, inside, rails, near); yield; }
 	}
+	yield;
 	for (const o of SE.pavedNear(x0, z0, x0 + size, z0 + size)) { const p = o.p, n = p.length; let cx = 0, cz = 0; for (let i = 0; i < n; i += 2) { cx += p[i] * 2 / n; cz += p[i + 1] * 2 / n; } if (!inside(cx, cz)) continue; if (!o.box) { drape(B.road, p, .02, ASPH, 8); continue; } for (let i = 0, j = n - 2; i < n; j = i, i += 2) { const t = [cx, cz, p[j], p[j + 1], p[i], p[i + 1]]; if (Math.abs(area(t)) > .05) drape(B.road, t, .02, ASPH, 8); } } // the middle of the junctions, and what lies under the crossings
 	return rails;
 }

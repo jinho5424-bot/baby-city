@@ -187,7 +187,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 for (const L of Object.values(S.padLayout || {})) if (L.escape && !L.moreBtn) L.moreBtn = L.escape; // ⋯ stands where the player had put 메뉴
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.52.0 「여섯 자루」';
+const GAME_VERSION = 'v4.52.1 「끊김 없는 서울 드라이브」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(account.ready);
@@ -1341,9 +1341,11 @@ function hitZone(n, p) {
 	if (Math.abs(lx) > .19) return 'arm';
 	return 'torso';
 }
+const spareGuns = []; // making a gun takes a moment: a citizen gets one that is ready, or one that somebody has put away
 function npcGun(n) {
 	if (n.gun) { n.gun.visible = true; return; }
-	const gt = n.gunType || 'pistol'; n.gun = AS.registerGun(MD.makeGun(gt), gt); n.model.userData.handR.add(n.gun); n.gun.position.set(0, -.08, .02); n.gun.rotation.set(Math.PI / 2, 0, 0);
+	const gt = n.gunType || 'pistol', put = !n.gunType && !spareGuns.length && npcs.find(q => q !== n && !q.cop && q.gun?.userData.civ && !q.gun.visible && !q.gunType && !(q.hostile > 0)); if (put) { spareGuns.push(put.gun); put.gun = null; }
+	n.gun = !n.gunType && spareGuns.pop() || AS.registerGun(MD.makeGun(gt), gt); n.gun.userData.civ = !n.gunType; n.gun.visible = true; n.model.userData.handR.add(n.gun); n.gun.position.set(0, -.08, .02); n.gun.rotation.set(Math.PI / 2, 0, 0);
 }
 // ordinary citizens are hopeless in a gunfight: wild shots, tiny damage, three bullets, and the recoil can knock them over.
 // gang members and robbers keep the full stats (squad.js).
@@ -5748,6 +5750,7 @@ function startGame() {
 		updateSky(0);
 		await Promise.race([warmShaders(), new Promise(r => setTimeout(r, isMobile ? 12000 : 6000))]).catch(e => console.warn('shader warm-up', e));
 		setTimeout(warmShaders, 20000); // again once the downloaded models are in
+		for (let i = 0; i < 2; i++) spareGuns.push(AS.registerGun(MD.makeGun('pistol'), 'pistol'));
 		if (S.startAt === 'home' && !$('tutOn').checked) wakeHome();
 		$('intro').hidden = true; $('hud').hidden = false;
 		game.started = true; blackbox?.start();
