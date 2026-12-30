@@ -145,6 +145,7 @@ import { createSpeedFx } from './speedfx.js';
 import { createCombo } from './combo.js';
 import { createSpikes } from './spikes.js';
 import { createGestures } from './gestures.js';
+import { createTouchUI } from './touchui.js';
 import { createPurse, ENDLESS, deathLoss } from './purse.js';
 
 const $ = id => document.getElementById(id);
@@ -182,9 +183,10 @@ function save() { if (account.frozen) return; try { localStorage.setItem(SAVE_KE
 load();
 const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen > 돈
 // v2.23.0 took buttons off the top row: a saved layout keeps what was moved elsewhere, the rest of the row closes up again
+for (const L of Object.values(S.padLayout || {})) if (L.escape && !L.moreBtn) L.moreBtn = L.escape; // ⋯ stands where the player had put 메뉴
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.50.0 「응애(BaBy) 머니건」';
+const GAME_VERSION = 'v4.51.0 「조용한 화면」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(account.ready);
@@ -1776,7 +1778,7 @@ const suitList = () => [SUIT_BUY, S.admin && SUIT_ADM, superDev() && SUIT_ID].fi
 function suitBuy(k) { const T = SUIT_T[k]; if (k !== SUIT_BUY || S.suitStatic) return false; if (S.cash < T.price) { toast(`돈이 모자라요 · ${fmt(T.price - S.cash)} 더 필요해요`); return false; } S.cash -= T.price; S.suitStatic = true; S.suitPick = k; save(); toast(`⚡ ${T.name}을 샀어요 · ${isTouch ? '오른쪽 위 ⚡ 변신 버튼' : 'U 키'}으로 입어요`.replace('키으로', '키로')); return true; }
 function suitApp() {
 	const L = suitList(), T = L.find(q => q.on), sc = phonePage(T ? `⚡ ${T.name} (베타)` : '⚡ 비행 슈트 (베타)', `에너지는 비행과 번개에, ${GRAIN}는 방패·드론·칼날·수리에 써요. 둘 다 저절로 차요.`);
-	for (const q of L) phoneBtn(sc, q.have ? `${q.name} ${q.on ? '벗기' : '입기'}` : `${q.name} 사기 · ${fmt(q.price)}`, q.have ? (isTouch ? '오른쪽 위 ⚡ 변신 버튼으로도 입고 벗어요' : 'U 키로도 입고 벗어요') : q.note, null, q.have || S.cash >= q.price, () => { if (q.have) { astra.toggle(q.id); closePhone(); } else if (suitBuy(q.id)) suitApp(); });
+	for (const q of L) phoneBtn(sc, q.have ? `${q.name} ${q.on ? '벗기' : '입기'}` : `${q.name} 사기 · ${fmt(q.price)}`, q.have ? (isTouch ? '점 세 개 버튼 안의 변신으로도 입고 벗어요' : 'U 키로도 입고 벗어요') : q.note, null, q.have || S.cash >= q.price, () => { if (q.have) { astra.toggle(q.id); closePhone(); } else if (suitBuy(q.id)) suitApp(); });
 	if (!L.some(q => q.have)) return; const top = T || L.find(q => q.have), off = top.off;
 	if (superDev() && !top.lite) { const sw = (k, t, n, f) => phoneBtn(sc, `${t}: ${S[k] !== false ? '켜짐' : '꺼짐'}`, n, null, true, () => { S[k] = S[k] === false; f?.(); suitApp(); }); sw('aide', astra.aide.name, '슈트를 벗어도 옆에서 알려 주는 인공지능 비서예요', () => astra.aide.hush()); if (S.aide !== false) { sw('aideVoice', '음성', '끄면 자막만 나와요', () => astra.aide.hush()); sw('aideAim', '자동 조준', '위험한 적을 스스로 골라 겨눠요'); sw('aideSlow', '자동 시간 감속', '위험한 순간에 시간을 늦춰요'); sw('aideDodge', '자동 회피', '총알과 달려드는 차를 대신 피해요'); } }
 	const row = (k, t, n) => { const b = phoneBtn(sc, t, n, null, true, () => { }); b.querySelector('em').textContent = k; b.style.pointerEvents = 'none'; }; if (!isTouch) { row('SPACE', '날기 · 상승', '땅에서 누르면 떠올라요'); row('C', '하강 · 착륙', ''); row('SHIFT', '가속', '누르고 있으면 계속 빨라져요'); row('S', '급정지', ''); }
@@ -2041,7 +2043,7 @@ function updatePlayerFoot(dt) {
 	const stickOn = (isTouch || touchState.stickId === 'pad') && touchState.stickId !== null;
 	const fwdIn = stickOn ? -touchState.my : (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0), strafe = stickOn ? touchState.mx : (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
 	const stickMag = stickOn ? Math.min(1, Math.hypot(touchState.mx, touchState.my)) : 1;
-	let running = stickOn ? (S.runMode === 'auto' && touchState.stickId !== 'pad' ? stickMag > .92 : keys.has('shift')) : keys.has('shift') && fwdIn >= 0;
+	let running = stickOn ? (runByStick() && touchState.stickId !== 'pad' ? stickMag > .92 : keys.has('shift')) : keys.has('shift') && fwdIn >= 0;
 	const fy = p.camYaw;
 	const f = new V3(Math.sin(fy), 0, Math.cos(fy)), r = new V3(-Math.cos(fy), 0, Math.sin(fy));
 	const wish = f.multiplyScalar(fwdIn).add(r.multiplyScalar(strafe));
@@ -2362,7 +2364,7 @@ function updatePlayerCar(dt) {
 		if (Math.abs(c.vf) > 1.5 && tgt === 'P') toast('완전히 멈춘 뒤 바꾸세요');
 		else { c.gear = tgt; sfxTone(200, .05, 'square', .04); }
 	}
-	if (gas && (c.gear === 'P' || c.gear === 'N') && !c.gearHint) { c.gearHint = 3; toast(`지금 기어 ${c.gear} · ${isTouch ? 'D 버튼' : 'E 키'}을 눌러 주행`); }
+	if (gas && (c.gear === 'P' || c.gear === 'N') && !c.gearHint) { c.gearHint = 3; toast(`지금 기어 ${c.gear} · ${isTouch ? '기어 버튼' : 'E 키'}을 눌러 주행`); }
 	c.gearHint = Math.max(0, (c.gearHint || 0) - dt);
 	c.throttle = gas; c.brakeIn = brk;
 	if (c.V.light) { // no gears: the brake, and once you stand, pushing it backwards with your feet
@@ -3369,12 +3371,18 @@ function interactions(dt) {
 	if (game.modePrompt) prompt = game.modePrompt;
 	showPrompt(prompt);
 }
+// the word on the button for what the hint offers: its verb (앉기, 종 치기, 타기), else just 이용하기
+function actWord(prompt) {
+	const m = /<kbd>F<\/kbd>\s*([^·<(]+)/.exec(prompt || ''); if (!m) return '탑승'; const t = m[1].replace(/\$[\d,.]+|[^가-힣 ]/g, ' ').trim(), w = t.split(/\s+/), v = w.at(-1); if (/탑승|운전|탈취/.test(t)) return '탑승';
+	return !/.기$/.test(v) || /권총|비행기$|무기$/.test(v) ? '이용하기' : w.length > 1 && (w.at(-2) + v).length < 6 && !/타기$/.test(v) ? `${w.at(-2)} ${v}` : v;
+}
 function showPrompt(prompt) {
+	showPrompt.asked = !!prompt && /<kbd>F<\/kbd>/.test(prompt);
 	const el = $('prompt');
 	if (prompt) { STILL.html(el, hint(prompt)); el.hidden = isTouch && !mouse.pad && !!game.fair; } else el.hidden = true; // at the fair the button alone says it, the middle of a phone's screen is for aiming
 	// phones: an R-action in the prompt (정비소, 수리 ...) gets its own big on-screen button, also while driving
 	const fb = showPrompt.f ||= document.querySelector('#pad [data-key="f"]'), fl = /<kbd>F<\/kbd>[^·]*(들어가기|나가기|올라가기|내려가기|체포|일으키기|내리기|그만하기|그만두기|스카이다이빙|범퍼카|사격장|농구|망치|잠입|금고 뚫기|밭 갈기|씨 뿌리기|물 주기|잡초 뽑기|수확하기|밭 열기|농장 가게)/.exec(prompt || '');
-	const ft = !fl ? '탑승' : { 들어가기: '입장', 나가기: '나가기', 올라가기: '올라가기', 내려가기: '내려가기', 체포: '체포', 일으키기: '일으키기', 내리기: '내리기', 그만하기: '그만', 그만두기: '그만', '금고 뚫기': '뚫기', 스카이다이빙: '뛰어내리기', '밭 갈기': '밭 갈기', '씨 뿌리기': '씨 뿌리기', '물 주기': '물 주기', '잡초 뽑기': '잡초 뽑기', 수확하기: '수확', '밭 열기': '밭 열기', '농장 가게': '가게' }[fl[1]] || '시작'; const fw = !fl && player.car ? bailSpeed(player.car) ? '뛰어내리기' : '내리기' : ft; if (fb && fb.textContent !== fw) fb.textContent = fw;
+	const m0 = showPrompt.asked, ft = !fl ? actWord(prompt) : { 들어가기: '입장', 나가기: '나가기', 올라가기: '올라가기', 내려가기: '내려가기', 체포: '체포', 일으키기: '일으키기', 내리기: '내리기', 그만하기: '그만', 그만두기: '그만', '금고 뚫기': '뚫기', 스카이다이빙: '뛰어내리기', '밭 갈기': '밭 갈기', '씨 뿌리기': '씨 뿌리기', '물 주기': '물 주기', '잡초 뽑기': '잡초 뽑기', 수확하기: '수확', '밭 열기': '밭 열기', '농장 가게': '가게' }[fl[1]] || '시작'; const fw = !m0 && game.ride ? '내리기' : !fl && player.car ? bailSpeed(player.car) ? '뛰어내리기' : '내리기' : ft; if (fb && fb.textContent !== fw) fb.textContent = fw;
 	const ab = $('actBtn');
 	if (ab) {
 		const m = prompt && prompt.match(/<kbd>R<\/kbd>\s*([^·<]+)/);
@@ -4104,7 +4112,7 @@ function updateHUD(dt) {
 // ================================================================ pause menu & settings
 function openPause() {
 	uiOpen = 'pause'; $('pause').hidden = false; fillHomes(); document.exitPointerLock?.();
-	showTimeRows(); $('ridersSel').value = S.riders || 'normal'; $('qPause').value = S.quality; $('realPause').value = S.real || 'auto'; $('viewSel').value = S.view; $('sens').value = S.sens; $('fov').value = S.fov; $('volSfx').value = S.volSfx ?? 1; $('volMusic').value = S.volMusic ?? 1; $('flyInv').value = S.flyInvert ? 'on' : 'off'; $('runMode').value = S.runMode || 'button'; $('wheelSens').value = S.wheelSens || 2.4; $('wheelSensV').textContent = (S.wheelSens || 2.4).toFixed(1); $('orientSel').value = S.orient || 'landscape'; $('autoResSel').value = S.autoRes === false ? 'off' : 'on';
+	showTimeRows(); $('ridersSel').value = S.riders || 'normal'; $('qPause').value = S.quality; $('realPause').value = S.real || 'auto'; $('viewSel').value = S.view; $('sens').value = S.sens; $('fov').value = S.fov; $('volSfx').value = S.volSfx ?? 1; $('volMusic').value = S.volMusic ?? 1; $('flyInv').value = S.flyInvert ? 'on' : 'off'; $('runMode').value = S.runMode || 'auto'; $('wheelSens').value = S.wheelSens || 2.4; $('wheelSensV').textContent = (S.wheelSens || 2.4).toFixed(1); $('orientSel').value = S.orient || 'landscape'; $('autoResSel').value = S.autoRes === false ? 'off' : 'on';
 	$('fpsSel').value = S.showFps ? 'on' : 'off';
 	$('uRTSel').value = S.uRT === false ? 'off' : 'on'; $('uShaftSel').value = S.uShaft === false ? 'off' : 'on'; $('uLensSel').value = S.uLens === false ? 'off' : 'on'; $('uGISel').value = S.uGI === false ? 'off' : 'on'; showUltraRows();
 	updateAdminBadge();
@@ -4564,7 +4572,7 @@ $('filmSel').onchange = e => { S.film = e.target.value; save(); }; $('filmSel').
 $('driveSel').onchange = e => { S.driveFeel = e.target.value; save(); };
 $('driveSel').value = S.driveFeel === 'easy' ? 'easy' : 'real';
 $('steerSel').onchange = e => { S.steerMode = e.target.value; applySteerMode(); if (tut.on) stepText(); save(); };
-$('runMode').onchange = e => { S.runMode = e.target.value; $('runBtn').hidden = S.runMode === 'auto'; save(); };
+$('runMode').onchange = e => { S.runMode = e.target.value; save(); };
 $('saveNow').onclick = () => { save(); toast('저장했습니다'); };
 $('respawn').onclick = () => { closePause(); if (player && !player.dead) die('재설정', wakeText()); };
 $('tutRestart').onclick = () => { startTutorial(); closePause(); };
@@ -5443,6 +5451,8 @@ const forcedInput = /[?&]touch=[01]/.test(location.search); // ?touch=1 / ?touch
 const isMobile = /[?&]touch=1/.test(location.search) || (!forcedInput && 'ontouchstart' in window && matchMedia('(pointer: coarse)').matches);
 // on-screen controls in use: follows the last input, so touchscreen laptops (Chromebooks) can switch at any time
 let isTouch = isMobile;
+// running: the stick pushed all the way, unless the player asked for a button. In the suit 가속 is a button of its own, unless they asked for the stick
+const runByStick = () => S.runMode === 'auto' || !S.runMode && !astra?.active();
 const touchState = { stickId: null, lookId: null, sx: 0, sy: 0, lx: 0, ly: 0, mx: 0, my: 0 };
 // on-screen steering wheel: turned with one finger around its centre, up to ±540°, springs back to centre
 const wheel = { id: null, ang: 0, last: 0, cx: 0, cy: 0, shown: null };
@@ -5455,16 +5465,16 @@ function wheelUpdate(dt) {
 const TOUCH_TEXT = {
 	look: '화면 오른쪽을 손가락으로 드래그해 주변을 둘러보세요.',
 	walk: '왼쪽 아래 조이스틱으로 걸어 보세요.',
-	run: '달리기 버튼을 켜고 움직이면 달립니다.',
+	get run() { return runByStick() ? '조이스틱을 끝까지 밀면 달립니다.' : '달리기 버튼을 켜고 움직이면 달립니다.'; },
 	jump: '점프 버튼을 눌러 보세요.',
-	view: '시점 버튼을 두 번 눌러 1인칭과 3인칭을 바꿔 보세요.',
+	view: '지도 옆의 점 세 개(더 보기) 버튼을 열고 시점을 눌러 보세요. 두 번 하면 1인칭과 3인칭을 오가요.',
 	car: '파란 표시가 있는 연습용 해치백까지 걸어가 탑승 버튼을 누르세요.',
 	get drive() { return (S.steerMode === 'arrows' ? '◀ ▶ 버튼으로' : '왼쪽 핸들을 돌려') + ' 방향을 바꾸고, 엑셀·브레이크 페달로 달리고 멈춥니다. 조향 방식은 메뉴에서 바꿀 수 있습니다. 파란 표시가 있는 사격장 앞까지 운전하세요.'; },
 	exit: '멈춘 뒤 탑승 버튼으로 내리세요.',
 	buy: 'HARBOR RANGE 입구(파란 표시)에서 탑승 버튼(상호작용)을 눌러 피스톨을 받으세요. 튜토리얼 중엔 무료입니다.',
-	shoot: '사격선(파란 표시)으로 가서 무기 버튼으로 피스톨을 꺼내고, 조준 버튼을 켠 뒤 사격 버튼으로 표적을 3번 맞히세요.',
+	shoot: '사격선(파란 표시)으로 가서 권총 그림 버튼으로 피스톨을 꺼내고, 동그란 조준 버튼을 켠 뒤 총알 버튼으로 표적을 3번 맞히세요.',
 	photo: '폰을 열고 도구에서 카메라를 누르면 게임이 멈추고 버튼이 모두 사라집니다. 화면을 한 번 탭하면 버튼이 나와요. 조이스틱과 상승·하강 버튼으로 드론처럼 날고, 화면을 끌어 구도를 잡은 뒤 사진이나 녹화를 누르세요. 다 보면 종료를 누르세요.',
-	end: '왼쪽 위 지도를 누르면 큰 지도가 열리고, 메뉴 버튼은 그래픽 설정입니다. 시장의 초록 표시에서 배달 일을 받아 돈을 벌어 보세요.',
+	end: '왼쪽 위 지도를 누르면 큰 지도가 열리고, 점 세 개 버튼 안의 메뉴에 그래픽 설정이 있습니다. 시장의 초록 표시에서 배달 일을 받아 돈을 벌어 보세요.',
 };
 const PAD_TEXT = { // the lessons for a gamepad: text, then the buttons (gamepad.js)
 	look: ['오른쪽 스틱을 움직여 주변을 둘러보세요.', 'RS'], walk: ['왼쪽 스틱으로 걸어 보세요.', 'LS'], run: ['걸으면서 왼쪽 스틱을 꾹 누르면 달려요. 멈추면 저절로 꺼져요.', 'L3'], jump: ['점프해 보세요. 낮은 상자나 벤치 위로 올라갈 수도 있어요.', 'A'],
@@ -5530,7 +5540,6 @@ function setupTouch() {
 	};
 	const findT = (e, id) => { for (const t of e.changedTouches) if (t.identifier === id) return t; return null; };
 	const runBtn = $('runBtn');
-	runBtn.hidden = S.runMode === 'auto';
 	runBtn.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); run = !run; runBtn.classList.toggle('lit', run); navigator.vibrate?.(8); setMove(touchState.mx, touchState.my); }, { passive: false });
 	stick.addEventListener('touchstart', e => {
 		e.preventDefault(); audioInit();
@@ -5588,7 +5597,7 @@ function setupTouch() {
 		if (wheel.id !== null) return;
 		const t = e.changedTouches[0], r = wheelEl.getBoundingClientRect(); wheel.id = t.identifier;
 		wheel.cx = r.left + r.width / 2; wheel.cy = r.top + r.height / 2; wheel.last = Math.atan2(t.clientY - wheel.cy, t.clientX - wheel.cx);
-		wheelEl.classList.add('held'); navigator.vibrate?.(6);
+		wheelEl.classList.add('held'); navigator.vibrate?.(6); wheel.hub = Math.hypot(t.clientX - wheel.cx, t.clientY - wheel.cy) < r.width * .19 ? { x: t.clientX, y: t.clientY, t: performance.now() } : null;
 	}, { passive: false });
 	addEventListener('touchmove', e => {
 		if (wheel.id === null) return; const t = findT(e, wheel.id); if (!t) return;
@@ -5597,7 +5606,7 @@ function setupTouch() {
 		if (Math.hypot(dx, dy) < 14) return; // too close to the hub to read an angle
 		wheel.ang = clamp(wheel.ang + d * 180 / Math.PI, -WHEEL_MAX, WHEEL_MAX);
 	}, { passive: false });
-	const wheelEnd = e => { if (wheel.id !== null && findT(e, wheel.id)) { wheel.id = null; wheelEl?.classList.remove('held'); } };
+	const wheelEnd = e => { const t = wheel.id !== null && findT(e, wheel.id); if (t) { const h = wheel.hub; if (h && e.type === 'touchend' && performance.now() - h.t < 350 && Math.hypot(t.clientX - h.x, t.clientY - h.y) < 12) pressed.add('h'); wheel.id = null; wheelEl?.classList.remove('held'); } }; // the middle of the wheel is the horn
 	addEventListener('touchend', wheelEnd); addEventListener('touchcancel', wheelEnd);
 	// tap the tutorial card to fold/unfold it
 	$('tut').addEventListener('touchstart', e => { if (e.target.closest('button')) return; $('tut').classList.toggle('mini'); });
@@ -5614,7 +5623,18 @@ const padEditor = createPadEditor({
 	onScale: s => { const px = mm.clientWidth * s * Math.min(devicePixelRatio || 1, isMobile ? 2 : 3), n = px > 660 ? 800 : px > 440 ? 600 : 400; if (mm.width !== n) { mm.width = mm.height = n; if (game.started && player) drawMinimap(); } },
 	onClose: saved => { uiOpen = null; updateTouchUI(); lockPointer(); toast(saved ? '화면 배치를 저장했습니다' : '화면 배치를 바꾸지 않았습니다'); },
 });
-const openLayout = at => { keys.clear(); uiOpen = 'padedit'; document.exitPointerLock?.(); padEditor.open(at); };
+const touchUI = createTouchUI({ $, vibrate: () => navigator.vibrate?.(8), at: id => padEditor.at(id), gear: k => { pressed.add(k); } });
+// what the buttons need to know to be there or not (touchui.js)
+function padState() {
+	const p = player, car = !game.drone && p?.car || null, u = game.ride, D = u && CRAFT[u.type], suited = astra.active(); if (!p) return;
+	const w = weapon(), am = S.ammo[p.weapon], melee = isMelee(w), inFight = !!game.fight || !!game.drone; let owned = 0; for (const o of S.weapons) if (o) owned++;
+	$('runBtn').hidden = runByStick();
+	touchUI.update({
+		car, ride: u ? D.kind : '', air: !!u?.air, suited, fight: inFight, melee: !u && (melee || inFight), cash: !!w.cash && !u && !inFight && !suited, gun: !melee && !inFight && !suited && !(car && w.beam), mag: am?.mag, res: am?.res, cap: w.cap, reloading: p.reload > 0, owned,
+		ult: suited && astra.cd('ult') <= 0, threat: !!u && craft.threat, armed: !!D && (!!D.gun || D.weapon === 'bomb'), asked: !!showPrompt.asked, stuck: !!game.drone, key: `${!!car}${u?.type}${suited}${!!uiOpen}`,
+	});
+}
+const openLayout = at => { touchUI.close(); keys.clear(); uiOpen = 'padedit'; document.exitPointerLock?.(); padEditor.open(at); };
 $('padEditBtn').onclick = () => { $('pause').hidden = true; openLayout(); };
 // the player's own keys (menu > 키 배치)
 keymap.init({
@@ -5640,7 +5660,7 @@ let skBtns = null, suitMore = false;
 function suitButton() {
 	const b = $('suitBtn'), mine = [SUIT_BUY, SUIT_ADM, SUIT_ID].some(k => astra.has(k)), on = mine && isSuitOn();
 	b.classList.toggle('none', !mine); b.hidden = !mine || !player || player.dead || !!player.car || !!game.ride || !!game.fight; b.classList.toggle('lit', on);
-	const t = on ? '⚡ 해제' : '⚡ 변신'; if (b.textContent !== t) b.textContent = t;
+	const t = on ? '벗기' : '변신'; if (b.textContent !== t) b.textContent = t;
 }
 const isSuitOn = () => [SUIT_BUY, SUIT_ADM, SUIT_ID].includes(S.devSuit) && astra.has(S.devSuit);
 function suitPad(pad) {
@@ -5662,7 +5682,7 @@ function updateTouchUI() {
 	if (rk && pad.dataset.rk !== game.ride.type) {
 		const ty = pad.dataset.rk = game.ride.type;
 		$('flyUp').hidden = $('flyDn').hidden = rk === 'plane'; // a plane is steered with the stick alone
-		$('flyFlare').hidden = !CRAFT[ty].plate; $('flySight').hidden = CRAFT[ty].weapon !== 'bomb'; $('flyCarpet').hidden = CRAFT[ty].weapon !== 'bomb' && !CRAFT[ty].nuke; $('flyCarpet').textContent = CRAFT[ty].nuke ? '☢ 핵폭탄' : '융단폭격'; $('flyFire').hidden = CRAFT[ty].weapon !== 'jet'; $('flyFire').textContent = rk === 'heli' ? '🚀 로켓' : '🚀 미사일';
+		$('flyFlare').hidden = !CRAFT[ty].plate; $('flySight').hidden = CRAFT[ty].weapon !== 'bomb'; $('flyCarpet').hidden = CRAFT[ty].weapon !== 'bomb' && !CRAFT[ty].nuke; $('flyCarpet').textContent = CRAFT[ty].nuke ? '핵폭탄' : '융단폭격'; $('flyFire').hidden = CRAFT[ty].weapon !== 'jet'; $('flyFire').textContent = rk === 'heli' ? '로켓' : '미사일';
 	}
 	if (flying) $('nosBtn').hidden = false; else if (!player?.car) $('nosBtn').hidden = true;
 	const fireTxt = astra.active() ? astra.label('shot') : rk && CRAFT[game.ride.type].weapon === 'bomb' ? '폭탄' : { hoop: '던지기', tower: '내리치기' }[game.fair?.id] || '사격'; if ($('fireBtn').textContent !== fireTxt) $('fireBtn').textContent = fireTxt;
@@ -5674,7 +5694,7 @@ function updateTouchUI() {
 	suitPad(pad); suitButton(); $('detBtn').hidden = !bombs.armed; { const t = astra.active() ? '상승' : S.admin && S.devJet ? '점프·비행' : '점프'; if ($('jetBtn').textContent !== t) $('jetBtn').textContent = t; }
 	{ const d = !!player?.car?.V.dev, y = !!player?.car?.V.sky, fl = y && skyCar.flies(), k = d ? 'dev' : y ? fl ? 'sky' : 'hop' : ''; for (const [id, on, t] of [['skyFlyBtn', fl, '날기'], ['skyStickBtn', y && skyCar.sticks(), '벽 붙기']]) { const b = $(id); b.hidden = !y || !!rk; if (b.dataset.on !== (on ? '1' : '0')) { b.dataset.on = on ? '1' : '0'; b.innerHTML = `${t}<br>${on ? '켬' : '끔'}`; } } if ($('hornBtn').dataset.dev !== k) { $('hornBtn').dataset.dev = k; $('hornBtn').textContent = d ? '충격파' : '경적'; $('handBtn').innerHTML = k === 'hop' ? '점프' : k ? '비행' : '핸드<br>브레이크'; $('sideBtn').innerHTML = fl ? '하강' : '사이드<br>브레이크'; $('sideBtn').hidden = !k; } }
 	pad.hidden = !!uiOpen || photo.active || !game.started || !!mouse.pad;
-	padEditor.update();
+	padState(); padEditor.update();
 	if (player && !game.fight && isMelee(weapon()) && mouse.right && !game.ride && !astra.active()) { mouse.right = false; unAim(); }
 }
 // ================================================================ start
@@ -5796,7 +5816,7 @@ astra = createAstrape(Object.create(boomCtx, Object.getOwnPropertyDescriptors({
 	provoke: () => { if (noFight()) noWay(); else if (game.time - (game.suitNo ?? -9) > 2.5) { game.suitNo = game.time; toast('여기서는 슈트 무기를 쓸 수 없어요'); } },
 	groundY: (x, z) => x > 5000 && game.inside ? 0 : groundY(x, z), breakAt: (p, r) => { if (!game.inside) boomCtx.breakAt(p, r); },
 	free: () => !veh() && !game.ride && (!game.inside || /^(home|bldg)$/.test(game.inside.kind)) && !game.fight && !game.seat && !game.fair && !game.hiding && !game.fishing && !game.farming && !game.drone && !craft?.eject.on && !boarding.busy && !modes.live && !SP.inSpace(player.pos.x) && !(player.fall > 0),
-	move: () => { const st = (isTouch || touchState.stickId === 'pad') && touchState.stickId !== null; return { f: st ? -touchState.my : (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0), s: st ? touchState.mx : (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0), run: keys.has('shift') || st && S.runMode === 'auto' && touchState.stickId !== 'pad' && Math.hypot(touchState.mx, touchState.my) > .92 }; },
+	move: () => { const st = (isTouch || touchState.stickId === 'pad') && touchState.stickId !== null; return { f: st ? -touchState.my : (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0), s: st ? touchState.mx : (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0), run: keys.has('shift') || st && runByStick() && touchState.stickId !== 'pad' && Math.hypot(touchState.mx, touchState.my) > .92 }; },
 	floorAt: (x, z, y) => Math.max(SW.offshore(x, z, y) >= -6 ? Math.max(seaFloor(x, z, y), SW.WATER_Y) : seaFloor(x, z, y), carFloor(x, z, y)), roof: collideRoof, prepare: p => HS.prepare(p.pos.x, p.pos.z, 130),
 	impact: (h, d, dmg) => impact(h, d, dmg, true), hitFx: k => fxi.feedback.hit(k), scare: (p, r) => scare(p, r, 'blast'), noise: (v, type, f, dur, q) => audio.ctx && sfxNoise(v, type, f, q, dur), thunder: () => snd.thunder(), rain: () => rainNow() ? 1 : 0, night: () => night.value, attack: fired => { if (fired) guard.drop(); },
 })));

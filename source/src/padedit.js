@@ -15,7 +15,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export function createPadEditor({ $, getLayout, setLayout, rot, suit, touch, admin, onScale, onClose }) {
 	const pad = $('pad'), ed = $('padEd'), bar = $('padBar');
-	const items = [...pad.querySelectorAll('#stick,#steer,#gears,button')].filter(el => el.id === 'gears' || !el.closest('#gears'))
+	const items = [...pad.querySelectorAll('#stick,#steer,#gears,button')].filter(el => el.id === 'gears' || !el.closest('#gears,#tray')) // what is in ⋯ has no place of its own
 		.map(el => ({ el, id: el.id || (el.dataset.key === ' ' ? 'space' : el.dataset.key) }));
 	const hud = HUD.map(([q, id, max, only, text]) => ({ el: document.querySelector(q), id, max, only, text, hud: true, s: 1 })), screen = $('hud');
 	let draft = null, editMode = 'foot', sel = null, drag = null, sig = '';
@@ -98,7 +98,7 @@ export function createPadEditor({ $, getLayout, setLayout, rot, suit, touch, adm
 	function update() {
 		if (pad.hidden) return;
 		let s = slot() + W0 + 'x' + H0 + pad.className + document.body.className;
-		for (const it of items) s += it.el.hidden ? 1 : 0;
+		for (const it of items) s += it.el.hidden || it.el.isOff ? 1 : 0;
 		if (s === sig) return;
 		sig = s; apply();
 	}
@@ -192,5 +192,5 @@ export function createPadEditor({ $, getLayout, setLayout, rot, suit, touch, adm
 		else if (Math.abs(v - 1) < .03) delete L[hudSlot()][id];
 		setLayout(L); it.el.hidden = off; applyHud(); return p[4];
 	}
-	return { open, close, update, hudSize };
+	return { open, close, update, hudSize, at: id => items.find(i => i.id === id) };
 }
