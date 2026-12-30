@@ -44,7 +44,7 @@ export function createAI(c) {
 	const mind = n => n.mind ||= { t: rand() * .5, act: 'walk', actT: 0, off: (rand() - .5) * .5, brave: rand(), tx: 0, tz: 0 };
 	const setAct = (n, act, sec) => { const m = mind(n); m.act = act; m.actT = sec; };
 	const isGang = n => !!(n.gang || n.coopGang || n.robber);
-	function relax(n) { n.crouch = 0; n.handsUp = 0; n.cower = 0; n.phone = 0; n.aim = 0; n.talk = 0; n.yield = 0; }
+	function relax(n) { n.crouch = 0; n.handsUp = 0; n.cower = 0; n.phone = 0; n.aim = 0; n.talk = 0; n.yield = 0; n.mad = n.glad = n.lean = 0; }
 	function reset(n) { relax(n); n.mind = null; n.squad = null; n.hw = null; n.hpSeen = undefined; }
 
 	// ---------------------------------------------------------------- voices (sound.js plays them): never a choir
@@ -54,7 +54,7 @@ export function createAI(c) {
 		if (talk >= 2 && !force) return;
 		const p = c.player(); if (!p || (n.pos.x - p.pos.x) ** 2 + (n.pos.z - p.pos.z) ** 2 > 1600) return;
 		n.sayT = game.time + 2.5 + rand() * 2.5; talk++; if (kind === 'swear' && n.mind && !n.gest && !(n.aim > 0) && !n.gun?.visible && calm(n) && rand() < .3) n.gest = { id: 'fuck', at: game.time + .1 }; if (n.gest && game.time - n.gest.at > 5) n.gest = null;
-		try { const w = c.voice.fn(n, kind); if (n.model) n.model.userData.talkT = performance.now() / 1000 + (typeof w === 'string' && w ? .5 + w.length * .11 : 1.3); /* a driver is heard, not seen */ } catch (e) { console.warn('voice', e); }
+		try { const w = c.voice.fn(n, kind); if (n.model) n.model.userData.talkT = performance.now() / 1000 + (typeof w === 'string' && w ? .5 + w.length * .11 : 1.3); /* a driver is heard, not seen */ return w; } catch (e) { console.warn('voice', e); }
 	}
 	const groan = (n, last) => say(n, last ? 'death' : 'hurt', true); // somebody dying slowly: moans, then the last breath
 	// anything that cost health since the last look: bullets, fists, cars, blasts
@@ -299,7 +299,7 @@ export function createAI(c) {
 	const hasBrolly = n => ((n.avSeed ?? n.id ?? 7) * 7919 % 100) < 58; // more than half the town carries an umbrella
 	// rain: the umbrellas go up; without one, some hurry and some wait under the eaves on the building side of the pavement
 	function weather(n, m) {
-		const r = rainNow(), calm = m.act === 'walk' || m.act === 'chat' || m.act === 'shelter';
+		const r = rainNow(), calm = m.act === 'walk' || m.act === 'chat' || m.act === 'shelter' || m.act === 'grab' && n.brolly;
 		n.brolly = r > .12 && hasBrolly(n) && calm && !n.flee && !n.cop && !n.armed ? 1 : 0;
 		if (r <= .12 || n.brolly || !calm || n.flee > 0) return;
 		if (m.act === 'walk' && !(m.dry > game.time)) {
@@ -421,7 +421,7 @@ export function createAI(c) {
 				m.dodgeT = game.time + 1.6;
 				if (rand() > (v > 26 ? .4 : .75)) return; // froze
 				const s = side >= 0 ? 1 : -1; m.dodge = { x: -uz * s, z: ux * s, t: .5 }; m.tx = k.pos.x; m.tz = k.pos.z;
-				if (rand() < .6) say(n, 'swear');
+				if (rand() < .6) say(n, 'swear'); if (k === c.player().car) c.provoked?.(n, 1.4, 'car');
 			});
 		}
 	}
@@ -436,6 +436,7 @@ export function createAI(c) {
 		if (isGang(n)) { if (n.armed && !n.armHurt && back) n.hostile = Math.max(n.hostile || 0, 14); }
 		else if (!n.cop) { relax(n); m.film = false; setAct(n, 'watch', 2.6); }
 		say(n, 'swear', true); if (back && !n.aim) n.gest = { id: 'fuck', at: game.time + .25 };
+		if (!isGang(n)) c.provoked?.(n, 2, 'finger'); // talk.js: he can be calmed down
 	}
 	const A = { c, grab, calm, insulted, near, sees, say, setAct, go, step, face, relax, reset, rejoin, target, mind, noise, feel, feelMob, live, stride, frame, isGang, clamp, wrapA, rand, solidsNear, groan, lastNoise: () => lastNoise };
 	const squad = A.squad = createSquad(A), traffic = A.traffic = createTraffic(A);

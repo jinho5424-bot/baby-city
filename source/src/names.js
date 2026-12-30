@@ -15,7 +15,7 @@ export function nameTag(text, color = '#fff') { // a tag inside the 3D picture (
 	return s;
 }
 
-// each frame: show(key, { text, color, x, y, z, range }) for every player to name, then place() once the camera has moved
+// each frame: show(key, { text, color, x, y, z, range, cls: a class of its own, ax: how far to the left of the point it begins, in % }) for every player to name, then place() once the camera has moved
 export function createNames(layer, canvas, camera, rayWalls) {
 	const tags = new Map(), v = new THREE.Vector3(), d = new THREE.Vector3();
 	return {
@@ -24,6 +24,7 @@ export function createNames(layer, canvas, camera, rayWalls) {
 			let t = tags.get(key);
 			if (!t) { t = { el: document.createElement('div'), clear: false, look: 0 }; t.el.className = 'off'; layer.append(t.el); tags.set(key, t); }
 			if (t.text !== q.text) t.el.textContent = t.text = q.text;
+			if (t.cls !== q.cls) { t.cls = q.cls; t.el.className = (q.cls || '') + (t.shown ? '' : ' off'); }
 			if (t.color !== q.color) t.el.style.color = t.color = q.color;
 			t.q = q; t.live = true;
 		},
@@ -41,7 +42,7 @@ export function createNames(layer, canvas, camera, rayWalls) {
 				}
 				v.project(camera); show &&= t.clear && v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
 				if (show !== t.shown) { t.shown = show; t.el.classList.toggle('off', !show); }
-				if (show) t.el.style.transform = `translate(${((v.x + 1) / 2 * W).toFixed(1)}px,${((1 - v.y) / 2 * H).toFixed(1)}px) translate(-50%,-100%) scale(${Math.max(.8, Math.min(1.1, 1.14 - dist / 300)).toFixed(2)})`;
+				if (show) t.el.style.transform = `translate(${((v.x + 1) / 2 * W).toFixed(1)}px,${((1 - v.y) / 2 * H).toFixed(1)}px) translate(${t.q.ax ?? -50}%,-100%) scale(${Math.max(.8, Math.min(1.1, 1.14 - dist / 300)).toFixed(2)})`;
 			}
 		},
 	};

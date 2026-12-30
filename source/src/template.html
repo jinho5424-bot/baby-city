@@ -221,6 +221,8 @@ body.touch #storySay{bottom:auto;top:calc(118px + var(--sat));max-width:calc(46 
 
 canvas#game{touch-action:none}
 #names{position:fixed;inset:0;overflow:hidden;pointer-events:none;contain:strict}#names div{position:absolute;left:0;top:0;transform-origin:50% 100%;max-width:none;white-space:nowrap;padding:2px 9px;border-radius:10px;background:#0009;font:800 15px system-ui;text-shadow:0 1px 2px #000,0 0 3px #000;transition:opacity .15s}#names .off{opacity:0}
+/* what people say (talk.js) */
+#names .say{z-index:2;white-space:normal;width:max-content;max-width:230px;margin-top:-9px;padding:8px 13px;border-radius:16px;background:rgba(255,255,255,.95);box-shadow:0 3px 14px #0005;font:700 14px/1.35 system-ui;text-shadow:none;text-align:center;word-break:keep-all}#names .say:after{content:'';position:absolute;left:50%;bottom:-5px;width:12px;height:12px;margin-left:-6px;border-radius:0 0 3px;background:inherit;transform:rotate(45deg)}#names .say.me{background:rgba(20,22,27,.8);font-weight:600}#names .say.off{opacity:0}#names .say.l:after{left:14%}#names .say.r:after{left:86%}body.touch #names .say{font-size:12.5px;max-width:190px;padding:6px 11px}
 #pad{position:fixed;inset:0;pointer-events:none;z-index:5;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 /* the buttons of the phone screen. touchui.js draws the signs (--g white, --k dark) and says which are there (.off: not now).
    --x and --y: how far the middle is from the right and the bottom edge, --d: how wide. The look sits on ::before, because the player's own layout moves the button itself */
