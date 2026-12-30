@@ -149,6 +149,7 @@ export function createAdmin(c) {
 			btn('🧩 모든 총 파츠', () => { S.att = {}; c.WEAPONS.forEach((w, i) => { if (w.cap) S.att[i] = partsFor(w); }); c.refreshAtts(); toast('모든 총에 파츠 장착'); });
 			btn('파츠 전부 떼기', () => { S.att = {}; c.WEAPONS.forEach((w, i) => { if (S.ammo[i]) S.ammo[i].mag = Math.min(S.ammo[i].mag, w.cap); }); c.refreshAtts(); });
 			tog('infAmmo', '무한 탄약');
+			if (sup()) { sec('🎒 들고 다니는 무기', '슈퍼 개발자만 고를 수 있어요. 바꿔도 가진 무기는 그대로예요. 개발자 무기는 어느 쪽이든 자리를 안 차지해요.'); for (const [v, n, d] of [[false, '여섯 자루만', '나머지는 트렁크에 있어요'], [true, '제한 없이', '가진 무기를 전부 들어요']]) btn(n, () => { S.armsAll = v; toast(v ? '🎒 무기를 제한 없이 들어요' : '🎒 여섯 자루만 들고, 나머지는 트렁크로 갔어요'); }, { on: !!S.armsAll === v, sub: d }); }
 			if (sup()) sec('🛠 개발자 전용 아이템', '관리자 모드를 끄면 사라져요.');
 			if (sup()) c.WEAPONS.forEach((w, i) => { if (w.dev) btn(w.name, () => { S.weapons[i] = true; gunFull(i); c.selectWeapon(i); toast(`${w.name} 장착`); }, { close: true, on: me().weapon === i, sub: w.desc }); });
 			if (sup()) tog('devJet', '제트팩', '점프 키를 누르고 있으면 날아요');

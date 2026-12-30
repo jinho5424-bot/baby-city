@@ -188,7 +188,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 for (const L of Object.values(S.padLayout || {})) if (L.escape && !L.moreBtn) L.moreBtn = L.escape; // ⋯ stands where the player had put 메뉴
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.53.0 「꼼짝 마」';
+const GAME_VERSION = 'v4.54.0 「제한 없이」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(account.ready);
@@ -693,7 +693,7 @@ addEventListener('mousemove', e => {
 	if (mouse.locked && !isTouch && mouseSpike(e)) return;
 	if (mouse.locked || photo.drag || (mouse.noLock && mouse.drag && game.started && !uiOpen)) { mouse.dx += e.movementX; mouse.dy += e.movementY; mouse.lastMove = performance.now(); if (mouse.drag) mouse.dragDist = (mouse.dragDist || 0) + Math.abs(e.movementX) + Math.abs(e.movementY); }
 });
-canvas.addEventListener('wheel', e => { if (photo.active) { photoSpeed(-Math.sign(e.deltaY)); return; } if (game.started && !uiOpen) { const dir = Math.sign(e.deltaY); if (!arms.open) cycleWeapon(dir); } }, { passive: true });
+canvas.addEventListener('wheel', e => { if (photo.active) { photoSpeed(-Math.sign(e.deltaY)); return; } if (game.started && !uiOpen) { const dir = Math.sign(e.deltaY); if (arms.open) arms.step(dir); else cycleWeapon(dir); } }, { passive: true });
 document.addEventListener('pointerlockerror', lockRefused);
 document.addEventListener('pointerlockchange', () => {
 	if (isTouch) { if (document.pointerLockElement) document.exitPointerLock(); return; }
@@ -1975,7 +1975,7 @@ const ATTS = [
 ];
 const wCache = new Map();
 const arms = createArms({
-	S, $, save, toast, game, scene, renderer, camera, mouse, keys, pressed, cars, registerGun: (g, t) => AS.registerGun(g, t), player: () => player, weapon: i => weapon(i), select: i => selectWeapon(i), isTouch: () => isTouch, turn: (x, y) => tdelta(x, y), tone: (...a) => sfxTone(...a), door: shut => snd.door?.(shut), vibrate: ms => { if (isTouch) navigator.vibrate?.(ms); },
+	all: () => !!(S.armsAll && superDev()), S, $, save, toast, game, scene, renderer, camera, mouse, keys, pressed, cars, registerGun: (g, t) => AS.registerGun(g, t), player: () => player, weapon: i => weapon(i), select: i => selectWeapon(i), isTouch: () => isTouch, turn: (x, y) => tdelta(x, y), tone: (...a) => sfxTone(...a), door: shut => snd.door?.(shut), vibrate: ms => { if (isTouch) navigator.vibrate?.(ms); },
 	pad: { get on() { return gamepad.on; }, get look() { return gamepad.look; } }, open: k => openShop(k), kind: () => shopKind, isOpen: k => k ? uiOpen === 'shop' && shopKind === k : !!uiOpen, close: () => closeShop(), aim: (p, d, far) => raySolids(p, d, far), lamps: lampLights, night: () => night.value,
 });
 var astra; // the flying suit (astrape.js), made below once everything it talks to exists; while it fights, the guns stay in the holster
