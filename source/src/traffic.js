@@ -67,7 +67,7 @@ export function createTraffic(A) {
 				}
 			}
 			if (chase) {
-				k.siren = true;
+				k.siren = true; if (game.letGo) v = 0; // the bargain about the hostage: they stay where they are
 				for (const o of cars) if (o !== k && o.police && o.ai?.mode === 'chase') { // units don't ram each other
 					const dx = o.pos.x - px, dz = o.pos.z - pz, along = dx * sin + dz * cos; if (along > 0 && along < 13 && Math.abs(dx * cos - dz * sin) < 2.2) v = Math.min(v, Math.max(0, o.vf + (along - 7)));
 				}

@@ -221,6 +221,7 @@ export function createSquad(A) {
 		showVest(n.model, dc < 45 ? 3 : 0);
 		if (game.wanted < 6 || dP > 190) { n.hostile = 0; if (n.squad) drop(n); A.relax(n); n.run = 1; if (dc > 55) { o.leave = true; return; } A.go(n, n.pos.x + (n.pos.x - t.x), n.pos.z + (n.pos.z - t.z), 4, dt); return; }
 		n.hostile = 1; if (n.armHurt) { n.armHurt = false; n.armed = true; } // one hand is enough
+		if (c.standoff(n, dt, A, dP)) return;
 		if (p.dead) { A.relax(n); n.k = 0; return; }
 		if (dP > 60) { if (n.squad) drop(n); n.run = 1; n.aim = 0; A.go(n, t.x, t.z, 5.4, dt); return; }
 		brawl(n, dt, SOLDIER, true);
@@ -243,6 +244,7 @@ export function createSquad(A) {
 			if (n.armHurt) { // disarmed: stay down behind the car
 				n.aim = 0; n.crouch = 1; n.k = 0; if (n.gun) n.gun.visible = false; return;
 			}
+			if (c.standoff(n, dt, A, dP)) return; // a hostage, or the player gives himself up (stickup.js)
 			if ((dP > 45 || Math.abs(n.pos.y - t.y) > 2.6) && !n.squad?.sees && V?.inside(t)) { n.run = 1; n.aim = 0; n.crouch = 0; A.go(n, t.x, t.z, 5, dt); if (n.squad) drop(n); return; }
 			brawl(n, dt, COP, game.wanted >= 2); return;
 		}

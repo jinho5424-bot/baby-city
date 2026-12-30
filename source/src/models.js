@@ -1286,6 +1286,8 @@ export function poseHuman(h, s) {
 		u.hipR.rotation.x = L(u.hipR.rotation.x, -.35, q); u.kneeR.rotation.x = L(u.kneeR.rotation.x, 1.75, q); u.footR.rotation.x = L(u.footR.rotation.x, .5, q);
 	}
 	if (s.handsUp > 0) for (const [S, k] of [['L', 1], ['R', -1]]) { u['sh' + S].rotation.set(-2.7, 0, k * .35); u['el' + S].rotation.set(-.35, 0, 0); }
+	if (s.clasp) { u.shL.rotation.set(-1.5, 0, -.62); u.elL.rotation.set(-.85, 0, 0); u.shR.rotation.z = -.1; } // the left arm round a hostage (stickup.js)
+	if (s.captive) for (const [S, k] of [['L', 1], ['R', -1]]) { u['sh' + S].rotation.set(-.85, 0, k * -.12); u['el' + S].rotation.set(-1.95, 0, 0); } // and the hostage's hands on it
 	if (s.cower > 0) { // on the knees, head down, arms over it
 		u.hips.position.y = .5; u.spine.rotation.set(.85, 0, 0);
 		for (const [S, k] of [['L', 1], ['R', -1]]) { u['hip' + S].rotation.set(-.55, 0, 0); u['knee' + S].rotation.set(2.05, 0, 0); u['foot' + S].rotation.set(.5, 0, 0); u['sh' + S].rotation.set(-2.7, 0, k * .6); u['el' + S].rotation.set(-2.1, 0, 0); }

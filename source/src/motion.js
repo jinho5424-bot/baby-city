@@ -328,6 +328,7 @@ export function pose(h, s, K, owner) {
 	if (s.duck > 0) { turnBy(B.spine1, 1, 0, 0, s.duck * .5); turnBy(B.neck, 1, 0, 0, s.duck * .5); turnBy(B.spine1, 0, 0, 1, s.side * s.duck * .5); }
 	m.gun = 0; if (s.gun) hold(m, s, K, e);
 	else if (s.aim > .05 && !s.fp) { turnBy(B.spine2, 1, 0, 0, -(s.pitch || 0) * .3 * s.aim); }
+	if (s.clasp || m.cl > .01) { m.cl = lerp(m.cl || 0, s.clasp ? 1 : 0, e(9)); const y = P[B.armL * 3 + 1]; reach(B.armL, B.foreL, B.handL, -.03, y - .09, .47, 1, -.15, .25, m.cl); palm(K, false, -.9, .1, -.35, 0, 0, -1, m.cl); } // the left arm across the chest of a hostage
 	// ---- head: looks where the eyes want to go
 	const eyeing = m.bump && !m.bump.me && m.bump.ox !== undefined && m.bump.t > .35 ? Math.atan2(m.bump.ox - px, m.bump.oz - pz) : s.look; // who was that?
 	if (eyeing !== undefined || m.lk) { const a = eyeing === undefined ? 0 : clamp(wrap(eyeing - yaw), -1.15, 1.15); m.lk = lerp(m.lk || 0, a, e(6)); if (Math.abs(m.lk) < .005) m.lk = 0; turnBy(B.neck, 0, 1, 0, m.lk * .4); turnBy(B.head, 0, 1, 0, m.lk * .5); }
@@ -468,7 +469,7 @@ function hold(m, s, K, e) {
 	if (R && Math.abs(R.roll) > .002) { axis(QA, 0, 0, 1, R.roll * .8); qmul(QB, 0, GF, 0, QA, 0); for (let i = 0; i < 4; i++) GF[i] = QB[i]; }
 	// the grip hand, on an arc round the shoulder
 	const up = Math.sin(pitch), fw = Math.cos(pitch), hz = H.z - kick * (two ? .8 : 1.1) - m.rel * .1;
-	let gx = lerp(two ? -.16 : -.2, H.x, a), gY = cyy + lerp(two ? lerp(-.34, -.22, run) : -.45, H.y * fw + (hz) * up, a) + br - m.rel * .03, gz = cz + lerp(two ? .2 : .1, hz * fw - H.y * up, a);
+	let gx = lerp(two ? -.16 : -.2, H.x, a) - .13 * (m.cl || 0), gY = cyy + lerp(two ? lerp(-.34, -.22, run) : -.45, H.y * fw + (hz) * up, a) + br - m.rel * .03, gz = cz + lerp(two ? .2 : .1, hz * fw - H.y * up, a);
 	const w = two ? 1 : Math.max(a, m.rel);
 	const gripTo = (hx, hy, hzz) => reach(B.armR, B.foreR, B.handR, hx, hy, hzz, -.55, -1, -.25, w);
 	// hand frame from the gun frame: barrel = along the hand

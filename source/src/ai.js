@@ -44,7 +44,7 @@ export function createAI(c) {
 	const mind = n => n.mind ||= { t: rand() * .5, act: 'walk', actT: 0, off: (rand() - .5) * .5, brave: rand(), tx: 0, tz: 0 };
 	const setAct = (n, act, sec) => { const m = mind(n); m.act = act; m.actT = sec; };
 	const isGang = n => !!(n.gang || n.coopGang || n.robber);
-	function relax(n) { n.crouch = 0; n.handsUp = 0; n.cower = 0; n.phone = 0; n.aim = 0; n.talk = 0; }
+	function relax(n) { n.crouch = 0; n.handsUp = 0; n.cower = 0; n.phone = 0; n.aim = 0; n.talk = 0; n.yield = 0; }
 	function reset(n) { relax(n); n.mind = null; n.squad = null; n.hw = null; n.hpSeen = undefined; }
 
 	// ---------------------------------------------------------------- voices (sound.js plays them): never a choir
@@ -283,8 +283,8 @@ export function createAI(c) {
 		if (!p.dead && !p.car && d < 13 && !game.inside && Math.abs(p.pos.y - n.pos.y) < 2.4 && c.gunOut() && p.aim > .5 && n.flee <= 0) {
 			const off = Math.abs(wrapA(Math.atan2(-dx, -dz) - (c.firstPerson() ? p.camYaw : p.yaw)));
 			if (off < .16 && sees(n.pos.x, n.pos.y + 1.4, n.pos.z, t.x, t.y + 1.4, t.z)) { // a gun pointed right at you
-				if (m.act !== 'hands') say(n, 'surrender');
-				m.tx = t.x; m.tz = t.z; setAct(n, 'hands', 1.6 + rand()); return;
+				if (m.act !== 'hands') { say(n, 'surrender'); m.up = 0; m.told = false; }
+				m.tx = t.x; m.tz = t.z; m.gunT = game.time; setAct(n, 'hands', n.yield ? 4 + rand() * 2 : 1.6 + rand()); return; // on the knees nobody dares to get up at once
 			}
 		}
 		if (m.act !== 'walk' || n.flee > 0 || n.waitHelp) return;
@@ -327,7 +327,9 @@ export function createAI(c) {
 		m.actT -= dt;
 		const done = m.actT <= 0;
 		n.k = 0; n.run = 0;
-		if (m.act === 'hands') { n.handsUp = 1; face(n, m.tx, m.tz, dt); if (done) { relax(n); runAway(n, m); } return; }
+		if (m.act === 'hands') { // hands up; whoever has the gun on him for longer goes down on his knees, but for the bravest
+			if (game.time - (m.gunT || 0) < .5) m.up = (m.up || 0) + dt; if (!m.told && m.up > (c.firstPerson() ? 2.4 : 1)) { m.told = true; c.threatened?.(n); }
+			if (m.up > 2.2 && m.brave < .8) n.yield = 1; n.handsUp = n.yield ? 0 : 1; if (!n.yield) face(n, m.tx, m.tz, dt); if (done) { relax(n); runAway(n, m); } return; }
 		if (m.act === 'cower') {
 			n.cower = 1; const t = target();
 			if (done) { if (Math.hypot(t.x - n.pos.x, t.z - n.pos.z) < 9 && game.time - lastNoise.t < 5) m.actT = 1.5; else { relax(n); runAway(n, m); } }
@@ -375,6 +377,7 @@ export function createAI(c) {
 
 	// ---------------------------------------------------------------- one person, called from updateNPC (alive, standing)
 	function live(n, dt) {
+		if (n.captive) { c.captive(n, dt); return; } // somebody's hostage (stickup.js)
 		const m = mind(n);
 		if (n.curse && game.time > n.curse) { n.curse = 0; if (n.hp > 0) say(n, 'swear'); }
 		if (m.dodge) { // jumping out of a car's way

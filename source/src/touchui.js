@@ -43,7 +43,7 @@ const made = {}; const pic = n => made[n] ||= [svg(ICON[n], '#fff'), svg(ICON[n]
 // c: { $, vibrate, at(id): where a button is ({ x, y, w, h } in the pad), horn() }
 export function createTouchUI(c) {
 	const { $ } = c, pad = $('pad'), tray = $('tray'), more = $('moreBtn'), gears = $('gears'), F = pad.querySelector('[data-key="f"]'), act = $('actBtn'), T = { f: $('trayF'), tab: $('trayTab') };
-	const btn = k => pad.querySelector(`[data-key="${k}"]`), words = [F, act], key = b => b.id || b.dataset.key;
+	const btn = k => pad.querySelector(`[data-key="${k}"]`), words = [F, act, $('giveBtn')], key = b => b.id || b.dataset.key;
 	const B = { fire: $('fireBtn'), aim: $('aimBtn'), space: pad.querySelector('.right>[data-key=" "]'), tab: btn('tab'), r: btn('r') === act ? pad.querySelector('.right [data-key="r"]') : btn('r'), flare: $('flyFlare'), ult: $('skUlt'), gas: btn('w'), brk: btn('s'), radio: tray.querySelector('[data-key="y"]'), horn: $('hornBtn'), run: $('runBtn') };
 	// ---------------------------------------------------------------- signs
 	let melee = true, suited = false, cash = false, was = null;
