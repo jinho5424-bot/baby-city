@@ -23,8 +23,8 @@ const MAPS = {
 // the keyboard's name in a prompt -> the button that does the same
 const LABEL = { F: 'Y', R: 'X', SPACE: 'A', V: 'R3', M: 'RIGHT', T: 'UP', ESC: 'MENU', 좌클릭: 'R2', 우클릭: 'L2', 클릭: 'R2', WASD: 'LS', SHIFT: 'L3', Q: 'L1', E: 'R1', X: 'B', G: 'DOWN', Z: 'LEFT' };
 const HELP = [
-	['걸을 때', [['LS', '이동'], ['L3', '달리기'], ['RS', '둘러보기'], ['A', '점프 · 오르기'], ['Y', '타기 · 들어가기 · 말 걸기'], ['X', '장전 · 다른 행동'], ['L2', '조준'], ['R2', '쏘기 · 때리기'], ['L1', '이전 무기'], ['R1', '다음 무기'], ['B', '취소 · 그만하기'], ['R3', '1인칭 · 3인칭'], ['DOWN', '리모컨 폭탄 터뜨리기'], ['LEFT', '슬로우 모션']]],
-	['운전할 때', [['LS', '핸들'], ['R2', '가속'], ['L2', '브레이크 · 멈춘 뒤 후진'], ['A', '핸드브레이크'], ['L1', '니트로 · 전력 질주'], ['R1', '창밖으로 쏘기'], ['B', '무기 바꾸기 · 오토바이는 윌리'], ['Y', '내리기'], ['X', '주유 · 정비소'], ['L3', '경적'], ['LEFT', '전조등'], ['DOWN', '라디오']]],
+	['걸을 때', [['LS', '이동'], ['L3', '달리기'], ['RS', '둘러보기'], ['A', '점프 · 오르기'], ['Y', '타기 · 들어가기 · 말 걸기'], ['X', '장전 · 다른 행동'], ['L2', '조준'], ['R2', '쏘기 · 때리기'], ['L1', '이전 무기 · 꾹 누르면 원에서 고르기'], ['R1', '다음 무기 · 꾹 누르면 원에서 고르기'], ['B', '취소 · 그만하기'], ['R3', '1인칭 · 3인칭'], ['DOWN', '리모컨 폭탄 터뜨리기'], ['LEFT', '슬로우 모션']]],
+	['운전할 때', [['LS', '핸들'], ['R2', '가속'], ['L2', '브레이크 · 멈춘 뒤 후진'], ['A', '핸드브레이크'], ['L1', '니트로 · 전력 질주'], ['R1', '창밖으로 쏘기'], ['B', '무기 바꾸기 (꾹 누르면 원에서 고르기) · 오토바이는 윌리'], ['Y', '내리기'], ['X', '주유 · 정비소'], ['L3', '경적'], ['LEFT', '전조등'], ['DOWN', '라디오']]],
 	['삼족오 (하늘을 나는 차)', [['DOWN', '날기 켜기 · 끄기'], ['SHARE', '벽 붙기 켜기 · 끄기'], ['A', '점프 (날기를 켜면 상승) · 벽 박차기'], ['B', '하강 · 핸드브레이크'], ['X', '공중제비 (스틱 방향으로 돌기)'], ['L1', '추진']]],
 	['비행기 · 헬기 · 배', [['LS', '방향'], ['RS', '정밀 조준'], ['R2', '가속'], ['L2', '감속 · 착륙'], ['A', '상승'], ['B', '하강'], ['X', '부스트'], ['R1', '기관총 · 폭탄'], ['L1', '미사일 · 로켓'], ['DOWN', '플레어'], ['LEFT', '융단폭격'], ['L3', '폭격 조준경'], ['Y', '내리기']]],
 	['어디서나', [['UP', '휴대폰'], ['RIGHT', '지도'], ['MENU', '메뉴'], ['A', '창에서 고르기'], ['B', '창에서 뒤로']]],
@@ -72,7 +72,7 @@ export function createGamepad(c) { // c: { S, $, game, toast, save, keys, presse
 		const down = i => val(g, i) > (was[i] ? .25 : .4), hit = [], up = [];
 		for (let i = 0; i < g.buttons.length; i++) { const d = down(i); if (eat.has(i)) { if (!d) eat.delete(i); was[i] = d; continue; } if (d && !was[i]) hit.push(i); else if (!d && was[i]) up.push(i); was[i] = d; }
 		if (hit.length) c.audio();
-		const [lx, ly, lm] = stick(g, 0, .16), [rx, ry, rm] = stick(g, 2, .12);
+		const [lx, ly, lm] = stick(g, 0, .16), [rx, ry, rm] = stick(g, 2, .12); out.look = [rx, ry];
 		if (m === 'ui') { ui(dt, hit, up, lx, ly, lm, rx, ry, rm, g); return; }
 		for (const b of up) release(b);
 		const M = MAPS[m], name = i => Object.keys(B).find(k => B[k] === i), ask = m !== 'photo' && asking();
@@ -174,5 +174,5 @@ export function createGamepad(c) { // c: { S, $, game, toast, save, keys, presse
 		const K = !on && G[0] ? kindOf(G[0].id || '') : kind;
 		for (const [t, L] of HELP) { head(t); const g = doc.createElement('div'); g.className = 'padKeys'; for (const [k, what] of L) { const a = doc.createElement('kbd'), s = doc.createElement('span'); a.textContent = NAMES[K][k]; s.textContent = what; g.append(a, s); } sc.append(g); }
 	}
-	return { poll, label, app, rumble, stop, get on() { return on; }, get drive() { return on ? out : null; }, name: N };
+	return { poll, label, app, rumble, stop, get on() { return on; }, get drive() { return on ? out : null; }, get look() { return on ? out.look : null; }, name: N };
 }

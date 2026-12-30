@@ -1,10 +1,11 @@
 // Doors of cars other than the driver's own. In the models only the driver's door is a piece of its own, the others are part of the body.
 // Here they are cut out of the body along their outline (cardoors.json, made by tools/cars/doors.mjs) at the moment they open, and the whole
 // body comes back when they shut. A car with its doors shut therefore costs nothing extra, and dents, paint and stickers come along.
-// Names: F or B (front, rear) + L or R (x > 0, x < 0); S = the sliding door of the van, on the right.
+// Names: F or B (front, rear) + L or R (x > 0, x < 0); S = the sliding door of the van, on the right; T and U = the lid of the boot (cartrunk.js).
 import * as THREE from 'three';
 import { lazyModel } from './perf.js';
 import OUT from './cardoors.json';
+import { lidKeys, lidSkin, lidCut, lidTurn, kitCut, onLid } from './cartrunk.js';
 
 const DEEP = .16, SLIM = .09, ROW = .025; // how thick a door is below and beside the window; height of the rows its skin is measured in
 const lining = new THREE.MeshStandardMaterial({ color: 0x1b1c1f, roughness: .85, side: THREE.BackSide }); lining.name = 'door lining';
@@ -12,6 +13,7 @@ const shut = new Set(); // cars with a door that is moving by itself: { u, key, 
 
 const outline = (u, key) => { const o = OUT[u.V.real]; if (!o) return null; return key === 'S' ? o.S : key[0] === 'F' ? o.F : o.R; };
 const sideOf = key => key === 'S' || key[1] === 'R' ? -1 : 1;
+const lampy = o => /tail|lens|head/.test(o.userData.key || ''), isLid = key => key === 'T' || key === 'U', cuttable = (u, key) => isLid(key) ? lidKeys(u).includes(key) : !!outline(u, key);
 const own = (u, key) => !!u.parts?.door && key === (u.doorSide > 0 ? 'FL' : 'FR');
 // the door that leads to a place in the car; at: [x, y, z] of the seat
 export function doorOf(u, at) {
@@ -94,20 +96,22 @@ function cut(geo, u, key, skin) {
 
 // ---------------------------------------------------------------- opening
 const bodyOf = u => u.real.children.filter(o => o.isMesh && o.userData.key || o.isMesh && o === u.parts.livery);
-function whole(u) { const D = u.cutDoors; if (!D) return; for (const [o, q] of D.base) if (o.geometry === q.rest) o.geometry = q.geo; D.base.clear(); for (const g of D.groups.values()) g.removeFromParent(); D.groups.clear(); }
+function whole(u) { const D = u.cutDoors; if (!D) return; for (const [o, p, x, y, z] of D.moved || []) { o.position.set(x, y, z); o.updateMatrix(); p.add(o); } D.moved = null; for (const [o, q] of D.base) if (o.geometry === q.rest) o.geometry = q.geo; D.base.clear(); for (const g of D.groups.values()) g.removeFromParent(); D.groups.clear(); }
 function carve(u) {
 	const D = u.cutDoors; whole(u);
 	for (const key of [...D.open.keys()].sort()) {
-		const meshes = bodyOf(u), skin = skinOf(u, key, meshes), g = new THREE.Group(); g.name = 'door ' + key; g.position.set(...skin.hinge); g.userData.x0 = skin.hinge[0]; g.userData.z0 = skin.hinge[2]; g.rotation.order = 'ZYX';
-		for (const o of meshes) {
-			const q = cut(o.geometry, u, key, skin); if (!q) continue; const had = D.base.get(o); D.base.set(o, { geo: had ? had.geo : o.geometry, rest: q.rest }); o.geometry = q.rest;
+		const lid = isLid(key), meshes = bodyOf(u), skin = lid ? lidSkin(u, key, meshes) : skinOf(u, key, meshes), g = new THREE.Group(); g.name = 'door ' + key; g.position.set(...skin.hinge); g.userData.x0 = skin.hinge[0]; g.userData.z0 = skin.hinge[2]; g.rotation.order = 'ZYX';
+		if (lid) for (const o of [...u.real.children]) if (o.isMesh && !o.userData.key && o !== u.parts.livery && onLid(u, key, o)) { (D.moved ||= []).push([o, u.real, ...o.position.toArray()]); o.position.sub(g.position); g.add(o); }
+		for (const o of lid && u.kitG ? [...meshes, ...u.kitG.children.filter(q => q.isMesh)] : meshes) {
+			const q = lid ? (meshes.includes(o) ? lidCut : kitCut)(o.geometry, u, key, skin, lampy(o)) : cut(o.geometry, u, key, skin); if (!q) continue; const had = D.base.get(o); D.base.set(o, { geo: had ? had.geo : o.geometry, rest: q.rest }); o.geometry = q.rest;
 			const d = new THREE.Mesh(q.door, o.material); d.castShadow = o.castShadow; d.receiveShadow = true; d.renderOrder = o.renderOrder; g.add(d);
-			if (o === u.parts.paint) { const b = new THREE.Mesh(q.door, lining); b.position.x = -Math.sign(skin.hinge[0]) * .02; g.add(b); }
+			if (o === u.parts.paint) { const b = new THREE.Mesh(q.door, lining); if (lid) b.position.set(0, key === 'T' && skin.front ? -.02 : -.015, skin.front ? 0 : .015); else b.position.x = -Math.sign(skin.hinge[0]) * .02; g.add(b); }
 		}
 		lazyModel(g); u.real.add(g); D.groups.set(key, g);
 	}
 }
 function turn(u, key, g, k) {
+	if (isLid(key)) { lidTurn(u, key, g, k); return; }
 	const s = sideOf(key); if (key === 'S') { g.position.x = g.userData.x0 + s * .13 * Math.min(1, k * 4); g.position.z = g.userData.z0 - 1.25 * Math.max(0, (k - .15) / .85); return; }
 	const W = u.parts.door?.userData.swing; if (!W || key[0] === 'B') { g.rotation.y = -s * k * 1.1; return; }
 	for (const [ax, a] of W) g.rotation[ax] = (ax === 'x' || s === (u.doorSide || 1) ? a : -a) * k; // doors that go up
@@ -116,7 +120,7 @@ function turn(u, key, g, k) {
 export function setDoor(u, key, k) {
 	if (!key) return;
 	if (own(u, key)) { const d = u.parts.door, W = d.userData.swing; if (W) { d.rotation.order = 'ZYX'; for (const [ax, a] of W) d.rotation[ax] = a * k; } else d.rotation.y = -(u.doorSide || 1) * k * 1.1; return; }
-	if (!u.real || !outline(u, key)) return; const D = u.cutDoors ||= { open: new Map(), base: new Map(), groups: new Map() };
+	if (!u.real || !cuttable(u, key)) return; const D = u.cutDoors ||= { open: new Map(), base: new Map(), groups: new Map() };
 	if (k <= .001) { if (D.open.delete(key)) { if (D.open.size) carve(u); else whole(u); } return; }
 	const fresh = !D.open.has(key); D.open.set(key, k); let stale = fresh; for (const [o, q] of D.base) if (o.geometry !== q.rest) stale = true; // the level of detail changed
 	if (stale) carve(u);
@@ -125,7 +129,7 @@ export function setDoor(u, key, k) {
 export const slam = u => { const D = u.cutDoors; if (D?.open.size) { D.open.clear(); whole(u); } for (const q of shut) if (q.u === u) shut.delete(q); };
 // cuts ahead of time, one mesh a frame, so that the frame in which the door opens is not a long one
 const ahead = [];
-export function warm(u, key) { if (!key || !u.real || own(u, key) || !outline(u, key) || u.cutDoors?.open.size) return; const m = bodyOf(u); let skin; for (const o of m) ahead.push(() => { if (!u.cutDoors?.open.size) { if (skin ||= skinOf(u, key, m)) cut(o.geometry, u, key, skin); } }); }
+export function warm(u, key) { if (!key || !u.real || own(u, key) || !cuttable(u, key) || u.cutDoors?.open.size) return; const m = bodyOf(u), lid = isLid(key); let skin; for (const o of m) ahead.push(() => { if (!u.cutDoors?.open.size) { if (skin ||= lid ? lidSkin(u, key, m) : skinOf(u, key, m)) (lid ? lidCut : cut)(o.geometry, u, key, skin, lampy(o)); } }); }
 // somebody gets in or out: opens and shuts by itself
 export function swing(u, key, secs = 1.35, open = false) { // open: it stands open already
 	if (!key) return; for (const q of shut) if (q.u === u && q.key === key) { q.t = Math.min(q.t, q.secs * .35); return; } shut.add({ u, key, t: open ? secs * .7 : 0, secs });

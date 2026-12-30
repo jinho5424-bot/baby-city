@@ -27,6 +27,7 @@ import * as RD from './ragdoll.js';
 import { createBoarding } from './boarding.js';
 import { createCarpool, seatsOf } from './carpool.js';
 import * as DOORS from './cardoors.js';
+import { createArms } from './arms.js';
 import { createSound } from './sound.js';
 import * as AS from './assets.js';
 import { setPhone } from './realair.js';
@@ -186,7 +187,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 for (const L of Object.values(S.padLayout || {})) if (L.escape && !L.moreBtn) L.moreBtn = L.escape; // ⋯ stands where the player had put 메뉴
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.51.0 「조용한 화면」';
+const GAME_VERSION = 'v4.52.0 「여섯 자루」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(account.ready);
@@ -691,7 +692,7 @@ addEventListener('mousemove', e => {
 	if (mouse.locked && !isTouch && mouseSpike(e)) return;
 	if (mouse.locked || photo.drag || (mouse.noLock && mouse.drag && game.started && !uiOpen)) { mouse.dx += e.movementX; mouse.dy += e.movementY; mouse.lastMove = performance.now(); if (mouse.drag) mouse.dragDist = (mouse.dragDist || 0) + Math.abs(e.movementX) + Math.abs(e.movementY); }
 });
-canvas.addEventListener('wheel', e => { if (photo.active) { photoSpeed(-Math.sign(e.deltaY)); return; } if (game.started && !uiOpen) { const dir = Math.sign(e.deltaY); cycleWeapon(dir); } }, { passive: true });
+canvas.addEventListener('wheel', e => { if (photo.active) { photoSpeed(-Math.sign(e.deltaY)); return; } if (game.started && !uiOpen) { const dir = Math.sign(e.deltaY); if (!arms.open) cycleWeapon(dir); } }, { passive: true });
 document.addEventListener('pointerlockerror', lockRefused);
 document.addEventListener('pointerlockchange', () => {
 	if (isTouch) { if (document.pointerLockElement) document.exitPointerLock(); return; }
@@ -822,7 +823,7 @@ async function buildEverything() {
 	setupUnderworld();
 	living = createLiving({ season: () => seasons.id(), carCare, shopOpen: () => uiOpen === 'shop', canSurrender: () => !game.heist && !game.story && !trips?.hot, surrender: () => { callOff(); toast('벌금을 내고 수배가 풀렸어요'); }, alarm: () => schools?.angry > 0, moreDoors: (p, r) => p.x < 5000 ? seoul?.doorsNear(p, r) : null,
 		cityView: createCityView({ scene, renderer, sun, lamps: lampLights, night, cars, light: isMobile || isLow() }),
-		renderer, sun, hemi, scene, camera, S, $, game, npcs, keys, pressed, mouse, touchState, toast, fmt, save, Human, phonePage, phoneBtn, setWaypoint, sleep, openShop, closeShop, closePhone, skill, skillUp, buffM, selectWeapon,
+		renderer, sun, hemi, scene, camera, S, $, game, npcs, keys, pressed, mouse, touchState, toast, fmt, save, Human, phonePage, phoneBtn, setWaypoint, sleep, openShop, closeShop, closePhone, skill, skillUp, buffM, selectWeapon, arms: list => arms.screen(list, 'rack'),
 		boom: boomCtx, addWanted, hideout: () => world.pois.crime, opened: b => { if (game.heist?.bank === b) game.heist.cracked = true; crewJob.opened(b); }, robbed: b => crewJob.robbed(b), suitOn: () => !!astra?.active(), robWhy: () => game.story ? '스토리 미션을 먼저 끝내세요' : modes.live || modes.noCrime() || trips?.xmas.racing || trips?.boss.on ? '지금은 금고를 털 수 없어요' : '',
 		get isTouch() { return isTouch; }, get biz() { return biz; }, isMobile, player: () => player, night: () => night.value, real: realPeople, tone: sfxTone, thud: sfxThud, swing: snd.swing, blood: bloodPuff,
 		reopen: k => { const st = $('shopList').scrollTop; openShop(k); $('shopList').scrollTop = st; },
@@ -877,7 +878,7 @@ async function buildEverything() {
 		armUp: () => { // a mission with a fight starts with a gun in hand and full magazines
 			const gun = i => S.weapons[i] && MD.WEAPONS[i].cap && !MD.WEAPONS[i].proj && !MD.WEAPONS[i].dev, fresh = !MD.WEAPONS.some((w, i) => gun(i)); if (fresh) S.weapons[1] = true;
 			MD.WEAPONS.forEach((w, i) => { if (gun(i)) S.ammo[i] = { mag: weaponCap(i), res: Math.max(S.ammo[i].res, w.reserve) }; });
-			if (isMelee(weapon()) && !player.car) selectWeapon(MD.WEAPONS.findIndex((w, i) => gun(i))); toast(fresh ? '🔫 덕배가 피스톨을 줬어요' : '🔫 덕배가 탄약을 채워 줬어요');
+			if (isMelee(weapon()) && !player.car) selectWeapon(arms.list().find(gun) ?? 0); toast(fresh ? '🔫 덕배가 피스톨을 줬어요' : '🔫 덕배가 탄약을 채워 줬어요');
 		},
 	});
 	for (const st of world.stores) markers.push(makeMarker(st, 0x3ad07a, 'store'));
@@ -1927,7 +1928,7 @@ function phoneApp(id) {
 		phoneBtn(sc, '수배 해제', '경찰이 추격을 멈추고 돌아갑니다', fee || null, !!game.wanted && !game.heist && !trips?.hot, () => { callOff(); toast('수배 해제 · 변호사 처리 완료'); phoneApp('lawyer'); });
 	} else if (id === 'ammo') {
 		const sc = phonePage('탄약 배달', '가진 총 탄약을 가득 채워 드립니다 (배달비 포함 2배 가격).');
-		MD.WEAPONS.forEach((w, i) => { if (!S.weapons[i] || !w.cap || w.dev || w.season) return; const pr = Math.round(w.price * .3); phoneBtn(sc, w.name, `${S.ammo[i].mag} / ${S.ammo[i].res}`, pr, true, () => { S.ammo[i] = { mag: weaponCap(i), res: w.reserve }; toast(`${w.name} 탄약 배달 완료`); phoneApp('ammo'); }); });
+		MD.WEAPONS.forEach((w, i) => { if (!S.weapons[i] || !w.cap || w.dev || w.season) return; const pr = Math.round(w.price * .3); phoneBtn(sc, w.name + (arms.stowed(i) ? ' · 트렁크' : ''), `${S.ammo[i].mag} / ${S.ammo[i].res}`, pr, true, () => { S.ammo[i] = { mag: weaponCap(i), res: w.reserve }; toast(`${w.name} 탄약 배달 완료`); phoneApp('ammo'); }); });
 	} else if (id === 'jobs') {
 		const sc = phonePage('일자리', `한 번 근무에 보통 $12,000~25,000. 급여는 1분마다, 최대 6분치까지. 누적 근로소득 ${fmt(S.jobEarned || 0)}`);
 		if (game.gig) phoneBtn(sc, `근무 중: ${game.gig.T.title}`, `${game.gig.i + 1}/${game.gig.stops.length} 단계 · 근무 취소하려면 누르세요`, 0, true, () => { endGig(false); phoneApp('jobs'); });
@@ -1970,10 +1971,13 @@ const ATTS = [
 	{ id: 'scope', name: '4배율 조준경', price: 1500, desc: '정밀 조준경 (우클릭/조준 시 확대)', ok: w => !w.scope && ['rifle', 'smg'].includes(w.base) },
 ];
 const wCache = new Map();
+const arms = createArms({
+	S, $, save, toast, game, scene, renderer, camera, mouse, keys, pressed, cars, registerGun: (g, t) => AS.registerGun(g, t), player: () => player, weapon: i => weapon(i), select: i => selectWeapon(i), isTouch: () => isTouch, turn: (x, y) => tdelta(x, y), tone: (...a) => sfxTone(...a), door: shut => snd.door?.(shut), vibrate: ms => { if (isTouch) navigator.vibrate?.(ms); },
+	pad: { get on() { return gamepad.on; }, get look() { return gamepad.look; } }, open: k => openShop(k), kind: () => shopKind, isOpen: k => k ? uiOpen === 'shop' && shopKind === k : !!uiOpen, close: () => closeShop(), aim: (p, d, far) => raySolids(p, d, far), lamps: lampLights, night: () => night.value,
+});
 var astra; // the flying suit (astrape.js), made below once everything it talks to exists; while it fights, the guns stay in the holster
-function weapon() {
-	if (astra?.active()) return MD.WEAPONS[0];
-	const i = player.weapon, base = MD.WEAPONS[i], a = S.att?.[i];
+function weapon(i = astra?.active() ? 0 : player.weapon) {
+	const base = MD.WEAPONS[i], a = S.att?.[i];
 	if (!a || !a.length) return base;
 	const key = i + ':' + a.join(',');
 	if (wCache.has(key)) return wCache.get(key);
@@ -1996,15 +2000,11 @@ function refreshAtts() {
 const isMelee = w => w.base === 'fist' || w.base === 'melee';
 const handEmpty = () => weapon().base === 'throw' && S.ammo[player.weapon].mag <= 0; // the grenade has just left the hand
 for (const A of ATTS) { const ok = A.ok; A.ok = w => !w.proj && !w.beam && !w.cash && ok(w); } // no scopes on grenades
-function cycleWeapon(dir) {
-	const owned = S.weapons.map((o, i) => o ? i : -1).filter(i => i >= 0);
-	const idx = owned.indexOf(player.weapon);
-	selectWeapon(owned[(idx + dir + owned.length) % owned.length]);
-}
+const cycleWeapon = dir => arms.cycle(dir);
 function selectWeapon(i) {
 	if (i && schools?.peace()) { schools.provoke(); return; }
 	if (i && concert?.peace()) { concert.refuse(); return; }
-	if (!S.weapons[i] || MD.WEAPONS[i].dev && !superDev()) return;
+	if (!S.weapons[i] || MD.WEAPONS[i].dev && !superDev() || !arms.inHand(i)) return;
 	dev.letGo(0);
 	player.weapon = i; player.reload = 0;
 	sfxTone(600, .05, 'square', .05);
@@ -2467,11 +2467,8 @@ function updateWeapon(dt, aiming, inCar = false) {
 	if (schools?.peace()) { if (mouse.clicked) schools.trigger(); else if ((pressed.has('q') || pressed.has('e')) && !inCar || pressed.has('tab') || pressed.has('g')) schools.provoke(); return; }
 	if (concert?.peace()) { if (mouse.clicked && matchMedia('(pointer: fine)').matches === false) concert.refuse(); else if (pressed.has('q') || pressed.has('e') || pressed.has('tab') || pressed.has('g')) concert.refuse(); return; }
 	handleGun(dt, w, am);
-	{ const owned = S.weapons.map((o, i) => o ? i : -1).filter(i => i >= 0);
-	  for (let n = 1; n <= 10; n++) if (pressed.has(String(n % 10)) && owned[n - 1] !== undefined) selectWeapon(owned[n - 1]); }
-	if (pressed.has('q') && !inCar) cycleWeapon(-1);
-	if (pressed.has('e') && !inCar) cycleWeapon(1);
-	if (pressed.has('tab')) cycleWeapon(1);
+	if (arms.tick(inCar)) return; // the wheel is open
+	{ const L = arms.places(); for (let n = 1; n <= 10; n++) if (pressed.has(String(n % 10)) && L[n - 1] != null) selectWeapon(L[n - 1]); }
 	w = weapon(); am = S.ammo[p.weapon]; // switched and fired in the same frame: the new weapon fires
 	if (game.inside && !campus?.inside && !raids?.inside) return; // no shooting at home or underground
 	if (game.inside && (w.proj || w.beam)) { if (mouse.clicked) toast('실내에서는 폭발물을 쓸 수 없어요'); return; }
@@ -3340,6 +3337,7 @@ function interactions(dt) {
 		else if (c && c.wrecked) prompt = `${c.V.name} · 완전히 부서졌습니다`;
 		else if (c) {
 			prompt = boarding.walking ? '문으로 가는 중 · <kbd>F</kbd> 그만두기' : `<kbd>F</kbd> ${c.police ? '경찰차 탈취' : c.owned || !c.driver ? '탑승' : c.V.light ? '빼앗기' : '차량 탈취'} · ${c.V.name}${c.shared && !c.driver ? ' (공유 · 무료)' : ''}`;
+			if (arms.near(c) && !boarding.busy) { prompt += ' · <kbd>R</kbd> 트렁크 열기'; if (pressed.has('r')) { player.reload = 0; arms.lift(c); return; } }
 			if (pressed.has('f')) enterCar(c);
 		}
 		if (game.inside || game.fishing || game.farming) return; // just walked through a door, cast a line or took up the hoe
@@ -3617,7 +3615,9 @@ function hallShop(kind, list) {
 // the counters of Seoul share the shops of the old town, so their title is the name on the sign outside
 const SIGNED = { store: '🛒', barber: '💈', homes: '🏠', arcade: '🎮', guns: '🔫', cars: '🚗' };
 function openShop(kind) { shopScreen(kind); const n = SIGNED[kind] && living?.bldg.signName(); if (n) $('shopTitle').textContent = `${SIGNED[kind]} ${n}`; }
+let shopKind = '';
 function shopScreen(kind) {
+	shopKind = kind;
 	uiOpen = 'shop'; document.exitPointerLock?.();
 	$('shop').hidden = false;
 	const list = $('shopList'); list.replaceChildren(); if (kind !== 'tune') $('shop').classList.remove('tnSide');
@@ -3642,10 +3642,12 @@ function shopScreen(kind) {
 	}
 	if (kind === 'barber') { life.barberShop(list); return; }
 	if (kind === 'tune') { tuneShop(list); return; }
+	if (kind === 'trunk' || kind === 'stash') { shopKind = kind; arms.screen(list, kind === 'trunk' ? 'trunk' : 'shop'); return; }
 	if (kind === 'cars') {
 		carShop.open(list, SE.inSeoul(shopper().x, shopper().z) ? '구매한 차량은 매장 앞 길가에 세워 드려요. 멀리 있을 땐 휴대폰으로 부를 수 있어요.' : '구매한 차량은 매장 주차장에 출고되고, 다음 접속 때도 그 자리에 있습니다.');
 	} else {
-		$('shopTitle').textContent = '총포사 · 사격장'; $('shopSub').textContent = '무기를 사면 번호 키(가진 순서), Q/E, TAB 또는 휠로 바꿀 수 있습니다. 사격장 안에서 쏘는 건 범죄가 아닙니다.';
+		$('shopTitle').textContent = '총포사 · 사격장'; $('shopSub').textContent = '무기는 여섯 자루까지 들고, 넘치면 내 차 트렁크로 가요. 무기 버튼(TAB)을 꾹 누르면 원에서 골라요. 사격장 안에서 쏘는 건 범죄가 아닙니다.';
+		if (arms.count) { const b = document.createElement('button'); b.className = 'item'; b.innerHTML = `<span class="sw" style="background:#9fd7c9"></span><span class="d"><strong>들고 다닐 무기 바꾸기</strong><small>트렁크에 있는 ${arms.count}자루를 여기서도 꺼낼 수 있어요</small></span><em>열기</em>`; b.onclick = () => openShop('stash'); list.append(b); }
 		MD.WEAPONS.forEach((w, i) => {
 			if (!i || w.dev || w.limited && !S.weapons[i] || w.season || w.cash) return;
 			if (w.proj && !w.limited && !MD.WEAPONS[i - 1].proj) { const h = document.createElement('div'); h.className = 'shopHead'; h.textContent = '💣 폭발물'; list.append(h); }
@@ -3656,7 +3658,7 @@ function shopScreen(kind) {
 			const b = document.createElement('button'); b.className = 'item';
 			b.innerHTML = `<span class="sw" style="background:#2a2c30"></span><span class="d"><strong>${w.name}${owned ? ' · 탄약 보충' : ''}</strong><small>${mel ? '근접무기 · 피해 ' + w.dmg + (w.blade ? ' · 날붙이' : ' · 둔기') : owned ? (w.base === 'throw' ? `${w.cap + w.reserve}개로 채우기` : '탄창 ' + weaponCap(i) + '발 · 예비탄 ' + w.reserve + '발') : w.proj ? `${w.desc} · 폭발 반경 ${w.blast}m` : '피해 ' + w.dmg + (w.pellets ? '×' + w.pellets : '') + ' · ' + (w.auto ? '자동 ' : '') + Math.round(60 / w.rate) + 'RPM · 사거리 ' + w.range + 'm' + (w.scope ? ' · 조준경' : '')}</small></span><em>${free ? '무료' : fmt(price)}</em>`;
 			b.disabled = S.cash < price;
-			b.onclick = () => { if (S.cash < price) return; S.cash -= price; S.weapons[i] = true; S.ammo[i] = { mag: weaponCap(i), res: w.reserve }; toast(owned ? '탄약 보충 완료' : `${w.name} 구매 · Q/E 또는 TAB으로 장착`); sfxTone(700, .1, 'square', .06); save(); openShop('guns'); };
+			b.onclick = () => { if (S.cash < price) return; S.cash -= price; S.weapons[i] = true; S.ammo[i] = { mag: weaponCap(i), res: w.reserve }; toast(owned ? '탄약 보충 완료' : arms.stowed(i) ? `${w.name} 구매 · 다 들고 있어서 트렁크에 넣었어요` : `${w.name} 구매 · 무기 버튼으로 꺼내세요`); sfxTone(700, .1, 'square', .06); save(); openShop('guns'); };
 			list.append(b);
 		});
 		// gun parts for owned guns
@@ -5187,7 +5189,7 @@ function drawFrame(now, raw) {
 	pressed.clear(); mouse.clicked = false;
 	devOverlay();
 	showSelfName(); names.place(true);
-	CU.put(player.model, fitting.text(), superDev(), now / 1000, AS); carShop.draw(now / 1000); if (uiOpen === 'shop') { fitting.draw(now / 1000); orbitCar(dt); }
+	CU.put(player.model, fitting.text(), superDev(), now / 1000, AS); carShop.draw(now / 1000); guarded('arms', () => arms.frame(dt)); if (uiOpen === 'shop') { fitting.draw(now / 1000); orbitCar(dt); if (arms.car) { arms.look(); player.vm.group.visible = false; camState.pos.copy(camera.position); camState.snap = true; } }
 	CL.time.value = uiOpen === 'shop' ? now / 1000 % 1000 : game.time % 1000; CL.dusk.value = night.value;
 	guarded('astrapeView', () => astra.frame(uiOpen && !live ? 0 : dt, !!uiOpen));
 	render(dt);
@@ -5230,6 +5232,7 @@ function warmShaders() {
 }
 // slow motion (Z / 슬로우 in the phone): world runs at 30% for up to 8 s, gauge refills; offline only
 function slowMo(dt) {
+	if (arms.open && !window.eungaeOnline?.on) dt *= .3; // time to choose
 	if (astra?.active()) { slow.on = false; return dt * astra.slowTo() * (S.admin ? (S.devSpeed || 1) : 1); } // the suit has its own
 	if (pressed.has('z')) {
 		if (window.eungaeOnline?.on) toast('슬로우는 오프라인에서만 쓸 수 있어요');
@@ -5627,7 +5630,7 @@ const touchUI = createTouchUI({ $, vibrate: () => navigator.vibrate?.(8), at: id
 // what the buttons need to know to be there or not (touchui.js)
 function padState() {
 	const p = player, car = !game.drone && p?.car || null, u = game.ride, D = u && CRAFT[u.type], suited = astra.active(); if (!p) return;
-	const w = weapon(), am = S.ammo[p.weapon], melee = isMelee(w), inFight = !!game.fight || !!game.drone; let owned = 0; for (const o of S.weapons) if (o) owned++;
+	const w = weapon(), am = S.ammo[p.weapon], melee = isMelee(w), inFight = !!game.fight || !!game.drone; const owned = arms.list().length;
 	$('runBtn').hidden = runByStick();
 	touchUI.update({
 		car, ride: u ? D.kind : '', air: !!u?.air, suited, fight: inFight, melee: !u && (melee || inFight), cash: !!w.cash && !u && !inFight && !suited, gun: !melee && !inFight && !suited && !(car && w.beam), mag: am?.mag, res: am?.res, cap: w.cap, reloading: p.reload > 0, owned,

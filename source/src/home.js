@@ -281,7 +281,7 @@ export function createHome(ctx) {
 			ctx.item(list, '#e7ca79', '전부 꺼내기', '', null, S.safe >= 1, () => mv(-S.safe));
 			return true;
 		}
-		if (kind === 'gunrack') { ctx.title('🔫 무기 진열장', '고르면 바로 손에 들어요.'); MD.WEAPONS.forEach((w, i) => { if (S.weapons[i]) ctx.item(list, '#2a2c30', w.name, w.cap ? `탄약 ${S.ammo[i].mag} / ${S.ammo[i].res}` : i ? '근접무기' : '', null, ctx.player().weapon !== i, () => { ctx.selectWeapon(i); ctx.closeShop(); }); }); return true; }
+		if (kind === 'gunrack') { ctx.arms(list); return true; } // arms.js: what is carried and what is not
 		if (kind === 'homearcade') { ctx.title('🕹️ 우리 집 오락기', '집에서는 공짜예요. 상금은 그대로 받아요.'); for (const [k, n] of [['bowl', '🎳 볼링 (3프레임)'], ['golf', '⛳ 스크린 골프 (3홀)']]) ctx.item(list, '#ff7ac8', n, '', null, true, () => ctx.openMini(k)); return true; }
 		return false;
 	}
