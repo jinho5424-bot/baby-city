@@ -18,3 +18,11 @@ export function flow(n, has = () => true, more = false) {
 	return out.filter(has);
 }
 export const LOT = ['sedan', 'suv', 'hatch']; // for sale in front of the dealer
+// parked at the side of the street, locked (theft.js): good cars more often than in the traffic, a supercar in twelve
+const KERB = { sedan: 24, hatch: 13, suv: 17, van: 8, sport: 14, luxury: 15 }, KERB_MORE = { citySuv: 7, coupeSuv: 7, bigSuv: 7, outdoor: 5, gwagon: 5, zcoupe: 4, roadster: 4, legend: 4, retro: 2, minivan: 2 };
+export function kerbType(rand, phone, has) {
+	if (rand() < 1 / 12) { const S = SUPERS.filter(has); if (S.length) return S[rand() * S.length | 0]; }
+	const m = phone ? KERB : { ...KERB, ...KERB_MORE }, L = Object.keys(m).filter(has); let r = rand() * L.reduce((s, k) => s + m[k], 0); for (const k of L) if ((r -= m[k]) <= 0) return k; return L[0];
+}
+// the three cars somebody is looking for in this stretch of time: an ordinary one, a fine one, a supercar
+export const wanted3 = (n, hash) => [['sedan', 'hatch', 'suv', 'van'], ['sport', 'luxury'], SUPERS].map((L, i) => L[hash(n * 3 + i + 1) * L.length | 0]);

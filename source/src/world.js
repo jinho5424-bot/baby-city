@@ -471,6 +471,7 @@ export async function buildWorld(scene, env) {
 		B.add(key, planeAt(L.x0, L.z0, L.x1, L.z1, CURB + .015, key === 'lot' ? 3 : 6), c ?? 0xffffff);
 	}
 	function parking(x, z, n, ry = 0) {
+		(world.bays ||= []).push({ x, z, n, ry }); // where locked cars may stand (theft.js)
 		for (let k = 0; k <= n; k++) {
 			const g = new THREE.PlaneGeometry(.12, 5); g.rotateX(-Math.PI / 2); g.translate(k * 2.8 - n * 1.4, 0, 0); g.rotateY(ry); g.translate(x, CURB + .03, z);
 			B.add('mark', g.ni(), 0xeeeeea);
