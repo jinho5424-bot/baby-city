@@ -72,6 +72,9 @@ body.touch #combo b{font-size:22px}body.touch #combo span{font-size:12px}body.to
 .tut .keys{margin-top:8px}
 .tut .prog{height:4px;background:#ffffff20;border-radius:2px;margin-top:10px;overflow:hidden}
 .tut .prog div{height:100%;background:#e7ca79;transition:width .3s}
+.tut.mini p,.tut.mini .keys{display:none}
+.earnHere,.phApp.earnHere span{outline:3px solid #ffd23a!important;outline-offset:2px;animation:earnHere 1s ease-in-out infinite alternate}.phApp.earnHere,.csOpen.earnHere{outline:0!important;animation:none}#pad .earnHere{border-radius:50%!important}.csCard:has(.earnHere){outline:3px solid #ffd23a;outline-offset:2px;animation:earnHere 1s ease-in-out infinite alternate}@keyframes earnHere{to{outline-color:#ffd23a55;box-shadow:0 0 18px #ffd23a99}}
+.earnGoal{grid-column:1/-1;margin:2px 0 10px;font:600 13px/1.45 system-ui;color:#cfe3d6}.earnGoal span{display:block;height:8px;border-radius:4px;background:#ffffff22;overflow:hidden;margin-top:6px}.earnGoal i{display:block;height:100%;background:#63d39b}
 .tut button{background:none;border:1px solid #ffffff30;border-radius:6px;padding:3px 10px;font-size:12px;color:#cfd8cc}
 .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(6,12,11,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);pointer-events:auto;z-index:10}
 .panel{width:min(620px,calc(92 * var(--vw)));max-height:calc(90 * var(--vh));overflow:auto;padding:26px}

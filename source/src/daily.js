@@ -10,7 +10,9 @@ const TOP = STREAK.indexOf(Math.max(...STREAK)) + 1; // the day from which the b
 const LEVEL = ['쉬움', '보통', '어려움'], TOWN = 19; // the first bottles lie in the old town, near the start
 
 const news = [];
-export const did = (kind, n = 1) => { news.push([kind, n]); }; // from anywhere in the game
+const ears = [];
+export const did = (kind, n = 1) => { news.push([kind, n]); for (const f of ears) f(kind, n); }; // from anywhere in the game
+export const hear = f => { ears.push(f); }; // the lessons in earn.js listen too
 
 const km = v => (v / 1000).toFixed(1) + 'km', times = u => v => Math.floor(v) + u, cash = v => '$' + Math.floor(v).toLocaleString('en-US');
 // id, picture, name, kind it counts, amounts to choose from, text for an amount, how to do it, tap: [app] opens a phone app, a pattern shows the way to the nearest such place on the map, a word to one main.js knows (spots)
@@ -35,7 +37,7 @@ export const POOL = [[
 	def('drop', '🪂', '하늘에서 뚝', 'drop', [1, 2], n => `스카이다이빙 표적에 ${n}번 내리기`, '표적에서 24m 안이면 성공이에요', ['todo']),
 	def('fire', '🚒', '불이야!', 'gig:fire', [2], n => `소방관 출동 ${n}번 끝내기`, '폰 > 돈벌이 > 일자리에서 시작해요', ['jobs']),
 	def('fight', '🥊', '주먹왕', 'fight', [1, 2], n => `지하 격투장에서 ${n}번 이기기`, '아무 상대나 이기면 돼요', /격투장/),
-	def('deliver', '🍱', '시장 배달부', 'deliver', [4, 5], n => `시장 배달 ${n}번 하기`, '폰 > 돈벌이 > 일자리 맨 아래에 있어요', ['jobs']),
+	def('deliver', '🍱', '시장 배달부', 'deliver', [4, 5], n => `시장 배달 ${n}번 하기`, '폰 > 돈벌이 > 일자리 맨 위에 있어요', ['jobs']),
 	def('ems', '🚑', '구급대원', 'gig:ems', [2], n => `환자 이송 근무 ${n}번 끝내기`, '차를 타고 폰 > 돈벌이 > 일자리에서 시작해요', ['jobs']),
 	def('rally', '🏆', '랠리 도전', 'rally', [1, 2], n => `랠리 ${n}번 완주하기`, '차가 없으면 빌려줘요', ['todo']),
 ], [
@@ -134,7 +136,7 @@ export function createDaily(c) {
 		sc.append(row, el('p', '', `날마다 셋 다 깨면 보너스가 커지고, ${TOP}일째부터는 매일 ${fmt(STREAK[6])}이에요. 하루라도 거르면 첫날부터 다시 시작해요.`));
 	}
 	return {
-		app, update, get line() { const n = done(D()); return n === 3 ? '📅 임무 완료' : `📅 임무 ${n}/3`; }, get unread() { const d = D(); return d.seen === d.day ? 0 : 3 - done(d); },
+		app, update, get left() { return 3 - done(D()); }, get line() { const n = done(D()); return n === 3 ? '📅 임무 완료' : `📅 임무 ${n}/3`; }, get unread() { const d = D(); return d.seen === d.day ? 0 : 3 - done(d); },
 		icons: () => { const v = S.daily?.m?.find(m => m.id === 'visit' && !m.ok); return v?.at ? v.at.map(i => ({ x: BOTTLES[i][1], z: BOTTLES[i][2], col: '#63d39b', r: 8, label: '오늘의 장소 · ' + BOTTLES[i][0] })) : []; },
 	};
 }

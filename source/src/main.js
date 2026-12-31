@@ -53,6 +53,7 @@ import { createStory } from './story.js';
 import { createTrophies } from './trophies.js';
 import { vaultOf } from './vault.js';
 import { createDaily, did } from './daily.js';
+import { createEarn } from './earn.js';
 import { createGamepad } from './gamepad.js';
 import { createAdmin } from './admin.js';
 import { LAMPS, createHeadlights } from './headlights.js';
@@ -190,7 +191,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 for (const L of Object.values(S.padLayout || {})) if (L.escape && !L.moreBtn) L.moreBtn = L.escape; // ⋯ stands where the player had put 메뉴
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.56.0 「말을 걸다」';
+const GAME_VERSION = 'v4.57.0 「돈 버는 길」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(account.ready);
@@ -744,6 +745,7 @@ let fun = null; // minigames + big heist (fun.js)
 let story = null; // story missions (story.js)
 let trophies = null; // achievements and golden bottles (trophies.js)
 let daily = null; // three missions a day (daily.js)
+let earn = null; // learning to earn money, and what to do next (earn.js)
 let continent = null; // the land in the south (continent.js)
 let stations = null; // the subway stations below it (seoulstations.js)
 let halls = null; // the big buildings in it that one can walk into (seoulhalls.js)
@@ -866,7 +868,13 @@ async function buildEverything() {
 	trophies = createTrophies({ S, $, game, fmt, toast, save, scene, player: () => player, groundY, tone: sfxTone, setWaypoint, closePhone, phonePage, phoneBtn, giveCar, worth: worthNow, unlocked: () => fitting?.refresh(), sparkle: p => { for (let i = 0; i < 26; i++) { const a = Math.random() * 6.283, v = 1 + Math.random() * 3; spark(p.clone(), new V3(Math.cos(a) * v, 2 + Math.random() * 3.5, Math.sin(a) * v), 0xffc83a); } } });
 	daily = createDaily({ S, game, fmt, toast, save, player: () => player, setWaypoint, closePhone, phonePage, phoneBtn, open: id => phoneApp(id), places: () => places.all(), tell: (...a) => trophies.tell(...a),
 		spots: k => k === 'gang' ? gangAreas.filter(t => !story?.beat(t.id)).map(t => ({ x: (t.x0 + t.x1) / 2, z: (t.z0 + t.z1) / 2, label: t.name + ' 동네' })) : k === 'bank' ? banks().map(b => ({ x: b.door.x, z: b.door.z, label: b.title })) : [k === 'arcade' ? { ...world.pois.arcade, label: '오락실' } : { ...world.pois.rangeLine, label: '사격장' }].filter(q => q.x != null),
-		busy: () => !!(uiOpen || tut.on || game.story || game.wanted || game.heist || game.ride || game.inside || player?.dead || modes.live || trips?.busy), hello: t => isTouch ? askBar(t, '보기', () => { openPhone(); phoneApp('daily'); }) : trophies.tell('📅', '오늘의 임무 3개', `${t.split(' · ')[1]} · 폰 > 돈벌이 > 매일 임무`),
+		busy: () => !!(uiOpen || tut.on || earn?.on || game.story || game.wanted || game.heist || game.ride || game.inside || player?.dead || modes.live || trips?.busy), hello: t => isTouch ? askBar(t, '보기', () => { openPhone(); phoneApp('daily'); }) : trophies.tell('📅', '오늘의 임무 3개', `${t.split(' · ')[1]} · 폰 > 돈벌이 > 매일 임무`),
+	});
+	earn = createEarn({
+		S, $, game, fmt, toast, save, player: () => player, tone: sfxTone, setWaypoint, closePhone, phonePage, phoneBtn, open: id => phoneApp(id), places: () => places.all(), fences: () => theft?.icons() || [], ownedCars: () => ownedCars(), groundY, dailyLeft: () => daily?.left || 0,
+		marker: () => { const m = makeMarker(new V3(), 0x4ad0ff, 'tut'); markers.push(m); return m; }, tell: (...a) => trophies.tell(...a), ask: askBar, touch: () => isTouch && !mouse.pad, pad: () => !!mouse.pad, key: k => gamepad.name(k), say: t => isTouch || mouse.pad ? t : keymap.say(t, 'foot'), ui: () => uiOpen || (photo.active ? 'photo' : null),
+		first: () => tut.on, away: () => !!(modes.live || trips?.busy || SP.inSpace(player.pos.x)),
+		busy: () => !!(uiOpen || tut.on || game.story || game.wanted || game.heist || game.gig || game.job || game.ride || game.inside || player?.dead || modes.live || trips?.busy || !$('askBar').hidden),
 	});
 	yearly = createYearly({
 		S, scene, camera, game, seasons, light: isMobile || isLow(), night: () => night.value, toast, tell: (...a) => trophies.tell(...a), tone: sfxTone, boom: v => sfxBoom(v), fmt, save, phonePage, phoneBtn, open: id => phoneApp(id), bell: () => bosing?.info(), guide: b => { closePhone(); if (!(S.waypoint && Math.hypot(S.waypoint.x - b.x, S.waypoint.z - b.z) < 25)) setWaypoint(b.x, b.z); toast('🔔 지도에 보신각을 표시했어요'); }, bring: toBell,
@@ -1517,10 +1525,22 @@ const GIG_TYPES = [
 	{ id: 'mechanic', title: '출장 정비사', rate: 2200, car: false, desc: '고장 난 차를 찾아가 수리 · 1분에 $2,200 + 건당 $9,000', stops: () => [{ ...randStop(80), label: '고장 차량 수리 (옆에 서 있기)', wait: 6, bonus: 9000, onArrive: s => gigBreakdown(s) }] },
 	{ id: 'patrol', title: '경찰 순찰', rate: 2400, car: true, desc: '순찰 지점 3곳 확인 · 1분에 $2,400 + 지점당 $5,000', stops: () => Array.from({ length: 3 }, () => ({ ...randStop(120), label: '순찰 지점 확인', wait: 3, bonus: 5000 })), need: () => !game.wanted },
 	{ id: 'fire', title: '소방관 출동', rate: 2400, car: false, desc: '화재 현장 진압 (가까이 머물기) · 1분에 $2,400 + $11,000', stops: () => [{ ...randStop(120), label: '화재 진압', wait: 8, bonus: 11000, onArrive: s => { s.fire = true; } }] },
-	{ id: 'ems', title: '구급대원', rate: 2600, car: true, desc: '환자 이송 (현장 → 병원) · 1분에 $2,600 + $15,000', stops: () => [{ ...randStop(100), label: '환자 태우기', wait: 3, onDone: () => gigPassenger(true) }, { x: world.pois.hospital.x, z: world.pois.hospital.z, name: '병원', label: '병원 이송', wait: 2, bonus: 15000, onDone: () => gigPassenger(false) }] },
+	{ id: 'ems', title: '구급대원', rate: 2600, car: true, desc: '환자 이송 (현장 → 병원) · 1분에 $2,600 + $15,000', stops: () => [{ ...randStop(100), label: '환자 태우기', wait: 3, onDone: () => gigPassenger(true) }, { ...hospitalNear(), label: '병원 이송', wait: 2, bonus: 15000, onDone: () => gigPassenger(false) }] },
 ];
+// in Seoul: the pavement in front of a place with a name, not far from here
+function seoulStop(ref, min, max, fit) {
+	const all = places.all().filter(q => !q.zone && (fit ? fit.test(q.label) : !/학교|유치원|어린이집|군부대|보스|역$/.test(q.label)) && SE.inSeoul(q.x, q.z));
+	for (let k = 0; k < 6; k++, max *= 2) {
+		const L = all.filter(q => { const r = Math.hypot(q.x - ref.x, q.z - ref.z); return r > min && r < max; }); if (fit) L.sort((a, b) => Math.hypot(a.x - ref.x, a.z - ref.z) - Math.hypot(b.x - ref.x, b.z - ref.z));
+		for (let i = 0; i < 12 && L.length; i++) { const q = L.splice(fit ? 0 : rand() * L.length | 0, 1)[0], f = footNear(q.x, q.z), r = Math.hypot(f.x - ref.x, f.z - ref.z); if (r > min * .7 && Math.hypot(f.x - q.x, f.z - q.z) < 90) return { x: f.x, z: f.z, name: q.label }; }
+	}
+	return null;
+}
+const workInSeoul = p => !!seoul && SE.inSeoul(p.x, p.z), underfoot = q => workInSeoul(q) ? groundY(q.x, q.z) : CURB;
+const hospitalNear = () => workInSeoul(player.pos) && seoulStop(player.pos, 60, 1500, /병원|의료원/) || { x: world.pois.hospital.x, z: world.pois.hospital.z, name: '병원' };
 function randStop(min = 80, avoid) {
 	const ref = avoid || player.pos;
+	if (workInSeoul(ref)) { const s = seoulStop(ref, min, min + 500); if (s) return s; }
 	const opts = world.deliveries.filter(d => !schools?.safe(d) && Math.hypot(d.x - ref.x, d.z - ref.z) > min && Math.hypot(d.x - ref.x, d.z - ref.z) < min + 500);
 	const d = opts[(rand() * opts.length) | 0] || world.deliveries[(rand() * world.deliveries.length) | 0];
 	return { x: d.x, z: d.z, name: d.name };
@@ -1537,7 +1557,7 @@ function startGig(id) {
 }
 function gigNext() {
 	const g = game.gig, st = g.stops[g.i];
-	gigMarker.group.position.set(st.x, CURB, st.z); gigMarker.group.visible = true; st.arrived = false;
+	gigMarker.group.position.set(st.x, underfoot(st), st.z); gigMarker.group.visible = true; st.arrived = false;
 }
 const gigMinutes = g => Math.max(1, g.min); // minutes really worked: sleeping or waking up in hospital does not count
 function endGig(ok) {
@@ -1682,7 +1702,7 @@ let phoneFrom = null; // the group the open page belongs to: its way back leads 
 const phoneTiles = createPhoneHome({
 	screen: () => { phoneChatOpen = null; chatQuick = false; const sc = $('phScreen'); sc.replaceChildren(); sc.scrollTop = 0; return sc; }, page: t => { phoneFrom = null; return phonePage(t); }, open: id => phoneApp(id), toast,
 	has: id => id === 'full' ? canFull() : id === 'xmas' ? !!(trips?.xmas.on || trips?.xmas.won) : true, name: () => '비행 슈트', busy: () => !!(game.ride || game.fishing || game.farming),
-	unread: id => id === 'pal' ? unreadSum(['req']) : id === 'msg' ? unreadSum(Object.keys(unread).filter(k => k !== 'req')) : id === 'daily' ? daily?.unread || 0 : id === 'cal' ? yearly?.unread || 0 : id === 'bill' ? upkeep.due : 0, clock: phoneClock, date: () => `${seasons.info.icon} ${dateText()}${seoulNow.on ? ` · 서울 ${seoulNow.temp()}` : ''}`, line: () => fmt(S.cash) + (daily ? ' · ' + daily.line : ''),
+	unread: id => id === 'pal' ? unreadSum(['req']) : id === 'msg' ? unreadSum(Object.keys(unread).filter(k => k !== 'req')) : id === 'daily' ? daily?.unread || 0 : id === 'earn' ? earn?.unread || 0 : id === 'cal' ? yearly?.unread || 0 : id === 'bill' ? upkeep.due : 0, clock: phoneClock, date: () => `${seasons.info.icon} ${dateText()}${seoulNow.on ? ` · 서울 ${seoulNow.temp()}` : ''}`, line: () => fmt(S.cash) + (daily ? ' · ' + daily.line : ''),
 });
 function phoneHome() {
 	phoneFrom = null; $('phTime').textContent = `${phoneClock()} · ${dateShort()} ${seasons.info.icon}`; $('phNet').textContent = online.on ? `🌐 ${online.server}서버 · ${online.players().length + 1}명` : '응애폰';
@@ -1871,7 +1891,8 @@ function phoneApp(id) {
 	if (['ins', 'valet'].includes(id) && upkeep.blocked()) { toast('밀린 돈을 먼저 내 주세요'); upkeep.app(); return; }
 	if (id === 'story') { story?.app(); return; }
 	if (id === 'trophy') { trophies?.app(); return; }
-	if (id === 'daily') { daily?.app(); return; }
+	if (id === 'earn') { earn?.app(); return; }
+	if (id === 'daily') { daily?.app(); earn?.page(id); return; }
 	if (id === 'cal') { yearly?.app(); return; }
 	if (id === 'pad') { gamepad.app(); return; }
 	if (id === 'suit') { suitApp(); return; }
@@ -1938,8 +1959,9 @@ function phoneApp(id) {
 	} else if (id === 'jobs') {
 		const sc = phonePage('일자리', `한 번 근무에 보통 $12,000~25,000. 급여는 1분마다, 최대 6분치까지. 누적 근로소득 ${fmt(S.jobEarned || 0)}`);
 		if (game.gig) phoneBtn(sc, `근무 중: ${game.gig.T.title}`, `${game.gig.i + 1}/${game.gig.stops.length} 단계 · 근무 취소하려면 누르세요`, 0, true, () => { endGig(false); phoneApp('jobs'); });
-		for (const T of GIG_TYPES) phoneBtn(sc, T.title + (T.car ? ' 🚗' : ''), T.desc + (T.car && !player.car ? ' · 차 필요' : ''), 0, !game.gig && (!T.car || !!player.car), () => { startGig(T.id); closePhone(); });
-		phoneBtn(sc, '시장 배달 (기존)', '시장에서 받는 배달 일', 0, !game.job, () => { closePhone(); startJob(); });
+		phoneBtn(sc, '🍱 시장 배달', game.job ? '배달 중 · 주황색 표시로 가세요' : '걸어서도 할 수 있어요 · 가까운 곳 $5,000, 먼 곳 $15,000까지', null, !game.job && !game.gig, () => { closePhone(); startJob(); }).querySelector('em').textContent = '시작';
+		if (!player.car && !game.gig) phoneBtn(sc, S.cars.length ? '🚗 내 차 부르기' : '🚗 차가 없어요? 사러 가기', S.cars.length ? '🚗 표시가 있는 일은 차에 타면 열려요' : `자동차는 ${fmt(MD.VEHICLES.hatch.price)}부터 · 가까운 매장까지 길을 표시해요`, null, true, () => S.cars.length ? phoneApp('valet') : earn.toDealer());
+		for (const T of GIG_TYPES) phoneBtn(sc, T.title + (T.car ? ' 🚗' : ''), T.desc + (T.car && !player.car ? ' · 차 필요' : ''), null, !game.gig && (!T.car || !!player.car), () => { startGig(T.id); closePhone(); }).querySelector('em').textContent = '시작';
 	} else if (id === 'bank') {
 		const sc = phonePage('응애은행', '');
 		S.savings ||= 0;
@@ -3420,11 +3442,12 @@ function showPrompt(prompt) {
 }
 function startJob() {
 	if (game.story) { toast('스토리 미션을 먼저 끝내세요'); return; }
-	const options = world.deliveries.filter(d => { const r = Math.hypot(d.x - player.pos.x, d.z - player.pos.z); return r > 90 && r < 900; });
-	const t = options[(rand() * options.length) | 0];
+	const short = earn?.short, near = (a, b) => world.deliveries.filter(d => { const r = Math.hypot(d.x - player.pos.x, d.z - player.pos.z); return r > a && r < b; }); // a learner's first ones are a short walk
+	const options = workInSeoul(player.pos) ? [seoulStop(player.pos, 70, short ? 260 : 700)].filter(Boolean) : short && near(60, 260).length ? near(60, 260) : near(90, 900);
+	const t = options[(rand() * options.length) | 0]; if (!t) { toast('여기는 배달할 곳이 없어요. 시내로 가서 다시 해 보세요'); return; }
 	const dist = Math.hypot(t.x - player.pos.x, t.z - player.pos.z);
 	game.job = { target: t, pay: Math.round((4000 + dist * 12) / 100) * 100 };
-	jobMarker.group.position.set(t.x, CURB, t.z); jobMarker.group.visible = true;
+	jobMarker.group.position.set(t.x, underfoot(t), t.z); jobMarker.group.visible = true;
 	toast(`${t.name}(으)로 배달 · 보수 ${fmt(game.job.pay)}`);
 }
 // ================================================================ convenience stores & buffs
@@ -4132,6 +4155,7 @@ function updateHUD(dt) {
 	else if (game.wanted >= 6) obj = `<b>🪖 군대 출동${army?.level ? ` · ${army.level + 1}단계` : ''}</b>전투기 ${army?.downs || 0}대 격추${army?.next ? ` · ${army.next}대면 군대가 더 세져요` : ' · 군대 총출동'}. 빨간 조준선이 보이면 비키고, 건물 뒤로 숨으세요.`;
 	else if (calls) obj = `<b>신고하는 중</b>머리 위에 표시가 뜬 사람이 전화를 끝내면 수배가 붙어요. 겨누면 겁을 먹고 그만둬요. CCTV는 쏘면 부서져요.`;
 	else if (game.wanted) obj = `<b>경찰 추격</b>${eyes.wantedFor() ? `경찰이 아는 것: ${eyes.wantedFor()}. ` : ''}${game.masked ? '지금 모습은 경찰이 몰라요. 가까이 가거나 총을 겨누면 들켜요.' : '눈을 피한 뒤 옷이나 차를 바꾸면 못 알아봐요. 미니맵의 깜박이는 점이 경찰입니다.'}`;
+	else if (earn?.line) obj = earn.line;
 	else obj = `<b>자유 탐험</b>J 키나 폰의 📖 스토리에서 ${story?.finished ? '미션을 다시 하거나' : '미션을 이어서 하거나'}, 시장에서 배달 일을 받아 보세요.`;
 	if (game.inside) obj = game.inside.kind === 'home' ? `<b>${game.inside.name}</b>R로 가구를 사서 꾸미세요. 가구 앞에서 F로 사용, R로 옮기기.` : game.inside.kind === 'bldg' ? `<b>${game.inside.name}</b>안쪽 계단과 엘리베이터로 다른 층과 옥상에 갈 수 있어요.` : '<b>지하 격투장</b>베팅 책상에서 상대를 고르고 철창 안에서 싸우세요.';
 	if (game.inside) obj = living.vault.hud() || obj;
@@ -4710,7 +4734,7 @@ const steps = [
 	{ id: 'buy', t: '무기 받기', d: 'HARBOR RANGE 입구(파란 표시)에서 F 를 누르고 피스톨을 받으세요. 튜토리얼 중엔 무료입니다.', k: ['F'], marker: () => world.pois.gunshop, ok: () => S.weapons[1] && uiOpen !== 'shop' },
 	{ id: 'shoot', t: '사격 연습', d: '사격선(파란 표시)으로 가서 2 키로 피스톨을 꺼내고, 우클릭으로 조준해 좌클릭으로 표적을 3번 맞히세요.', k: ['2', '우클릭', '좌클릭', 'R'], marker: () => world.pois.rangeLine, ok: () => tut.hits >= 3 },
 	{ id: 'photo', t: '레이트레이싱 포토 모드', d: 'P 를 누르면 게임이 멈추고 화면의 버튼이 모두 사라집니다. WASD·E/Q 로 드론처럼 날며 마우스를 끌어 구도를 잡고, F 로 사진, R 로 동영상을 찍어요. T 를 누르면 패스 트레이싱(빛을 실제로 추적하는 레이트레이싱)으로 그립니다. 다시 P 를 누르면 끝납니다.', k: ['P'], ok: () => tut.photo && !photo.active },
-	{ id: 'end', t: '튜토리얼 완료!', d: 'M 은 큰 지도, ESC 는 메뉴와 그래픽 설정입니다. 시장의 초록 표시에서 배달 일을 받아 돈을 벌어 보세요. 완료 보상이 지급됩니다.', k: ['M', 'ESC'], ok: () => tut.t > 7 },
+	{ id: 'end', t: '튜토리얼 완료!', d: 'M 은 큰 지도, ESC 는 메뉴와 그래픽 설정입니다. 완료 보상을 받고 나면 돈 버는 법을 하나씩 배워요.', k: ['M', 'ESC'], ok: () => tut.t > 7 },
 ];
 function startTutorial() {
 	story?.stop(); if (game.inside || SE.inSeoul(player.pos.x, player.pos.z)) devTeleport(38, 65.2, true); // it takes place in the old town
@@ -4725,7 +4749,7 @@ function startTutorial() {
 }
 function showStep() {
 	const s = steps[tut.i];
-	$('tutStep').textContent = `튜토리얼 ${tut.i + 1} / ${steps.length}`;
+	$('tutStep').textContent = `튜토리얼 ${tut.i + 1} / ${steps.length}`; $('tutSkip').textContent = '건너뛰기'; $('tut').classList.remove('mini');
 	stepText();
 	$('tutProg').style.width = (tut.i / steps.length * 100) + '%';
 	tut.t = 0;
@@ -4750,13 +4774,13 @@ function updateTutorial(dt) {
 			const first = !S.tutBonus; // paid once per save, also to those who skipped it at first
 			S.tutorialDone = S.tutBonus = true; if (first) S.cash += TUT_PAY; save();
 			toast(first ? `튜토리얼 완료 보상 +${fmt(TUT_PAY)} 🎉` : '튜토리얼 완료! 보상은 처음 한 번만 받아요 🎉');
-			sfxTone(660, .2); sfxTone(990, .3);
+			sfxTone(660, .2); sfxTone(990, .3); earn?.fresh();
 			return;
 		}
 		showStep();
 	}
 }
-$('tutSkip').onclick = () => { tut.on = false; $('tut').hidden = true; S.tutorialDone = true; save(); canvas.focus(); };
+$('tutSkip').onclick = () => { if (!tut.on) { earn?.stop(); canvas.focus(); return; } tut.on = false; $('tut').hidden = true; S.tutorialDone = true; save(); earn?.fresh(); canvas.focus(); };
 
 // ================================================================ path-traced photo mode
 const photo = { active: false, tracer: null, ptScene: null, samples: 0, drag: false, saved: null, fly: null };
@@ -5510,7 +5534,7 @@ const TOUCH_TEXT = {
 	buy: 'HARBOR RANGE 입구(파란 표시)에서 탑승 버튼(상호작용)을 눌러 피스톨을 받으세요. 튜토리얼 중엔 무료입니다.',
 	shoot: '사격선(파란 표시)으로 가서 권총 그림 버튼으로 피스톨을 꺼내고, 동그란 조준 버튼을 켠 뒤 총알 버튼으로 표적을 3번 맞히세요.',
 	photo: '폰을 열고 도구에서 카메라를 누르면 게임이 멈추고 버튼이 모두 사라집니다. 화면을 한 번 탭하면 버튼이 나와요. 조이스틱과 상승·하강 버튼으로 드론처럼 날고, 화면을 끌어 구도를 잡은 뒤 사진이나 녹화를 누르세요. 다 보면 종료를 누르세요.',
-	end: '왼쪽 위 지도를 누르면 큰 지도가 열리고, 점 세 개 버튼 안의 메뉴에 그래픽 설정이 있습니다. 시장의 초록 표시에서 배달 일을 받아 돈을 벌어 보세요.',
+	end: '왼쪽 위 지도를 누르면 큰 지도가 열리고, 점 세 개 버튼 안의 메뉴에 그래픽 설정이 있습니다. 다음은 돈 버는 법을 하나씩 배워요.',
 };
 const PAD_TEXT = { // the lessons for a gamepad: text, then the buttons (gamepad.js)
 	look: ['오른쪽 스틱을 움직여 주변을 둘러보세요.', 'RS'], walk: ['왼쪽 스틱으로 걸어 보세요.', 'LS'], run: ['걸으면서 왼쪽 스틱을 꾹 누르면 달려요. 멈추면 저절로 꺼져요.', 'L3'], jump: ['점프해 보세요. 낮은 상자나 벤치 위로 올라갈 수도 있어요.', 'A'],
@@ -5792,7 +5816,7 @@ function startGame() {
 		canvas.focus();
 		lockPointer();
 		if (isTouch) setupTouch();
-		if ($('tutOn').checked) startTutorial();
+		if ($('tutOn').checked) startTutorial(); else if (!hadSave) earn?.fresh();
 		if (S.onlineMode !== 'offline' && !/[?&]offline=1/.test(location.search)) goOnline();
 		toast('응애마을에 오신 걸 환영합니다');
 	}, 30);
@@ -6179,7 +6203,7 @@ hookPhoneOnline();
 if (isMobile) RD.setCap(3); // bodies falling at the same time
 // feet of someone whose body is on the surface (a developer, here or on another screen) stay up there too; motion.js asks from .3 above
 MO.init({ step: (h, x, z, yaw, side, v) => { if (!treads) return; if (h === player?.model) player.hookT = game.time; const y = SW.footY(x, z, h.position.y + .3); if (h.position.y - y < .4) guarded('treads', () => treads.step(x, y, z, yaw, side, v, h.userData)); }, ground: (x, z, y) => { const g = Math.max(SW.footY(x, z, y), y > .5 ? carFloor(x, z, y) : -9); return g < SW.WATER_Y && y > SW.WATER_Y + .25 && SW.offshore(x, z, y) > 0 ? SW.WATER_Y : g; }, rest: SW.restY, wet: SW.inWater, solids: (x, z, r) => solidsNear(x, z, r + 1).flatMap(s => HS.partsOf(s) || s), cars: (x, z) => { const l = []; for (const c of cars) if (!c.V.bike && Math.abs(c.pos.x - x) < 5 && Math.abs(c.pos.z - z) < 5) l.push({ x: c.pos.x, y: c.pos.y, z: c.pos.z, c: Math.cos(c.a), s: Math.sin(c.a), w: c.V.W / 2, l: c.V.L / 2, h: c.V.H * .62 }); return l; } });
-window.__game = { gestures, eyes, talk, theft, stickup, crime, addWanted, DOORS, seatsOf, get concert() { return concert; }, get bosing() { return bosing; }, get yearly() { return yearly; }, createConcert, get campus() { return campus; }, get buses() { return buses; }, get flow() { return flow; }, get raids() { return raids; }, get schools() { return schools; }, get town() { return town; }, MN, seoulNow, solidsNear, get sky() { return [sky, stars]; }, puffs, seasons, get yearly() { return yearly; }, get army() { return army; }, get astra() { return astra; }, get shared() { return shared; }, headlights, headL, rescue, get gfx() { return gfx; }, get bullets() { return bullets; }, GP, weather, disasters, pool, DV, carSurface, setWeather, get biz() { return biz; }, HS, HB, occlusion, riders, boarding, bombs, dev, devCar, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, exitCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
+window.__game = { gestures, eyes, talk, theft, stickup, crime, addWanted, DOORS, seatsOf, get concert() { return concert; }, get bosing() { return bosing; }, get yearly() { return yearly; }, createConcert, get campus() { return campus; }, get buses() { return buses; }, get flow() { return flow; }, get raids() { return raids; }, get schools() { return schools; }, get earn() { return earn; }, get town() { return town; }, MN, seoulNow, solidsNear, get sky() { return [sky, stars]; }, puffs, seasons, get yearly() { return yearly; }, get army() { return army; }, get astra() { return astra; }, get shared() { return shared; }, headlights, headL, rescue, get gfx() { return gfx; }, get bullets() { return bullets; }, GP, weather, disasters, pool, DV, carSurface, setWeather, get biz() { return biz; }, HS, HB, occlusion, riders, boarding, bombs, dev, devCar, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, exitCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
 Object.defineProperty(window.__game, 'carShop', { get: () => carShop }); Object.defineProperty(window.__game, 'cullChunks', { get: () => cullChunks });
 window.__game.ultra = () => ultra;
 Object.defineProperty(window.__game, 'halls', { get: () => halls }); Object.defineProperty(window.__game, 'stations', { get: () => stations }); Object.defineProperty(window.__game, 'continent', { get: () => continent }); Object.defineProperty(window.__game, 'seoul', { get: () => seoul }); window.__game.SE = SE; Object.defineProperty(window.__game, 'trains', { get: () => trains }); window.__game.layStation = layStation; window.__game.lines = linesAt; window.__craftSpots = craftSpots; window.__life = () => life; window.__living = () => living; window.__fun = () => fun; window.__trips = () => trips;
