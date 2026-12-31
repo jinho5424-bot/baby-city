@@ -12,6 +12,7 @@ const COMMON = { MENU: '!menu', UP: 't', RIGHT: 'm', SHARE: 'm', TOUCH: 't', R3:
 const MAPS = {
 	foot: { ...COMMON, A: ' ', B: 'x', X: 'r', Y: 'f', L1: 'q', R1: 'e', L2: '!right', R2: '!left', L3: '!run', LEFT: 'z', DOWN: 'g' },
 	suit: { ...COMMON, A: ' ', B: 'c', X: 'x', Y: 'f', L1: 'b', R1: 'e', L2: '!right', R2: '!left', L3: '!run', LEFT: '7', DOWN: '4', RIGHT: '1', SHARE: 'r' },
+	dive: { ...COMMON, A: ' ', B: 'c', X: 'r', Y: 'f', R2: ' ', L2: 'c', L3: '!run', LEFT: 'z' },
 	drone: { ...COMMON, UP: null, TOUCH: null, A: ' ', B: 'c', R2: ' ', L2: 'c', Y: 'f', L3: 'shift' },
 	car: { ...COMMON, A: ' ', B: 'tab', X: 'r', Y: 'f', L1: 'n', R1: '!left', L3: 'h', LEFT: 'b', DOWN: 'y' },
 	bike: { ...COMMON, A: ' ', B: 'c', X: 'r', Y: 'f', L1: 'n', R1: '!left', L3: 'h', LEFT: 'b', DOWN: 'y' },
@@ -57,7 +58,7 @@ export function createGamepad(c) { // c: { S, $, game, toast, save, keys, presse
 	}
 	function release(b) { const k = held.get(b); if (!k) return; held.delete(b); if (k === '!left') mouse.left = false; else if (k === '!right') mouse.right = false; else if (![...held.values()].includes(k)) keys.delete(k); }
 	function releaseAll() { for (const b of [...held.keys()]) release(b); if (run) keys.delete('shift'); run = false; if (touchState.stickId === 'pad') { touchState.stickId = null; touchState.mx = touchState.my = 0; } out.st = out.gas = out.brk = 0; if (mouse.right && mode === 'craft') mouse.right = false; }
-	const where = () => { const p = c.player(); return c.photo() ? 'photo' : c.ui() || !game.started || overlay() ? 'ui' : game.drone ? 'drone' : game.ride ? 'craft' : p?.car && !p.dead ? p.car.V.dev ? 'devcar' : p.car.V.sky ? 'sky' : p.car.V.bike || p.car.V.light ? 'bike' : 'car' : c.suit?.() ? 'suit' : 'foot'; };
+	const where = () => { const p = c.player(); return c.photo() ? 'photo' : c.ui() || !game.started || overlay() ? 'ui' : game.drone ? 'drone' : game.ride ? 'craft' : p?.car && !p.dead ? p.car.V.dev ? 'devcar' : p.car.V.sky ? 'sky' : p.car.V.bike || p.car.V.light ? 'bike' : 'car' : c.suit?.() ? 'suit' : c.diving?.() ? 'dive' : 'foot'; };
 
 	function rumble(strong, weak, ms) { if (!on || !O().rumble) return; const g = list().find(g => g.index === index), a = g?.vibrationActuator; try { a?.playEffect?.('dual-rumble', { startDelay: 0, duration: ms, strongMagnitude: Math.min(1, strong), weakMagnitude: Math.min(1, weak) })?.catch?.(() => { }); } catch { } }
 	let shook = 0;
@@ -83,7 +84,7 @@ export function createGamepad(c) { // c: { S, $, game, toast, save, keys, presse
 		else {
 			out.st = m === 'craft' ? lx : 0; out.gas = out.brk = 0;
 			if (touchState.stickId === null || touchState.stickId === 'pad') { if (lm) { touchState.stickId = 'pad'; touchState.mx = lx; touchState.my = ly; } else if (touchState.stickId === 'pad') { touchState.stickId = null; touchState.mx = touchState.my = 0; } }
-			if (m === 'foot' || m === 'suit') { if (lm < .25) { if (run) keys.delete('shift'); run = false; } else if (run) keys.add('shift'); else if (![...held.values()].includes('shift')) keys.delete('shift'); }
+			if (m === 'foot' || m === 'suit' || m === 'dive') { if (lm < .25) { if (run) keys.delete('shift'); run = false; } else if (run) keys.add('shift'); else if (![...held.values()].includes('shift')) keys.delete('shift'); }
 		}
 		if (rm) {
 			const o = O(), k = rm ** .8, v = (m === 'photo' ? 620 : 1250 / (S.sens || 1)) * o.sens * dt * k; // full stick: half a turn in about a second

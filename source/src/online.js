@@ -1,6 +1,7 @@
 // 온라인: other players in the same room, synced through a free public MQTT broker (no server).
 // Every payload is encrypted with the world key, which comes from the game password: see door.js.
 // Each client keeps its own NPCs/traffic; only players (position, car, weapon, shots, hits, chat) are shared.
+import { tip as bodyTip } from './dive.js';
 import { remotePose } from './skycar.js';
 import { carLod, showHuman } from './perf.js';
 import { LAMPS } from './headlights.js';
@@ -369,7 +370,7 @@ export function createOnline(ctx) {
 				r.k += ((m.k ?? 0) - r.k) * Math.min(1, dt * 10); r.run += ((m.r ?? 0) - r.run) * Math.min(1, dt * 6); r.aim += ((m.a ?? 0) - r.aim) * Math.min(1, dt * 14);
 				const h = r.model, sp = ctx.suitPose?.(r, m), gp = ctx.gunpoint?.(r, m, dt); h.visible = !r.hid && cam.distanceTo(r.pos) < 260; if (!h.userData.rig) showHuman(h, cam.distanceTo(r.pos) < 25 ? 'near' : 'far');
 				const near = h.visible && cam.distanceTo(r.pos) < (ctx.avDist?.() || 0); if (near) { AS.wantAvatarIdx(h, m.bd ?? hash(m.n || '') % AS.CITIZENS.length, true); if (h.userData.rig) CU.put(h, r.lk, m.ad, now / 1000, AS); if (h.userData.rig) AS.avatarShadow(h, cam.distanceTo(r.pos) < 30); } else if (h.userData.rig) AS.releaseAvatar(h);
-				h.position.copy(r.pos); h.rotation.set(0, r.yaw, 0);
+				h.position.copy(r.pos); h.rotation.set(0, r.yaw, 0); const dv = m.sw && +m.dv ? Math.max(-1.3, Math.min(1.3, +m.dv)) : 0; r.dv = dv ? (r.dv || 0) + (dv - (r.dv || 0)) * (1 - Math.exp(-6 * dt)) : 0; bodyTip(h, r.dv);
 				const gest = ctx.gest?.(r, m), fm = m.fm || r.bend ? ctx.farmPose?.(r, m) : null, wt = !m.fm && m.w && m.w !== 'fist' && !m.sw && !gest ? m.w : null;
 				if (wt && !r.guns[wt] && h.userData.handR) { const gun = AS.registerGun(MD.makeGun(wt, true), wt); gun.position.set(0, -.08, .02); gun.rotation.set(Math.PI / 2, 0, 0); h.userData.handR.add(gun); r.guns[wt] = gun; }
 				for (const t in r.guns) r.guns[t].visible = t === wt;

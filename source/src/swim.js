@@ -25,7 +25,13 @@ export function offshore(x, z, y) {
 }
 export const inWater = (x, z, y) => offshore(x, z, y) > 2.1;
 // the sand under foot; 0 on dry ground, as groundY
-export function bedY(x, z, y) { const o = offshore(x, z, y); return o < -6 ? 0 : o < 0 ? -.13 * (o + 6) / 6 : o < 14 ? -.13 - o * .157 : Math.max(-9, -2.33 - (o - 14) * .5); }
+// below 2 m the sea goes on down to 30 m, with dunes and hollows; lakes and rivers with a bed of their own are as deep as that
+export function bedY(x, z, y) {
+	const o = offshore(x, z, y); if (o < 14) return o < -6 ? 0 : o < 0 ? -.13 * (o + 6) / 6 : -.13 - o * .157;
+	if (inSeoul(x, z) || surf(x, z) === SURF.PATCH) return Math.min(-2.33, groundY(x, z));
+	const k = Math.min(1, (o - 14) / 50), d = o < 28 ? -2.33 - (o - 14) * .5 : -9.33 - Math.min(o - 28, 170) * .115;
+	return d + k * (Math.sin(x * .061 + Math.sin(z * .037) * 1.7) * Math.cos(z * .053 + Math.sin(x * .029)) * 1.5 + Math.sin(x * .19 + z * .11) * .28 + Math.sin(z * .23 - x * .07) * .22);
+}
 export function pierBox() { const { X0, X1 } = world.bounds, I = world.island, x = (X0 + X1) / 2, z = I.GZ1 + I.BEACH - 4; return [x, z, x + 4, z + 59.7]; }
 const onPier = (x, z, m = 0) => { if (!world.island) return false; const [a, b, c, d] = pierBox(); return x > a - m && x < c + m && z > b - m && z < d + m; };
 // what a foot stands on, wherever it is

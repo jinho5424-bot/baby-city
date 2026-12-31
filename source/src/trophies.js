@@ -2,6 +2,7 @@
 // Everything is kept in S.trophy: b = bottles found (their numbers), a = achievements reached, r = rewards given, foot / drive = metres.
 // Most achievements read what the game has always saved, so an old save gets the ones it has already earned.
 import * as THREE from 'three';
+import { FINDS } from './dive.js';
 
 // [area, x, z]. Every one can be walked to from the start (checked with a flood fill over the walls of the city)
 export const BOTTLES = [
@@ -41,7 +42,7 @@ export function createTrophies(c) {
 		['fish', '🎣', '낚시꾼', '물고기 5종 낚기', 5, () => Object.keys(S.fishDex || {}).filter(i => i !== 'boot').length, 30000], ['ghost', '🥷', '그림자', '들키지 않고 군부대 잠입 성공하기', 1, () => S.raidGhost || 0, 100000], ['drop', '🪂', '정확한 착지', '스카이다이빙으로 표적 5m 안에 내리기', 1, () => S.dropBest != null && S.dropBest <= 5 ? 1 : 0, 60000],
 		['fight', '🥊', '격투장 챔피언', '격투장 상대 6명 모두 이기기', 6, () => S.fight?.best || 0, 100000], ['fair', '🎡', '놀이공원 매니아', '미니게임 마당의 네 게임 모두 해 보기', 4, () => num(S.fair), 30000],
 		['skill1', '💪', '한 우물', '능력치 하나를 100까지', 100, () => Math.max(...['stamina', 'driving', 'shooting', 'strength'].map(sk)), 50000], ['skill4', '🦾', '완전체', '능력치 네 개 모두 100까지', 4, () => ['stamina', 'driving', 'shooting', 'strength'].filter(k => sk(k) >= 100).length, 200000],
-		['metro', '🚇', '지하철 단골', '지하철 5번 타기', 5, () => S.metroRides || 0, 20000], ['isle', '🏝️', '식인종의 보물', '식인종 섬의 보물 상자 열기', 1, () => S.isleChest ? 1 : 0, 50000], ['esc5', '🚨', '잡을 테면 잡아 봐', '수배 5성에서 달아나기', 1, () => T().esc || 0, 100000],
+		['metro', '🚇', '지하철 단골', '지하철 5번 타기', 5, () => S.metroRides || 0, 20000], ['isle', '🏝️', '식인종의 보물', '식인종 섬의 보물 상자 열기', 1, () => S.isleChest ? 1 : 0, 50000], ['sea1', '🤿', '첫 잠수', '바닷속에서 보물 상자 하나 열기', 1, () => S.sea?.n || 0, 30000], ['sea10', '🏴‍☠️', '보물 사냥꾼', '바닷속 보물 상자 30개 열기', 30, () => S.sea?.n || 0, 200000], ['relic', '👑', '바다의 박물관', `바다 유물 ${FINDS.length}개 모두 찾기`, FINDS.length, () => num(S.sea?.rel), 1000000], ['esc5', '🚨', '잡을 테면 잡아 봐', '수배 5성에서 달아나기', 1, () => T().esc || 0, 100000],
 	].map(([id, ic, name, d, n, v, pay, money]) => ({ id, ic, name, d, n, v, pay, money }));
 	REWARDS.at(-1).n = LIST.length;
 	const got = () => LIST.filter(a => T().a[a.id]).length, count = r => r.k === 'b' ? found() : got();

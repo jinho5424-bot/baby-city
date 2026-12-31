@@ -141,7 +141,7 @@ export function createLiving(base) {
 	}
 	const interact = dt => { return room().interact(dt); };
 	function shop(kind, list) {
-		if (kind === 'fishshop') { fishing.shop(list); return true; }
+		if (kind === 'fishshop') { fishing.shop(list); base.dive().shop(list, ctx.item, ctx.head, () => ctx.reopen('fishshop')); return true; }
 		if (farm?.shop(kind, list)) return true;
 		return game.inside ? room().shop(kind, list) : false;
 	}
