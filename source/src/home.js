@@ -6,6 +6,7 @@ import { ZONE_X, world } from './world.js';
 import { fishMesh } from './fishing.js';
 import { mat, kit, box, slab, cyl, boxUV, need, have, tidy, curtain, openSurfaces } from './roomkit.js';
 import { endless } from './purse.js';
+import { createGunWall } from './gunwall.js';
 import { PIECES, piece, pieceKit, ready, modelsOf } from './pieces.js';
 import { shell, trim, lampsOf, fittings, fixtures, dressWindow, styleModels } from './interior.js';
 const _std = {}, std = (k, o) => _std[k] ||= Object.assign(new THREE.MeshStandardMaterial(o()), { name: 'kit:' + k }); // one shared material per kind, as in roomkit.js (the picture frame used it without having it)
@@ -37,7 +38,8 @@ export const FURN = {
 	painting: { name: '그림 액자', price: 2400, w: 1.3, d: .06, wall: 1.55, d_: '벽에 걸려요', make: () => { const g = kit().add('gold', box(1.3, .9, .05), 0, 0, 0).build(); const p = new THREE.Mesh(new THREE.PlaneGeometry(1.16, .76), std('art', () => ({ map: artTex(), roughness: .7 }))); p.position.z = .028; g.add(p); return g; } },
 	aquarium: { name: '대형 수족관', price: 7500, w: 1.8, d: .6, h: 1.5, use: 'fish', d_: '낚은 물고기가 헤엄쳐요', make: aquarium },
 	safe: { name: '금고', price: 9000, w: .8, d: .7, h: 1.1, use: 'safe', d_: '현금 보관 · 체포돼도 안전', make: () => kit().add('black', box(.8, 1.1, .66, .03), 0, .56, 0).add('metal', box(.68, .96, .03, .01), 0, .56, .33).add('gold', new THREE.TorusGeometry(.085, .014, 8, 24), .08, .6, .37).add('gold', cyl(.03, .03, .06, 12), .08, .6, .36, Math.PI / 2).add('black', cyl(.05, .05, .03, 16), -.17, .72, .355, Math.PI / 2) },
-	rack: { name: '무기 진열장', price: 13000, w: 2.4, d: .42, h: 2.2, use: 'guns', d_: '가진 총을 전시하고 골라 들기', make: rack },
+	rack: { name: '무기 진열장', price: 13000, w: 2.4, d: .42, h: 2.2, use: 'guns', d_: '유리 안에 가진 무기를 전부 전시', make: rack },
+	armory: { name: '무기 벽', price: 0, w: 3.4, d: .44, h: 2.5, use: 'guns', d_: '공짜 · 가진 무기를 전부 걸고 골라 들기', make: armory },
 	trophy: { name: '트로피 장식장', price: 3500, w: 1.1, d: .4, h: 1.9, use: 'trophy', d_: '격투장 우승 기록', make: trophies },
 	bench: { name: '벤치프레스', price: 2200, w: 1.7, d: 1.5, h: .6, use: 'gym', d_: '근력 능력치 상승', make: () => { const k = kit().add('red', box(.32, .1, 1.2, .04), 0, .46, .1).add('metal', cyl(.014, .014, 1.7, 10), 0, 1.02, -.35, 0, 0, Math.PI / 2); for (const s of [-1, 1]) k.add('black', box(.06, 1.02, .06), s * .45, .51, -.42).add('black', cyl(.22, .22, .06, 24), s * .7, 1.02, -.35, 0, 0, Math.PI / 2).add('black', cyl(.17, .17, .05, 24), s * .77, 1.02, -.35, 0, 0, Math.PI / 2).add('black', box(.05, .42, .05), 0, .21, s * .45 + .1); return k.add('black', box(.95, .05, .06), 0, .06, -.42); } },
 	piano: { name: '업라이트 피아노', price: 16000, w: 1.5, d: 1.1, h: 1.25, use: 'piano', d_: '연주하기', make: () => { const k = kit().add('black', box(1.5, 1.25, .34), 0, .63, -.36).add('black', box(1.5, .12, .34), 0, .68, -.06).add('white', box(1.36, .03, .15, .005), 0, .755, 0); for (let i = 0; i < 28; i++) if (![2, 6].includes(i % 7)) k.add('black', box(.022, .025, .09, .004), -.63 + i * .048, .775, -.03); return legs(k.add('dark', box(.7, .07, .32, .03), 0, .47, .36), 'black', 1.4, .7, .6).add('black', cyl(.02, .02, .45, 8), -.28, .22, .36).add('black', cyl(.02, .02, .45, 8), .28, .22, .36); } },
@@ -56,12 +58,18 @@ function aquarium(S) {
 	const ids = Object.keys(S.fishDex || {}).filter(i => i !== 'boot').slice(-7); g.userData.fish = (ids.length ? ids : ['mackerel']).map((id, i) => { const m = fishMesh(id); m.scale.setScalar(id === 'marlin' ? .2 : .25); m.userData.p = i * 1.7; m.userData.y = .8 + (i % 4) * .15; g.add(m); return m; });
 	return g;
 }
-const showGuns = new Map(); // one display copy per weapon type, reused between visits
-function rack(S) {
-	const g = kit().add('dark', box(2.4, 2.2, .06), 0, 1.1, -.17).add('dark', box(2.4, .5, .4), 0, .25, 0).add('dark', box(.06, 2.2, .3), -1.17, 1.1, -.05).add('dark', box(.06, 2.2, .3), 1.17, 1.1, -.05).add('dark', box(2.4, .06, .34), 0, 2.2, -.03).add('lamp', box(2.2, .02, .04, .005), 0, 2.16, .08).add('glass', new THREE.BoxGeometry(2.28, 1.62, .01), 0, 1.34, .12).build();
-	const own = MD.WEAPONS.map((w, i) => [w, i]).filter(([w, i]) => i && S.weapons[i]).slice(0, 14);
-	own.forEach(([w], n) => { let m = showGuns.get(w.type); if (!m) { m = AS.registerGun(MD.makeGun(w.type), w.type); m.userData.shared = true; showGuns.set(w.type, m); } const mel = w.base === 'melee'; m.visible = true; m.position.set(-.58 + (n % 2) * 1.16 - (mel ? .25 : .1), .68 + Math.floor(n / 2) * .215, -.05); m.rotation.set(0, Math.PI / 2, 0); g.add(m); });
-	return g;
+let guns = null; // gunwall.js: what hangs in both
+function rack() {
+	const g = kit().add('dark', box(2.4, 2.2, .06), 0, 1.1, -.17).add('dark', box(2.4, .5, .4), 0, .25, 0).add('dark', box(.06, 2.2, .3), -1.17, 1.1, -.05).add('dark', box(.06, 2.2, .3), 1.17, 1.1, -.05).add('dark', box(2.4, .06, .34), 0, 2.2, -.03).add('lamp', box(2.2, .02, .04, .005), 0, 2.16, .08).add('glass', new THREE.BoxGeometry(2.28, 1.62, .01), 0, 1.34, .16).build();
+	guns?.hang('rack', g); return g;
+}
+// the gun wall that every home has: a slatted board, a counter with drawers under it, light from the top rail
+function armory() {
+	const k = kit().add('dark', box(3.4, 2.5, .03, .006), 0, 1.25, -.2).add('gloss:#a7a69c', slab(3.28, 1.72, .012), 0, 1.6, -.182); for (let y = .82; y < 2.42; y += .1) k.add('gloss:#5d5d57', slab(3.28, .007, .003), 0, y, -.1755);
+	for (const s of [-1, 1]) k.add('dark', box(.05, 1.76, .16, .006), s * 1.675, 1.6, -.13).add('dark', box(.03, .68, .4, .005), s * 1.685, .36, 0); k.add('dark', box(3.4, .07, .26, .008), 0, 2.465, -.085).add('panel', slab(3.2, .008, .035), 0, 2.426, .01).add('black', slab(3.24, .012, .06), 0, 2.434, .01);
+	k.add('wood', box(3.42, .035, .44, .008), 0, .715, 0).add('black', slab(3.3, .06, .34), 0, .03, -.02).add('dark', slab(3.34, .64, .36), 0, .38, -.02).add('rubber', slab(3.14, .004, .3), 0, .7345, .04);
+	for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) { const x = -1.245 + i * .83, y = .165 + j * .212; k.add('gloss:#2a2f33', box(.8, .196, .018, .004), x, y, .168).add('chrome', box(.2, .012, .012, .004), x, y + .035, .19); for (const s of [-1, 1]) k.add('chrome', cyl(.004, .004, .016, 6), x + s * .085, y + .035, .182, Math.PI / 2); if (j === 2) k.add('gold', cyl(.009, .009, .006, 12), x + .32, y + .04, .179, Math.PI / 2); }
+	const g = k.build(); guns?.hang('armory', g); return g;
 }
 function trophies(S) {
 	const k = kit().add('dark', box(1.1, 1.9, .03), 0, .95, -.18); for (const s of [-1, 1]) k.add('dark', box(.04, 1.9, .38), s * .53, .95, 0); for (let i = 0; i < 4; i++) k.add('dark', box(1.06, .03, .38), 0, .06 + i * .6, 0);
@@ -90,7 +98,8 @@ export function fitted(w, d) {
 const PAGES = ['문어는 심장이 세 개예요', '꿀은 상하지 않아요', '바나나는 식물학에서 베리로 봐요', '한글은 1446년에 반포됐어요', '금성의 하루는 금성의 1년보다 길어요', '기린의 목뼈는 사람처럼 일곱 개예요', '한강은 서울을 동서로 가로질러요'];
 export function createHome(ctx) {
 	const { S, game, toast, fmt, save, pressed } = ctx;
-	S.homes ||= {}; S.safe ||= 0;
+	S.homes ||= {}; S.safe ||= 0; guns = createGunWall({ S, guns: () => ctx.guns(), fetch: AS.fetchGuns, phone: AS.phone });
+	const armed = () => room.D.items.some(it => FURN[it.t].use === 'guns'), counted = () => room.D.items.filter(it => FURN[it.t].price).length; // the gun wall is free and takes no place in the count
 	let room = null, ghost = null, glassMat = null, tvOn = true, useT = 0;
 	const data = id => S.homes[id] ||= { wall: 0, floor: 0, items: [{ t: 'bed', x: -1.9, z: 1.6, r: 0 }, { t: 'lamp', x: -.9, z: 2.3, r: 0 }] };
 	function enter(id, name, back) { ctx.doors?.drop(); const it = make(id, name, back, id === 'base' && world.buildings.find(b => b.type === 'myhome') || null); let q; do q = it.next(); while (!q.done); ctx.openZone(q.value); }
@@ -99,8 +108,17 @@ export function createHome(ctx) {
 		if (back.fit && !S.homes[id]) S.homes[id] = { wall: 0, floor: 2, items: fitted(...back.fit) }; const [w, d, h, cap] = back.size || SIZES[id] || SIZES.base, D = data(id), high = !!back.view; back = Object.assign(new V3(back.x, 0, back.z), high && { exit: back.exit, view: back.view });
 		D.items = D.items.filter(it => FURN[it.t]); // furniture that is no longer sold
 		for (const it of D.items) if (!FURN[it.t].wall) { const [fw, fd] = foot(it); it.x = clamp(it.x, -w / 2 + fw / 2 + .02, w / 2 - fw / 2 - .02); it.z = clamp(it.z, -d / 2 + fd / 2 + .02, d / 2 - fd / 2 - .02); }
+		if (!D.wall0 && !D.items.some(it => FURN[it.t].use === 'guns')) { const at = freeWall(D, w, d); if (at) { D.items.push(at); D.wall0 = 1; } }
 		room = { id, name, w, d, h, cap, D, high, objs: [], back, stale: true };
 		yield* put_(ahead); return { kind: 'home', of, ox: room.door, name, back, backYaw: 0, group: room.group, solids: room.solids, h, spawn: new V3(CX + room.door, 0, -d / 2 + 1.9), yaw: 0, cx: CX, light: { y: h - .95, i: .01, color: 0xffe2bd, dist: 30 }, env: 1, hemi: .9, sun: true, look: room.look };
+	}
+	// where a gun wall fits in a furnished room: beside the door, else on a side wall next to the window; first a place one can stand in front of
+	function freeWall(D, w, d) {
+		const f = FURN.armory, door = clamp(w * .28, 1, w / 2 - 1), W = f.w / 2 + .02, T = f.d / 2 + .02, busy = D.items.filter(it => FURN[it.t].h || FURN[it.t].wall).map(it => { const [a, b] = foot(it); return [it.x - a / 2, it.z - b / 2, it.x + a / 2, it.z + b / 2]; }); if (w >= 12) busy.push([-w * .14, d / 2 - d * .42, -w * .14 + .16, d / 2]);
+		const spots = []; for (let x = door - 1 - W; x >= -w / 2 + W; x -= .1) spots.push([x, -d / 2 + T, 0]); for (let x = door + 1 + W; x <= w / 2 - W; x += .1) spots.push([x, -d / 2 + T, 0]);
+		const z1 = d > 6 ? d * .22 - 1.05 : d / 2 - .4; for (let z = z1 - W; z >= -d / 2 + W; z -= .1) { spots.push([w / 2 - T, z, 3]); if (Math.abs(z) > W + .5) spots.push([-w / 2 + T, z, 1]); } if (d > 6) for (let z = d / 2 - .4 - W; z >= d * .22 + 1.05 + W; z -= .1) spots.push([w / 2 - T, z, 3], [-w / 2 + T, z, 1]);
+		for (const room_ of [.75, .3, 0]) for (const [x, z, r] of spots) { const a = r ? T : W, b = r ? W : T, q = [x - a, z - b, x + a, z + b]; if (r === 0) q[3] += room_; else if (r === 3) q[0] -= room_; else q[2] += room_; if (!busy.some(o => q[0] < o[2] && q[2] > o[0] && q[1] < o[3] && q[3] > o[1])) return { t: 'armory', x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, r }; }
+		return null;
 	}
 	const foot = it => { const f = FURN[it.t]; return it.r % 2 ? [f.d, f.w] : [f.w, f.d]; };
 	const put = (o, it) => { o.position.set(CX + it.x, FURN[it.t].wall || 0, it.z); o.rotation.y = it.r * Math.PI / 2; };
@@ -145,6 +163,7 @@ export function createHome(ctx) {
 		yield;
 		room.solids = []; room.objs = [];
 		for (const it of D.items) { const o = pieceOf(it.t); put(o, it); g.add(o); const q = { it, o }; room.objs.push(q); real(q, it.t); yield; }
+		yield* guns.steps();
 		const flat = ahead ? (fill(), room.solids.map(s => ({ ...s, x0: s.x0 - CX, x1: s.x1 - CX }))) : [];
 		const sh = shell(g, { slowly: ahead, cx: CX, w, d, h, R, wall: wallC, floor: F[1], floorColor: F[1] === 'wood' ? D.floor ? 0x8a6a56 : 0xffffff : F[1] === 'rug' ? 0xb4b2ae : F[2], solids: flat, lamps, extra, bounce: S.quality === 'ultra', holes: [ws, wide ? [[-door, 0, 1.66, 2.32]] : [], left, right], glow }); if (ahead) yield* sh.steps();
 		room.own = sh.own; room.relight = sh.relight; trim(k, R, w, d, h, wide ? { door: .83, at: door } : {});
@@ -162,14 +181,14 @@ export function createHome(ctx) {
 		for (const { it } of room.objs) { const f = FURN[it.t]; if (!f.h) continue; const s = { ...rect(it), h: f.h, kind: 'prop' }; if (PIECES[it.t] && ready(it.t)) { if (!shapes.has(it.t)) shapes.set(it.t, pieceKit(it.t, S)); s.geos = () => shapes.get(it.t).shapes(_at.makeRotationY(it.r * Math.PI / 2).setPosition(CX + it.x, 0, it.z).clone()); } room.solids.push(s); }
 	}
 	const free = o => { if (o.userData.shared) return; if (o.isInstancedMesh) o.dispose(); o.geometry?.dispose(); o.children.forEach(free); };
-	function dispose() { cancel(); if (!room) return; free(room.group); for (const m of room.own) m.dispose(); room = null; shapes.clear(); mat.tv().emissiveIntensity = 1.1; mat.screen().emissiveIntensity = .9; tidy(); }
+	function dispose() { cancel(); if (!room) return; guns.rest(); free(room.group); for (const m of room.own) m.dispose(); room = null; shapes.clear(); mat.tv().emissiveIntensity = 1.1; mat.screen().emissiveIntensity = .9; tidy(); }
 	function rebuild() { const g = room.group; g.parent?.remove(g); free(g); for (const m of room.own) m.dispose(); const sol = room.solids; build(); sol.length = 0; sol.push(...room.solids); room.solids = sol; ctx.scene.add(room.group); game.inside.group = world.zone.group = room.group; game.inside.look = room.look; ctx.outdoors(); }
 
 	// ------------------------------------------------ placement mode
 	function hold(t, from = null) {
 		cancel(); const o = from ? from.o : pieceOf(t); ghost = { t, o, r: from ? from.it.r : 0, from, ok: false, it: null }; real(from || ghost, t);
 		ghost.box = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(FURN[t].w, FURN[t].h || .9, FURN[t].d)), new THREE.LineBasicMaterial({ color: 0x5dff9a })); ghost.box.position.y = FURN[t].wall ? 0 : (FURN[t].h || .1) / 2; o.add(ghost.box);
-		room.group.add(o); ctx.bar([['f', '놓기'], ['r', '돌리기'], ['x', from ? '팔기 (반값)' : '취소']]);
+		room.group.add(o); ctx.bar([['f', '놓기'], ['r', '돌리기'], ['x', from ? FURN[t].price ? '팔기 (반값)' : '치우기' : '취소']]);
 	}
 	function cancel() { // puts a moved piece back where it was
 		if (!ghost) return; const g = ghost; ghost = null; room.group.remove(g.o); g.o.remove(g.box); ctx.bar(null);
@@ -191,7 +210,7 @@ export function createHome(ctx) {
 		ghost.it = it; put(ghost.o, it); ghost.box.material.color.set(ghost.ok ? 0x5dff9a : 0xff4a3a);
 		if (pressed.has('x')) {
 			const g = ghost; if (!g.from) { cancel(); toast('취소했어요 · 돈을 돌려받았습니다'); return ''; }
-			ghost = null; room.group.remove(g.o); ctx.bar(null); const v = Math.round(f.price / 2); S.cash += v; room.D.items.splice(room.D.items.indexOf(g.from.it), 1); toast(`${f.name} 판매 · +${fmt(v)}`); save(); return '';
+			ghost = null; room.group.remove(g.o); ctx.bar(null); const v = Math.round(f.price / 2); S.cash += v; room.D.items.splice(room.D.items.indexOf(g.from.it), 1); toast(v ? `${f.name} 판매 · +${fmt(v)}` : `${f.name}을 치웠어요 · 집 꾸미기에서 언제든 공짜로 다시 놓을 수 있어요`); save(); return '';
 		}
 		if (pressed.has('f')) {
 			if (!ghost.ok) { toast('여기에는 놓을 수 없어요'); return ''; }
@@ -247,7 +266,7 @@ export function createHome(ctx) {
 		mat.tv().emissiveIntensity = tvOn ? 1.1 + Math.sin(game.time * 7) * .07 + Math.sin(game.time * 2.3) * .09 : 0;
 		if (room.stale || Math.abs(n - room.seenAt) > .12) { ctx.outdoors(); look(); } // the street from upstairs
 		for (const q of room.objs) if (q.o.userData.fish) for (const m of q.o.userData.fish) { const t = game.time * .35 + m.userData.p; m.position.set(Math.sin(t) * .66, m.userData.y + Math.sin(t * 2.7) * .04, Math.sin(t * 1.7) * .13); m.rotation.y = (Math.cos(t) > 0 ? Math.PI / 2 : -Math.PI / 2) + Math.sin(game.time * 6 + m.userData.p) * .12; }
-		if (ghost) return updateGhost();
+		guns.tick(); if (ghost) return updateGhost();
 		if (Math.hypot(p.pos.x - CX - room.door, p.pos.z + room.d / 2) < 1.2) { if (pressed.has('f')) { if (!ctx.doors.askOut()) ctx.leave(); return ''; } const up = room.id === 'base' && world.buildings.find(b => b.type === 'myhome')?.roof; if (up && pressed.has('r')) { ctx.leave(up); return ''; } return `<kbd>F</kbd> 밖으로 나가기${up ? ' · <kbd>R</kbd> 지붕으로 올라가기' : ''}`; }
 		const q = nearest();
 		if (q) {
@@ -260,8 +279,9 @@ export function createHome(ctx) {
 	}
 	function shop(kind, list) {
 		if (kind === 'furniture') {
-			ctx.title(`🛋️ ${room.name} 꾸미기`, `가구 ${room.D.items.length}/${room.cap}개. 사면 바로 손에 들려요. 걸어 다니며 자리를 정하고 놓으세요.`);
-			for (const t in FURN) { const f = FURN[t]; ctx.item(list, '#c9a27a', f.name, f.d_ || '장식', f.price, room.D.items.length < room.cap, () => { ctx.closeShop(); hold(t); }); }
+			ctx.title(`🛋️ ${room.name} 꾸미기`, `가구 ${counted()}/${room.cap}개. 사면 바로 손에 들려요. 걸어 다니며 자리를 정하고 놓으세요.`);
+			if (!armed()) ctx.item(list, '#9fd7c9', '내 무기 고르기', '집에 둔 무기를 꺼내고 바꿔요', '', true, () => ctx.openShop('gunrack'));
+			for (const t in FURN) { const f = FURN[t]; if (t === 'armory' && room.D.items.some(it => it.t === t)) continue; ctx.item(list, '#c9a27a', f.name, f.d_ || '장식', f.price, !f.price || counted() < room.cap, () => { ctx.closeShop(); hold(t); }); }
 			ctx.head(list, '벽 색'); WALLS.forEach(([n, c, pr], i) => ctx.item(list, c, n + (room.D.wall === i ? ' · 지금' : ''), '', pr, room.D.wall !== i, () => { room.D.wall = i; rebuild(); ctx.reopen('furniture'); }));
 			ctx.head(list, '바닥'); FLOORS.forEach(([n, , c, pr], i) => ctx.item(list, c, n + (room.D.floor === i ? ' · 지금' : ''), '', pr, room.D.floor !== i, () => { room.D.floor = i; rebuild(); ctx.reopen('furniture'); }));
 			return true;
@@ -281,7 +301,7 @@ export function createHome(ctx) {
 			ctx.item(list, '#e7ca79', '전부 꺼내기', '', null, S.safe >= 1, () => mv(-S.safe));
 			return true;
 		}
-		if (kind === 'gunrack') { ctx.arms(list); return true; } // arms.js: what is carried and what is not
+		if (kind === 'gunrack') { guns.fresh(); ctx.arms(list); return true; } // arms.js: what is carried and what is not
 		if (kind === 'homearcade') { ctx.title('🕹️ 우리 집 오락기', '집에서는 공짜예요. 상금은 그대로 받아요.'); for (const [k, n] of [['bowl', '🎳 볼링 (3프레임)'], ['golf', '⛳ 스크린 골프 (3홀)']]) ctx.item(list, '#ff7ac8', n, '', null, true, () => ctx.openMini(k)); return true; }
 		return false;
 	}

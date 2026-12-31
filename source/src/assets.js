@@ -501,7 +501,7 @@ async function wantGun(type) {
 	try {
 		const gl = await load('weapons/' + GUNS[type].file + '.glb');
 		prepMaterials(gl.scene, true, GUNS[type].made ? 1024 : 512); // held right in front of the eye: the colours stay sharp on phones too
-		const pics = light && picsOf(gl.scene); gunTpl[type] = GUNS[type].made ? bakeGun(gl) : gl; if (pics) { for (const t of pics) t.userData.tiny ||= tiny(t.image, 32); Object.assign(gunTpl[type], { pics, seen: performance.now(), cold: false }); }
+		const pics = light && picsOf(gl.scene); gunTpl[type] = GUNS[type].made ? bakeGun(gl) : gl; if (pics) { for (const t of pics) t.userData.tiny ||= tiny(t.image, 32); gl.scene.traverse(o => { const t = o.isMesh && o.material.map; if (t) t.userData.hue ||= tiny(t.image, 96).getContext('2d').getImageData(0, 0, 96, 96).data; }); Object.assign(gunTpl[type], { pics, seen: performance.now(), cold: false }); }
 		for (const g of gunGroups[type] || []) { g.traverse(o => { if (o.isMesh) o.onBeforeRender = THREE.Object3D.prototype.onBeforeRender; }); swapGun(g, type); }
 		delete gunGroups[type]; status.weapons++;
 	} catch (e) { status.failed++; console.warn('gun asset', type, e); }
@@ -515,9 +515,13 @@ function drawn(type) { const T = gunTpl[type]; T.seen = performance.now(); if (!
 		new Set(T.pics).forEach(t => { const n = l[T.pics.indexOf(t)]; t.dispose(); t.source = n.source; t.needsUpdate = true; n.onUpdate = null; }); letGo(T.pics); T.cold = false;
 	}).catch(e => console.warn('gun pictures', type, e)).finally(() => { T.busy = false; });
 }
+function chill(T) { T.cold = true; const old = new Set(); for (const t of new Set(T.pics)) { old.add(t.source.data); t.dispose(); t.onUpdate = null; t.source = new THREE.Source(t.userData.tiny); t.needsUpdate = true; } for (const i of old) if (i?.close) i.close(); else if (i?.getContext) i.width = i.height = 1; }
+// the real models of these, one after the other, also on a phone. There only the shapes are wanted (gunwall.js): the pictures go again at once
+export async function fetchGuns(types) { if (!enabled || !status.started) return; for (const t of types) if (GUNS[t] && !asked[t]) { await wantGun(t); const T = gunTpl[t]; if (T?.pics && !T.cold && !T.busy) chill(T); } }
+export const phone = () => light;
 function coolGuns() {
 	const now = performance.now();
-	for (const type in gunTpl) { const T = gunTpl[type]; if (!T.pics || T.cold || T.busy || now - T.seen < 20000) continue; T.cold = true; for (const t of new Set(T.pics)) { t.dispose(); t.onUpdate = null; t.source = new THREE.Source(t.userData.tiny); t.needsUpdate = true; } }
+	for (const type in gunTpl) { const T = gunTpl[type]; if (!T.pics || T.cold || T.busy || now - T.seen < 20000) continue; chill(T); }
 	const used = new Set(); for (const r of allRigs) if (r.fine) r.av.traverse(o => { if (o.isMesh) used.add(o.geometry); }); FB.tidy(used);
 }
 async function loadGuns() { if (light) setInterval(coolGuns, 10000);

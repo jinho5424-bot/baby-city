@@ -196,10 +196,10 @@ export function createArms(c) {
 	}
 
 	// ---------------------------------------------------------------- the window: what is carried above, what is stored below
-	const WHERE = { trunk: '트렁크', rack: '진열장', shop: '총포사 보관함' }; let where = 'trunk';
+	const WHERE = { trunk: '트렁크', rack: '집', shop: '총포사 보관함' }; let where = 'trunk';
 	function screen(box, at) {
 		if (at !== where) swap = null; where = at; sync(); const n = S.carry.filter(i => i != null).length, more = c.all(), shop = c.$('shop'); shop.classList.toggle('tnSide', at === 'trunk'); if (swap != null && !S.stowed.includes(swap)) swap = null;
-		c.$('shopTitle').textContent = at === 'trunk' ? `🧳 트렁크 · ${T?.c.V.name || '내 차'}` : at === 'rack' ? '🔫 무기 진열장' : '🔫 맡긴 무기'; c.$('shopSub').textContent = at === 'trunk' ? '어느 내 차에서 열어도 같은 무기가 들어 있어요.' : '트렁크에 넣은 무기도 여기서 꺼낼 수 있어요.';
+		c.$('shopTitle').textContent = at === 'trunk' ? `🧳 트렁크 · ${T?.c.V.name || '내 차'}` : at === 'rack' ? '🏠 우리 집 무기' : '🔫 맡긴 무기'; c.$('shopSub').textContent = at === 'trunk' ? '어느 내 차에서 열어도 같은 무기가 들어 있어요.' : at === 'rack' ? '가진 무기가 전부 걸려 있어요. 노란 이름표가 지금 들고 있는 무기예요.' : '트렁크에 넣은 무기도 여기서 꺼낼 수 있어요.';
 		const again = () => { if (T) lay(); c.open(c.kind()); };
 		const head = t => { const h = document.createElement('div'); h.className = 'shopHead amHead'; h.textContent = t; box.append(h); return h; }, grid = () => { const g = document.createElement('div'); g.className = 'amGrid'; box.append(g); return g; };
 		const card = (g, i, act, note) => {
@@ -214,5 +214,5 @@ export function createArms(c) {
 		if (!S.stowed.length) { const p = document.createElement('p'); p.className = 'amNote'; p.textContent = '비어 있어요. 위의 무기를 누르면 여기에 넣어요.'; box.append(p); }
 		const x = extras(); if (x.length) { const p = document.createElement('p'); p.className = 'amNote'; p.textContent = `자리를 차지하지 않는 것: ${x.map(i => WEAPONS[i].name).join(', ')}`; box.append(p); }
 	}
-	return { sync, tick, frame, look, near, lift, screen, inHand, places, list, cycle, take, put, pic, get open() { return on; }, step, stowed: i => (sync(), !c.all() && S.stowed.includes(i)), get count() { sync(); return c.all() ? 0 : S.stowed.length; }, get car() { return T?.c || null; }, wheel: { open, shut, tap, get pick() { return pick; }, get list() { return G ? G.flatMap(g => g.items) : L; }, get chosen() { return chosen(); }, get kinds() { return G; }, get at() { return [gk, gi]; }, paint } };
+	return { sync, tick, frame, look, near, lift, screen, model, sign, shown: vis, inHand, places, list, cycle, take, put, pic, get open() { return on; }, step, stowed: i => (sync(), !c.all() && S.stowed.includes(i)), get count() { sync(); return c.all() ? 0 : S.stowed.length; }, get car() { return T?.c || null; }, wheel: { open, shut, tap, get pick() { return pick; }, get list() { return G ? G.flatMap(g => g.items) : L; }, get chosen() { return chosen(); }, get kinds() { return G; }, get at() { return [gk, gi]; }, paint } };
 }
