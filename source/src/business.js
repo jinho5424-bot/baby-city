@@ -2,6 +2,7 @@
 // phone, then grow it (three upgrades, goods in stock, a manager, a guard) and look after it (robbers, breakdowns, busy hours).
 // Money goes into one pot (S.bizPot) that is collected on the phone, or in person for 10% more.
 // S.biz: ids owned. S.bizUp[id]: { f, s, a, stock, mgr, guard, put, name, rush, broke, earned }.
+import { onDemand } from './stow.js';
 import * as THREE from 'three';
 import * as T from './tex.js';
 import { world, groundY, buildGrid, solidsNear, surf, SURF } from './world.js';
@@ -232,14 +233,15 @@ export function createBusiness(c) {
 		}
 		buildGrid(); refresh();
 	}
-	function face(b) { // the board's picture
+	const face = b => { const tx = onDemand(new THREE.CanvasTexture(null), () => drawFace(b)); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4; return tx; };
+	function drawFace(b) { // the board's picture
 		const has = owns(b.id), cv = document.createElement('canvas'); cv.width = 512; cv.height = 384; const g = cv.getContext('2d'), F = 'system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
 		g.fillStyle = has ? '#123528' : '#f3ecd9'; g.fillRect(0, 0, 512, 384); g.strokeStyle = has ? '#e7ca79' : '#a5401f'; g.lineWidth = 12; g.strokeRect(10, 10, 492, 364);
 		g.textAlign = 'center'; g.textBaseline = 'middle';
 		const t = (s, y, px, col) => { do g.font = `900 ${px}px ${F}`; while (g.measureText(s).width > 450 && --px > 12); g.fillStyle = col; g.fillText(s, 256, y); };
 		if (has) { const lv = level(b.id); t(nameOf(b.id), 95, 72, '#fff4d0'); t(`사장 ${S.onlineName || '나'}`, 200, 54, '#e7ca79'); t(`Lv. ${lv}`, 300, 62, '#7fe0a0'); }
 		else { t('가게 팝니다', 80, 62, '#a5401f'); t(b.name, 185, 60, '#2a2320'); t(fmt(b.price), 295, 72, '#a5401f'); }
-		const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4; return tx;
+		return cv;
 	}
 	const tier = id => !owns(id) ? 0 : level(id) >= 10 ? 3 : level(id) >= 4 ? 2 : 1;
 	function dress(b) {

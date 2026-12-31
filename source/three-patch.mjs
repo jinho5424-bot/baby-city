@@ -44,6 +44,16 @@ const EDITS = [
 		}
 		buildPlane( 'z', 'y', 'x', - 1, - 1, depth, height, width, depthSegments, heightSegments, 0 ); // px`],
 	["class BoxGeometry extends BufferGeometry {", "let BOX1;\nclass BoxGeometry extends BufferGeometry {"],
+	// On phones a shape that has reached the graphics chip need not lie in the page's memory as well (lean() in src/stow.js). Whoever
+	// still asks for its numbers gets them back from the chip, and they are fetched before the chip lets go of them.
+	["gl.bufferData( bufferType, array, usage );\n\n\t\tattribute.onUploadCallback();", "gl.bufferData( bufferType, array, usage );\n\n\t\tattribute.onUploadCallback();\n\t\tif ( attribute.lean !== undefined ) attribute.lean( gl, buffer );"],
+	["const data = buffers.get( attribute );\n\n\t\tif ( data ) {\n\n\t\t\tgl.deleteBuffer( data.buffer );", "const data = buffers.get( attribute );\n\n\t\tif ( data ) {\n\n\t\t\tif ( attribute.lean !== undefined ) attribute.array;\n\t\t\tgl.deleteBuffer( data.buffer );"],
+	// roughly how much lies on the graphics chip, for the note a phone keeps (src/blackbox.js)
+	["size: size\n\t\t};", "size: ( CHIP.shapes += size, size )\n\t\t};"],
+	["gl.deleteBuffer( data.buffer );", "gl.deleteBuffer( data.buffer ); CHIP.shapes -= data.size;"],
+	["function WebGLAttributes( gl ) {", "const CHIP = globalThis.eungaeChip = { shapes: 0, pictures: 0 };\nfunction WebGLAttributes( gl ) {"],
+	["const forceUpload = initTexture( textureProperties, texture );\n\t\tconst source = texture.source;\n\n\t\tstate.bindTexture( textureType,", "const forceUpload = initTexture( textureProperties, texture );\n\t\tconst source = texture.source;\n\t\tif ( forceUpload && textureProperties.__webglTexture ) { const i = source.data, n = ( i?.width || 0 ) * ( i?.height || 0 ) * ( texture.type === FloatType ? 16 : 4 ) * ( texture.generateMipmaps ? 1.33 : 1 ); CHIP.pictures += n - ( textureProperties.__webglTexture.bytes || 0 ); textureProperties.__webglTexture.bytes = n; }\n\n\t\tstate.bindTexture( textureType,"],
+	["_gl.deleteTexture( textureProperties.__webglTexture );\n\n\t\tconst source = texture.source;", "CHIP.pictures -= textureProperties.__webglTexture.bytes || 0; _gl.deleteTexture( textureProperties.__webglTexture );\n\n\t\tconst source = texture.source;"],
 	// a material thrown away while it is still being prepared (a room left at once) has no program any more
 	["if ( program.isReady() ) {", "if ( ! program || program.isReady() ) {"],
 ];

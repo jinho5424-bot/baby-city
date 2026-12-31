@@ -2,6 +2,7 @@
 // jaw and ears round off instead of showing their corners. Every edge is split once and the new point is pushed out onto the
 // curve the two corner normals describe (Phong tessellation), skin weights mixed from both ends. Made once per body file,
 // a little at a time, and only swapped in near the camera; the player's own body is left alone (the first-person arms are cut from it).
+import { lean } from './stow.js';
 import * as THREE from 'three';
 
 const ALPHA = .72; // how far the new points move onto the curve (1 = all the way)
@@ -60,7 +61,7 @@ export function subdivide(g) {
 const fine = new WeakMap(), queue = []; let busy = false;
 const pump = () => {
 	if (busy || !queue.length) return; busy = true;
-	const run = () => { const g = queue.shift(); if (g && !fine.has(g)) { try { fine.set(g, subdivide(g)); } catch (e) { console.warn('fine body', e); fine.set(g, null); } } busy = false; if (queue.length) setTimeout(pump, 40); };
+	const run = () => { const g = queue.shift(); if (g && !fine.has(g)) { try { fine.set(g, lean(subdivide(g))); } catch (e) { console.warn('fine body', e); fine.set(g, null); } } busy = false; if (queue.length) setTimeout(pump, 40); };
 	(window.requestIdleCallback || (f => setTimeout(f, 16)))(run, { timeout: 400 });
 };
 export function fineOf(g) {

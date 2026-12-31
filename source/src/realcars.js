@@ -3,6 +3,7 @@
 // Everything except paint, glass and lamps shares one material (palette swatch by uv, ambient occlusion in the vertex colour),
 // so a car next to the camera costs about 15 draw calls instead of 40.
 // userData after the swap: real (holder), parts { paint, trim, glass, lens, head, tail, livery, door }, doorSide, seat, eye.
+import { lean } from './stow.js';
 import * as THREE from 'three';
 import * as MD from './models.js';
 import * as T from './tex.js';
@@ -71,6 +72,7 @@ export function geometries(file) {
 			g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.computeBoundingSphere(); g.computeBoundingBox();
 			const name = gl.parser.json.nodes[gl.parser.associations.get(o)?.nodes]?.name || o.name, door = name === 'door.paint' && INDEX[file.replace('_hi', '')]?.door; out[name] = g;
 			if (door) place(g, new THREE.Matrix4().makeTranslation(...door)); // painted patterns run on over the door
+			lean(g);
 		});
 		return out;
 	}));

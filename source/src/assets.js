@@ -7,6 +7,7 @@ import { clone as skClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import * as TX from './tex.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { letGo } from './blackbox.js';
+import { lean } from './stow.js';
 import { REAL, gunScope } from './models.js';
 import { showHuman, slim } from './perf.js';
 import * as MO from './motion.js';
@@ -19,7 +20,8 @@ import * as ST from './styles.js';
 
 export const BASE = 'assets/';
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-const fetchModel = url => new Promise((res, rej) => loader.load(BASE + url, res, undefined, rej));
+// (the parser holds on to the whole file; only realcars.js asks it for the names of the parts)
+const fetchModel = url => new Promise((res, rej) => loader.load(BASE + url, g => { if (!url.startsWith('cars/')) g.parser = null; res(g); }, undefined, rej));
 // phones: models come one after another, and only once the game is on the screen. All at once takes more memory than a phone gives
 let gate = null, line = Promise.resolve();
 export function queueLoads(ready) { gate = ready; line = ready; }
@@ -38,7 +40,7 @@ function shrinkAll(root, max) {
 }
 function release(root) { // see blackbox.js
 	const all = [], keep = new Set(); // looks.js reads the hair colour off the picture of a head
-	root.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) for (const k in m) if (m[k]?.isTexture) { all.push(m[k]); if (m.name === 'head') keep.add(m[k].source); } });
+	root.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) for (const k in m) if (m[k]?.isTexture) { all.push(m[k]); if (m.name === 'head' && k !== 'normalMap') keep.add(m[k].source); } });
 	letGo(all.filter(t => !keep.has(t.source)));
 }
 function prepMaterials(root, shadow = true, colour = 512) {
@@ -417,7 +419,8 @@ function bakeGun(gl) {
 	});
 	for (const e of parts.mag || []) { e[1] = e[1].clone(); e[1].side = THREE.DoubleSide; } // open at the top, and seen from there in the hand
 	const by = new Map(); for (const k in parts) for (const [q, m] of parts[k]) by.has(m) ? by.get(m).push(q) : by.set(m, [q]);
-	return { parts, all: [...by].map(([m, l]) => [mergeGeometries(l), m]), pivots: {} };
+	const all = [...by].map(([m, l]) => [mergeGeometries(l), m]); for (const [q] of all) lean(q); for (const k in parts) for (const [q] of parts[k]) lean(q);
+	return { parts, all, pivots: {} };
 }
 function swapMade(g, type) {
 	const T = gunTpl[type], u = g.userData, R = REAL[type], keep = new Set(Object.values(u.att || {})), P = u.parts; let cast = false; u.real = true;
@@ -517,11 +520,12 @@ const EXTRA = [
 	{ file: 'Barrel_01', p: .05, dx: -2.4 }, { file: 'cardboard_box_01', p: .06, dx: -1.2, dz: -.9 }, { file: 'korean_fire_extinguisher_01', p: .03, dx: 1.1, dz: -.9 },
 ];
 const box3 = (o) => new THREE.Box3().setFromObject(o);
-export async function swapProps(scene, world) {
-	const _p = new THREE.Vector3();
-	for (const key in PROPS) {
-		const list = world.instanced?.[key]; if (!list?.length) continue;
-		let gl; try { gl = await loadProp(PROPS[key].file); } catch (e) { status.failed++; continue; }
+export async function swapProps(scene, world, player, each) { // player: phones fetch the furniture of the old town when the player comes near some. each(all over the country): called whenever some have been put up
+	const near = l => !player ? null : new Promise(r => { const t = setInterval(() => { const p = player(); if (p && l.some(im => { const s = im.boundingSphere || (im.computeBoundingSphere(), im.boundingSphere); return Math.hypot(s.center.x - p.x, s.center.z - p.z) < s.radius + 110; })) { clearInterval(t); r(); } }, 700); });
+	const _p = new THREE.Vector3(), jobs = [];
+	for (const key in PROPS) jobs.push((async () => {
+		const list = world.instanced?.[key]; if (!list?.length) return; // these two stand all over the country
+		let gl; try { gl = await loadProp(PROPS[key].file); } catch (e) { status.failed++; return; }
 		const pb = new THREE.Box3();
 		for (const g of new Set(list.map(im => im.geometry))) { g.computeBoundingBox(); pb.union(g.boundingBox); }
 		gl.scene.updateMatrixWorld(true);
@@ -539,14 +543,14 @@ export async function swapProps(scene, world) {
 		for (const im of list) { scene.remove(im); }
 		for (const im of out) im.userData.lod.hide = key === 'bench' ? 90 : 70;
 		world.instanced[key] = out;
-		status.props++;
-	}
+		status.props++; each?.(true);
+	})());
 	// extra street furniture next to lamps
-	const lamps = world.instanced?.lamp; if (!lamps?.length) return;
-	const g0 = lamps[0].geometry;
+	const lamps = world.instanced?.lamp || [];
+	const g0 = lamps[0]?.geometry;
 	let seed = 12345; const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
 	for (const ex of EXTRA) {
-		let gl; try { gl = await loadProp(ex.file); } catch (e) { status.failed++; continue; }
+		const spots = [];
 		for (const a of lamps) {
 			if (a.geometry !== g0) continue;
 			const mats = [];
@@ -556,13 +560,17 @@ export async function swapProps(scene, world) {
 				m.multiply(new THREE.Matrix4().makeTranslation(ex.dx, 0, ex.dz ?? -.4)).multiply(new THREE.Matrix4().makeRotationY((rnd() - .5) * .3));
 				mats.push(m);
 			}
-			if (!mats.length) continue;
-			for (const im of instanceProp(gl, mats)) { im.userData.chunk = a.userData.chunk; im.userData.lod.hide = 70; scene.add(im); }
+			if (mats.length) spots.push([a, mats]);
 		}
-		status.props++;
+		if (spots.length) jobs.push((async () => {
+			await near(spots.map(q => q[0])); let gl; try { gl = await loadProp(ex.file); } catch (e) { status.failed++; return; }
+			for (const [a, mats] of spots) for (const im of instanceProp(gl, mats)) { im.userData.chunk = a.userData.chunk; im.userData.lod.hide = 70; scene.add(im); }
+			status.props++; each?.();
+		})());
 	}
+	await Promise.all(jobs);
 }
-const propTpl = {};
+const propTpl = {}, propGeo = new Map();
 export async function loadProp(file) {
 	if (!propTpl[file]) propTpl[file] = load('props/' + file + '.glb').then(gl => { prepMaterials(gl.scene); return gl; });
 	return propTpl[file];
@@ -573,13 +581,13 @@ export function instanceProp(gl, mats, fitMatrix) {
 	gl.scene.updateMatrixWorld(true);
 	gl.scene.traverse(o => {
 		if (!o.isMesh) return;
-		const geo = (light ? slim(o.geometry, .35) : o.geometry).clone(); geo.applyMatrix4(o.matrixWorld);
-		if (fitMatrix) geo.applyMatrix4(fitMatrix);
+		const src = light ? slim(o.geometry, .35) : o.geometry, key = src.uuid + o.matrixWorld.elements.map(e => e.toFixed(5)) + (fitMatrix ? fitMatrix.elements.map(e => e.toFixed(5)) : ''); let geo = propGeo.get(key); // every street block uses the same shape
+		if (!geo) { geo = src.clone(); geo.applyMatrix4(o.matrixWorld); if (fitMatrix) geo.applyMatrix4(fitMatrix); propGeo.set(key, geo); geo.userData.far = slim(geo, .15, .1); lean(geo); lean(geo.userData.far); }
 		const im = new THREE.InstancedMesh(geo, o.material, mats.length);
 		mats.forEach((m, i) => im.setMatrixAt(i, m));
 		im.castShadow = true; im.receiveShadow = true;
 		im.computeBoundingSphere();
-		im.userData.lod = { near: geo, far: slim(geo, .15, .1), at: 10 };
+		im.userData.lod = { near: geo, far: geo.userData.far, at: 10 };
 		out.push(im);
 	});
 	return out;
@@ -700,7 +708,7 @@ export function start(opts = {}) {
 				if (light) shrinkAll(gl.scene, 512);
 				gl.scene.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) { if (m.map) m.map.anisotropy = aniso; shrink(m.roughnessMap, m.name === 'head' || light ? 256 : 512); } });
 				if (light) release(gl.scene);
-				tpl[i] = bindTemplate(gl); tpl[i].sex = isWoman(i) ? 'f' : 'm'; ready.push(i); status.people++;
+				gl.scene.traverse(o => { if (o.isMesh) lean(o.geometry); }); tpl[i] = bindTemplate(gl); tpl[i].sex = isWoman(i) ? 'f' : 'm'; ready.push(i); status.people++;
 			} catch (e) { status.failed++; people1[i] = null; console.warn('avatar', PEOPLE[i], e); }
 	})();
 	MO.load(BASE + 'anims/').catch(e => { status.failed++; console.warn('motion', e); }); people();

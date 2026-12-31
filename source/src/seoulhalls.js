@@ -9,6 +9,7 @@ import * as SE from './seoulland.js';
 import { kit, slab, box, cyl, ball, place, free, boxUV, addMat, need, have } from './roomkit.js';
 import { prism, area } from './hitbox.js';
 import { canvasTexture } from './tex.js';
+import { onDemand } from './stow.js';
 import * as MD from './models.js';
 import * as AS from './assets.js';
 import { tankModel } from './army.js';
@@ -62,15 +63,15 @@ function materials(M, night) {
 // shop signs, all on one picture
 let board = null;
 function boards() {
-	if (board) return board; const c = document.createElement('canvas'); c.width = 1024; c.height = 1024; const g = c.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle';
+	if (board) return board; const draw = () => { const c = document.createElement('canvas'); c.width = 1024; c.height = 1024; const g = c.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle';
 	SHOPS.slice(0, 64).forEach(([t, bg, fg], i) => { const x = i % 4 * 256, y = (i / 4 | 0) * 64; g.fillStyle = bg; g.fillRect(x, y, 256, 64); g.fillStyle = fg; let s = 38; do g.font = `900 ${s}px ${FONT}`; while (g.measureText(t).width > 226 && --s > 8); g.fillText(t, x + 128, y + 34); });
-	const t = canvasTexture(c); t.anisotropy = 4; const m = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: .55, roughness: .4 }); m.name = 'hall:board'; addMat('board', () => m); return board = m;
+	return c; }, t = onDemand(canvasTexture(null), draw); t.anisotropy = 4; const m = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: .55, roughness: .4 }); m.name = 'hall:board'; addMat('board', () => m); return board = m;
 }
 export const kitOf = () => kit();
 export const boardGeo = (i, w, h) => { const g = new THREE.PlaneGeometry(w, h), u = g.attributes.uv; for (let k = 0; k < 4; k++) u.setXY(k, (i % 4 + .01 + u.getX(k) * .98) / 4, 1 - ((i >> 2) + 1 - u.getY(k)) / 16); return g; };
 function signMesh(q) {
-	const c = document.createElement('canvas'), k = Math.min(160, 1024 / q.w); c.width = Math.max(64, q.w * k | 0); c.height = Math.max(32, q.h * k | 0); const g = c.getContext('2d'); if (q.bg) { g.fillStyle = q.bg; g.fillRect(0, 0, c.width, c.height); } g.fillStyle = q.fg || '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; const L = q.text.split('\n'); let s = c.height * .72 / L.length; do g.font = `900 ${s}px ${FONT}`; while (Math.max(...L.map(t => g.measureText(t).width)) > c.width * .93 && (s -= 1) > 6); L.forEach((t, i) => g.fillText(t, c.width / 2, c.height * (i + .54) / L.length));
-	const t = canvasTexture(c); t.anisotropy = 4; const m = new THREE.Mesh(new THREE.PlaneGeometry(q.w, q.h), new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: q.lit, roughness: .5, transparent: !q.bg, alphaTest: q.bg ? 0 : .3, side: q.bg ? THREE.FrontSide : THREE.DoubleSide })); m.position.set(q.x, q.y, q.z); m.rotation.y = q.ry; if (q.flat) m.rotation.set(-Math.PI / 2, 0, q.ry); m.userData.sign = true; return m;
+	const draw = () => { const c = document.createElement('canvas'), k = Math.min(160, 1024 / q.w); c.width = Math.max(64, q.w * k | 0); c.height = Math.max(32, q.h * k | 0); const g = c.getContext('2d'); if (q.bg) { g.fillStyle = q.bg; g.fillRect(0, 0, c.width, c.height); } g.fillStyle = q.fg || '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; const L = q.text.split('\n'); let s = c.height * .72 / L.length; do g.font = `900 ${s}px ${FONT}`; while (Math.max(...L.map(t => g.measureText(t).width)) > c.width * .93 && (s -= 1) > 6); L.forEach((t, i) => g.fillText(t, c.width / 2, c.height * (i + .54) / L.length));
+	return c; }, t = onDemand(canvasTexture(null), draw); t.anisotropy = 4; const m = new THREE.Mesh(new THREE.PlaneGeometry(q.w, q.h), new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: q.lit, roughness: .5, transparent: !q.bg, alphaTest: q.bg ? 0 : .3, side: q.bg ? THREE.FrontSide : THREE.DoubleSide })); m.position.set(q.x, q.y, q.z); m.rotation.y = q.ry; if (q.flat) m.rotation.set(-Math.PI / 2, 0, q.ry); m.userData.sign = true; return m;
 }
 
 // ---------------------------------------------------------------- all of them, laid out before the city is read

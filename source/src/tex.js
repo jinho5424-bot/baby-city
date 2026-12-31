@@ -1,5 +1,6 @@
 // Procedural PBR textures drawn on canvas (no external assets → works offline)
 import * as THREE from 'three';
+import { onDemand } from './stow.js';
 
 let seed = 1337;
 export const rndAt = v => v === undefined ? seed : (seed = v); // where the numbers are, or back to there: what is built in between leaves the rest of the town as it was
@@ -326,7 +327,9 @@ export const scratches = () => cached('scratches', () => {
 export const canvasTexture = c => toTex(c, true, false);
 
 // ---------- text sign ----------
-export function signTexture(text, bg = '#1d2a2a', fg = '#f4e7c0', w = 512, h = 128) {
+const asked = draw => onDemand(toTex(null, true, false), draw);
+export const signTexture = (text, bg, fg, w, h) => asked(() => signCanvas(text, bg, fg, w, h));
+export function signCanvas(text, bg = '#1d2a2a', fg = '#f4e7c0', w = 512, h = 128) {
 	const [c, g] = canvas(w, h);
 	g.fillStyle = bg; g.fillRect(0, 0, w, h);
 	g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 6; g.strokeRect(6, 6, w - 12, h - 12);
@@ -336,7 +339,7 @@ export function signTexture(text, bg = '#1d2a2a', fg = '#f4e7c0', w = 512, h = 1
 	g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
 	g.shadowColor = fg; g.shadowBlur = 8;
 	g.fillText(text, w / 2, h / 2 + 2);
-	return toTex(c, true, false);
+	return c;
 }
 
 // Shop signs, 512 x 128. Three makes, picked by the name: a dark board with lit letters, a white light box with a coloured
@@ -363,13 +366,14 @@ export function shopSign(text, sub, bg, fg, n) {
 	return c;
 }
 
-export function plateTexture(text) {
+export const plateTexture = text => asked(() => plateCanvas(text));
+function plateCanvas(text) {
 	const [c, g] = canvas(256, 64);
 	g.fillStyle = '#f3f3ee'; g.fillRect(0, 0, 256, 64);
 	g.strokeStyle = '#222'; g.lineWidth = 4; g.strokeRect(3, 3, 250, 58);
 	g.fillStyle = '#1a1a1a'; g.font = '800 40px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
 	g.fillText(text, 128, 34);
-	return toTex(c, true, false);
+	return c;
 }
 
 // soft round sprite (muzzle flash, glow, particles)

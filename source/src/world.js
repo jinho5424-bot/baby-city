@@ -909,7 +909,7 @@ export async function buildWorld(scene, env) {
 		const out = [], keys = Object.keys(faceGroups), PER = 60, pages = {}, high = B.tile ? Math.ceil(keys.length / 4) * 136 + 8 : 2048;
 		keys.forEach((key, n) => {
 			const p = pages[(n / PER) | 0] ||= { c: Object.assign(document.createElement('canvas'), { width: B.tile ? 2080 : 1, height: B.tile ? Math.min(2048, high) : 1 }), chunks: {}, x: [1e9, -1e9], z: [1e9, -1e9], draw: [] }, i = n % PER, px = (i % 4) * 520 + 4, py = ((i / 4) | 0) * 136 + 4, HH = Math.min(2048, high);
-			const { s, geos } = faceGroups[key], nh = nameHash(s.text), paint = g => { const one = s.shop ? T.shopSign(s.text, shopSub(s.text, nh >>> 9), s.bg, s.fg, nh) : T.signTexture(s.text, s.bg, s.fg).image;
+			const { s, geos } = faceGroups[key], nh = nameHash(s.text), paint = g => { const one = s.shop ? T.shopSign(s.text, shopSub(s.text, nh >>> 9), s.bg, s.fg, nh) : T.signCanvas(s.text, s.bg, s.fg);
 			g.drawImage(one, 0, 0, 512, 128, px - 4, py - 4, 520, 136); g.drawImage(one, px, py); one.width = one.height = 0; }; if (B.tile) paint(p.c.getContext('2d')); else p.draw.push(paint); // a rim of its own colour, so mipmaps never mix neighbours
 			for (const f of geos) {
 				const uv = f.attributes.uv; for (let q = 0; q < uv.count; q++) uv.setXY(q, (px + uv.getX(q) * 512) / 2080, 1 - (py + (1 - uv.getY(q)) * 128) / HH);

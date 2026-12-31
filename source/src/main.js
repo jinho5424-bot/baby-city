@@ -81,7 +81,7 @@ import * as HS from './shapes.js';
 import { rayWalls, rayGround, rayBox, world, buildWorld, buildGrid, addToGrid, removeFromGrid, solidsNear, groundY, floorY, collideRoof, raySolids, districtName, RX, RZ, ROAD, WALK, CURB, TOWN, NODES, EDGES, neighbors, nearestNode, nearestLine, walkable, shoreDist, surf, SURF, MAP, STATIONS, districtAt, laneFor, isHighway, streetsAt, cityNode, south } from './world.js';
 import { NODES0, CITYNODES, nodesNear, edgesNear, joinSeoul } from './land.js';
 import { layOut, createHalls } from './seoulhalls.js';
-import { stowable, pictures } from './stow.js';
+import { stowable, pictures, thrifty } from './stow.js';
 import { createStations, stationHelp, layStation } from './seoulstations.js';
 import { exitsNear, linesAt } from './metronet.js';
 import * as EST from './estates.js';
@@ -191,7 +191,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 for (const L of Object.values(S.padLayout || {})) if (L.escape && !L.moreBtn) L.moreBtn = L.escape; // ⋯ stands where the player had put 메뉴
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.57.0 「돈 버는 길」';
+const GAME_VERSION = 'v4.58.0 「튕김 잡기」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(account.ready);
@@ -765,14 +765,14 @@ let fxi = null; // dents, breakable things, recoil, hit feedback (impact.js)
 let hangarAt = null; // aircraft opened in the hangar shop
 let craft = null; // boats, yacht, helicopter, plane (craft.js)
 async function buildEverything() {
-	const rest = isMobile ? () => new Promise(r => setTimeout(r, 25)) : undefined;
+	const rest = isMobile ? () => new Promise(r => setTimeout(r, 25)) : undefined; thrifty(isMobile);
 	SE.io.url = assetUrl; try { await SE.loadSeoul(); joinSeoul(); layOut(); mapRivers(); } catch (e) { console.error('seoul', e); } // without it the old map still works
 	await buildWorld(scene, { night, light: isMobile || isLow(), rest }); await rest?.();
 	// real cars draw less than the old stand-ins, so every quality level gets them
 	RC.state.on = S.real !== 'off'; RC.state.light = isMobile || isLow(); setPhone(RC.state.light);
 	if (useRealModels()) {
-		AS.start({ aniso: Math.min(isMobile ? 4 : 8, renderer.capabilities.getMaxAnisotropy()), player: S.avatar ?? 0, light: isMobile, people: isMobile ? 8 : S.quality === 'medium' ? 14 : 24 });
-		AS.swapProps(scene, world).then(() => { chunkObjs = null; continent?.redo(); seoul?.redo(); HS.refresh(); });
+		AS.start({ aniso: Math.min(isMobile ? 4 : 8, renderer.capabilities.getMaxAnisotropy()), player: S.avatar ?? 0, light: isMobile, people: isMobile ? [8, 6, 4][blackbox.safe] : S.quality === 'medium' ? 14 : 24 });
+		const put = (all = true) => { chunkObjs = null; if (all) { continent?.redo(); seoul?.redo(); } HS.refresh(); }; if (isMobile) AS.swapProps(scene, world, () => player?.pos, put); else AS.swapProps(scene, world).then(() => put());
 		AS.swapTextures(world);
 	} else if (litePeople()) AS.start({ aniso: 2, player: S.avatar ?? 0, light: true, lite: true, people: isMobile ? 6 : 10 });
 	HS.attach(world, scene);
@@ -5782,7 +5782,7 @@ function startGame() {
 		world.pois.tutDrive = new V3(world.pois.gunshop.x, 0, RZ[2] + 2.5);
 		// traffic + parked cars at the dealer
 		const palette = ['#ae4f43', '#496f8c', '#d3b46c', '#dad3bd', '#516956', '#6e576e', '#363e42', '#1d1f22', '#f2f2f0', '#8a1c1c'];
-		const nTraffic = isMobile ? 14 : 26, nPeople = Math.round((isMobile ? 300 : 640) * DENSITY());
+		const nTraffic = isMobile ? 14 : 26, nPeople = Math.round((isMobile ? [300, 150, 80][blackbox.safe] : 640) * DENSITY());
 		const nearTypes = MIX.near(nTraffic, t => MD.VEHICLES[t], !isMobile && !isLow()); // carmix.js: what drives around town
 		for (let i = 0; i < nTraffic; i++) { const t = nearTypes[i % nearTypes.length], c = new Car(t, t === 'taxi' ? MD.VEHICLES.taxi.color : palette[(rand() * palette.length) | 0], 0, 0, 0, { ai: { mode: 'traffic' } }); spawnTraffic(c, true); }
 		// ten times the traffic: the rest drive as a flow further off and swap with real cars near the player (flow.js)
@@ -5829,12 +5829,15 @@ $('start').onclick = startGame;
 const blackbox = isMobile ? createBlackbox({
 	version: GAME_VERSION.split(' ')[0], renderer, canvas, box: $('crashNote'), save, quality: () => S.quality + (DR.scale < 1 ? ' ' + DR.scale.toFixed(2) : ''),
 	state: () => [uiOpen || (player.car ? player.car.V.name : player.dead ? '쓰러짐' : '걷는 중'), Math.round(player.pos.x) + ',' + Math.round(player.pos.z), S.weather || 'clear', game.inside ? '실내' : '', online.on ? '온라인' : '오프라인'].filter(Boolean).join(' · '),
-	lighter() { S.quality = $('qIntro').value = 'low'; save(); },
+	busy: () => { try { let av = 0, near = 0; for (const n of npcs) if (n.model.visible) { near++; if (n.model.userData.avOn) av++; } return [`사람 ${npcs.length}/${near}/${av}`, `차 ${cars.length}`, online.on && `친구 ${online.remotes().length}`, player?.weapon && MD.WEAPONS[player.weapon].name, astra?.active() && '슈트', gestures.cash?.on && `지폐 ${gestures.cash.count}`, trips?.boss.on && '보스', game.wanted && `별 ${game.wanted}`].filter(Boolean).join(' · '); } catch { return ''; } },
+	choose(q) { S.quality = $('qIntro').value = q; save(); },
 }) : null; // see blackbox.js
 if (isTouch) document.body.classList.add('touch');
 if (isMobile && !localStorage.getItem(SAVE_KEY)) S.quality = 'low';
 // Retina Macs render a lot of pixels; start them one step lower (still changeable on the start screen / menu)
 else if (!localStorage.getItem(SAVE_KEY) && /Mac/.test(navigator.platform || navigator.userAgent) && devicePixelRatio > 1 && S.quality === 'high') S.quality = 'medium';
+if (blackbox?.quality && blackbox.quality !== S.quality) { S.lowered = { from: S.lowered && S.lowered.to === S.quality ? S.lowered.from : S.quality, to: blackbox.quality }; S.quality = blackbox.quality; } // it kept closing: one step down for now
+else if (S.lowered && blackbox && !blackbox.safe && !blackbox.broke) { if (S.quality === S.lowered.to) S.quality = S.lowered.from; S.lowered = null; } // it holds again: what the player had chosen, unless they picked another one since
 $('qIntro').value = S.quality; $('realIntro').value = S.real || 'auto'; if (!S.homeSpawn) { S.homeSpawn = 1; S.startAt = 'home'; } $('whereIntro').value = S.startAt || 'home'; // v4.37.0: everybody starts at home, unless another place is picked again
 $('tutOn').checked = !S.tutorialDone;
 requestAnimationFrame(frame);

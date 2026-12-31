@@ -1,8 +1,9 @@
 // Level-of-detail helpers: far people become one skinned mesh, far cars a handful of meshes, far street props get
 // automatically simplified geometry. The detailed models are untouched and come back when the camera is close.
 import * as THREE from 'three';
-import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { toCreasedNormals, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MeshoptSimplifier as MS } from 'meshoptimizer/simplifier';
+import { lean } from './stow.js';
 
 export const ready = MS.supported ? MS.ready.then(() => true, () => false) : Promise.resolve(false);
 let ok = false; ready.then(v => ok = v);
@@ -84,7 +85,7 @@ let humanMat = null;
 const IDENT = new THREE.Matrix4();
 function partGeo(o) {
 	const m = o.matrix, head = o.parent.name === 'head' || o.userData.face, key = o.geometry.uuid + m.elements.map(e => Math.round(e * 1e3)).join();
-	if (!partCache.has(key)) partCache.set(key, reduce([{ geo: o.geometry, matrix: m }], head ? .007 : .012, head ? .4 : .16, .06));
+	if (!partCache.has(key)) { const g = reduce([{ geo: o.geometry, matrix: m }], head ? .007 : .012, head ? .4 : .16, .06); partCache.set(key, g && mergeVertices(g, 1e-5)); } // corners that are the same are kept once
 	return partCache.get(key);
 }
 function buildHumanFar(root) {
@@ -95,17 +96,17 @@ function buildHumanFar(root) {
 		let j = joints.indexOf(o.parent); if (j < 0) j = joints.push(o.parent) - 1;
 		items.push([g, j, o.material.color]); n += g.attributes.position.count;
 	}
-	const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Uint8Array(n * 3), si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4);
+	const pos = new Float32Array(n * 3), nor = new Int16Array(n * 4), col = new Uint8Array(n * 4), si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4), idx = []; // everybody has their own: about 300 of these are alive
 	let at = 0;
 	for (const [g, j, c] of items) {
-		const k = g.attributes.position.count;
-		pos.set(g.attributes.position.array, at * 3); nor.set(g.attributes.normal.array, at * 3);
-		for (let i = at; i < at + k; i++) { col[i * 3] = c.r * 255; col[i * 3 + 1] = c.g * 255; col[i * 3 + 2] = c.b * 255; si[i * 4] = j; sw[i * 4] = 255; }
+		const k = g.attributes.position.count, N = g.attributes.normal.array, I = g.index.array;
+		pos.set(g.attributes.position.array, at * 3); for (let i = 0; i < I.length; i++) idx.push(I[i] + at);
+		for (let i = at, q = 0; i < at + k; i++, q += 3) { for (let a = 0; a < 3; a++) nor[i * 4 + a] = Math.round(N[q + a] * 32767); col[i * 4] = c.r * 255; col[i * 4 + 1] = c.g * 255; col[i * 4 + 2] = c.b * 255; col[i * 4 + 3] = 255; si[i * 4] = j; sw[i * 4] = 255; }
 		at += k;
 	}
 	const geo = new THREE.BufferGeometry();
-	geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-	geo.setAttribute('color', new THREE.BufferAttribute(col, 3, true));
+	geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true));
+	geo.setAttribute('color', new THREE.BufferAttribute(col, 4, true)); geo.setIndex(new THREE.BufferAttribute(new Uint16Array(idx), 1)); lean(geo);
 	geo.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4, true));
 	humanMat ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .75 });
 	const mesh = new THREE.SkinnedMesh(geo, humanMat);
@@ -181,7 +182,7 @@ export function carLod(g, far) {
 		const key = carKey(u, occ);
 		if (u.farKey !== key) { // first time, or the car changed (real wheels arrived, rider left)
 			if (u.isFar) setCar(u, false);
-			if (!carCache.has(key)) carCache.set(key, buildCarFar(g, occ));
+			if (!carCache.has(key)) { const G = buildCarFar(g, occ); for (const k in G) lean(G[k]); carCache.set(key, G); }
 			const G = carCache.get(key);
 			carMat ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .4, metalness: .25 });
 			if (u.far) g.remove(u.far);

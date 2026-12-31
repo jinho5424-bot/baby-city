@@ -29,10 +29,12 @@ export function xf(g, pos = [0, 0, 0], rot = [0, 0, 0], scl = [1, 1, 1]) {
 	return g;
 }
 
+let share = null; // the shapes of the gun being built, from the last time one like it was built (nothing about them ever changes)
+const shares = new Map();
 class Parts {
 	constructor() { this.m = {}; }
 	add(key, geo, pos, rot, scl) { (this.m[key] ||= []).push(xf(geo, pos, rot, scl)); return this; }
-	build() { const out = {}; for (const k in this.m) out[k] = merge(this.m[k]); return out; }
+	build() { const out = {}; for (const k in this.m) { const s = share, i = s ? s.n++ : 0; out[k] = s?.[i] || merge(this.m[k]); if (s) s[i] = out[k]; } return out; }
 }
 
 const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
@@ -792,7 +794,8 @@ export const REAL = {
 export function gunScope(type) { const a = REAL[type]?.scope; if (!a) return null; const q = new Parts(), m = mats(), G = new THREE.Group(); scope(q, ...a); const geos = q.build(); for (const k in geos) G.add(new THREE.Mesh(geos[k], m[k])); return G; }
 // moving: magazine, slide, bolt, pump, cylinder ... become groups of their own (userData.parts), which gunplay.js moves.
 // Guns nobody reloads on screen leave it out and stay one piece.
-export function makeGun(type, moving = false) {
+export function makeGun(type, moving = false) { const key = type + moving, was = share; if (!shares.has(key)) shares.set(key, []); share = shares.get(key); share.n = 0; try { return buildGun(type, moving); } finally { share = was; } }
+function buildGun(type, moving) {
 	const m = mats();
 	const p = new Parts(), loose = {};
 	// a part that can move, turning round pivot; hidden: sits inside the gun and only shows once it is out

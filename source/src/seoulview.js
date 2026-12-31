@@ -4,6 +4,7 @@
 // kerbs, paint, lamps, trees, shop fronts and all that one can bump into. A few milliseconds of building per frame.
 import { schoolAt } from './schools.js';
 import { spent } from './stow.js';
+import { letGo } from './blackbox.js';
 import * as THREE from 'three';
 import * as SE from './seoulland.js';
 import { S, E, N, P, F, KIND, COVER, CHUNK, want, forgetChunks, chunkIJ, terrain, at, coverAt, edgesNear } from './seoulland.js';
@@ -69,7 +70,8 @@ function bothWays(w, h) {
 }
 export function createSeoul({ scene, world, kit, isMobile, changed, addToGrid, removeFromGrid, viewR, night }) {
 	const root = new THREE.Group(); scene.add(root); // everything of the city, to put it out of sight at once (down in the subway)
-	const K = materials(kit.M, night, isMobile), far = isMobile ? .72 : 1, R = { near: 330 * far, tile: 1300 * far, chunk: isMobile ? 2300 : 3100 }, minL = isMobile ? 5 : 3;
+	const K = materials(kit.M, night, isMobile); if (isMobile) { const old = new Set(Object.values(kit.M)), pics = m => ['map', 'emissiveMap', 'normalMap', 'roughnessMap'].map(k => m?.[k]).filter(t => t?.image?.getContext), used = new Set([...old].flatMap(pics).map(t => t.source)); letGo(Object.values(K).filter(m => !old.has(m)).flatMap(pics).filter(t => !used.has(t.source))); } // the city's own walls and signs: the chip has them
+	const far = isMobile ? .72 : 1, R = { near: 330 * far, tile: 1300 * far, chunk: isMobile ? 2300 : 3100 }, minL = isMobile ? 5 : 3;
 	const { addInst, solid, kinds, chunkMats, propMats, bulbGeo } = kit;
 	const tri = p => { const n = p.length / 2; if (n === 4 || n === 3) return n === 3 ? [0, 2, 1] : [0, 2, 1, 0, 3, 2]; const c = []; for (let i = 0; i < p.length; i += 2) c.push(new THREE.Vector2(p[i], p[i + 1])); return THREE.ShapeUtils.triangulateShape(c, []).flatMap(([a, b, d]) => [a, d, b]); };
 	const heaps = (x, z) => { const m = new Map(), f = k => { let b = m.get(k); if (!b) m.set(k, b = new Buf(x, z)); return b; }; f.all = m; return f; };
@@ -91,7 +93,7 @@ export function createSeoul({ scene, world, kit, isMobile, changed, addToGrid, r
 		const c = q.data, ox = c.x0 + 1000, oz = c.z0 + 1000, B = new Buf(ox, oz), H = heaps(ox, oz), parts = [], from = {}; const map = picture(c); yield;
 		for (let t = 0; t < 25; t++) { const a = B.m, X = c.x0 + t % 5 * TILE, Z = c.z0 + (t / 5 | 0) * TILE, n0 = B.n; for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) { const x = X + i * 100, z = Z + j * 100, gx = (terrain(x + 40, z) - terrain(x - 40, z)) / 80, gz = (terrain(x, z + 40) - terrain(x, z - 40)) / 80, l = 1 / Math.hypot(gx, 1, gz); B.v(x, terrain(x, z) - .4, z, -gx * l, l, -gz * l, (x - c.x0) / CHUNK, 1 - (z - c.z0) / CHUNK, 255, 255, 255); } for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const v = n0 + j * 5 + i; if (Z + j * 100 > S.z1 - 14) continue; B.t(v, v + 5, v + 1); B.t(v + 1, v + 5, v + 6); } parts.push([a, B.m]); }
 		const list = byTile(c); for (let t = 0; t < 25; t++) { for (const b of list[t]) if (b.L >= minL || b.h > 14) building(k => H(k === 'plain' || k === 'conc' || k === 'tiled' || k === 'giwa' ? 'roof' : k), b, tri, false); for (const [k, h] of H.all) (from[k] ??= [])[t] = h.m; if (t % 4 === 3) yield; }
-		if (!q.alive) { map.dispose(); return; } const m = mesh('soft', B, true); m.material = new THREE.MeshStandardMaterial({ map, roughness: .96 }); m.material.name = 'soft'; m.renderOrder = .65; m.castShadow = false; q.own = m.material; q.meshes = [m]; m.userData.parts = parts; m.userData.all = m.geometry.index.array.slice();
+		if (!q.alive) { map.dispose(); return; } const m = mesh('soft', B, true); m.material = new THREE.MeshStandardMaterial({ map, roughness: .96 }); m.material.name = 'soft'; m.renderOrder = .65; m.castShadow = false; q.own = m.material; q.meshes = [m]; if (isMobile) letGo([map]); m.userData.parts = parts; m.userData.all = m.geometry.index.array.slice();
 		for (const [k, h] of H.all) { if (!h.m) continue; const o = mesh(k, h, true); o.castShadow = false; let a = 0; o.userData.parts = Array.from({ length: 25 }, (_, t) => { const b = from[k][t] ?? a, r = [a, b]; a = b; return r; }); o.userData.all = o.geometry.index.array.slice(); q.meshes.push(o); yield; }
 		mask(q);
 	}

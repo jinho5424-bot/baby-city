@@ -93,7 +93,7 @@ export function createSound(c) {
 		if (p) { p.used = performance.now(); return p.buf ? p : null; }
 		if (!ctx) return null;
 		packs.set(name, p = { buf: null, at: null, used: performance.now() });
-		fetch(assetUrl(BASE + name + '.mp3')).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(a => decode(a, name[1] === '-' ? 24000 : 0))
+		fetch(assetUrl(BASE + name + '.mp3')).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(a => decode(a, name[1] === '-' ? 24000 : c.isMobile ? 32000 : 0)) // phones: everything up to 16 kHz, a third less memory
 			.then(b => { p.at = align(name, b); p.buf = b; if (name[1] === '-') trim(); })
 			.catch(() => setTimeout(() => packs.delete(name), 15000)); // offline or a bad connection: try again later
 		return null;
@@ -101,6 +101,13 @@ export function createSound(c) {
 	function trim() {
 		const v = [...packs].filter(([n, p]) => n[1] === '-' && p.buf).sort((a, b) => a[1].used - b[1].used);
 		while (v.length > maxVoices()) packs.delete(v.shift()[0]);
+	}
+
+	// phones: a sound that has not been heard for a while leaves the memory, and is fetched again when it is wanted
+	const STAY = new Set(['steps', 'hits', 'human', 'car', 'city', 'guns', 'reload']); let tidyT = 0;
+	function tidy(now) {
+		if (!c.isMobile || now < tidyT) return; tidyT = now + 15000; const busy = new Set(Object.values(loops).map(L => L.name));
+		for (const [n, p] of packs) if (p.buf && n[1] !== '-' && !STAY.has(n) && !busy.has(n) && now - p.used > 60000) packs.delete(n);
 	}
 
 	// ------------------------------------------------------------ space: echoes off the street's walls, or the room's
@@ -294,7 +301,7 @@ export function createSound(c) {
 	// still: a menu or the photo mode is open, the world is not moving
 	function update(dt, still = false) {
 		if (!ctx) return;
-		radio();
+		radio(); tidy(performance.now());
 		if (ctx.state !== 'running') return;
 		const p = c.player(), pc = p?.car, G = c.game, inside = !!G.inside, dead = !p || p.dead;
 		box = inside ? 2 : pc && !pc.V.bike && !pc.V.light && !pc.wrecked ? 1 : 0;

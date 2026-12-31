@@ -1,12 +1,33 @@
 // Memory for things that nobody looks at.
 //   spent(geometry)       the arrays go once they are on the graphics chip (for meshes that are never read or changed again)
+//   lean(geometry)        phones: the arrays go once they are on the graphics chip, and come back from there by themselves
+//                         when somebody touches `attribute.array` (three-patch.mjs)
+//   onDemand(texture, draw)  phones: a canvas that is drawn when the chip asks for it and thrown away right after
 //   stowable(meshes)      arrays that somebody may still want (doors, ruins): kept folded up, bit for bit the same, and
 //                         unfolded by themselves the moment anybody touches `attribute.array`
 //   late(texture, w, h, draw)  a big picture that is only drawn when one comes near it
 // If the chip ever loses what it has, the page is opened afresh (blackbox.js), so nothing has to be sent twice from here.
+import * as THREE from 'three';
 const NONE = new Float32Array(0);
 function gone() { this.array = NONE; }
 export function spent(g, index = false) { for (const k in g.attributes) g.attributes[k].onUpload(gone); if (index && g.index) g.index.onUpload(gone); }
+
+let phone = false; export const thrifty = on => { phone = on; };
+function leave(gl, buffer) {
+	const a = this.array, C = a.constructor, n = a.length; if (n < 64) return;
+	Object.defineProperty(this, 'array', { get() {
+		const back = new C(n); gl.bindBuffer(gl.COPY_READ_BUFFER, buffer); gl.getBufferSubData(gl.COPY_READ_BUFFER, 0, back); gl.bindBuffer(gl.COPY_READ_BUFFER, null); plain(this, back); return back;
+	}, set(v) { plain(this, v); }, enumerable: true, configurable: true });
+}
+export function lean(g) {
+	if (!phone || !g) return g; const one = a => { a = a?.isInterleavedBufferAttribute ? a.data : a; if (a && a.usage === THREE.StaticDrawUsage && !a.version) a.lean = leave; };
+	for (const k in g.attributes) one(g.attributes[k]); one(g.index); return g;
+}
+export function onDemand(t, draw) {
+	if (!phone) { t.image = draw(); return t; } let c = null;
+	Object.defineProperty(t.source, 'data', { get: () => c ||= draw(), set(v) { c = v; draw = () => v; }, enumerable: true, configurable: true });
+	t.onUpdate = () => { if (c?.getContext) c.width = c.height = 0; c = null; }; return t;
+}
 
 // ---------------------------------------------------------------- folding
 // Walls, floors and roofs repeat themselves: every distinct point, direction, colour is kept once, with a number for each corner.
