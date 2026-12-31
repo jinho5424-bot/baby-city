@@ -22,5 +22,5 @@ export function habitat(x, z) {
 	if (s === SURF.LOW) return 'beach'; for (const L of world.lots) if (x > L.x0 && x < L.x1 && z > L.z0 && z < L.z1) return LOT[L.special] || 'street'; return s === SURF.WALK ? 'street' : x < 760 && z < 520 ? 'park' : 'field';
 }
 // where to look for each of them, first the ones in the old country. [name, x, z, for whom]
-const SPOTS = [['깊은 숲', 1500, 1640, 'deer white wolf boar fox'], ['응애산', 1030, 330, 'waterdeer boar pheasant'], ['큰바위산', 2150, 1500, 'bear goat'], ['초원 목장', 1420, 1370, 'hare pheasant'], ['호수공원', 1620, 252, 'duck'], ['로키 응애산맥', -3300, 6500, 'bear wolf goat'], ['대평원', 200, 6200, 'deer hare'], ['응애 사막', -900, 9900, 'coyote']];
+const SPOTS = [['도심 거리', 239, 265, 'pigeon sparrow magpie'], ['호수공원', 1620, 252, 'squirrel tanuki'], ['바닷가', 620, -80, 'gull'], ['깊은 숲', 1500, 1640, 'deer white wolf boar fox'], ['응애산', 1030, 330, 'waterdeer boar pheasant hawk'], ['큰바위산', 2150, 1500, 'bear goat'], ['초원 목장', 1420, 1370, 'hare pheasant'], ['호수공원', 1620, 252, 'duck'], ['로키 응애산맥', -3300, 6500, 'bear wolf goat'], ['대평원', 200, 6200, 'deer hare'], ['응애 사막', -900, 9900, 'coyote']];
 export const spotsFor = (k, p) => { const L = SPOTS.filter(s => s[3].split(' ').includes(k)).map(([name, x, z]) => ({ name, x, z })); return L.sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0] || null; };

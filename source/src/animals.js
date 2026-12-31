@@ -1,7 +1,7 @@
 // Animals living in the city, the parks and the wild, and hunting. How they look and walk is in beasts.js; here is where they live and what they do.
 // Only what is near the player exists: every place has its own mix (HOME), groups come up out of sight and go when left behind.
-// They hear and see the player: running, a car or a shot carries far, slow steps do not. Animals of the city (tame) always get away, nothing hurts them.
-// Game can be shot. A clean hit (head or behind the shoulder) keeps the hide good: three stars. S.hunt = { bag: [{ id, kg, q, w }], dex: { id: { n, best, q } } }.
+// They hear and see the player: running, a car or a shot carries far, slow steps do not. Animals of the city (tame) come closer and let one come closer.
+// All of them can be shot; what has a price (per) goes in the bag. A clean hit (head or behind the shoulder) keeps the hide good: three stars. S.hunt = { bag: [{ id, kg, q, w }], dex: { id: { n, best, q } } }.
 // Everything is local to one player's game, like the people in the streets.
 import * as THREE from 'three';
 import * as BE from './beasts.js';
@@ -9,7 +9,7 @@ import { did } from './daily.js';
 
 const V3 = THREE.Vector3, { sin, cos, hypot, atan2, abs, min, max, PI, random: rnd } = Math, clamp = (v, a, b) => v < a ? a : v > b ? b : v, wrap = a => atan2(sin(a), cos(a)), pick = L => L[rnd() * L.length | 0];
 
-// body: file in assets/beasts · v: walking, running (m/s) · hear: metres at which quiet walking is noticed · kg, per: weight and $ a kilo · hp · tame: cannot be hurt
+// body: file in assets/beasts · v: walking, running (m/s) · hear: metres at which quiet walking is noticed · kg, per: weight and $ a kilo · hp · tame: lives among people
 // mad: what it does when cornered or hurt: ram (boar), claw (bear), bite (wolves) · n: how many together · night: only after dark, day: only by day
 export const KINDS = {
 	deer: { name: '꽃사슴', body: 'deer', v: [1.2, 14], hear: 26, kg: [48, 105], per: 70, hp: 62, n: [2, 4], where: '큰 산, 숲, 대평원', cry: 'bark' },
@@ -23,12 +23,17 @@ export const KINDS = {
 	bear: { name: '불곰', body: 'bear', v: [1.1, 10.5], hear: 20, kg: [150, 380], per: 75, hp: 340, n: [1, 1], mad: 'claw', where: '큰바위산, 로키 응애산맥', cry: 'roar' },
 	goat: { name: '산양', body: 'goat', v: [.9, 9.5], hear: 24, kg: [25, 42], per: 150, hp: 60, n: [2, 3], horns: true, where: '바위산 높은 곳', cry: 'bleat' },
 	pheasant: { name: '꿩', bird: 'pheasant', kg: [.8, 1.6], per: 900, where: '들판, 산기슭' },
+	pigeon: { name: '비둘기', bird: 'pigeon', kg: [.3, .5], per: 160, where: '거리와 공원' },
+	magpie: { name: '까치', bird: 'magpie', kg: [.2, .3], per: 300, where: '거리, 공원, 산' },
+	sparrow: { name: '참새', bird: 'sparrow', kg: [.1, .1], per: 400, where: '거리와 들판' },
+	gull: { name: '괭이갈매기', bird: 'gull', kg: [.5, .8], per: 160, where: '바닷가' },
+	hawk: { name: '말똥가리', bird: 'hawk', kg: [.7, 1.2], per: 500, where: '산과 들의 하늘' },
 	duck: { name: '청둥오리', bird: 'duck', kg: [.8, 1.4], per: 800, where: '호수와 강' },
-	tanuki: { name: '너구리', body: 'tanuki', v: [.7, 5.5], hear: 8, n: [1, 2], tame: true, night: true, where: '밤의 공원', cry: '' },
-	cat: { name: '길고양이', body: 'cat', v: [.7, 8.5], hear: 4.2, n: [1, 1], coats: 4, tame: true, where: '골목과 공원', cry: 'meow' },
-	squirrel: { name: '청설모', body: 'squirrel', v: [.9, 5], hear: 6, n: [1, 2], hop: true, tame: true, day: true, where: '나무가 있는 곳', cry: '' },
+	tanuki: { name: '너구리', body: 'tanuki', v: [.7, 5.5], hear: 8, kg: [3.5, 7.5], per: 90, hp: 26, n: [1, 2], tame: true, night: true, where: '밤의 공원', cry: '' },
+	cat: { name: '길고양이', body: 'cat', v: [.7, 8.5], hear: 4.2, kg: [3, 6], hp: 20, n: [1, 1], coats: 4, tame: true, where: '골목과 공원', cry: 'meow' },
+	squirrel: { name: '청설모', body: 'squirrel', v: [.9, 5], hear: 6, kg: [.2, .4], per: 500, hp: 8, n: [1, 2], hop: true, tame: true, day: true, where: '나무가 있는 곳', cry: '' },
 };
-const GAME = Object.keys(KINDS).filter(k => !KINDS[k].tame);
+const GAME = Object.keys(KINDS).filter(k => KINDS[k].per);
 // how often each comes up in a place; `` _ is nobody
 const HOME = {
 	forest: { deer: 3, waterdeer: 3, boar: 4, hare: 2.5, fox: 1.5, squirrel: 3, wolf: 1.2, white: .08 }, mountain: { waterdeer: 4, boar: 3.5, deer: 2.5, hare: 2, squirrel: 3, white: .03 }, seoul: { boar: 3, waterdeer: 3.5, squirrel: 4, hare: 1, tanuki: 2 },
@@ -146,7 +151,7 @@ export function createAnimals(c) {
 	const P = [new V3(), new V3(), new V3(), new V3(), new V3()];
 	function ray(o, d, best) { // what a bullet meets: { t, b, zone } or null
 		let out = null; for (const b of list) {
-			if (b.K.tame || b.act === 'dead' && b.deadT > 3) continue; const x = b.pos.x - o.x, y = b.pos.y + b.h * .8 - o.y, z = b.pos.z - o.z, a = x * d.x + y * d.y + z * d.z, R = b.h * 1.5 + .4; if (a < -R || a > best + R || x * x + y * y + z * z - a * a > R * R) continue;
+			if (b.act === 'dead' && b.deadT > 3) continue; const x = b.pos.x - o.x, y = b.pos.y + b.h * .8 - o.y, z = b.pos.z - o.z, a = x * d.x + y * d.y + z * d.z, R = b.h * 1.5 + .4; if (a < -R || a > best + R || x * x + y * y + z * z - a * a > R * R) continue;
 			const J = b.bones; [0, 1, 2, 3].forEach(i => P[i].setFromMatrixPosition(J[i].matrixWorld)); P[4].set(0, b.k.mouth[1] - b.k.bones[3][2], b.k.mouth[0] - b.k.bones[3][3]).applyMatrix4(J[3].matrixWorld); const r = b.k.r * b.scale, fat = c.mobile ? .05 : .02;
 			const h = seg(o, d, P[3], P[4], r * .42 + fat, best); if (h < best) { best = h; out = { t: h, b, zone: 'head' }; } const n = seg(o, d, P[2], P[3], r * .45 + fat, best); if (n < best) { best = n; out = { t: n, b, zone: 'neck' }; }
 			_a.lerpVectors(P[0], P[1], .62); const v = seg(o, d, _a, P[1], r * .92 + fat, best); if (v < best) { best = v; out = { t: v, b, zone: 'chest' }; } const w = seg(o, d, P[0], _a, r * .9 + fat, best); if (w < best) { best = w; out = { t: w, b, zone: 'belly' }; }
@@ -160,15 +165,14 @@ export function createAnimals(c) {
 		if (h.bird) { drop(h.flock, h.bird, dir); return true; } const b = h.b; if (b.act === 'dead') return false; const at = game.time; if (at - (b.lastHit || -9) > .12) { b.hits++; if (h.zone === 'head' || h.zone === 'chest' || h.zone === 'neck') b.clean++; b.lastHit = at; } b.zone = h.zone; wound(b, dmg * FACT[h.zone], dir); return b.act === 'dead';
 	}
 	function wound(b, d, dir) {
-		if (b.K.tame || b.act === 'dead') return; b.hp -= d; b.s.hit = 1; const p = _o.copy(b.pos).setY(b.pos.y + b.h * .8); c.blood(p, 4); if (b.hp <= 0) { die(b, dir); return; } b.bleed = b.hp < b.K.hp * .45 ? 1 : 0; cry(b, 1.1); if (!(b.K.mad && b.hp > b.K.hp * .18 && rnd() < .85 && mad(b, 'hurt')) && b.act !== 'mad') { b.act = 'x'; flee(b, me(), 9); } else for (const o of list) if (o.herd === b.herd && o !== b && !o.K.mad) flee(o, me(), 7, true);
+		if (b.act === 'dead') return; b.hp -= d; b.s.hit = 1; const p = _o.copy(b.pos).setY(b.pos.y + b.h * .8); c.blood(p, 4); if (b.hp <= 0) { die(b, dir); return; } b.bleed = b.hp < b.K.hp * .45 ? 1 : 0; cry(b, 1.1); if (!(b.K.mad && b.hp > b.K.hp * .18 && rnd() < .85 && mad(b, 'hurt')) && b.act !== 'mad') { b.act = 'x'; flee(b, me(), 9); } else for (const o of list) if (o.herd === b.herd && o !== b && !o.K.mad) flee(o, me(), 7, true);
 	}
 	function die(b, dir) {
-		b.act = 'dead'; b.deadT = 0; b.climb = null; b.tilt = 0; b.s.side = dir && dir.x * cos(b.yaw) - dir.z * sin(b.yaw) > 0 ? -1 : 1; b.slide = min(b.v, 9); b.side = b.s.side; for (const o of list) if (o.herd === b.herd && o !== b && o.act !== 'mad') { o.act = 'x'; flee(o, me(), 8, true); }
+		if (b.climb?.on) { const q = b.climb; b.pos.x = q.x + sin(q.a) * .5; b.pos.z = q.z + cos(q.a) * .5; const g = c.ground(b.pos.x, b.pos.z, b.pos.y); b.air = max(0, b.pos.y - g); b.pos.y = g; } b.act = 'dead'; b.deadT = 0; b.climb = null; b.tilt = 0; b.s.side = dir && dir.x * cos(b.yaw) - dir.z * sin(b.yaw) > 0 ? -1 : 1; b.slide = min(b.v, 9); b.side = b.s.side; for (const o of list) if (o.herd === b.herd && o !== b && o.act !== 'mad') { o.act = 'x'; flee(o, me(), 8, true); }
 	}
-	function blast(p, r, power) { for (const b of [...list]) { const d = hypot(b.pos.x - p.x, b.pos.y - p.y, b.pos.z - p.z); if (d < r && !b.K.tame) { b.torn = true; b.hits += 3; wound(b, power * (1 - d / r) * 1.5, b.pos.clone().sub(p).normalize()); } } }
-	function runOver(k) { // a car: the big ones are hit, the small ones of the city jump aside
-		const v = hypot(k.vel.x, k.vel.y); if (v < 3.5) return; for (const b of list) { if (b.act === 'dead' || b.K.tame && b.act === 'climb') continue; const x = b.pos.x - k.pos.x, z = b.pos.z - k.pos.z; if (abs(x) > 6 || abs(z) > 6 || abs(b.pos.y + b.air - k.pos.y) > 1.5) continue; const f = sin(k.a) * x + cos(k.a) * z, s = cos(k.a) * x - sin(k.a) * z; if (abs(f) > k.V.L / 2 + .3 || abs(s) > k.V.W / 2 + .25) continue;
-			if (b.K.tame) { const q = Math.sign(s) || 1; b.pos.x += cos(k.a) * q * (k.V.W / 2 + .6 - abs(s)); b.pos.z -= sin(k.a) * q * (k.V.W / 2 + .6 - abs(s)); flee(b, k.pos, 2); b.v = b.K.v[1]; continue; }
+	function blast(p, r, power) { for (const b of [...list]) { const d = hypot(b.pos.x - p.x, b.pos.y - p.y, b.pos.z - p.z); if (d < r) { b.torn = true; b.hits += 3; wound(b, power * (1 - d / r) * 1.5, b.pos.clone().sub(p).normalize()); } } }
+	function runOver(k) { // a car: most of them are gone before it comes
+		const v = hypot(k.vel.x, k.vel.y); if (v < 3.5) return; for (const b of list) { if (b.act === 'dead' || b.act === 'climb') continue; const x = b.pos.x - k.pos.x, z = b.pos.z - k.pos.z; if (abs(x) > 6 || abs(z) > 6 || abs(b.pos.y + b.air - k.pos.y) > 1.5) continue; const f = sin(k.a) * x + cos(k.a) * z, s = cos(k.a) * x - sin(k.a) * z; if (abs(f) > k.V.L / 2 + .3 || abs(s) > k.V.W / 2 + .25) continue;
 			if (game.time - (b.carT || -9) < .8) continue; b.carT = game.time; b.torn = true; b.hits += 2; const m = b.kg / (b.kg + 1100); wound(b, v * 9, { x: k.vel.x / v, z: k.vel.y / v }); b.slide = v * .8; b.yaw = b.act === 'dead' ? b.yaw : atan2(k.vel.x, k.vel.y); b.push = { x: k.vel.x * .8, z: k.vel.y * .8 }; if (k === c.player().car && b.kg > 25) { c.crash(k, v * (.35 + m), b.pos.clone().setY(b.pos.y + .6)); k.vel.multiplyScalar(1 - m * 1.6); } else c.thud(.5); }
 	}
 
@@ -178,7 +182,7 @@ export function createAnimals(c) {
 	}
 	const stars = b => b.torn ? 1 : b.hits <= 1 ? 3 : b.hits <= 2 && b.clean ? 3 : b.hits <= 5 ? 2 : 1, starText = q => '★'.repeat(q) + '☆'.repeat(3 - q), worth = o => Math.round(o.kg * KINDS[o.id].per * [0, .4, .7, 1][o.q] * (o.w ? 1.25 : 1) / 10) * 10;
 	const body = o => o.b ? { id: o.b.kind, kg: o.b.kg, q: stars(o.b), w: o.b.male && (o.b.kind === 'deer' || o.b.kind === 'white') ? 1 : 0 } : { id: o.f.kind, kg: o.bird.kg, q: o.bird.torn ? 1 : 3 };
-	function nearest() { const p = c.player().pos; let b = null, bd = 2.6; for (const o of list) if (o.act === 'dead' && !o.baby && !o.took) { const d = max(0, hypot(o.pos.x - p.x, o.pos.z - p.z) - o.h * .4); if (d < bd && abs(o.pos.y - p.y) < 3) { bd = d; b = { b: o }; } } for (const f of flocks) for (const q of f.birds) if (q.dead && q.down) { const d = hypot(q.p.x - p.x, q.p.z - p.z); if (d < bd) { bd = d; b = { bird: q, f }; } } return b; }
+	function nearest() { const p = c.player().pos; let b = null, bd = 2.6; for (const o of list) if (o.act === 'dead' && !o.baby && o.K.per) { const d = max(0, hypot(o.pos.x - p.x, o.pos.z - p.z) - o.h * .4); if (d < bd && abs(o.pos.y - p.y) < 3) { bd = d; b = { b: o }; } } for (const f of flocks) for (const q of f.birds) if (q.dead && q.down) { const d = hypot(q.p.x - p.x, q.p.z - p.z); if (d < bd) { bd = d; b = { bird: q, f }; } } return b; }
 	function prompt(pressed) { // at a downed animal
 		if (take || c.ride()) return take ? '사냥감을 챙기는 중…' : ''; const o = nearest(); if (!o) return ''; const it = body(o), K = KINDS[it.id], full = H().bag.length >= BAG; if (full) return `사냥 가방이 가득 찼어요 (${BAG}마리) · 총포사에서 팔 수 있어요`;
 		if (pressed.has('f')) { pressed.delete('f'); take = { ...o, it, t: 0 }; c.thud(.12); } return `<kbd>F</kbd> 챙기기 · ${K.name} ${it.kg}kg ${starText(it.q)}`;
@@ -258,7 +262,6 @@ export function createAnimals(c) {
 		const h = H(), sc = c.phonePage('🦌 사냥', '살살 걸어서 다가가 급소를 한 번에 맞히면 별 세 개예요. 잡은 자리에서 챙겨 총포사에 팔아요.');
 		c.phoneBtn(sc, `사냥 가방 ${h.bag.length}/${BAG}`, h.bag.length ? h.bag.map(o => `${KINDS[o.id].name} ${o.kg}kg ${starText(o.q)}`).join(', ') : '비어 있어요', null, h.bag.length > 0, () => { const q = c.shopAt(); if (q) { c.closePhone(); c.setWaypoint(q.x, q.z); c.toast('🔫 지도에 총포사를 표시했어요'); } }).querySelector('em').textContent = h.bag.length ? c.fmt(value()) : '';
 		const t = document.createElement('h3'); t.textContent = `도감 ${found()}/${GAME.length}`; sc.append(t); for (const k of GAME) { const K = KINDS[k], d = h.dex[k]; c.phoneBtn(sc, d ? K.name : K.rare ? '???' : `${K.name} · 아직 못 잡음`, d ? `${d.n}마리 · 최고 ${d.best}kg · ${starText(d.q)}` : K.where, null, true, () => guide(k)).querySelector('em').textContent = d ? `${c.fmt(K.per)}/kg` : ''; }
-		const u = document.createElement('p'); u.textContent = '고양이, 너구리, 청설모, 비둘기, 까치, 참새는 사냥할 수 없어요. 도망갈 뿐 다치지 않아요.'; sc.append(u);
 	}
 	function guide(k) { const q = c.spots(k); if (!q) return; c.closePhone(); c.setWaypoint(q.x, q.z); c.toast(`🦌 ${KINDS[k].name}: ${KINDS[k].where} · 지도에 ${q.name}을(를) 표시했어요`); }
 	return { update, hold, ray, shot, hear, blast, prompt, shop, sell, app, clear, herd, flock, list, flocks, mad, flee, die, wound, lift, voice, get taking() { return !!take; }, get count() { return found(); }, worth, value };
