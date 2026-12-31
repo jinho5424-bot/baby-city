@@ -89,6 +89,8 @@ import * as EST from './estates.js';
 import { createSchoolRules, touches } from './schools.js';
 import { createCampus, createRaids } from './campus.js';
 import { createEyes } from './eyes.js';
+import { createAnimals } from './animals.js';
+import { habitat, spotsFor } from './habitat.js';
 import { createTheft } from './theft.js';
 import { createConcert } from './concert.js';
 import { createBosingak } from './bosingak.js';
@@ -192,7 +194,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 for (const L of Object.values(S.padLayout || {})) if (L.escape && !L.moreBtn) L.moreBtn = L.escape; // ⋯ stands where the player had put 메뉴
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.61.0 「무기 벽」';
+const GAME_VERSION = 'v4.62.0 「야생의 숨결」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(account.ready);
@@ -1457,7 +1459,7 @@ function humanLod(m, d) {
 	if (u.farMesh) u.farMesh.castShadow = !!ws;
 	if (u.lodS !== ws) { u.lodS = ws; for (const o of u.all) o.castShadow = !!ws; for (const o of u.det) o.castShadow = false; }
 }
-function scare(p, r = 30, kind = 'gun') { if (kind !== 'horn' && r > 12) eyes.heard(p, r); ai.noise(p, r, kind); if (kind !== 'horn') ai.traffic.scare(p, r * .8); } // everybody in earshot decides for himself (ai.js)
+function scare(p, r = 30, kind = 'gun') { if (r > 12) animals?.hear(p, r, kind); if (kind !== 'horn' && r > 12) eyes.heard(p, r); ai.noise(p, r, kind); if (kind !== 'horn') ai.traffic.scare(p, r * .8); } // everybody in earshot decides for himself (ai.js)
 
 // ================================================================ player
 function startPlace() { // where the game begins: at home, or at a station in Seoul. The first lesson takes place in the old town
@@ -1896,6 +1898,7 @@ function phoneApp(id) {
 	if (id === 'earn') { earn?.app(); return; }
 	if (id === 'daily') { daily?.app(); earn?.page(id); return; }
 	if (id === 'cal') { yearly?.app(); return; }
+	if (id === 'hunt') { (animals ||= startAnimals()).app(); return; }
 	if (id === 'pad') { gamepad.app(); return; }
 	if (id === 'suit') { suitApp(); return; }
 	if (life?.app(id) || trips?.app(id)) return;
@@ -2069,7 +2072,7 @@ function updatePlayerFoot(dt) {
 	const p = player;
 	if (pool.check()) { updateWeapon(dt, false, true); return; } // a passenger can shoot out of the window, like the driver
 	if (stickup.still()) { for (const t in p.guns) p.guns[t].visible = false; p.pose(); p.model.userData.head.visible = S.view !== 'first'; AS.wantAvatarIdx(p.model, S.avatar ?? 0); p.model.visible = true; return; } // on the knees before the police
-	if (outings.update(dt) || trips?.hold(dt) || boarding.update(dt) || theft.hold(dt)) return;
+	if (outings.update(dt) || trips?.hold(dt) || boarding.update(dt) || theft.hold(dt) || animals?.hold(dt)) return;
 	if (astra.foot(dt)) return;
 	const stickOn = (isTouch || touchState.stickId === 'pad') && touchState.stickId !== null;
 	const fwdIn = stickOn ? -touchState.my : (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0), strafe = stickOn ? touchState.mx : (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
@@ -2616,7 +2619,7 @@ function shootRay(o, d, maxD) {
 	}
 	if (game.heli) { const h = HS.rayObject(game.heli.m, o, d, best.t); if (h) best = { t: h.t, kind: 'heli' }; }
 	for (const L of [trips?.boss, army, campus, raids]) { const h = L?.ray(o, d, best.t); if (h) best = { t: h.t, kind: 'npc', npc: h.foe }; } // the raid boss and its guards (boss.js), the army (army.js)
-	if (!room) { const h = eyes.ray(o, d, best.t); if (h) best = { t: h.t, kind: 'cctv', cctv: h.cam }; }
+	if (!room) { const h = eyes.ray(o, d, best.t); if (h) best = { t: h.t, kind: 'cctv', cctv: h.cam }; const q = animals?.ray(o, d, best.t); if (q) best = { t: q.t, kind: 'beast', beast: q }; }
 	best.point = o.clone().addScaledVector(d, best.t); best.from = o;
 	return best;
 }
@@ -2627,6 +2630,7 @@ function impact(h, dir, dmg, byPlayer = false) {
 	if (h.point && concert?.safe(h.point)) return; // nor at the concert hall
 	if (h.kind === 'world' && h.point && waterShot(h.point, dir)) return; // the water stops it
 	if (h.kind === 'heli') { if (game.heli) { game.heli.hp -= dmg; spark(h.point, dir.clone().multiplyScalar(-3), 0xffd080); sfxThud?.(.3); } return; }
+	if (h.kind === 'beast') { bloodPuff(h.point, 3); if (byPlayer) { const dead = animals.shot(h.beast, dir, dmg); game.hitMark = .15; skillUp('shooting', .15); fxi.feedback.hit(dead ? 'kill' : h.beast.zone === 'head' ? 'head' : 'body'); } return; }
 	if (h.kind === 'cctv') { if (byPlayer) eyes.hit(h.cctv); else spark(h.point, dir.clone().multiplyScalar(-3), 0xffd080); return; }
 	if (h.kind === 'npc' && h.npc) skillUp('shooting', .15);
 	if (h.npc?.foe) { hitFoe(h.npc, dmg); spark(h.point, dir.clone().multiplyScalar(-4), 0xffd080); return; }
@@ -2760,6 +2764,15 @@ const devCar = createDevCar(Object.create(boomCtx, Object.getOwnPropertyDescript
 	makeCar: (x, z, a) => new Car('devcar', MD.VEHICLES.devcar.color, x, z, a, { owned: true }),
 })));
 
+// animals in the streets, the parks and the wild, and hunting (animals.js)
+let animals = null;
+const startAnimals = () => createAnimals({
+	scene, S, game, mobile: isMobile, low: isLow, camera, player: () => player, ride: () => veh() || game.ride || null, cars, npcs, night: () => night.value, wet: () => streetWet, toast, fmt, save, tone: sfxTone, thud: sfxThud, audio: () => audio, blood: bloodPuff, phonePage, phoneBtn, closePhone, setWaypoint,
+	furry: () => !isLow() && DR.level < 2, // the hair that stands off
+	ground: (x, z, y) => { const o = SW.offshore(x, z); if (o > -6) return Math.max(SW.bedY(x, z), SW.WATER_Y - .1); SE.level.y = y ?? 0; return groundY(x, z); }, water: () => SW.WATER_Y, dry: (x, z) => SW.offshore(x, z) < -1.2, land: habitat, solids: (x, z, r) => solidsNear(x, z, r),
+	hurt: (d, shot, from) => hurtPlayer(d, shot, from), knock: t => knockPlayer(t), crash: (k, v, at) => k.crash(v, at), 
+	quiet: () => modes?.live || game.story || noFight() ? 'peace' : true, spots: k => spotsFor(k, player.pos), shopAt: () => world.pois.gunshop,
+});
 // ---------------------------------------------------------------- wanted system
 // six stars: the army (army.js). Its units stand in the same list for the weapons as the raid boss
 let army = null;
@@ -3084,6 +3097,7 @@ function blast(p, r = 10, power = 150, mine = false) {
 		if (d < r) { o.health = Math.max(0, o.health - power * (o.V.boom || 1) * (1 - d / r)); o.shotByPlayer = true; hit = true; const k = (r - d) * 1.2 / Math.max(d, .5) * (o.V.plate ? .2 : 1); o.vel.x += (o.pos.x - p.x) * k; o.vel.y += (o.pos.z - p.z) * k; }
 	}
 	for (const f of foesNow()) { const d = Math.max(0, f.pos.distanceTo(p) - f.r); if (d < r) hitFoe(f, power * (1 - d / r)); }
+	animals?.blast(p, r, power);
 	const dP = player.pos.distanceTo(p);
 	if (!game.ride && !player.car && dP < r * .7) { MO.bodyHit(player, null, player.pos.clone().sub(p), 12 * (1 - dP / r)); knockPlayer(2.6); }
 	if (!game.ride && dP < r * .8) hurtPlayer(power * .6 * (1 - dP / (r * .8)), false, null, true);
@@ -3389,6 +3403,7 @@ function interactions(dt) {
 		else if (!modes.live && !c && (cp = concert.prompt())) prompt = cp;
 		else if (!modes.live && !c && (cp = bosing.prompt())) prompt = cp;
 		else if (halls && !modes.live && !c && (cp = halls.prompt(p))) { prompt = `<kbd>F</kbd> ${cp.kind === 'estate' ? cp.label + (S.houses?.includes('e_' + cp.id) ? ' · 내 집으로 올라가기' : ' · 입주 상담 받기') : cp.label}`; if (pressed.has('f')) { if (cp.kind === 'lift') { const [x, z] = SE.fromHall(cp.h, cp.to[0], cp.to[2]); p.pos.set(x, cp.h.y + cp.to[1], z); p.vel?.set(0, 0, 0); sfxTone(990, .25, 'sine', .08); setTimeout(() => sfxTone(780, .35, 'sine', .08), 260); } else if (cp.kind === 'estate') { const q = EST.estate(cp.id); if (S.houses?.includes('e_' + q.id)) EST.open(living.home, q); else openShop('estate:' + q.id); } else if (cp.kind === 'hangar') { hangarAt = null; openShop('air'); } else if (cp.kind === 'locker') { sfxTone(420, .1, 'square', .04); toast(['비어 있는 보관함이에요', '우산이 하나 들어 있어요. 누가 두고 갔나 봐요', '잠겨 있어요'][(rand() * 3) | 0]); } else if (cp.kind === 'map') { uiOpen = 'map'; document.exitPointerLock?.(); $('bigmap').hidden = false; drawBigMap(); } else openShop(cp.kind === 'clothes' ? 'clothes' : cp.kind === 'store' ? 'store' : 'hall:' + cp.kind); } }
+		else if (!modes.live && (cp = animals?.prompt(pressed))) prompt = cp;
 		else if (cp = pool.prompt()) prompt = cp;
 		else if (c && !modes.live && !boarding.walking && (cp = talk.offer(c)) != null) prompt = cp; // looking at somebody, not at the car
 		else if (c && c.wrecked) prompt = `${c.V.name} · 완전히 부서졌습니다`;
@@ -3709,6 +3724,7 @@ function shopScreen(kind) {
 		carShop.open(list, SE.inSeoul(shopper().x, shopper().z) ? '구매한 차량은 매장 앞 길가에 세워 드려요. 멀리 있을 땐 휴대폰으로 부를 수 있어요.' : '구매한 차량은 매장 주차장에 출고되고, 다음 접속 때도 그 자리에 있습니다.');
 	} else {
 		$('shopTitle').textContent = '총포사 · 사격장'; $('shopSub').textContent = '무기는 여섯 자루까지 들고, 넘치면 내 차 트렁크로 가요. 무기 버튼(TAB)을 꾹 누르면 원에서 골라요. 사격장 안에서 쏘는 건 범죄가 아닙니다.';
+		animals?.shop(list, () => openShop('guns'));
 		if (arms.count) { const b = document.createElement('button'); b.className = 'item'; b.innerHTML = `<span class="sw" style="background:#9fd7c9"></span><span class="d"><strong>들고 다닐 무기 바꾸기</strong><small>트렁크에 있는 ${arms.count}자루를 여기서도 꺼낼 수 있어요</small></span><em>열기</em>`; b.onclick = () => openShop('stash'); list.append(b); }
 		MD.WEAPONS.forEach((w, i) => {
 			if (!i || w.dev || w.limited && !S.weapons[i] || w.season || w.cash) return;
@@ -5396,7 +5412,7 @@ function step(dt) {
 		crowd.update(crowdList, game.time);
 	});
 	living.update(dt); continent?.update(player.pos); guarded('seoul', () => seoul?.update(player.pos, dt)); guarded('halls', () => { if (!halls) return; stations?.update(dt); halls.update(dt, performance.timeOrigin / 1000 % 86400 + performance.now() / 1000); if (halls.now) weather.hideAir(); }); world.regions.update(performance.timeOrigin / 1000 % 86400 + performance.now() / 1000, dt, camera.position);
-	guarded('schools', () => { schools.tick(dt); raids?.tick(dt); if (campus) campus.tick(dt); else openCampus(); }); guarded('concert', () => concert.update(dt)); guarded('bosingak', () => bosing.update(dt)); guarded('talk', () => talk.update(dt)); guarded('eyes', () => eyes.update(dt, camera, false)); guarded('theft', () => { theft.update(dt); myLevel(); }); updatePolice(dt); guarded('rescue', () => { rescue.update(dt); for (const n of npcs) if (n.bed) rescue.onBed(n); });
+	guarded('schools', () => { schools.tick(dt); raids?.tick(dt); if (campus) campus.tick(dt); else openCampus(); }); guarded('concert', () => concert.update(dt)); guarded('bosingak', () => bosing.update(dt)); guarded('talk', () => talk.update(dt)); guarded('eyes', () => eyes.update(dt, camera, false)); guarded('animals', () => (animals ||= startAnimals()).update(dt, SP.inSpace(player.pos.x) || !!stations?.here())); myLevel(); guarded('theft', () => { theft.update(dt); myLevel(); }); updatePolice(dt); guarded('rescue', () => { rescue.update(dt); for (const n of npcs) if (n.bed) rescue.onBed(n); });
 	for (const tg of world.targets) if (tg.reset > 0) { tg.reset -= dt; if (tg.reset <= 0) { tg.hp = 3; setTarget(tg, true); } }
 	guarded('pipes', () => pipes.update(dt)); // once the cars have moved: the flames stay at the pipes
 	guarded('effects', () => updateEffects(dt));
