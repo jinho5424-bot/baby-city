@@ -80,7 +80,7 @@ export function farProp(geo, grid = .03, ratio = .3) {
 }
 
 // ---------------------------------------------------------------- people: ~18-30 meshes / 48k triangles -> 1 skinned mesh / ~1k
-const partCache = new Map();
+const partCache = new Map(), farShapes = new Map(); let partNo = 0;
 let humanMat = null;
 const IDENT = new THREE.Matrix4();
 function partGeo(o) {
@@ -96,18 +96,22 @@ function buildHumanFar(root) {
 		let j = joints.indexOf(o.parent); if (j < 0) j = joints.push(o.parent) - 1;
 		items.push([g, j, o.material.color]); n += g.attributes.position.count;
 	}
-	const pos = new Float32Array(n * 3), nor = new Int16Array(n * 4), col = new Uint8Array(n * 4), si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4), idx = []; // everybody has their own: about 300 of these are alive
-	let at = 0;
-	for (const [g, j, c] of items) {
-		const k = g.attributes.position.count, N = g.attributes.normal.array, I = g.index.array;
-		pos.set(g.attributes.position.array, at * 3); for (let i = 0; i < I.length; i++) idx.push(I[i] + at);
-		for (let i = at, q = 0; i < at + k; i++, q += 3) { for (let a = 0; a < 3; a++) nor[i * 4 + a] = Math.round(N[q + a] * 32767); col[i * 4] = c.r * 255; col[i * 4 + 1] = c.g * 255; col[i * 4 + 2] = c.b * 255; col[i * 4 + 3] = 255; si[i * 4] = j; sw[i * 4] = 255; }
-		at += k;
+	// people of the same build share one shape; only the colours are everybody's own (about 300 of them are alive)
+	const key = items.map(([g, j]) => (g.userData.no ??= ++partNo) + ':' + j).join(); let S = farShapes.get(key);
+	if (!S) {
+		const pos = new Float32Array(n * 3), nor = new Int16Array(n * 4), si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4), idx = []; let at = 0;
+		for (const [g, j] of items) {
+			const k = g.attributes.position.count, N = g.attributes.normal.array, I = g.index.array;
+			pos.set(g.attributes.position.array, at * 3); for (let i = 0; i < I.length; i++) idx.push(I[i] + at);
+			for (let i = at, q = 0; i < at + k; i++, q += 3) { for (let a = 0; a < 3; a++) nor[i * 4 + a] = Math.round(N[q + a] * 32767); si[i * 4] = j; sw[i * 4] = 255; }
+			at += k;
+		}
+		S = new THREE.BufferGeometry(); S.setAttribute('position', new THREE.BufferAttribute(pos, 3)); S.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true));
+		S.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); S.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4, true)); S.setIndex(new THREE.BufferAttribute(new Uint16Array(idx), 1)); farShapes.set(key, S);
 	}
-	const geo = new THREE.BufferGeometry();
-	geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true));
-	geo.setAttribute('color', new THREE.BufferAttribute(col, 4, true)); geo.setIndex(new THREE.BufferAttribute(new Uint16Array(idx), 1)); lean(geo);
-	geo.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4, true));
+	const col = new Uint8Array(n * 4), geo = new THREE.BufferGeometry(); let at = 0;
+	for (const [g, , c] of items) { const k = g.attributes.position.count; for (let i = at; i < at + k; i++) { col[i * 4] = c.r * 255; col[i * 4 + 1] = c.g * 255; col[i * 4 + 2] = c.b * 255; col[i * 4 + 3] = 255; } at += k; }
+	for (const k in S.attributes) geo.setAttribute(k, S.attributes[k]); geo.setIndex(S.index); geo.setAttribute('color', new THREE.BufferAttribute(col, 4, true)); lean(geo);
 	humanMat ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .75 });
 	const mesh = new THREE.SkinnedMesh(geo, humanMat);
 	mesh.bind(new THREE.Skeleton(joints, joints.map(() => IDENT)), IDENT); // vertices are already in joint space

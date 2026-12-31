@@ -191,7 +191,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 for (const L of Object.values(S.padLayout || {})) if (L.escape && !L.moreBtn) L.moreBtn = L.escape; // ⋯ stands where the player had put 메뉴
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.58.0 「튕김 잡기」';
+const GAME_VERSION = 'v4.59.0 「더 가볍게」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(account.ready);
@@ -765,7 +765,7 @@ let fxi = null; // dents, breakable things, recoil, hit feedback (impact.js)
 let hangarAt = null; // aircraft opened in the hangar shop
 let craft = null; // boats, yacht, helicopter, plane (craft.js)
 async function buildEverything() {
-	const rest = isMobile ? () => new Promise(r => setTimeout(r, 25)) : undefined; thrifty(isMobile);
+	const rest = isMobile ? () => new Promise(r => setTimeout(r, 25)) : undefined; renderer.resetState(); thrifty(isMobile, renderer.getContext()); renderer.resetState();
 	SE.io.url = assetUrl; try { await SE.loadSeoul(); joinSeoul(); layOut(); mapRivers(); } catch (e) { console.error('seoul', e); } // without it the old map still works
 	await buildWorld(scene, { night, light: isMobile || isLow(), rest }); await rest?.();
 	// real cars draw less than the old stand-ins, so every quality level gets them

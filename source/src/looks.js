@@ -219,7 +219,7 @@ export function paint(U, info, w = {}) {
 export function scalp(info, av) {
 	if (info.S !== undefined) return; info.S = null; let m = null; av.traverse(o => { if (o.isMesh && o.material.name === 'head') m = o.material; });
 	if (!m?.map?.image || !m.roughnessMap?.image) return;
-	const n = 96, read = t => { const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(t.image, 0, 0, n, n); return g.getImageData(0, 0, n, n).data; }, a = read(m.map), b = read(m.roughnessMap), lin = v => (v / 255) ** 2.2, s = [0, 0, 0]; let w = 0;
+	const n = 96, read = t => { const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(t.userData.small || t.image, 0, 0, n, n); return g.getImageData(0, 0, n, n).data; }, a = read(m.map), b = read(m.roughnessMap), lin = v => (v / 255) ** 2.2, s = [0, 0, 0]; let w = 0;
 	for (let i = 0; i < n * n; i++) { const k = i * 4; if (i >= n * n * .5 || a[k] + a[k + 1] + a[k + 2] < 9 || b[k + 2] > 90) continue; w++; for (let j = 0; j < 3; j++) s[j] += lin(a[k + j]); }
 	if (w > n * n * .03) info.S = s.map(v => v / w);
 }

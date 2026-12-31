@@ -7,7 +7,7 @@ import { clone as skClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import * as TX from './tex.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { letGo } from './blackbox.js';
-import { lean } from './stow.js';
+import { lean, discard } from './stow.js';
 import { REAL, gunScope } from './models.js';
 import { showHuman, slim } from './perf.js';
 import * as MO from './motion.js';
@@ -38,10 +38,11 @@ function shrinkAll(root, max) {
 	const done = new Set();
 	root.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) for (const k in m) { const t = m[k]; if (t?.isTexture && !done.has(t.source)) { done.add(t.source); shrink(t, max); } } });
 }
+function tiny(i, n) { const c = document.createElement('canvas'); c.width = c.height = n; c.getContext('2d', { willReadFrequently: true }).drawImage(i, 0, 0, n, n); return c; }
 function release(root) { // see blackbox.js
-	const all = [], keep = new Set(); // looks.js reads the hair colour off the picture of a head
-	root.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) for (const k in m) if (m[k]?.isTexture) { all.push(m[k]); if (m.name === 'head' && k !== 'normalMap') keep.add(m[k].source); } });
-	letGo(all.filter(t => !keep.has(t.source)));
+	const all = [];
+	root.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) for (const k in m) if (m[k]?.isTexture) { all.push(m[k]); if (m.name === 'head' && k !== 'normalMap') m[k].userData.small ||= tiny(m[k].image, 96); } }); // looks.js reads the hair colour off the picture of a head: a small one will do
+	letGo(all);
 }
 function prepMaterials(root, shadow = true, colour = 512) {
 	if (light) { if (colour > 512) root.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) { shrink(m.normalMap, 512); shrink(m.roughnessMap, 512); } }); shrinkAll(root, colour); release(root); }
@@ -355,7 +356,7 @@ export async function swap() {
 	} finally { swapping = false; }
 }
 function retire(i) {
-	const T = tpl[i], done = new Set(), drop = o => { if (o && !done.has(o)) { done.add(o); o.dispose(); } }; tpl[i] = null; people1[i] = null; pending.delete(i); ready.splice(ready.indexOf(i), 1); status.people--;
+	const T = tpl[i], done = new Set(), drop = o => { if (o && !done.has(o)) { done.add(o); if (o.isBufferGeometry) discard(o); else o.dispose(); } }; tpl[i] = null; people1[i] = null; pending.delete(i); ready.splice(ready.indexOf(i), 1); status.people--;
 	const gone = r => r.traverse(o => { if (!o.isMesh) return; for (const g of [o.geometry, o.userData.lo, o.userData.full]) if (g) { drop(g); drop(FB.made(g)); } for (const m of [].concat(o.material)) { for (const k in m) if (m[k]?.isTexture) drop(m[k]); drop(m); } if (o.skeleton) o.skeleton.dispose(); });
 	for (const r of pool.get(i) || []) { ST.strip(r); gone(r.av); const k = allRigs.indexOf(r); if (k >= 0) allRigs.splice(k, 1); } pool.delete(i); gone(T.gltf.scene);
 }
@@ -426,7 +427,7 @@ function swapMade(g, type) {
 	const T = gunTpl[type], u = g.userData, R = REAL[type], keep = new Set(Object.values(u.att || {})), P = u.parts; let cast = false; u.real = true;
 	const drop = o => { if (o.isMesh) { cast ||= o.castShadow; o.geometry.dispose(); } o.removeFromParent(); };
 	for (const o of [...g.children]) if (o.isMesh) drop(o);
-	const put = (to, list, at) => { for (const [q, m] of list) { const o = new THREE.Mesh(q, m); o.castShadow = cast; o.receiveShadow = true; if (at) o.position.copy(at).negate(); to.add(o); } };
+	const put = (to, list, at) => { for (const [q, m] of list) { const o = new THREE.Mesh(q, m); o.castShadow = cast; o.receiveShadow = true; if (T.pics) o.onBeforeRender = () => drawn(type); if (at) o.position.copy(at).negate(); to.add(o); } };
 	if (!P) put(g, T.all);
 	else {
 		for (const k in P) for (const o of [...P[k].children]) if (!keep.has(o)) drop(o);
@@ -450,7 +451,7 @@ function swapGun(g, type) {
 	const box = new THREE.Box3();
 	for (const k in parts) for (const o of parts[k].children) if (o.isMesh) { own.push([k, o]); if (!parts[k].userData.hidden) { o.geometry.computeBoundingBox(); box.union(o.geometry.boundingBox.clone().translate(parts[k].position)); } }
 	for (const o of proc) { o.geometry.computeBoundingBox(); box.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrix)); }
-	const t = gunTpl[type], real = t.scene.clone();
+	const t = gunTpl[type], real = t.scene.clone(); if (t.pics) real.traverse(o => { if (o.isMesh) o.onBeforeRender = () => drawn(type); });
 	const holder = new THREE.Group(); holder.add(real);
 	real.rotation.set(GUNS[type].rotX || 0, GUNS[type].rotY || 0, 0);
 	real.updateMatrixWorld(true);
@@ -500,12 +501,27 @@ async function wantGun(type) {
 	try {
 		const gl = await load('weapons/' + GUNS[type].file + '.glb');
 		prepMaterials(gl.scene, true, GUNS[type].made ? 1024 : 512); // held right in front of the eye: the colours stay sharp on phones too
-		gunTpl[type] = GUNS[type].made ? bakeGun(gl) : gl;
+		const pics = light && picsOf(gl.scene); gunTpl[type] = GUNS[type].made ? bakeGun(gl) : gl; if (pics) { for (const t of pics) t.userData.tiny ||= tiny(t.image, 32); Object.assign(gunTpl[type], { pics, seen: performance.now(), cold: false }); }
 		for (const g of gunGroups[type] || []) { g.traverse(o => { if (o.isMesh) o.onBeforeRender = THREE.Object3D.prototype.onBeforeRender; }); swapGun(g, type); }
 		delete gunGroups[type]; status.weapons++;
 	} catch (e) { status.failed++; console.warn('gun asset', type, e); }
 }
-async function loadGuns() { if (!light) for (const type in GUNS) await wantGun(type); }
+// Phones: the pictures of a gun that nobody has looked at for a while leave the graphics chip (4 MB a gun, and some players carry them all).
+// They come back when it is drawn again; until they are here a very small copy fills in.
+const picsOf = root => { const l = []; root.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) for (const k in m) if (m[k]?.isTexture) l.push(m[k]); }); return l; };
+function drawn(type) { const T = gunTpl[type]; T.seen = performance.now(); if (!T.cold || T.busy) return; T.busy = true;
+	load('weapons/' + GUNS[type].file + '.glb').then(gl => {
+		prepMaterials(gl.scene, true, GUNS[type].made ? 1024 : 512); const l = picsOf(gl.scene); if (l.length !== T.pics.length) throw new Error('pictures');
+		new Set(T.pics).forEach(t => { const n = l[T.pics.indexOf(t)]; t.dispose(); t.source = n.source; t.needsUpdate = true; n.onUpdate = null; }); letGo(T.pics); T.cold = false;
+	}).catch(e => console.warn('gun pictures', type, e)).finally(() => { T.busy = false; });
+}
+function coolGuns() {
+	const now = performance.now();
+	for (const type in gunTpl) { const T = gunTpl[type]; if (!T.pics || T.cold || T.busy || now - T.seen < 20000) continue; T.cold = true; for (const t of new Set(T.pics)) { t.dispose(); t.onUpdate = null; t.source = new THREE.Source(t.userData.tiny); t.needsUpdate = true; } }
+	const used = new Set(); for (const r of allRigs) if (r.fine) r.av.traverse(o => { if (o.isMesh) used.add(o.geometry); }); FB.tidy(used);
+}
+async function loadGuns() { if (light) setInterval(coolGuns, 10000);
+	if (!light) for (const type in GUNS) await wantGun(type); }
 
 // ================================================================ street props (instanced)
 // key in world.instanced -> file; fit = target height in metres

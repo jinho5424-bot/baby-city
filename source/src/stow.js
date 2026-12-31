@@ -12,7 +12,16 @@ const NONE = new Float32Array(0);
 function gone() { this.array = NONE; }
 export function spent(g, index = false) { for (const k in g.attributes) g.attributes[k].onUpload(gone); if (index && g.index) g.index.onUpload(gone); }
 
-let phone = false; export const thrifty = on => { phone = on; };
+let phone = false, returns = false; export const thrifty = (on, gl) => { phone = on; returns = on && gives(gl); };
+function gives(gl) { // does the chip really hand back what it was given? If not, the arrays stay here
+	try {
+		for (const [T, C] of [[gl.ARRAY_BUFFER, Float32Array], [gl.ELEMENT_ARRAY_BUFFER, Uint16Array]]) {
+			const b = gl.createBuffer(), a = C.from({ length: 128 }, (_, i) => i * 7 + 1), r = new C(128); gl.bindBuffer(T, b); gl.bufferData(T, a, gl.STATIC_DRAW); gl.bindBuffer(T, null);
+			gl.bindBuffer(gl.COPY_READ_BUFFER, b); gl.getBufferSubData(gl.COPY_READ_BUFFER, 0, r); gl.bindBuffer(gl.COPY_READ_BUFFER, null); gl.deleteBuffer(b); if (!r.every((v, i) => v === a[i])) return false;
+		}
+		return true;
+	} catch { return false; }
+}
 function leave(gl, buffer) {
 	const a = this.array, C = a.constructor, n = a.length; if (n < 64) return;
 	Object.defineProperty(this, 'array', { get() {
@@ -20,9 +29,10 @@ function leave(gl, buffer) {
 	}, set(v) { plain(this, v); }, enumerable: true, configurable: true });
 }
 export function lean(g) {
-	if (!phone || !g) return g; const one = a => { a = a?.isInterleavedBufferAttribute ? a.data : a; if (a && a.usage === THREE.StaticDrawUsage && !a.version) a.lean = leave; };
+	if (!returns || !g) return g; const one = a => { a = a?.isInterleavedBufferAttribute ? a.data : a; if (a && a.usage === THREE.StaticDrawUsage && !a.version) a.lean = leave; };
 	for (const k in g.attributes) one(g.attributes[k]); one(g.index); return g;
 }
+export function discard(g) { for (const k in g.attributes) { const a = g.attributes[k], d = a.isInterleavedBufferAttribute ? a.data : a; d.lean = undefined; } if (g.index) g.index.lean = undefined; g.dispose(); } // for good: nothing has to come back
 export function onDemand(t, draw) {
 	if (!phone) { t.image = draw(); return t; } let c = null;
 	Object.defineProperty(t.source, 'data', { get: () => c ||= draw(), set(v) { c = v; draw = () => v; }, enumerable: true, configurable: true });

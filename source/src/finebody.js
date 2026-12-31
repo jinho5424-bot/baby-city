@@ -2,7 +2,7 @@
 // jaw and ears round off instead of showing their corners. Every edge is split once and the new point is pushed out onto the
 // curve the two corner normals describe (Phong tessellation), skin weights mixed from both ends. Made once per body file,
 // a little at a time, and only swapped in near the camera; the player's own body is left alone (the first-person arms are cut from it).
-import { lean } from './stow.js';
+import { lean, discard } from './stow.js';
 import * as THREE from 'three';
 
 const ALPHA = .72; // how far the new points move onto the curve (1 = all the way)
@@ -48,10 +48,12 @@ export function subdivide(g) {
 		idx.set([a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca], o); o += 12;
 	}
 	const out = new THREE.BufferGeometry();
-	out.setAttribute('position', new THREE.BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+	// packed: sixteen bits for each direction and weight, eight for a bone; a body takes a third less, and nobody can see it
+	const n4 = new Int16Array(m * 4), w4 = new Uint16Array(m * 4), few = si.every(v => v < 256); for (let i = 0; i < m; i++) { for (let c = 0; c < 3; c++) n4[i * 4 + c] = Math.round(nor[i * 3 + c] * 32767); let left = 65535; for (let c = 3; c > 0; c--) left -= w4[i * 4 + c] = Math.round(sw[i * 4 + c] * 65535); w4[i * 4] = left; }
+	out.setAttribute('position', new THREE.BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.BufferAttribute(n4, 4, true));
 	if (UV) out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-	out.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); out.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
-	out.setIndex(new THREE.BufferAttribute(idx, 1));
+	out.setAttribute('skinIndex', new THREE.BufferAttribute(few ? new Uint8Array(si) : si, 4)); out.setAttribute('skinWeight', new THREE.BufferAttribute(w4, 4, true));
+	out.setIndex(new THREE.BufferAttribute(m < 65536 ? new Uint16Array(idx) : idx, 1));
 	out.boundingBox = g.boundingBox; out.boundingSphere = g.boundingSphere;
 	out.userData.fine = true;
 	return out;
@@ -61,7 +63,7 @@ export function subdivide(g) {
 const fine = new WeakMap(), queue = []; let busy = false;
 const pump = () => {
 	if (busy || !queue.length) return; busy = true;
-	const run = () => { const g = queue.shift(); if (g && !fine.has(g)) { try { fine.set(g, lean(subdivide(g))); } catch (e) { console.warn('fine body', e); fine.set(g, null); } } busy = false; if (queue.length) setTimeout(pump, 40); };
+	const run = () => { const g = queue.shift(); if (g && !fine.has(g)) { try { fine.set(g, lean(subdivide(g))); all.add(g); } catch (e) { console.warn('fine body', e); fine.set(g, null); } } busy = false; if (queue.length) setTimeout(pump, 40); };
 	(window.requestIdleCallback || (f => setTimeout(f, 16)))(run, { timeout: 400 });
 };
 export function fineOf(g) {
@@ -70,5 +72,8 @@ export function fineOf(g) {
 	return null;
 }
 export const made = g => fine.get(g);
+// phones: a finer copy that nobody wears (used: the shapes on the bodies now) goes at the second look
+const all = new Set();
+export function tidy(used) { for (const g of all) { const q = fine.get(g); if (!q) { all.delete(g); continue; } if (used.has(q)) q.userData.idle = false; else if (!q.userData.idle) q.userData.idle = true; else { discard(q); fine.delete(g); all.delete(g); } } }
 // meshes of one avatar that get the finer copy: body and head. Hair cards and glasses stay as they are
 export const wants = o => o.isSkinnedMesh && !o.userData.soft && !o.userData.full && /^(body|head)$/.test(o.material?.name || '');
