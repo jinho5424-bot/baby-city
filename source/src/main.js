@@ -54,7 +54,7 @@ import { createTrips } from './trips.js';
 import { createStory } from './story.js';
 import { createTrophies } from './trophies.js';
 import { vaultOf } from './vault.js';
-import { createDaily, did } from './daily.js';
+import { createDaily, did, hear as hearDaily } from './daily.js';
 import { createEarn } from './earn.js';
 import { createGamepad } from './gamepad.js';
 import { createAdmin } from './admin.js';
@@ -132,7 +132,7 @@ import { createWeather, WX } from './weather.js';
 import { createSeoul as createSeoulNow } from './seoul.js';
 import { createSeasons } from './seasons.js';
 import { createYearly } from './yearly.js';
-import { today, dateText, dateShort } from './calendar.js';
+import { today, dateText, dateShort, running } from './calendar.js';
 import { seoulMinutes, sunAt, moonAt, moment, carsOut, peopleOut } from './daytime.js';
 import { createDisasters } from './disasters.js';
 import { createExplosives } from './explosives.js';
@@ -155,6 +155,7 @@ import { createSpikes } from './spikes.js';
 import { createGestures } from './gestures.js';
 import { createTalk } from './talk.js';
 import { createSneak, SIGHT } from './sneak.js';
+import { createSocial } from './social.js';
 import { createTouchUI } from './touchui.js';
 import { createPurse, ENDLESS, deathLoss } from './purse.js';
 
@@ -196,7 +197,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 for (const L of Object.values(S.padLayout || {})) if (L.escape && !L.moreBtn) L.moreBtn = L.escape; // ⋯ stands where the player had put 메뉴
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.66.0 「작은 세상」';
+const GAME_VERSION = 'v4.67.0 「옹알」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(account.ready);
@@ -1300,7 +1301,7 @@ class Human {
 		this.model.rotation.set(0, this.yaw, 0);
 		if (this.shot) { this.shot = false; MO.shot(this); }
 		if (this.gun?.visible) { extra.gun = this.gunType || 'pistol'; if (this.gunType) { extra.twoHand = true; extra.fore = GP.foreEnd(this.gunType); } }
-		const near = this === player || this.onStage || this.model.userData.avOn || this.pos.distanceToSquared(camera.position) < 900;
+		const near = this === player || this.onStage || this.model.userData.avOn || this.air || this.pos.distanceToSquared(camera.position) < 900;
 		if (near && AS.motion(this.model, { k: this.k, run: this.run, aim: this.aim, punch: this.punch, punchL: this.punchL, guard: this.guard, lean: this.lean, air: !this.onGround, dead: this.dead, quick: this === player /* the picture goes black soon: no staggering before the fall */, fall: this.fall, fallDir: this.fallDir, down: this.down, limp: this.legHits > 0, bind: this.tied ? 1 : 0, out: this.ko ? 1 : 0, crouch: this.crouch, handsUp: this.handsUp, yield: this.dead || this.down || this.fall > 0 ? 0 : this.yield || this.tied, scared: this !== player && this.yield, clasp: this.clasp, captive: this.captive && !this.tied ? 1 : 0, cower: this.cower, phone: this.phone, brolly: this.brolly, talk: this.talk, mad: this.mad, glad: this.glad, dance: this.dance, gest: MO.gestNow(this.gest, game.time), hands: Array.isArray(this.hands) ? this.hands : undefined /* the player's .hands is the gun timeline (gunplay.js), not a place to hold on to */, swim: this.swim, near: this === player || this.pos.distanceToSquared(camera.position) < 100, ...extra }, this)) return;
 		if (this.dead || this.fall > 0) {
 			const f = this.dead ? Math.min(1, this.deadT * 2.5) : Math.sin(Math.min(1, this.fall) * Math.PI);
@@ -1415,20 +1416,20 @@ function updateNPC(n, dt) {
 		return;
 	}
 	// the unseen crowd far away moves in bigger, rarer steps
-	const dc = n.pos.distanceTo(camera.position), skip = ai.stride(n, dc);
+	const air = n.air && social.filming ? n.air : 0, dc = air ? Math.min(n.pos.distanceTo(camera.position), n.pos.distanceTo(social.eye)) : n.pos.distanceTo(camera.position), skip = ai.stride(n, dc);
 	n.lag = (n.lag || 0) + dt; n.tick = (n.tick ?? (rand() * 8) | 0) + 1;
 	if (n.tick % skip) return;
 	const lag = Math.min(n.lag, .25); n.lag = 0;
 	if (!n.snow || !trips?.xmas.npc(n, lag)) ai.live(n, lag); // snowball fights: xmascity.js
 	if (!n.cop && !SP.inSpace(player.pos.x) && n.pos.distanceTo(player.pos) > 180) { if (n.rank > peopleOut(S.clock, S.day) && !n.held) { n.rest = true; n.model.visible = false; return; } placeNPC(n, player.pos); }
-	const busy = n.cop || n.hostile > 0, vis = dc < (busy ? 90 : isMobile ? 45 : 75) && (n.near || busy);
+	const busy = n.cop || n.hostile > 0, vis = dc < (busy ? 90 : isMobile ? 45 : 75) && (n.near || busy || air);
 	n.model.visible = vis;
-	AS.wantAvatar(n.model, vis && dc < avDist() && (n.avOk || n.cop), n.avSeed, n.cop ? n.cop.team || AS.POLICE : null);
+	AS.wantAvatar(n.model, vis && dc < avDist() && (air ? air > 1 : n.avOk || n.cop), n.avSeed, n.cop ? n.cop.team || AS.POLICE : null);
 	if (!vis && n.umbrella) n.umbrella.visible = false;
 	if (!vis) return;
 	humanLod(n.model, dc);
 	// far ones animate at half / third rate; people behind the camera only slide along
-	const every = busy || dc < 14 ? 1 : camFwd.x * (n.pos.x - camera.position.x) + camFwd.z * (n.pos.z - camera.position.z) < -4 ? 0 : dc < 28 ? 2 : 3;
+	const every = busy || dc < 14 || air ? 1 : camFwd.x * (n.pos.x - camera.position.x) + camFwd.z * (n.pos.z - camera.position.z) < -4 ? 0 : dc < 28 ? 2 : 3;
 	n.lod = (n.lod || 0) + 1;
 	if (every && n.lod % every === 0) n.pose(); else n.model.position.copy(n.pos);
 	if (n.brolly || n.umbrella?.visible) brolly(n, n.brolly && dc < (isMobile ? 40 : 70));
@@ -1708,7 +1709,7 @@ let phoneFrom = null; // the group the open page belongs to: its way back leads 
 const phoneTiles = createPhoneHome({
 	screen: () => { phoneChatOpen = null; chatQuick = false; const sc = $('phScreen'); sc.replaceChildren(); sc.scrollTop = 0; return sc; }, page: t => { phoneFrom = null; return phonePage(t); }, open: id => phoneApp(id), toast,
 	has: id => id === 'full' ? canFull() : id === 'xmas' ? !!(trips?.xmas.on || trips?.xmas.won) : true, name: () => '비행 슈트', busy: () => !!(game.ride || game.fishing || game.farming),
-	unread: id => id === 'pal' ? unreadSum(['req']) : id === 'msg' ? unreadSum(Object.keys(unread).filter(k => k !== 'req')) : id === 'daily' ? daily?.unread || 0 : id === 'earn' ? earn?.unread || 0 : id === 'cal' ? yearly?.unread || 0 : id === 'bill' ? upkeep.due : 0, clock: phoneClock, date: () => `${seasons.info.icon} ${dateText()}${seoulNow.on ? ` · 서울 ${seoulNow.temp()}` : ''}`, line: () => fmt(S.cash) + (daily ? ' · ' + daily.line : ''),
+	unread: id => id === 'pal' ? unreadSum(['req']) : id === 'msg' ? unreadSum(Object.keys(unread).filter(k => k !== 'req')) : id === 'daily' ? daily?.unread || 0 : id === 'earn' ? earn?.unread || 0 : id === 'cal' ? yearly?.unread || 0 : id === 'bill' ? upkeep.due : 0, clock: phoneClock, date: () => `${seasons.info.icon} ${dateText()}${seoulNow.on ? ` · 서울 ${seoulNow.temp()}` : ''}`, line: () => fmt(S.cash) + (daily ? ' · ' + daily.line : ''), live: () => { const a = !game.inside && social.now(); return a ? { text: a.title, open: () => { phoneFrom = phoneTiles.groupOf('ongal'); social.watch(a); } } : null; },
 });
 function phoneHome() {
 	phoneFrom = null; $('phTime').textContent = `${phoneClock()} · ${dateShort()} ${seasons.info.icon}`; $('phNet').textContent = online.on ? `🌐 ${online.server}서버 · ${online.players().length + 1}명` : '응애폰';
@@ -1897,6 +1898,7 @@ function phoneApp(id) {
 	if (id === 'net') { closePhone(); openNet(); return; }
 	if (id === 'pal') { pals.app(); return; }
 	if (id === 'gest') { gestures.app(); return; }
+	if (id === 'ongal') { social.app(); return; }
 	if (id === 'slow') { closePhone(); pressed.add('z'); return; }
 	if (id === 'full') { closePhone(); goFullscreen(); return; }
 	if (id === 'biz') { biz?.app(); return; }
@@ -3398,6 +3400,7 @@ function interactions(dt) {
 		else if (!modes.live && (cp = talk.prompt()) != null) prompt = cp; // in the middle of a conversation
 		else if (p.pos.y > groundY(p.pos.x, p.pos.z) + 2.4) prompt = living.roofPrompt(); // on a roof: nothing on the street is in reach
 		else if (game.wanted && hideSpots().some(hs => near(hs, 4))) { prompt = '<kbd>F</kbd> 은신처에 숨기 (경찰 눈을 피해 수배 빨리 풀기)'; if (pressed.has('f')) { if (cars.some(k => k.police && k.pos.distanceTo(player.pos) < 25) || (game.heli && game.heli.pos.distanceTo(player.pos) < 60)) toast('경찰이 너무 가까워요'); else { game.hiding = true; toast('은신처에 숨었습니다'); } } }
+		else if (!modes.live && (cp = social.prompt()) != null) prompt = cp; // in front of a live stream
 		else if (!modes.live && (cp = theft.prompt())) prompt = cp;
 		else if (!modes.live && (cp = biz.prompt(near))) prompt = cp;
 		else if (!modes.live && (cp = buses?.prompt(p))) prompt = cp;
@@ -5281,7 +5284,7 @@ function drawFrame(now, raw) {
 	online.update(dt); updateGuard();
 	if (!uiOpen && !player.dead) netplay.update(dt); guarded('crewJob', () => crewJob.update(dt)); guarded('together', () => trips?.crew.frame(dt));
 	// a running mode does not stop while the phone, map or online panel is open
-	const live = modes.live && (uiOpen === 'phone' || uiOpen === 'map' || uiOpen === 'net' || uiOpen === 'admin' || uiOpen === 'rank') || uiOpen === 'phone' && !!phoneChatOpen && online.on; // nor does the town while chatting online
+	const live = modes.live && (uiOpen === 'phone' || uiOpen === 'map' || uiOpen === 'net' || uiOpen === 'admin' || uiOpen === 'rank') || uiOpen === 'phone' && (!!phoneChatOpen && online.on || social.on); // nor does the town while chatting online, or while its people are watched in 「옹알」
 	if ((!uiOpen || live) && !photo.active) game.modePrompt = modes.update(dt);
 	if (S.autoRes !== false && (S.quality !== 'ultra' || isMobile)) dynRes(raw); // ultra keeps full sharpness
 	fitView();
@@ -5432,7 +5435,7 @@ function step(dt) {
 		crowd.update(crowdList, game.time);
 	});
 	living.update(dt); continent?.update(player.pos); guarded('seoul', () => seoul?.update(player.pos, dt)); guarded('halls', () => { if (!halls) return; stations?.update(dt); halls.update(dt, performance.timeOrigin / 1000 % 86400 + performance.now() / 1000); if (halls.now) weather.hideAir(); }); world.regions.update(performance.timeOrigin / 1000 % 86400 + performance.now() / 1000, dt, camera.position);
-	guarded('schools', () => { schools.tick(dt); raids?.tick(dt); if (campus) campus.tick(dt); else openCampus(); }); guarded('concert', () => concert.update(dt)); guarded('bosingak', () => bosing.update(dt)); guarded('talk', () => talk.update(dt)); guarded('sneak', () => sneak.update(dt)); guarded('eyes', () => eyes.update(dt, camera, false)); guarded('animals', () => (animals ||= startAnimals()).update(dt, SP.inSpace(player.pos.x) || !!stations?.here())); myLevel(); guarded('theft', () => { theft.update(dt); myLevel(); }); updatePolice(dt); guarded('rescue', () => { rescue.update(dt); for (const n of npcs) if (n.bed) rescue.onBed(n); });
+	guarded('schools', () => { schools.tick(dt); raids?.tick(dt); if (campus) campus.tick(dt); else openCampus(); }); guarded('concert', () => concert.update(dt)); guarded('bosingak', () => bosing.update(dt)); guarded('talk', () => talk.update(dt)); guarded('social', () => social.update(dt)); guarded('sneak', () => sneak.update(dt)); guarded('eyes', () => eyes.update(dt, camera, false)); guarded('animals', () => (animals ||= startAnimals()).update(dt, SP.inSpace(player.pos.x) || !!stations?.here())); myLevel(); guarded('theft', () => { theft.update(dt); myLevel(); }); updatePolice(dt); guarded('rescue', () => { rescue.update(dt); for (const n of npcs) if (n.bed) rescue.onBed(n); });
 	for (const tg of world.targets) if (tg.reset > 0) { tg.reset -= dt; if (tg.reset <= 0) { tg.hp = 3; setTarget(tg, true); } }
 	guarded('pipes', () => pipes.update(dt)); // once the cars have moved: the flames stay at the pipes
 	guarded('effects', () => updateEffects(dt));
@@ -5479,7 +5482,7 @@ function stepInside(dt) {
 	if (!game.inside) return; // left through the door
 	body.update(dt, false);
 	if (pressed.has('t') && !game.fight) openPhone();
-	living.update(dt); guarded('concert', () => concert.update(dt, true)); guarded('bosingak', () => bosing.update(dt, true)); guarded('schools', () => { schools.tick(dt); raids?.tick(dt); if (campus) campus.tick(dt); else openCampus(); }); guarded('boss', () => trips?.boss.update(dt)); guarded('astrape', () => astra.tick(dt));
+	living.update(dt); guarded('social', () => social.update(dt)); guarded('concert', () => concert.update(dt, true)); guarded('bosingak', () => bosing.update(dt, true)); guarded('schools', () => { schools.tick(dt); raids?.tick(dt); if (campus) campus.tick(dt); else openCampus(); }); guarded('boss', () => trips?.boss.update(dt)); guarded('astrape', () => astra.tick(dt));
 	updateEffects(dt);
 	weather.hideAir();
 	living.light({ sun, hemi, scene, renderer, lamps: lampLights, fx: fxLight });
@@ -5538,6 +5541,7 @@ function render(dt) {
 	updateWaterMode();
 	// positions first (once for all passes): hidden things still cast shadows from where they are now
 	scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false; if (ultra?.on) ultra.track();
+	guarded('socialView', () => social.draw(dt)); // a stream on the phone: before the occlusion below leaves out what only this camera cannot see
 	if (!game.inside && !photo.active) occlusion.update(camera, chunkObjs, movingThings, cullChunks.reach);
 	// shadows are redrawn every other frame (every third when the device struggles); the sun moves slowly
 	renderer.shadowMap.autoUpdate = false; if ((render.f = (render.f || 0) + 1) % (DR.level ? 3 : 2) === 0) renderer.shadowMap.needsUpdate = true;
@@ -6035,6 +6039,16 @@ function sfxWhistle() {
 	G.setValueAtTime(.0001, t); G.exponentialRampToValueAtTime(.13, t + .04); G.setValueAtTime(.13, t + .18); G.exponentialRampToValueAtTime(.0001, t + .25); G.setValueAtTime(.0001, t + .29); G.exponentialRampToValueAtTime(.14, t + .34); G.setValueAtTime(.14, t + .6); G.exponentialRampToValueAtTime(.0001, t + .76);
 	o.connect(g); g.connect(audio.master); o.start(t); v.start(t); o.stop(t + .8); v.stop(t + .8); sfxNoise(.02, 'bandpass', 2100, 5, .7);
 }
+// the social network on the phone and what is streamed there (social.js)
+var social = createSocial({
+	S, game, scene, renderer, camera, npcs, isMobile, player: () => player, ai: () => ai, pressed, groundY, level: y => { SE.level.y = y; }, raySolids, solidsNear, placeNPC, toast, fmt, save, tone: sfxTone, thud: sfxThud, show: (k, q) => names.show(k, q),
+	street: n => { if (n.sw?.w) { if (SE.E.walk[n.sw.e] < 1.8 || n.sw.t < 15 || n.sw.t > SE.E.len[n.sw.e] - 15) return null; /* no pavement, or a crossing */ const q = SE.along(n.sw.w, n.sw.t); return [q.dx, q.dz]; } return n.horiz ? [1, 0] : [0, 1]; }, lamps: lampLights, posts: () => world.lamps, night: () => night.value, cars, page: t => phonePage(t), close: () => closePhone(), showing: () => uiOpen === 'phone', goTo: (x, z) => { setWaypoint(null); setWaypoint(x, z); }, hear: hearDaily,
+	can: () => !blockedWhy() && !game.inside && !events.cur && !modes.live && !trips?.boss.on && !noFight() && !SP.inSpace(player.pos.x) && !astra?.flying && !player.swim && !schools?.near(player.pos) && !stations?.here() && !(weather.kind.rain > .5) && !weather.st.ev && !stickup.busy,
+	facts: () => { const k = weather.kind, h = S.clock / 60 % 24; return { rain: k.rain > 0, snow: !!k.snow, fog: S.weather === 'fog', clear: S.weather === 'clear' && h > 7 && h < 18, night: h >= 23 || h < 4, morning: h >= 5 && h < 9, evening: h >= 17 && h < 20, winter: seasons.id() === 'winter', fest: running()[0]?.f.name }; },
+	places: () => places.all(), area: (x, z) => SE.inSeoul(x, z) ? SE.guAt(x, z) : districtName(x, z), event: () => events.cur, wrecks: () => rescue.scenes.filter(s => !s.over).map(s => ({ x: s.x, z: s.z, y: groundY(s.x, s.z) })),
+	gesture: id => gestures.start(id), throwing: () => { const q = gestures.net(); return !!q && (q[0] === 0 || q[0] === 20); }, toss: (who, n, level) => gestures.toss(who, n, level), cash: () => gestures.cash, buffer: () => composer.renderTarget2, blocks: () => chunkObjs,
+	ride: () => astra?.flying ? 'sky' : player.car && player.car.V.price >= 1e6 && Math.abs(player.car.vf) > 6 ? 'car' : null, view: { first: () => S.view === 'first', third: on => { S.view = on ? 'third' : 'first'; camState.snap = true; } },
+});
 const airState = () => { const u = game.ride; return u && u.D.kind !== 'boat' ? [u.type, +u.pitch.toFixed(2), +u.roll.toFixed(2), S.craftMods?.[u.type]?.color || '', +(u.thr || 0).toFixed(1), ...craft.state] : undefined; };
 const rank = createRank({
 	online, S, fmt, worth: worthNow, cash: purse.own,
@@ -6271,7 +6285,7 @@ hookPhoneOnline();
 if (isMobile) RD.setCap(3); // bodies falling at the same time
 // feet of someone whose body is on the surface (a developer, here or on another screen) stay up there too; motion.js asks from .3 above
 MO.init({ step: (h, x, z, yaw, side, v) => { if (!treads) return; if (h === player?.model) player.hookT = game.time; const y = SW.footY(x, z, h.position.y + .3); if (h.position.y - y < .4) guarded('treads', () => treads.step(x, y, z, yaw, side, v, h.userData)); }, ground: (x, z, y) => { const g = Math.max(SW.footY(x, z, y), y > .5 ? carFloor(x, z, y) : -9); return g < SW.WATER_Y && y > SW.WATER_Y + .25 && SW.offshore(x, z, y) > 0 ? SW.WATER_Y : g; }, rest: SW.restY, wet: SW.inWater, solids: (x, z, r) => solidsNear(x, z, r + 1).flatMap(s => HS.partsOf(s) || s), cars: (x, z) => { const l = []; for (const c of cars) if (!c.V.bike && Math.abs(c.pos.x - x) < 5 && Math.abs(c.pos.z - z) < 5) l.push({ x: c.pos.x, y: c.pos.y, z: c.pos.z, c: Math.cos(c.a), s: Math.sin(c.a), w: c.V.W / 2, l: c.V.L / 2, h: c.V.H * .62 }); return l; } });
-window.__game = { get dive() { return dive; }, SW, gestures, eyes, talk, sneak, theft, stickup, crime, addWanted, DOORS, seatsOf, get concert() { return concert; }, get bosing() { return bosing; }, get yearly() { return yearly; }, createConcert, get campus() { return campus; }, get buses() { return buses; }, get flow() { return flow; }, get raids() { return raids; }, get schools() { return schools; }, get earn() { return earn; }, get town() { return town; }, MN, seoulNow, solidsNear, get sky() { return [sky, stars]; }, puffs, seasons, get yearly() { return yearly; }, get army() { return army; }, get astra() { return astra; }, get shared() { return shared; }, headlights, headL, rescue, get gfx() { return gfx; }, get bullets() { return bullets; }, GP, weather, disasters, pool, DV, carSurface, setWeather, get biz() { return biz; }, HS, HB, occlusion, riders, boarding, bombs, dev, devCar, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, exitCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
+window.__game = { get dive() { return dive; }, SW, gestures, eyes, talk, social, sneak, theft, stickup, crime, addWanted, DOORS, seatsOf, get concert() { return concert; }, get bosing() { return bosing; }, get yearly() { return yearly; }, createConcert, get campus() { return campus; }, get buses() { return buses; }, get flow() { return flow; }, get raids() { return raids; }, get schools() { return schools; }, get earn() { return earn; }, get town() { return town; }, MN, seoulNow, solidsNear, get sky() { return [sky, stars]; }, puffs, seasons, get yearly() { return yearly; }, get army() { return army; }, get astra() { return astra; }, get shared() { return shared; }, headlights, headL, rescue, get gfx() { return gfx; }, get bullets() { return bullets; }, GP, weather, disasters, pool, DV, carSurface, setWeather, get biz() { return biz; }, HS, HB, occlusion, riders, boarding, bombs, dev, devCar, selectWeapon, whichCode, MO, snd, ai, AIVOICE, get living() { return living; }, craft: () => craft, touchState, get fxi() { return fxi; }, blast, explodeCar, fire, melee, spawnTraffic, modes, die, guard, hurtPlayer, phoneApp, openPhone, impact, AS, LOD, DR, warmShaders, shootRay, aimRay, S, game, startAutopilot, setWaypoint, Car, player: () => player, cars, npcs, camera, scene, renderer, world, enterPhoto, exitPhoto, photo, step, render: () => render(0), online, netplay, setupPost, startTutorial, tut, steps, keys, pressed, mouse, openShop, spawnOwned, enterCar, exitCar, rank, gangAreas: () => gangAreas, gangKill, placeNPC, RXZ: [RX, RZ] };
 Object.defineProperty(window.__game, 'carShop', { get: () => carShop }); Object.defineProperty(window.__game, 'cullChunks', { get: () => cullChunks });
 window.__game.ultra = () => ultra;
 Object.defineProperty(window.__game, 'halls', { get: () => halls }); Object.defineProperty(window.__game, 'stations', { get: () => stations }); Object.defineProperty(window.__game, 'continent', { get: () => continent }); Object.defineProperty(window.__game, 'seoul', { get: () => seoul }); window.__game.SE = SE; Object.defineProperty(window.__game, 'trains', { get: () => trains }); window.__game.layStation = layStation; window.__game.lines = linesAt; window.__craftSpots = craftSpots; window.__life = () => life; window.__living = () => living; window.__fun = () => fun; window.__trips = () => trips;

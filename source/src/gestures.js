@@ -127,5 +127,5 @@ export function createGestures(c) {
 		if (Array.isArray(q) && IDS[q[0]]) { if (r.gestN !== q[1]) { r.gestN = q[1]; r.gest = { id: IDS[q[0]], at: game.time }; if (IDS[q[0]] === 'money') giver(r.id, r, Math.min(3, Math.max(0, q[2] | 0)), false); } } else { r.gestN = 0; if (r.gest) r.gest = null; }
 		return MO.gestNow(r.gest, game.time);
 	}
-	return { input, app, start, stop, shoot, power, powerText, net, remote, get busy() { return !!now(); }, get wide() { return wide; }, get cash() { return cash; }, get mob() { return mob; }, get open() { return open; } };
+	return { input, app, start, stop, toss: (who, o, level) => giver(who, o, level, false), shoot, power, powerText, net, remote, get busy() { return !!now(); }, get wide() { return wide; }, get cash() { return cash; }, get mob() { return mob; }, get open() { return open; } };
 }

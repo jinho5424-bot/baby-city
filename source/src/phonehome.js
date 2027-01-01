@@ -4,7 +4,7 @@
 export const TILES = [
 	{ id: 'story', name: '스토리', c: ['#f2a65a', '#c8553d'], d: '<path d="M12 6.6C10 5.1 7 4.6 4 5v13c3-.4 6 .1 8 1.6 2-1.5 5-2 8-1.6V5c-3-.4-6 .1-8 1.6zM12 6.6v13"/>', open: 'story' },
 	{ id: 'play', name: '놀이', c: ['#ff8fa3', '#d6336c'], d: '<path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.2-4.1 5.8-.8z"/>', apps: [
-		['boss', '👹', '레이드', '보스를 쓰러뜨리고 상금과 슈트 받기'], ['bounty', '🎯', '현상금', '숨은 수배범을 찾아 잡기'], ['race', '🏁', '레이스', '바로 시작하는 자동차 경주'], ['hunt', '🦌', '사냥', '동물과 곤충 도감, 사는 곳, 사냥 가방'],
+		['ongal', '📸', '옹알', '시민들이 올린 글과 라이브 방송'], ['boss', '👹', '레이드', '보스를 쓰러뜨리고 상금과 슈트 받기'], ['bounty', '🎯', '현상금', '숨은 수배범을 찾아 잡기'], ['race', '🏁', '레이스', '바로 시작하는 자동차 경주'], ['hunt', '🦌', '사냥', '동물과 곤충 도감, 사는 곳, 사냥 가방'],
 		['cal', '🗓️', '달력과 이벤트', '오늘 날짜, 해마다 열리는 축제와 선물'], ['xmas', '🎄', '크리스마스', '산타의 선물 레이스'], ['todo', '🎡', '할 거리', '관광, 놀이공원, 잠입까지 가는 길 찾기']] },
 	{ id: 'money', name: '돈벌이', c: ['#63d39b', '#12805c'], d: '<circle cx="12" cy="12" r="8.6"/><path d="M14.9 9.4c-.4-1-1.5-1.6-2.9-1.6-1.6 0-2.8.8-2.8 2.1 0 2.9 5.8 1.3 5.8 4.2 0 1.3-1.3 2.1-3 2.1-1.5 0-2.6-.6-3-1.7M12 6.2v11.6"/>', apps: [
 		['earn', '🧭', '돈 버는 길', '지금 하기 좋은 일 찾기'], ['daily', '📅', '매일 임무', '날마다 새 임무 3개, 큰 상금'], ['jobs', '💼', '일자리', '택시 기사, 구급대원 같은 근무'], ['biz', '🏢', '사업', '가게를 사고 수익 받기'], ['bill', '🧾', '고지서', '집세, 세금, 보험 같은 나갈 돈'], ['stock', '📈', '주식', '사고팔기와 뉴스'], ['bank', '🏦', '은행', '저축과 송금']] },
@@ -38,7 +38,8 @@ export function createPhoneHome(c) {
 			const b = press(el('button', 'phApp', `<span style="--a:${t.c[0]};--b:${t.c[1]}"><svg viewBox="0 0 24 24" aria-hidden="true">${t.d}</svg>${badge(n)}</span><small>${t.name}</small>`), L.some(usable), () => t.open ? c.open(t.open) : group(t.id)); b.dataset.app = t.id; (t.dock ? dock : grid).append(b);
 		}
 		const w = el('div', 'phWatch', '<button aria-label="달력 열기"></button><b></b><i></i>'); const d = w.querySelector('button'); d.textContent = c.date(); d.onclick = () => c.open('cal'); w.querySelector('b').textContent = c.clock(); w.querySelector('i').textContent = c.line();
-		sc.append(w, grid, dock);
+		const a = c.live(), l = a && el('button', 'phLive', '<em>LIVE</em><span></span>'); if (l) { l.lastChild.textContent = a.text; l.onclick = a.open; } // what somebody is streaming near here (social.js)
+		sc.append(w, ...l ? [l] : [], grid, dock);
 	}
 	function group(id) {
 		const t = TILES.find(q => q.id === id), sc = c.page(t.name);
