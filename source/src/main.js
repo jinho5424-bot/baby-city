@@ -43,6 +43,7 @@ import { createLife, addTattoos } from './life.js';
 import { createFitting } from './fitting.js';
 import { createCarShop } from './carshop.js';
 import * as CU from './custom.js';
+import { createBody } from './body.js';
 import * as ST from './styles.js';
 import { createBusiness } from './business.js';
 import { createCityView } from './cityview.js';
@@ -195,7 +196,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 for (const L of Object.values(S.padLayout || {})) if (L.escape && !L.moreBtn) L.moreBtn = L.escape; // ⋯ stands where the player had put 메뉴
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.64.0 「한밤의 금고」';
+const GAME_VERSION = 'v4.65.0 「몸 만들기」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(account.ready);
@@ -827,14 +828,14 @@ async function buildEverything() {
 		setUi: v => { uiOpen = v; if (v) document.exitPointerLock?.(); else lockPointer(); },
 	});
 	carShop = createCarShop({ S, $, fmt, save, renderer, isOpen: () => uiOpen === 'shop', buy: buyCar, turn: tdelta, inUse: real => cars.some(q => q.V.real === real) });
-	fitting = createFitting({ S, $, save, toast, renderer, scene, player: () => player, isOpen: () => uiOpen === 'shop', has: k => !trophies || trophies.has(k), how: k => trophies.how(k), suits: () => astra ? suitList() : [], wearSuit: k => astra.toggle(k), buySuit: k => suitBuy(k), money: v => fmt(v) });
+	fitting = createFitting({ S, $, save, shaped: s => body.shaped(s), grown: () => body.on && (Math.abs(body.f) > .05 || body.m > .05), toast, renderer, scene, player: () => player, isOpen: () => uiOpen === 'shop', has: k => !trophies || trophies.has(k), how: k => trophies.how(k), suits: () => astra ? suitList() : [], wearSuit: k => astra.toggle(k), buySuit: k => suitBuy(k), money: v => fmt(v) });
 	life = createLife({ S, $, fmt, toast, save, applyLook, fitting: () => useRealModels() ? fitting : null, phonePage, phoneBtn, reopen: k => { const st = $('shopList').scrollTop; openShop(k); $('shopList').scrollTop = st; } });
 	drawStaticMap();
 	// markers
 	setupUnderworld();
 	living = createLiving({ season: () => seasons.id(), carCare, shopOpen: () => uiOpen === 'shop', canSurrender: () => !game.heist && !game.story && !trips?.hot, surrender: () => { callOff(); toast('벌금을 내고 수배가 풀렸어요'); }, alarm: () => schools?.angry > 0, moreDoors: (p, r) => p.x < 5000 ? seoul?.doorsNear(p, r) : null,
 		cityView: createCityView({ scene, renderer, sun, lamps: lampLights, night, cars, light: isMobile || isLow() }),
-		renderer, sun, hemi, scene, camera, S, $, game, npcs, keys, pressed, mouse, touchState, toast, fmt, save, Human, phonePage, phoneBtn, setWaypoint, sleep, openShop, closeShop, closePhone, skill, skillUp, buffM, selectWeapon, arms: list => arms.screen(list, 'rack'), guns: () => arms,
+		renderer, sun, hemi, scene, camera, S, $, game, npcs, keys, pressed, mouse, touchState, toast, fmt, save, Human, phonePage, phoneBtn, setWaypoint, sleep, openShop, closeShop, closePhone, skill, skillUp, body, eat, gestHands: h => MO.gestHands(h), buffM, selectWeapon, arms: list => arms.screen(list, 'rack'), guns: () => arms,
 		boom: boomCtx, addWanted, hideout: () => world.pois.crime, opened: b => { if (game.heist?.bank === b) game.heist.cracked = true; crewJob.opened(b); }, robbed: b => crewJob.robbed(b), suitOn: () => !!astra?.active(), noise: () => ai.lastNoise(), moving: () => walking(), armed: () => mouse.right && player.aim > .5 && !['fist', 'melee', 'throw'].includes(weapon().base) && !weapon().season && !weapon().cash, robWhy: () => game.story ? '스토리 미션을 먼저 끝내세요' : modes.live || modes.noCrime() || trips?.xmas.racing || trips?.boss.on ? '지금은 금고를 털 수 없어요' : '',
 		get isTouch() { return isTouch; }, get biz() { return biz; }, isMobile, player: () => player, night: () => night.value, real: realPeople, tone: sfxTone, thud: sfxThud, swing: snd.swing, blood: bloodPuff,
 		reopen: k => { const st = $('shopList').scrollTop; openShop(k); $('shopList').scrollTop = st; },
@@ -1713,6 +1714,13 @@ function phoneHome() {
 	phoneFrom = null; $('phTime').textContent = `${phoneClock()} · ${dateShort()} ${seasons.info.icon}`; $('phNet').textContent = online.on ? `🌐 ${online.server}서버 · ${online.players().length + 1}명` : '응애폰';
 	phoneTiles.home();
 }
+function bodyPage(sc) { // 폰 > 능력치: what the body has become, and where to change it
+	const h = document.createElement('h3'), p = document.createElement('div'); h.textContent = '내 몸'; p.className = 'phBank'; sc.append(h);
+	p.innerHTML = `<div>몸 상태<b>${body.on ? body.word() : '그대로 두기'}</b></div><div>체중<b>${body.kg().toFixed(1)}kg</b></div><div>근육<b>${Math.round(body.m * 100)} / 100</b></div>${body.protein > 0 ? `<div>단백질 효과<b>${Math.ceil(body.protein / 60)}분</b></div>` : ''}`; sc.append(p);
+	const q = document.createElement('p'); q.textContent = '배부른데 더 먹거나 기름진 걸 먹으면 살쪄요. 덤벨과 샌드백은 근육, 러닝머신과 달리기는 살 빼기예요. 운동 전에 단백질을 먹으면 근육이 1.5배로 붙어요.'; sc.append(q);
+	phoneBtn(sc, '🏋️ 가까운 헬스장 가기', '지도에 길을 표시해요', null, true, () => { const at = game.inside?.back || player.pos, L = places.all().filter(g => !g.zone && /헬스장|헬스$|피트니스|짐$|GYM/i.test(g.label)); let b = null, d = 1e9; for (const g of L) { const e = Math.hypot(g.x - at.x, g.z - at.z); if (e < d) { d = e; b = g; } } if (!b) { toast('지도에서 헬스장을 찾지 못했어요'); return; } setWaypoint(null); setWaypoint(b.x, b.z); closePhone(); toast(`🧭 ${b.label}까지 길을 표시했어요 (${d < 1000 ? Math.round(d) + 'm' : (d / 1000).toFixed(1) + 'km'})`); });
+	phoneBtn(sc, body.on ? '몸이 변하게 하기: 켬' : '몸이 변하게 하기: 끔', body.on ? '끄면 옷가게에서 정한 체형 그대로예요' : '켜면 먹고 운동한 만큼 몸이 달라져요', null, true, () => { body.on = !body.on; phoneApp('skills'); }).querySelector('em').textContent = body.on ? '끄기' : '켜기';
+}
 function phonePage(title, sub) {
 	phoneChatOpen = null; chatQuick = false;
 	const sc = $('phScreen'); sc.replaceChildren(); sc.className = 'phPage';
@@ -1981,7 +1989,7 @@ function phoneApp(id) {
 		const sc = phonePage('능력치', '하면 할수록 늘어요. 달리기 → 체력, 운전 → 운전, 명중 → 사격, 근접 공격 → 근력');
 		const p = document.createElement('div'); p.className = 'phBank';
 		p.innerHTML = Object.entries(SKILLS).map(([k, nm]) => `<div>${nm}<b>${Math.floor(S.skills?.[k] || 0)} / 100</b></div>`).join('') + `<div>배고픔<b>${Math.round(S.hunger ?? 100)}</b></div><div>피로<b>${Math.round(S.energy ?? 100)}</b></div>`;
-		sc.append(p);
+		sc.append(p); bodyPage(sc);
 	} else if (id === 'msg') {
 		const sc = phonePage('메시지', '');
 		const N = net(), list = [...pals.friends().map(f => ['f:' + f.u, `🤝 ${f.n}${f.v ? ' 🟢' : ''}`]), ...(N ? [['room', '💬 전체 채팅'], ...(S.crew ? [['crew', `👥 크루 ${S.crew.name}`]] : [])] : []), ...(N?.players() || []).map(n => ['p:' + n, '🌐 ' + n]), ...CONTACTS.map(c => [c.id, c.name])];
@@ -2073,7 +2081,7 @@ function updatePlayerFoot(dt) {
 	const p = player;
 	if (pool.check()) { updateWeapon(dt, false, true); return; } // a passenger can shoot out of the window, like the driver
 	if (stickup.still() || sneak.still()) { for (const t in p.guns) p.guns[t].visible = false; p.pose(sneak.hands()); p.model.userData.head.visible = S.view !== 'first'; AS.wantAvatarIdx(p.model, S.avatar ?? 0); p.model.visible = true; return; } // on the knees before the police, or both hands full (sneak.js)
-	if (outings.update(dt) || trips?.hold(dt) || boarding.update(dt) || theft.hold(dt) || animals?.hold(dt) || living?.robbery.hold(dt)) return;
+	if (outings.update(dt) || trips?.hold(dt) || boarding.update(dt) || theft.hold(dt) || living?.workout.hold(dt) || animals?.hold(dt) || living?.robbery.hold(dt)) return;
 	if (astra.foot(dt)) return;
 	const stickOn = (isTouch || touchState.stickId === 'pad') && touchState.stickId !== null;
 	const fwdIn = stickOn ? -touchState.my : (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0), strafe = stickOn ? touchState.mx : (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
@@ -2710,7 +2718,7 @@ function melee(w = MD.WEAPONS[0]) {
 		if (n.dead || n.captive) continue;
 		const d = n.pos.clone().sub(player.pos); d.y = 0;
 		if (d.length() < w.range && d.normalize().dot(f) > .5) {
-			n.hp -= w.dmg * buffM('dmg') * (1 + skill('strength') * .6); skillUp('strength', .6); sfxThud(.6); n.fall = 2.4; n.fallDir = 1; n.yaw = yaw + Math.PI; MO.bodyHit(n, n.pos.clone().add(new V3(0, w.blade ? 1.2 : 1.5, 0)), f, w.base === 'melee' ? 3.6 : 3);
+			n.hp -= w.dmg * buffM('dmg') * (1 + skill('strength') * .6) * body.power(); skillUp('strength', .6); sfxThud(.6); n.fall = 2.4; n.fallDir = 1; n.yaw = yaw + Math.PI; MO.bodyHit(n, n.pos.clone().add(new V3(0, w.blade ? 1.2 : 1.5, 0)), f, w.base === 'melee' ? 3.6 : 3);
 			if (w.blade) bloodPuff(n.pos.clone().add(new V3(0, 1.2, 0)), 6);
 			if (n.hp <= 0) killNPC(n); else n.flee = 8;
 			if (!(w.base === 'fist' && talk?.fair(n))) crime(.8); return; // he started swinging first (talk.js)
@@ -3293,11 +3301,11 @@ function updateCamera(dt) {
 		const aim = p.aim;
 		const piv = p.pos.clone().add(new V3(0, 1.55 - .5 * sneak.k, 0));
 		const right = new V3(-Math.cos(yaw), 0, Math.sin(yaw));
-		const chute = craft?.eject.open, shoulder = game.fight ? 1 : chute ? 0 : lerp(.45, .7, aim), dist = game.fight ? 3 : chute ? 12 : game.seat?.on ? game.seat.r.cam || 5 : game.fair ? game.fair.cam : lerp(3.4, 2.1, aim); // far enough back to see the parachute
-		if (chute) piv.y += 2.4; if (game.seat?.on) piv.y += game.seat.r.rise || 0; const fast = astra.flying ? astra.speed : 0, far = astra.flying ? 1.2 + Math.min(1.8, fast * .022) + Math.min(2.4, fast * .002) : gestures?.wide || 0; camState.far = lerp(camState.far || 0, far, 1 - Math.exp(-3 * dt));
+		const chute = craft?.eject.open, shoulder = game.fight ? 1 : chute || living?.workout.on ? 0 : lerp(.45, .7, aim), dist = game.fight ? 3 : chute ? 12 : game.seat?.on ? game.seat.r.cam || 5 : game.fair ? game.fair.cam : living?.workout.on ? living.workout.now.K.cam : lerp(3.4, 2.1, aim); // far enough back to see the parachute
+		if (chute) piv.y += 2.4; if (living?.workout.on) piv.y -= [.75, .35, .3][living.workout.now.k]; if (game.seat?.on) piv.y += game.seat.r.rise || 0; const fast = astra.flying ? astra.speed : 0, far = astra.flying ? 1.2 + Math.min(1.8, fast * .022) + Math.min(2.4, fast * .002) : gestures?.wide || 0; camState.far = lerp(camState.far || 0, far, 1 - Math.exp(-3 * dt));
 		const pivS = piv.clone().addScaledVector(right, shoulder);
 		const back = look.clone().negate();
-		const reach = dist + camState.far, d = trains?.on ? trains.ray(pivS, back, reach) : game.seat?.on || ghost() ? reach + .25 : raySolids(pivS, back, reach);
+		const reach = dist + camState.far, d = trains?.on ? trains.ray(pivS, back, reach) : living?.workout.on ? living.workout.clear(pivS, back, reach) + .25 : game.seat?.on || ghost() ? reach + .25 : raySolids(pivS, back, reach);
 		const want = pivS.clone().addScaledVector(back, Math.max(.4, Math.min(reach, d - .25))); if (fast > 15) camState.pos.addScaledVector(p.vel, dt * (astra?.pace() || 1) * (fast > 90 ? 1 - .15 * 90 / fast : .85)); // else it would trail behind
 		if (camState.snap && camState.pos.distanceTo(want) > 30) camState.pos.copy(want); // a long way off: no flight across the empty sea
 		camState.pos.lerp(want, 1 - Math.exp(-(camState.snap ? 100 : 25) * dt)); camState.snap = false;
@@ -3484,11 +3492,11 @@ function startJob() {
 // ================================================================ convenience stores & buffs
 const STORE_ITEMS = [
 	{ name: '삼각김밥', price: 5, d: '체력 +25 · 배고픔 +30', use: () => { heal(25); eat(30); } },
-	{ name: '컵라면', price: 8, d: '체력 +40 · 배고픔 +45', use: () => { heal(40); eat(45); } },
+	{ name: '컵라면', price: 8, d: '체력 +40 · 배고픔 +45', use: () => { heal(40); eat(45, 1); } },
 	{ name: '도시락', price: 12, d: '배고픔 가득', use: () => eat(100) },
 	{ name: '아메리카노', price: 4, d: '피로 회복 +40', use: () => { S.energy = Math.min(100, (S.energy ?? 100) + 40); } },
-	{ name: '핫바', price: 6, d: '공격력 +25% · 90초', use: () => buff('dmg', 1.25, 90) },
-	{ name: '단백질 바', price: 15, d: '공격력 +50% · 60초', use: () => buff('dmg', 1.5, 60) },
+	{ name: '핫바', price: 6, d: '공격력 +25% · 90초', use: () => { buff('dmg', 1.25, 90); eat(10, .8); } },
+	{ name: '단백질 바', price: 15, d: '공격력 +50% · 60초 · 운동 효과 1.5배', use: () => { buff('dmg', 1.5, 60); eat(10, 0, true); } },
 	{ name: '에너지 드링크', price: 12, d: '이동 속도 +35% · 90초 · 피로 +20', use: () => { buff('spd', 1.35, 90); S.energy = Math.min(100, (S.energy ?? 100) + 20); } },
 	{ name: '아이스 커피', price: 7, d: '사격 정확도 2배 · 120초', use: () => buff('acc', .5, 120) },
 	{ name: '진통제', price: 40, d: '받는 피해 -30% · 60초', use: () => buff('tough', .7, 60) },
@@ -3496,7 +3504,8 @@ const STORE_ITEMS = [
 ];
 const BUFF_NAME = { dmg: '공격력', spd: '속도', acc: '정확도', tough: '맷집' };
 function heal(n) { S.health = Math.min(100, S.health + n); }
-function eat(n) { S.hunger = Math.min(100, (S.hunger ?? 100) + n); }
+function eat(n, rich, protein) { body.eat(n, rich, protein); }
+const body = createBody({ S, game, toast: t => toast(t), changed: () => fitting?.refresh(), woman: () => /^여자/.test(AS.PEOPLE_LABELS[S.avatar ?? 0] || '') }); // weight and muscles (body.js)
 function buff(k, m, sec) { game.buffs ||= {}; const b = game.buffs[k]; game.buffs[k] = { m: b && b.t > game.time ? (k === 'acc' || k === 'tough' ? Math.min(b.m, m) : Math.max(b.m, m)) : m, t: game.time + sec }; }
 function buffM(k) { const b = game.buffs?.[k]; return b && b.t > game.time ? b.m : 1; }
 function buffText() {
@@ -3688,10 +3697,10 @@ function sleep() {
 const HALL_MENU = {
 	flower: ['💐 꽃집', '향기부터 맡아 보세요.', [['장미 한 송이', '피로 회복 +8', 3, () => { S.energy = Math.min(100, (S.energy ?? 100) + 8); }], ['꽃다발', '피로 회복 +25', 18, () => { S.energy = Math.min(100, (S.energy ?? 100) + 25); }]]],
 	book: ['📚 서점', '천천히 골라 보세요.', [['만화책 읽기', '피로 회복 +20', 4, () => { S.energy = Math.min(100, (S.energy ?? 100) + 20); }], ['책 읽으며 커피 한 잔', '피로 회복 +30', 6, () => { S.energy = Math.min(100, (S.energy ?? 100) + 30); }]]],
-	tv: ['📺 전자 매장', '새 물건이 많아요.', [['무선 이어폰', '음악 듣고 피로 회복 +25', 30, () => { S.energy = Math.min(100, (S.energy ?? 100) + 25); }], ['전기밥솥 밥 한 공기', '배고픔 +35', 4, () => { S.hunger = Math.min(100, (S.hunger ?? 100) + 35); }]]],
-	vend: ['🥤 음료 자판기', '버튼을 누르면 바로 나와요.', [['캔 커피', '피로 회복 +30', 2, () => { S.energy = Math.min(100, (S.energy ?? 100) + 30); }], ['생수', '체력 +10', 1, () => { S.health = Math.min(100, S.health + 10); }], ['초코바', '배고픔 +20', 2, () => { S.hunger = Math.min(100, (S.hunger ?? 100) + 20); }]]],
-	food: ['🍽️ 푸드코트', '주문하면 바로 먹어요.', [['돈가스 정식', '배고픔 가득', 11, () => { S.hunger = 100; }], ['매운 떡볶이와 튀김', '배고픔 +60', 7, () => { S.hunger = Math.min(100, (S.hunger ?? 100) + 60); }], ['피자 한 조각과 콜라', '배고픔 +45', 5, () => { S.hunger = Math.min(100, (S.hunger ?? 100) + 45); }], ['시원한 커피', '피로 회복 +40', 4, () => { S.energy = Math.min(100, (S.energy ?? 100) + 40); }]]],
-	pay: ['🛒 계산대', '담은 물건을 계산해요.', [['대용량 과자 상자', '배고픔 가득', 14, () => { S.hunger = 100; }], ['에너지 음료 한 박스', '피로 회복 가득', 16, () => { S.energy = 100; }], ['구급상자', '체력 +60', 30, () => { S.health = Math.min(100, S.health + 60); }], ['통닭 한 마리', '배고픔 +70 · 피로 +10', 9, () => { S.hunger = Math.min(100, (S.hunger ?? 100) + 70); S.energy = Math.min(100, (S.energy ?? 100) + 10); }]]],
+	tv: ['📺 전자 매장', '새 물건이 많아요.', [['무선 이어폰', '음악 듣고 피로 회복 +25', 30, () => { S.energy = Math.min(100, (S.energy ?? 100) + 25); }], ['전기밥솥 밥 한 공기', '배고픔 +35', 4, () => eat(35)]]],
+	vend: ['🥤 음료 자판기', '버튼을 누르면 바로 나와요.', [['캔 커피', '피로 회복 +30', 2, () => { S.energy = Math.min(100, (S.energy ?? 100) + 30); }], ['생수', '체력 +10', 1, () => { S.health = Math.min(100, S.health + 10); }], ['초코바', '배고픔 +20', 2, () => eat(20, 1)]]],
+	food: ['🍽️ 푸드코트', '주문하면 바로 먹어요.', [['돈가스 정식', '배고픔 가득', 11, () => eat(100, .6)], ['매운 떡볶이와 튀김', '배고픔 +60', 7, () => eat(60, 1)], ['피자 한 조각과 콜라', '배고픔 +45', 5, () => eat(45, 1)], ['시원한 커피', '피로 회복 +40', 4, () => { S.energy = Math.min(100, (S.energy ?? 100) + 40); }]]],
+	pay: ['🛒 계산대', '담은 물건을 계산해요.', [['대용량 과자 상자', '배고픔 가득', 14, () => eat(100, 1.3)], ['에너지 음료 한 박스', '피로 회복 가득', 16, () => { S.energy = 100; }], ['구급상자', '체력 +60', 30, () => { S.health = Math.min(100, S.health + 60); }], ['통닭 한 마리', '배고픔 +70 · 피로 +10', 9, () => { eat(70, 1.2); S.energy = Math.min(100, (S.energy ?? 100) + 10); }]]],
 };
 function hallShop(kind, list) {
 	const M = HALL_MENU[kind] || HALL_MENU.food; $('shopTitle').textContent = M[0]; $('shopSub').textContent = M[1];
@@ -4340,13 +4349,14 @@ function updateNeeds(dt) {
 	S.hunger = clamp((S.hunger ?? 100) - gm * 100 / 720, 0, 100);   // empty after 12 game hours
 	S.energy = clamp((S.energy ?? 100) - gm * 100 / 1200, 0, 100);  // tired after 20 game hours
 	if (S.hunger <= 0 && !isGod()) S.health = Math.max(1, S.health - dt * .4);
+	body.update(dt, !veh() && player.run > .5 && player.onGround);
 	if (S.hunger < 20 && !game.hungerWarn) { game.hungerWarn = true; toast('배고파요 · 편의점에서 뭐라도 먹으세요'); }
 	if (S.hunger > 30) game.hungerWarn = false;
 	if (S.energy < 15 && !game.sleepWarn) { game.sleepWarn = true; toast('너무 피곤해요 · 집에서 자거나 커피를 드세요'); }
 	if (S.energy > 25) game.sleepWarn = false;
 	if (grade && S.energy < 15) grade.uniforms.hurt.value = Math.max(grade.uniforms.hurt.value, .12 + Math.sin(game.time * 1.3) * .06);
 }
-const needSpeed = () => (S.hunger < 10 ? .8 : 1) * (S.energy < 10 ? .85 : 1);
+const needSpeed = () => body.speed() * (S.hunger < 10 ? .8 : 1) * (S.energy < 10 ? .85 : 1);
 
 // ================================================================ car radio (recorded music, streamed by sound.js)
 function radioNext() {
@@ -5466,6 +5476,7 @@ function stepInside(dt) {
 	if (!player.dead) updatePlayerFoot(dt * astra.pace()); else { player.deadT += dt; player.k = 0; player.pose(); }
 	{ const was = living.home?.ghost, now = living.interact(dt); if (astra.active() && !game.fight) { if (was) ['r', 'x'].forEach(k => pressed.delete(k)); for (const m of (roomAsks + (now || '')).matchAll(/<kbd>([A-Z])<\/kbd>/g)) pressed.delete(m[1].toLowerCase()); } roomAsks = now || ''; showPrompt(now); } // a key the room asks for is not also a skill of the suit
 	if (!game.inside) return; // left through the door
+	body.update(dt, false);
 	if (pressed.has('t') && !game.fight) openPhone();
 	living.update(dt); guarded('concert', () => concert.update(dt, true)); guarded('bosingak', () => bosing.update(dt, true)); guarded('schools', () => { schools.tick(dt); raids?.tick(dt); if (campus) campus.tick(dt); else openCampus(); }); guarded('boss', () => trips?.boss.update(dt)); guarded('astrape', () => astra.tick(dt));
 	updateEffects(dt);
@@ -5730,8 +5741,8 @@ function padState() {
 	const w = weapon(), am = S.ammo[p.weapon], melee = isMelee(w), inFight = !!game.fight || !!game.drone; const owned = arms.list().length;
 	$('runBtn').hidden = runByStick();
 	touchUI.update({
-		car, ride: u ? D.kind : '', air: !!u?.air, suited, fight: inFight, melee: !u && (melee || inFight), cash: !!w.cash && !u && !inFight && !suited, gun: !melee && !inFight && !suited && !(car && w.beam) && (!p.swim || !!car || !!u), mag: am?.mag, res: am?.res, cap: w.cap, reloading: p.reload > 0, owned,
-		ult: suited && astra.cd('ult') <= 0, threat: !!u && craft.threat, armed: !!D && (!!D.gun || D.weapon === 'bomb'), swim: !u && !car && p.swim, deep: !u && dive.can(p), asked: !!showPrompt.asked, stuck: !!game.drone, key: `${!!car}${u?.type}${suited}${!!uiOpen}`,
+		car, ride: u ? D.kind : '', air: !!u?.air, suited, fight: inFight, melee: !u && (melee || inFight), cash: !!w.cash && !u && !inFight && !suited, gun: !melee && !inFight && !suited && !living?.workout.on && !(car && w.beam) && (!p.swim || !!car || !!u), mag: am?.mag, res: am?.res, cap: w.cap, reloading: p.reload > 0, owned,
+		ult: suited && astra.cd('ult') <= 0, threat: !!u && craft.threat, armed: !!D && (!!D.gun || D.weapon === 'bomb'), gym: !!living?.workout.on, swim: !u && !car && p.swim, deep: !u && dive.can(p), asked: !!showPrompt.asked, stuck: !!game.drone, key: `${!!car}${u?.type}${suited}${!!uiOpen}`,
 	});
 }
 const openLayout = at => { touchUI.close(); keys.clear(); uiOpen = 'padedit'; document.exitPointerLock?.(); padEditor.open(at); };
@@ -5931,8 +5942,8 @@ const online = createOnline({
 	cabOf: id => pool.cabOf(id), sit: (r, cab) => cab !== player.car && pool.sit(r.model, cab, pool.typeOf(r.s.rd[0], cab), r.s.rd[1]), aboard: r => !!pool.cab && pool.host === r, mate: r => pool.mate(r), carrying: () => pool.carrying(), exposed: r => pool.exposed(r),
 	moved: dt => { if (pool.cab && pool.follow()) { updateCamera(dt); disasters.camera(); } },
 	scene, camera, makeCraft, ride: (k, h) => boarding.ride(k, h), avDist: () => realPeople() ? avDist() : 0, makeChute, airTick: (r, dt) => craft?.remote(r, dt), airGone: o => craft?.dropFx(o),
-	seen: (key, v) => living?.seen(key, v) || null, gest: (r, m) => gestures.remote(r, m), gunpoint: (r, m, dt) => { const a = stickup.remote(r, m, dt), b = sneak.remote(m); return a && b ? { ...b, ...a } : a || b; }, farmPose: (r, m) => living?.farm?.pose(r, m),
-	getLocal: () => { const p = player, c = p?.car, rk = !c && p && living?.inRoom(); const q = c ? c.pos : game.inside ? game.inside.back : game.seat?.on && game.seat.r.air ? new V3(game.seat.r.x, CURB, game.seat.r.z) : p?.pos; return p ? { p: [q.x, q.y, q.z], yaw: p.yaw, k: p.k, run: p.run, aim: Math.max(p.aim, p.raise || 0), ground: p.onGround && !p.climb, weapon: weapon().type, weaponBase: weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, x: { rm: rk ? [rk[0], ...rk.slice(1).map(v => Math.round(v * 100) / 100)] : undefined, ry: rk && !game.inside ? Math.round((p.yaw - living.doors.cur.F.a) * 100) / 100 : undefined, av: S.armor > 0 ? S.vest : 0, bd: S.avatar ?? 0, lk: fitting?.net(), as: astra?.net(), iv: [Math.round(purse.own()), Math.round(S.vest ? S.armor : 0), S.vest ? AR.VESTS[S.vest].max : 0, game.wanted | 0], pn: p.punch > .05 ? r1(p.punch) : undefined, rl: p.reload > 0 ? 1 : undefined, fl: p.fall > 0 ? r1(p.fall) : undefined, ...netplay.stateExtra(), ...modes.stateExtra(), ...stickup.net(), ...sneak.net(), ge: gestures.net(), fm: living?.farm?.net(), rd: pool.state(), sp: guard.on && !p.dead ? 1 : undefined, sw: p.swim && !p.dead ? 1 : undefined, dv: dive.on && !p.dead ? Math.round(dive.tilt * 50) / 50 || .01 : undefined, cr: airState(), ch: craft?.eject.open ? 1 : undefined }, car: c ? { lamp: c.lightsOut ? 0 : c.lamp, pedal: c.V.light && c.throttle > 0, type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, tu: c.ownIdx != null ? CL.pack(S.carMods?.[c.ownIdx]) : undefined, a: c.a, vf: c.vf, steer: c.steerA, siren: c.siren, wh: c.wh, q: netPose(c) } : null } : { p: [0, 0, 0] }; },
+	seen: (key, v) => living?.seen(key, v) || null, gest: (r, m) => gestures.remote(r, m), gunpoint: (r, m, dt) => { const a = stickup.remote(r, m, dt), b = sneak.remote(m); return a && b ? { ...b, ...a } : a || b; }, farmPose: (r, m) => living?.farm?.pose(r, m), gymPose: (r, m) => living?.workout.remote(r, m), gymDone: r => living?.workout.after(r), gymGone: r => living?.workout.gone(r),
+	getLocal: () => { const p = player, c = p?.car, rk = !c && p && living?.inRoom(); const q = c ? c.pos : game.inside ? game.inside.back : game.seat?.on && game.seat.r.air ? new V3(game.seat.r.x, CURB, game.seat.r.z) : p?.pos; return p ? { p: [q.x, q.y, q.z], yaw: p.yaw, k: p.k, run: p.run, aim: Math.max(p.aim, p.raise || 0), ground: p.onGround && !p.climb, weapon: living?.workout.on ? 'fist' : weapon().type, weaponBase: living?.workout.on ? 'fist' : weapon().base, pitch: p.camPitch, dead: p.dead, health: S.health, x: { rm: rk ? [rk[0], ...rk.slice(1).map(v => Math.round(v * 100) / 100)] : undefined, ry: rk && !game.inside ? Math.round((p.yaw - living.doors.cur.F.a) * 100) / 100 : undefined, av: S.armor > 0 ? S.vest : 0, bd: S.avatar ?? 0, lk: fitting?.net(), as: astra?.net(), iv: [Math.round(purse.own()), Math.round(S.vest ? S.armor : 0), S.vest ? AR.VESTS[S.vest].max : 0, game.wanted | 0], pn: p.punch > .05 ? r1(p.punch) : undefined, rl: p.reload > 0 ? 1 : undefined, fl: p.fall > 0 ? r1(p.fall) : undefined, ...netplay.stateExtra(), ...modes.stateExtra(), ...stickup.net(), ...sneak.net(), ge: gestures.net(), fm: living?.farm?.net(), gy: living?.workout.net(), rd: pool.state(), sp: guard.on && !p.dead ? 1 : undefined, sw: p.swim && !p.dead ? 1 : undefined, dv: dive.on && !p.dead ? Math.round(dive.tilt * 50) / 50 || .01 : undefined, cr: airState(), ch: craft?.eject.open ? 1 : undefined }, car: c ? { lamp: c.lightsOut ? 0 : c.lamp, pedal: c.V.light && c.throttle > 0, type: c.type, color: S.carMods?.[c.ownIdx]?.color || c.color, tu: c.ownIdx != null ? CL.pack(S.carMods?.[c.ownIdx]) : undefined, a: c.a, vf: c.vf, steer: c.steerA, siren: c.siren, wh: c.wh, q: netPose(c) } : null } : { p: [0, 0, 0] }; },
 	onHit: (dmg, from, inCar, fromId, push, boom) => {
 		if (player.dead || game.inside || guard.on) return;
 		if (push) { // run over by another player's car; the driver may not have seen us get into a car or hide yet

@@ -108,7 +108,7 @@ export function createFight(ctx) {
 		const p = ctx.player(), e = f.e, d = Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z), w = MD.WEAPONS[p.weapon], reach = f.armed ? 2.1 : 1.65;
 		if (d > reach) return;
 		const heavy = f.combo % 3 === 0, base = f.armed ? 9 + w.dmg * .12 : 8, counter = f.ai === 'wind';
-		let dm = base * (1 + ctx.skill('strength') * .6) * ctx.buffM('dmg') * (heavy ? 1.6 : 1) * (counter ? 1.5 : 1);
+		let dm = base * (1 + ctx.skill('strength') * .6) * ctx.body.power() * ctx.buffM('dmg') * (heavy ? 1.6 : 1) * (counter ? 1.5 : 1);
 		if (!counter && f.ai !== 'stun' && Math.random() < f.F.block) { f.ai = 'block'; f.at = .45; ctx.thud(.25); say('막혔어요', .5); f.ehp -= dm * .15; ctx.tone(140, .06, 'square', .05); return; }
 		f.ehp -= dm; ctx.skillUp('strength', .15); hitFx(e.pos.clone().add(new V3(0, 1.45, 0)), heavy || counter); game.hitMark = .15;
 		if ((counter || heavy) && f.poise <= 0) { f.ai = 'stun'; f.at = counter ? .9 : .5; f.poise = 3.2; } // a stagger can't be chained

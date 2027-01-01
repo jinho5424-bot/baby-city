@@ -208,7 +208,7 @@ export function createBuildings(ctx, home) {
 		const spots = new Map(), kits = new Map(); room.spots = spots; room.kits = kits;
 		const put = (t, x, z, q, v = 0) => { // q: quarter turns, v: which variant
 			const f = DEF[t], fw = q % 2 ? f.d : f.w, fd = q % 2 ? f.w : f.d, key = t + '|' + v % 4, m = new THREE.Matrix4().makeRotationY(q * Math.PI / 2).setPosition(CX + x, 0, z); used[t] = (used[t] || 0) + 1;
-			if (!spots.has(key)) spots.set(key, []); spots.get(key).push(m); objs.push({ t, x: CX + x, z, r: Math.max(fw, fd) / 2 }); if (!f.h) return;
+			if (!spots.has(key)) spots.set(key, []); spots.get(key).push(m); objs.push({ t, x: CX + x, z, q, r: Math.max(fw, fd) / 2 }); if (!f.h) return;
 			const geos = kits => kits.get(key)?.shapes(m) || [], c = [1, 0, -1, 0][q % 4], n = [0, 1, 0, -1][q % 4];
 			for (const [a, b, e, g, y] of f.solid || [[-f.w / 2, -f.d / 2, f.w / 2, f.d / 2, f.h]]) { const X = [a * c + b * n, e * c + g * n], Z = [-a * n + b * c, -e * n + g * c]; solids.push({ x0: CX + x + Math.min(...X), x1: CX + x + Math.max(...X), z0: z + Math.min(...Z), z1: z + Math.max(...Z), h: y, kind: 'prop', geos: () => geos(kits) }); }
 		};
@@ -404,13 +404,13 @@ export function createBuildings(ctx, home) {
 		}
 		if (room.svc === 'hagwon') for (const q of room.objs) if (LESSON.has(q.t) && Math.hypot(q.x - p.pos.x, q.z - p.pos.z) - q.r < .6) { if (F) serve('hagwon'); return '<kbd>F</kbd> 앉아서 수업 듣기'; }
 		let best = null, bd = .95; for (const q of room.objs) if (USABLE[q.t] || HANDY[q.t] && (!HANDY[q.t][2] || R.nobody || room.kind === 'oneroom')) { const e = Math.hypot(q.x - p.pos.x, q.z - p.pos.z) - q.r; if (e < bd) { bd = e; best = q; } }
-		if (best) { const q = HANDY[best.t]; if (F) home.use(q ? q[1] : DEF[best.t].use, best); return `<kbd>F</kbd> ${q ? q[0] : USABLE[best.t]}`; }
+		if (best) { const q = HANDY[best.t]; if (F) home.use(q ? q[1] : DEF[best.t].use, best, best.t); return `<kbd>F</kbd> ${q ? q[0] : USABLE[best.t]}`; }
 		return '';
 	}
 	function serve(k) { if (k === 'bank' || k === 'stock') ctx.openApp(k); else ctx.openShop(k === 'realty' ? 'homes' : k); }
 	const heal = () => { S.health = 100; };
 	const MENUS = { // same prices and effects as the convenience store where there is an equivalent
-		food: ['🍽️', '주문하면 바로 먹어요.', [['든든한 한 끼', '배고픔 가득', 12, () => { S.hunger = 100; }], ['간단한 간식', '배고픔 +45', 8, () => { S.hunger = Math.min(100, (S.hunger ?? 100) + 45); }], ['커피 한 잔', '피로 회복 +40', 4, () => { S.energy = Math.min(100, (S.energy ?? 100) + 40); }]]],
+		food: ['🍽️', '주문하면 바로 먹어요.', [['든든한 한 끼', '배고픔 가득', 12, () => ctx.eat(100, .2)], ['간단한 간식', '배고픔 +45', 8, () => ctx.eat(45, .8)], ['커피 한 잔', '피로 회복 +40', 4, () => { S.energy = Math.min(100, (S.energy ?? 100) + 40); }]]],
 		medical: ['🏥', '다친 곳을 치료해요.', [['치료 받기', '체력 완전 회복', 60, heal]]],
 		civil: ['🏛️', '번호표를 뽑고 창구로 오세요.', [['주민등록등본 떼기', '도장까지 찍어 드려요', 1, () => { }], ['여권 사진 찍기', '웃지 마세요', 10, () => { }], ['민원실 커피 마시기', '피로 회복 +10', 0, () => { S.energy = Math.min(100, (S.energy ?? 100) + 10); }]]],
 		fire: ['🚒', '불이 나면 119! 오늘은 무엇을 도와드릴까요?', [['심폐소생술 배우기', '가슴 한가운데를 1분에 100번에서 120번', 0, () => { }], ['응급 처치 받기', '체력 완전 회복', 30, heal]]],

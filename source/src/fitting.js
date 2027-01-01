@@ -21,7 +21,7 @@ export function createFitting(c) { // c: { S, $, save, toast, renderer, scene, p
 	const { S } = c;
 	let tab = 'who', view = null, box = null, wanted = -1, turn = .3, close = false, stopSave = 0;
 	const body = () => S.avatar ?? 0, look = () => { const L = (S.looks ||= {})[body()] ||= {}; L.c ||= {}; L.s ||= {}; L.w ||= {}; return L; };
-	const sup = () => !!(S.admin && S.superDev), own_ = k => k === 'santa' ? !!S.xmas?.won : RAID[k] ? k === 'fort' && !!S.boss?.suit || !!S.boss?.suits?.[k] : c.has(k), free = k => k === 'tree' ? !!S.xmas?.all : c.has(k), worn1 = () => c.suits?.().some(q => q.on) ? null /* metal of its own, not a costume */ : sup() && !isSuit(S.devSuit) && S.devSuit || S.eventSuit && own_(S.eventSuit) && S.eventSuit || null, code = () => CU.encode(S.looks?.[body()], sup() ? S.glow : null, worn1());
+	const sup = () => !!(S.admin && S.superDev), own_ = k => k === 'santa' ? !!S.xmas?.won : RAID[k] ? k === 'fort' && !!S.boss?.suit || !!S.boss?.suits?.[k] : c.has(k), free = k => k === 'tree' ? !!S.xmas?.all : c.has(k), worn1 = () => c.suits?.().some(q => q.on) ? null /* metal of its own, not a costume */ : sup() && !isSuit(S.devSuit) && S.devSuit || S.eventSuit && own_(S.eventSuit) && S.eventSuit || null, code = () => CU.encode({ ...S.looks?.[body()], s: c.shaped(S.looks?.[body()]?.s) }, sup() ? S.glow : null, worn1());
 	let sent = '', dirty = true, worn_ = null; const text = () => { if (dirty || worn_ !== worn1()) { sent = code(); dirty = false; worn_ = worn1(); } return sent; };
 	const changed = () => { dirty = true; clearTimeout(stopSave); stopSave = setTimeout(c.save, 300); };
 	const el = (t, cls, html, up) => { const e = document.createElement(t); if (cls) e.className = cls; if (html != null) e.innerHTML = html; up?.append(e); return e; };
@@ -42,7 +42,7 @@ export function createFitting(c) { // c: { S, $, save, toast, renderer, scene, p
 		const top = box.scrollTop, same = box.dataset.tab === tab; box.replaceChildren(); box.dataset.tab = tab;
 		const bar = el('div', 'fitT', null, box); if (tab === 'glow' && !sup()) tab = 'who';
 		for (const [k, t] of TABS) if (k !== 'glow' || sup()) { const b = el('button', k === tab ? 'on' : '', t, bar); b.onclick = () => { tab = k; if (k === 'face' && !close) c.$('shopList').querySelector('.fitB button').click(); draw_(); }; }
-		({ who, color, body: () => sliders(CU.SHAPES.slice(0, CU.SHAPE_BODY)), face: () => sliders(CU.SHAPES.slice(CU.SHAPE_BODY)), worn, suit: suits, glow })[tab]();
+		({ who, color, body: () => { if (c.grown()) el('p', 'fitN', '먹고 운동해서 달라진 몸이 여기에 더해져요. 폰 > 능력치에서 끌 수 있어요.', box); sliders(CU.SHAPES.slice(0, CU.SHAPE_BODY)); }, face: () => sliders(CU.SHAPES.slice(CU.SHAPE_BODY)), worn, suit: suits, glow })[tab]();
 		if (same) box.scrollTop = top;
 	}
 	// a row of colours: "original", swatches, and any colour from the picker

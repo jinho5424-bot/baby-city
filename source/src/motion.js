@@ -264,7 +264,7 @@ export function pose(h, s, K, owner) {
 		const g = 1 - Math.exp(-dt * 7); m.ax += ((m.vx - ox) / dt - m.ax) * g; m.az += ((m.vz - oz) / dt - m.az) * g;
 		m.yv += (clamp(wrap(yaw - m.yaw) / dt, -9, 9) - m.yv) * (1 - Math.exp(-dt * 9)); m.x = px; m.z = pz; m.first = false;
 	}
-	const cy = Math.cos(yaw), sy = Math.sin(yaw), fwd = m.vx * sy + m.vz * cy, left = m.vx * cy - m.vz * sy, speed = Math.hypot(fwd, left);
+	const cy = Math.cos(yaw), sy = Math.sin(yaw), fwd = m.vx * sy + m.vz * cy, left = m.vx * cy - m.vz * sy, speed = s.gym?.k === 1 ? s.gym.v : Math.hypot(fwd, left); // on a belt the ground runs, not the body
 	const e = (r) => 1 - Math.exp(-dt * r);
 	m.mv += ((speed > .22 && !s.air ? 1 : 0) - m.mv) * e(speed > .22 ? 11 : 7);
 	m.aim += ((s.aim || 0) - m.aim) * e(16); m.crouch += (Math.max(s.crouch || 0, s.cower ? 1 : 0) - m.crouch) * e(8); m.limp += ((s.limp ? 1 : 0) - m.limp) * e(5);
@@ -316,6 +316,7 @@ export function pose(h, s, K, owner) {
 	if (s.hands || m.hw > .01) { // both hands on something in front: a stretcher, a hose, a chest that needs pumping. [half width, height, forward]
 		m.hw = lerp(m.hw || 0, s.hands ? 1 : 0, e(8)); const H = m.hands = s.hands || m.hands; reach(B.armL, B.foreL, B.handL, H[0], H[1], H[2], 1, -1, -.3, m.hw); reach(B.armR, B.foreR, B.handR, -(H[3] ?? H[0]), H[4] ?? H[1], H[5] ?? H[2], -1, -1, -.3, m.hw);
 	}
+	if (s.gym?.k === 0) pressing(m, s.gym, K); else if (m.gy) { m.gy = 0; m.first = true; }
 	if (s.fly || m.fl > .01) flying(m, s.fly, e); if (s.cast || s.ward || m.wd > .01) casting(m, s, e);
 	// ---- weapon
 	if (s.grab && K.off) { // a hand on the door
@@ -336,11 +337,11 @@ export function pose(h, s, K, owner) {
 	// ---- knees give way a little when hit in the legs or landing
 	if (dying) wound(m, dying, K); else if (m.wo && !m.wo.fatal && m.wo.zone === 'arm' && clock - m.wt < 9 && !m.act) holdArm(m, smooth(0, .4, clock - m.wt) * (1 - smooth(7.5, 9, clock - m.wt)));
 	if (m.bump) leanIn(m, m.bump);
-	const drop = clamp(m.buckle.x + (dying && !dying.clip ? dying.sag : 0), 0, .42); if (!s.swim && !s.haul && !(m.fl > .3)) plant(h, m, s, K, drop, yaw, e);
+	const drop = clamp(m.buckle.x + (dying && !dying.clip ? dying.sag : 0), 0, .42); if (!s.swim && !s.haul && !(m.fl > .3) && !m.gy) plant(h, m, s, K, drop, yaw, e);
 	if (s.yield || m.kn > .01) kneel(m, s, K, e);
 	if (dying?.knees) toKnees(m, dying, K);
 	if (m.up > 0) { const lo = Math.min(P[1] - .1, P[28] - .03, P[40] - .03, P[46] - .06, P[58] - .06, P[52] - .02, P[64] - .02); for (let i = 1; i < NB * 3; i += 3) P[i] -= lo; } // something always touches the ground while getting up
-	m.fist = m.act && /jab|cross|hook/.test(m.act.clip) || s.guard > .2 ? .95 : speed > 3.5 ? .55 : m.die && m.die !== 'done' ? .6 : 0;
+	m.fist = m.gy || m.act && /jab|cross|hook/.test(m.act.clip) || s.guard > .2 ? .95 : speed > 3.5 ? .55 : m.die && m.die !== 'done' ? .6 : 0;
 	finish(h, m, K, dt);
 	return true;
 }
@@ -402,6 +403,14 @@ function flying(m, f, e) {
 	for (const [t, k, i, x, bend] of [[B.thighL, B.calfL, B.footL, 1, .10], [B.thighR, B.calfR, B.footR, -1, .02]]) { const h = t * 3; reach(t, k, i, P[h] + x * lerp(.03, -.045, c), P[h + 1] - lerp(.78 - bend * 1.2, .868, c), P[h + 2] - lerp(.10 + bend + sway * .02, .03, c), x * .1, 0, 1, w); turnBy(i, 1, 0, 0, lerp(.5, .95, c) * w); }
 	const sh = P[B.armL * 3 + 1], z = P[B.armL * 3 + 2]; for (const [a, b, h, x] of [[B.armL, B.foreL, B.handL, 1], [B.armR, B.foreR, B.handR, -1]]) reach(a, b, h, x * lerp(.40, .245, c), sh - lerp(.39 + sway * .02 * x, .53, c), z + lerp(.08, -.28, c), x, -.1, -.7, w);
 	turnBy(B.spine1, 1, 0, 0, -.10 * c * w); turnBy(B.neck, 1, 0, 0, -(m.fp || 0) * .5 * w); turnBy(B.head, 1, 0, 0, -(m.fp || 0) * .28 * w); turnBy(0, 1, 0, 0, (m.fp || 0) * w); turnBy(0, 0, 0, 1, (m.fr || 0) * w);
+}
+// flat on the back on a bench, a dumbbell in each hand (workout.js). g.u: 0 arms stretched, 1 the weights beside the chest
+function pressing(m, g, K) {
+	m.gy = .98; const u = g.u, w = Math.sin(u * Math.PI) * .012, fl = W.slice(B.footL * 4, B.footL * 4 + 4), fr = W.slice(B.footR * 4, B.footR * 4 + 4); turnBy(0, 1, 0, 0, -Math.PI / 2);
+	const dx = -P[0], dy = .6 - P[1], dz = .3 - P[2]; for (let i = 0; i < NB * 3; i += 3) { P[i] += dx; P[i + 1] += dy; P[i + 2] += dz; }
+	reach(B.thighL, B.calfL, B.footL, .25, .1, .66, .35, 1, .45); reach(B.thighR, B.calfR, B.footR, -.25, .1, .66, -.35, 1, .45); setRot(B.footL, fl); setRot(B.footR, fr); turnBy(B.neck, 1, 0, 0, .16);
+	for (const [a, b, h, x, right] of [[B.armL, B.foreL, B.handL, 1, false], [B.armR, B.foreR, B.handR, -1, true]]) { reach(a, b, h, x * (lerp(.17, .37, u) + w), P[a * 3 + 1] + lerp(.47, .11, u), P[a * 3 + 2] + lerp(.05, .1, u), x, -.7, .35, 1); palm(K, right, 0, 1, -.08, 0, .1, 1, 1); }
+	m.gsh = [P[B.handL * 3], P[B.handL * 3 + 1], P[B.handL * 3 + 2], P[B.handR * 3], P[B.handR * 3 + 1], P[B.handR * 3 + 2]];
 }
 // the right arm hurls something, s.cast 0-1; the left arm holds a shield up, s.ward. Both towards s.pitch, however the body lies
 function casting(m, s, e) {

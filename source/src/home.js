@@ -41,7 +41,7 @@ export const FURN = {
 	rack: { name: '무기 진열장', price: 13000, w: 2.4, d: .42, h: 2.2, use: 'guns', d_: '유리 안에 가진 무기를 전부 전시', make: rack },
 	armory: { name: '무기 벽', price: 0, w: 3.4, d: .44, h: 2.5, use: 'guns', d_: '공짜 · 가진 무기를 전부 걸고 골라 들기', make: armory },
 	trophy: { name: '트로피 장식장', price: 3500, w: 1.1, d: .4, h: 1.9, use: 'trophy', d_: '격투장 우승 기록', make: trophies },
-	bench: { name: '벤치프레스', price: 2200, w: 1.7, d: 1.5, h: .6, use: 'gym', d_: '근력 능력치 상승', make: () => { const k = kit().add('red', box(.32, .1, 1.2, .04), 0, .46, .1).add('metal', cyl(.014, .014, 1.7, 10), 0, 1.02, -.35, 0, 0, Math.PI / 2); for (const s of [-1, 1]) k.add('black', box(.06, 1.02, .06), s * .45, .51, -.42).add('black', cyl(.22, .22, .06, 24), s * .7, 1.02, -.35, 0, 0, Math.PI / 2).add('black', cyl(.17, .17, .05, 24), s * .77, 1.02, -.35, 0, 0, Math.PI / 2).add('black', box(.05, .42, .05), 0, .21, s * .45 + .1); return k.add('black', box(.95, .05, .06), 0, .06, -.42); } },
+	bench: { name: '벤치프레스', price: 2200, w: 1.7, d: 1.5, h: .6, use: 'gym', d_: '덤벨 운동 · 근육이 붙어요', make: () => { const k = kit().add('red', box(.32, .1, 1.2, .04), 0, .46, .1).add('metal', cyl(.014, .014, 1.7, 10), 0, 1.02, -.35, 0, 0, Math.PI / 2); for (const s of [-1, 1]) k.add('black', box(.06, 1.02, .06), s * .45, .51, -.42).add('black', cyl(.22, .22, .06, 24), s * .7, 1.02, -.35, 0, 0, Math.PI / 2).add('black', cyl(.17, .17, .05, 24), s * .77, 1.02, -.35, 0, 0, Math.PI / 2).add('black', box(.05, .42, .05), 0, .21, s * .45 + .1); return k.add('black', box(.95, .05, .06), 0, .06, -.42); } },
 	piano: { name: '업라이트 피아노', price: 16000, w: 1.5, d: 1.1, h: 1.25, use: 'piano', d_: '연주하기', make: () => { const k = kit().add('black', box(1.5, 1.25, .34), 0, .63, -.36).add('black', box(1.5, .12, .34), 0, .68, -.06).add('white', box(1.36, .03, .15, .005), 0, .755, 0); for (let i = 0; i < 28; i++) if (![2, 6].includes(i % 7)) k.add('black', box(.022, .025, .09, .004), -.63 + i * .048, .775, -.03); return legs(k.add('dark', box(.7, .07, .32, .03), 0, .47, .36), 'black', 1.4, .7, .6).add('black', cyl(.02, .02, .45, 8), -.28, .22, .36).add('black', cyl(.02, .02, .45, 8), .28, .22, .36); } },
 	pool: { name: '당구대', price: 8000, w: 2.5, d: 1.4, h: .85, make: () => { const k = legs(kit().add('dark', box(2.5, .16, 1.4), 0, .74, 0).add('felt', box(2.24, .02, 1.14, .004), 0, .825, 0), 'dark', 2.4, 1.3, .68, .07); for (const s of [-1, 1]) k.add('dark', box(2.5, .07, .12), 0, .85, s * .64).add('dark', box(.12, .07, 1.4), s * 1.19, .85, 0); const c = ['white', 'red', 'gold', 'blue', 'black', 'green']; for (let i = 0; i < 10; i++) k.add(c[i % 6], new THREE.SphereGeometry(.029, 10, 8), i ? .4 + (i % 4) * .055 : -.6, .864, i ? ((i * 7) % 5 - 2) * .05 : 0); return k; } },
 	arcade: { name: '오락기', price: 6000, w: .8, d: .85, h: 1.8, use: 'arcade', d_: '볼링과 골프를 공짜로', make: () => kit().add('blue', box(.8, 1.8, .6), 0, .9, -.12).add('red', box(.74, .22, .04), 0, 1.66, .19).add('screen', box(.64, .5, .02, .005), 0, 1.3, .185, -.12).add('black', box(.76, .08, .36), 0, .95, .28, .15).add('gold', new THREE.SphereGeometry(.03, 10, 8), -.2, 1.08, .28).add('black', cyl(.008, .008, .1, 6), -.2, 1.02, .28).add('red', cyl(.025, .025, .03, 12), .08, 1, .27).add('green', cyl(.025, .025, .03, 12), .18, 1, .27) },
@@ -224,7 +224,7 @@ export function createHome(ctx) {
 	// ------------------------------------------------ inside
 	const USE = { sleep: '잠자기·저장', rest: '앉아서 쉬기', tv: 'TV 켜기·끄기', fridge: '간식 꺼내 먹기', cook: '요리해 먹기', pc: '주식 거래', fish: '물고기 구경', safe: '금고 열기', guns: '무기 고르기', trophy: '기록 보기', gym: '운동하기', piano: '연주하기', arcade: '게임하기' };
 	const wait = (k, sec, msg) => { const t = (game.homeCd ||= {}); if (t[k] > game.time) { toast(msg); return false; } t[k] = game.time + sec; return true; };
-	function use(k, o) {
+	function use(k, o, t = o?.it?.t) {
 		if (k === 'sleep') ctx.sleep();
 		else if (k === 'rest') { if (wait('rest', 60, '방금 쉬었어요')) { S.energy = Math.min(100, (S.energy ?? 100) + 25); S.health = Math.min(100, S.health + 15); toast('🛋️ 푹 쉬었어요 · 피로 회복 +25'); } }
 		else if (k === 'nap') { if (wait('nap', 90, '방금 누웠다 일어났어요')) { S.energy = Math.min(100, (S.energy ?? 100) + 35); S.health = Math.min(100, S.health + 20); toast('🛏️ 잠깐 누웠어요 · 피로 회복 +35'); } }
@@ -240,13 +240,13 @@ export function createHome(ctx) {
 		else if (k === 'mail') { if (wait('mail', 60, '새 우편물이 없어요')) toast(['📬 전단지만 가득해요', '📬 관리비 고지서가 있어요', '📬 비어 있어요'][Math.random() * 3 | 0]); }
 		else if (k === 'lost') { if (wait('lost', 600, '오늘은 더 찾아갈 물건이 없어요')) { const n = 5 + (Math.random() * 40 | 0); S.cash += n; toast(`👛 잃어버린 지갑을 찾았어요 · ${ctx.fmt(n)}`); } }
 		else if (k === 'tv') { tvOn = !tvOn; ctx.tone(tvOn ? 700 : 300, .08, 'sine', .06); }
-		else if (k === 'fridge') { if (wait('fridge', 90, '냉장고를 다시 채우는 중이에요')) { S.hunger = Math.min(100, (S.hunger ?? 100) + 45); toast('🥪 배고픔 +45'); } }
-		else if (k === 'cook') { if (wait('cook', 120, '설거지부터 하고요')) { S.hunger = 100; S.health = Math.min(100, S.health + 30); toast('🍳 든든하게 먹었어요 · 배고픔 가득'); } }
+		else if (k === 'fridge') { if (wait('fridge', 90, '냉장고를 다시 채우는 중이에요')) { ctx.eat(45, .3); toast('🥪 배고픔 +45'); } }
+		else if (k === 'cook') { if (wait('cook', 120, '설거지부터 하고요')) { ctx.eat(100); S.health = Math.min(100, S.health + 30); toast('🍳 든든하게 먹었어요 · 배고픔 가득'); } }
 		else if (k === 'pc') ctx.openApp('stock');
 		else if (k === 'fish') { const n = Object.keys(S.fishDex || {}).filter(i => i !== 'boot').length; toast(n ? `🐠 지금까지 ${n}종을 낚았어요` : '🐠 낚시를 하면 잡은 물고기가 여기서 헤엄쳐요'); }
 		else if (k === 'safe') ctx.openShop('safe'); else if (k === 'guns') ctx.openShop('gunrack'); else if (k === 'arcade') ctx.openShop('homearcade');
 		else if (k === 'trophy') { const f = S.fight || {}; toast(`🏆 격투장 ${f.w || 0}승 ${f.l || 0}패 · 이긴 상대 ${f.best || 0}/6`); }
-		else if (k === 'gym') { if ((S.energy ?? 100) < 10) toast('너무 피곤해서 못 하겠어요'); else if (wait('gym', 8, '숨 좀 고르고요')) { S.energy -= 7; ctx.skillUp('strength', .7); ctx.thud(.4); toast('🏋️ 하나 더! · 근력 상승'); } }
+		else if (k === 'gym') ctx.workout.start(o, t); // workout.js
 		else if (k === 'piano') { if (useT > game.time) return; useT = game.time + 5; const N = [262, 330, 392, 523, 494, 392, 440, 349, 330, 294, 330, 262]; N.forEach((f, i) => setTimeout(() => { ctx.tone(f, .7, 'triangle', .1); if (i % 4 === 0) ctx.tone(f / 2, 1.2, 'sine', .08); }, i * 330)); }
 	}
 	function nearest() {

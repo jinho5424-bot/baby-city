@@ -11,7 +11,7 @@ export const SHAPES = [
 	['face', '얼굴 너비'], ['jaw', '턱 길이'], ['cheek', '볼살'], ['nose', '코 크기'], ['noseup', '코 높이'], ['eyes', '눈 크기'], ['brow', '눈썹 높이'], ['mouth', '입 크기'],
 ];
 export const SHAPE_BODY = 7; // the first seven are the body, the rest the face
-const V3 = THREE.Vector3, M4 = THREE.Matrix4, clamp1 = v => Math.max(-1, Math.min(1, +v || 0));
+const V3 = THREE.Vector3, M4 = THREE.Matrix4, clamp1 = v => Math.max(-1, Math.min(1, +v || 0)), clampS = v => Math.max(-1, Math.min(1.4, +v || 0)); // clampS: food and training go past the end of the sliders (body.js)
 
 // what is measured once per body model, in its own rest pose (metres, Y up)
 const rest = new WeakMap();
@@ -45,7 +45,7 @@ const about = (p, sx, sy, sz, tx = 0, ty = 0, tz = 0) => new M4().makeTranslatio
 const along = (r, n, f) => r.W[n].clone().multiply(new M4().makeScale(1, f, f)).multiply(r.inv[n]); // thicker, same length: x runs along a Biped bone
 export function shape(h, s = {}) {
 	const R = h.userData.rig; if (!R) return;
-	const g = k => clamp1(s[k]), key = SHAPES.map(([k]) => g(k).toFixed(2)).join(); if (R.shapeKey === key) return; R.shapeKey = key;
+	const g = k => clampS(s[k]), key = SHAPES.map(([k]) => g(k).toFixed(2)).join(); if (R.shapeKey === key) return; R.shapeKey = key;
 	const r = restOf(R.src), M = {}, fat = g('fat'), at = r.at, F = r.fwd;
 	h.scale.setScalar(1 + g('tall') * .1);
 	const bw = 1 + fat * (fat > 0 ? .34 : .16), belly = g('belly') * (g('belly') > 0 ? .5 : .2) + (fat > 0 ? fat * .22 : fat * .05), ch = 1 + g('chest') * .2;
@@ -307,7 +307,7 @@ export const PARTS = [['top', '윗옷'], ['bottom', '아래옷'], ['shoes', '신
 export const GLOWS = [['steady', '계속 빛나기'], ['pulse', '숨쉬듯 빛나기'], ['rainbow', '무지개']], GLOW_PARTS = ['top', 'bottom', 'shoes', 'hair'];
 const hex = c => /^#[0-9a-f]{6}$/i.test(c || '') ? c.slice(1).toLowerCase() : '', un = c => /^[0-9a-f]{6}$/.test(c || '') ? '#' + c : null;
 export function encode(L = {}, glow = null, suitId = null) {
-	const c = PARTS.map(([k]) => hex(L.c?.[k])).join(','), s = SHAPES.map(([k]) => Math.round((clamp1(L.s?.[k]) + 1) * 10).toString(36)).join('');
+	const c = PARTS.map(([k]) => hex(L.c?.[k])).join(','), s = SHAPES.map(([k]) => Math.round((clampS(L.s?.[k]) + 1) * 10).toString(36)).join('');
 	const w = WORN.map(([k, , T]) => { const i = T.findIndex(q => q[0] === L.w?.[k]?.[0]); return i < 0 ? '' : i.toString(36) + hex(L.w[k][1]); }).join(',');
 	const g = glow?.on ? Math.max(0, GLOWS.findIndex(q => q[0] === glow.mode)) + GLOW_PARTS.map(k => glow[k] === false ? 0 : 1).join('') + (hex(glow.color) || 'ffffff') : '';
 	const u = SUITS.findIndex(q => q[0] === suitId), out = [/^,*$/.test(c) ? '' : c, /^a*$/.test(s) ? '' : s, /^,*$/.test(w) ? '' : w, g, ...(u < 0 ? [] : [String(u)])]; return out.join('') ? out.join('.') : '';
@@ -315,7 +315,7 @@ export function encode(L = {}, glow = null, suitId = null) {
 export function decode(t) {
 	const [c = '', s = '', w = '', g = '', u = ''] = String(t || '').slice(0, 120).split('.'), L = { c: {}, s: {}, w: {}, glow: null, suit: SUITS[/^\d{1,2}$/.test(u) ? +u : -1]?.[0] || null };
 	c.split(',').forEach((v, i) => { if (PARTS[i] && un(v)) L.c[PARTS[i][0]] = un(v); });
-	if (s.length === SHAPES.length) SHAPES.forEach(([k], i) => { const v = parseInt(s[i], 36); if (v !== 10) L.s[k] = clamp1((v - 10) / 10); });
+	if (s.length === SHAPES.length) SHAPES.forEach(([k], i) => { const v = parseInt(s[i], 36); if (v !== 10) L.s[k] = clampS((v - 10) / 10); });
 	w.split(',').forEach((v, i) => { const T = WORN[i], d = T && v && T[2][parseInt(v[0], 36)]; if (d) L.w[T[0]] = [d[0], un(v.slice(1)) || T[3]]; });
 	if (/^[0-2][01]{4}[0-9a-f]{6}$/.test(g)) { L.glow = { mode: GLOWS[+g[0]][0], color: '#' + g.slice(5) }; GLOW_PARTS.forEach((k, i) => { L.glow[k] = g[1 + i] === '1'; }); }
 	return L;

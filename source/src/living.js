@@ -12,6 +12,7 @@ import { createMetro } from './metro.js';
 import { createDoors } from './doors.js';
 import { createVault } from './vault.js';
 import { createRobbery } from './robbery.js';
+import { createWorkout } from './workout.js';
 import { reflections, setSmall } from './roomkit.js';
 import { setSmall as setSmallGoods } from './goods.js';
 
@@ -32,7 +33,7 @@ export function createLiving(base) {
 		bar, openZone, leave, goTo(k) { const s = spots[k]; base.setWaypoint(null); base.setWaypoint(s.x, s.z); base.closePhone(); toast(`🧭 ${s.name}까지 길을 표시했어요`); },
 	}));
 	const spots = {}; setSmall(base.isMobile); setSmallGoods(base.isMobile);
-	const fishing = createFishing(ctx); ctx.pier = fishing.pier; const vault = ctx.vault = createVault(ctx), robbery = ctx.robbery = createRobbery(ctx); ctx.floor = () => bldg.room;
+	const fishing = createFishing(ctx); ctx.pier = fishing.pier; const vault = ctx.vault = createVault(ctx), robbery = ctx.robbery = createRobbery(ctx), workout = ctx.workout = createWorkout(ctx); ctx.floor = () => bldg.room;
 	const home = createHome(ctx), fight = createFight(ctx), bldg = createBuildings(ctx, home), metro = createMetro(ctx);
 	const doors = ctx.doors = createDoors(ctx, bldg, { home: home.street, openZone, letGo, mirror: K => reflections(base.renderer, K) });
 	let farm = null; // made with the other places in town
@@ -87,7 +88,7 @@ export function createLiving(base) {
 	// where to draw somebody who is at v in that room: [place, how far to turn him, which way it is worked out]; null when one cannot look in
 	function seen(key, v) { if (key === roomKey()) return [v, 0, 1]; const c = !game.inside && doors.cur; return c && c.open > 0 && key === openKey() ? [doors.outer(v), c.F.a, 2] : null; }
 	function leave(roof = null) { // back to the street, or up to a roof exit { x, y, z, yaw }
-		const z = game.inside; if (!z) return; const p = base.player(), out = !roof && z.back.exit;
+		workout.end(); const z = game.inside; if (!z) return; const p = base.player(), out = !roof && z.back.exit;
 		doors.forget(); room().dispose(); outdoors(); scene.remove(z.group); game.inside = null; world.zone = null; base.setFar(4000);
 		if (roof || out) p.pos.copy(roof || out); else p.pos.set(z.back.x, groundY(z.back.x, z.back.z), z.back.z);
 		p.vel.set(0, 0, 0); p.onGround = true; p.yaw = p.camYaw = roof || out ? (roof || out).yaw : z.backYaw || 0; base.snap(); save();
@@ -140,7 +141,7 @@ export function createLiving(base) {
 		}
 		return farm?.prompt(near) || metro.prompt() || fishing.prompt();
 	}
-	const interact = dt => { return room().interact(dt); };
+	const interact = dt => workout.prompt() ?? room().interact(dt);
 	function shop(kind, list) {
 		if (kind === 'fishshop') { fishing.shop(list); base.dive().shop(list, ctx.item, ctx.head, () => ctx.reopen('fishshop')); return true; }
 		if (farm?.shop(kind, list)) return true;
@@ -152,7 +153,7 @@ export function createLiving(base) {
 		if (!game.inside && (tick = (tick + 1) % 30) === 0) for (const k in spots) spots[k].group.visible = Math.hypot(spots[k].x - camera.position.x, spots[k].z - camera.position.z) < 160;
 	}
 	return {
-		placeSpots, spots, homePrompt, prompt, enterPrompt: bldg.enterPrompt, roofPrompt: bldg.roofPrompt, interact, shop, update, leave, roomKey, inRoom, seen, light, home, fight, fishing, bldg, metro, vault, robbery, get farm() { return farm; },
+		placeSpots, spots, homePrompt, prompt, enterPrompt: bldg.enterPrompt, roofPrompt: bldg.roofPrompt, interact, shop, update, leave, roomKey, inRoom, seen, light, home, fight, fishing, bldg, metro, vault, robbery, workout, get farm() { return farm; },
 		doors, forceOut() { doors.drop(); fishing.stop(); farm?.stop(); if (game.inside) leave(); },
 		places: () => [...Object.values(spots).map((s, i) => ({ x: s.x, z: s.z, col: s.col, label: s.name, k: ['fight', 'fish'][i] })), ...(farm ? [{ x: farm.spot.x, z: farm.spot.z, col: farm.spot.col, label: farm.spot.name, k: 'farm' }] : [])],
 	};
