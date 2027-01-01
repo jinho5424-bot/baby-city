@@ -321,7 +321,7 @@ export function pose(h, s, K, owner) {
 		m.hw = lerp(m.hw || 0, s.hands ? 1 : 0, e(8)); const H = m.hands = s.hands || m.hands; reach(B.armL, B.foreL, B.handL, H[0], H[1], H[2], 1, -1, -.3, m.hw); reach(B.armR, B.foreR, B.handR, -(H[3] ?? H[0]), H[4] ?? H[1], H[5] ?? H[2], -1, -1, -.3, m.hw);
 	}
 	if (s.shove || m.sv > .01) { m.sv = lerp(m.sv || 0, s.shove ? 1 : 0, e(6)); turnBy(0, 1, 0, 0, .2 * m.sv); turnBy(B.spine1, 1, 0, 0, .2 * m.sv); turnBy(B.neck, 1, 0, 0, -.22 * m.sv); } // the whole weight against a car (carctl.js)
-	if (s.gym?.k === 0) pressing(m, s.gym, K); else if (m.gy) { m.gy = 0; m.first = true; }
+	if (s.kay) paddling(m, s.kay, K); else if (s.gym?.k === 0) pressing(m, s.gym, K); else if (m.gy) { m.gy = 0; m.first = true; }
 	if (s.fly || m.fl > .01) flying(m, s.fly, e); if (s.cast || s.ward || m.wd > .01) casting(m, s, e);
 	// ---- weapon
 	if (s.grab && K.off) { // a hand on the door
@@ -416,6 +416,18 @@ function pressing(m, g, K) {
 	reach(B.thighL, B.calfL, B.footL, .25, .1, .66, .35, 1, .45); reach(B.thighR, B.calfR, B.footR, -.25, .1, .66, -.35, 1, .45); setRot(B.footL, fl); setRot(B.footR, fr); turnBy(B.neck, 1, 0, 0, .16);
 	for (const [a, b, h, x, right] of [[B.armL, B.foreL, B.handL, 1, false], [B.armR, B.foreR, B.handR, -1, true]]) { reach(a, b, h, x * (lerp(.17, .37, u) + w), P[a * 3 + 1] + lerp(.47, .11, u), P[a * 3 + 2] + lerp(.05, .1, u), x, -.7, .35, 1); palm(K, right, 0, 1, -.08, 0, .1, 1, 1); }
 	m.gsh = [P[B.handL * 3], P[B.handL * 3 + 1], P[B.handL * 3 + 2], P[B.handR * 3], P[B.handR * 3 + 1], P[B.handR * 3 + 2]];
+}
+// where the paddle of a kayak is at the moment ph (0-1) of a pair of strokes, w: how hard. Its middle and the way to its left blade,
+// seen from the middle of the boat at the waterline. The first half belongs to the left blade, the second to the right one
+export function paddleAt(ph, w) {
+	const a = ph * Math.PI * 2, s = Math.sin(a), y = -(.1 + .75 * w) * s, z = .52 * w * Math.cos(a), l = Math.hypot(1, y, z); return [s * .12 * w, .47 - Math.abs(s) * .07 * w, .44 + Math.cos(a * 2) * .03 * w, 1 / l, y / l, z / l];
+}
+// sitting in a kayak, legs under the deck, both hands on the paddle
+function paddling(m, g, K) {
+	m.gy = .98; const a = g.ph * Math.PI * 2, [x, y, z, dx, dy, dz] = paddleAt(g.ph, g.w), dX = -P[0], dY = .06 - P[1], dZ = -.1 - P[2]; for (let i = 0; i < NB * 3; i += 3) { P[i] += dX; P[i + 1] += dY; P[i + 2] += dZ; }
+	turnBy(B.spine, 1, 0, 0, .1 + .07 * g.w); turnBy(B.spine1, 0, 1, 0, -.17 * g.w * Math.cos(a)); turnBy(B.spine2, 0, 1, 0, -.17 * g.w * Math.cos(a)); turnBy(B.spine2, 0, 0, 1, -.08 * g.w * Math.sin(a)); turnBy(B.neck, 0, 1, 0, .26 * g.w * Math.cos(a));
+	reach(B.thighL, B.calfL, B.footL, .11, .0, .72, .5, 1, 0); reach(B.thighR, B.calfR, B.footR, -.11, .0, .72, -.5, 1, 0);
+	for (const [A, F, H, s, right] of [[B.armL, B.foreL, B.handL, 1, false], [B.armR, B.foreR, B.handR, -1, true]]) { const q = s * .36; reach(A, F, H, x + dx * q, y + dy * q + .015, z + dz * q - .075, s, -.7, -.25, 1); palm(K, right, -s * dy * .2, .12, 1, 0, -1, .1, 1); }
 }
 // the right arm hurls something, s.cast 0-1; the left arm holds a shield up, s.ward. Both towards s.pitch, however the body lies
 function casting(m, s, e) {
