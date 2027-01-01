@@ -20,7 +20,7 @@ const face = (k, w, x, z, ry) => { // a wall of deposit boxes, front towards +z 
 	k.put(q, x, 0, z, ry);
 };
 let brickGeo = null, barGeo = null;
-const brick = () => (brickGeo ||= kit().add('gloss:#7f9f78', slab(.3, .12, .165)).add('gloss:#f1ead6', slab(.07, .123, .168)).add('gloss:#5f7f5c', slab(.302, .012, .167), 0, .03).add('gloss:#5f7f5c', slab(.302, .012, .167), 0, -.03).build().children[0].geometry).clone();
+export const brick = () => (brickGeo ||= kit().add('gloss:#7f9f78', slab(.3, .12, .165)).add('gloss:#f1ead6', slab(.07, .123, .168)).add('gloss:#5f7f5c', slab(.302, .012, .167), 0, .03).add('gloss:#5f7f5c', slab(.302, .012, .167), 0, -.03).build().children[0].geometry).clone();
 const bar = () => { if (!barGeo) { barGeo = new THREE.BoxGeometry(.27, .075, .115); const P = barGeo.attributes.position; for (let i = 0; i < P.count; i++) if (P.getY(i) > 0) { P.setX(i, P.getX(i) * .86); P.setZ(i, P.getZ(i) * .72); } barGeo.computeVertexNormals(); } return barGeo.clone(); };
 
 export function createVault(c) {

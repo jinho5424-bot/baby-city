@@ -11,6 +11,7 @@ import { createBuildings } from './buildings.js';
 import { createMetro } from './metro.js';
 import { createDoors } from './doors.js';
 import { createVault } from './vault.js';
+import { createRobbery } from './robbery.js';
 import { reflections, setSmall } from './roomkit.js';
 import { setSmall as setSmallGoods } from './goods.js';
 
@@ -31,7 +32,7 @@ export function createLiving(base) {
 		bar, openZone, leave, goTo(k) { const s = spots[k]; base.setWaypoint(null); base.setWaypoint(s.x, s.z); base.closePhone(); toast(`🧭 ${s.name}까지 길을 표시했어요`); },
 	}));
 	const spots = {}; setSmall(base.isMobile); setSmallGoods(base.isMobile);
-	const fishing = createFishing(ctx); ctx.pier = fishing.pier; const vault = ctx.vault = createVault(ctx);
+	const fishing = createFishing(ctx); ctx.pier = fishing.pier; const vault = ctx.vault = createVault(ctx), robbery = ctx.robbery = createRobbery(ctx); ctx.floor = () => bldg.room;
 	const home = createHome(ctx), fight = createFight(ctx), bldg = createBuildings(ctx, home), metro = createMetro(ctx);
 	const doors = ctx.doors = createDoors(ctx, bldg, { home: home.street, openZone, letGo, mirror: K => reflections(base.renderer, K) });
 	let farm = null; // made with the other places in town
@@ -147,11 +148,11 @@ export function createLiving(base) {
 	}
 	let tick = 0;
 	function update(dt) {
-		vault.update(dt); doors.update(dt); farm?.live();
+		vault.update(dt); robbery.update(dt); doors.update(dt); farm?.live();
 		if (!game.inside && (tick = (tick + 1) % 30) === 0) for (const k in spots) spots[k].group.visible = Math.hypot(spots[k].x - camera.position.x, spots[k].z - camera.position.z) < 160;
 	}
 	return {
-		placeSpots, spots, homePrompt, prompt, enterPrompt: bldg.enterPrompt, roofPrompt: bldg.roofPrompt, interact, shop, update, leave, roomKey, inRoom, seen, light, home, fight, fishing, bldg, metro, vault, get farm() { return farm; },
+		placeSpots, spots, homePrompt, prompt, enterPrompt: bldg.enterPrompt, roofPrompt: bldg.roofPrompt, interact, shop, update, leave, roomKey, inRoom, seen, light, home, fight, fishing, bldg, metro, vault, robbery, get farm() { return farm; },
 		doors, forceOut() { doors.drop(); fishing.stop(); farm?.stop(); if (game.inside) leave(); },
 		places: () => [...Object.values(spots).map((s, i) => ({ x: s.x, z: s.z, col: s.col, label: s.name, k: ['fight', 'fish'][i] })), ...(farm ? [{ x: farm.spot.x, z: farm.spot.z, col: farm.spot.col, label: farm.spot.name, k: 'farm' }] : [])],
 	};

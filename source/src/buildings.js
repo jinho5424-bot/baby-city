@@ -13,6 +13,7 @@ import { CX, FURN } from './home.js';
 import { kit, mat, box, slab, cyl, turned, place, have, need, tidy, free, openSurfaces, wallMat, wallGeo, boxUV, curtain } from './roomkit.js';
 import { PIECES as REAL, pieceKit, ready, modelsOf } from './pieces.js';
 import { vaultOf } from './vault.js';
+import { robbable } from './robbery.js';
 import { STYLE, EDGE, ITEMS, FEW, BACK, BESIDE, styleModels, lampsOf, fittings, shell, trim, decorate, fixtures, dressWindow } from './interior.js';
 import { HALLS } from './halls.js';
 import { SCHOOL_ROOMS, schoolFloor, schoolGym } from './schoolrooms.js';
@@ -200,6 +201,7 @@ export function createBuildings(ctx, home) {
 			later.push(() => { if (R.back && DEF[R.back].w <= cw + .5) { const f = DEF[R.back]; put(R.back, -w / 2 + .06 + Math.max(f.w, cw) / 2, d / 2 - f.d / 2 - .02, 2, seed); } if (R.beside) { const f = DEF[R.beside], x = cxx + cw / 2 + f.w / 2 + .04; if (x + f.w / 2 < (up ? sx - (room.lift ? 2.5 : .8) : -.85)) { put(R.beside, x, cz, 2); taken.push([x - f.w / 2, cz - 1.2, x + f.w / 2, d / 2]); } } });
 		}
 		if (!up && ctx.vault && vaultOf(b)) room.vault = ctx.vault.build(b, { k, g, w, d, h, cx: CX, solids, taken });
+		if (!up && ctx.robbery && robbable(b, kind)) room.shopSafe = ctx.robbery.build(room, { k, g, w, d, h, cx: CX, solids, taken, seed, camera: !!(R.serve || svc) });
 		if (R.grand) columnsIn(room, { k, w, d, h, cx: CX, solids, taken });
 		// furniture is collected here and built at the end: single pieces melt into one mesh per material, more copies are instanced
 		const used = {}, full = t => (used[t] || 0) >= (R.nobody && !['shelf', 'plant', 'chair', 'hay'].includes(t) ? 1 : FEW[t] ?? 99); // a home has one of most things
@@ -366,7 +368,7 @@ export function createBuildings(ctx, home) {
 		room.crowd.removeFromParent(); free(room.group); tidy();
 		for (const m of room.own) { m.userData.tex?.dispose(); m.dispose(); }
 		for (const e of room.people) { AS.wantAvatar(e.model, false); e.model.removeFromParent(); e.model.traverse(o => { if (o.geometry?.type === 'CapsuleGeometry') o.geometry.dispose(); }); } // each body is its own
-		if (room.vault) ctx.vault.close();
+		if (room.vault) ctx.vault.close(); if (room.shopSafe) ctx.robbery.close();
 		room = null;
 	}
 
@@ -380,11 +382,12 @@ export function createBuildings(ctx, home) {
 	function interact(dt) {
 		const p = ctx.player(), n = ctx.night(), { stair, lift, counter, staff, R, d, b, N } = room, F = pressed.has('f'), up = room.n > 1;
 		if (room.stale || Math.abs(n - room.seenAt) > .12) { ctx.outdoors(); look(); } // the view from this floor; again when dusk or dawn has moved on
-		if (staff && !room.fled && !staff.dead) { // turns to whoever walks in
+		if (staff && !room.fled && !staff.dead && !(room.shopSafe && ctx.robbery.clerk(dt, staff))) { // turns to whoever walks in
 			const to = Math.atan2(p.pos.x - staff.pos.x, p.pos.z - staff.pos.z); staff.yaw += Math.atan2(Math.sin(to - staff.yaw), Math.cos(to - staff.yaw)) * Math.min(1, dt * 4); staff.pose();
 		}
 		if (b.school && ctx.alarm?.()) room.fled = true; for (const e of room.people) { if (room.fled && !e.dead) { if (e.pupil) run(e, dt); else panic(e, dt); } if (e.dead) e.deadT += dt; if ((e !== staff || room.fled || e.dead) && !e.gone) still(e); if (ctx.real()) AS.wantAvatar(e.model, true, e.seed, e.pupil ? YOUNG : e.team || null); }
 		if (room.vault) { const q = ctx.vault.interact(dt, p, F, room); if (q) return q; }
+		if (room.shopSafe) { const q = ctx.robbery.interact(dt, p, F, room); if (q) return q; }
 		if (!up && Math.hypot(p.pos.x - CX, p.pos.z + d / 2) < 1.3) { if (F) { if (!ctx.doors.askOut()) ctx.leave(); return ''; } return '<kbd>F</kbd> 밖으로 나가기'; }
 		if (lift && Math.hypot(p.pos.x - lift.x, p.pos.z - lift.z) < 1.5 && Math.abs(p.pos.x - lift.x) < Math.abs(p.pos.x - stair.x)) { if (F) ctx.openShop('lift'); return '<kbd>F</kbd> 엘리베이터 타기'; }
 		if (Math.hypot(p.pos.x - stair.x, p.pos.z - stair.z) < 1.5) {
