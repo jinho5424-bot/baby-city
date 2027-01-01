@@ -100,7 +100,7 @@ export function createCover(c) {
 		let q = C.at ? null : face(p, C.nx, C.nz, 1.05); if (q && q.nx * C.ax + q.nz * C.az < .8) q = null; // round the corner: not this wall any more
 		if (q) { C.lost = 0; C.px = p.pos.x; C.pz = p.pos.z; const e = 1 - exp(-14 * dt); C.nx += (q.nx - C.nx) * e; C.nz += (q.nz - C.nz) * e; const l = hypot(C.nx, C.nz) || 1; C.nx /= l; C.nz /= l; C.ax += (C.nx - C.ax) * dt; C.az += (C.nz - C.az) * dt; C.t = q.t; C.car = q.car; if ((C.lowT -= dt) <= 0) { C.low = q.low; C.lowT = .2; } }
 		else if (!C.at) { // a step too far: back to where the wall was. Still nothing: it is gone, or the car drove off
-			if ((C.lost += dt) > .7 || C.px === undefined) { leave(); return null; } if (!i.aim) return { vx: clamp((C.px - p.pos.x) * 10, -3, 3), vz: clamp((C.pz - p.pos.z) * 10, -3, 3) };
+			if ((C.lost += dt) > .9 || C.px === undefined) { leave(); return null; } return { vx: clamp((C.px - p.pos.x) * 10, -3, 3), vz: clamp((C.pz - p.pos.z) * 10, -3, 3) };
 		}
 		const tx = C.nz, tz = -C.nx, along = w.x * tx + w.z * tz, off = w.x * C.nx + w.z * C.nz, into = -(fx * C.nx + fz * C.nz) > .12;
 		C.want = i.aim || hotT > 0; C.into = into;
