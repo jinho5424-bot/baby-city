@@ -223,7 +223,7 @@ body.touch #storySay{bottom:auto;top:calc(118px + var(--sat));max-width:calc(46 
 .hitflash{position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 160px rgba(200,20,10,.0);transition:box-shadow .25s}
 
 canvas#game{touch-action:none}
-#names{position:fixed;inset:0;overflow:hidden;pointer-events:none;contain:strict}#names div{position:absolute;left:0;top:0;transform-origin:50% 100%;max-width:none;white-space:nowrap;padding:2px 9px;border-radius:10px;background:#0009;font:800 15px system-ui;text-shadow:0 1px 2px #000,0 0 3px #000;transition:opacity .15s}#names .off{opacity:0}
+#names{position:fixed;inset:0;overflow:hidden;pointer-events:none;contain:strict}#names div{position:absolute;left:0;top:0;transform-origin:50% 100%;max-width:none;white-space:nowrap;padding:2px 9px;border-radius:10px;background:#0009;font:800 15px system-ui;text-shadow:0 1px 2px #000,0 0 3px #000;transition:opacity .15s}#names .off{opacity:0}#names .sus{padding:0;background:none;font:800 30px/1 system-ui;text-shadow:0 0 4px #000c,0 2px 6px #000a}
 /* what people say (talk.js) */
 #names .say{z-index:2;white-space:normal;width:max-content;max-width:230px;margin-top:-9px;padding:8px 13px;border-radius:16px;background:rgba(255,255,255,.95);box-shadow:0 3px 14px #0005;font:700 14px/1.35 system-ui;text-shadow:none;text-align:center;word-break:keep-all}#names .say:after{content:'';position:absolute;left:50%;bottom:-5px;width:12px;height:12px;margin-left:-6px;border-radius:0 0 3px;background:inherit;transform:rotate(45deg)}#names .say.me{background:rgba(20,22,27,.8);font-weight:600}#names .say.off{opacity:0}#names .say.l:after{left:14%}#names .say.r:after{left:86%}body.touch #names .say{font-size:12.5px;max-width:190px;padding:6px 11px}
 #pad{position:fixed;inset:0;pointer-events:none;z-index:5;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
@@ -240,6 +240,7 @@ canvas#game{touch-action:none}
 #stick{position:absolute;left:calc(24px + var(--sal));bottom:calc(24px + var(--sab));width:140px;height:140px;border-radius:50%;pointer-events:auto;touch-action:none;background:rgba(30,32,38,.3);box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)}
 #nub{position:absolute;left:40px;top:40px;width:60px;height:60px;border-radius:50%;background:rgba(255,255,255,.88);box-shadow:0 3px 12px rgba(0,0,0,.28);pointer-events:none}
 #pad #runBtn{right:auto;left:calc(174px + var(--sal));bottom:calc(24px + var(--sab));--d:48}
+#pad :is(#lowBtn,#whisBtn){right:auto;left:calc(174px + var(--sal));--d:48}#pad #lowBtn{bottom:calc(82px + var(--sab))}#pad #whisBtn{bottom:calc(140px + var(--sab))}#pad.suited :is(#lowBtn,#whisBtn,#lowTray){display:none!important}
 #pad .right>[data-key=fire]{--x:62;--y:62;--d:76}#pad .right>[data-key=" "]{--x:140;--y:46;--d:58}#pad .right>[data-key=tab]{--x:122;--y:122}#pad #aimBtn{--x:48;--y:140}#pad .right>[data-key=r]:not(.sk){--x:100;--y:184;--d:46}#pad #detBtn{--x:40;--y:200;--d:48}
 #pad .right>[data-key=f]{right:158px;bottom:94px}#pad #actBtn{right:calc(158px + var(--sar));bottom:calc(150px + var(--sab))}#pad #giveBtn{right:calc(158px + var(--sar));bottom:calc(206px + var(--sab))}#pad.suited #giveBtn{display:none}
 #pad.driving .foot,#pad:not(.driving) .drive{display:none}
@@ -273,7 +274,7 @@ canvas#game{touch-action:none}
 #pad #tray button{position:relative;right:auto;bottom:auto;width:66px;height:72px;padding:46px 0 0;font-size:11px;font-weight:500;line-height:1.1;--fill:rgba(255,255,255,.14);--line:transparent}#pad #tray button::before{inset:0 auto auto 11px;width:44px;height:44px;background-size:50%;box-shadow:none}#pad #tray :is(.lit,#lampBtn:not([data-lamp="0"]),[data-on="1"]){--fill:var(--lit)}
 #lampBtn svg{display:none}#pad.suited #gestBtn,#pad.flying #gestBtn,#pad:not(.suited) #tray .sk,#pad.lite :is(#skAuto,#skKill,#skHunt,#skMode,#skVoice){display:none!important}
 /* held upright */
-body.pui #pad .top{left:auto;right:calc(10px + var(--sar))}body.pui #tray{max-width:296px}body.pui #pad #runBtn{left:calc(70px + var(--sal));bottom:calc(176px + var(--sab))}@media (max-width:389px){body.pui #stick{width:124px;height:124px}body.pui #nub{left:32px;top:32px}}
+body.pui #pad .top{left:auto;right:calc(10px + var(--sar))}body.pui #tray{max-width:296px}body.pui #pad #runBtn{left:calc(70px + var(--sal));bottom:calc(176px + var(--sab))}body.pui #pad #lowBtn{left:calc(128px + var(--sal));bottom:calc(176px + var(--sab))}body.pui #pad #whisBtn{left:calc(186px + var(--sal));bottom:calc(176px + var(--sab))}@media (max-width:389px){body.pui #stick{width:124px;height:124px}body.pui #nub{left:32px;top:32px}}
 body.pui #pad .right>[data-key=f]{right:20px;bottom:188px}body.pui #pad #actBtn{right:calc(20px + var(--sar));bottom:calc(244px + var(--sab))}body.pui #pad #giveBtn{right:calc(20px + var(--sar));bottom:calc(300px + var(--sab))}body.pui #pad .right>[data-key=r]:not(.sk){--x:178;--y:104}body.pui #pad #detBtn{--x:40;--y:320}
 body.pui #pad.driving .right>[data-key=f]{bottom:296px}body.pui #pad.driving #actBtn{right:calc(20px + var(--sar));bottom:calc(352px + var(--sab))}body.pui #gears{right:calc(114px + var(--sar));bottom:calc(240px + var(--sab))}body.pui #pad.driving #detBtn{--x:196;--y:209}
 body.pui #pad.suited:not(.driving) .right>[data-key=f]{right:20px;bottom:246px}body.pui #pad.suited:not(.driving) #actBtn{right:calc(20px + var(--sar));bottom:calc(302px + var(--sab))}body.pui #pad #skDown{--x:108;--y:190}body.pui #pad #skMore{--x:46;--y:206}body.pui #pad #skUlt{--x:172;--y:174}body.pui #skPanel{grid-template-columns:repeat(5,54px);right:8px;bottom:246px}
@@ -425,6 +426,7 @@ body.hudedit .hudIt{outline:2px dashed #ffffff80;outline-offset:2px}body.hudedit
 	<div class="controls glass" id="controls">
 		<div><span>이동 / 달리기 / 점프</span><span><kbd>WASD</kbd><kbd>SHIFT</kbd><kbd>SPACE</kbd></span></div>
 		<div><span>탑승·상호작용</span><span><kbd>F</kbd></span></div>
+		<div><span>웅크리기 · 휘파람</span><span><kbd>C</kbd><kbd>Y</kbd></span></div>
 		<div><span>모션 (돈 뿌리기 …)</span><span><kbd>B</kbd></span></div>
 		<div><span>무기 / 조준 / 사격 / 장전</span><span><kbd>Q/E</kbd><kbd>우클릭</kbd><kbd>좌클릭</kbd><kbd>R</kbd></span></div>
 		<div><span>1인칭 · 3인칭</span><span><kbd>V</kbd></span></div>
@@ -451,7 +453,7 @@ body.hudedit .hudIt{outline:2px dashed #ffffff80;outline-offset:2px}body.hudedit
 <div class="hitflash" id="hitflash"></div>
 <div id="topBar"><div id="adminBadge" hidden role="button">👑 관리자 [`]</div><div id="onBadge" hidden></div></div>
 <div id="pad" hidden>
-	<div id="stick" class="foot"><div id="nub"></div></div><button id="runBtn" class="foot">달리기</button>
+	<div id="stick" class="foot"><div id="nub"></div></div><button id="runBtn" class="foot">달리기</button><button data-key="c" id="lowBtn" class="foot" hidden>일어서기</button><button data-key="y" id="whisBtn" class="foot" hidden>휘파람</button>
 	<div id="flyBtns" class="drive"><button data-key=" " id="flyUp">상승</button><button data-key="c" id="flyDn">하강</button><button data-key="x" id="flyFire" hidden>미사일</button><button data-key="aim" id="flySight" hidden>조준</button><button data-key="b" id="flyCarpet" hidden>융단폭격</button><button data-key="g" id="flyFlare" hidden>플레어</button></div>
 	<div id="pedals" class="drive"><button data-key="s" class="pedal brake">브레이크</button><button data-key="n" id="nosBtn" class="pedal nos" hidden>니트로</button><button data-key="w" class="pedal gas">엑셀</button></div>
 	<div id="gears" class="drive" aria-label="기어: 누르면 전진과 후진, 꾹 누르면 모두"><button data-key="g_p">P</button><button data-key="g_r">R</button><button data-key="g_n">N</button><button data-key="g_d">D</button></div>
@@ -466,7 +468,7 @@ body.hudedit .hudIt{outline:2px dashed #ffffff80;outline-offset:2px}body.hudedit
 		<button data-key="e" data-sk="spear" id="skSpear" class="sk foot">번개<br>창</button><button data-key="b" data-sk="bubble" id="skShield" class="sk foot">방패</button><button data-key="r" data-sk="ult" id="skUlt" class="sk foot">궁극기</button><button data-key="sk_more" id="skMore" class="sk foot">스킬</button><button data-key="c" id="skDown" class="sk foot">하강</button>
 		<div id="skPanel"><button data-key="1" data-sk="rocket" id="skRocket" class="sk foot">로켓</button><button data-key="2" data-sk="swarm" id="skSwarm" class="sk foot">유도탄</button><button data-key="q" data-sk="blade" id="skBlade" class="sk foot">칼날</button><button data-key="4" data-sk="chain" id="skChain" class="sk foot">사슬</button><button data-key="3" data-sk="emp" id="skEmp" class="sk foot">전자기<br>파동</button><button data-key="5" data-sk="sky" id="skSky" class="sk foot">낙뢰</button><button data-key="6" data-sk="burst" id="skBurst" class="sk foot">폭발</button><button data-key="x" data-sk="dash" id="skDash" class="sk foot">대시</button><button data-key="y" data-sk="blink" id="skBlink" class="sk foot">순간<br>이동</button><button data-key="z" data-sk="slow" id="skSlow" class="sk foot">시간<br>감속</button><button data-key="n" data-sk="nano" id="skNano" class="sk foot">입자<br>방패</button><button data-key="h" data-sk="front" id="skFront" class="sk foot">전방<br>방패</button><button data-key="7" data-sk="drone" id="skDrone" class="sk foot">드론<br>추가</button><button data-key="9" data-sk="repair" id="skRepair" class="sk foot">수리</button></div>
 	</div>
-	<div id="tray" role="group" aria-label="더 보기"><button data-key="v">시점</button><button data-key="b" id="gestBtn" class="foot">모션</button><button data-key="tab" id="trayTab" class="drive stay">무기</button><button data-key="b" id="lampBtn" class="drive lamp stay" data-lamp="0">전조등<svg viewBox="0 0 32 24" aria-hidden="true"></svg></button><button data-key="h" id="hornBtn" class="drive stay">경적</button><button data-key="y" class="drive stay">라디오</button><button data-key="i" id="skyFlyBtn" class="drive stay" hidden>날기</button><button data-key="o" id="skyStickBtn" class="drive stay" hidden>벽 붙기</button><button data-key="g" id="trayFlare" class="drive">플레어</button>
+	<div id="tray" role="group" aria-label="더 보기"><button data-key="v">시점</button><button data-key="c" id="lowTray" class="foot">웅크리기</button><button data-key="b" id="gestBtn" class="foot">모션</button><button data-key="tab" id="trayTab" class="drive stay">무기</button><button data-key="b" id="lampBtn" class="drive lamp stay" data-lamp="0">전조등<svg viewBox="0 0 32 24" aria-hidden="true"></svg></button><button data-key="h" id="hornBtn" class="drive stay">경적</button><button data-key="y" class="drive stay">라디오</button><button data-key="i" id="skyFlyBtn" class="drive stay" hidden>날기</button><button data-key="o" id="skyStickBtn" class="drive stay" hidden>벽 붙기</button><button data-key="g" id="trayFlare" class="drive">플레어</button>
 		<button data-key="u" id="suitBtn" class="foot none" hidden>변신</button><button data-key="0" data-sk="auto" id="skAuto" class="sk foot">자동</button><button data-key="k" data-sk="kill" id="skKill" class="sk foot">킬링</button><button data-key="g" data-sk="hunt" id="skHunt" class="sk foot">드론<br>사냥</button><button data-key="8" data-sk="mode" id="skMode" class="sk foot stay">드론<br>호위</button><button data-key="sk_voice" id="skVoice" class="sk foot">비서<br>음성</button>
 		<button data-key="f" id="trayF">상호작용</button><button id="admBtn" hidden>관리자</button><button data-key="escape">메뉴</button></div>
 </div>
@@ -558,6 +560,7 @@ body.hudedit .hudIt{outline:2px dashed #ffffff80;outline-offset:2px}body.hudedit
 		<div class="ctrl-grid">
 			<span>이동 · 달리기 · 점프</span><span><kbd>WASD</kbd><kbd>SHIFT</kbd><kbd>SPACE</kbd></span>
 			<span>차 타기 / 내리기 · 상호작용</span><span><kbd>F</kbd></span>
+			<span>웅크리기 (뒤에서 F: 기절시키기) · 휘파람</span><span><kbd>C</kbd><kbd>Y</kbd></span>
 			<span>운전: 가속 · 브레이크 · 핸드브레이크 · 경적</span><span data-m="drive"><kbd>W</kbd><kbd>S</kbd><kbd>SPACE</kbd><kbd>H</kbd></span>
 			<span>전조등: 하향등 · 상향등 · 끄기</span><span data-m="drive"><kbd>B</kbd></span>
 			<span>윌리 (자전거·오토바이·킥보드, 꾹 누르기)</span><span data-m="drive"><kbd>C</kbd></span>

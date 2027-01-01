@@ -122,7 +122,7 @@ export function createStory(c) {
 	const spot = ([x, z], car) => car || !c.solidsNear(x, z, 1.6).some(s => s.h > .3 && x > s.x0 - .45 && x < s.x1 + .45 && z > s.z0 - .45 && z < s.z1 + .45) ? { x, z } : around(x, z, 1)[0];
 
 	// ---------------------------------------------------------------- enemies: pedestrians from far away take the part (as in business.js)
-	const beaten = n => n.dead || n.down || n.armHurt && !n.boss;
+	const beaten = n => n.dead || n.down || n.tied || n.armHurt && !n.boss;
 	function let_go(n, run) {
 		crew.delete(n); const was = n.coopGang === 'story'; if (!was) return; n.coopGang = null; n.spot = null; n.boss = null; n.hostile = 0;
 		if (!n.dead) { n.armed = false; n.aim = 0; if (n.gun) n.gun.visible = false; if (run) n.flee = 10; }

@@ -36,10 +36,10 @@ export function createRaid(c) {
 	}
 	// how much the soldier who sees best sees, 0 to 1
 	function seen(g) {
-		const p = c.player(), q = at(), night = c.night(), reach = (p.car ? 70 : p.run > .5 ? 52 : 38) * (1 - .35 * night); let best = 0;
+		const p = c.player(), q = at(), night = c.night(), reach = (p.car ? 70 : p.run > .5 ? 52 : 38) * (game.low ? .6 : 1) * (1 - .35 * night); let best = 0;
 		for (const n of g.mobs.values()) {
-			if (n.dead || n.fall > 0) continue; const dx = q.x - n.pos.x, dz = q.z - n.pos.z, d = Math.hypot(dx, dz); if (d > reach) continue;
-			const ear = d < (p.run > .5 || p.car ? 16 : 3.5), front = (dx * Math.sin(n.yaw) + dz * Math.cos(n.yaw)) / (d || 1); if (!ear && front < .55) continue;
+			if (n.dead || n.fall > 0 || n.captive) continue; const dx = q.x - n.pos.x, dz = q.z - n.pos.z, d = Math.hypot(dx, dz); if (d > reach) continue;
+			const ear = d < (p.run > .5 || p.car ? 16 : game.low ? 1 : 3.5), front = (dx * Math.sin(n.yaw) + dz * Math.cos(n.yaw)) / (d || 1); if (!ear && front < .55) continue;
 			const o = new V3(n.pos.x, n.pos.y + 1.55, n.pos.z), v = new V3(dx, q.y + 1.1 - o.y, dz).normalize(); if (d > 1.5 && c.raySolids(o, v, d) < d - .8) continue;
 			best = Math.max(best, ear ? 1 : 1.15 - d / reach);
 		}

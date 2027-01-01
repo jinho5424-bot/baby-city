@@ -1282,6 +1282,7 @@ export function poseHuman(h, s) {
 		u.hips.position.y = .54; u.spine.rotation.set(.1, 0, 0);
 		for (const [S, k] of [['L', 1], ['R', -1]]) { u['hip' + S].rotation.set(-.08, 0, 0); u['knee' + S].rotation.set(1.62, 0, 0); u['foot' + S].rotation.set(.5, 0, 0); u['sh' + S].rotation.set(-2.5, 0, k * .75); u['el' + S].rotation.set(-1.9, 0, 0); }
 	}
+	if (s.bind) { u.spine.rotation.set(.2, 0, 0); for (const [S, k] of [['L', 1], ['R', -1]]) { u['sh' + S].rotation.set(.62, 0, k * -.12); u['el' + S].rotation.set(-.35, 0, k * -.55); } } // hands tied behind the back
 	if (s.crouch > 0) { // behind cover: low, one foot in front
 		const q = s.crouch, L = THREE.MathUtils.lerp;
 		u.hips.position.y = L(u.hips.position.y, .56, q); u.spine.rotation.x += .3 * q;

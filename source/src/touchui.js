@@ -29,12 +29,13 @@ export const ICON = {
 	auto: o(12, 12, 9) + p('M8.7 16.2 12 7.5l3.3 8.7M9.8 13.5h4.4'), kill: p('M12 3.8 21 19.5H3z', 'M12 9.8v4.4M12 16.9v.1'), chain: p('M10.3 13.7 13.7 10.3', 'M11.7 7.5l2.2-2.2a3.9 3.9 0 0 1 5.5 5.5l-2.2 2.2M12.3 16.5l-2.2 2.2a3.9 3.9 0 0 1-5.5-5.5l2.2-2.2'),
 	blink: "<circle cx='7' cy='12' r='4' stroke-dasharray='1.2 3'/>" + o(17, 12, 4) + p('M11 5.5l3-2M11 18.5l3 2'), clock: o(12, 12, 8.8) + p('M12 7v5.2l3.5 2'), voice: p('M4 10v4M8 6.5v11M12 9v6M16 4.5v15M20 10v4'), wrench: p('M14.7 6.3a4.5 4.5 0 0 1 5.3-1.5l-2.9 2.9 1.2 1.2 2.9-2.9a4.5 4.5 0 0 1-6 5.7L8 18.9a2 2 0 0 1-2.9-2.9l7.2-7.2a4.5 4.5 0 0 1 2.4-2.5z'),
 	cash: "<rect x='3' y='6.5' width='18' height='11' rx='2.2'/>" + o(12, 12, 2.7) + p('M6.2 12v.1M17.8 12v.1'),
+	crouch: o(8.6, 6.2, 2.3) + p('M9 10.2 7.4 15h6.2l2.6 5', 'M9.2 11.4l5.3 1.6', 'M7.4 15l-3 4.6'), stand: o(12, 4.7, 2.1) + p('M12 8.6v6.2M12 14.8l-2.6 6M12 14.8l2.6 6M8.6 12.6 12 9.4l3.4 3.2'), whistle: o(7.2, 12, 3.4) + p('M13.2 8.8a5 5 0 0 1 0 6.4M16.4 6.2a9 9 0 0 1 0 11.6'),
 	ball: o(12, 12, 8.6) + p('M12 3.4v17.2M3.4 12h17.2M6 6c3.4 3.2 3.4 8.8 0 12M18 6c-3.4 3.2-3.4 8.8 0 12'), hammer: p('M5 5.5h9.5l3 3-3 3H5z', 'M9.7 11.5v9'), left: p('M15 5l-7 7 7 7'), right: p('M9 5l7 7-7 7'),
 };
 // what a button says -> its sign. By id where the sign never changes
 const WORD = { 장전: 'reload', 세기: 'swap', 사격: 'bullet', 폭탄: 'bomb', 던지기: 'ball', 내리치기: 'hammer', 펀치: 'fist', 감기: 'reload', 조준: 'aim', 가드: 'shield', 점프: 'jump', 상승: 'up', '점프·비행': 'jump', 비행: 'up', 하강: 'down', 핸드브레이크: 'hand', 사이드브레이크: 'hand', 니트로: 'flame', 부스트: 'flame', '전력 질주': 'run', 윌리: 'wheelie', 회전: 'wheelie', 미사일: 'missile', 로켓: 'missile', 융단폭격: 'rain', 핵폭탄: 'bomb', 경적: 'horn', 충격파: 'emp' };
 const SIGN = {
-	runBtn: 'run', nosBtn: 'flame', flyUp: 'up', flyDn: 'down', flySight: 'aim', flyFlare: 'flare', detBtn: 'remote', gestBtn: 'gest', admBtn: 'crown', suitBtn: 'bolt', moreBtn: 'more', trayTab: 'gun', trayFlare: 'flare', skyFlyBtn: 'wing', skyStickBtn: 'magnet', lampBtn: 'lamp',
+	lowBtn: 'stand', lowTray: 'crouch', whisBtn: 'whistle', runBtn: 'run', nosBtn: 'flame', flyUp: 'up', flyDn: 'down', flySight: 'aim', flyFlare: 'flare', detBtn: 'remote', gestBtn: 'gest', admBtn: 'crown', suitBtn: 'bolt', moreBtn: 'more', trayTab: 'gun', trayFlare: 'flare', skyFlyBtn: 'wing', skyStickBtn: 'magnet', lampBtn: 'lamp',
 	skSpear: 'spear', skRocket: 'missile', skSwarm: 'swarm', skShield: 'shield', skMore: 'stars', skDown: 'down', skKill: 'kill', skAuto: 'auto', skChain: 'chain', skUlt: 'bolt', skBlade: 'blade', skDash: 'dash', skHunt: 'aim', skEmp: 'emp', skSky: 'cloud', skBurst: 'burst', skNano: 'dots', skFront: 'front', skDrone: 'drone', skMode: 'swap', skBlink: 'blink', skSlow: 'clock', skVoice: 'voice', skRepair: 'wrench',
 	v: 'view', t: 'phone', escape: 'menu', tab: 'gun', y: 'radio', w: 'gas', s: 'brake', a: 'left', d: 'right', g_: '',
 };

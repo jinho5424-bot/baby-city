@@ -328,7 +328,8 @@ export function pose(h, s, K, owner) {
 	if (s.duck > 0) { turnBy(B.spine1, 1, 0, 0, s.duck * .5); turnBy(B.neck, 1, 0, 0, s.duck * .5); turnBy(B.spine1, 0, 0, 1, s.side * s.duck * .5); }
 	m.gun = 0; if (s.gun) hold(m, s, K, e);
 	else if (s.aim > .05 && !s.fp) { turnBy(B.spine2, 1, 0, 0, -(s.pitch || 0) * .3 * s.aim); }
-	if (s.clasp || m.cl > .01) { m.cl = lerp(m.cl || 0, s.clasp ? 1 : 0, e(9)); const y = P[B.armL * 3 + 1]; reach(B.armL, B.foreL, B.handL, -.03, y - .09, .47, 1, -.15, .25, m.cl); palm(K, false, -.9, .1, -.35, 0, 0, -1, m.cl); } // the left arm across the chest of a hostage
+	if (s.clasp > 1 || m.ck > .01) { m.ck = lerp(m.ck || 0, s.clasp > 1 ? 1 : 0, e(13)); const y = P[B.armL * 3 + 1]; turnBy(B.spine1, 1, 0, 0, .1 * m.ck); reach(B.armL, B.foreL, B.handL, -.13, y + .03, .4, .8, -.35, .9, m.ck); reach(B.armR, B.foreR, B.handR, -.17, y + .0, .33, -1, -.5, .1, m.ck); } // from behind: the left arm round the neck, the right hand on its wrist (sneak.js)
+	if (s.clasp === 1 || m.cl > .01) { m.cl = lerp(m.cl || 0, s.clasp === 1 ? 1 : 0, e(9)); const y = P[B.armL * 3 + 1]; reach(B.armL, B.foreL, B.handL, -.03, y - .09, .47, 1, -.15, .25, m.cl); palm(K, false, -.9, .1, -.35, 0, 0, -1, m.cl); } // the left arm across the chest of a hostage
 	// ---- head: looks where the eyes want to go
 	const eyeing = m.bump && !m.bump.me && m.bump.ox !== undefined && m.bump.t > .35 ? Math.atan2(m.bump.ox - px, m.bump.oz - pz) : s.look; // who was that?
 	if (eyeing !== undefined || m.lk) { const a = eyeing === undefined ? 0 : clamp(wrap(eyeing - yaw), -1.15, 1.15); m.lk = lerp(m.lk || 0, a, e(6)); if (Math.abs(m.lk) < .005) m.lk = 0; turnBy(B.neck, 0, 1, 0, m.lk * .4); turnBy(B.head, 0, 1, 0, m.lk * .5); }
@@ -410,11 +411,12 @@ function casting(m, s, e) {
 }
 // giving up: down on both knees, hands behind the head
 function kneel(m, s, K, e) {
-	m.kn = lerp(m.kn || 0, s.yield ? 1 : 0, e(4)); const w = smooth(0, 1, m.kn), a = smooth(.3, 1, m.kn), H = B.head * 3;
+	m.kn = lerp(m.kn || 0, s.yield ? 1 : 0, e(4)); m.bw = lerp(m.bw || 0, s.bind ? 1 : 0, e(7)); const b = m.bw * smooth(0, .5, m.kn); const w = smooth(0, 1, m.kn), a = smooth(.3, 1, m.kn), H = B.head * 3;
 	const legs = [[B.thighL, B.calfL, B.footL, .12], [B.thighR, B.calfR, B.footR, -.12]].map(([t, c, f, x]) => [t, c, f, x, P[f * 3], P[f * 3 + 1], P[f * 3 + 2], Math.hypot(K.off[c * 3], K.off[c * 3 + 1], K.off[c * 3 + 2]), Math.hypot(K.off[f * 3], K.off[f * 3 + 1], K.off[f * 3 + 2])]);
 	const down = (P[B.thighL * 3 + 1] - legs[0][7] - .06) * w; for (let i = 1; i < NB * 3; i += 3) P[i] -= down;
 	for (const [t, c, f, x, fx, fy, fz, , shin] of legs) reach(t, c, f, lerp(fx, x, w), lerp(fy, .1, w), lerp(fz, P[2] - shin * .97, w), 0, -.3, 1);
 	reach(B.armL, B.foreL, B.handL, P[H] + .09, P[H + 1] + .03, P[H + 2] - .1, 1, .25, .1, a); reach(B.armR, B.foreR, B.handR, P[H] - .09, P[H + 1] + .03, P[H + 2] - .1, -1, .25, .1, a);
+	if (b > .01) { turnBy(B.neck, 1, 0, 0, .34 * b); const y = P[1] + .1, z = P[2] - .19; reach(B.armL, B.foreL, B.handL, .035, y, z, 1, -.1, -.9, b); reach(B.armR, B.foreR, B.handR, -.035, y + .02, z, -1, -.1, -.9, b); } // hands tied behind the back (sneak.js)
 }
 // behind the wheel: hips at the seat, hands on the wheel at (x y z) in the body's space
 export function seat(h, s, K) {
@@ -645,7 +647,7 @@ function startFall(h, m, s, K) {
 	if (m.first) { sample('m_idle0', 0, base); fk(base, K); m.q.set(W); m.p.set(P.subarray(0, 3)); }
 	// joint places of what is on screen right now
 	W.set(m.q); P.set(m.p); for (let i = 1; i < NB; i++) { const a = PARENT[i]; rot(P, i * 3, W, a * 4, K.off[i * 3], K.off[i * 3 + 1], K.off[i * 3 + 2]); for (let k = 0; k < 3; k++) P[i * 3 + k] += P[a * 3 + k]; }
-	const push = hit || (() => { const f = (s.fallDir || 1) * 1.6, c = Math.cos(h.rotation.y), n = Math.sin(h.rotation.y); return { x: -n * f, y: 0, z: -c * f, h: 1.3, side: 0, power: 1.6 }; })();
+	const push = hit || (() => { const f = (s.fallDir || 1) * (s.out ? .35 : 1.6), c = Math.cos(h.rotation.y), n = Math.sin(h.rotation.y); return { x: -n * f, y: 0, z: -c * f, h: 1.3, side: 0, power: s.out ? .35 : 1.6 }; })();
 	const spent = s.dead && m.lastDie; // staggered first: no second blow, only the weight of the body going over
 	m.rag = RD.make(h, P, W, K, { vx: m.vx, vz: m.vz, joints: m.jt && clock - m.jt < .1 ? m.jv : null }, spent ? topple(h, m) : push, clock); m.lastDie = null;
 	m.writhe = spent ? clock + 1.5 + Math.random() * 4.5 : 0; m.bump = null; // not dead yet: some seconds of pain on the ground
@@ -657,7 +659,7 @@ function lie(h, m, s, K, owner, dt) {
 	if (!up) {
 		if (R.asleep && m.frozen) { place(h, R, owner); W.set(m.q); P.set(m.p); return true; }
 		if (s.dead && clock < m.writhe && clock > (R.squirm ||= clock + .7)) { const k = (m.writhe - clock) / 5; R.squirm = clock + .6 + (1 - k) * .9 + Math.random() * .6; RD.squirm(R, .5 + k * .4); m.pain = .5 + k * .5; }
-		if (s.down && !s.dead && clock > (R.squirm || 0)) { R.squirm = clock + .7 + Math.random() * 1.1; RD.squirm(R); } // in pain
+		if (s.down && !s.dead && !s.out && clock > (R.squirm || 0)) { R.squirm = clock + .7 + Math.random() * 1.1; RD.squirm(R); } // in pain
 		place(h, R, owner); RD.read(R, h, K, W, P); m.eye = RD.eye(R) - h.position.y; m.q.set(W); m.p.set(P.subarray(0, 3)); m.frozen = R.asleep; m.x = h.position.x; m.z = h.position.z; m.vx = m.vz = m.ax = m.az = 0; return true;
 	}
 	// back on the feet: face the way the body lies, then roll up out of exactly this pose

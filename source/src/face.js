@@ -35,6 +35,7 @@ export function face(F, u, s = {}, now = performance.now() / 1000) {
 		F.lid += (.45 - F.lid) * Math.min(1, dt * 3); F.open += (.07 - F.open) * Math.min(1, dt * 2); ease('gx', 0, 2); ease('gy', -.08, 2); ease('brow', 0, 3); ease('frown', 0, 3); ease('pain', 0, 2); ease('wide', 0, 3);
 		apply(F, F.lid, F.open); return;
 	}
+	if (s.out && !m.up) { F.lid += (1 - F.lid) * Math.min(1, dt * 4); F.open += (.03 - F.open) * Math.min(1, dt * 3); for (const q of ['gx', 'gy', 'brow', 'frown', 'pain', 'wide', 'glad']) ease(q, 0, 3); apply(F, F.lid, F.open); return; } // asleep (sneak.js)
 	const pain = m.pain || (s.fall > 0 ? .5 : 0), fear = Math.max(s.cower || 0, s.handsUp || 0, s.captive || 0, s.scared || 0), anger = Math.max(s.aim > .5 ? .7 : 0, s.guard ? .8 : 0, s.mad || 0, s.punch > 0 || s.punchL > 0 ? 1 : 0), talk = now < (u.talkT || 0) || s.phone > .75;
 	// blinking: every few seconds, sometimes twice, more often when frightened
 	F.blink -= dt; if (F.blink < -.16) F.blink = Math.random() < .15 ? .08 : rnd(1.6, 6) * (fear > .3 ? .5 : 1);

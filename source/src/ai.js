@@ -45,7 +45,7 @@ export function createAI(c) {
 	const setAct = (n, act, sec) => { const m = mind(n); m.act = act; m.actT = sec; };
 	const isGang = n => !!(n.gang || n.coopGang || n.robber);
 	function relax(n) { n.crouch = 0; n.handsUp = 0; n.cower = 0; n.phone = 0; n.aim = 0; n.talk = 0; n.yield = 0; n.mad = n.glad = n.lean = 0; }
-	function reset(n) { relax(n); n.mind = null; n.squad = null; n.hw = null; n.hpSeen = undefined; }
+	function reset(n) { relax(n); n.ko = n.tied = n.sus = 0; if (n.captive?.move) n.captive = n.held = null; n.mind = null; n.squad = null; n.hw = null; n.hpSeen = undefined; }
 
 	// ---------------------------------------------------------------- voices (sound.js plays them): never a choir
 	let talk = 0;
@@ -369,7 +369,7 @@ export function createAI(c) {
 			if (d > 1.3) { go(n, w.pos.x, w.pos.z, 2.6, dt); n.run = 1; m.actT = Math.min(m.actT, 12); m.kneel = 0; return; }
 			face(n, w.pos.x, w.pos.z, dt); m.kneel = (m.kneel || 0) + dt;
 			if (w.dead) { n.phone = 1; if (m.kneel > 7) m.actT = 0; }
-			else { n.crouch = 1; if (m.kneel > 6 && !w.held) { w.down = false; w.legHits = 1; w.hp = Math.max(w.hp, 45); w.hpSeen = w.hp; w.fall = 0; w.deadT = 0; w.model.rotation.x = 0; } } // back on their feet, limping (not when the ambulance is on its way: rescue.js)
+			else { n.crouch = 1; if (m.kneel > 6 && !w.held) { w.down = false; w.legHits = w.ko ? w.legHits : 1; w.hp = Math.max(w.hp, 45); w.hpSeen = w.hp; w.fall = 0; w.deadT = 0; w.model.rotation.x = 0; } } // back on their feet, limping (not when the ambulance is on its way: rescue.js)
 			return;
 		}
 		m.act = 'walk';

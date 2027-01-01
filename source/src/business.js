@@ -195,7 +195,7 @@ export function createBusiness(c) {
 			Object.assign(n, { coopGang: 'biz', spot, armed: true, armHurt: false, hp: 100, flee: 0, fall: 0, down: false, legHits: 0 }); n.pos.copy(spot); c.npcGun(n); return n;
 		});
 	}
-	const beaten = n => n.dead || n.down || n.armHurt;
+	const beaten = n => n.dead || n.down || n.tied || n.armHurt;
 	function endRob(ok) { // null: called off
 		const r = rob; if (!r) return; rob = null;
 		for (const n of r.men || []) { n.coopGang = null; n.spot = null; n.hostile = 0; if (!n.dead) { n.armed = false; n.aim = 0; if (n.gun) n.gun.visible = false; n.flee = 10; } }

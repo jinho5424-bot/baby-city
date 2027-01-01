@@ -52,7 +52,7 @@ export function createRescue(c) {
 	function poll() {
 		const p = P().pos;
 		for (const n of npcs) {
-			if (!(n.dead || n.down)) { n.lieT = 0; continue; }
+			if (!(n.dead || n.down) || n.ko && !n.dead) { n.lieT = 0; continue; } // only asleep (sneak.js)
 			if (n.mob || n.held || n.bed || n.bike || n.cop?.ems || n.passBy > game.time || !n.model.visible && !n.lieT) continue;
 			if ((n.lieT = (n.lieT || 0) + .5) < 3 || flat(n.pos, p) > 130) continue;
 			const b = body(n), s = report('hurt', b); if (!s || s.victims.length >= 4) continue;

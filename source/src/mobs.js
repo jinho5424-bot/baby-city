@@ -42,7 +42,7 @@ export function createMobs(c) {
 		const n = spare.get(key)?.pop() || c.newHuman(T.look(seed), key);
 		n.bodyKey = key;
 		const max = hp ?? T.hp;
-		Object.assign(n, { dead: false, deadT: 0, fall: 0, fallDir: 1, down: false, legHits: 0, armHurt: false, armed: false, hostile: 0, flee: 0, gang: null, coopGang: null, off: false, k: 0, run: 0, aim: 0, punch: 0, yaw, avSeed: seed });
+		Object.assign(n, { dead: false, deadT: 0, fall: 0, fallDir: 1, down: false, legHits: 0, armHurt: false, armed: false, hostile: 0, flee: 0, gang: null, coopGang: null, off: false, ko: 0, tied: 0, sus: 0, k: 0, run: 0, aim: 0, punch: 0, yaw, avSeed: seed });
 		n.pos.set(x, c.groundY(x, z), z);
 		n.model.scale.setScalar(T.scale || 1); n.tall = T.scale || 1;
 		if (n.gun) n.gun.visible = false;
@@ -89,7 +89,7 @@ export function createMobs(c) {
 			return;
 		}
 		if (n.fall > 0) { n.fall -= dt * (m.T.sturdy || 1.6); draw(n, dt); return; }
-		m.biteT -= dt;
+		m.biteT -= dt; if (n.captive) { n.captive.move?.(n, dt); draw(n, dt); return; } // sneak.js
 		if (mine(g)) g.kind.think(g, n, dt);
 		else if (m.net) {
 			const q = m.net, age = Math.min(.45, (now() - q.t) / 1000), tx = q.x + q.vx * age, tz = q.z + q.vz * age;

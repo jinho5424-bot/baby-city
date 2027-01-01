@@ -30,7 +30,7 @@ const far = (a, b) => { if (!a !== !b) return true; if (!a || a === b) return fa
 export function differs(a, b) { return (a.body !== b.body ? 4 : 0) + (a.suit !== b.suit ? 4 : 0) + (far(a.top, b.top) ? 2 : 0) + (a.face !== b.face ? 2 : 0) + (far(a.bottom, b.bottom) ? 1 : 0) + (far(a.hair, b.hair) || a.long !== b.long ? 1 : 0) + (a.hat !== b.hat ? 1 : 0); }
 
 // c: { game, npcs, cars, scene, mobile, player(), ride(): the vehicle one sits in or null, ai(), night(), look(): what the player wears, paint(car), poles(): [{ x, y, z, ry }], fallen(x, z),
-//      suit(): the flying suit is on, armed(): a gun is raised, off(): no police at all now, star(report): the call got through, toast, spark, tone }
+//      low(): how far one is seen while crouching, 1 standing, suit(): the flying suit is on, armed(): a gun is raised, off(): no police at all now, star(report): the call got through, toast, spark, tone }
 export function createEyes(c) {
 	const { game, npcs, cars, scene } = c, _a = new V3(), _b = new V3();
 	let reports = [], noise = { t: -9, x: 0, z: 0, r: 0 }, lastEye = -99, susp = 0, told = -99, quietT = -99, copT = 0, copNear = 0, hinted = 0, was = false;
@@ -45,7 +45,7 @@ export function createEyes(c) {
 	// ---------------------------------------------------------------- 1. who saw it
 	// at: where it happened, if that is not where the player is. Returns { cops, me: [...], spot: [...] }
 	function look(at) {
-		const p = me().clone(), loud = game.time - noise.t < 1.1, up = air(), R = up ? SEE.air : (c.night() > .55 ? SEE.night : SEE.day) + (loud ? SEE.loud : 0), sees = c.ai().sees, out = { cops: false, me: [], spot: [] };
+		const p = me().clone(), loud = game.time - noise.t < 1.1, up = air(), R = up ? SEE.air : (c.night() > .55 ? SEE.night : SEE.day) * (loud ? 1 : c.low?.() || 1) + (loud ? SEE.loud : 0), sees = c.ai().sees, out = { cops: false, me: [], spot: [] };
 		const s = at && Math.hypot(at.x - p.x, at.z - p.z) > 6 ? _b.set(at.x, at.y + .8, at.z).clone() : null, list = [];
 		for (const n of npcs) {
 			const dx = p.x - n.pos.x, dz = p.z - n.pos.z, d = Math.hypot(dx, dz), e = s ? Math.hypot(s.x - n.pos.x, s.z - n.pos.z) : 1e9;

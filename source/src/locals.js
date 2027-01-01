@@ -63,7 +63,7 @@ export function createLocals(c, mobs) {
 					if ((m.chk = (m.chk || 0) - dt) < 0) { m.chk = .7; m.clear = c.raySolids(new V3(n.pos.x, n.pos.y + 1.4, n.pos.z), new V3((h.pos.x - n.pos.x) / d, 0, (h.pos.z - n.pos.z) / d), d) >= d - 1; } return;
 				}
 			}
-			m.st = 0;
+			m.st = 0; if (m.lure?.(n, dt)) return; // somebody whistled (sneak.js)
 			if (m.type === 1) { const A = world.army, x = A.gate[0] - .8, z = A.gate[1] + (m.id - 30) * 5.6; if (Math.hypot(x - n.pos.x, z - n.pos.z) > .3) mobs.walk(n, x, z, 1.5, dt); else { n.k = 0; turn(n, -Math.PI / 2, dt); } return; }
 			if (m.type === 2) { const A = world.army, z = A.z0 + 24 + (Math.sin(g.meta.t * .012 + m.id * 2.1) * .5 + .5) * (A.z1 - A.z0 - 48); mobs.walk(n, A.x0 + 122 + (m.id - 41) * .9, z, 1.4, dt); if (Math.abs(z - n.pos.z) < .3) n.k = .6; return; }
 			if (m.type === 3) {
