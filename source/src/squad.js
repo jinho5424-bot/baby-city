@@ -96,7 +96,7 @@ export function createSquad(A) {
 		// eyes
 		if ((f.losT -= dt) <= 0) {
 			f.losT = .22 + rand() * .12;
-			f.sees = d < (game.low ? 30 : 55) && !(n.cop && game.masked) && !game.hiding && !game.inside && A.sees(n.pos.x, n.pos.y + 1.5, n.pos.z, t.x, t.y + 1.2, t.z);
+			f.sees = d < (game.low ? 30 : 55) && !(n.cop && game.masked) && !game.hiding && !game.inside && A.sees(n.pos.x, n.pos.y + 1.5, n.pos.z, t.x, t.y + (c.low?.() ? .55 : 1.2), t.z);
 			if (f.sees) { b.x = t.x; b.z = t.z; b.t = game.time; }
 		}
 		if (c.peace?.()) { // at a school nobody shoots: officers run up and catch him

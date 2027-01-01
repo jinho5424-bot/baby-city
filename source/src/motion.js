@@ -296,6 +296,10 @@ export function pose(h, s, K, owner) {
 
 	if (dying?.clip && dying.t > dying.on) mix(base, sample(dying.clip, dying.from + dying.t - dying.on, tmp), smooth(0, .22, dying.t - dying.on));
 	fk(base, K); if (m.sw > .01) { const up = m.sw * m.swv * .44; for (let i = 1; i < NB * 3; i += 3) P[i] += up; } // stretched out, the back is at the surface
+	if (s.low > 0 || m.lw > .01) { // pressed down behind something low (cover.js): hips and head well under the edge, feet where they were
+		m.lw = lerp(m.lw || 0, s.low || 0, e(12)); const w = m.lw, L = B.footL * 3, R = B.footR * 3, l = [P[L], P[L + 1], P[L + 2]], r = [P[R], P[R + 1], P[R + 2]]; for (let i = 1; i < NB * 3; i += 3) P[i] -= .24 * w;
+		reach(B.thighL, B.calfL, B.footL, l[0], l[1], l[2], .25, .5, 1, w); reach(B.thighR, B.calfR, B.footR, r[0], r[1], r[2], -.25, .5, 1, w);
+	}
 	// ---- the body leans into speeding up, braking and corners
 	const run = smooth(2, 6, speed), af = m.ax * sy + m.az * cy, al = m.ax * cy - m.az * sy;
 	const leanF = clamp(af * .016, -.16, .2) * (1 - m.air) + (s.lean || 0) * .6, leanS = clamp(-al * .008 - m.yv * speed * .012, -.2, .2) * (1 - m.air);

@@ -368,7 +368,7 @@ export function createOnline(ctx) {
 				r.yaw = lerpA(r.yaw, myaw, 1 - Math.exp(-14 * dt));
 				r.walkT += dt * Math.min(moved, 9) * 2.9;
 				r.k += ((m.k ?? 0) - r.k) * Math.min(1, dt * 10); r.run += ((m.r ?? 0) - r.run) * Math.min(1, dt * 6); r.aim += ((m.a ?? 0) - r.aim) * Math.min(1, dt * 14);
-				const h = r.model, sp = ctx.suitPose?.(r, m), gp = ctx.gunpoint?.(r, m, dt); h.visible = !r.hid && cam.distanceTo(r.pos) < 260; if (!h.userData.rig) showHuman(h, cam.distanceTo(r.pos) < 25 ? 'near' : 'far');
+				const h = r.model, sp = ctx.suitPose?.(r, m), gp = ctx.gunpoint?.(r, m, dt), cp = ctx.coverPose?.(r, m, dt); h.visible = !r.hid && cam.distanceTo(r.pos) < 260; if (!h.userData.rig) showHuman(h, cam.distanceTo(r.pos) < 25 ? 'near' : 'far');
 				const near = h.visible && cam.distanceTo(r.pos) < (ctx.avDist?.() || 0); if (near) { AS.wantAvatarIdx(h, m.bd ?? hash(m.n || '') % AS.CITIZENS.length, true); if (h.userData.rig) CU.put(h, r.lk, m.ad, now / 1000, AS); if (h.userData.rig) AS.avatarShadow(h, cam.distanceTo(r.pos) < 30); } else if (h.userData.rig) AS.releaseAvatar(h);
 				h.position.copy(r.pos); h.rotation.set(0, r.yaw, 0); const dv = m.sw && +m.dv ? Math.max(-1.3, Math.min(1.3, +m.dv)) : 0; r.dv = dv ? (r.dv || 0) + (dv - (r.dv || 0)) * (1 - Math.exp(-6 * dt)) : 0; bodyTip(h, r.dv);
 				const gest = ctx.gest?.(r, m), fm = m.fm || r.bend ? ctx.farmPose?.(r, m) : null, gy = ctx.gymPose?.(r, m), wt = !m.fm && m.w && m.w !== 'fist' && !m.sw && !gest ? m.w : null;
@@ -377,8 +377,8 @@ export function createOnline(ctx) {
 				const rl = wt && cam.distanceTo(r.pos) < 60 ? ctx.handle?.(r, r.guns[wt], wt, !!m.rl, dt) : null; if (r.flash) { r.flash = false; MO.shot(r); }
 				const melee = m.wb === 'melee'; if ((m.pn || 0) > (r.pn || 0) + .3) r.punch = 1; r.pn = m.pn || 0; r.punch = Math.max(0, (r.punch || 0) - dt * 2.5);
 				r.fall = m.fl ? Math.max(.01, r.fall > 0 ? r.fall - dt : m.fl) : 0; const lying = m.d || m.fl;
-				if (!(cam.distanceTo(r.pos) < 60 && AS.motion(h, { k: r.k, run: r.run, aim: r.aim, pitch: m.pc, punch: r.punch, melee, blade: melee && m.w !== 'bat' && m.w !== 'pipe', gun: wt && !melee && m.wb !== 'throw' ? m.wb : null, reload: m.rl, rl, fore: foreEnd(wt), air: !m.g, dead: !!m.d, quick: true, fall: r.fall, swim: m.sw, gest, near: cam.distanceTo(r.pos) < 10, ...sp, ...fm, ...gy, ...gp }))) MD.poseHuman(h, { t: r.walkT, k: r.k, run: r.run, aim: r.aim, pitch: m.pc, twoHand: !!wt && !MD.oneHanded(m.wb), air: !m.g, ...fm, ...gp }), lying && (h.rotation.x = -Math.PI / 2, h.position.y += .15);
-				ctx.gymDone?.(r); if (!!m.ch !== !!r.chute) { if (m.ch) ctx.scene.add(r.chute = ctx.makeChute()); else { ctx.scene.remove(r.chute); r.chute = null; } } if (r.chute) { r.chute.position.copy(r.pos); r.chute.rotation.y = r.yaw; h.visible = cam.distanceTo(r.pos) < 600; }
+				if (!(cam.distanceTo(r.pos) < 60 && AS.motion(h, { k: r.k, run: r.run, aim: r.aim, pitch: m.pc, punch: r.punch, melee, blade: melee && m.w !== 'bat' && m.w !== 'pipe', gun: wt && !melee && m.wb !== 'throw' ? m.wb : null, reload: m.rl, rl, fore: foreEnd(wt), air: !m.g, dead: !!m.d, quick: true, fall: r.fall, swim: m.sw, gest, near: cam.distanceTo(r.pos) < 10, ...cp, ...sp, ...fm, ...gy, ...gp }))) MD.poseHuman(h, { t: r.walkT, k: r.k, run: r.run, aim: r.aim, pitch: m.pc, twoHand: !!wt && !MD.oneHanded(m.wb), air: !m.g, ...cp, ...fm, ...gp }), lying && (h.rotation.x = -Math.PI / 2, h.position.y += .15);
+				if (!lying) ctx.coverRoll?.(r); ctx.gymDone?.(r); if (!!m.ch !== !!r.chute) { if (m.ch) ctx.scene.add(r.chute = ctx.makeChute()); else { ctx.scene.remove(r.chute); r.chute = null; } } if (r.chute) { r.chute.position.copy(r.pos); r.chute.rotation.y = r.yaw; h.visible = cam.distanceTo(r.pos) < 600; }
 				showVest(h, cam.distanceTo(r.pos) < 60 && !sp ? m.av : 0);
 				r.tagY = m.d ? .8 : 2;
 			}

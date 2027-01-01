@@ -30,12 +30,13 @@ export const ICON = {
 	blink: "<circle cx='7' cy='12' r='4' stroke-dasharray='1.2 3'/>" + o(17, 12, 4) + p('M11 5.5l3-2M11 18.5l3 2'), clock: o(12, 12, 8.8) + p('M12 7v5.2l3.5 2'), voice: p('M4 10v4M8 6.5v11M12 9v6M16 4.5v15M20 10v4'), wrench: p('M14.7 6.3a4.5 4.5 0 0 1 5.3-1.5l-2.9 2.9 1.2 1.2 2.9-2.9a4.5 4.5 0 0 1-6 5.7L8 18.9a2 2 0 0 1-2.9-2.9l7.2-7.2a4.5 4.5 0 0 1 2.4-2.5z'),
 	cash: "<rect x='3' y='6.5' width='18' height='11' rx='2.2'/>" + o(12, 12, 2.7) + p('M6.2 12v.1M17.8 12v.1'),
 	crouch: o(8.6, 6.2, 2.3) + p('M9 10.2 7.4 15h6.2l2.6 5', 'M9.2 11.4l5.3 1.6', 'M7.4 15l-3 4.6'), stand: o(12, 4.7, 2.1) + p('M12 8.6v6.2M12 14.8l-2.6 6M12 14.8l2.6 6M8.6 12.6 12 9.4l3.4 3.2'), whistle: o(7.2, 12, 3.4) + p('M13.2 8.8a5 5 0 0 1 0 6.4M16.4 6.2a9 9 0 0 1 0 11.6'),
+	cover: p('M4 4.5v15M8 4.5v15M4 9.5h4M4 14.5h4') + o(14.5, 7.2, 2.3) + p('M12 12.2c2.8-1.6 5.6-.2 5.9 2.6l.4 4.7M12 12.2v4.2l2.6 3.1'), roll: p('M18.9 10.2A7.2 7.2 0 1 0 19 14', 'M19.6 5.6l-.5 4.8-4.7-.9', 'M5 21h14'), focus: p('M2.8 12S6.3 5.8 12 5.8 21.2 12 21.2 12 17.7 18.2 12 18.2 2.8 12 2.8 12z') + o(12, 12, 2.9) + o(12, 12, .9, 1),
 	ball: o(12, 12, 8.6) + p('M12 3.4v17.2M3.4 12h17.2M6 6c3.4 3.2 3.4 8.8 0 12M18 6c-3.4 3.2-3.4 8.8 0 12'), hammer: p('M5 5.5h9.5l3 3-3 3H5z', 'M9.7 11.5v9'), left: p('M15 5l-7 7 7 7'), right: p('M9 5l7 7-7 7'),
 };
 // what a button says -> its sign. By id where the sign never changes
-const WORD = { 장전: 'reload', 세기: 'swap', 사격: 'bullet', 폭탄: 'bomb', 던지기: 'ball', 내리치기: 'hammer', 펀치: 'fist', 감기: 'reload', 조준: 'aim', 가드: 'shield', 점프: 'jump', 상승: 'up', '점프·비행': 'jump', 비행: 'up', 하강: 'down', 핸드브레이크: 'hand', 사이드브레이크: 'hand', 니트로: 'flame', 부스트: 'flame', '전력 질주': 'run', 윌리: 'wheelie', 회전: 'wheelie', 미사일: 'missile', 로켓: 'missile', 융단폭격: 'rain', 핵폭탄: 'bomb', 경적: 'horn', 충격파: 'emp' };
+const WORD = { 장전: 'reload', 세기: 'swap', 사격: 'bullet', 폭탄: 'bomb', 던지기: 'ball', 내리치기: 'hammer', 펀치: 'fist', 감기: 'reload', 조준: 'aim', 가드: 'shield', 점프: 'jump', 구르기: 'roll', 상승: 'up', '점프·비행': 'jump', 비행: 'up', 하강: 'down', 핸드브레이크: 'hand', 사이드브레이크: 'hand', 니트로: 'flame', 부스트: 'flame', '전력 질주': 'run', 윌리: 'wheelie', 회전: 'wheelie', 미사일: 'missile', 로켓: 'missile', 융단폭격: 'rain', 핵폭탄: 'bomb', 경적: 'horn', 충격파: 'emp' };
 const SIGN = {
-	lowBtn: 'stand', lowTray: 'crouch', whisBtn: 'whistle', runBtn: 'run', nosBtn: 'flame', flyUp: 'up', flyDn: 'down', flySight: 'aim', flyFlare: 'flare', detBtn: 'remote', gestBtn: 'gest', admBtn: 'crown', suitBtn: 'bolt', moreBtn: 'more', trayTab: 'gun', trayFlare: 'flare', skyFlyBtn: 'wing', skyStickBtn: 'magnet', lampBtn: 'lamp',
+	lowBtn: 'stand', lowTray: 'crouch', whisBtn: 'whistle', runBtn: 'run', nosBtn: 'flame', flyUp: 'up', flyDn: 'down', flySight: 'aim', flyFlare: 'flare', detBtn: 'remote', coverBtn: 'cover', focusBtn: 'focus', gestBtn: 'gest', admBtn: 'crown', suitBtn: 'bolt', moreBtn: 'more', trayTab: 'gun', trayFlare: 'flare', skyFlyBtn: 'wing', skyStickBtn: 'magnet', lampBtn: 'lamp',
 	skSpear: 'spear', skRocket: 'missile', skSwarm: 'swarm', skShield: 'shield', skMore: 'stars', skDown: 'down', skKill: 'kill', skAuto: 'auto', skChain: 'chain', skUlt: 'bolt', skBlade: 'blade', skDash: 'dash', skHunt: 'aim', skEmp: 'emp', skSky: 'cloud', skBurst: 'burst', skNano: 'dots', skFront: 'front', skDrone: 'drone', skMode: 'swap', skBlink: 'blink', skSlow: 'clock', skVoice: 'voice', skRepair: 'wrench',
 	v: 'view', t: 'phone', escape: 'menu', tab: 'gun', y: 'radio', w: 'gas', s: 'brake', a: 'left', d: 'right', g_: '',
 };
@@ -45,7 +46,7 @@ const made = {}; const pic = n => made[n] ||= [svg(ICON[n], '#fff'), svg(ICON[n]
 export function createTouchUI(c) {
 	const { $ } = c, pad = $('pad'), tray = $('tray'), more = $('moreBtn'), gears = $('gears'), F = pad.querySelector('[data-key="f"]'), act = $('actBtn'), T = { f: $('trayF'), tab: $('trayTab') };
 	const btn = k => pad.querySelector(`[data-key="${k}"]`), words = [F, act, $('giveBtn')], key = b => b.id || b.dataset.key;
-	const B = { fire: $('fireBtn'), aim: $('aimBtn'), space: pad.querySelector('.right>[data-key=" "]'), tab: btn('tab'), r: btn('r') === act ? pad.querySelector('.right [data-key="r"]') : btn('r'), flare: $('flyFlare'), ult: $('skUlt'), gas: btn('w'), brk: btn('s'), radio: tray.querySelector('[data-key="y"]'), horn: $('hornBtn'), run: $('runBtn') };
+	const B = { fire: $('fireBtn'), aim: $('aimBtn'), space: pad.querySelector('.right>[data-key=" "]'), tab: btn('tab'), r: btn('r') === act ? pad.querySelector('.right [data-key="r"]') : btn('r'), flare: $('flyFlare'), ult: $('skUlt'), gas: btn('w'), brk: btn('s'), radio: tray.querySelector('[data-key="y"]'), horn: $('hornBtn'), run: $('runBtn'), cover: $('coverBtn'), focus: $('focusBtn') };
 	// ---------------------------------------------------------------- signs
 	let melee = true, suited = false, cash = false, was = null;
 	function sign(b) {
@@ -91,6 +92,7 @@ export function createTouchUI(c) {
 		off(B.fire, s.gym || (s.swim ? !s.deep : wheels ? !s.gun : !!s.ride && !s.armed)); off(B.aim, !(s.suited || s.gun || s.fight || B.aim.textContent !== '조준'));
 		off(B.tab, s.gym || wheels || !!s.ride || s.suited || s.fight || s.swim || s.owned < 2); off(T.tab, !wheels || s.owned < 2);
 		off(B.r, !(s.cash && !s.swim || s.gun && s.cap && s.mag < s.cap && s.res > 0 && !s.reloading) || !act.hidden); off(B.space, !!s.ride || s.gym);
+		const quiet = wheels || !!s.ride || s.suited || s.fight || s.swim || s.gym; off(B.cover, quiet || !s.cover); off(B.focus, quiet || !s.focus); B.cover.classList.toggle('lit', !!s.covered); B.focus.classList.toggle('lit', !!s.focusing);
 		off(B.flare, !s.threat); off(T.flare ||= $('trayFlare'), s.threat || B.flare.hidden); off(B.ult, !s.ult); off(B.gas, s.ride === 'heli'); off(B.brk, s.ride === 'heli'); off(B.radio, !wheels); off(B.horn, !wheels);
 		if (open && (pad.hidden || s.key !== show.key)) show(false); show.key = s.key; if (gearsOpen && !wheels) shift(false);
 	}

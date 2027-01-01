@@ -24,7 +24,7 @@ const MAPS = {
 // the keyboard's name in a prompt -> the button that does the same
 const LABEL = { F: 'Y', R: 'X', SPACE: 'A', V: 'R3', M: 'RIGHT', T: 'UP', ESC: 'MENU', 좌클릭: 'R2', 우클릭: 'L2', 클릭: 'R2', WASD: 'LS', SHIFT: 'L3', Q: 'L1', E: 'R1', X: 'B', G: 'DOWN', Z: 'LEFT' };
 const HELP = [
-	['걸을 때', [['LS', '이동'], ['L3', '달리기'], ['RS', '둘러보기'], ['A', '점프 · 오르기'], ['Y', '타기 · 들어가기 · 말 걸기'], ['X', '장전 · 다른 행동'], ['L2', '조준'], ['R2', '쏘기 · 때리기'], ['L1', '이전 무기 · 꾹 누르면 원에서 고르기'], ['R1', '다음 무기 · 꾹 누르면 원에서 고르기'], ['B', '웅크리기 · 그만하기'], ['R3', '1인칭 · 3인칭'], ['DOWN', '리모컨 폭탄 터뜨리기 · 웅크렸을 때 휘파람'], ['LEFT', '슬로우 모션']]],
+	['걸을 때', [['LS', '이동'], ['L3', '달리기'], ['RS', '둘러보기'], ['A', '점프 · 오르기 · 조준 중에는 구르기'], ['Y', '타기 · 들어가기 · 말 걸기'], ['X', '장전 · 다른 행동'], ['L2', '조준'], ['R2', '쏘기 · 때리기'], ['L1', '이전 무기 · 꾹 누르면 원에서 고르기'], ['R1', '다음 무기 · 꾹 누르면 원에서 고르기'], ['B', '웅크리기 · 싸울 때 벽 옆에서는 숨기 · 그만하기'], ['R3', '1인칭 · 3인칭'], ['DOWN', '리모컨 폭탄 터뜨리기 · 웅크렸을 때 휘파람'], ['LEFT', '슬로우 모션 · 조준 중에는 집중 (L3도 돼요)']]],
 	['운전할 때', [['LS', '핸들'], ['R2', '가속'], ['L2', '브레이크 · 멈춘 뒤 후진'], ['A', '핸드브레이크'], ['L1', '니트로 · 전력 질주'], ['R1', '창밖으로 쏘기'], ['B', '무기 바꾸기 (꾹 누르면 원에서 고르기) · 오토바이는 윌리'], ['Y', '내리기'], ['X', '주유 · 정비소'], ['L3', '경적'], ['LEFT', '전조등'], ['DOWN', '라디오']]],
 	['삼족오 (하늘을 나는 차)', [['DOWN', '날기 켜기 · 끄기'], ['SHARE', '벽 붙기 켜기 · 끄기'], ['A', '점프 (날기를 켜면 상승) · 벽 박차기'], ['B', '하강 · 핸드브레이크'], ['X', '공중제비 (스틱 방향으로 돌기)'], ['L1', '추진']]],
 	['비행기 · 헬기 · 배', [['LS', '방향'], ['RS', '정밀 조준'], ['R2', '가속'], ['L2', '감속 · 착륙'], ['A', '상승'], ['B', '하강'], ['X', '부스트'], ['R1', '기관총 · 폭탄'], ['L1', '미사일 · 로켓'], ['DOWN', '플레어'], ['LEFT', '융단폭격'], ['L3', '폭격 조준경'], ['Y', '내리기']]],
@@ -53,7 +53,7 @@ export function createGamepad(c) { // c: { S, $, game, toast, save, keys, presse
 	function press(b, k) {
 		if (!k) return;
 		if (k === '!left') { mouse.left = mouse.clicked = true; held.set(b, k); } else if (k === '!right') { mouse.right = true; held.set(b, k); }
-		else if (k === '!run') run = !run; else if (k === '!sight') { if (game.ride?.D.weapon === 'bomb') mouse.right = !mouse.right; } else if (k === '!menu') c.escape(); else if (k === '!slower') c.photoSpeed(-1); else if (k === '!faster') c.photoSpeed(1);
+		else if (k === '!run') { if (mode === 'foot' && c.focus?.()) pressed.add('z'); else run = !run; } else if (k === '!sight') { if (game.ride?.D.weapon === 'bomb') mouse.right = !mouse.right; } else if (k === '!menu') c.escape(); else if (k === '!slower') c.photoSpeed(-1); else if (k === '!faster') c.photoSpeed(1);
 		else { if (!keys.has(k)) pressed.add(k); keys.add(k); held.set(b, k); }
 	}
 	function release(b) { const k = held.get(b); if (!k) return; held.delete(b); if (k === '!left') mouse.left = false; else if (k === '!right') mouse.right = false; else if (![...held.values()].includes(k)) keys.delete(k); }

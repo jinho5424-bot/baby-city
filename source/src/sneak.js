@@ -123,8 +123,8 @@ export function createSneak(c) {
 		const p = P(); if (!p) return; const can = c.body(); if (!can) { if (K) { const n = K.n; K = null; p.clasp = 0; if (n.captive === KO) { n.captive = n.held = n.hands = null; n.lean = n.crouch = 0; if (alive(n)) { n.flee = 8; } } back(); } if (B) { B = null; back(); } low = false; }
 		const run = keys.has('shift'), ran = run && !shift; shift = run;
 		if (can && c.free() && !K && !B) {
-			if (pressed.has('c') || c.mouse.pad && pressed.has('x') && !c.busy()) { pressed.delete('c'); pressed.delete('x'); low = !low; if (low && !((S.lowHint = (S.lowHint || 0) + 1) > 3)) c.toast(c.touch() && !c.mouse.pad ? '🤫 뒤에서 다가가면 기절시킬 수 있어요 · 휘파람으로 꾀어 보세요' : c.mouse.pad ? '🤫 뒤에서 다가가면 기절시킬 수 있어요 · ▼ 휘파람' : `🤫 뒤에서 다가가면 기절시킬 수 있어요 · ${c.keyName('y')} 휘파람`); }
-			else if (low && (ran || pressed.has(' '))) { stand(); pressed.delete(' '); }
+			if (pressed.has('c') || c.mouse.pad && pressed.has('x') && !c.busy() && !c.wall()) { pressed.delete('c'); pressed.delete('x'); low = !low; if (low && !((S.lowHint = (S.lowHint || 0) + 1) > 3)) c.toast(c.touch() && !c.mouse.pad ? '🤫 뒤에서 다가가면 기절시킬 수 있어요 · 휘파람으로 꾀어 보세요' : c.mouse.pad ? '🤫 뒤에서 다가가면 기절시킬 수 있어요 · ▼ 휘파람' : `🤫 뒤에서 다가가면 기절시킬 수 있어요 · ${c.keyName('y')} 휘파람`); }
+			else if (low && (ran || pressed.has(' ') && !c.rolls())) { stand(); pressed.delete(' '); }
 			if (pressed.has('y') || c.mouse.pad && low && !c.bombs() && pressed.has('g')) { pressed.delete('y'); whistle(); }
 			if (pressed.has('r') && c.armed() && !c.busy()) { const n = bindable(); if (n && kneels(n)) { pressed.delete('r'); bind(n); } } // F takes him hostage (stickup.js)
 		}

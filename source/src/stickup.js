@@ -108,6 +108,7 @@ export function createStickup(c) {
 	}
 
 	// ---------------------------------------------------------------- every frame, before the player moves
+	let heldT = 0; const padHeld = dt => { heldT = c.mouse.pad && c.keys.has('x') ? heldT + dt : 0; return heldT > .7; }; // on a pad the button that takes cover, held down
 	function input(dt) {
 		for (const [id, q] of others) if (Math.abs(game.time - q.t) > .8) { c.undress(q.n); others.delete(id); }
 		const p = P(); if (!p) return;
@@ -126,7 +127,7 @@ export function createStickup(c) {
 			}
 		} else if (!Y) {
 			if (pressed.has('f')) { const n = victim(); if (n) { pressed.delete('f'); take(n); } }
-			else if (canGive() && (pressed.has('h') || c.mouse.pad && pressed.has('x') && copNear(45))) { pressed.delete('h'); pressed.delete('x'); give(); }
+			else if (canGive() && (pressed.has('h') || padHeld(dt) && copNear(45))) { pressed.delete('h'); pressed.delete('x'); give(); }
 		}
 		if (truceT > 0 && (game.time > truceT || !game.wanted || shotLately())) { if (game.wanted) c.toast(game.time > truceT ? '약속한 시간이 끝났어요 · 경찰이 다시 쫓아와요' : '총을 쏴서 약속이 깨졌어요'); truceT = -1; }
 		game.letGo = truceT > 0; game.truce = !!(Y ? Y.trust : H ? !shotLately() : game.letGo); // the police hold their fire
@@ -139,7 +140,7 @@ export function createStickup(c) {
 		if (H) return H.grip > 0 ? '<kbd>SPACE</kbd> 꽉 잡기 · 인질이 뿌리치려고 해요!' : `<kbd>F</kbd> 놓아주기 · ${H.offer ? `경찰이 ${TRUCE}초 물러나기로 했어요` : '인질을 잡고 있어요'}`;
 		return victim() ? '<kbd>F</kbd> 인질로 잡기' : '';
 	}
-	const hint = () => canGive() && !H && copNear(45) ? `<kbd>${c.mouse.pad ? 'X' : 'H'}</kbd> 항복하기` : '';
+	const hint = () => canGive() && !H && copNear(45) ? `<kbd>${c.mouse.pad ? 'X' : 'H'}</kbd> ${c.mouse.pad ? '꾹 눌러 ' : ''}항복하기` : '';
 
 	// ---------------------------------------------------------------- others online: yl 1 on the knees, hg the hostage's looks
 	const net = () => ({ yl: Y ? 1 : undefined, hg: H ? (H.n.avSeed || 0) % 9973 : undefined });
