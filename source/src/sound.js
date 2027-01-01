@@ -311,10 +311,10 @@ export function createSound(c) {
 		if (cash != null && S.cash < cash && still && ctx.currentTime > cashT) { cashT = ctx.currentTime + .6; foley('cash', .7); } cash = S.cash;
 		if (still) { for (const id in loops) if (!AMB.test(id)) quiet(id); return; }
 		// own car
-		if (pc !== wasCar) { if (pc?.V.light || wasCar?.V.light) ; else if (pc && !pc.V.bike) { door(true); if (kindOf(pc) !== 'electric') play('car', 'start', { vol: .5, delay: .25 }); } else if (wasCar && !dead) door(true); wasCar = pc; gear = 0; rpm = 900; }
+		if (pc !== wasCar) { if (pc?.V.light || wasCar?.V.light) ; else if (pc && !pc.V.bike) { door(true); if (kindOf(pc) !== 'electric' && !pc.warm && !pc.engOff) play('car', 'start', { vol: .5, delay: .25 }); pc.warm = false; } else if (wasCar && !dead) door(true); wasCar = pc; gear = 0; rpm = 900; }
 		if (pc?.V.light && !inside) { quiet('eng'); quiet('skid'); small('own', pc, .9, 0, 20000); }
 		else quiet('own');
-		if (pc && !pc.V.light && !inside && !pc.wrecked && !(pc.fuel <= 0)) {
+		if (pc && !pc.V.light && !inside && !pc.wrecked && !(pc.fuel <= 0) && !pc.engOff) {
 			let m = motor(pc); const r = engineRpm(pc, dt) * (m.rev || 1), th = clamp(Math.abs(pc.throttle || 0), 0, 1), first = S.view === 'first';
 			// a motorcycle idles on its own recording
 			m = slow(m, r, 'eng');
@@ -327,7 +327,7 @@ export function createSound(c) {
 		if ((nearT -= dt) <= 0) {
 			nearT = .4; const N = c.isMobile ? 2 : 3, e = c.camera.matrixWorld.elements;
 			const dd = q => (q.pos.x - e[12]) ** 2 + (q.pos.z - e[14]) ** 2;
-			const got = inside ? [] : [...c.cars.filter(q => q !== pc && q.driver && !q.V.light && !q.wrecked), ...others().filter(q => !q.V.light)].filter(q => dd(q) < 2500).sort((a, b) => dd(a) - dd(b)).slice(0, N);
+			const got = inside ? [] : [...c.cars.filter(q => q !== pc && (q.driver || q.idling) && !q.V.light && !q.wrecked), ...others().filter(q => !q.V.light)].filter(q => dd(q) < 2500).sort((a, b) => dd(a) - dd(b)).slice(0, N);
 			near = Array.from({ length: N }, (_, i) => near[i] && got.includes(near[i]) ? near[i] : null);
 			for (const q of got) if (!near.includes(q)) near[near.indexOf(null)] = q;
 			rider = inside ? null : [...c.cars.filter(q => q !== pc && q.driver), ...others()].filter(q => q.V.light && dd(q) < 900).sort((a, b) => dd(a) - dd(b))[0] || null;
@@ -362,9 +362,10 @@ export function createSound(c) {
 		if (own?.D.kind === 'plane' && !prop) loop('jet', 'air', 'jet', .16 + thr * .26 + boost * .15, .7 + thr * .4 + boost * .2, 0, 2500 + thr * 8000 + boost * 4000); else quiet('jet');
 		if (prop) loop('prop', 'air', 'prop', .22 + thr * .25, .65 + thr * .45 + boost * .1, 0, 6000); else quiet('prop');
 		if (G.ride?.D?.kind === 'boat' && !inside) loop('boat', 'car', 'engine', .3, clamp(.45 + Math.abs(G.ride.v ?? G.ride.sp ?? 0) * .022, .45, 1.3), 0, 1600); else quiet('boat');
-		// surroundings
+		// surroundings; air: how far a window of the car is down
+		const wide = pc && !inside ? c.air?.(pc) || 0 : 0, rush = wide * clamp((Math.abs(pc?.vf || 0) - 6) / 34, 0, 1); if (rush > .02 || loops.gust) loop('gust', 'storm', 'wind', rush * .34, .9 + rush * .35, 0, 1500 + rush * 2600);
 		const night = c.night?.() || 0, rain = c.rain() || 0, sea = inside || dead ? 0 : c.sea(c.camera.matrixWorld.elements[12], c.camera.matrixWorld.elements[14]), high = clamp(1 - c.camera.matrixWorld.elements[13] / 160, .1, 1);
-		cityField(dt, (.5 - night * .2) * (1 - sea * .75) * (1 - green * .45) * high * (inside ? .35 : pc ? .45 : 1), inside, pc, night, rain, sea, high);
+		cityField(dt, (.5 - night * .2) * (1 - sea * .75) * (1 - green * .45) * high * (inside ? .35 : pc ? .45 + .4 * wide : 1), inside, pc, night, rain, sea, high);
 		if (sea > .02 || loops.sea) loop('sea', 'sea', 'loop', sea * .4 * high, 1, 0, 9000);
 		if (rain || loops.rain || loops.rainL) {
 			// out in it: two copies of the recording, one in each ear, so the rain is all round you and not in the middle of your head.
@@ -372,14 +373,14 @@ export function createSound(c) {
 			const rv = rain ? (rain > 1 ? .5 : .32) : 0, roof = box === 1;
 			loop('rain', 'rain', 'loop', inside ? rv * .6 : roof ? rv * .7 : 0, inside ? .82 : 1.14, 0, inside ? 600 : 5200);
 			const side = inside ? 0 : rv * (roof ? .3 : pc ? .45 : .74);
-			loop('rainL', 'rain', 'loop', side, 1, -.72, roof ? 1300 : pc ? 1600 : 12000);
-			loop('rainR', 'rain', 'loop', side, 1.003, .72, roof ? 1300 : pc ? 1600 : 12000);
+			loop('rainL', 'rain', 'loop', side, 1, -.72, roof ? 1300 + wide * 5000 : pc ? 1600 : 12000);
+			loop('rainR', 'rain', 'loop', side, 1.003, .72, roof ? 1300 + wide * 5000 : pc ? 1600 : 12000);
 		}
 		// storms, tornado, earthquake
 		const w = c.storm?.(), air = inside ? .35 : pc ? .55 : 1; if (w) { const cut = inside ? 500 : pc ? 1500 : 12000; if (w.wind > .02 || loops.wind) loop('wind', 'storm', 'wind', w.wind * air, .92 + w.rush * .25, 0, cut); if (w.howl > .02 || loops.howl) loop('howl', 'storm', 'howl', w.howl * air, 1, 0, cut); if (w.quake > .02 || loops.quake || w.rush > .3) loop('quake', 'storm', 'quake', Math.max(w.quake * 1.2, (w.rush - .3) * .8), 1, 0, 9000); }
 		// parks and woods: birds by day, crickets by night
 		const e = c.camera.matrixWorld.elements, park = !inside && !rain && !R && c.ground(e[12], e[14]) === 'grass'; green += ((park ? 1 : 0) - green) * Math.min(1, dt * .7);
-		if (green > .02 || loops.birds || loops.crickets) { const k = green * high * (pc ? .3 : 1); loop('birds', 'nature', 'birds', k * .5 * clamp(1 - night * 2, 0, 1), 1, 0, 14000); loop('crickets', 'nature', 'crickets', k * .45 * clamp(night * 2 - 1, 0, 1), 1, 0, 14000); }
+		if (green > .02 || loops.birds || loops.crickets) { const k = green * high * (pc ? .3 + .5 * wide : 1); loop('birds', 'nature', 'birds', k * .5 * clamp(1 - night * 2, 0, 1), 1, 0, 14000); loop('crickets', 'nature', 'crickets', k * .45 * clamp(night * 2 - 1, 0, 1), 1, 0, 14000); }
 		// footsteps
 		if (p && !pc && !dead && !G.ride && !G.drone) {
 			if (last) { const m = Math.hypot(p.pos.x - last.x, p.pos.z - last.z); if (m < 2 && p.onGround !== false && !p.swim) stepD += m; }
@@ -506,5 +507,6 @@ export function createSound(c) {
 	const station = () => tune.st < 0 ? '' : STATIONS[tune.st].name;
 	const info = () => ({ state: ctx?.state, packs: [...packs].map(([n, p]) => n + (p.buf ? '' : '…')), loops: Object.keys(loops), live: live.size, radio: tune.st < 0 ? null : musicEl?.src.split('/').pop(), radioTime: musicEl?.currentTime, gear, rpm });
 
-	return { lane: () => ctx?.state === 'running' ? ctx : null, gig, roar, rpm: () => rpm, gear: () => gear, init, update, volume, pop: (pos, k = 1) => play('supers', 'pop', { vol: .5 * k, pos, ref: 8, max: 120, vary: .12 }), shot, reload, gun, dry, thud, crash, boom, thunder, alarm, at, horn, bell, door, swing, foley, voice, radioNext, station, flying, info, need, has: n => !!packs.get(n)?.buf };
+	const crank = c => kindOf(c) === 'electric' ? !!play('car', 'gear', { vol: .12 }) || true : !!play('car', 'start', { vol: .5 }); // the starter on its own (carctl.js)
+	return { crank, lane: () => ctx?.state === 'running' ? ctx : null, gig, roar, rpm: () => rpm, gear: () => gear, init, update, volume, pop: (pos, k = 1) => play('supers', 'pop', { vol: .5 * k, pos, ref: 8, max: 120, vary: .12 }), shot, reload, gun, dry, thud, crash, boom, thunder, alarm, at, horn, bell, door, swing, foley, voice, radioNext, station, flying, info, need, has: n => !!packs.get(n)?.buf };
 }

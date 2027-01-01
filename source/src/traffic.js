@@ -40,6 +40,9 @@ export function createTraffic(A) {
 		return true;
 	}
 
+	// the turn signal (carctl.js): which way the road bends from a over b to n
+	function turnSign(ai, a, b, n, sec) { const d = wrapA(Math.atan2(rx(n[0]) - rx(b[0]), rz(n[1]) - rz(b[1])) - Math.atan2(rx(b[0]) - rx(a[0]), rz(b[1]) - rz(a[1]))); if (Math.abs(d) > .5) { ai.bend = d < 0 ? 1 : -1; ai.bendT = game.time + sec; } else if (sec < 9) ai.bendT = Math.min(ai.bendT || 0, game.time + 1); }
+
 	function drive(k, dt) {
 		const ai = k.ai, px = k.pos.x, pz = k.pos.z, p = c.player(), mode = ai.mode, sin = Math.sin(k.a), cos = Math.cos(k.a);
 		if (k.parked) { k.throttle = 0; k.brakeIn = 0; k.hand = true; k.steer = 0; if (k.crewless) { ai.mode = 'idle'; k.siren = true; } return; }
@@ -87,14 +90,18 @@ export function createTraffic(A) {
 			}
 			if (!(ai.panic > 0)) ai.turned = false;
 			if (remain < (mid ? 3 : near)) {
+				const was = ai.from, pre = ai.pre; ai.pre = null;
 				let opts = c.neighbors(...ai.to).filter(o => !same(o, ai.from)); const open = opts.filter(o => !c.rescue.shut(ai.to, o)); if (open.length < opts.length) opts = open; // closed by the police
 				let nx = opts.length ? (isHighway(ai.from, ai.to) && rand() < .7 && straightOn(ai.from, ai.to, opts)) || opts[(rand() * opts.length) | 0] : ai.from;
 				if (auto && S.waypoint && opts.length) nx = nextHop(ai.to, S.waypoint.x, S.waypoint.z, opts);
 				if (way && calm && !(auto && S.waypoint) && opts.length > 1) { const g = opts.filter(o => SE.wayPoints(ai.to, o).c < 7); if (g.length && !g.some(o => same(o, nx))) nx = g[rand() * g.length | 0]; if (rand() < .55) nx = g.concat(opts).reduce((b, o) => SE.wayPoints(ai.to, o).c < SE.wayPoints(ai.to, b).c ? o : b); } // mostly along the bigger streets
 				if ((flee || scared) && opts.length) nx = awayNode(k, opts);
+				if (pre && calm && !auto && !scared && same(pre.at, ai.to) && opts.some(o => same(o, pre.nx))) nx = pre.nx; // where he has been signalling to
+				turnSign(ai, was, ai.to, nx, 3);
 				ai.straight = hw && isHighway(ai.to, nx) && !!straightOn(ai.from, ai.to, [nx]); ai.from = ai.to; ai.to = nx; ai.pass = 0; ai.block = 0;
 				return drive(k, dt);
 			}
+			if (remain < 30 && mode === 'traffic' && !way && !hw && !scared && !ai.pre) { const o = c.neighbors(...ai.to).filter(o => !same(o, ai.from)); if (o.length) { ai.pre = { at: ai.to, nx: o[rand() * o.length | 0] }; turnSign(ai, ai.from, ai.to, ai.pre.nx, 20); } } // he knows in time where to turn, and signals
 			const bar = calm && !(auto && remain < 0) ? c.rescue.bar(ai.from, ai.to, along) : null; let shutV = 99;
 			if (bar != null) { // the street is closed ahead: turn round
 				const g = bar - along - k.V.L / 2; shutV = Math.max(0, (g - 1) * .9);

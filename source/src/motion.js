@@ -320,6 +320,7 @@ export function pose(h, s, K, owner) {
 	if (s.hands || m.hw > .01) { // both hands on something in front: a stretcher, a hose, a chest that needs pumping. [half width, height, forward]
 		m.hw = lerp(m.hw || 0, s.hands ? 1 : 0, e(8)); const H = m.hands = s.hands || m.hands; reach(B.armL, B.foreL, B.handL, H[0], H[1], H[2], 1, -1, -.3, m.hw); reach(B.armR, B.foreR, B.handR, -(H[3] ?? H[0]), H[4] ?? H[1], H[5] ?? H[2], -1, -1, -.3, m.hw);
 	}
+	if (s.shove || m.sv > .01) { m.sv = lerp(m.sv || 0, s.shove ? 1 : 0, e(6)); turnBy(0, 1, 0, 0, .2 * m.sv); turnBy(B.spine1, 1, 0, 0, .2 * m.sv); turnBy(B.neck, 1, 0, 0, -.22 * m.sv); } // the whole weight against a car (carctl.js)
 	if (s.gym?.k === 0) pressing(m, s.gym, K); else if (m.gy) { m.gy = 0; m.first = true; }
 	if (s.fly || m.fl > .01) flying(m, s.fly, e); if (s.cast || s.ward || m.wd > .01) casting(m, s, e);
 	// ---- weapon

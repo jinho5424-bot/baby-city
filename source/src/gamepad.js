@@ -14,7 +14,8 @@ const MAPS = {
 	suit: { ...COMMON, A: ' ', B: 'c', X: 'x', Y: 'f', L1: 'b', R1: 'e', L2: '!right', R2: '!left', L3: '!run', LEFT: '7', DOWN: '4', RIGHT: '1', SHARE: 'r' },
 	dive: { ...COMMON, A: ' ', B: 'c', X: 'r', Y: 'f', R2: ' ', L2: 'c', L3: '!run', LEFT: 'z' },
 	drone: { ...COMMON, UP: null, TOUCH: null, A: ' ', B: 'c', R2: ' ', L2: 'c', Y: 'f', L3: 'shift' },
-	car: { ...COMMON, A: ' ', B: 'tab', X: 'r', Y: 'f', L1: 'n', R1: '!left', L3: 'h', LEFT: 'b', DOWN: 'y' },
+	car: { ...COMMON, A: ' ', B: 'tab', X: 'r', Y: 'f', L1: 'n', R1: '!left', L3: 'h', LEFT: 'b', DOWN: 'y', SHARE: '!ctl' },
+	ctl: { ...COMMON, A: ' ', B: 'tab', X: '/', Y: 'f', L1: 'n', R1: '!left', L3: 'h', LEFT: ',', RIGHT: '.', UP: 'u', DOWN: 'x', SHARE: '!ctl' }, // the card of switches is open (carctl.js)
 	bike: { ...COMMON, A: ' ', B: 'c', X: 'r', Y: 'f', L1: 'n', R1: '!left', L3: 'h', LEFT: 'b', DOWN: 'y' },
 	sky: { ...COMMON, A: ' ', B: 'x', X: 'c', Y: 'f', L1: 'n', R1: '!left', L3: 'h', LEFT: 'b', DOWN: 'i', SHARE: 'o' },
 	devcar: { ...COMMON, A: ' ', B: 'x', X: 'r', Y: 'f', L1: 'n', R1: '!left', L3: 'h', LEFT: 'b', DOWN: 'y' },
@@ -25,7 +26,7 @@ const MAPS = {
 const LABEL = { F: 'Y', R: 'X', SPACE: 'A', V: 'R3', M: 'RIGHT', T: 'UP', ESC: 'MENU', 좌클릭: 'R2', 우클릭: 'L2', 클릭: 'R2', WASD: 'LS', SHIFT: 'L3', Q: 'L1', E: 'R1', X: 'B', G: 'DOWN', Z: 'LEFT' };
 const HELP = [
 	['걸을 때', [['LS', '이동'], ['L3', '달리기'], ['RS', '둘러보기'], ['A', '점프 · 오르기 · 조준 중에는 구르기'], ['Y', '타기 · 들어가기 · 말 걸기'], ['X', '장전 · 다른 행동'], ['L2', '조준'], ['R2', '쏘기 · 때리기'], ['L1', '이전 무기 · 꾹 누르면 원에서 고르기'], ['R1', '다음 무기 · 꾹 누르면 원에서 고르기'], ['B', '웅크리기 · 싸울 때 벽 옆에서는 숨기 · 그만하기'], ['R3', '1인칭 · 3인칭'], ['DOWN', '리모컨 폭탄 터뜨리기 · 웅크렸을 때 휘파람'], ['LEFT', '슬로우 모션 · 조준 중에는 집중 (L3도 돼요)']]],
-	['운전할 때', [['LS', '핸들'], ['R2', '가속'], ['L2', '브레이크 · 멈춘 뒤 후진'], ['A', '핸드브레이크'], ['L1', '니트로 · 전력 질주'], ['R1', '창밖으로 쏘기'], ['B', '무기 바꾸기 (꾹 누르면 원에서 고르기) · 오토바이는 윌리'], ['Y', '내리기'], ['X', '주유 · 정비소'], ['L3', '경적'], ['LEFT', '전조등'], ['DOWN', '라디오']]],
+	['운전할 때', [['LS', '핸들'], ['R2', '가속'], ['L2', '브레이크 · 멈춘 뒤 후진'], ['A', '핸드브레이크'], ['L1', '니트로 · 전력 질주'], ['R1', '창밖으로 쏘기'], ['B', '무기 바꾸기 (꾹 누르면 원에서 고르기) · 오토바이는 윌리'], ['Y', '내리기'], ['X', '주유 · 정비소'], ['L3', '경적'], ['LEFT', '전조등'], ['DOWN', '라디오'], ['SHARE', '차 조작 · 열린 동안 십자키로 깜빡이(왼쪽·오른쪽), 창문(위), 시동(아래), X 비상등']]],
 	['삼족오 (하늘을 나는 차)', [['DOWN', '날기 켜기 · 끄기'], ['SHARE', '벽 붙기 켜기 · 끄기'], ['A', '점프 (날기를 켜면 상승) · 벽 박차기'], ['B', '하강 · 핸드브레이크'], ['X', '공중제비 (스틱 방향으로 돌기)'], ['L1', '추진']]],
 	['비행기 · 헬기 · 배', [['LS', '방향'], ['RS', '정밀 조준'], ['R2', '가속'], ['L2', '감속 · 착륙'], ['A', '상승'], ['B', '하강'], ['X', '부스트'], ['R1', '기관총 · 폭탄'], ['L1', '미사일 · 로켓'], ['DOWN', '플레어'], ['LEFT', '융단폭격'], ['L3', '폭격 조준경'], ['Y', '내리기']]],
 	['어디서나', [['UP', '휴대폰'], ['RIGHT', '지도'], ['MENU', '메뉴'], ['A', '창에서 고르기'], ['B', '창에서 뒤로']]],
@@ -53,12 +54,12 @@ export function createGamepad(c) { // c: { S, $, game, toast, save, keys, presse
 	function press(b, k) {
 		if (!k) return;
 		if (k === '!left') { mouse.left = mouse.clicked = true; held.set(b, k); } else if (k === '!right') { mouse.right = true; held.set(b, k); }
-		else if (k === '!run') { if (mode === 'foot' && c.focus?.()) pressed.add('z'); else run = !run; } else if (k === '!sight') { if (game.ride?.D.weapon === 'bomb') mouse.right = !mouse.right; } else if (k === '!menu') c.escape(); else if (k === '!slower') c.photoSpeed(-1); else if (k === '!faster') c.photoSpeed(1);
+		else if (k === '!run') { if (mode === 'foot' && c.focus?.()) pressed.add('z'); else run = !run; } else if (k === '!sight') { if (game.ride?.D.weapon === 'bomb') mouse.right = !mouse.right; } else if (k === '!menu') c.escape(); else if (k === '!ctl') c.ctl?.toggle(); else if (k === '!slower') c.photoSpeed(-1); else if (k === '!faster') c.photoSpeed(1);
 		else { if (!keys.has(k)) pressed.add(k); keys.add(k); held.set(b, k); }
 	}
 	function release(b) { const k = held.get(b); if (!k) return; held.delete(b); if (k === '!left') mouse.left = false; else if (k === '!right') mouse.right = false; else if (![...held.values()].includes(k)) keys.delete(k); }
 	function releaseAll() { for (const b of [...held.keys()]) release(b); if (run) keys.delete('shift'); run = false; if (touchState.stickId === 'pad') { touchState.stickId = null; touchState.mx = touchState.my = 0; } out.st = out.gas = out.brk = 0; if (mouse.right && mode === 'craft') mouse.right = false; }
-	const where = () => { const p = c.player(); return c.photo() ? 'photo' : c.ui() || !game.started || overlay() ? 'ui' : game.drone ? 'drone' : game.ride ? 'craft' : p?.car && !p.dead ? p.car.V.dev ? 'devcar' : p.car.V.sky ? 'sky' : p.car.V.bike || p.car.V.light ? 'bike' : 'car' : c.suit?.() ? 'suit' : c.diving?.() ? 'dive' : 'foot'; };
+	const where = () => { const p = c.player(); return c.photo() ? 'photo' : c.ui() || !game.started || overlay() ? 'ui' : game.drone ? 'drone' : game.ride ? 'craft' : p?.car && !p.dead ? p.car.V.dev ? 'devcar' : p.car.V.sky ? 'sky' : p.car.V.bike || p.car.V.light ? 'bike' : c.ctl?.open() ? 'ctl' : 'car' : c.suit?.() ? 'suit' : c.diving?.() ? 'dive' : 'foot'; };
 
 	function rumble(strong, weak, ms) { if (!on || !O().rumble) return; const g = list().find(g => g.index === index), a = g?.vibrationActuator; try { a?.playEffect?.('dual-rumble', { startDelay: 0, duration: ms, strongMagnitude: Math.min(1, strong), weakMagnitude: Math.min(1, weak) })?.catch?.(() => { }); } catch { } }
 	let shook = 0;
@@ -79,7 +80,7 @@ export function createGamepad(c) { // c: { S, $, game, toast, save, keys, presse
 		const M = MAPS[m], name = i => Object.keys(B).find(k => B[k] === i), ask = m !== 'photo' && asking();
 		for (const b of hit) { const n = name(b); if (ask && (n === 'RIGHT' || n === 'LEFT')) { ask[n === 'RIGHT' ? 0 : 1].click(); eat.add(b); continue; } if (M[n] !== undefined) press(b, M[n]); }
 		// sticks and triggers
-		const wheels = m === 'car' || m === 'bike' || m === 'devcar' || m === 'sky';
+		const wheels = m === 'car' || m === 'ctl' || m === 'bike' || m === 'devcar' || m === 'sky';
 		if (wheels) { out.st = Math.sign(lx) * Math.abs(lx) ** 1.5; const t = i => eat.has(i) ? 0 : Math.max(0, (val(g, i) - .06) / .94); out.gas = t(B.R2); out.brk = t(B.L2); }
 		else {
 			out.st = m === 'craft' ? lx : 0; out.gas = out.brk = 0;

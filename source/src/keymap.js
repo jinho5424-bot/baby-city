@@ -13,7 +13,8 @@ const ROWS = [
 	[' ', '점프 · 조준 중에는 구르기', ['foot']], ['r', '장전 · 시비 걸기 · 다른 행동', ['foot']], ['e', '다음 무기', ['foot']], ['q', '이전 무기', ['foot']], ['g', '리모컨 폭탄 터뜨리기', ['foot', 'drive']],
 	['tab', '무기 바꾸기 · 꾹 누르면 원에서 고르기', ['foot', 'drive']], ['x', '벽 뒤에 숨기 · 그만하기', ['foot']], ['c', '웅크리기 · 잠수 (물속)', ['foot']], ['y', '휘파람 불기', ['foot']], ['b', '모션 (돈 뿌리기, 뻐큐 …)', ['foot']], ['u', '슈트 입기 · 벗기', ['foot', 'suit']], ['h', '경찰에 항복하기 (수배 중)', ['foot']],
 	[' ', '핸드브레이크 · 점프와 상승 (나는 차)', ['drive']], ['e', '기어 올리기', ['drive']], ['q', '기어 내리기', ['drive']], ['h', '경적', ['drive']], ['b', '전조등', ['drive']], ['y', '라디오', ['drive']],
-	['c', '윌리 (이륜차) · 공중제비 (나는 차)', ['drive']], ['x', '하강 · 사이드 브레이크 (나는 차)', ['drive']], ['i', '날기 켜고 끄기 (나는 차)', ['drive']], ['o', '벽에 붙기 켜고 끄기 (나는 차)', ['drive']], ['r', '주유 · 정비소', ['drive']],
+	['c', '윌리 (이륜차) · 공중제비 (나는 차)', ['drive']], ['x', '시동 켜고 끄기 · 하강과 사이드 브레이크 (나는 차)', ['drive']], ['i', '날기 켜고 끄기 (나는 차)', ['drive']], ['o', '벽에 붙기 켜고 끄기 (나는 차)', ['drive']], ['r', '주유 · 정비소', ['drive']],
+	['u', '창문 · 꾹 누르면 모두', ['drive']], [',', '왼쪽 깜빡이', ['drive']], ['.', '오른쪽 깜빡이', ['drive']], ['/', '비상등', ['drive']],
 	[' ', '상승', ['fly']], ['c', '하강', ['fly']], ['x', '미사일 · 로켓 · 폭탄', ['fly']], ['b', '융단폭격', ['fly']], ['g', '플레어', ['fly']],
 	[' ', '날기 · 상승', ['suit']], ['c', '하강', ['suit']],
 	...[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(n => [String(n), `${n || 10}번째 무기`, ['foot', 'drive']]),
@@ -57,7 +58,7 @@ export const keymap = {
 	name(k, m = mode()) { return nameOf(this.at(k, m)); },
 	is(e, k) { return this.to(keyOf(e)) === k; },
 	taken(p) { const M = map(mode()); return Object.values(M).includes(p); }, // a key the browser must keep its hands off
-	rows() { const x = extra(), ks = new Set(x.map(r => r[0])); return [...ROWS.map(r => ks.has(r[0]) && r[2].length > 2 ? [r[0], r[1], r[2].filter(m => m !== 'suit')] : r), ...x.map(([k, t]) => [k, t, ['suit']])].filter(r => shows(r[0])); },
+	rows() { const x = extra(), ks = new Set(x.map(r => r[0])); return [...ROWS.map(r => ks.has(r[0]) && r[2].length > 2 ? [r[0], r[1], r[2].filter(m => m !== 'suit')] : r), ...x.map(([k, t]) => [k, t, ['suit']])].filter(r => shows(r[0], r)); },
 	allowed: p => !NEVER.test(p),
 	// put `p` on the line [k, , where]; returns the lines that got the old key in exchange
 	set([k, , where], p) {
@@ -82,7 +83,7 @@ export const keymap = {
 	word(t, m) { // 'F', 'SPACE', 'Q/E', 'WASD' as written in the game -> the player's keys
 		if (t === 'WASD') { const n = ['w', 'a', 's', 'd'].map(k => this.name(k, m)); return n.every(q => q.length === 1) ? n.join('') : n.join(' '); }
 		if (/^.\/.$/.test(t)) return t.split('/').map(q => this.word(q, m)).join('/');
-		const k = WORDS[t] || (/^[A-Z0-9`]$/.test(t) ? t.toLowerCase() : null); return k ? this.name(k, m) : t;
+		const k = WORDS[t] || (/^[A-Z0-9`,./]$/.test(t) ? t.toLowerCase() : null); return k ? this.name(k, m) : t;
 	},
 	kbd(html, m = mode()) { return !S.keys || !html ? html : String(html).replace(/<kbd>([^<]+)<\/kbd>/g, (_, t) => `<kbd>${this.word(t, m)}</kbd>`); },
 	// keys in the middle of a sentence: "R로 가구를", "SPACE 상승 · C 하강", "J 키"
