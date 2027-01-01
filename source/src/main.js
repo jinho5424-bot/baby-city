@@ -196,7 +196,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 for (const L of Object.values(S.padLayout || {})) if (L.escape && !L.moreBtn) L.moreBtn = L.escape; // ⋯ stands where the player had put 메뉴
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.65.0 「몸 만들기」';
+const GAME_VERSION = 'v4.66.0 「작은 세상」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(account.ready);
@@ -2639,7 +2639,7 @@ function impact(h, dir, dmg, byPlayer = false) {
 	if (h.point && concert?.safe(h.point)) return; // nor at the concert hall
 	if (h.kind === 'world' && h.point && waterShot(h.point, dir)) return; // the water stops it
 	if (h.kind === 'heli') { if (game.heli) { game.heli.hp -= dmg; spark(h.point, dir.clone().multiplyScalar(-3), 0xffd080); sfxThud?.(.3); } return; }
-	if (h.kind === 'beast') { bloodPuff(h.point, 3); if (byPlayer) { const dead = animals.shot(h.beast, dir, dmg); game.hitMark = .15; skillUp('shooting', .15); fxi.feedback.hit(dead ? 'kill' : h.beast.zone === 'head' ? 'head' : 'body'); } return; }
+	if (h.kind === 'beast') { if (!h.beast.bug) bloodPuff(h.point, 3); if (byPlayer) { const dead = animals.shot(h.beast, dir, dmg); game.hitMark = .15; skillUp('shooting', .15); fxi.feedback.hit(dead ? 'kill' : h.beast.zone === 'head' ? 'head' : 'body'); } return; }
 	if (h.kind === 'cctv') { if (h.cctv.shop) living.robbery.broke(); else if (byPlayer) eyes.hit(h.cctv); else spark(h.point, dir.clone().multiplyScalar(-3), 0xffd080); return; }
 	if (h.kind === 'npc' && h.npc) skillUp('shooting', .15);
 	if (h.npc?.foe) { hitFoe(h.npc, dmg); spark(h.point, dir.clone().multiplyScalar(-4), 0xffd080); return; }
@@ -2779,9 +2779,9 @@ let animals = null;
 const startAnimals = () => createAnimals({
 	scene, S, game, mobile: isMobile, low: isLow, camera, player: () => player, ride: () => veh() || game.ride || null, cars, npcs, night: () => night.value, wet: () => streetWet, toast, fmt, save, tone: sfxTone, thud: sfxThud, audio: () => audio, blood: bloodPuff, phonePage, phoneBtn, closePhone, setWaypoint,
 	furry: () => !isLow() && DR.level < 2, // the hair that stands off
-	ground: (x, z, y) => { const o = SW.offshore(x, z); if (o > -6) return Math.max(SW.bedY(x, z), SW.WATER_Y - .1); SE.level.y = y ?? 0; return groundY(x, z); }, water: () => SW.WATER_Y, dry: (x, z) => SW.offshore(x, z) < -1.2, land: habitat, solids: (x, z, r) => solidsNear(x, z, r),
+	ground: (x, z, y) => { const o = SW.offshore(x, z); if (o > -6) return Math.max(SW.bedY(x, z), SW.WATER_Y - .1); SE.level.y = y ?? 0; return groundY(x, z); }, sneak: () => !!sneak?.low, water: () => SW.WATER_Y, dry: (x, z) => SW.offshore(x, z) < -1.2, land: habitat, solids: (x, z, r) => solidsNear(x, z, r),
 	hurt: (d, shot, from) => hurtPlayer(d, shot, from), knock: t => knockPlayer(t), crash: (k, v, at) => k.crash(v, at), 
-	quiet: () => modes?.live || game.story || noFight() ? 'peace' : true, spots: k => spotsFor(k, player.pos), shopAt: () => world.pois.gunshop,
+	quiet: () => modes?.live || game.story || noFight() ? 'peace' : true, spots: (k, at) => spotsFor(k, player.pos, at), shopAt: () => world.pois.gunshop,
 });
 // ---------------------------------------------------------------- wanted system
 // six stars: the army (army.js). Its units stand in the same list for the weapons as the raid boss
@@ -3433,6 +3433,7 @@ function interactions(dt) {
 		if (game.inside || game.fishing || game.farming) return; // just walked through a door, cast a line or took up the hoe
 		if (!p.car && !uiOpen && !game.hiding && !modes.live) prompt = living.enterPrompt(prompt);
 		if (!prompt && !c && !uiOpen && !modes.live && !talk.on && (cp = talk.offer()) != null) prompt = cp;
+		if (!prompt && !c && !p.car && !uiOpen && !modes.live) prompt = animals?.bugs.prompt(pressed) || prompt;
 		if (game.inside) return;
 	}
 	// job delivery

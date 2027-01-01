@@ -5,6 +5,7 @@
 // Everything is local to one player's game, like the people in the streets.
 import * as THREE from 'three';
 import * as BE from './beasts.js';
+import { createBugs, CHAPTERS, SMALLKINDS, whereOf } from './bugs.js';
 import { did } from './daily.js';
 
 const V3 = THREE.Vector3, { sin, cos, hypot, atan2, abs, min, max, PI, random: rnd } = Math, clamp = (v, a, b) => v < a ? a : v > b ? b : v, wrap = a => atan2(sin(a), cos(a)), pick = L => L[rnd() * L.length | 0];
@@ -53,6 +54,8 @@ export function createAnimals(c) {
 	const free = (x, z, r) => c.solids(x, z, r).every(s => x < s.x0 - r || x > s.x1 + r || z < s.z0 - r || z > s.z1 + r);
 	const unseen = (x, z, d) => { if (d > (c.mobile ? 95 : 125)) return true; const f = c.camera.getWorldDirection(_a), p = c.camera.position; return (x - p.x) * f.x + (z - p.z) * f.z < d * .35; };
 
+	const bugs = createBugs({ ...c, free, unseen, voice: (k, at, l) => voice(k, at, l) }); // the small ones
+
 	// ---------------------------------------------------------------- coming and going
 	function populate() {
 		const p = me(), dark = c.night() > .5, groups = new Set(list.map(b => b.herd)).size; if (list.length < cap() && groups < (c.mobile ? 4 : 6)) for (let t = 0; t < 5; t++) {
@@ -77,9 +80,9 @@ export function createAnimals(c) {
 	// ---------------------------------------------------------------- noticing
 	function danger(b) { // how near is too near, right now. 1: at the edge of noticing
 		const p = me(), d = hypot(p.x - b.pos.x, p.z - b.pos.z), v = speedOfMe(), rid = !!c.ride(), K = b.K; if (abs(p.y - b.pos.y) > 25) return 0;
-		let r = K.hear * (rid ? 1.35 : v > 4.5 ? 1.7 : v > 1.7 ? 1 : v > .3 ? .62 : .42); if (c.night() > .5) r *= .8; if (c.wet() > .3) r *= .8; const front = abs(wrap(atan2(p.x - b.pos.x, p.z - b.pos.z) - b.yaw)); r *= front < 1.9 ? 1.1 : .72; if (b.s.down > .6) r *= .82; if (c.player().dead || game.hiding) r *= .3; return r / max(1, d);
+		let r = K.hear * (rid ? 1.35 : v > 4.5 ? 1.7 : v > 1.7 ? 1 : v > .3 ? .62 : .42); if (c.night() > .5) r *= .8; if (c.wet() > .3) r *= .8; if (c.sneak()) r *= .62; const front = abs(wrap(atan2(p.x - b.pos.x, p.z - b.pos.z) - b.yaw)); r *= front < 1.9 ? 1.1 : .72; if (b.s.down > .6) r *= .82; if (c.player().dead || game.hiding) r *= .3; return r / max(1, d);
 	}
-	function hear(p, r, kind) { noise = { x: p.x, z: p.z, r: r * (kind === 'horn' ? 1.2 : 3.4), t: game.time }; for (const b of list) if (b.act !== 'dead') { const d = hypot(b.pos.x - p.x, b.pos.z - p.z); if (d < noise.r) flee(b, p, d < noise.r * .5 ? 7 : 4); } for (const f of flocks) if (hypot(f.x - p.x, f.z - p.z) < noise.r) lift(f, p); }
+	function hear(p, r, kind) { bugs.scatter(p, r); noise = { x: p.x, z: p.z, r: r * (kind === 'horn' ? 1.2 : 3.4), t: game.time }; for (const b of list) if (b.act !== 'dead') { const d = hypot(b.pos.x - p.x, b.pos.z - p.z); if (d < noise.r) flee(b, p, d < noise.r * .5 ? 7 : 4); } for (const f of flocks) if (hypot(f.x - p.x, f.z - p.z) < noise.r) lift(f, p); }
 	function flee(b, from, sec, alone) {
 		if (b.act === 'dead' || b.act === 'mad') return; if (b.act !== 'flee' && rnd() < .5) cry(b); b.from = { x: from.x, z: from.z }; b.act = 'flee'; b.t = max(b.t2 || 0, sec) * (.8 + rnd() * .5); b.dir = atan2(b.pos.x - from.x, b.pos.z - from.z) + (rnd() - .5) * .9; b.climb = b.climb || null;
 		if (!alone) for (const o of list) if (o !== b && o.herd === b.herd && o.act !== 'flee' && o.act !== 'mad') { flee(o, from, sec, true); o.dir = b.dir + (rnd() - .5) * .35; }
@@ -158,11 +161,11 @@ export function createAnimals(c) {
 			for (const i of [9, 13, 17, 21]) { P[2].setFromMatrixPosition(J[i + 1].matrixWorld); P[3].setFromMatrixPosition(J[i + 3].matrixWorld); const l = seg(o, d, P[2], P[3], .035 * b.scale + r * .12 + fat, best); if (l < best) { best = l; out = { t: l, b, zone: 'leg' }; } }
 		}
 		for (const f of flocks) if (KINDS[f.kind]) for (const q of f.birds) if (!q.dead) { const x = q.p.x - o.x, y = q.p.y + .16 - o.y, z = q.p.z - o.z, a = x * d.x + y * d.y + z * d.z; if (a < 0 || a > best) continue; const R = c.mobile ? .3 : .22; if (x * x + y * y + z * z - a * a < R * R) { best = a; out = { t: a, bird: q, flock: f, zone: 'chest' }; } }
-		return out;
+		return bugs.ray(o, d, best) || out;
 	}
 	const FACT = { head: 5, neck: 2.2, chest: 2.4, belly: 1, leg: .45 };
 	function shot(h, dir, dmg) { // a bullet of the player's
-		if (h.bird) { drop(h.flock, h.bird, dir); return true; } const b = h.b; if (b.act === 'dead') return false; const at = game.time; if (at - (b.lastHit || -9) > .12) { b.hits++; if (h.zone === 'head' || h.zone === 'chest' || h.zone === 'neck') b.clean++; b.lastHit = at; } b.zone = h.zone; wound(b, dmg * FACT[h.zone], dir); return b.act === 'dead';
+		if (h.bug) return bugs.shot(h.bug); if (h.bird) { drop(h.flock, h.bird, dir); return true; } const b = h.b; if (b.act === 'dead') return false; const at = game.time; if (at - (b.lastHit || -9) > .12) { b.hits++; if (h.zone === 'head' || h.zone === 'chest' || h.zone === 'neck') b.clean++; b.lastHit = at; } b.zone = h.zone; wound(b, dmg * FACT[h.zone], dir); return b.act === 'dead';
 	}
 	function wound(b, d, dir) {
 		if (b.act === 'dead') return; b.hp -= d; b.s.hit = 1; const p = _o.copy(b.pos).setY(b.pos.y + b.h * .8); c.blood(p, 4); if (b.hp <= 0) { die(b, dir); return; } b.bleed = b.hp < b.K.hp * .45 ? 1 : 0; cry(b, 1.1); if (!(b.K.mad && b.hp > b.K.hp * .18 && rnd() < .85 && mad(b, 'hurt')) && b.act !== 'mad') { b.act = 'x'; flee(b, me(), 9); } else for (const o of list) if (o.herd === b.herd && o !== b && !o.K.mad) flee(o, me(), 7, true);
@@ -170,7 +173,7 @@ export function createAnimals(c) {
 	function die(b, dir) {
 		if (b.climb?.on) { const q = b.climb; b.pos.x = q.x + sin(q.a) * .5; b.pos.z = q.z + cos(q.a) * .5; const g = c.ground(b.pos.x, b.pos.z, b.pos.y); b.air = max(0, b.pos.y - g); b.pos.y = g; } b.act = 'dead'; b.deadT = 0; b.climb = null; b.tilt = 0; b.s.side = dir && dir.x * cos(b.yaw) - dir.z * sin(b.yaw) > 0 ? -1 : 1; b.slide = min(b.v, 9); b.side = b.s.side; for (const o of list) if (o.herd === b.herd && o !== b && o.act !== 'mad') { o.act = 'x'; flee(o, me(), 8, true); }
 	}
-	function blast(p, r, power) { for (const b of [...list]) { const d = hypot(b.pos.x - p.x, b.pos.y - p.y, b.pos.z - p.z); if (d < r) { b.torn = true; b.hits += 3; wound(b, power * (1 - d / r) * 1.5, b.pos.clone().sub(p).normalize()); } } }
+	function blast(p, r, power) { bugs.blast(p, r); for (const b of [...list]) { const d = hypot(b.pos.x - p.x, b.pos.y - p.y, b.pos.z - p.z); if (d < r) { b.torn = true; b.hits += 3; wound(b, power * (1 - d / r) * 1.5, b.pos.clone().sub(p).normalize()); } } }
 	function runOver(k) { // a car: most of them are gone before it comes
 		const v = hypot(k.vel.x, k.vel.y); if (v < 3.5) return; for (const b of list) { if (b.act === 'dead' || b.act === 'climb') continue; const x = b.pos.x - k.pos.x, z = b.pos.z - k.pos.z; if (abs(x) > 6 || abs(z) > 6 || abs(b.pos.y + b.air - k.pos.y) > 1.5) continue; const f = sin(k.a) * x + cos(k.a) * z, s = cos(k.a) * x - sin(k.a) * z; if (abs(f) > k.V.L / 2 + .3 || abs(s) > k.V.W / 2 + .25) continue;
 			if (game.time - (b.carT || -9) < .8) continue; b.carT = game.time; b.torn = true; b.hits += 2; const m = b.kg / (b.kg + 1100); wound(b, v * 9, { x: k.vel.x / v, z: k.vel.y / v }); b.slide = v * .8; b.yaw = b.act === 'dead' ? b.yaw : atan2(k.vel.x, k.vel.y); b.push = { x: k.vel.x * .8, z: k.vel.y * .8 }; if (k === c.player().car && b.kg > 25) { c.crash(k, v * (.35 + m), b.pos.clone().setY(b.pos.y + .6)); k.vel.multiplyScalar(1 - m * 1.6); } else c.thud(.5); }
@@ -231,7 +234,8 @@ export function createAnimals(c) {
 	function unflock(f) { flocks.splice(flocks.indexOf(f), 1); for (const h of [0, 1]) pools.get(f.kind + h)?.done(0); }
 
 	// ---------------------------------------------------------------- voices: made of tones, no recordings
-	const VOICE = { bark: [[0, 640], [.05, 900], [.22, 420], 'sawtooth', .24, 900], scream: [[0, 520], [.10, 860], [.35, 780], [.55, 340], 'sawtooth', .6, 1300], grunt: [[0, 95], [.07, 135], [.2, 78], 'sawtooth', .24, 420], yap: [[0, 700], [.06, 1150], [.16, 600], 'triangle', .2, 1600], howl: [[0, 300], [.5, 560], [1.6, 540], [2.4, 330], 'triangle', 2.6, 900], roar: [[0, 120], [.25, 165], [.9, 70], 'sawtooth', 1.1, 520], bleat: [[0, 430], [.1, 520], [.5, 450], 'sawtooth', .55, 1100, 11], meow: [[0, 520], [.14, 860], [.45, 560], 'triangle', .55, 1700], coo: [[0, 330], [.2, 390], [.5, 300], 'sine', .55, 700, 16], caw: [[0, 950], [.05, 1250], [.12, 900], 'square', .14, 2300], gull: [[0, 1100], [.12, 1750], [.4, 1150], 'triangle', .45, 2600], quack: [[0, 520], [.05, 640], [.16, 470], 'sawtooth', .18, 1500], cheep: [[0, 3300], [.04, 4400], [.09, 3500], 'sine', .1, 6000], kewp: [[0, 1700], [.2, 2300], [.8, 1500], 'triangle', .85, 3200] };
+	const VOICE = { bark: [[0, 640], [.05, 900], [.22, 420], 'sawtooth', .24, 900], scream: [[0, 520], [.10, 860], [.35, 780], [.55, 340], 'sawtooth', .6, 1300], grunt: [[0, 95], [.07, 135], [.2, 78], 'sawtooth', .24, 420], yap: [[0, 700], [.06, 1150], [.16, 600], 'triangle', .2, 1600], howl: [[0, 300], [.5, 560], [1.6, 540], [2.4, 330], 'triangle', 2.6, 900], roar: [[0, 120], [.25, 165], [.9, 70], 'sawtooth', 1.1, 520], bleat: [[0, 430], [.1, 520], [.5, 450], 'sawtooth', .55, 1100, 11], meow: [[0, 520], [.14, 860], [.45, 560], 'triangle', .55, 1700], coo: [[0, 330], [.2, 390], [.5, 300], 'sine', .55, 700, 16], caw: [[0, 950], [.05, 1250], [.12, 900], 'square', .14, 2300], gull: [[0, 1100], [.12, 1750], [.4, 1150], 'triangle', .45, 2600], quack: [[0, 520], [.05, 640], [.16, 470], 'sawtooth', .18, 1500], cheep: [[0, 3300], [.04, 4400], [.09, 3500], 'sine', .1, 6000], kewp: [[0, 1700], [.2, 2300], [.8, 1500], 'triangle', .85, 3200],
+		cicada: [[0, 3900], [.5, 4500], [1.4, 4300], [2.4, 3700], 'sawtooth', 2.5, 6800, 46], cicada2: [[0, 5200], [1, 5600], [2.8, 5300], 'sawtooth', 2.9, 7600, 120], cricket: [[0, 4300], [.3, 4400], [.9, 4300], 'sine', .95, 7000, 27], buzz: [[0, 205], [.5, 235], [1.1, 190], 'sawtooth', 1.2, 900], frog: [[0, 560], [.1, 640], [.34, 520], 'sawtooth', .38, 1500, 62], rattle: [[0, 2600], [.9, 2900], 'square', 1, 5200, 48] };
 	const BIRDV = { pigeon: 'coo', magpie: 'caw', gull: 'gull', duck: 'quack', sparrow: 'cheep', hawk: 'kewp', pheasant: 'caw' };
 	function voice(k, at, loud = 1) {
 		const A = c.audio(), W = VOICE[k]; if (!W || !A?.ctx || !A.master) return; const d = hypot(at.x - c.camera.position.x, at.z - c.camera.position.z), far = k === 'howl' || k === 'scream' ? 170 : 60, vol = .16 * loud * (S.volSfx === 0 ? 0 : 1) * clamp(1 - d / far, 0, 1) ** 1.6; if (vol < .004) return; const n = W.findIndex(q => typeof q === 'string'), x = A.ctx, t = x.currentTime + .01, dur = W[n + 1], o = x.createOscillator(), g = x.createGain(), f = x.createBiquadFilter(), k0 = .94 + rnd() * .14; o.type = W[n]; W.slice(0, n).forEach(([s, h], i) => i ? o.frequency.exponentialRampToValueAtTime(h * k0, t + s) : o.frequency.setValueAtTime(h * k0, t)); f.type = 'lowpass'; f.frequency.value = W[n + 2] * (1 - .5 * d / far); f.Q.value = 1.5; g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(vol, t + min(.06, dur * .2)); g.gain.setValueAtTime(vol, t + dur * .55); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
@@ -242,7 +246,7 @@ export function createAnimals(c) {
 
 	// ---------------------------------------------------------------- every frame
 	function update(dt, off) {
-		tick++; if (off) { if (list.length || flocks.length) clear(); return; } const p = me(), cam = c.camera.position; BE.LIT.uShine.value = clamp(c.night() * 1.6 - .5, 0, 1); BE.LIT.uWet.value = clamp(c.wet(), 0, 1);
+		tick++; bugs.update(dt, off); if (off) { if (list.length || flocks.length) clear(); return; } const p = me(), cam = c.camera.position; BE.LIT.uShine.value = clamp(c.night() * 1.6 - .5, 0, 1); BE.LIT.uWet.value = clamp(c.wet(), 0, 1);
 		if ((lookT -= dt) <= 0) { lookT = .8; populate(); }
 		const furry = c.furry(); let hairy = 0; list.sort((a, b) => a.d - b.d); for (const b of [...list]) {
 			const d = b.d = hypot(b.pos.x - cam.x, b.pos.y - cam.y, b.pos.z - cam.z), dp = hypot(b.pos.x - p.x, b.pos.z - p.z); if (dp > FAR() || b.act !== 'dead' && dp > 110 && unseen(b.pos.x, b.pos.z, dp) && rnd() < dt * .08) { gone(b); continue; }
@@ -252,7 +256,7 @@ export function createAnimals(c) {
 		for (const f of [...flocks]) { const d = hypot(f.x - p.x, f.z - p.z); if (d > FAR() * (f.kind === 'hawk' ? 1.2 : .85) || f.leave && d > 90 || !f.birds.length) { unflock(f); continue; } birdsStep(f, dt); if (d < 50 && rnd() < dt * .16) { const q = pick(f.birds); if (!q.dead) voice(BIRDV[f.kind], q.p, .55); } }
 		for (const k of c.cars) if (hypot(k.pos.x - p.x, k.pos.z - p.z) < 120) runOver(k); taking(dt);
 	}
-	function clear() { for (const b of [...list]) gone(b); for (const f of [...flocks]) unflock(f); }
+	function clear() { bugs.clear(); for (const b of [...list]) gone(b); for (const f of [...flocks]) unflock(f); }
 
 	// ---------------------------------------------------------------- the bag, the book
 	const value = () => H().bag.reduce((a, o) => a + worth(o), 0), found = () => GAME.filter(k => H().dex[k]).length;
@@ -261,8 +265,12 @@ export function createAnimals(c) {
 	function app() {
 		const h = H(), sc = c.phonePage('🦌 사냥', '살살 걸어서 다가가 급소를 한 번에 맞히면 별 세 개예요. 잡은 자리에서 챙겨 총포사에 팔아요.');
 		c.phoneBtn(sc, `사냥 가방 ${h.bag.length}/${BAG}`, h.bag.length ? h.bag.map(o => `${KINDS[o.id].name} ${o.kg}kg ${starText(o.q)}`).join(', ') : '비어 있어요', null, h.bag.length > 0, () => { const q = c.shopAt(); if (q) { c.closePhone(); c.setWaypoint(q.x, q.z); c.toast('🔫 지도에 총포사를 표시했어요'); } }).querySelector('em').textContent = h.bag.length ? c.fmt(value()) : '';
-		const t = document.createElement('h3'); t.textContent = `도감 ${found()}/${GAME.length}`; sc.append(t); for (const k of GAME) { const K = KINDS[k], d = h.dex[k]; c.phoneBtn(sc, d ? K.name : K.rare ? '???' : `${K.name} · 아직 못 잡음`, d ? `${d.n}마리 · 최고 ${d.best}kg · ${starText(d.q)}` : K.where, null, true, () => guide(k)).querySelector('em').textContent = d ? `${c.fmt(K.per)}/kg` : ''; }
+const D = h.dex, chap = [['beast', '🦌 짐승', GAME.filter(k => !KINDS[k].bird)], ['bird', '🐦 새', GAME.filter(k => KINDS[k].bird)], ...CHAPTERS.map(([g, n]) => [g, n, Object.keys(SMALLKINDS).filter(k => SMALLKINDS[k].g === g)])], all = chap.flatMap(q => q[2]);
+		const t = document.createElement('h3'); t.textContent = `도감 ${all.filter(k => D[k]).length}/${all.length}`; sc.append(t); for (const [g, n, L] of chap) c.phoneBtn(sc, n, `${L.filter(k => D[k]).length}/${L.length}종을 만났어요`, null, true, () => g === 'bug' || g === 'small' ? smallBook(n, L) : book(n, L)).querySelector('em').textContent = '›';
 	}
+	function back(sc) { const b = document.createElement('button'); b.className = 'item'; b.innerHTML = '<span class="d"><strong>‹ 사냥과 도감</strong></span>'; b.onclick = app; sc.append(b); }
+	function book(title, L) { const D = H().dex, sc = c.phonePage(title, '누르면 사는 곳을 지도에 표시해요.'); back(sc); for (const k of L) { const K = KINDS[k], d = D[k]; c.phoneBtn(sc, d ? K.name : K.rare ? '???' : `${K.name} · 아직 못 잡음`, d ? `${d.n}마리 · 최고 ${d.best}kg · ${starText(d.q)}` : K.where, null, true, () => guide(k)).querySelector('em').textContent = d ? `${c.fmt(K.per)}/kg` : ''; } }
+	function smallBook(title, L) { const D = H().dex, sc = c.phonePage(title, '천천히 걸어 다가가 F로 잡아요(휴대폰은 하얀 버튼). 처음 잡으면 세 배를 받아요.'); back(sc); for (const k of L) { const K = SMALLKINDS[k], d = D[k]; c.phoneBtn(sc, d ? K.name : `${K.name} · 아직 못 잡음`, d ? `${d.n}마리 · 최고 ${d.best}cm` : whereOf(K), null, true, () => { const q = c.spots(k, K.at); if (q) { c.closePhone(); c.setWaypoint(q.x, q.z); c.toast(`${K.name}: ${whereOf(K)} · 지도에 ${q.name}을(를) 표시했어요`); } }).querySelector('em').textContent = d ? c.fmt(K.per) : ''; } }
 	function guide(k) { const q = c.spots(k); if (!q) return; c.closePhone(); c.setWaypoint(q.x, q.z); c.toast(`🦌 ${KINDS[k].name}: ${KINDS[k].where} · 지도에 ${q.name}을(를) 표시했어요`); }
-	return { update, hold, ray, shot, hear, blast, prompt, shop, sell, app, clear, herd, flock, list, flocks, mad, flee, die, wound, lift, voice, get taking() { return !!take; }, get count() { return found(); }, worth, value };
+	return { bugs, update, hold, ray, shot, hear, blast, prompt, shop, sell, app, clear, herd, flock, list, flocks, mad, flee, die, wound, lift, voice, get taking() { return !!take; }, get count() { return found(); }, worth, value };
 }
