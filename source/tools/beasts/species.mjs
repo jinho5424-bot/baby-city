@@ -21,7 +21,7 @@ const coat = q => {
 		return mix(k, k.map(v => v * .72), o.fbm(p.x * 26, p.y * 26, p.z * 12) * .5 + .12 * w);
 	};
 };
-export const HEX = hex, MIX = mix, SS = ss;
+export const HEX = hex, MIX = mix, SS = ss, COAT = coat;
 
 export const SPECIES = {
 	deer: { // 꽃사슴

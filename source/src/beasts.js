@@ -4,7 +4,7 @@
 // Legs are not played back but placed: every hoof has its spot on the ground and the joints follow (legs()), so nothing slides, on a slope either.
 import * as THREE from 'three';
 import { assetUrl } from './offline.js';
-import { lean } from './stow.js';
+import { lean, discard } from './stow.js';
 
 const { sin, cos, atan2, sqrt, hypot, abs, min, max, PI, exp } = Math, clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const TAU = PI * 2, G = 9.8;
@@ -15,14 +15,20 @@ const HAIR = /* glsl */`
 varying vec3 vRest; varying float vMat; varying float vFur; uniform float uShine, uWet; uniform vec4 uMark;
 float bh(vec3 p) { p = fract(p * vec3(.1031, .1130, .0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
 float bn(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(mix(bh(i), bh(i + vec3(1, 0, 0)), f.x), mix(bh(i + vec3(0, 1, 0)), bh(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(bh(i + vec3(0, 0, 1)), bh(i + vec3(1, 0, 1)), f.x), mix(bh(i + vec3(0, 1, 1)), bh(i + 1.), f.x), f.y), f.z); }
-vec3 marks(vec3 c) { // patterns finer than the vertices: 1 white spots, 2 the stripes of a young boar, 3 a tabby
+vec3 marks(vec3 c) { // patterns finer than the vertices: 1 white spots, 2 the stripes of a young boar, 3 a tabby, 4 a tiger, 5 rosettes, 6 flecks
 	float s = uMark.w; vec3 p = vRest / s;
-	if (uMark.x > 2.5) { float k = smoothstep(.45, .9, vFur) * smoothstep(-.02, .03, p.y - uMark.y), w = sin(p.z * 150. + bn(p * 38.) * 5. + abs(p.x) * 30.); c *= 1. - .42 * k * smoothstep(.15, .8, w); }
+	if (uMark.x > 3.5) {
+		float hair = step(vMat, .4), leg = 1. - smoothstep(uMark.y * .56, uMark.y * .68, p.y), low = smoothstep(uMark.y * .66, uMark.y * .84, p.y), head = smoothstep(uMark.z, uMark.z + .03, p.z); vec3 ink = vec3(.030, .022, .020);
+		if (uMark.x < 4.5) { float w = sin(p.z * mix(128., 175., head) + bn(p * 24.) * 5. + abs(p.x) * 22.), l = sin(p.y * 215. + bn(p * 30.) * 4.), m = mix(smoothstep(.42, .72, w) * smoothstep(-.9, -.1, sin(p.y * 62. + floor(p.z * 20.4) * 2.1)), smoothstep(.55, .85, l) * .85, leg); c = mix(c, ink, hair * m * mix(.95, .8, head) * smoothstep(.02, .05, p.y)); }
+		else { bool ring = uMark.x < 5.5; vec2 u = mix(vec2(atan(p.x, p.y - uMark.y * .8) * 2.3, p.z * 27.), vec2(p.z * 50. + p.x * 30., p.y * 52.), leg) * (ring ? 1. : 2.2), i = floor(u); float d = 9., id = 0.; vec2 v = vec2(0.); for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) { vec2 q = i + vec2(a, b), r = q + .5 + (vec2(bh(vec3(q, 3.)), bh(vec3(q, 8.))) - .5) * .55; float e = length(u - r); if (e < d) { d = e; id = bh(vec3(q, 5.)); v = u - r; } }
+			float o = smoothstep(.46, .40, d); if (ring && leg < .5 && head < .5) { float gap = smoothstep(.2, .5, sin(atan(v.y, v.x) * 3. + id * 40.) + .9), in_ = smoothstep(.30, .24, d); c = mix(c, c * vec3(.72, .60, .45), in_); o *= (1. - in_) * gap; } else o = smoothstep(.34, .26, d + id * .08); c = mix(c, ink, hair * o * max(low, leg) * smoothstep(.03, .08, p.y) * (ring ? .95 : .55)); }
+	}
+	else if (uMark.x > 2.5) { float k = smoothstep(.45, .9, vFur) * smoothstep(-.02, .03, p.y - uMark.y), w = sin(p.z * 150. + bn(p * 38.) * 5. + abs(p.x) * 30.); c *= 1. - .42 * k * smoothstep(.15, .8, w); }
 	else if (uMark.x > 1.5) { float k = smoothstep(.6, .95, vFur) * smoothstep(uMark.y, uMark.y + .06, p.y), a = atan(p.x, p.y - uMark.y) * 5.1, w = cos(a * 2. + (bn(p * vec3(9., 9., 5.)) - .5) * 1.6); c = mix(c, mix(vec3(.10, .055, .03), vec3(.60, .40, .20), smoothstep(-.35, .35, w)), k * .85); }
 	else if (uMark.x > .5) { float k = smoothstep(.62, .9, vFur) * smoothstep(uMark.y, uMark.y + .05, p.y) * (1. - smoothstep(uMark.z, uMark.z + .06, p.z)); vec2 u = vec2(atan(p.x, p.y - uMark.y + .06) * 3.1, p.z * 12.5), i = floor(u); float d = 9.; for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) { vec2 q = i + vec2(a, b); vec2 r = q + .5 + (vec2(bh(vec3(q, 3.)), bh(vec3(q, 8.))) - .5) * .7; d = min(d, length((u - r) * vec2(1., .82)) / (.75 + .5 * bh(vec3(q, 5.)))); } c = mix(c, vec3(.86, .80, .70), k * (1. - smoothstep(.20, .29, d))); }
 	return c;
 }`;
-const MARK = { spots: q => [1, q.r * 3.75, .20, 1], stripes: q => [0, q.r * 2.25, 0, 1], tabby: q => [3, q.r * 2.6, 0, 1] };
+const MARK = { spots: q => [1, q.r * 3.75, .20, 1], stripes: q => [0, q.r * 2.25, 0, 1], tabby: q => [3, q.r * 2.6, 0, 1], tiger: q => [4, q.bones[0][2], q.bones[2][3], 1], rosettes: q => [5, q.bones[0][2], q.bones[2][3], 1], flecks: q => [6, q.bones[0][2], q.bones[2][3], 1] };
 function coat(shell) {
 	const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .86, metalness: 0 }); m.defines = { NO_SNOW: 1, ...(shell && { SHELL: 1 }) }; m.name = shell ? 'beastHair' : 'beast'; if (shell) m.side = THREE.FrontSide;
 	m.userData.u = { uMark: { value: new THREE.Vector4() }, uLen: { value: 0 } };
@@ -58,6 +64,9 @@ const kits = new Map();
 export function kit(name) { // the shapes of one kind, or null until its file is there
 	let k = kits.get(name); if (k) return k.ok ? k : null;
 	kits.set(name, k = { ok: false }); fetch(assetUrl(`assets/beasts/${name}.bin`)).then(r => { if (!r.ok) throw new Error(name + ' ' + r.status); return r.arrayBuffer(); }).then(b => read(k, b)).catch(e => { console.warn('beasts', e); setTimeout(() => kits.delete(name), 20000); }); return null;
+}
+export function rest(used) { // called now and then: shapes of kinds that have not been about for a minute leave the graphics chip
+	const t = performance.now(); for (const [n, k] of kits) if (k.ok) { if (used.has(n) || !k.seen) k.seen = t; else if (t - k.seen > 60000) { for (const l of k.geos) for (const g of l) discard(g); if (k.hornGeo) discard(k.hornGeo); kits.delete(n); } }
 }
 function read(k, buf) {
 	const n = new DataView(buf).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), o0 = 4 + n, A = (T, o, c) => new T(buf, o0 + o, c), at = (T, o, c, s, norm) => new THREE.BufferAttribute(A(T, o, c * s), s, norm);
@@ -144,10 +153,10 @@ function legs(b, s, A, duty, go, run, ry, z0, a0, a1, dead, lie, sit, gz, gx) {
 }
 
 // ---------------------------------------------------------------- birds: all of one kind in one draw call, the wings move in the shader
-let birds = null;
-export function birdKit() { if (birds) return birds.ok ? birds : null; birds = { ok: false }; fetch(assetUrl('assets/beasts/birds.bin')).then(r => { if (!r.ok) throw new Error('birds ' + r.status); return r.arrayBuffer(); }).then(buf => { const n = new DataView(buf).getUint32(0, true); birds = { ok: true, buf, at: 4 + n, H: JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))) }; }).catch(e => { console.warn('beasts', e); setTimeout(() => birds = null, 20000); }); return null; }
+const birds = new Map();
+export function birdKit(name) { const k = birds.get(name); if (k) return k.ok ? k : null; birds.set(name, { ok: false }); fetch(assetUrl(`assets/beasts/bird-${name}.bin`)).then(r => { if (!r.ok) throw new Error(name + ' ' + r.status); return r.arrayBuffer(); }).then(buf => { const n = new DataView(buf).getUint32(0, true); birds.set(name, { ok: true, buf, at: 4 + n, H: JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))) }); }).catch(e => { console.warn('beasts', e); setTimeout(() => birds.delete(name), 20000); }); return null; }
 export function makeFlock(name, coat, cap) {
-	const K = birdKit(); if (!K) return null; const q = K.H[name], A = (T, o, c) => new T(K.buf, K.at + o, c), g = new THREE.BufferGeometry(); g.setAttribute('position', floats(A(Int16Array, q.pos, q.n * 4), q.k));
+	const K = birdKit(name); if (!K) return null; const q = K.H, A = (T, o, c) => new T(K.buf, K.at + o, c), g = new THREE.BufferGeometry(); g.setAttribute('position', floats(A(Int16Array, q.pos, q.n * 4), q.k));
 	for (const [a, T, o] of [['fly', Int16Array, q.fly], ['normal', Int8Array, q.nor], ['nfly', Int8Array, q.nfly], ['color', Uint8Array, q.col[min(coat, q.col.length - 1)]]]) g.setAttribute(a, new THREE.BufferAttribute(A(T, o, q.n * 4), 4, true)); g.setIndex(new THREE.BufferAttribute(A(Uint16Array, q.idx, q.i), 1));
 	const act = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4), wing = new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2); for (const a of [act, wing]) a.setUsage(THREE.DynamicDrawUsage); g.setAttribute('act', act); g.setAttribute('wing', wing);
 	const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .62 }); m.name = 'bird'; m.defines = { NO_SNOW: 1 }; const u = { uK: { value: q.k }, uW: { value: new THREE.Vector3(...q.wing) }, uN: { value: new THREE.Vector2(...q.neck) }, uL: { value: new THREE.Vector2(...q.leg) } };
@@ -163,5 +172,5 @@ export function makeFlock(name, coat, cap) {
 			else if (part > .5) { float y = position.y - uN.x, z = position.z - uN.y, k = smoothstep(-.02, .03, y); transformed.y = mix(position.y, uN.x + y * hc - z * hs, k); transformed.z = mix(position.z, uN.y + y * hs + z * hc, k); }`);
 		s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb = vColor.rgb * vColor.rgb * (vColor.rgb * .3 + .7);'); }; m.customProgramCacheKey = () => 'bird';
 	const mesh = new THREE.InstancedMesh(g, m, cap); mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.userData.keep = true;
-	return { name, mesh, act, wing, q, set(i, M, open, beat, head, legs, lag, walk) { mesh.setMatrixAt(i, M); act.setXYZW(i, open, beat, head, legs); wing.setXY(i, lag, walk); }, done(n) { mesh.count = n; mesh.visible = n > 0; if (n) mesh.instanceMatrix.needsUpdate = act.needsUpdate = wing.needsUpdate = true; } };
+	return { name, mesh, act, wing, q, drop() { mesh.removeFromParent(); g.dispose(); m.dispose(); mesh.dispose(); birds.delete(name); }, set(i, M, open, beat, head, legs, lag, walk) { mesh.setMatrixAt(i, M); act.setXYZW(i, open, beat, head, legs); wing.setXY(i, lag, walk); }, done(n) { mesh.count = n; mesh.visible = n > 0; if (n) mesh.instanceMatrix.needsUpdate = act.needsUpdate = wing.needsUpdate = true; } };
 }

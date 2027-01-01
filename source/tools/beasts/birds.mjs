@@ -1,4 +1,4 @@
-// The birds: body as in species.mjs (stations [z, y, r, sx]), wings as thin blades. build.mjs birds puts them all into assets/beasts/birds.bin.
+// The birds: body as in species.mjs (stations [z, y, r, sx]), wings as thin blades. build.mjs birds makes assets/beasts/bird-<name>.bin of each.
 //   wing: { at: shoulder [x, y, z], span (one wing), chord at the root and near the tip, tip: how far back the tip lies, fingers: slots between the last feathers }
 //   beak: stations [z, y, r, sx] · tail: { z, y, len, w0, w1, up } · leg: { x, z, len, r }
 import { HEX, MIX, SS } from './species.mjs';
