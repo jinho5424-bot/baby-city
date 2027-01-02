@@ -12,6 +12,7 @@ import { createAvionics } from './avionics.js';
 import { createEject } from './eject.js';
 import { WATER_Y, footY, inWater } from './swim.js';
 import { inSpace } from './space.js';
+import { makeRunabout } from './runabout.js';
 
 const V3 = THREE.Vector3;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -36,15 +37,6 @@ function hullGeo(L, W, H, bow = .28) {
 	s.moveTo(-W / 2, -L / 2); s.lineTo(W / 2, -L / 2); s.lineTo(W / 2, L * bow); s.quadraticCurveTo(W * .42, L * .46, 0, L / 2); s.quadraticCurveTo(-W * .42, L * .46, -W / 2, L * bow); s.closePath();
 	const g = new THREE.ExtrudeGeometry(s, { depth: H, bevelEnabled: false });
 	g.rotateX(Math.PI / 2); g.translate(0, H, 0); g.computeVertexNormals(); return g;
-}
-function makeSpeedboat() {
-	const g = new THREE.Group(), white = M(0xf2f0ea, { r: .3 }), red = M(0xc8342c, { r: .35 }), dark = M(0x1c2226, { r: .6 }), glass = M(0x9fc4d6, { r: .05, m: .3, t: .55 });
-	g.add(mesh(hullGeo(6.5, 2.3, .9), white, 0, -.35));
-	const stripe = mesh(hullGeo(6.6, 2.34, .14), red, 0, -.05); g.add(stripe);
-	g.add(mesh(new THREE.BoxGeometry(2, .5, 1.6), dark, 0, .75, -1.3));
-	const ws = mesh(new THREE.BoxGeometry(2.1, .7, .08), glass, 0, 1, .1); ws.rotation.x = -.5; g.add(ws);
-	g.add(mesh(new THREE.BoxGeometry(.6, .9, .6), dark, 0, .4, -3.2));
-	return g;
 }
 function makeYacht() {
 	const g = new THREE.Group(), white = M(0xf6f5f1, { r: .25 }), navy = M(0x1d2b45, { r: .35 }), win = M(0x16222c, { r: .1, m: .4 }), teak = M(0xa47a4c, { r: .7 }), chrome = M(0xcfd4d8, { r: .15, m: .9 });
@@ -86,7 +78,7 @@ function makePlane() {
 	g.add(mesh(new THREE.CylinderGeometry(.04, .04, .9, 6), dark, 0, .75, 3.2)); g.add(mesh(new THREE.CylinderGeometry(.22, .22, .16, 12).rotateZ(Math.PI / 2), dark, 0, .25, 3.2));
 	g.userData.prop = prop; return g;
 }
-const MAKERS = { speedboat: makeSpeedboat, yacht: makeYacht, heli: makeHeli, plane: makePlane };
+const MAKERS = { speedboat: makeRunabout, yacht: makeYacht, heli: makeHeli, plane: makePlane };
 export const makeCraft = (t, color) => MAKERS[t] ? MAKERS[t]() : MILITARY[t] ? makeMilitary(t, color) : null;
 
 // ---------------------------------------------------------------- world spots
@@ -142,11 +134,12 @@ export function createCraft(ctx) {
 		return true;
 	}
 	function place(u) {
+		if (u.tow) return; // on the trailer: tow.js
 		const bob = u.D.kind === 'boat' ? Math.sin(u.t * 1.6) * (u.type === 'yacht' ? .05 : .09) : 0;
 		u.obj.position.set(u.pos.x, u.pos.y + bob, u.pos.z);
 		u.obj.rotation.set(0, 0, 0); u.obj.rotateY(u.a); u.obj.rotateX(-u.pitch); u.obj.rotateZ(u.roll);
 	}
-	function respawn(type) { const u = units[type]; if (!u) return; if (u.D.dev) { discard(type); return; } const sp = craftSpots()[type]; u.pos.set(sp.x, u.D.kind === 'boat' ? WATER_Y : groundY(sp.x, sp.z), sp.z); u.a = sp.a; u.v = u.vy = u.pitch = u.roll = u.rpm = 0; u.vel.set(0, 0, 0); u.air = false; u.plate = u.D.plate; u.warned = false; u.ghost = 0; u.carpet = 0; fx.rest(u.obj); place(u); }
+	function respawn(type) { const u = units[type]; if (!u) return; if (u.D.dev) { discard(type); return; } const sp = craftSpots()[type]; u.tow = false; u.pos.set(sp.x, u.D.kind === 'boat' ? WATER_Y : groundY(sp.x, sp.z), sp.z); u.a = sp.a; u.v = u.vy = u.pitch = u.roll = u.rpm = 0; u.vel.set(0, 0, 0); u.air = false; u.plate = u.D.plate; u.warned = false; u.ghost = 0; u.carpet = 0; fx.rest(u.obj); place(u); }
 	const owned = type => MILITARY[type]?.dev ? devOn() : !!ctx.S.crafts?.[type];
 	const standing = () => Object.values(units).filter(u => u !== ctx.game.ride && u.obj.visible && !(u.out > 0)); // what a bullet can hit
 	// parked aircraft stop people and cars, in their own outline (wings are high enough to walk under)
@@ -176,7 +169,7 @@ export function createCraft(ctx) {
 		const p = ctx.player(), F = fieldNear(p.pos); if (F !== field && (F || Math.hypot(p.pos.x - world.airbase.shop.x, p.pos.z - world.airbase.shop.z) < 900 || !SE.inSeoul(p.pos.x, p.pos.z))) { const was = field; field = F; for (const t in units) if (craftSpots()[t] && (F || was) && t !== ctx.game.ride?.type && MOVES.has(t)) respawn(t); } const sp = craftSpots();
 		let best = null, bd = Infinity;
 		for (const t of units[DEV_JET] ? [DEV_JET, ...Object.keys(CRAFT)] : Object.keys(CRAFT)) {
-			const u = unit(t); if (u.ghost) continue; const d = Math.hypot(u.pos.x - p.pos.x, u.pos.z - p.pos.z), home = !!sp[t] && Math.hypot(u.pos.x - sp[t].x, u.pos.z - sp[t].z) < 3;
+			const u = unit(t); if (u.ghost || u.tow) continue; const d = Math.hypot(u.pos.x - p.pos.x, u.pos.z - p.pos.z), home = !!sp[t] && Math.hypot(u.pos.x - sp[t].x, u.pos.z - sp[t].z) < 3;
 			if ((d < u.D.L * .55 + 2.5 || home && Math.hypot(sp[t].board.x - p.pos.x, sp[t].board.z - p.pos.z) < 4) && d < bd) { best = u; bd = d; }
 		}
 		const base = MILITARY[best?.type], hall = world.airbase.shop;
@@ -275,6 +268,7 @@ export function createCraft(ctx) {
 		else u.pos.addScaledVector(f, u.v * dt);
 		u.pos.y = WATER_Y; u.pitch = lerp(u.pitch, clamp(u.v / D.max, -.3, 1) * (u.type === 'yacht' ? .03 : .12) + Math.sin(u.t * 1.3) * .02, 1 - Math.exp(-3 * dt));
 		u.roll = lerp(u.roll, inp.steer * clamp(Math.abs(u.v) / D.max, 0, 1) * (u.type === 'yacht' ? .04 : .18) + Math.sin(u.t * .9) * .02, 1 - Math.exp(-3 * dt));
+		const M = u.obj.userData.motor; if (M) M.rotation.y = lerp(M.rotation.y, inp.steer * .5, 1 - Math.exp(-7 * dt)); // the outboard turns with the wheel
 		ctx.setSpeedInfo(`<b>${D.name}</b>${Math.round(Math.abs(u.v) * 3.6)} km/h`);
 	}
 	const flies = u => u.D.kind !== 'boat';
@@ -477,5 +471,5 @@ export function createCraft(ctx) {
 	// the suit can shoot down or drop what stands about: it goes up, and a new one is at its place half a minute later
 	const wreck = u => { ctx.blast?.(u.pos.clone(), u.D.weapon ? 14 : 9, 300); u.fly = false; const T = u.type; respawn(T); if (units[T]) units[T].out = 30; };
 	const setDown = u => { u.v = u.vy = u.roll = u.pitch = 0; u.air = false; if (u.D.kind === 'boat') respawn(u.type); else u.pos.y = Math.max(groundY(u.pos.x, u.pos.z), WATER_Y); };
-	return { standing, wreck, setDown, shift, eject, remote, remoteEvent, dropFx: o => fx.drop(o), get state() { const u = ctx.game.ride; return [(u.gear ? 1 : 0) | (u.bayT > 0 ? 2 : 0) | (u.boosting ? 4 : 0), u.D.homing && u.lockId || 0]; }, fxCount: fx.count, shells, retune, damage, launch, get threat() { return shells.some(s => s.lock?.me) || !!ctx.game.ride?.air && ctx.remotes().some(r => r.s?.cr?.[6] === ctx.myId()); }, get stealth() { const u = ctx.game.ride; return u?.air && u.D.stealth || 0; }, init, prompt, update, camera: camera_, sound: () => ctx.game.ride && flies(ctx.game.ride) ? flight.sound(ctx.game.ride) : null, leave, respawn, units, owned, giveAll: () => { ctx.S.crafts = Object.fromEntries(Object.keys(CRAFT).map(k => [k, 1])); } };
+	return { boat: () => unit('speedboat'), board: u => board_(u), leave, standing, wreck, setDown, shift, eject, remote, remoteEvent, dropFx: o => fx.drop(o), get state() { const u = ctx.game.ride; return [(u.gear ? 1 : 0) | (u.bayT > 0 ? 2 : 0) | (u.boosting ? 4 : 0), u.D.homing && u.lockId || 0]; }, fxCount: fx.count, shells, retune, damage, launch, get threat() { return shells.some(s => s.lock?.me) || !!ctx.game.ride?.air && ctx.remotes().some(r => r.s?.cr?.[6] === ctx.myId()); }, get stealth() { const u = ctx.game.ride; return u?.air && u.D.stealth || 0; }, init, prompt, update, camera: camera_, sound: () => ctx.game.ride && flies(ctx.game.ride) ? flight.sound(ctx.game.ride) : null, leave, respawn, units, owned, giveAll: () => { ctx.S.crafts = Object.fromEntries(Object.keys(CRAFT).map(k => [k, 1])); } };
 }
