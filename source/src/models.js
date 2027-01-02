@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import * as T from './tex.js';
 import { makeLight } from './light.js';
+import { makeDirt } from './dirtbike.js';
 
 const { Vector3, Euler, Matrix4, Quaternion } = THREE;
 
@@ -169,6 +170,7 @@ export const VEHICLES = {
 	bulgasari: { name: '불가사리', price: 8000000, real: 'bulgasari', wing: 'roof', plate: 1 / 300, cabin: 1 / 300, L: 6.2, W: 2.36, H: 2.6, wb: 3.56, wr: .56, speed: 46, acc: 9.5, grip: 6.6, brake: 16, color: '#5a5240', mass: 14000, drive: 'A', off: .22 },
 	// won, never sold: the rewards of the golden bottles and the achievements (trophies.js)
 	goldGT: { model: 'sedan', name: '황금 GT', price: 0, noSale: true, real: 'sport', wing: 'trunk', L: 4.64, W: 2.04, H: 1.29, wb: 2.56, wr: 0.34, speed: 76, acc: 18, grip: 9, nitro: 2, color: '#d9a520', mass: 1540, drive: 'A' },
+	dirt: { model: 'bike', name: '산악 오토바이', price: 0, noSale: true, retired: true, dirt: true, L: 2.14, W: .84, H: 1.24, wb: 1.49, wr: .34, speed: 34, acc: 15, grip: 8, susp: 3, color: '#1f7ae0', bike: true, mass: 190 }, // lent for the race on 응애산 (motocross.js)
 	goldBike: { model: 'bike', name: '황금 슈퍼바이크', price: 0, noSale: true, real: 'superbike', L: 2.2, W: .86, H: 1.25, wb: 1.55, wr: .33, speed: 88, acc: 20, grip: 9, color: '#d9a520', bike: true, mass: 270 },
 	mintHyper: { model: 'hyper', name: '민트 하이퍼카', real: 'imag', low: true, wing: 'trunk', price: 0, noSale: true, L: 4.70, W: 2.09, H: 1.12, wb: 2.67, wr: .352, speed: 108, acc: 32, grip: 12, color: '#3de0c0', mass: 1350, drive: 'A' },
 	// developer only (devcar.js): never for sale, gone without the developer code
@@ -485,7 +487,7 @@ const carHeight = t => VEHICLES[t].H;
 export function makeVehicle(type, color, opts = {}) {
 	const m = mats();
 	const V = VEHICLES[type];
-	if (V.light) return makeLight(type, color);
+	if (V.light) return makeLight(type, color); if (V.dirt) return makeDirt(type, color);
 	type = V.model || type; // tuned variants reuse a base body
 	const P = carParts(type);
 	const g = new THREE.Group();

@@ -1,5 +1,6 @@
 // What stands in each new district (DISTRICTS in land.js). One function per kind; each gets its rectangle and builds with the same
 // tools as the old town: building() for anything with a door, box()/flat() for static parts, addInst() for things that repeat.
+import { clear as trailClear } from './trail.js';
 import * as THREE from 'three';
 import * as MD from './models.js';
 import { CURB, DISTRICTS, WARBASE, PATCHES, patchY, TOWER, LAKE, ISLE, WATER_Y, landNoise } from './land.js';
@@ -120,7 +121,7 @@ export function buildDistricts(t) {
 			for (const o of [-3, -1, 1, 3]) ribbon('track', offset(out, o), 1.02, (x, z) => y(x, z) + .1);
 			ribbon('line', out, .08, (x, z) => y(x, z) + .14, 0xe8b923);
 			for (let i = 4; i < out.length - 2; i++) { const [x, z] = out[i], b = out[i + 1], L = Math.hypot(b[0] - x, b[1] - z), nx = -(b[1] - z) / L, nz = (b[0] - x) / L, s = Math.hypot(x + nx - T.x, z + nz - T.z) > Math.hypot(x - T.x, z - T.z) ? 1 : -1, X = x + nx * 4.7 * s, Z = z + nz * 4.7 * s; put('rail', X, Z, -Math.atan2(b[1] - z, b[0] - x), L / 3.9, y(X, Z) - .05); if (i % 14 === 0) { const q = x - nx * 5 * s, w = z - nz * 5 * s; addInst('lamp', q, y(q, w), w, Math.atan2(nx * s, nz * s)); world.lamps.push(new THREE.Vector3(q + nx * s * 1.4, y(q, w) + 6, w + nz * s * 1.4)); } }
-			grid(p.x0 + 4, p.z0 + 4, p.x1 - 4, p.z1 - 4, 8.5, (x, z) => { const h = Y(p, x, z); if (p.near(x, z)[0] < 8 || Math.hypot(x - T.x, z - T.z) < 50 || landNoise(x / 30, z / 30) < .3) return; wood(rnd() < .55 ? 'oak' : 'fir', x, z, .75 + rnd() * .6, h - .2); });
+			grid(p.x0 + 4, p.z0 + 4, p.x1 - 4, p.z1 - 4, 8.5, (x, z) => { const h = Y(p, x, z); if (p.near(x, z)[0] < 8 || Math.hypot(x - T.x, z - T.z) < 50 || landNoise(x / 30, z / 30) < .3) return; const k = rnd() < .55 ? 'oak' : 'fir', s = .75 + rnd() * .6; if (trailClear(x, z)) { rnd(); return; } wood(k, x, z, s, h - .2); }); // none on the dirt bike trail; the others stand where they always stood
 			// the top: a paved terrace, the tower, a café
 			const Y0 = T.y; disc('court', T.x, T.z, 40, Y0 + .06, 0xd8d2c4, 40, 1.1, 1);
 			const rings = [[7, 7.35, 4.6, 1.4], [2.6, 3.4, 6, 46], [9.6, 4, 52, 4], [10.4, 9.6, 56, 5.2], [8.6, 10.4, 61.2, 1.2]];

@@ -134,13 +134,13 @@ export function createBoarding(ctx) {
 			const p = ctx.player(), h = p.model, u = c.obj.userData; h.visible = show; if (!show) return;
 			if (c.V.light) { for (const t in p.guns) p.guns[t].visible = false; h.userData.head.visible = true; this.ride(c, h); return; }
 			// on a bike the hips sit on the saddle itself
-			const s = c.V.bike ? [u.seat[0], u.seat[1] - .17, u.seat[2]] : !c.V.real && c.V.model === 'hyper' ? [u.seat[0], u.seat[1] - LOW, u.seat[2]] : u.seat; u.body.updateWorldMatrix(true, false); h.quaternion.setFromRotationMatrix(u.body.matrixWorld); h.position.set(s[0], s[1], s[2]).applyMatrix4(u.body.matrixWorld);
+			const s = c.V.bike ? [u.seat[0], u.seat[1] - .17 + (c.stance || 0) * .17, u.seat[2] + (c.stance || 0) * .06] : !c.V.real && c.V.model === 'hyper' ? [u.seat[0], u.seat[1] - LOW, u.seat[2]] : u.seat; u.body.updateWorldMatrix(true, false); h.quaternion.setFromRotationMatrix(u.body.matrixWorld); h.position.set(s[0], s[1], s[2]).applyMatrix4(u.body.matrixWorld);
 			for (const t in p.guns) p.guns[t].visible = false; h.userData.head.visible = true;
 			if (!MO.ready()) { h.translateY(-.42); MD.poseHuman(h, { t: 0, k: 0, run: 0, aim: 0, sit: true }); return; } // simple bodies on weak machines sit too, instead of standing through the roof
 			let w = null; if (u.steerWheel) { u.steerWheel.getWorldPosition(a); w = h.worldToLocal(a); }
 			let grips = null, foot = null;
 			if (c.V.bike) { // hands on the bar, which turns with the fork; feet on the pegs, or the scooter's floor
-				const fork = u.parts?.fork, g = gripOf(fork, b); grips = [1, -1].map(k => { b.set(g[0] * k, g[1], g[2]); (fork || u.body).localToWorld(b); h.worldToLocal(b); return [b.x, b.y, b.z]; });
+				const fork = u.parts?.fork, g = u.grips || gripOf(fork, b); grips = [1, -1].map(k => { b.set(g[0] * k, g[1], g[2]); (fork || u.body).localToWorld(b); h.worldToLocal(b); return [b.x, b.y, b.z]; });
 				foot = c.V.real === 'scooter' ? [.12, .4 - s[1], .36 - s[2]] : c.V.real === 'cruiser' ? [.2, .4 - s[1], .3 - s[2]] : [.17, .42 - s[1], -.12 - s[2]];
 			}
 			ctx.AS.seated(h, { grips, foot, wheel: w, steer: c.steerA || 0, bike: c.V.bike, up: c.wh });

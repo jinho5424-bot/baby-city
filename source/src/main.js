@@ -45,6 +45,7 @@ import { createLife, addTattoos } from './life.js';
 import { createFitting } from './fitting.js';
 import { createCarShop } from './carshop.js';
 import * as CU from './custom.js';
+import { makeHelmet } from './dirtbike.js';
 import { createBody } from './body.js';
 import * as ST from './styles.js';
 import { createBusiness } from './business.js';
@@ -203,7 +204,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 for (const L of Object.values(S.padLayout || {})) if (L.escape && !L.moreBtn) L.moreBtn = L.escape; // ⋯ stands where the player had put 메뉴
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.76.0 「속까지 진짜」';
+const GAME_VERSION = 'v4.77.0 「산악 오토바이」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(account.ready);
@@ -555,10 +556,10 @@ function groundKind(x, z) {
 }
 // what the tyres stand on: mu = grip, soft = how much it holds a car back, rough = bumps in metres, y = height of the drawn surface (for tyre marks)
 const TARMAC = { mu: 1, soft: 0, rough: .004, y: (x, z) => groundY(x, z) + .03 }, TRACK = { ...TARMAC, rough: .002, y: () => CURB + .085 }, HILLROAD = { ...TARMAC, y: (x, z) => groundY(x, z) + .125 };
-const GRASS = { mu: .66, soft: 1.3, rough: .022, y: groundY }, GRAVEL = { mu: .6, soft: 2, rough: .017, y: groundY };
+const GRASS = { mu: .66, soft: 1.3, rough: .022, y: groundY }, GRAVEL = { mu: .6, soft: 2, rough: .017, y: groundY }, DIRT = { mu: 1, soft: .3, rough: .013, y: groundY };
 function carSurface(x, z) {
 	const s = surf(x, z); if (!SP.inSpace(x) && (s === SURF.ROAD || s === SURF.WALK || s === SURF.BRIDGE || s === SURF.PIER)) return TARMAC;
-	if (s === SURF.PATCH) { if (SE.inSeoul(x, z)) { const k = groundKind(x, z); return k === 'grass' ? GRASS : k === 'gravel' ? GRAVEL : TARMAC; } if (south(x, z)) return desert(x, z) > .5 ? GRAVEL : GRASS; const p = patchAt(x, z); return p?.path && p.near(x, z)[0] < 4.8 ? HILLROAD : GRASS; }
+	if (s === SURF.PATCH) { if (SE.inSeoul(x, z)) { const k = groundKind(x, z); return k === 'grass' ? GRASS : k === 'gravel' ? GRAVEL : TARMAC; } if (south(x, z)) return desert(x, z) > .5 ? GRAVEL : GRASS; const p = patchAt(x, z); if (p?.id === 'mount' && trips?.moto.dirt(x, z)) return DIRT; return p?.path && p.near(x, z)[0] < 4.8 ? HILLROAD : GRASS; }
 	if (world.circuit && districtAt(x, z)?.[0] === 'circuit') { if (world.circuit.path.some(q => (q[0] - x) ** 2 + (q[1] - z) ** 2 < 49)) return TRACK; return GRASS; }
 	const k = groundKind(x, z); return k === 'grass' || k === 'water' ? GRASS : k === 'gravel' ? GRAVEL : TARMAC;
 }
@@ -867,7 +868,7 @@ async function buildEverything() {
 	biz.place(doorsteps);
 	trips = createTrips({
 		farm: () => living?.farm,
-		waterFx, splash: sfxSplash, skill,
+		waterFx, splash: sfxSplash, skill, hat: col => CU.hat(player.model, col && !astra?.active() ? col : null, AS, makeHelmet),
 		wet: () => wetGrip(),
 		scene, camera, S, game, player: () => player, keys, pressed, mouse, touchState, isTouch: () => isTouch, view: () => S.view, toast, fmt, save, setWaypoint, phonePage, phoneBtn, closePhone, openPhone, setUi: v => { uiOpen = v; if (v) { keys.clear(); mouse.left = mouse.right = false; document.exitPointerLock?.(); } else lockPointer(); }, blocked: blockedWhy, crime: n => addWanted(n), hideout: id => modes.locals.hideout(id), raidHideout: (id, more) => modes.locals.raidAt(id, more), copsNear: r => copsNear(r), calm: () => callOff(), VEHICLES: MD.VEHICLES, travel: (q, title, text, then) => carryTo(q, title, text, then), crimePoi: () => world.pois.crime, dealerGone: id => modes.locals.dealerGone(id),
 		cars, Car, board: c => boardCar(c), spawnTraffic, online, army: () => modes.locals.army, alarm: g => modes.locals.alarm(g), eject: () => craft.eject, raySolids, aimRay, tracer, night: () => night.value,

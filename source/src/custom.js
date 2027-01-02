@@ -336,3 +336,9 @@ export function put(h, text, admin, time, AS) {
 	GLOW_PARTS.forEach((k, i) => { if (G[k] && (k !== 'hair' || R.dyed)) glow[k] = one(i); });
 	AS.wear(h, { ...C, glow, glowPower: G.mode === 'pulse' ? 1.1 + Math.sin(time * 2.6) * .8 : 1.6 });
 }
+// one helmet over the head, with the hair put away (the dirt bike race). col null: bare-headed again; call it every frame
+export function hat(h, col, AS, make) {
+	const u = h.userData, R = u.rig, W = u.hat; if (W && (!col || W.R !== R || W.col !== col || u.suit)) { W.box.removeFromParent(); u.hat = null; if (!u.suit) AS.hideHair(h, false); if (W.R.worn) W.R.worn.visible = true; } if (!col || !R || u.suit) return;
+	if (!u.hat) { const r = restOf(R.src), D = headSize(r), o = make(col, Math.max(D.rx, D.rz * .9) + .012), box = new THREE.Group(); o.position.set(r.head.x, r.eyeY - .012, r.head.z + D.cz * r.fwd); if (r.fwd < 0) o.rotation.y = Math.PI; box.add(o); box.matrixAutoUpdate = false; box.matrix.copy(r.inv.Head); box.matrixWorldNeedsUpdate = true; bones(R).Head.add(box); u.hat = { R, col, box }; }
+	if (R.hair?.visible || !u.noHair) AS.hideHair(h, true); if (R.worn) R.worn.visible = false;
+}
