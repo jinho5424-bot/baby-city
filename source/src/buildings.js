@@ -107,7 +107,7 @@ const HANDY = {
 	treadmill: ['러닝머신 달리기', 'gym'], sandbag: ['샌드백 치기', 'gym'], shelf: ['책 꺼내 보기', 'read'], bookwall: ['책 꺼내 보기', 'read'], bookaisle: ['책 꺼내 보기', 'read'], carrel: ['공부하기', 'read'],
 	desk: ['컴퓨터 쓰기', 'pc'], steeldesk: ['컴퓨터 쓰기', 'pc'], officepod: ['컴퓨터 쓰기', 'pc'], gamedesk: ['게임하기', 'play'], arcade: ['게임하기', 'play'], vending: ['자판기 음료 뽑기 · $2', 'vend'], cooler: ['물 마시기', 'water'],
 	toilet: ['물 내리기', 'flush'], pool: ['당구 한 판 치기', 'billiards'], copier: ['복사하기', 'copy'], whiteboard: ['낙서하기', 'draw'], labtable: ['실험하기', 'lab'], mailboxes: ['우편함 열어 보기', 'mail'], tvwall: ['TV 켜기·끄기', 'tv'],
-	barberset: ['머리·타투 하기', 'barber'], barberchair: ['머리·타투 하기', 'barber'], dentalchair: ['치료 받기', 'medical'], clothes: ['옷 고르기', 'clothes'], wallwear: ['옷 고르기', 'clothes'], bar: ['음료와 안주 주문하기', 'food'], buffet: ['음식 담기', 'food'], highbar: ['앉아서 쉬기', 'rest'], cafeset: ['앉아서 쉬기', 'rest'],
+	barberset: ['머리·타투 하기', 'barber'], barberchair: ['머리·타투 하기', 'barber'], dentalchair: ['치료 받기', 'medical'], clothes: ['옷 고르기', 'clothes'], wallwear: ['옷 고르기', 'clothes'], bar: ['음료와 안주 주문하기', 'bar'], buffet: ['음식 담기', 'food'], highbar: ['앉아서 쉬기', 'rest'], cafeset: ['앉아서 쉬기', 'rest'],
 	fridge: ['냉장고 열기', 'fridge', 'home'], kitchen: ['요리하기', 'cook', 'home'],
 };
 const FACE = new Set(['sofa', 'chair', 'lounge', 'loungeset', 'classicset', 'desk', 'steeldesk', 'gunwall', 'tvwall', 'washers', 'fridge', 'arcade', 'gamedesk']); // turned towards the aisle where that fits
@@ -411,6 +411,7 @@ export function createBuildings(ctx, home) {
 	const heal = () => { S.health = 100; };
 	const MENUS = { // same prices and effects as the convenience store where there is an equivalent
 		food: ['🍽️', '주문하면 바로 먹어요.', [['든든한 한 끼', '배고픔 가득', 12, () => ctx.eat(100, .2)], ['간단한 간식', '배고픔 +45', 8, () => ctx.eat(45, .8)], ['커피 한 잔', '피로 회복 +40', 4, () => { S.energy = Math.min(100, (S.energy ?? 100) + 40); }]]],
+		bar: ['🍺', '한 잔 하고 가세요. 취하면 걸음이 흔들려요.', [['시원한 생맥주', '취기 +20', 6, () => ctx.drink(.2)], ['소주와 어묵탕', '취기 +30 · 배고픔 +40', 15, () => { if (ctx.drink(.3) === false) return false; ctx.eat(40, .5); }], ['막걸리와 파전', '취기 +25 · 배고픔 +55', 18, () => { if (ctx.drink(.25) === false) return false; ctx.eat(55, 1); }], ['콜라와 땅콩', '배고픔 +15 · 피로 회복 +10', 5, () => { ctx.eat(15, .6); S.energy = Math.min(100, (S.energy ?? 100) + 10); }], ['숙취해소제', '취기 -50', 8, () => ctx.sober(.5)]]],
 		medical: ['🏥', '다친 곳을 치료해요.', [['치료 받기', '체력 완전 회복', 60, heal]]],
 		civil: ['🏛️', '번호표를 뽑고 창구로 오세요.', [['주민등록등본 떼기', '도장까지 찍어 드려요', 1, () => { }], ['여권 사진 찍기', '웃지 마세요', 10, () => { }], ['민원실 커피 마시기', '피로 회복 +10', 0, () => { S.energy = Math.min(100, (S.energy ?? 100) + 10); }]]],
 		fire: ['🚒', '불이 나면 119! 오늘은 무엇을 도와드릴까요?', [['심폐소생술 배우기', '가슴 한가운데를 1분에 100번에서 120번', 0, () => { }], ['응급 처치 받기', '체력 완전 회복', 30, heal]]],
@@ -433,7 +434,7 @@ export function createBuildings(ctx, home) {
 		if (room && services.has(kind)) return services.shop(kind, list, room, room.n > 1 ? plan(room.b)[room.n - 1].label : room.b.title || room.b.name, room.ac);
 		const M = MENUS[kind]; if (!M || !room) return false;
 		ctx.title(`${M[0]} ${room.n > 1 ? plan(room.b)[room.n - 1].label : room.b.name}`, M[1]);
-		for (const [t, d, price, fn] of M[2]) ctx.item(list, '#e7ca79', t, d, price, true, () => { fn(); if (kind !== 'hotel') { toast(`${t} · ${d}`); ctx.reopen(kind); } });
+		for (const [t, d, price, fn] of M[2]) ctx.item(list, '#e7ca79', t, d, price, true, () => { if (fn() === false) { S.cash += price; ctx.reopen(kind); return; } if (kind !== 'hotel') { toast(`${t} · ${d}`); ctx.reopen(kind); } });
 		return true;
 	}
 	// at a street door. When F already does something here (shop, car), going in is on R.

@@ -229,7 +229,7 @@ export function createHome(ctx) {
 		else if (k === 'rest') { if (wait('rest', 60, '방금 쉬었어요')) { S.energy = Math.min(100, (S.energy ?? 100) + 25); S.health = Math.min(100, S.health + 15); toast('🛋️ 푹 쉬었어요 · 피로 회복 +25'); } }
 		else if (k === 'nap') { if (wait('nap', 90, '방금 누웠다 일어났어요')) { S.energy = Math.min(100, (S.energy ?? 100) + 35); S.health = Math.min(100, S.health + 20); toast('🛏️ 잠깐 누웠어요 · 피로 회복 +35'); } }
 		else if (k === 'read') { if (wait('read', 6, '한 장만 더 읽고요')) { ctx.tone(1400, .04, 'triangle', .03); toast('📖 ' + PAGES[Math.random() * PAGES.length | 0]); } }
-		else if (k === 'play') ctx.openShop('arcade'); else if (k === 'barber' || k === 'clothes' || k === 'medical' || k === 'food') ctx.openShop(k);
+		else if (k === 'play') ctx.openShop('arcade'); else if (k === 'barber' || k === 'clothes' || k === 'medical' || k === 'food' || k === 'bar') ctx.openShop(k);
 		else if (k === 'vend') { if (S.cash < 2) toast('잔돈이 모자라요'); else if (wait('vend', 3, '음료가 나오는 중이에요')) { S.cash -= 2; S.energy = Math.min(100, (S.energy ?? 100) + 12); ctx.thud(.3); toast('🥤 덜컹! 시원한 음료가 나왔어요 · 피로 회복 +12'); } }
 		else if (k === 'water') { if (wait('water', 20, '이미 배가 출렁거려요')) { S.energy = Math.min(100, (S.energy ?? 100) + 5); ctx.tone(500, .12, 'sine', .04); toast('💧 물 한 컵 · 피로 회복 +5'); } }
 		else if (k === 'flush') { if (wait('flush', 5, '물이 차는 중이에요')) { ctx.tone(180, .9, 'sawtooth', .02); toast('🚽 콰르르'); } }

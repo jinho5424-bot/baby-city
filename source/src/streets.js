@@ -106,7 +106,7 @@ export function dressCity({ B, boxAt, addInst, solid, rnd, RX, RZ, ROAD, CURB },
 		return true;
 	}
 	// a stretch of clipped hedge, about 2 m, from the same leaves as the trees
-	function hedge(x, z) { if (!free(x, z, .3)) return; for (const o of [-.8, -.27, .27, .8]) addInst('bush', x + o, CURB - .12, z, rnd() * 6, .6 + rnd() * .08); block(solid(x - 1, z - .3, x + 1, z + .3, .8, 'prop')); }
+	function hedge(x, z) { if (!free(x, z, .3)) return; for (const o of [-.8, -.27, .27, .8]) addInst('bush', x + o, CURB - .12, z, rnd() * 6, .6 + rnd() * .08); const s = solid(x - 1, z - .3, x + 1, z + .3, .8, 'prop'); s.hedge = true; block(s); }
 	const LITTER = ['cup', 'can', 'bottle', 'paper', 'paper', 'cup'], TINTS = [0xf2efe6, 0xc8302a, 0x2a62b0, 0x3a9a58, 0xe8e4d8, 0xd8a83a];
 	const drop = (x, z, y = CURB) => { if (!free(x, z, .1)) return; const k = pick(LITTER); clutter.add(k, x, y, z, rnd() * 6, .85 + rnd() * .25, k === 'can' ? pick(TINTS) : k === 'bottle' ? pick([0xbfd8e0, 0x3a7a4a, 0x6a4a2a]) : pick([0xf2efe6, 0xe8e2d2, 0xd8cdb4, 0xdfe4e6])); };
 	// n pieces along the edge of the pavement and against walls, where litter really collects

@@ -24,7 +24,7 @@ const HEAD = /* glsl */`
 #define PFRONT 1.
 uniform vec4 uTop, uBot, uShoe, uHairC, uHairF, uPat; uniform vec3 uPatC; uniform vec3 uSkinB, uSkinF, uGlowT, uGlowB, uGlowS, uGlowH; uniform float uGlow, uSuit, uSuitT; uniform vec3 uSuitA, uSuitG; float pLine = 0.; float pNano = 0., pHot = 0.; vec3 pNanoE = vec3(0.);
 #ifndef PERSON_BODY
-uniform vec4 uNano;
+uniform vec4 uNano; uniform vec2 uMood;
 #endif
  vec4 pMap; float pNear, pShoe, pFoldH = 0., pSeam = 0.;
 #ifdef PERSON_BODY
@@ -104,6 +104,11 @@ const patch = U => s => {
 			#ifdef PERSON_HEAD
 				pMap = texture2D(roughnessMap, vRoughnessMapUv); diffuseColor.rgb *= mix(vec3(1.), uSkinF, pMap.b);
 				float pScalp = (1. - pMap.b) * (1. - pMap.r) * (1. - step(.57, vMapUv.y) * step(vMapUv.x, .37)) * (1. - smoothstep(.28, .31, vMapUv.y) * (1. - smoothstep(.17, .2, abs(vMapUv.x - .5)))); // hair and brows painted on the head; not the eyeballs and the mouth (lower left corner), nor the middle of the face, where beards keep their own colour
+				if (uMood.x + uMood.y > .01) { // red cheeks, nose and ears after a drink; dark rings and red eyes without sleep (street.js). Every head has its features at the same place of the picture
+					vec2 f = vec2(abs(vMapUv.x - .5), vMapUv.y), a = (f - vec2(.1, .352)) * vec2(17., 21.), n = (f - vec2(0., .338)) * vec2(34., 32.), r = (f - vec2(.255, .345)) * vec2(22., 15.), g = (f - vec2(.066, .304)) * vec2(25., 62.), y = (vMapUv - vec2(.262, .932)) * vec2(1., 1.);
+					float red = min(1., exp(-dot(a, a)) + .8 * exp(-dot(n, n)) + .8 * exp(-dot(r, r))) * uMood.x * pMap.b, ring = exp(-dot(g, g)) * uMood.y * pMap.b, eye = smoothstep(.3, .7, pMap.r) * smoothstep(.018, .03, length(y)) * (1. - smoothstep(.06, .08, length(y)));
+					diffuseColor.rgb *= mix(vec3(1.), vec3(1.16, .56, .55), red * .85) * mix(vec3(1.), vec3(.5, .41, .5), ring * .8) * mix(vec3(1.), vec3(1.02, .66, .62), eye * max(uMood.x, uMood.y) * .8);
+				}
 				diffuseColor.rgb = dye(diffuseColor.rgb, uHairF, pScalp); if (uNano.x > .3) diffuseColor.rgb *= mix(1., .035, smoothstep(.3, .5, uNano.x)); // under the helmet and the collar
 			#endif
 			#ifdef PERSON_HAIR
@@ -199,7 +204,7 @@ const softHair = (o, U) => {
 };
 const NOSWAY = () => ({ uSwI: { value: new THREE.Vector3() }, uSwH: { value: new THREE.Vector3() }, uSwS: { value: new THREE.Vector3() }, uSwP: { value: new THREE.Vector3() }, uSwM: { value: new THREE.Matrix4() }, uSwK: { value: 0 } });
 export function own(av, woman) {
-	const v3 = () => ({ value: new THREE.Vector3() }), U = { ...SW.uniforms(), uGlowT: v3(), uGlowB: v3(), uGlowS: v3(), uGlowH: v3(), uGlow: { value: 0 }, uSuit: { value: 0 }, uSuitT: { value: 0 }, uSuitA: v3(), uSuitG: v3(), uSuitM: { value: new THREE.Matrix4() }, uNano: { value: new THREE.Vector4() }, uNanoH: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uNanoM: { value: new THREE.Matrix4() }, uNanoB: { value: new THREE.Vector2() }, uTop: { value: new THREE.Vector4() }, uBot: { value: new THREE.Vector4() }, uPat: { value: new THREE.Vector4() }, uPatC: v3(), uShoe: { value: new THREE.Vector4() }, uSkinB: { value: new THREE.Vector3(1, 1, 1) }, uSkinF: { value: new THREE.Vector3(1, 1, 1) }, uHairC: { value: new THREE.Vector4() }, uHairF: { value: new THREE.Vector4() } }, done = new Map();
+	const v3 = () => ({ value: new THREE.Vector3() }), U = { ...SW.uniforms(), uGlowT: v3(), uGlowB: v3(), uGlowS: v3(), uGlowH: v3(), uGlow: { value: 0 }, uSuit: { value: 0 }, uSuitT: { value: 0 }, uSuitA: v3(), uSuitG: v3(), uSuitM: { value: new THREE.Matrix4() }, uNano: { value: new THREE.Vector4() }, uMood: { value: new THREE.Vector2() }, uNanoH: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uNanoM: { value: new THREE.Matrix4() }, uNanoB: { value: new THREE.Vector2() }, uTop: { value: new THREE.Vector4() }, uBot: { value: new THREE.Vector4() }, uPat: { value: new THREE.Vector4() }, uPatC: v3(), uShoe: { value: new THREE.Vector4() }, uSkinB: { value: new THREE.Vector3(1, 1, 1) }, uSkinF: { value: new THREE.Vector3(1, 1, 1) }, uHairC: { value: new THREE.Vector4() }, uHairF: { value: new THREE.Vector4() } }, done = new Map();
 	av.traverse(o => { if (!o.isMesh) return; if (!done.has(o.material)) done.set(o.material, fit(o.material.clone(), o.isSkinnedMesh ? { ...U, ...(SW.measure(o, woman) || NOSWAY()) } : { ...U, ...NOSWAY() })); o.material = done.get(o.material); });
 	let hair = null; av.traverse(o => { if (o.isSkinnedMesh && o.material.name === 'hair') hair = o; });
 	return { U, hair, soft: hair && softHair(hair, hair.material.look) };

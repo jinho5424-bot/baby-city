@@ -189,7 +189,7 @@ function show(h, R, shelter) {
 // what only shows close up: the face and the finest hair
 function alive(h, R) {
 	const u = h.userData; if (R.soft) R.soft.visible = !!u.lodD && !light && !u.noHair;
-	if (R.face) face(R.face, u, u.ps);
+	const m = u.mo; if (R.wear.uMood) R.wear.uMood.value.set(m?.dr || 0, m?.ti || 0); if (R.face) face(R.face, u, u.ps);
 }
 // fingers during a gesture (motion.js): how far index, middle, ring and little finger are bent (0-1), and the thumb's angle
 const SHAPES = { fuck: [1.12, 0, 1.12, 1.15, .75], thumb: [1.12, 1.12, 1.12, 1.12, -.25], money: [.25, .3, .5, .6, .3], wave: [.05, .03, .05, .08, 0], clap: [.08, .05, .08, .1, 0], cheer: [.05, .03, .05, .08, 0] }, LSHAPES = { money: [.35, .35, .4, .45], wave: null, clap: SHAPES.clap, cheer: SHAPES.cheer };

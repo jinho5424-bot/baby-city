@@ -306,7 +306,7 @@ export function pose(h, s, K, owner) {
 	if (!s.fp) { turnBy(0, 1, 0, 0, leanF); turnBy(0, 0, 0, 1, leanS); }
 	if (Math.abs(m.legYaw) > .01) { turnBy(0, 0, 1, 0, m.legYaw); turnBy(B.spine1, 0, 1, 0, -m.legYaw * .55); turnBy(B.spine2, 0, 1, 0, -m.legYaw * .45); }
 	if (m.turnT) { const k = Math.sin(m.turnT * Math.PI), f = m.turnFrom > 0 === m.turnT < .5; const i = f ? B.thighL : B.thighR; turnBy(i, 1, 0, 0, -.42 * k * Math.abs(Math.sin(m.turnT * 2 * Math.PI))); turnBy(i + 1, 1, 0, 0, .75 * k * Math.abs(Math.sin(m.turnT * 2 * Math.PI))); }
-	if (!s.fp && m.sw < .1) { manner(m, s, dt, speed); atEase(m, s, K, dt, e, dying || want); }
+	if (!s.fp && m.sw < .1) { manner(m, s, dt, speed); atEase(m, s, K, dt, e, dying || want || s.rest || m.rw > .05); }
 	// ---- hits, recoil: springs
 	spr(m.pitch, dt, 2.6, .5); spr(m.roll, dt, 2.4, .5); spr(m.twist, dt, 3, .5); spr(m.neck, dt, 3.4, .45); spr(m.buckle, dt, 2.2, .7); spr(m.shL, dt, 3.2, .5); spr(m.shR, dt, 3.2, .5); spr(m.kick, dt, 6, .6); spr(m.rise, dt, 4.2, .65);
 	const pt = clamp(m.pitch.x, -.9, .9), rl = clamp(m.roll.x, -.7, .7), tw = clamp(m.twist.x, -.8, .8);
@@ -316,6 +316,7 @@ export function pose(h, s, K, owner) {
 	if (s.cower || m.co > .01) { m.co = lerp(m.co || 0, s.cower ? 1 : 0, e(6)); const w = m.co, H = B.head * 3; turnBy(B.spine1, 1, 0, 0, .5 * w); turnBy(B.neck, 1, 0, 0, .5 * w); reach(B.armL, B.foreL, B.handL, P[H] + .07, P[H + 1] + .13, P[H + 2] - .02, 1, -.3, .5, w); reach(B.armR, B.foreR, B.handR, P[H] - .07, P[H + 1] + .13, P[H + 2] - .02, -1, -.3, .5, w); }
 	if (s.phone || m.ph1 > .01) { m.ph1 = lerp(m.ph1 || 0, s.phone ? 1 : 0, e(5)); if (s.phone) m.film = lerp(m.film || 0, s.phone < .8 ? 1 : 0, e(6)); const H = B.head * 3, f = m.film; /* at the ear, or held up in front to film */ turnBy(B.head, 0, 0, 1, .12 * m.ph1 * (1 - f)); reach(B.armR, B.foreR, B.handR, P[H] - lerp(.115, .1, f), P[H + 1] - lerp(.01, .07, f), P[H + 2] + lerp(.035, .42, f), -.6, -1, .15, m.ph1); }
 	if (s.brolly || m.br > .01) { m.br = lerp(m.br || 0, s.brolly ? 1 : 0, e(5)); const sh = P[B.armR * 3 + 1]; reach(B.armR, B.foreR, B.handR, -.16, sh - .27, .26, -1, -1, -.3, m.br); } // an umbrella held up in front of the chest
+	if (s.rest || m.rw > .01) resting(m, s.rest, K, e); if (!s.fp && (s.tired || s.drunk || m.ti > .01 || m.dr > .01)) weary(m, s, K, dt, e, dying || want); else m.yawn = m.nod = 0;
 	{ const d = s.dance || shuffle(s.gest); if (d || m.dn > .01) dancing(m, d, e); } if (s.gest || m.gsw > .01) gesture(m, s.gest, K, e); else m.hs = m.gsh = null;
 	if (s.hands || m.hw > .01) { // both hands on something in front: a stretcher, a hose, a chest that needs pumping. [half width, height, forward]
 		m.hw = lerp(m.hw || 0, s.hands ? 1 : 0, e(8)); const H = m.hands = s.hands || m.hands; reach(B.armL, B.foreL, B.handL, H[0], H[1], H[2], 1, -1, -.3, m.hw); reach(B.armR, B.foreR, B.handR, -(H[3] ?? H[0]), H[4] ?? H[1], H[5] ?? H[2], -1, -1, -.3, m.hw);
@@ -342,7 +343,7 @@ export function pose(h, s, K, owner) {
 	// ---- knees give way a little when hit in the legs or landing
 	if (dying) wound(m, dying, K); else if (m.wo && !m.wo.fatal && m.wo.zone === 'arm' && clock - m.wt < 9 && !m.act) holdArm(m, smooth(0, .4, clock - m.wt) * (1 - smooth(7.5, 9, clock - m.wt)));
 	if (m.bump) leanIn(m, m.bump);
-	const drop = clamp(m.buckle.x + (dying && !dying.clip ? dying.sag : 0), 0, .42); if (!s.swim && !s.haul && !(m.fl > .3) && !m.gy) plant(h, m, s, K, drop, yaw, e);
+	const drop = clamp(m.buckle.x + (dying && !dying.clip ? dying.sag : 0), 0, .42); if (!s.swim && !s.haul && !(m.fl > .3) && !m.gy && !(m.rw > .25)) plant(h, m, s, K, drop, yaw, e);
 	if (s.yield || m.kn > .01) kneel(m, s, K, e);
 	if (dying?.knees) toKnees(m, dying, K);
 	if (m.up > 0) { const lo = Math.min(P[1] - .1, P[28] - .03, P[40] - .03, P[46] - .06, P[58] - .06, P[52] - .02, P[64] - .02); for (let i = 1; i < NB * 3; i += 3) P[i] -= lo; } // something always touches the ground while getting up
@@ -434,6 +435,46 @@ function casting(m, s, e) {
 	const up = clamp(s.pitch || 0, -1.2, 1.2), C = Math.cos(up), S = Math.sin(up);
 	if (s.cast > 0) { const t = s.cast, back = smooth(0, .38, t) * (1 - smooth(.42, .58, t)), out = smooth(.42, .58, t), w = smooth(0, .16, t) * (1 - smooth(.76, 1, t)), y = B.armR * 3, f = lerp(-.24, .54, out), u = lerp(.24, .04, out); turnBy(B.spine2, 0, 1, 0, (-.5 * back + .45 * out) * w); reach(B.armR, B.foreR, B.handR, P[y] - lerp(.20, -.06, out) * w, P[y + 1] + u * C + f * S, P[y + 2] + f * C - u * S, -1, .1, -.5, w); }
 	m.wd = lerp(m.wd || 0, s.ward ? 1 : 0, e(12)); if (m.wd > .01) { const y = B.armL * 3; reach(B.armL, B.foreL, B.handL, P[y] - .10, P[y + 1] - .02 + .40 * S, P[y + 2] + .40 * C, 1, -.8, -.1, m.wd); }
+}
+// resting in the street (street.js). r: { k: 0 back against a wall, 1 sits on an edge h metres up, 2 slides over a bonnet; v: which pose; b: how far behind the edge the hips are }
+function resting(m, r, K, e) {
+	m.rw = lerp(m.rw || 0, r ? 1 : 0, e(r ? r.k === 2 ? 17 : 7.5 : 11)); if (r) { if (m.rr && m.rr.k === r.k && m.rv !== r.v) m.rf = 1; m.rr = r; m.rv = r.v; } const w = smooth(0, 1, m.rw), q = m.rr; if (w < .005) { m.rw = 0; return; }
+	m.rf = Math.max(0, (m.rf || 0) * (1 - e(6))); const V = m.ra ||= [0, 0, 0]; for (let i = 0; i < 3; i++) V[i] = lerp(V[i], i === q.v ? 1 : 0, r && m.rw < .3 ? 1 : e(6)); // from one pose into the next
+	const len = b => Math.hypot(K.off[b * 3], K.off[b * 3 + 1], K.off[b * 3 + 2]), T = len(B.calfL), S = len(B.footL), ql = W.slice(64, 68), qr = W.slice(80, 84), sway = Math.sin(clock * .9 + m.r * 9), move = (x, y, z) => { for (let i = 0; i < NB * 3; i += 3) { P[i] += x * w; P[i + 1] += y * w; P[i + 2] += z * w; } };
+	const leg = (right, x, y, z, px, pz, pitch) => { const o = right ? B.thighR : B.thighL; reach(o, o + 1, o + 2, x, y, z, px, .15, pz, w); setRot(o + 2, right ? qr : ql, w); turnBy(o + 2, 1, 0, 0, pitch * w); };
+	if (q.k === 0) { // the shoulders and the seat touch the wall, the feet stand a step away from it
+		const D = .3; move(-P[0] * .6, -.035, -D + .15 - P[2]); turnBy(B.spine1, 1, 0, 0, -.05 * w); turnBy(B.neck, 1, 0, 0, .05 * w + .1 * V[2] * w);
+		const up = V[0], cross = V[2]; leg(false, .095 - .03 * cross, K.ankle, -D + .46 + .1 * cross, .12, 1, 0);
+		leg(true, lerp(-.1, .1, cross), K.ankle + up * .36, lerp(-D + lerp(.42, .6, cross), -D + .1, up), -.14, 1, 1.3 * up + .25 * cross); // one sole on the wall, or the ankles crossed
+		if (up > .01) hands(m, 'folded', w * up, 0); if (V[1] > .01) hands(m, 'pockets', w * V[1], 0); if (cross > .01) hands(m, 'pocket', w * cross, 0);
+	} else if (q.k === 1) {
+		const hip = q.h + .105, hang = hip - S - K.ankle > .07, bow = V[1]; move(-P[0], hip - P[1], -q.b - P[2] + .0); turnBy(0, 1, 0, 0, -.06 * w * (1 - bow)); turnBy(B.spine, 1, 0, 0, .16 * w * bow); turnBy(B.spine1, 1, 0, 0, (.06 + .34 * bow) * w); turnBy(B.neck, 1, 0, 0, -.3 * bow * w);
+		for (const right of [false, true]) { const o = right ? B.thighR : B.thighL, k = right ? -1 : 1, hx = P[o * 3], hy = P[o * 3 + 1], hz = P[o * 3 + 2], sw = hang ? Math.sin(clock * 1.7 + (right ? 1.9 : 0) + m.r * 5) * .05 * (1 - bow * .7) : 0, out = .03 + .05 * bow;
+			if (hang) leg(right, hx + k * out, hy - S * .97 - .02, hz + T * .95 + sw, k * .1, 1, .3 + sw * 2); // the feet are off the ground
+			else leg(right, hx + k * (out + .02), K.ankle, hz + Math.min(T * .98 + .04 * (right ? 1 : -1) + .1 * V[2], Math.sqrt(Math.max(.01, (T + S) ** 2 * .97 - (hy - K.ankle) ** 2))), k * .12, 1, 0); }
+		const seat = q.h + .035; if (V[0] > .01) { const a = w * V[0]; reach(B.armL, B.foreL, B.handL, .27, seat + .05, -q.b + .06, 1, 0, -.6, a); reach(B.armR, B.foreR, B.handR, -.27, seat + .05, -q.b + .06, -1, 0, -.6, a); palm(K, false, .1, -.35, 1, 0, -1, -.3, a * .8); palm(K, true, -.1, -.35, 1, 0, -1, -.3, a * .8); } // hands on the edge beside him
+		if (bow > .01) { const a = w * bow, kl = B.calfL * 3, kr = B.calfR * 3; reach(B.armL, B.foreL, B.handL, .05, P[kl + 1] + .07, P[kl + 2] + .08, 1, -.5, -.2, a); reach(B.armR, B.foreR, B.handR, -.04, P[kr + 1] + .09, P[kr + 2] + .1, -1, -.5, -.2, a); } // elbows on the knees
+		if (V[2] > .01) { const a = w * V[2]; for (const right of [false, true]) { const o = (right ? B.thighR : B.thighL) * 3; reach(right ? B.armR : B.armL, right ? B.foreR : B.foreL, right ? B.handR : B.handL, P[o] + (right ? .02 : -.02), P[o + 1] + .1, P[o + 2] + T * .62, right ? -1 : 1, -.35, -.5, a); } turnBy(B.spine2, 0, 1, 0, sway * .05 * a); } // hands on the thighs
+	} else { // on one hip, feet first, a hand on the metal behind him
+		move(-P[0], .5 - P[1], -P[2]); turnBy(0, 1, 0, 0, -.28 * w); turnBy(0, 0, 0, 1, .2 * w); turnBy(B.spine1, 1, 0, 0, .1 * w); turnBy(B.neck, 1, 0, 0, .22 * w);
+		leg(false, .1, .5, .8, .1, .5, -.35); leg(true, -.15, .47, .56, -.3, .5, -.2); reach(B.armR, B.foreR, B.handR, -.38, .46, -.2, -1, .1, -.5, w); reach(B.armL, B.foreL, B.handL, .46, P[B.armL * 3 + 1] + .02, P[B.armL * 3 + 2] + .24, 1, -.3, -.6, w); palm(K, true, -.3, -.1, -1, 0, -1, 0, w);
+	}
+}
+// short of sleep: shoulders and head hang, now and then a yawn, and the head sinks and jerks up again. Drunk: the body swings over feet set wide apart
+function weary(m, s, K, dt, e, off) {
+	const t = m.ti = lerp(m.ti || 0, off ? 0 : s.tired || 0, e(2)), d = m.dr = lerp(m.dr || 0, off ? 0 : s.drunk || 0, e(2)), c = clock + m.r * 50, calm = 1 - m.aim, n = c * .105 % 1, rest = m.rw > .25;
+	m.nod = t > .45 && !s.air ? smooth(.5, .92, n) * (1 - smooth(.94, .965, n)) * (t - .45) * 1.8 * calm * (1 - (m.yawn || 0)) : 0;
+	if (t > .02) { const k = t * calm; turnBy(B.spine1, 1, 0, 0, .15 * k); turnBy(B.neck, 1, 0, 0, .2 * k + .42 * m.nod * (1 - m.mv * .6)); turnBy(B.clavL, 0, 0, 1, -.09 * k); turnBy(B.clavR, 0, 0, 1, .09 * k); }
+	if (d > .02) {
+		const k = d * (1 - .5 * m.aim), a = Math.sin(c * 1.35) * .62 + Math.sin(c * .67 + 1.1) * .5, b = Math.sin(c * .93 + .6) * .6 + Math.sin(c * .51) * .4, loll = Math.sin(c * 1.12 + .8);
+		if (!rest && !s.air && !s.swim && !s.haul && !(m.fl > .1)) { const L = [P[48], P[49], P[50]], Rr = [P[60], P[61], P[62]], dx = a * .075 * k, dz = b * .05 * k, out = .05 * k; for (let i = 0; i < NB * 3; i += 3) { P[i] += dx; P[i + 1] -= .012 * k; P[i + 2] += dz; } const fl = W.slice(64, 68), fr = W.slice(80, 84); turnBy(0, 0, 0, 1, -a * .05 * k); turnBy(0, 1, 0, 0, b * .05 * k);
+			reach(B.thighL, B.calfL, B.footL, L[0] + out, L[1], L[2], .15 + Math.sin(m.legYaw), 0, Math.cos(m.legYaw)); reach(B.thighR, B.calfR, B.footR, Rr[0] - out, Rr[1], Rr[2], -.15 + Math.sin(m.legYaw), 0, Math.cos(m.legYaw)); setRot(B.footL, fl); setRot(B.footR, fr); }
+		turnBy(B.spine1, 0, 0, 1, -a * .1 * k); turnBy(B.spine1, 1, 0, 0, (.07 + b * .07) * k); turnBy(B.neck, 0, 0, 1, loll * .2 * k); turnBy(B.neck, 1, 0, 0, (.1 + b * .08) * k); turnBy(B.armL, 0, 0, 1, (.14 + .1 * a) * k * calm); turnBy(B.armR, 0, 0, 1, -(.14 - .1 * a) * k * calm);
+	}
+	// ---- a yawn, the hand before the mouth
+	if (t > .25 && calm > .9 && !s.air && !s.phone && !s.gest) { m.yn = (m.yn ?? 2.5) - dt; if (m.yn < -3) m.yn = 9 + Math.random() * 15 / t; } else if (!(m.yn < 0)) m.yn ??= 4; else m.yn = 6;
+	const y = m.yn < 0 ? -m.yn : 0; m.yawn = y ? smooth(0, .7, y) * (1 - smooth(2.1, 2.9, y)) : 0;
+	if (m.yawn > .01) { const k = m.yawn, H = B.head * 3; turnBy(B.spine2, 1, 0, 0, -.07 * k); turnBy(B.neck, 1, 0, 0, -.26 * k); if (!s.gun && !s.hands && !s.melee) { const v = smooth(.1, .8, k); reach(B.armR, B.foreR, B.handR, P[H] - .1, P[H + 1] - .03, P[H + 2] + .135, -.8, -1, .1, v); palm(K, true, .85, .5, .12, 0, 0, -1, v); } }
 }
 // giving up: down on both knees, hands behind the head
 function kneel(m, s, K, e) {
