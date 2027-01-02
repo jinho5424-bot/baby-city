@@ -360,6 +360,7 @@ export function createSound(c) {
 		else if (own?.D.kind === 'heli') loop('heli', 'car', 'heli', thr * .5, .55 + thr * .5, 0, 5000); else quiet('heli');
 		const prop = own?.D.name === '경비행기';
 		if (own?.D.kind === 'plane' && !prop) loop('jet', 'air', 'jet', .16 + thr * .26 + boost * .15, .7 + thr * .4 + boost * .2, 0, 2500 + thr * 8000 + boost * 4000); else quiet('jet');
+		if (G.drone?.race) { const t = G.drone.thr || 0; loop('fpv', 'air', 'prop', .1 + t * .16, 1.7 + t * .9, 0, 9000); } else quiet('fpv');
 		if (prop) loop('prop', 'air', 'prop', .22 + thr * .25, .65 + thr * .45 + boost * .1, 0, 6000); else quiet('prop');
 		if (G.ride?.D?.kind === 'boat' && !inside) loop('boat', 'car', 'engine', .3, clamp(.45 + Math.abs(G.ride.v ?? G.ride.sp ?? 0) * .022, .45, 1.3), 0, 1600); else quiet('boat');
 		// surroundings; air: how far a window of the car is down

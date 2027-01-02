@@ -85,13 +85,13 @@ export function createTouchUI(c) {
 
 	// ---------------------------------------------------------------- which are there. off: not now (they all show while the player moves them about)
 	const off = (b, v) => { if (b && b.isOff !== v) { b.isOff = v; b.classList.toggle('off', v); } };
-	// s: { foot, car, ride: 'heli' | 'plane' | 'boat' | '', air, gun, cash: the money gun (its R sets how much), melee, mag, res, cap, reloading, owned, fight, suited, ult, threat, armed: the craft has something to fire, gym: in the middle of a set, swim: in the water, deep: and he can go under (the fire button then says 하강), asked: F is in the hint, stuck: F does something without a hint }
+	// s: { foot, car, ride: 'heli' | 'plane' | 'boat' | '', air, gun, cash: the money gun (its R sets how much), melee, mag, res, cap, reloading, owned, fight, suited, ult, threat, armed: the craft has something to fire, gym: in the middle of a set, swim: in the water, deep: and he can go under (the fire button then says 하강), asked: F is in the hint, stuck: F does something without a hint, racer: flying a racing drone (fpv.js) }
 	function update(s) {
 		if (melee !== s.melee || suited !== s.suited || cash !== s.cash) { if (cash !== s.cash) B.r.textContent = s.cash ? '세기' : '장전'; cash = s.cash; melee = s.melee; suited = s.suited; sign(B.fire); sign(B.aim); }
 		const wheels = !!s.car; if (was !== wheels) { was = wheels; sign(B.space); } pad.classList.toggle('heli', s.ride === 'heli'); pad.classList.toggle('boat', s.ride === 'boat');
 		const f = s.asked || wheels || !!s.ride && !s.air || s.stuck; off(F, !f); off(T.f, f); F.classList.toggle('hot', s.asked); act.classList.toggle('hot', !act.hidden);
-		off(B.fire, s.gym || (s.swim ? !s.deep : wheels ? !s.gun : !!s.ride && !s.armed)); off(B.aim, !(s.suited || s.gun || s.fight || B.aim.textContent !== '조준'));
-		off(B.tab, s.gym || wheels || !!s.ride || s.suited || s.fight || s.swim || s.owned < 2); off(T.tab, !wheels || s.owned < 2);
+		off(B.fire, s.gym || s.racer || (s.swim ? !s.deep : wheels ? !s.gun : !!s.ride && !s.armed)); off(B.aim, !(s.suited || s.gun || s.fight || B.aim.textContent !== '조준'));
+		off(B.tab, s.gym || s.racer || wheels || !!s.ride || s.suited || s.fight || s.swim || s.owned < 2); off(T.tab, !wheels || s.owned < 2);
 		off(B.r, !(s.cash && !s.swim || s.gun && s.cap && s.mag < s.cap && s.res > 0 && !s.reloading) || !act.hidden); off(B.space, !!s.ride || s.gym);
 		const quiet = wheels || !!s.ride || s.suited || s.fight || s.swim || s.gym; off(B.cover, quiet || !s.cover); off(B.focus, quiet || !s.focus); B.cover.classList.toggle('lit', !!s.covered); B.focus.classList.toggle('lit', !!s.focusing);
 		off(B.flare, !s.threat); off(T.flare ||= $('trayFlare'), s.threat || B.flare.hidden); off(B.ult, !s.ult); off(B.gas, s.ride === 'heli'); off(B.brk, s.ride === 'heli'); off(B.radio, !wheels); off(B.horn, !wheels);

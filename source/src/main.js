@@ -201,7 +201,7 @@ const purse = createPurse(S, () => !!(S.endless && superDev())); // admin screen
 for (const L of Object.values(S.padLayout || {})) if (L.escape && !L.moreBtn) L.moreBtn = L.escape; // ⋯ stands where the player had put 메뉴
 if (!S.topRow) { S.topRow = 1; for (const L of Object.values(S.padLayout || {})) for (const id of ['v', 't', 'escape', 'z', 'm', 'p', 'k', 'chatBtn', 'netBtn', 'slowBtn', 'fsBtn']) if (L[id] && (!document.querySelector(`#pad [data-key="${id}"]`) || L[id][2] === 0 && L[id][3] < 70)) delete L[id]; }
 // shown small in the bottom-right corner; bump with every release and add source/notes/<version>.md (the build fails without it)
-const GAME_VERSION = 'v4.73.0 「물가로」';
+const GAME_VERSION = 'v4.74.0 「드론 레이스」';
 $('ver').textContent = GAME_VERSION;
 initNotes(GAME_VERSION, hadSave);
 initOffline(account.ready);
@@ -3230,6 +3230,7 @@ function startDrone() {
 }
 function endDrone() { if (!game.drone) return; game.drone = null; camState.snap = true; toast('드론 복귀'); }
 function updateDrone(dt) {
+	if (game.drone.race) { trips.fpv.fly(dt); showPrompt(game.drone ? '<kbd>F</kbd> 그만두기 · <kbd>R</kbd> 되돌리기' : ''); return; } // a race (fpv.js)
 	const d = game.drone, sens = .0022 * S.sens;
 	if (mouse.locked || mouse.noLock || mouse.pad) { d.yaw -= mouse.dx * sens; d.pitch = clamp(d.pitch - mouse.dy * sens, -1.4, .6); }
 	mouse.dx = mouse.dy = 0;
@@ -3498,7 +3499,7 @@ function actWord(prompt) {
 function showPrompt(prompt) {
 	showPrompt.asked = !!prompt && /<kbd>F<\/kbd>/.test(prompt);
 	const el = $('prompt');
-	if (prompt) { STILL.html(el, hint(prompt)); el.hidden = isTouch && !mouse.pad && !!game.fair; } else el.hidden = true; // at the fair the button alone says it, the middle of a phone's screen is for aiming
+	if (prompt) { STILL.html(el, hint(prompt)); el.hidden = isTouch && !mouse.pad && (!!game.fair || !!game.drone?.race); } else el.hidden = true; // at the fair the button alone says it, the middle of a phone's screen is for aiming
 	// phones: an R-action in the prompt (정비소, 수리 ...) gets its own big on-screen button, also while driving
 	const fb = showPrompt.f ||= document.querySelector('#pad [data-key="f"]'), fl = /<kbd>F<\/kbd>[^·]*(들어가기|나가기|올라가기|내려가기|체포|일으키기|내리기|그만하기|그만두기|스카이다이빙|범퍼카|사격장|농구|망치|잠입|금고 뚫기|밭 갈기|씨 뿌리기|물 주기|잡초 뽑기|수확하기|밭 열기|농장 가게|문 따기|신호 복사|암호 풀기|전선 잇기)/.exec(prompt || '');
 	const m0 = showPrompt.asked, ft = !fl ? actWord(prompt) : { 들어가기: '입장', 나가기: '나가기', 올라가기: '올라가기', 내려가기: '내려가기', 체포: '체포', 일으키기: '일으키기', 내리기: '내리기', 그만하기: '그만', 그만두기: '그만', '금고 뚫기': '뚫기', 스카이다이빙: '뛰어내리기', '밭 갈기': '밭 갈기', '씨 뿌리기': '씨 뿌리기', '물 주기': '물 주기', '잡초 뽑기': '잡초 뽑기', 수확하기: '수확', '밭 열기': '밭 열기', '농장 가게': '가게', '문 따기': '문 따기', '신호 복사': '신호 복사', '암호 풀기': '암호 풀기', '전선 잇기': '잇기' }[fl[1]] || '시작'; const fw = !m0 && game.ride ? '내리기' : !fl && player.car ? bailSpeed(player.car) ? '뛰어내리기' : '내리기' : ft; if (fb && fb.textContent !== fw) fb.textContent = fw;
@@ -5778,7 +5779,7 @@ function padState() {
 	cover.look(1 / 60);
 	touchUI.update({ cover: cover.canCover, covered: cover.on, focus: cover.canFocus && (mouse.right || cover.focusing), focusing: cover.focusing,
 		car, ride: u ? D.kind : '', air: !!u?.air, suited, fight: inFight, melee: !u && (melee || inFight), cash: !!w.cash && !u && !inFight && !suited, gun: !melee && !inFight && !suited && !living?.workout.on && !trips?.kayak.on && !(car && w.beam) && (!p.swim || !!car || !!u), mag: am?.mag, res: am?.res, cap: w.cap, reloading: p.reload > 0, owned,
-		ult: suited && astra.cd('ult') <= 0, threat: !!u && craft.threat, armed: !!D && (!!D.gun || D.weapon === 'bomb'), gym: !!living?.workout.on || !!trips?.kayak.on, swim: !u && !car && p.swim, deep: !u && dive.can(p), asked: !!showPrompt.asked, stuck: !!game.drone, key: `${!!car}${u?.type}${suited}${!!uiOpen}`,
+		ult: suited && astra.cd('ult') <= 0, threat: !!u && craft.threat, armed: !!D && (!!D.gun || D.weapon === 'bomb'), gym: !!living?.workout.on || !!trips?.kayak.on, swim: !u && !car && p.swim, deep: !u && dive.can(p), asked: !!showPrompt.asked, stuck: !!game.drone, racer: !!game.drone?.race, key: `${!!car}${u?.type}${suited}${!!uiOpen}`,
 	});
 }
 const openLayout = at => { touchUI.close(); keys.clear(); uiOpen = 'padedit'; document.exitPointerLock?.(); padEditor.open(at); };
@@ -5839,7 +5840,7 @@ function updateTouchUI() {
 	$('lampBtn').hidden = !!rk; // aircraft and boats have none
 	{ const V = player?.car?.V; $('ctlBtn').hidden = !!rk || !V || !!(V.bike || V.light || V.dev); }
 	if (rk && isTouch) wheelUpdate(1 / 60);
-	suitPad(pad); suitButton(); $('detBtn').hidden = !bombs.armed; $('giveBtn').hidden = !stickup.canGive; $('lowBtn').hidden = $('whisBtn').hidden = !sneak.low; $('lowTray').classList.toggle('lit', sneak.low); { const t = astra.active() || dive.on ? '상승' : stickup.grip ? '꽉 잡기' : S.admin && S.devJet ? '점프·비행' : cover.canRoll && (mouse.right || cover.on) ? '구르기' : '점프'; if ($('jetBtn').textContent !== t) $('jetBtn').textContent = t; }
+	suitPad(pad); suitButton(); $('detBtn').hidden = !bombs.armed; $('giveBtn').hidden = !stickup.canGive; $('lowBtn').hidden = $('whisBtn').hidden = !sneak.low; $('lowTray').classList.toggle('lit', sneak.low); { const fly = !!game.drone; if (suitPad.fly !== fly) { suitPad.fly = fly; $('aimBtn').textContent = fly ? '하강' : '조준'; } const t = astra.active() || dive.on || fly ? '상승' : stickup.grip ? '꽉 잡기' : S.admin && S.devJet ? '점프·비행' : cover.canRoll && (mouse.right || cover.on) ? '구르기' : '점프'; if ($('jetBtn').textContent !== t) $('jetBtn').textContent = t; }
 	{ const d = !!player?.car?.V.dev, y = !!player?.car?.V.sky, fl = y && skyCar.flies(), k = d ? 'dev' : y ? fl ? 'sky' : 'hop' : ''; for (const [id, on, t] of [['skyFlyBtn', fl, '날기'], ['skyStickBtn', y && skyCar.sticks(), '벽 붙기']]) { const b = $(id); b.hidden = !y || !!rk; if (b.dataset.on !== (on ? '1' : '0')) { b.dataset.on = on ? '1' : '0'; b.innerHTML = `${t}<br>${on ? '켬' : '끔'}`; } } if ($('hornBtn').dataset.dev !== k) { $('hornBtn').dataset.dev = k; $('hornBtn').textContent = d ? '충격파' : '경적'; $('handBtn').innerHTML = k === 'hop' ? '점프' : k ? '비행' : '핸드<br>브레이크'; $('sideBtn').innerHTML = fl ? '하강' : '사이드<br>브레이크'; $('sideBtn').hidden = !k; } }
 	pad.hidden = !!uiOpen || photo.active || !game.started || !!mouse.pad;
 	padState(); padEditor.update();
