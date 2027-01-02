@@ -131,6 +131,7 @@ export function createTraffic(A) {
 						if (ja > -6 && ja < sp * 3.5 + 15 && Math.abs(jx * f.y - jz * f.x) < 8) { v = Math.min(v, Math.max(0, (remain - (WALK + 3)) * 1.2)); ai.queue = true; }
 					}
 				}
+				if (ai.yieldT > 0) { ai.yieldT -= dt; if (remain > 16 && !(ai.pass > 0)) { lane = Math.max(lane, 3.3); v *= .8; } } // somebody behind flashed his high beam: move over (carfeat.js)
 				// whatever is in front
 				let lead = null, gap = 1e9;
 				for (const list of [cars, c.ghosts?.() || NONE, c.buses?.() || NONE]) for (const o of list) { // real cars, and the flow of cars further off (flow.js)

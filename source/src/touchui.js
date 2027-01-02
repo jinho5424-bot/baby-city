@@ -32,6 +32,13 @@ export const ICON = {
 	crouch: o(8.6, 6.2, 2.3) + p('M9 10.2 7.4 15h6.2l2.6 5', 'M9.2 11.4l5.3 1.6', 'M7.4 15l-3 4.6'), stand: o(12, 4.7, 2.1) + p('M12 8.6v6.2M12 14.8l-2.6 6M12 14.8l2.6 6M8.6 12.6 12 9.4l3.4 3.2'), whistle: o(7.2, 12, 3.4) + p('M13.2 8.8a5 5 0 0 1 0 6.4M16.4 6.2a9 9 0 0 1 0 11.6'),
 	cover: p('M4 4.5v15M8 4.5v15M4 9.5h4M4 14.5h4') + o(14.5, 7.2, 2.3) + p('M12 12.2c2.8-1.6 5.6-.2 5.9 2.6l.4 4.7M12 12.2v4.2l2.6 3.1'), roll: p('M18.9 10.2A7.2 7.2 0 1 0 19 14', 'M19.6 5.6l-.5 4.8-4.7-.9', 'M5 21h14'), focus: p('M2.8 12S6.3 5.8 12 5.8 21.2 12 21.2 12 17.7 18.2 12 18.2 2.8 12 2.8 12z') + o(12, 12, 2.9) + o(12, 12, .9, 1),
 	car: p('M8 4.5c2.4-1.3 5.6-1.3 8 0 1.3.9 1.6 2.6 1.6 4.3v7.6c0 1.7-.3 2.7-1.6 3.3-2.4 1-5.6 1-8 0-1.3-.6-1.6-1.6-1.6-3.3V8.8c0-1.7.3-3.4 1.6-4.3z', 'M7.8 10.2c2.6-1.1 5.8-1.1 8.4 0M8.3 16.3c2.3.7 5.1.7 7.4 0'),
+	// the driving panel (deck.js)
+	gasPad: p('M8.5 5.5h7M8.5 9h7M8.5 12.5h7M8.5 16h7M8.5 19.5h7'), brakePad: p('M5.5 8v8M9.8 8v8M14.2 8v8M18.5 8v8'),
+	sigL: p('M13.5 5 5 12l8.5 7v-4.4H19V9.4h-5.5z'), sigR: p('M10.5 5 19 12l-8.5 7v-4.4H5V9.4h5.5z'), hazard: p('M12 4 21 19.5H3z', 'M12 9.2l4.3 7.4H7.7z'), power: p('M12 3.8v7.4M7.4 7a7.3 7.3 0 1 0 9.2 0'),
+	pane: p('M4 19V12.2L9.2 5H20v14z', 'M4 12.5h16', 'M9.5 15.8h3.2'), gauge: p('M4.3 17.5a8.8 8.8 0 1 1 15.4 0', 'M12 13.6l3.8-4.6') + o(12, 13.8, 1.5, 1), seat: p('M8.2 3.8c1.7-.4 3 .5 3.3 2l1.3 7.4h3.6c1.8 0 2.6 1 2.8 2.6l.5 4.4H9.6c-1.4 0-2.2-.7-2.5-2L5.9 6.6c-.3-1.5.8-2.5 2.3-2.8z'),
+	wiper: p('M3.5 9.5C8.8 5.4 15.2 5.4 20.5 9.5l-2.8 8.7c-3.6-1.6-7.8-1.6-11.4 0z', 'M12 17 7.2 9.2'), washer: p('M3.5 13.2c5.3-4 11.7-4 17 0l-1.8 6.2c-4.3-1.7-9.1-1.7-13.4 0z', 'M12 9.4V6.2M9 9.8C8.7 6.6 7.3 5 5 4.6M15 9.8c.3-3.2 1.7-4.8 4-5.2', 'M12 3.4v.1'),
+	cruise: p('M4.6 17.8a8.8 8.8 0 1 1 14.8 0', 'M12 13.2l3.3-3.6') + o(12, 13.4, 1.4, 1) + p('M17.2 3.2l3.6 1-1.8 3.2'), passing: p('M12.5 6h2.4a6 6 0 0 1 0 12h-2.4z', 'M9 8H5M9 12H3M9 16H5', 'M19.5 3.5l1.8-1.6M21.2 12h1.5M19.5 20.5l1.8 1.6'), fuel: p('M5 20.5V5.3C5 4.3 5.7 3.6 6.7 3.6h5.6c1 0 1.7.7 1.7 1.7v15.2M3.6 20.5h11.8M7.6 10.2h3.8M14 11.5h1.6c1 0 1.6.6 1.6 1.6v3.6a1.5 1.5 0 0 0 3 0V8.9L17.4 6'),
+	engine: p('M7.5 8.5h3V6H8.6M10.5 6h3.9M13 6v2.5h2.4l2.1 2.4h1.6v-1.6H21v7.4h-1.9v-1.6h-1.6v2.8h-7l-2.4-2.4H5.9V10.9h1.6zM3 10.6v5.6'), exit: p('M13.5 4H6.8C5.8 4 5 4.8 5 5.8v12.4c0 1 .8 1.8 1.8 1.8h6.7', 'M11 12h9.3M16.6 8.2l3.8 3.8-3.8 3.8'), stereo: p('M4 10v4M8 6.5v11M12 9v6M16 4.5v15M20 10v4'),
 	ball: o(12, 12, 8.6) + p('M12 3.4v17.2M3.4 12h17.2M6 6c3.4 3.2 3.4 8.8 0 12M18 6c-3.4 3.2-3.4 8.8 0 12'), hammer: p('M5 5.5h9.5l3 3-3 3H5z', 'M9.7 11.5v9'), left: p('M15 5l-7 7 7 7'), right: p('M9 5l7 7-7 7'),
 };
 // what a button says -> its sign. By id where the sign never changes
@@ -39,7 +46,7 @@ const WORD = { 장전: 'reload', 세기: 'swap', 사격: 'bullet', 폭탄: 'bomb
 const SIGN = {
 	lowBtn: 'stand', lowTray: 'crouch', whisBtn: 'whistle', runBtn: 'run', nosBtn: 'flame', flyUp: 'up', flyDn: 'down', flySight: 'aim', flyFlare: 'flare', detBtn: 'remote', coverBtn: 'cover', focusBtn: 'focus', gestBtn: 'gest', admBtn: 'crown', suitBtn: 'bolt', moreBtn: 'more', trayTab: 'gun', ctlBtn: 'car', trayFlare: 'flare', skyFlyBtn: 'wing', skyStickBtn: 'magnet', lampBtn: 'lamp',
 	skSpear: 'spear', skRocket: 'missile', skSwarm: 'swarm', skShield: 'shield', skMore: 'stars', skDown: 'down', skKill: 'kill', skAuto: 'auto', skChain: 'chain', skUlt: 'bolt', skBlade: 'blade', skDash: 'dash', skHunt: 'aim', skEmp: 'emp', skSky: 'cloud', skBurst: 'burst', skNano: 'dots', skFront: 'front', skDrone: 'drone', skMode: 'swap', skBlink: 'blink', skSlow: 'clock', skVoice: 'voice', skRepair: 'wrench',
-	v: 'view', t: 'phone', escape: 'menu', tab: 'gun', y: 'radio', w: 'gas', s: 'brake', a: 'left', d: 'right', g_: '',
+	v: 'view', t: 'phone', escape: 'menu', tab: 'gun', y: 'radio', w: 'gasPad', s: 'brakePad', a: 'left', d: 'right', g_: '',
 };
 const made = {}; const pic = n => made[n] ||= [svg(ICON[n], '#fff'), svg(ICON[n], '#15171b')];
 
@@ -88,10 +95,10 @@ export function createTouchUI(c) {
 	// s: { foot, car, ride: 'heli' | 'plane' | 'boat' | '', air, gun, cash: the money gun (its R sets how much), melee, mag, res, cap, reloading, owned, fight, suited, ult, threat, armed: the craft has something to fire, gym: in the middle of a set, swim: in the water, deep: and he can go under (the fire button then says 하강), asked: F is in the hint, stuck: F does something without a hint, racer: flying a racing drone (fpv.js) }
 	function update(s) {
 		if (melee !== s.melee || suited !== s.suited || cash !== s.cash) { if (cash !== s.cash) B.r.textContent = s.cash ? '세기' : '장전'; cash = s.cash; melee = s.melee; suited = s.suited; sign(B.fire); sign(B.aim); }
-		const wheels = !!s.car; if (was !== wheels) { was = wheels; sign(B.space); } pad.classList.toggle('heli', s.ride === 'heli'); pad.classList.toggle('boat', s.ride === 'boat');
-		const f = s.asked || wheels || !!s.ride && !s.air || s.stuck; off(F, !f); off(T.f, f); F.classList.toggle('hot', s.asked); act.classList.toggle('hot', !act.hidden);
+		const wheels = !!s.car, deck = !!s.deck; pad.classList.toggle('deck', deck); pad.classList.toggle('sky', !!s.car?.V.sky); if (was !== wheels) { was = wheels; sign(B.space); } pad.classList.toggle('heli', s.ride === 'heli'); pad.classList.toggle('boat', s.ride === 'boat');
+		const f = s.asked || wheels && !(deck && Math.abs(s.car.vf) > 4) || !!s.ride && !s.air || s.stuck; off(F, !f); off(T.f, f); F.classList.toggle('hot', s.asked); act.classList.toggle('hot', !act.hidden);
 		off(B.fire, s.gym || s.racer || (s.swim ? !s.deep : wheels ? !s.gun : !!s.ride && !s.armed)); off(B.aim, !(s.suited || s.gun || s.fight || B.aim.textContent !== '조준'));
-		off(B.tab, s.gym || s.racer || wheels || !!s.ride || s.suited || s.fight || s.swim || s.owned < 2); off(T.tab, !wheels || s.owned < 2);
+		off(more, deck); off(B.tab, s.gym || s.racer || wheels || !!s.ride || s.suited || s.fight || s.swim || s.owned < 2); off(T.tab, !wheels || s.owned < 2);
 		off(B.r, !(s.cash && !s.swim || s.gun && s.cap && s.mag < s.cap && s.res > 0 && !s.reloading) || !act.hidden); off(B.space, !!s.ride || s.gym);
 		const quiet = wheels || !!s.ride || s.suited || s.fight || s.swim || s.gym; off(B.cover, quiet || !s.cover); off(B.focus, quiet || !s.focus); B.cover.classList.toggle('lit', !!s.covered); B.focus.classList.toggle('lit', !!s.focusing);
 		off(B.flare, !s.threat); off(T.flare ||= $('trayFlare'), s.threat || B.flare.hidden); off(B.ult, !s.ult); off(B.gas, s.ride === 'heli'); off(B.brk, s.ride === 'heli'); off(B.radio, !wheels); off(B.horn, !wheels);

@@ -333,9 +333,9 @@ export function createCabin(opt) {
 		u.real.add(o); u.cab.wipers = o; poseWipers(o.geometry, u.cab.m.ws, u.cab.ang); return o;
 	}
 	// how a car's blades move: intermittent in light rain, steady in heavy rain; back to rest when it stops
-	function runWipers(u, dt, rain, on) {
+	function runWipers(u, dt, rain, on, car) { // car: your own, with a wiper switch and a washer (carfeat.js): car.wipe undefined = automatic, 0 off, 1 slow, 2 fast
 		const C = u.cab, ws = C.m.ws; if (!ws) return false;
-		const want = on && rain > 0, per = rain > 1 ? 1.05 : 1.25, pause = rain > 1 ? 0 : 1.6;
+		const W = car?.wipe, wash = car?.washT > 0, want = wash || (W === undefined ? on && rain > 0 : W > 0), fast = wash || (W === undefined ? rain > 1 : W > 1), per = fast ? (W > 1 ? .85 : 1.05) : 1.25, pause = fast ? 0 : W === 1 ? .7 : 1.6;
 		if (C.ph === 0 && !want) return false; // parked
 		C.ph += dt / per;
 		if (C.ph >= 1) { C.ph = want ? -pause / per : 0; } // finished a wipe: wait, or stop at rest
@@ -398,7 +398,7 @@ export function createCabin(opt) {
 			const mine = g === own, d = mine ? 0 : u.camD ?? 999, near = mine || (d < (isMobile ? 22 : 35) && !u.isFar && n < maxN);
 			if (!near && !u.cab.wipers?.visible && u.cab.ph === 0) continue;
 			const on = mine || !!(car.driver && !car.wrecked);
-			const moving = near && runWipers(u, dt, rain, on);
+			const moving = near && runWipers(u, dt, rain, on, mine ? pc : null);
 			const o = near && (moving || u.cab.ph !== 0) ? wipers(u) : u.cab.wipers;
 			if (o) { o.visible = near && (moving || rain > 0); if (o.visible) { n++; if (moving) poseWipers(o.geometry, u.cab.m.ws, u.cab.ang); } }
 			if (mine && moving && polar) sweep(u.cab, dt);
@@ -408,8 +408,8 @@ export function createCabin(opt) {
 		const u = own.userData, kmh = Math.abs(pc.vf || 0) * 3.6;
 		// drops
 		if (drops) {
-			DU.uT.value = c.time; DU.uRain.value += ((rain ? (rain > 1 ? 1.6 : 1) : 0) - DU.uRain.value) * Math.min(1, dt * .5); DU.uSpd.value = Math.abs(pc.vf || 0); DU.uNight.value = c.night;
-			DU.uWet.value += ((rain ? 1 : 0) - DU.uWet.value) * Math.min(1, dt * (rain ? .8 : .03)); // dries slowly
+			DU.uT.value = c.time; const wash = pc.washT > 1.6; DU.uRain.value += ((wash ? 1.4 : rain ? (rain > 1 ? 1.6 : 1) : 0) - DU.uRain.value) * Math.min(1, dt * (wash ? 5 : .5)); DU.uSpd.value = Math.abs(pc.vf || 0); DU.uNight.value = c.night;
+			DU.uWet.value += ((rain || wash ? 1 : 0) - DU.uWet.value) * Math.min(1, dt * (wash ? 4 : rain ? .8 : pc.washT !== undefined ? .25 : .03)); // dries slowly
 			sky.copy(c.fog).multiplyScalar(1.15); gnd.copy(c.fog).multiplyScalar(.32); lit.setRGB(1, .82, .55).multiplyScalar(.35 + c.night * .9);
 			const out = pc.wear?.out; drops.visible = (DU.uRain.value > .01 || DU.uWet.value > .02) && !(out?.has('front') || out?.has('all')); // a smashed windscreen holds no drops
 		}

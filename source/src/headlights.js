@@ -32,7 +32,7 @@ export function createHeadlights({ light, target, night, camera }) {
 	}
 	const f = new THREE.Vector3();
 	// a car that went back to the traffic (it has an ai and is not the player's) drives with automatic lights again
-	const state = (c, mine) => (mine || !c.ai ? c.lamp : undefined) ?? (night.value > .25 ? 1 : 0);
+	const state = (c, mine) => c.flashT > 0 ? 2 : (mine || !c.ai ? c.lamp : undefined) ?? (night.value > .25 ? 1 : 0);
 	return {
 		state,
 		// the dazzle of the lamps for whoever looks into them; a high beam is far bigger

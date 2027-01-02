@@ -5,7 +5,7 @@
 //             They go out by themselves after the turn. The traffic signals too: before a corner, when it pulls out, when it has broken down.
 //   ignition  car.engOff: switched off by the driver; car.idling: he got out and left it running (F kept down while getting out).
 //   pushing   walk against the front or the back of a car without a driver and keep walking.
-// Keys at the wheel: U window (held: all of them), comma and full stop left and right, slash both, X ignition. Phone: ⋯ > 차 조작; gamepad: SHARE, then the cross.
+// Keys at the wheel: U window (held: all of them), comma and full stop left and right, slash both, X ignition. All of it is also in the panel of the driving screen (deck.js).
 import * as THREE from 'three';
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, wrapA = a => Math.atan2(Math.sin(a), Math.cos(a)), V3 = THREE.Vector3;
@@ -98,9 +98,9 @@ function lampShape(u, V) { // { l, r: corners of the lamps, hl, hr: a soft glow 
 	SHAPES.set(key, out); return out;
 }
 
-// x: { S, game, $, keys, pressed, touchState, cars, toast, player(), remotes(), night(), isTouch(), pad(), small: phone, glowTex: a soft round spot, tone, noise, thud, metal, smoke(p, col, size, life), lightsOut(c), sink(c): in water, power(), skillUp, busy(): not now, snap(), show() }
+// x: { deck, S, game, $, keys, pressed, touchState, cars, toast, player(), remotes(), night(), isTouch(), pad(), small: phone, glowTex: a soft round spot, tone, noise, thud, metal, smoke(p, col, size, life), lightsOut(c), sink(c): in water, power(), skillUp, busy(): not now, snap(), show() }
 export function createCarCtl(x) {
-	const { S, game, $, keys, pressed, toast, cars } = x; let held = null, left = null, shove = null, lean = null, panel = null, panelT = 0, beat = false, hinted = 0;
+	const { S, game, $, keys, pressed, toast, cars } = x; let held = null, left = null, shove = null, lean = null, beat = false;
 	const P = () => x.player(), plain = c => c && !c.V.bike && !c.V.light && !c.V.dev, me = () => P()?.car;
 
 	// ---------------------------------------------------------------- windows
@@ -153,7 +153,7 @@ export function createCarCtl(x) {
 	}
 	const gas = c => { if (c.engOff && !(c.crank > 0)) start(c); }; // he steps on it: the engine starts again
 	function leave(c, jumped) { // main.js: he has just got out
-		held = null; panelT = 0; if (!plain(c) || jumped || c.engOff || c.fuel <= 0) { c.idling = false; return; } c.idling = true; left = { c, t: 0 }; // running until the key is let go
+		held = null; if (!plain(c) || jumped || c.engOff || c.fuel <= 0) { c.idling = false; return; } c.idling = true; left = { c, t: 0 }; // running until the key is let go
 	}
 	function afterExit(dt) { const c = left.c; left.t += dt; if (me() === c || !cars.includes(c)) { left = null; return; } if (left.t >= KEEP) { left = null; toast('시동을 켜 둔 채 내렸어요 · 연료가 조금씩 줄어요'); } else if (!keys.has('f')) { c.idling = false; left = null; if (!S.keepHint) { S.keepHint = 1; toast(x.isTouch() ? '내릴 때 버튼을 꾹 누르면 시동을 켜 둔 채 내려요' : 'F를 꾹 누르고 내리면 시동을 켜 둔 채 내려요'); } } }
 	function idle(c, dt) { // parked with the engine on: it drinks a little, shivers and steams
@@ -189,22 +189,21 @@ export function createCarCtl(x) {
 	}
 	const pose = H => ({ hands: [.25, H < 1.3 ? .84 : 1.02, .47], shove: 1, gun: null });
 
-	// ---------------------------------------------------------------- the card with the switches (phones and gamepads): the car from above
-	const ICO = { l: '<path d="M15 4 6 12l9 8z"/>', r: '<path d="M9 4l9 8-9 8z"/>', h: '<path d="M12 4.5 21 19.5H3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>', e: '<path d="M12 3.5v8M7.2 6.8a7.5 7.5 0 1 0 9.6 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>' };
-	function card() {
-		if (panel) return panel; const b = (id, t, i) => `<button data-c="${id}" aria-label="${t}"><svg viewBox="0 0 24 24" fill="currentColor">${ICO[i]}</svg></button>`, w = (i, t) => `<button data-c="w${i}" class="cw w${i}" aria-label="${t} 창문"></button>`;
-		panel = document.createElement('div'); panel.id = 'carCtl'; panel.hidden = true; panel.setAttribute('role', 'group'); panel.setAttribute('aria-label', '차 조작');
-		panel.innerHTML = `${b('l', '왼쪽 깜빡이', 'l')}<div class="ccCar"><svg viewBox="0 0 90 170" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="2.4" stroke-linejoin="round"><path d="M22 10C32 4 58 4 68 10 77 16 78 30 78 46V126c0 16-2 26-9 32-9 5-39 5-48 0-7-6-9-16-9-32V46c0-16 1-30 10-36z" fill="#ffffff12"/><path d="M21 58c12-9 36-9 48 0l-5 15c-10-4-28-4-38 0z"/><path d="M25 138c10 4 30 4 40 0l4 8c-12 5-36 5-48 0z"/></svg>${w(0, '앞 왼쪽')}${w(1, '앞 오른쪽')}${w(2, '뒤 왼쪽')}${w(3, '뒤 오른쪽')}</div>${b('r', '오른쪽 깜빡이', 'r')}${b('h', '비상등', 'h')}${b('e', '시동', 'e')}`;
-		$('pad').parentNode.insertBefore(panel, $('pad').nextSibling);
-		const go = e => { const b = e.target.closest?.('button'); if (!b) return; e.preventDefault(); e.stopPropagation(); const c = me(); if (!plain(c)) return; panelT = 7; navigator.vibrate?.(8); const k = b.dataset.c; if (k[0] === 'w') roll(c, +k[1]); else pressed.add({ l: ',', r: '.', h: '/', e: 'x' }[k]); };
-		panel.addEventListener('touchstart', go, { passive: false }); panel.addEventListener('click', go); return panel;
-	}
-	const toggle = () => { const c = me(); if (!plain(c)) return; card(); panelT = panelT > 0 ? 0 : 7; };
-	function draw(dt) {
-		const c = me(); if (panelT > 0) panelT -= dt; const on = panelT > 0 && plain(c) && !x.hide(); if (panel && panel.hidden === on) panel.hidden = !on;
-		const s = plain(c) ? c.sig || 0 : 0, lit = s && beat ? s : 0, h = $('sigHud'), v = String(lit); if (h && h.dataset.s !== v) h.dataset.s = v; if (!on) return;
-		const has = c.V.plate ? 0 : near(c), W = c.wins; for (const b of panel.querySelectorAll('button')) { const k = b.dataset.c, i = +k[1], v = k[0] === 'w' ? W?.t[i] > .5 : k === 'l' ? lit === -1 || lit === 2 : k === 'r' ? lit === 1 || lit === 2 : k === 'h' ? s === 2 : !c.engOff; if (b.lit !== v) { b.lit = v; b.classList.toggle('lit', !!v); } if (k[0] === 'w') { const off = !(has >> i & 1); if (b.hidden !== off) b.hidden = off; } }
-	}
+	// ---------------------------------------------------------------- the switches in the panel (deck.js), and the arrows in the speedometer
+	const D = x.deck, WIN = ['앞 왼쪽', '앞 오른쪽', '뒤 왼쪽', '뒤 오른쪽'], lit = (c, s) => !!c.sig && (c.sig === s || c.sig === 2) && beat;
+	D.add({ id: 'sigL', page: 'light', at: 50, icon: 'sigL', name: '왼쪽', on: c => lit(c, -1), press: c => signal(c, -1) });
+	D.add({ id: 'sigR', page: 'light', at: 60, icon: 'sigR', name: '오른쪽', on: c => lit(c, 1), press: c => signal(c, 1) });
+	D.add({ id: 'hazard', page: 'light', at: 70, icon: 'hazard', name: '비상등', warn: true, on: c => c.sig === 2 && beat, press: c => signal(c, 2) });
+	D.add({ id: 'engine', page: 'drive', at: 80, icon: 'power', name: '시동', show: c => !c.V.sky, on: c => !c.engOff, text: c => c.engOff ? '꺼짐' : '켜짐', press: c => { if (c.engOff) start(c); else if (!(c.fuel <= 0)) stop(c); } });
+	D.add({ // the car from above; each window is a button of its own
+		id: 'wins', page: 'glass', at: 10, show: c => !c.V.plate && near(c) > 0,
+		draw() { const q = document.createElement('div'); q.className = 'dkCar'; q.innerHTML = `<svg viewBox="0 0 90 170" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M22 10C32 4 58 4 68 10 77 16 78 30 78 46V126c0 16-2 26-9 32-9 5-39 5-48 0-7-6-9-16-9-32V46c0-16 1-30 10-36z" fill="#ffffff10"/><path d="M21 58c12-9 36-9 48 0l-5 15c-10-4-28-4-38 0z"/><path d="M25 138c10 4 30 4 40 0l4 8c-12 5-36 5-48 0z"/></svg>${WIN.map((t, i) => `<button data-w="${i}" class="cw w${i}" aria-label="${t} 창문"></button>`).join('')}`; return q; },
+		paint(c, el) { const has = near(c), W = c.wins; for (const b of el.querySelectorAll('button')) { const i = +b.dataset.w, v = W?.t[i] > .5, off = !(has >> i & 1); if (b.lit !== v) { b.lit = v; b.classList.toggle('lit', !!v); b.setAttribute('aria-pressed', !!v); } if (b.hidden !== off) b.hidden = off; } },
+		tap: (c, b) => roll(c, +b.dataset.w),
+	});
+	D.add({ id: 'winAll', page: 'glass', at: 20, icon: 'pane', name: '모든 창문', show: c => !c.V.plate && near(c) > 0, on: c => !!c.wins?.t.some(v => v > .5), text: c => c.wins?.t.some(v => v > .5) ? '열림' : '닫힘', press: c => roll(c, -1) });
+	const toggle = () => { if (plain(me())) D.toggle(); };
+	function draw() { const c = me(), s = plain(c) ? c.sig || 0 : 0, h = $('sigHud'), v = String(s && beat ? s : 0); if (h && h.dataset.s !== v) h.dataset.s = v; }
 
 	// ---------------------------------------------------------------- every frame, after the cars have moved
 	function update(dt) {
@@ -212,13 +211,13 @@ export function createCarCtl(x) {
 		if (glow) glow.opacity = .28 + x.night() * .55; const R = x.small ? 45 : 90;
 		for (const c of cars) { if (c.idling) idle(c, dt); if (c.wins) glide(c, dt); if (!plain(c)) continue; const s = c.camD < R || c === me() ? want(c) : 0; if (s || c.obj.userData.sigs) lamps(c, beat ? s : 0); }
 		for (const r of x.remotes()) { const c = r.car; if (!c || !plain(c)) continue; c.camD = c.obj.userData.camD; if (c.wins) glide(c, dt); const s = c.camD < R ? c.sig || 0 : 0; if (s || c.obj.userData.sigs) lamps(c, beat ? s : 0); }
-		draw(dt);
+		draw();
 	}
 	// what other players see: m.c.sg the signal, m.c.wn the windows that are down (bits), m.ps pushing
 	const net = c => plain(c) ? { sg: c.sig || undefined, wn: c.wins?.t.reduce((s, v, i) => s | (v > .5) << i, 0) || undefined } : null;
 	function remote(car, m) { if (!plain(car)) return; car.sig = [-1, 1, 2].includes(m.sg) ? m.sg : 0; const b = m.wn & 15; if (b || car.wins) { const W = wins(car); for (let i = 0; i < 4; i++) W.t[i] = b >> i & 1; } }
 	return {
-		hold, drive, gas, leave, update, toggle, net, remote, start, roll, near, signal, end: () => { if (shove) end(); }, pose, get shove() { return shove; }, get open() { return panelT > 0 && !!panel && !panel.hidden; }, pushing: c => shove?.c === c,
+		hold, drive, gas, leave, update, toggle, net, remote, start, roll, near, signal, end: () => { if (shove) end(); }, pose, get shove() { return shove; }, get open() { return D.open; }, plain, pushing: c => shove?.c === c,
 		shooting(c) { if (!plain(c)) return; const i = seat(c), W = c.wins; if (W?.t[i] > .5) return; if (c.obj.userData.cabI && !c.V.plate && near(c) >> i & 1) { roll(c, i, 1, true); c.wins.quick = true; } }, // one does not fire through one's own window
 		air: c => c?.wins ? Math.max(...c.wins.d) : 0, // how much of the street comes in
 		hint() { const b = !x.busy() && bumper(P(), .8); return b && !b.c.idling ? ' · 앞으로 계속 걸으면 차 밀기' : ''; },
