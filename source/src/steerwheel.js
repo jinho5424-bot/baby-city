@@ -4,7 +4,7 @@ import * as THREE from 'three';
 
 // model: [tilt of the rim, its centre up, its centre ahead], from the hub in carindex.json. Measured with steerRim() on the full models: the
 // medium ones of the supercars have too few corners left to tell. A model that is not in here is measured when it is loaded.
-const RIM = {
+export const RIM = {
 	hatch: [0.401, -0.004, 0.005], sedan: [0.225, 0, -0.002], pickup: [0.644, 0, -0.005], rally: [0.328, -0.001, 0.002], sport: [0.154, 0.014, -0.067], luxury: [0.259, 0.001, -0.003],
 	suv: [0.396, -0.003, 0.005], van: [0.569, -0.001, 0.003], kalsae: [0.403, -0.002, 0.003], solgae: [0.39, -0.002, 0.002], yunseul: [0.403, -0.003, 0.002], haetae: [0.418, -0.003, 0.002],
 	mir: [0.4, -0.002, 0.003], hyeonmu: [0.376, -0.002, 0.003], bulgasari: [0.431, -0.003, 0.004], zudlic: [-0.032, 0, 0], afsona: [-0.029, 0, 0], imag: [-0.032, 0, 0],
@@ -34,6 +34,15 @@ export function steerRim(geo) {
 	return geo.userData.rim = { tilt: a, y: my + c * C, z: mz + c * S };
 }
 
+// models whose wheel is part of the body: it is cut out of there. at: the hub, r: everything within so many metres of it
+export const CARVE = { coupeSuv: { at: [.44, 1.015, .39], r: .17 } };
+export function carve(name, G) { // G: the geometries of one file; 'steer.trim' is taken out of 'body.trim', with the hub as its origin
+	const c = CARVE[name], b = G['body.trim']; if (!c || !b?.index || G['steer.trim']) return; const P = b.attributes.position, I = b.index, near = i => Math.hypot(P.getX(i) - c.at[0], P.getY(i) - c.at[1], P.getZ(i) - c.at[2]) < c.r, go = new Map(), take = [], rest = [];
+	for (let i = 0; i < I.count; i += 3) { const v = [I.getX(i), I.getX(i + 1), I.getX(i + 2)]; if (!v.every(near)) { rest.push(...v); continue; } for (const q of v) { if (!go.has(q)) go.set(q, go.size); take.push(go.get(q)); } }
+	if (!take.length) return; const g = new THREE.BufferGeometry(), from = [...go.keys()];
+	for (const k in b.attributes) { const a = b.attributes[k], w = a.itemSize, d = new a.array.constructor(from.length * w); from.forEach((q, i) => { for (let j = 0; j < w; j++) d[i * w + j] = (a.data ? a.data.array[q * a.data.stride + a.offset + j] : a.array[q * w + j]) - (k === 'position' ? c.at[j] : 0); }); g.setAttribute(k, new THREE.BufferAttribute(d, w, a.normalized)); }
+	g.setIndex(take); b.setIndex(rest); for (const q of [g, b]) { q.computeBoundingBox(); q.computeBoundingSphere(); } G['steer.trim'] = g;
+}
 const rimOf = (name, geo) => { const r = RIM[name]; return r ? { tilt: r[0], y: r[1], z: r[2] } : steerRim(geo); };
 // What belongs to the column and not to the wheel (its cover, the stalks, the display some have on top) stands still. G: the geometries of one
 // file; its 'steer.trim' keeps what turns, the rest becomes 'column.trim'. Both still share the same corners.

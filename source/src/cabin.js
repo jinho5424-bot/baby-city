@@ -80,7 +80,7 @@ function dashSpot(trim, I, target, minBeyond) {
 		const aim = new V3(target.x, target.y + dy, target.z), d = aim.clone().sub(eye), L = d.length(); d.normalize();
 		const h = rayHit(trim, eye, d, L + minBeyond); if (!h || h.t > L + .5) continue;
 		if (h.n.dot(d) > -.55) continue; // a top surface, not a face turned to the driver
-		return { p: h.p.addScaledVector(h.n, .004), eye };
+		return { p: h.p.addScaledVector(h.n, .004), eye, n: h.n };
 	}
 	return null;
 }
@@ -91,6 +91,7 @@ function measure(name, G, I) {
 		const ws = windscreen(G['body.glass'], I), trim = G['body.trim'];
 		const cl = I.steer ? dashSpot(trim, I, { x: I.steer[0], y: I.steer[1], z: I.steer[2], dys: [.12, .09, .15, .06] }, -.01) : null;
 		const sc = I.screen ? { p: new THREE.Vector3(...I.screen), eye: new THREE.Vector3(I.screen[0] * .4 + I.eye[0] * .15, I.screen[1] + .04, I.screen[2] - 1) } : I.steer ? dashSpot(trim, I, { x: I.steer[0] * .02, y: I.steer[1] - .02, z: I.steer[2] + .05, dys: [0, .05, -.05, .1] }, .05) : null;
+		if (sc?.n) sc.eye = sc.p.clone().add(sc.n).lerp(sc.eye, .12); // the screen lies in the face of the dashboard, turned a little to the driver
 		const eye = eyeOf(I), F = I.fit;
 		const cab = eye && F ? { b0: new V3(-(F.side || .8) + .06, (F.sill || .25) + .08, eye.z - 1.45), b1: new V3((F.side || .8) - .06, (F.roof || 1.5) - .03, (I.steer?.[2] ?? eye.z + .6) + .5), seat: new V3(Math.abs(eye.x), eye.y - .78, eye.z - .2) } : null;
 		m = ws || cl || cab ? { ws, cl, sc, cab } : null;
@@ -399,8 +400,9 @@ export function createCabin(opt) {
 			if (!near && !u.cab.wipers?.visible && u.cab.ph === 0) continue;
 			const on = mine || !!(car.driver && !car.wrecked);
 			const moving = near && runWipers(u, dt, rain, on, mine ? pc : null);
-			const o = near && (moving || u.cab.ph !== 0) ? wipers(u) : u.cab.wipers;
-			if (o) { o.visible = near && (moving || rain > 0); if (o.visible) { n++; if (moving) poseWipers(o.geometry, u.cab.m.ws, u.cab.ang); } }
+			const bare = u.V.real === 'citySuv'; // the one model without wipers of its own: these lie on the glass in dry weather too
+			const o = near && (moving || u.cab.ph !== 0 || bare) ? wipers(u) : u.cab.wipers;
+			if (o) { o.visible = near && (moving || rain > 0 || bare); if (o.visible) { n++; if (moving) poseWipers(o.geometry, u.cab.m.ws, u.cab.ang); } }
 			if (mine && moving && polar) sweep(u.cab, dt);
 			else if (mine && polar && (wipeAge += dt) > .2) { const inc = Math.round(wipeAge * 25); wipeAge = 0; for (let k = 0; k < wipeData.length; k++) if (wipeData[k] < 254) wipeData[k] = Math.min(254, wipeData[k] + inc); wipeTex.needsUpdate = true; }
 		}

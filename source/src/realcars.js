@@ -12,7 +12,8 @@ import { lazy, lazyModel } from './perf.js';
 import * as BIKES from './realbikes.js';
 import * as TRUCKS from './realtrucks.js';
 import { place } from './carlooks.js';
-import { fitWheel, splitColumn } from './steerwheel.js';
+import { fitWheel, splitColumn, carve } from './steerwheel.js';
+import { FINE, LIT, enrich, swatches } from './carfine.js';
 import INDEX from './carindex.json';
 import PALETTE from './carpalette.json';
 
@@ -25,16 +26,17 @@ let trimMat, lensMat, glassMat;
 function materials() {
 	if (trimMat) return;
 	const n = 256, col = new Uint8Array(n * 4), mr = new Uint8Array(n * 4), c = new THREE.Color();
-	PALETTE.forEach(([r, g, b, m, ro], i) => {
+	const put = ([r, g, b, m, ro], i) => {
 		c.setRGB(r, g, b).convertLinearToSRGB();
 		col.set([c.r * 255, c.g * 255, c.b * 255, 255], i * 4); mr.set([0, ro * 255, m * 255, 255], i * 4);
-	});
+	}; PALETTE.forEach(put); for (const [i, c] of swatches()) put(c, i);
 	const tex = (d, srgb) => {
 		const t = new THREE.DataTexture(d, n, 1); if (srgb) t.colorSpace = THREE.SRGBColorSpace;
 		t.repeat.set(1 / n, 1); t.offset.set(.5 / n, 0); t.needsUpdate = true; return t; // nearest filtering is the default
 	};
 	const mrt = tex(mr);
 	trimMat = new THREE.MeshStandardMaterial({ map: tex(col, true), roughnessMap: mrt, metalnessMap: mrt, roughness: 1, metalness: 1, vertexColors: true });
+	const glow = new Uint8Array(n * 4); glow.set([...LIT[1].map(v => v * 255), 255], LIT[0] * 4); trimMat.emissiveMap = tex(glow); trimMat.emissive.set(0xffffff); trimMat.emissiveIntensity = .35;
 	trimMat.name = 'car trim';
 	lensMat = new THREE.MeshStandardMaterial({ color: 0xe8eef2, transparent: true, opacity: .2, roughness: .03, envMapIntensity: 1.6, depthWrite: false });
 	lensMat.name = 'car lens';
@@ -63,7 +65,14 @@ export const glass = () => { materials(); return glassMat; };
 const files = new Map();
 // file -> { 'body.paint': geometry, ... }; decoded once, shared by every car of the type
 export function geometries(file) {
-	if (!files.has(file)) files.set(file, load('cars/' + file + '.glb').then(gl => {
+	if (!files.has(file)) files.set(file, Promise.all([file, FINE.has(file.replace('_hi', '')) && file.endsWith('_hi') && file.replace('_hi', '_fine')].map((f, i) => f && (i ? read(f).catch(() => null) : read(f)))).then(([out, more]) => { // the fine details may be missing
+		carve(file.replace('_hi', ''), out); if (more) enrich(file.replace('_hi', ''), out, more);
+		for (const k in out) lean(out[k]); splitColumn(file.replace('_hi', ''), out); return out;
+	}));
+	return files.get(file);
+}
+function read(file) {
+	return load('cars/' + file + '.glb').then(gl => {
 		const out = {}; gl.scene.updateMatrixWorld(true);
 		gl.scene.traverse(o => {
 			if (!o.isMesh) return;
@@ -71,14 +80,11 @@ export function geometries(file) {
 				 M = o.matrixWorld, P = g.attributes.position, pos = new Float32Array(P.count * 3), v = new THREE.Vector3();
 			for (let i = 0; i < P.count; i++) v.fromBufferAttribute(P, i).applyMatrix4(M).toArray(pos, i * 3); // plain metres, so parts can be dented
 			g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.computeBoundingSphere(); g.computeBoundingBox();
-			const name = gl.parser.json.nodes[gl.parser.associations.get(o)?.nodes]?.name || o.name, door = name === 'door.paint' && INDEX[file.replace('_hi', '')]?.door; out[name] = g;
+			const name = gl.parser.json.nodes[gl.parser.associations.get(o)?.nodes]?.name || o.name, door = name === 'door.paint' && INDEX[file.replace(/_hi|_fine/, '')]?.door; out[name] = g;
 			if (door) place(g, new THREE.Matrix4().makeTranslation(...door)); // painted patterns run on over the door
-			lean(g);
 		});
-		splitColumn(file.replace('_hi', ''), out);
 		return out;
-	}));
-	return files.get(file);
+	});
 }
 
 // a car that was only looked at (carshop.js): its geometry leaves the memory again. Whatever still uses it simply uploads it once more
@@ -132,6 +138,7 @@ function swap(g, G) {
 		for (const o of [...w.spin.children, ...w.pivot.children]) if (o.isMesh || o !== w.spin) o.removeFromParent();
 		const o = mesh(front ? 'wheelF.trim' : 'wheelR.trim', w.spin); if (!left) o.rotation.y = Math.PI;
 		const hub = mesh(front ? 'hubF.trim' : 'hubR.trim', w.pivot); if (hub && !left) hub.scale.set(-1, 1, 1); // the brake calliper steers with the wheel but does not turn
+		if (!hub && FINE.has(u.V.real)) { const b = new THREE.Mesh(NONE, trimMat); b.userData.mid = NONE; b.userData.key = front ? 'hubF.trim' : 'hubR.trim'; b.userData.only = true; b.visible = false; b.receiveShadow = true; if (!left) b.scale.set(-1, 1, 1); w.pivot.add(b); near.push(b); } // brakes that only the full model has (carfine.js)
 	}
 	// number plates
 	const pm = MD.mats().plate.clone(); pm.map = T.plateTexture(MD.nextPlate()); pm.polygonOffset = true; pm.polygonOffsetFactor = -2;
@@ -158,7 +165,7 @@ function swap(g, G) {
 	u.onReal?.();
 	if (u.show) lod(g, false); // showroom cars are always seen from close by
 }
-const plateGeo = new THREE.PlaneGeometry(.52, .11);
+const plateGeo = new THREE.PlaneGeometry(.52, .11), NONE = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 0, 0, 0, 0], 3)).setIndex([0, 1, 2]);
 
 // ---------------------------------------------------------------- detail levels
 const HI = () => state.light ? 11 : 17; // metres
@@ -172,12 +179,12 @@ function lod(g, far) {
 	if (far) { if (u.farPaint.material !== u.parts.paint.material) u.farPaint.material = u.parts.paint.material; return; }
 	const d = u.camD ?? 0, want = d < HI() * (u.level === 'hi' ? 1.15 : 1) ? 'hi' : 'mid';
 	if (want === u.level) return;
-	if (want === 'mid') { u.level = 'mid'; for (const o of u.near) level(o, o.userData.mid); relabel(u); return; }
+	if (want === 'mid') { u.level = 'mid'; for (const o of u.near) { level(o, o.userData.mid); if (o.userData.only) o.visible = false; } relabel(u); return; }
 	if (u.hiWait) return;
 	u.hiWait = true;
 	geometries(u.V.real + '_hi').then(H => {
 		u.hiWait = false; u.level = 'hi';
-		for (const o of u.near) { if (H[o.userData.key]) level(o, H[o.userData.key]); }
+		for (const o of u.near) { if (H[o.userData.key]) { level(o, H[o.userData.key]); if (o.userData.only) o.visible = true; } }
 		relabel(u);
 	}, () => { }); // no full model: the medium one stays
 }
