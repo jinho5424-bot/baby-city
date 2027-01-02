@@ -12,6 +12,7 @@ import { lazy, lazyModel } from './perf.js';
 import * as BIKES from './realbikes.js';
 import * as TRUCKS from './realtrucks.js';
 import { place } from './carlooks.js';
+import { fitWheel, splitColumn } from './steerwheel.js';
 import INDEX from './carindex.json';
 import PALETTE from './carpalette.json';
 
@@ -74,6 +75,7 @@ export function geometries(file) {
 			if (door) place(g, new THREE.Matrix4().makeTranslation(...door)); // painted patterns run on over the door
 			lean(g);
 		});
+		splitColumn(file.replace('_hi', ''), out);
 		return out;
 	}));
 	return files.get(file);
@@ -100,15 +102,6 @@ function eyeOf(I) {
 const LEAN = { suv: .2, rally: .16, sport: .1, sedan: .06 }; // metres forward, off the headrest
 function seatOf(I, name) { if (I.sit) return I.sit; const [x, y, z] = eyeOf(I); return [x, y - .8, z - .14 + (LEAN[name] || 0)]; }
 
-function steerTilt(geo) { // angle of the steering column, from the flattest direction of the wheel
-	if (geo.userData.tilt != null) return geo.userData.tilt;
-	const P = geo.attributes.position, n = P.count; let yy = 0, zz = 0, yz = 0, my = 0, mz = 0;
-	for (let i = 0; i < n; i++) { my += P.getY(i) / n; mz += P.getZ(i) / n; }
-	for (let i = 0; i < n; i++) { const y = P.getY(i) - my, z = P.getZ(i) - mz; yy += y * y; zz += z * z; yz += y * z; }
-	const a = .5 * Math.atan2(2 * yz, yy - zz); // long axis in the y-z plane, measured from y
-	return geo.userData.tilt = a;
-}
-
 function swap(g, G) {
 	const u = g.userData; if (u.real) return;
 	const I = INDEX[u.V.real], real = new THREE.Group(); real.name = 'real';
@@ -130,9 +123,8 @@ function swap(g, G) {
 	for (const o of [...u.body.children]) if (o.isMesh) o.removeFromParent();
 	if (u.steerWheel) { u.steerWheel.removeFromParent(); u.steerWheel = null; }
 	if (G['steer.trim']) {
-		const sw = new THREE.Group(), t = steerTilt(G['steer.trim']); sw.position.set(...I.steer); sw.rotation.x = t;
-		const hold = new THREE.Group(); hold.rotation.x = -t; mesh('steer.trim', hold);
-		const spin = new THREE.Group(); spin.add(hold); sw.add(spin); real.add(sw); u.steerWheel = spin;
+		u.steerWheel = fitWheel(u.V.real, G['steer.trim'], I.steer, real, hold => mesh('steer.trim', hold));
+		if (G['column.trim']) { const c = new THREE.Group(); c.position.set(...I.steer); mesh('column.trim', c); real.add(c); }
 	}
 	for (const w of u.wheels) {
 		const front = w.pivot.position.z > 0, left = w.pivot.position.x > 0, at = front ? I.wF : I.wR;
